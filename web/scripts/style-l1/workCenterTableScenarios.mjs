@@ -93,7 +93,9 @@ async function verifySeparatedPanels(page, assert, selector = '.erp-work-center-
       gapInsideCard: Boolean(gapElement.closest('.ant-card')),
       leftDifference: Math.abs(resultsRect.left - toolbarRect.left),
       rightDifference: Math.abs(resultsRect.right - toolbarRect.right),
-      borders: [toolbarPanel, ...(results.matches('.erp-workflow-tracking-layout') ? results.children : [results])].map((node) => ({
+      borders: [toolbarPanel, ...(results.matches('.erp-workflow-tracking-layout')
+        ? [results.querySelector(':scope > .erp-workflow-tracking-list'), results.querySelector(':scope > .erp-workflow-tracking-pane')]
+        : [results])].map((node) => ({
         width: parseFloat(getComputedStyle(node).borderTopWidth),
         radius: parseFloat(getComputedStyle(node).borderTopLeftRadius),
       })),
@@ -308,6 +310,44 @@ export function createWorkCenterTableScenarios(deps) {
   return [
     ...taskScenarios,
     {
+      ...taskScenarios[0],
+      name: 'work-center-table-operation-rail',
+      adminProfile: { erp_preferences: { appearance: { listOperationLayout: 'side' } } },
+      verify: async (page) => {
+        const rail = page.locator('[data-erp-list-operation-rail]')
+        await rail.waitFor()
+        await page.locator('.erp-work-center-table tr[data-row-key]').first().waitFor()
+        const geometry = () => rail.evaluate((node) => {
+          const header = node.closest('[data-page-table-region]').querySelector('.ant-table-sticky-holder')
+          const rect = node.getBoundingClientRect()
+          const table = header.getBoundingClientRect()
+          return { width: rect.width, gap: table.left - rect.right, top: rect.top, tableTop: table.top }
+        })
+        await waitForFiniteAnimations(page)
+        const expanded = await geometry()
+        await rail.getByRole('button', { name: '收起操作区', exact: true }).click()
+        await waitForFiniteAnimations(page)
+        const collapsed = await geometry()
+        for (const [panel, width] of [[expanded, 246], [collapsed, 40]]) {
+          assert.equal(panel.width, width)
+          assert(panel.gap >= 0 && panel.gap <= 8 && Math.abs(panel.top - panel.tableTop) <= 1,
+            `操作区和任务列表同排、上沿对齐：${JSON.stringify(panel)}`)
+        }
+        const pane = page.locator('.erp-admin-content')
+        const top = await pane.evaluate((node) => {
+          node.scrollTop = 260
+          return node.getBoundingClientRect().top
+        })
+        await waitForFiniteAnimations(page)
+        const scrolled = await geometry()
+        assert(await pane.evaluate((node) => node.scrollTop > 200), '任务列表产生实际滚动')
+        assert(Math.abs(scrolled.top - top) <= 1 && Math.abs(scrolled.tableTop - top) <= 1,
+          '收起的操作区和任务表头均贴合滚动区顶部')
+        await rail.getByRole('button', { name: '展开操作区', exact: true }).press('Space')
+        await rail.getByRole('button', { name: '收起操作区', exact: true }).waitFor()
+      },
+    },
+    {
       ...tracking,
       name: 'work-center-table-tracking',
       path: '/erp/task-board?tracking=visible',
@@ -366,6 +406,7 @@ offset: params.offset || 0,
           assert.equal(await header.getAttribute('aria-label'), `发起时间排序${label}`)
         }
         await verifySeparatedPanels(page, assert, '.erp-workflow-tracking-layout')
+        await page.getByRole('slider', { name: '调整流转记录列表宽度' }).waitFor()
         await page.screenshot({ path: path.join(outputDir, 'work-center-tracking-toolbar.png') })
         const toolbarGeometry = await page.locator('.erp-dashboard-task-board-card').evaluate((node) => {
           const views = node.querySelector('[aria-label="跟踪内容"]').getBoundingClientRect()
@@ -400,6 +441,12 @@ offset: params.offset || 0,
         await exceptionRecord.waitFor()
         await verifyMobileNavigationMotion(page, assert, tabs, 0, true)
         await page.setViewportSize({ width: 700, height: 800 })
+        await waitForFiniteAnimations(page)
+        const compact = await page.locator('.erp-task-tracking-toolbar').evaluate((bar) =>
+          ['[aria-label="跟踪内容"]', '.erp-business-operation-panel__search', '.erp-business-operation-panel__filter']
+            .map((selector) => bar.querySelector(selector).getBoundingClientRect())
+            .map((rect) => rect.top + rect.height / 2))
+        assert(Math.max(...compact) - Math.min(...compact) <= 2, JSON.stringify(compact))
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
       },
     },

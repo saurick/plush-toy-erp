@@ -46,15 +46,19 @@ func (uc *CustomerConfigUsecase) getEffectiveActionEntitlements(ctx context.Cont
 		}
 		return nil, err
 	}
+	return uc.actionEntitlementsAtRevision(ctx, customerKey, admin, active.Revision, baseActions)
+}
+
+func (uc *CustomerConfigUsecase) actionEntitlementsAtRevision(ctx context.Context, customerKey string, admin *AdminUser, revision string, baseActions map[string]struct{}) ([]string, error) {
 	if admin.IsSuperAdmin {
 		return sortedPermissionKeys(baseActions), nil
 	}
-	roleProfiles, err := uc.repo.ListRoleProfiles(ctx, customerKey, active.Revision)
+	roleProfiles, err := uc.repo.ListRoleProfiles(ctx, customerKey, revision)
 	if err != nil {
 		return nil, err
 	}
 	roleKeys := enabledCustomerRoleKeys(AdminRoleKeys(admin), roleProfiles)
-	entitlements, err := uc.repo.ListAccessEntitlements(ctx, customerKey, active.Revision, roleKeys)
+	entitlements, err := uc.repo.ListAccessEntitlements(ctx, customerKey, revision, roleKeys)
 	if err != nil {
 		return nil, err
 	}

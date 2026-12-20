@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Markdown } from '@/common/components/markdown'
+import WorkbenchMarkdown from './WorkbenchMarkdown.jsx'
 import { slugifyMarkdownHeading } from '@/common/components/markdown/anchors.mjs'
 import source from '../../../../docs/engineering/前端实现与交互约定.md?raw'
 import {
@@ -17,6 +17,7 @@ const headingId = '组件复用与使用入口--shared-component-entrypoints'
 const chapter = findUIDesignChapter(readUIDesignChapters(source), headingId)
 export const DATE_SAMPLE_KEYS = new Set(['date', 'date-time', 'date-range', 'inherited-date'])
 const RULE_SEARCH_ALIASES = {
+  'ERP 与工作台的日期、日期时间及范围筛选': '业务日期 日期范围筛选',
   公司共用资料目录的维护操作: '维护仓库或付款方式 维护付款方式',
 }
 
@@ -33,8 +34,16 @@ export function DevUIConsumerName({ consumer }) {
   return <span>{consumer.title}</span>
 }
 
+export const DEVICE_LABELS = { desktop: '电脑', mobile: '手机', shared: '通用' }
+
+export function ControlDeviceLabel({ device }) {
+  return <small className="erp-control-device" data-device={device}>{DEVICE_LABELS[device]}</small>
+}
+
 function SampleLink({ topic, routeParams, onNavigate }) {
   const params = new URLSearchParams({ page: 'controls', control: topic.key })
+  const device = routeParams.get('controlDevice')
+  if (device) params.set('controlDevice', device)
   const query = routeParams.get('controlq')
   if (query) params.set('controlq', query)
   const path = `/__dev/ui-design?${params}`
@@ -45,6 +54,7 @@ function SampleLink({ topic, routeParams, onNavigate }) {
   }
   return (
     <span className="erp-control-library-catalog-links">
+      <ControlDeviceLabel device={topic.device} />
       <Link aria-label={`操作${topic.title}示例`} data-control-entry={`guide:${topic.key}:sample`} to={path} onClick={capture}>{topic.title}</Link>
       <Link aria-label={`查看${topic.title}用法要求`} data-control-entry={`guide:${topic.key}:usage`} to={`${path}&controlSection=usage`} onClick={capture}>用法要求</Link>
       {topic.variants?.filter(({ usageRules }) => usageRules?.length).map(({ value, label }) => (
@@ -110,10 +120,12 @@ export default function DevSharedComponentGuide({ topics, labelledBy, rule, onNa
   }, [rule])
   return (
     <section className="erp-control-library-catalog" aria-labelledby={labelledBy}>
-      <section className="erp-dev-reading-section">
-        <h3>日期控件选用</h3>
-        <DevDateControlSelection topics={topics} onNavigate={onNavigate} />
-      </section>
+      {topics.some(({ key }) => DATE_SAMPLE_KEYS.has(key)) && (
+        <section className="erp-dev-reading-section">
+          <h3>日期控件选用</h3>
+          <DevDateControlSelection topics={topics} onNavigate={onNavigate} />
+        </section>
+      )}
       <section className="erp-dev-reading-section">
         <h3>操作样例与真实页面</h3>
         <section aria-label="组件样例与真实页面">
@@ -172,7 +184,7 @@ export default function DevSharedComponentGuide({ topics, labelledBy, rule, onNa
           })
         }}
         >
-          <Markdown source={chapter.content.replace(/^##[^\n]*\n/u, '')} />
+          <WorkbenchMarkdown source={chapter.content.replace(/^##[^\n]*\n/u, '')} />
         </div>
       </section>
     </section>

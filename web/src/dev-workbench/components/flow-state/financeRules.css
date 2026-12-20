@@ -1,4 +1,5 @@
 .erp-dev-finance-rules {
+  gap: var(--erp-page-gap);
   container-type: inline-size;
   --finance-rule-radius: var(--erp-business-card-radius);
   --finance-rule-plot-height: 158px;

@@ -4,16 +4,18 @@ import { relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import {
+  DEFAULT_DIAGRAM_ZOOM_MODE,
   fitMermaidZoom,
   fitNativeDiagramZoom,
   getMermaidDirection,
+  isMermaidStateDiagram,
   stepDiagramZoom,
   toggleMermaidDirection,
   withMermaidDirection,
 } from './mermaidViewport.mjs'
 
 const componentSource = readFileSync(
-  new URL('./MermaidDiagram.jsx', import.meta.url),
+  new URL('./MermaidRenderer.jsx', import.meta.url),
   'utf8'
 )
 const css = readFileSync(new URL('./mermaid.css', import.meta.url), 'utf8')
@@ -27,7 +29,29 @@ test('frontend diagrams load Mermaid only from the shared renderer', () => {
     .map((entry) => resolve(entry.parentPath, entry.name))
     .filter((filename) => importsMermaid.test(readFileSync(filename, 'utf8')))
     .map((filename) => relative(root, filename))
-  assert.deepEqual(renderers, ['common/components/diagram/MermaidDiagram.jsx'])
+  assert.deepEqual(renderers, ['common/components/diagram/MermaidRenderer.jsx'])
+})
+
+test('only DiagramViewer selects the backend and controls, generated diagrams retain their layout', () => {
+  const root = fileURLToPath(new URL('../../../', import.meta.url))
+  const consumers = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.jsx$/u.test(entry.name))
+    .map((entry) => resolve(entry.parentPath, entry.name))
+    .filter((filename) => {
+      const source = readFileSync(filename, 'utf8')
+      assert.doesNotMatch(source, /<DiagramViewer\b[^>]*\b(?:chart=\{[\w.]+\.chart\}|fanOut=)/u, relative(root, filename))
+      return /from ['"][^'"]*(?:MermaidRenderer|DiagramViewControls)\.jsx['"]/u.test(source)
+    })
+    .map((filename) => relative(root, filename))
+  assert.deepEqual(consumers, ['common/components/diagram/DiagramViewer.jsx'])
+})
+
+test('interactive diagrams always open in fit-all mode, including at native scale', () => {
+  assert.equal(DEFAULT_DIAGRAM_ZOOM_MODE, 'fit-all')
+  // 调用方属性由 shared-controls/syntax 按导入来源检查，独立实现可以使用同名属性。
+  assert.doesNotMatch(componentSource, /\bdefaultZoomMode\b/u)
+  assert.match(componentSource, /const initialZoomMode = printSize \? 'manual' : DEFAULT_DIAGRAM_ZOOM_MODE/u)
+  assert.equal(fitMermaidZoom({ width: 120, height: 80, viewportWidth: 600, viewportHeight: 400 }), 1)
 })
 
 test('shared toolbar zoom uses one step for the current canvas scale', () => {
@@ -110,6 +134,14 @@ test('unsupported diagrams and quoted diagram keywords are never rewritten', () 
     withMermaidDirection('flowchart LR\nA --> B', 'bogus'),
     'flowchart LR\nA --> B'
   )
+})
+
+test('the flow reading style recognizes state diagrams without rewriting their direction', () => {
+  const state = '---\ntitle: 生命周期\n---\n%% 状态机\nstateDiagram-v2\n direction LR\nA --> B'
+  assert.equal(isMermaidStateDiagram(state), true)
+  assert.equal(isMermaidStateDiagram('stateDiagram\nA --> B'), true)
+  assert.equal(isMermaidStateDiagram('flowchart LR\nA["stateDiagram-v2"] --> B'), false)
+  assert.equal(withMermaidDirection(state, 'TB'), state)
 })
 
 test('fit all accounts for tall, wide and naturally small diagrams', () => {

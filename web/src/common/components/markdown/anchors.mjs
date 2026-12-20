@@ -5,6 +5,7 @@ const SKILL_MANIFEST = /^---\r?\nname:[ \t]+[a-z0-9-]+[ \t]*\r?\ndescription:[ \
 const WORKBENCH_DOC_METADATA = /^(?:(?:Doc Type \/ 文档类型|Status \/ 状态|Runtime Source of Truth \/ 运行时真源|Schema Source of Truth \/ Schema 真源):[^\r\n]+\r?\n)+\r?\n/u
 const DOCUMENT_COMMENT_LINE = /^ {0,3}<!--(?![ \t]*dev-docs:)(?:(?!-->)[^\r\n])*-->[ \t]*$/u
 export const MARKDOWN_OVERVIEW_MARKER = '<!-- dev-docs:overview -->'
+export const MARKDOWN_GUIDE_MARKER = /^<!-- dev-docs:(steps|paths|checks|questions) -->$/u
 
 function readFenceStart(line = '') {
   const match = /^(`{3,}|~{3,})/u.exec(String(line).trim())
@@ -71,7 +72,7 @@ export function slugifyMarkdownHeading(rawTitle = '') {
   return slug
 }
 
-export function stripMarkdownReaderDirectives(markdown = '', { keepOverview = false, hideSkillManifest = false } = {}) {
+export function stripMarkdownReaderDirectives(markdown = '', { keepOverview = false, keepGuides = false, hideSkillManifest = false } = {}) {
   let fence = null
   let source = String(markdown || '')
   if (hideSkillManifest) source = source.replace(SKILL_MANIFEST, '')
@@ -91,6 +92,7 @@ export function stripMarkdownReaderDirectives(markdown = '', { keepOverview = fa
       if (line.trimEnd() === COLLAPSE_MARKER) return ''
       if (DOCUMENT_COMMENT_LINE.test(line)) return ''
       if (!keepOverview && line === MARKDOWN_OVERVIEW_MARKER) return ''
+      if (!keepGuides && MARKDOWN_GUIDE_MARKER.test(line)) return ''
       return explicitAnchorId(line) && anchorsFollowingHeading(lines, index)
         ? ''
         : line

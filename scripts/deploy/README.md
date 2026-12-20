@@ -109,7 +109,7 @@ release pipeline 只复用同一 protected main push pipeline 的完整终态，
 
 ## 命令行发起 GitLab 发布
 
-日常发布使用 `gitlab-release-cli.mjs` 调用现有 Delivery Service，无需操作 GitLab 网页或登录 Runner。它只发起不可变制品发布；目标部署继续使用既有 promotion operation。
+日常发布使用 `gitlab-release-cli.mjs` 调用现有 Delivery Service，按[同一提交的 CI 证据](gitlab-ci-evidence.mjs)核对发布条件。它只发起不可变制品发布；目标部署继续使用既有 promotion operation。
 
 | 命令 | 行为 |
 | --- | --- |
@@ -124,7 +124,7 @@ release pipeline 只复用同一 protected main push pipeline 的完整终态，
 
 ### 发布令牌复用与轮换
 
-命令行和工作台共用一枚项目发布令牌，用于发起制品发布和登记部署。令牌须为本项目带到期日的 Maintainer 项目访问令牌，权限范围为 `api`，并满足受保护 `main` 和流水线变量的权限要求。每次发版前在仓库根目录运行 `node scripts/deploy/gitlab-release-cli.mjs check-credentials`。返回 `status=passed` 后继续复用现有令牌。遇到网络或 GitLab API 暂时不可用时，恢复连通后复查同一枚令牌。
+命令行使用项目发布令牌，用于发起制品发布和登记部署。令牌须为本项目带到期日的 Maintainer 项目访问令牌，权限范围为 `api`，并满足受保护 `main` 和流水线变量的权限要求。每次发版前在仓库根目录运行 `node scripts/deploy/gitlab-release-cli.mjs check-credentials`。返回 `status=passed` 后继续复用现有令牌。遇到网络或 GitLab API 暂时不可用时，恢复连通后复查同一枚令牌。
 
 Mac 从当前用户的 Keychain 项 `plush-toy-erp.gitlab-release-api` 读取。Linux 默认读取 `~/.config/plush-toy-erp/gitlab-release-token`，也可显式设置 `PLUSH_GITLAB_TOKEN_FILE`。
 
@@ -146,7 +146,7 @@ GitLab 原生 Environments / Deployments 管理 `demo`、`test`、`erp` 的部�
 
 Generic Package 保存 `operation.json`、已有的 `receipt.json`、`link.json` 和部署创建前的 `intent.json`。每次上传回读 SHA-256；相同 UUID 幂等复用，内容冲突立即失败。缺失的历史回执和检查证据不补造。历史补录按原始完成时间升序登记，原始开始 / 结束时间不变；GitLab API 不支持回填 created_at，原生登记时间不能用于历史部署频率或耗时统计。
 
-本地 `gitlab/<operation UUID>.json` 只缓存 GitLab 引用和同步进度；原 operation、计划、回执不因同步被改写或删除。完整远端归档可恢复丢失的引用缓存。创建 Deployment 响应丢失时保留本地及远端 intent，禁止自动重复 POST；明确读回精确部署 ID 后才 reconcile。GitLab 登记失败阻止新的目标写入；目标完成后的归档失败保留真实结果，显示待补录。执行器结束仅尝试一次补录，其余通过页面“补录 GitLab”或下列 CLI 显式恢复，不建后台轮询。
+本地 `gitlab/<operation UUID>.json` 只缓存 GitLab 引用和同步进度；原 operation、计划、回执不因同步被改写或删除。完整远端归档可恢复丢失的引用缓存。创建 Deployment 响应丢失时保留本地及远端 intent，禁止自动重复 POST；明确读回精确部署 ID 后才 reconcile。GitLab 登记失败阻止新的目标写入；目标完成后的归档失败保留真实结果，显示待补录。执行器结束仅尝试一次补录，其余通过下列 CLI 显式恢复，不建后台轮询。
 
 在仓库根目录执行：
 
@@ -168,7 +168,7 @@ node scripts/deploy/gitlab-deployment-records-cli.mjs reconcile --execute --oper
 
 ## Operation 真源
 
-`delivery-operation-store.mjs` 在 ignored `output/dev-workbench/delivery-operations/` 使用 `0600` 原子文件保存工作台 operation。通过工作台或上述 CLI 调用同一 Delivery Service 发起的 release、promotion、database rebuild 和 rollback 才是“工作台操作记录”。
+`delivery-operation-store.mjs` 在 ignored `output/dev-workbench/delivery-operations/` 使用 `0600` 原子文件保存工作台 operation。工作台只读核对已有记录。通过正式执行入口调用 Delivery Service 发起的 release、promotion、database rebuild 和 rollback 才是“工作台操作记录”。
 
 GitLab Pipeline、Generic Package 与 Release 属于“远端 CI/CD 活动”，由 GitLab Provider 单独读取；它们不会被伪造成 operation。Codex 聊天、普通 SSH、手工排障和没有正式回执的动作也不会进入 operation store。
 
@@ -191,7 +191,7 @@ flowchart LR
 
 | 场景 | 办理条件与结果 |
 | --- | --- |
-| 放弃或失效 | 计划从准备完成起有效 24 小时。可由版本发布页主动放弃。超期、已证实运行版本变化、首次部署环境已存在或已读到制品不合格时失效。读取失败或分页尚未读到候选时保留待核对。 |
+| 放弃或失效 | 计划从准备完成起有效 24 小时。放弃计划需经获准的执行服务办理。超期、已证实运行版本变化、首次部署环境已存在或已读到制品不合格时失效。读取失败或分页尚未读到候选时保留待核对。 |
 | 计划退出 | `abandoned / invalidated` 留在操作历史并退出未结束阻断，只归档项目证据。再次准备建立关联计划，同一请求只返回原结果。正在启动、执行或结果未证明的操作需按原 operation 核对。 |
 | 执行失败或重启 | `failed / blocked` 可显式建立父子重试。Bridge 重启时 `launching / running` 冻结为 `not_proven`，先读回目标。异常启动只从最多 4 KiB 的 stderr 留最多 240 字符脱敏诊断。 |
 | 回执缺失或响应中断 | 晋级或重建按同一 operation、target、Exact-SHA、版本及完整合同核对终态回执。晋级 SSH 响应缺失时从固定目标与路径读回。缺失、损坏或仍未证明时保持冻结，目标当前版本仅作线索。 |

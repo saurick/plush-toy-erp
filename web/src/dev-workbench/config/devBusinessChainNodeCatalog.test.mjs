@@ -54,7 +54,7 @@ const initialIDs = catalog.businessChains
   ])
 
 test('所有业务链来源逐项有分类和去向，节点有真实来源且分组可回查', () => {
-  assert.equal(initialIDs.length, 237)
+  assert.equal(initialIDs.length, 253)
   const offered = new Set(
     library.entries.flatMap((entry) => entry.nodes.map((node) => node.id))
   )

@@ -86,7 +86,7 @@ test('过期主入口和辅助前端不能发起迁移或重启，状态读取�
   }
   assert.equal(invoke(action).next, true)
   currentSource = 'changed-control-code'
-  for (const port of [5175, 15200]) {
+  for (const port of [15200, 15201]) {
     const response = invoke({
       ...action,
       headers: { host: `127.0.0.1:${port}` },

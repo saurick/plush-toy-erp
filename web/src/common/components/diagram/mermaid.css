@@ -3,13 +3,14 @@
 }
 
 .erp-markdown-mermaid {
+  --erp-diagram-canvas-bg: var(--erp-surface-bg-soft, #f8fbf8);
   position: relative;
   box-sizing: border-box;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--erp-border, #dce8dd);
   border-radius: 12px;
-  background: var(--erp-surface-bg-soft, #f8fbf8);
+  background: var(--erp-diagram-canvas-bg);
   padding: 12px;
 }
 
@@ -35,6 +36,32 @@
   justify-content: flex-end;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+.erp-markdown-mermaid__references {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-block-start: 10px;
+  font-size: var(--erp-font-caption);
+  color: var(--erp-text-muted);
+}
+
+.erp-markdown-mermaid__references > * {
+  flex: 1 1 280px;
+  min-width: 0;
+  min-height: 32px;
+  height: auto;
+  padding-block: 5px;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.erp-markdown-mermaid__references [aria-pressed="true"] {
+  color: var(--erp-primary-strong);
+  border-color: var(--erp-primary);
+  background: var(--erp-primary-soft);
 }
 
 .erp-markdown-mermaid__heading {

@@ -1,6 +1,7 @@
-import { chooseUIDesignReading } from './devUIDesignNavigation.mjs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
+import { assertStraightWires } from './diagramRoutingAssertions.mjs'
+import { chooseUIDesignReading } from './devUIDesignNavigation.mjs'
 import { dateFilterButton, manualDateInputs, openDateFilter } from './dateFilterActions.mjs'
 import { BusinessTextPolicy } from '../../src/common/consts/policies.generated.mjs'
 import { assertControlPreviewThemeIsolation } from './controlThemeAssertions.mjs'
@@ -9,6 +10,7 @@ import { createDevBusinessComponentScenarios } from './devBusinessComponentScena
 import { createDevToolbarExampleScenarios } from './devToolbarExampleScenarios.mjs'
 import { createSelectOverflowScenarios } from './selectOverflowScenarios.mjs'
 import { createGroupedSelectScenarios } from './groupedSelectScenarios.mjs'
+import { verifyColumnDivider, verifyLegendDivider } from './splitDividerAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { getContrastRatio, isAcceptedFocusBorder, parseRgb } from './colorAssertions.mjs'
 import { assertSampleUsageCatalog, assertSampleUsagePaint } from './devSampleUsageAssertions.mjs'
@@ -19,12 +21,184 @@ import {
   readUIDesignChapters,
 } from '../../src/dev-workbench/config/devUIDesignReading.mjs'
 
+async function verifyQuickDividerDrag(page, grip) {
+  await grip.scrollIntoViewIfNeeded()
+  const initial = (await grip.boundingBox()).x
+  const position = async () => (await grip.boundingBox()).x
+  // 指针捕获会让连续两次按下、拖动、松手仍命中同一手柄。
+  const drag = async (dx, clickCount) => {
+    const box = await grip.boundingBox()
+    const x = Math.round(box.x + box.width / 2)
+    const y = Math.round(box.y + box.height / 2)
+    await page.mouse.move(x, y)
+    await page.mouse.down({ clickCount })
+    if (dx) await page.mouse.move(x + dx, y)
+    await page.mouse.up({ clickCount })
+    await expect.poll(position).toBeCloseTo(box.x + dx, 0)
+  }
+  await drag(60, 1)
+  await drag(-35, 2)
+  await drag(20, 1)
+  await drag(0, 2)
+
+  // 直接指定松手坐标，覆盖浏览器未派发最后一次移动的情形。
+  if (page.context().browser().browserType().name() === 'chromium') {
+    const client = await page.context().newCDPSession(page)
+    try {
+      const box = await grip.boundingBox()
+      const x = Math.round(box.x + box.width / 2)
+      const y = Math.round(box.y + box.height / 2)
+      await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 })
+      await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x - 70, y, button: 'left', buttons: 0, clickCount: 1 })
+      await expect.poll(position).toBeCloseTo(box.x - 70, 0)
+    } finally {
+      await client.detach()
+    }
+  }
+  await grip.dblclick()
+  await expect.poll(position).toBeCloseTo(initial, 0)
+}
+
+async function verifyControlDevices(page, assert, assertNoHorizontalOverflow) {
+  const directory = page.getByRole('navigation', { name: '组件设计目录' })
+  const buttons = directory.locator('[data-control-group] button[data-control-entry]')
+  const selectDevice = (label) => page.getByLabel('样例适用端', { exact: true }).getByText(label, { exact: true }).click()
+  const entry = (title) => directory.getByRole('button', { name: title, exact: true })
+  const catalog = page.getByRole('region', { name: '组件使用指南', exact: true })
+  const stage = page.getByRole('region', { name: '交互样例', exact: true })
+  const devices = await buttons.evaluateAll((nodes) => nodes.map((node) => ({
+    name: node.getAttribute('aria-label'),
+    scope: node.querySelector('[data-device]')?.textContent,
+  })))
+  assert(devices.every(({ scope }) => ['手机', '电脑', '通用'].includes(scope)))
+  const labels = await directory.locator('.erp-control-device').evaluateAll((tags) => tags.map((tag) => {
+    const list = tag.closest('.erp-control-library-groups')
+    const style = getComputedStyle(tag)
+    return {
+      device: tag.dataset.device,
+      gap: list.getBoundingClientRect().left + list.clientWidth - tag.getBoundingClientRect().right,
+      color: style.color,
+      background: style.backgroundColor,
+    }
+  }))
+  assert(labels.every(({ gap }) => gap >= 16), '覆盖式滚动条应避开适用端标签')
+  const paints = new Map(labels.map((label) => [label.device, label]))
+  assert.equal(new Set([...paints.values()].map(({ background }) => background)).size, 3)
+  for (const [device, { color, background }] of paints) {
+    const ink = parseRgb(color)
+    if (device === 'desktop') assert(ink[1] > Math.max(ink[0], ink[2]), '电脑使用绿色')
+    if (device === 'mobile') assert(ink[2] > Math.max(ink[0], ink[1]), '手机使用蓝色')
+    assert(getContrastRatio(ink, parseRgb(background)) >= 4.5, `${device} 标签文字应清晰可读`)
+  }
+  for (const label of ['电脑', '手机']) {
+    await selectDevice(`${label}版`)
+    const names = devices.filter(({ scope }) => scope === label || scope === '通用').map(({ name }) => name)
+    await expect(buttons).toHaveCount(names.length)
+    assert.deepEqual(await buttons.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label'))), names)
+    assert.deepEqual((await catalog.getByRole('link', { name: /^操作.+示例$/u }).allTextContents()).sort(), names.sort())
+    assert.equal(await catalog.getByRole('heading', { name: '日期控件选用' }).count(), Number(label === '电脑'))
+    await expect(entry('下拉选择')).toBeVisible()
+    assert.equal(await entry('数据表格').count(), Number(label === '电脑'))
+    assert.equal(await entry('手机长列表续读').count(), Number(label === '手机'))
+  }
+  await expect(catalog.getByRole('row').filter({ has: page.getByRole('link', { name: '操作下拉选择示例' }) })).toContainText('手机岗位入口')
+  const menu = catalog.getByRole('link', { name: '操作手机菜单行示例' })
+  assert.equal(new URL(await menu.getAttribute('href'), page.url()).searchParams.get('controlDevice'), 'mobile')
+  await menu.click()
+  const mode = stage.getByRole('button', { name: /^明暗模式/u })
+  await mode.click()
+  const sheet = page.getByRole('dialog', { name: '明暗模式' })
+  await sheet.getByRole('button', { name: '暗色' }).click()
+  await sheet.waitFor({ state: 'hidden' })
+  await mode.getByText('暗色').waitFor()
+  await mode.click()
+  await sheet.getByRole('button', { name: '暗色', pressed: true }).waitFor()
+  await sheet.getByRole('button', { name: '关闭' }).click()
+  await sheet.waitFor({ state: 'hidden' })
+  await mode.getByText('暗色').waitFor()
+  await page.goBack()
+  await menu.waitFor()
+  await expect(menu).toBeFocused()
+  await entry('手机二级页面').click()
+  const about = stage.getByRole('button', { name: '关于系统' })
+  for (const useKeyboard of [true, false]) {
+    await about.click()
+    await stage.getByRole('heading', { name: '系统版本' }).waitFor()
+    if (useKeyboard) await page.keyboard.press('Escape')
+    else await stage.getByRole('button', { name: '返回我的' }).click()
+    await expect(about).toBeFocused()
+  }
+  await entry('任务处理三步').click()
+  await stage.getByTestId('mobile-task-flow-steps').waitFor()
+  await page.getByRole('button', { name: '回执开放条件', exact: true }).click()
+  await stage.locator('[data-step-key="result"][data-sample-usage-highlight]').waitFor()
+  await selectDevice('电脑版')
+  await stage.locator('[data-step-key="confirm"]').waitFor()
+  await entry('页面状态').click()
+  await stage.getByRole('region', { name: '电脑切页样例' }).waitFor()
+  await selectDevice('手机版')
+  await stage.getByRole('region', { name: '手机页面状态样例' }).waitFor()
+  await entry('筛选与搜索').click()
+  await stage.locator('.erp-control-filter-preview--mobile').waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await waitForFiniteAnimations(page)
+  assert(await stage.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), '窄屏筛选样例应完整露出搜索和筛选按钮')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await selectDevice('电脑版')
+  const sampleSearch = stage.getByRole('textbox', { name: '演示搜索', exact: true })
+  await sampleSearch.fill('未提交的查询词')
+  await selectDevice('手机版')
+  await stage.locator('.erp-control-filter-preview--mobile').waitFor()
+  await selectDevice('电脑版')
+  await expect(sampleSearch).toHaveValue('未提交的查询词')
+  const search = page.getByLabel('搜索组件设计', { exact: true })
+  await search.fill('MobilePicker')
+  await search.press('Enter')
+  await directory.getByText('没有匹配的组件或样例').waitFor()
+  await selectDevice('手机版')
+  await expect(buttons).toHaveCount(1)
+  await entry('手机底部单选').click()
+  await stage.getByRole('button', { name: /^查看岗位/u }).waitFor()
+  await page.reload()
+  await expect(search).toHaveValue('MobilePicker')
+  await expect(entry('手机底部单选')).toHaveAttribute('aria-current', 'page')
+  await selectDevice('电脑版')
+  await directory.getByText('没有匹配的组件或样例').waitFor()
+  await expect(stage).toHaveCount(0)
+  await page.goBack()
+  await stage.getByRole('button', { name: /^查看岗位/u }).waitFor()
+  await search.fill('')
+  await search.press('Enter')
+  await entry('手机菜单行').waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await assertNoHorizontalOverflow(page, '手机版组件目录')
+  await selectDevice('全部')
+  await expect(buttons).toHaveCount(devices.length)
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await entry('组件使用指南').click()
+  await catalog.waitFor()
+}
+
 export function createDevSharedComponentScenarios({
   assert,
   assertNoHorizontalOverflow,
   customerRuntimeEffectiveSession,
   outputDir,
 }) {
+  const assertDatePopup = async (trigger, panel, above = false) => {
+    await panel.waitFor()
+    const page = trigger.page()
+    await waitForFiniteAnimations(page)
+    const [input, popup] = await Promise.all([trigger.boundingBox(), panel.boundingBox()])
+    assert(input && popup, '日期入口和日历面板均可见')
+    const gap = above ? input.y - popup.y - popup.height : popup.y - input.y - input.height
+    const { width, height } = page.viewportSize()
+    assert(
+      Math.abs(popup.x - input.x) <= 1 && gap >= 0 && gap <= 12 &&
+        popup.y >= 0 && popup.y + popup.height <= height && popup.x + popup.width <= width,
+      `日历应在日期框${above ? '上' : '下'}方左对齐并留在窗口内 ${JSON.stringify({ input, popup })}`
+    )
+  }
   const assertSelectedRule = async (usage, name) => {
     const row = usage.locator('tr[data-usage-selected]')
     assert.equal(await row.count(), 1, `「${name}」应是唯一选中的规则`)
@@ -141,6 +315,132 @@ export function createDevSharedComponentScenarios({
     ...createDevBusinessComponentScenarios({ assert, assertNoHorizontalOverflow, customerRuntimeEffectiveSession }),
     ...createDevToolbarExampleScenarios({ assert, assertNoHorizontalOverflow, outputDir }),
     {
+      name: 'dev-ui-document-status-history',
+      path: '/__dev/ui-design?page=controls',
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const layout = page.getByRole('region', { name: '组件设计', exact: true })
+        const directory = layout.getByRole('navigation', { name: '组件设计目录', exact: true })
+        const search = layout.getByRole('textbox', { name: '搜索组件设计' })
+        for (const [query, label] of [
+          ['DocumentStatusHistory', '单据状态记录'], ['BusinessDetailsModal', '单据状态记录'],
+          ['DocumentStatusTimeline', '单据状态记录'], ['DocumentAction', '单据状态记录'],
+          ['BusinessEventMark', '业务动作与状态'], ['BusinessStatusTag', '业务动作与状态'],
+          ['BusinessStateText', '业务动作与状态'],
+          ['BusinessDetailsReading', '单据状态记录'], ['WorkflowTaskEventTrail', '当前单据的流程进度'],
+          ['WorkflowTrackingDrawer', '当前单据的流程进度'],
+        ]) {
+          await search.fill(query)
+          await search.press('Enter')
+          await page.waitForURL((url) => url.searchParams.get('controlq') === query)
+          await directory.getByRole('button', { name: label, exact: true }).click()
+          await expect(layout.locator('[data-control-guide-match]')).toContainText(query)
+        }
+      },
+    },
+    {
+      name: 'dev-ui-split-divider',
+      path: '/__dev/ui-design?page=controls&control=components',
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+      verify: async (page) => {
+        const directory = page.getByRole('navigation', { name: '组件设计目录' })
+        const search = page.getByRole('textbox', { name: '搜索组件设计' })
+        const sample = page.getByRole('region', { name: '交互样例' })
+        const open = async (query, variant) => {
+          await search.fill(query)
+          await search.press('Enter')
+          await page.waitForURL((url) => url.searchParams.get('controlq') === query)
+          const entry = directory.locator('[data-control-entry="directory:split-divider"]')
+          await expect(entry).toHaveCount(1)
+          await entry.click()
+          await page.waitForURL((url) => url.searchParams.get('control') === 'split-divider')
+          await expect(page.locator('.erp-control-library-heading code')).toHaveText('SplitDivider')
+          await expect(sample.getByRole('radio', { name: variant, exact: true })).toBeChecked()
+        }
+        await directory.getByRole('region', { name: '导航与视图' }).getByRole('button', { name: '左右分栏' }).waitFor()
+        for (const word of ['左右分栏', '拖动分栏', '目录与正文', '分隔条', 'SplitDivider', 'SplitLayout', '分栏']) await open(word, '可拖动分栏')
+        const divider = sample.getByRole('slider', { name: '调整文档列表宽度' })
+        const docs = sample.getByRole('group', { name: '文档目录' })
+        const body = sample.getByRole('article', { name: '文档正文' })
+        await docs.getByRole('button', { name: '架构边界' }).click()
+        const outer = page.getByRole('slider', { name: '调整组件目录宽度', exact: true })
+        const catalogWidth = async () => (await page.locator('.erp-control-library-directory').boundingBox()).width
+        const baseWidth = await catalogWidth()
+        const outerBox = await outer.boundingBox()
+        const outerSpace = await outer.evaluate((node) => node.parentElement.clientWidth - node.offsetWidth)
+        assert(Math.abs(baseWidth - Math.min(420, Math.round(outerSpace / 4))) <= 1, '组件目录按可用宽度的四分之一打开')
+        const x = outerBox.x + outerBox.width / 2
+        const y = outerBox.y + outerBox.height / 2
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        await page.mouse.move(x - 70, y, { steps: 8 })
+        await expect.poll(catalogWidth).toBeCloseTo(baseWidth - 70, 0)
+        await page.mouse.up()
+        await expect(body).toContainText('业务与系统职责')
+        const initial = await divider.evaluate((node) => Math.round((node.parentElement.clientWidth - node.offsetWidth) / 4))
+        await expect(divider).toHaveAttribute('aria-valuenow', String(initial))
+        const box = await divider.boundingBox()
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2, { steps: 8 })
+        await expect.poll(async () => (await docs.boundingBox()).width).toBeCloseTo(initial - 60, 0)
+        await page.keyboard.press('Escape')
+        await page.mouse.up()
+        await expect.poll(async () => (await docs.boundingBox()).width).toBeCloseTo(initial, 0)
+        await divider.press('ArrowRight')
+        await expect(divider).toHaveAttribute('aria-valuenow', String(initial + 20))
+        await divider.dblclick()
+        await expect(divider).toHaveAttribute('aria-valuenow', String(initial))
+        await verifyQuickDividerDrag(page, divider)
+        await expect(body).toContainText('业务与系统职责')
+        await page.screenshot({ path: `${outputDir}/split-divider-docs.png` })
+        await page.setViewportSize({ width: 820, height: 900 })
+        await expect(divider).toBeHidden()
+        await expect(body).toBeVisible()
+        assert(await sample.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
+        await page.setViewportSize({ width: 1920, height: 1080 })
+        await expect(divider).toBeVisible()
+        await expect.poll(catalogWidth).toBeCloseTo(baseWidth - 70, 0)
+        await open('固定分栏', '固定分栏')
+        await page.reload()
+        await expect(sample.getByRole('radio', { name: '固定分栏', exact: true })).toBeChecked()
+        await expect.poll(catalogWidth).toBeCloseTo(baseWidth - 70, 0)
+        await expect(sample.getByRole('slider')).toHaveCount(0)
+        await outer.press('Enter')
+        await expect.poll(catalogWidth).toBeCloseTo(baseWidth, 0)
+        assert((await docs.boundingBox()).x < (await body.boundingBox()).x, '固定分栏并排显示')
+        await docs.getByRole('button', { name: '架构边界' }).click()
+        await expect(body).toContainText('业务与系统职责')
+        await open('RecordDetailLayout', '列表与详情')
+        const detail = sample.getByRole('complementary', { name: '采购记录' })
+        await detail.getByRole('button', { name: '下一条' }).click()
+        await verifyColumnDivider(page, detail)
+        const recordBox = await sample.locator('.erp-record-layout:visible').boundingBox()
+        const detailBox = await detail.boundingBox()
+        assert(detailBox.y + detailBox.height <= recordBox.y + recordBox.height + 1, '详情应完整显示在样例区内')
+        await page.screenshot({ path: `${outputDir}/split-divider-records.png` })
+        await expect(detail).toContainText('规格调整，原单停止采购。')
+        await open('WorkspaceSplitter', '页头分栏')
+        const workspace = sample.getByRole('separator', { name: '调整工作区左栏宽度' })
+        await sample.getByRole('textbox', { name: '搜索采购订单' }).fill('填充棉')
+        await verifyQuickDividerDrag(page, workspace.locator('.ant-splitter-bar-dragger'))
+        await expect(sample.getByRole('textbox', { name: '搜索采购订单' })).toHaveValue('填充棉')
+        await workspace.press('ArrowLeft')
+        await expect(workspace).toHaveAttribute('aria-valuenow', '49')
+        await expect(sample.getByRole('textbox', { name: '搜索收货记录' })).toHaveValue('')
+        await workspace.press('Enter')
+        await expect(workspace).toHaveAttribute('aria-valuenow', '50')
+        const receipts = await assertSampleUsageCatalog(page, assert, [{
+          control: 'split-divider',
+          href: '/__dev/ui-design?page=controls&control=split-divider&controlSection=usage',
+          names: ['可拖动分栏', '固定分栏', '列表与详情', '页头分栏'],
+        }])
+        await writeFile(`${outputDir}/split-divider-usage.json`, JSON.stringify(receipts, null, 2))
+        assertSampleUsagePaint(assert, receipts)
+      },
+    },
+    {
       name: 'dev-ui-component-directory-search',
       path: '/__dev/ui-design?page=controls',
       viewport: { width: 1440, height: 900 },
@@ -232,14 +532,55 @@ export function createDevSharedComponentScenarios({
           await returnToResults(result, query)
         }
 
-        const mermaidResult = await openResult('MermaidDiagram', 'Mermaid 图表', 'mermaid-diagram')
+        const mermaidResult = await openResult('DiagramViewer', '图形查看器', 'diagram-viewer')
         const mermaid = stage.locator('[data-mermaid-status]')
         await assertMermaidDefaultView(page, mermaid, assert)
         await expect(mermaid.locator('.erp-markdown-mermaid__inline-inspection')).toHaveCount(0)
         await expect(mermaid).toHaveAttribute('data-mermaid-direction', 'LR')
+        await expect(mermaid.locator('[data-line-kind="exception"]')).toContainText('异常分支 2')
+        await mermaid.getByRole('button', { name: '收起图例栏' }).click()
+        await expect(mermaid.locator('.erp-connections__legend')).toHaveCount(0)
+        await mermaid.getByRole('button', { name: '展开图例栏' }).click()
+        await expect(mermaid.locator('.erp-connections__legend')).toBeVisible()
+        await expect(mermaid.getByRole('slider', { name: '调整图例宽度' })).toHaveCount(0)
+        await page.setViewportSize({ width: 1920, height: 1080 })
+        await verifyLegendDivider(page, mermaid, { mermaid: true })
+        try {
+          await page.emulateMedia({ media: 'print' })
+          await expect(mermaid.locator('.app-split-divider')).toHaveCSS('display', 'none')
+          await expect(mermaid.locator('.erp-connections__legend')).toHaveCSS('display', 'none')
+        } finally {
+          await page.emulateMedia({ media: 'screen' })
+        }
+        await page.setViewportSize({ width: 1440, height: 900 })
+        await expect(mermaid.getByRole('slider', { name: '调整图例宽度' })).toHaveCount(0)
+        const detailRule = usage.getByRole('button', { name: '交互图与详细样式', exact: true })
+        const checkDiagramDetails = async () => {
+          const pair = await assertStraightWires(
+            mermaid.locator('g.edgePaths path:is([data-id="rejected"], [data-id="resubmit"])'),
+            await mermaid.getAttribute('data-mermaid-direction'),
+            2
+          )
+          assert(pair[0].span * pair[1].span < 0 && Math.abs(pair[0].track - pair[1].track) >= 5,
+            '退回和重新提交应分轨并且方向相反')
+          await assertSelectedRule(usage, '交互图与详细样式')
+          const node = mermaid.locator('[data-mermaid-node-id="review"][data-sample-usage-highlight]')
+          const label = mermaid.locator('g.edgeLabel[data-sample-usage-highlight]')
+          await expect(node.locator('.erp-mermaid-node-caption')).toHaveText('审核岗')
+          await expect(label).toHaveText('通过')
+          await assertMarkedTarget(node)
+          await assertMarkedTarget(label)
+        }
+        const detailRow = usage.getByRole('row', { name: /^交互图与详细样式/u })
+        await detailRow.getByRole('cell').last().click()
+        await checkDiagramDetails()
         await switchMermaidLayout(page, mermaid, assert)
         await expect(mermaid).toHaveAttribute('data-mermaid-direction', 'TB')
-        await assertNoHorizontalOverflow(page, 'Mermaid 图表样例')
+        await checkDiagramDetails()
+        await detailRule.press('Enter')
+        await expect(detailRule).toHaveAttribute('aria-pressed', 'false')
+        await expect(mermaid.locator('[data-sample-usage-highlight]')).toHaveCount(0)
+        await assertNoHorizontalOverflow(page, '图形查看器样例')
         await mermaid.locator('[data-diagram-zoom-action="fit"]').click()
         await assertMermaidZoomMode(mermaid, assert, 'fit')
         const canvas = mermaid.locator('[data-mermaid-zoom]')
@@ -253,7 +594,10 @@ export function createDevSharedComponentScenarios({
 
         const fullscreen = mermaid.getByRole('button', { name: '全屏查看示例审核流程', exact: true })
         await fullscreen.click()
-        await expect(stage.getByRole('dialog', { name: '示例审核流程全屏查看' })).toBeVisible()
+        const whole = stage.getByRole('dialog', { name: '示例审核流程全屏查看' })
+        await expect(whole).toBeVisible()
+        await verifyLegendDivider(page, mermaid, { mermaid: true })
+        await expect(whole).toBeVisible()
         await mermaid.getByRole('button', { name: '退出示例审核流程全屏', exact: true }).press('Escape')
         await expect(fullscreen).toBeFocused()
         await assertMermaidZoomMode(mermaid, assert, 'fit-all')
@@ -266,10 +610,10 @@ export function createDevSharedComponentScenarios({
         const svg = await readFile(await svgDownload.path(), 'utf8')
         assert.match(svg, /<svg\b/u)
         assert.match(svg, /补充资料/u)
-        await returnToResults(mermaidResult, 'MermaidDiagram')
+        await returnToResults(mermaidResult, 'DiagramViewer')
         for (const query of ['Mermaid', '流程图']) {
           await submit(query)
-          await expect(entry('Mermaid 图表')).toBeVisible()
+          await expect(entry('图形查看器')).toBeVisible()
         }
 
         const noteResult = await openResult('编辑备注', '多行文本', 'text-area')
@@ -399,13 +743,15 @@ export function createDevSharedComponentScenarios({
         }
         await inherited('08').waitFor()
         await stage.getByLabel('整单交期', { exact: true }).click()
+        await assertDatePopup(stage.locator('[data-sample-part="delivery-header"] .ant-picker'), calendar.locator('.ant-picker-panel-container'))
         await choose('2026-11-10')
         await inherited('10').waitFor()
         const second = stage.locator('[data-sample-part="delivery-override"] input')
         assert.equal(await second.inputValue(), '2026/11/12')
         await inherited('10').click()
-        await choose('2026-11-16')
         const first = stage.locator('[data-sample-part="delivery-inherited"] .ant-picker')
+        await assertDatePopup(first, calendar.locator('.ant-picker-panel-container'))
+        await choose('2026-11-16')
         await expect(first.locator('input')).toHaveValue('2026/11/16')
         assert.equal(await second.inputValue(), '2026/11/12')
         await first.hover()
@@ -508,14 +854,14 @@ export function createDevSharedComponentScenarios({
           'DateInput',
           'DateTimeInput',
           'DateRangeFilter',
-          'MermaidDiagram',
+          'DiagramViewer',
           'PrintEditableText',
           'MaterialContractMetaPair',
         ]) {
           await catalog.locator('tbody td:nth-child(2)').filter({ hasText: name }).waitFor()
         }
         const sampleLinks = catalog.getByRole('region', { name: '组件样例与真实页面', exact: true })
-        await expect(sampleLinks.getByRole('row', { name: /Mermaid 图表/u })).toContainText('业务规则 · 状态流转')
+        await expect(sampleLinks.getByRole('row', { name: /图形查看器/u })).toContainText('业务规则 · 状态流转')
         for (const row of await sampleLinks.locator('tbody tr').all()) {
           const sample = row.getByRole('link', { name: /^操作.+示例$/u })
           const usage = row.getByRole('link', { name: /^查看.+用法要求$/u })
@@ -554,11 +900,11 @@ export function createDevSharedComponentScenarios({
         await directory.locator('.erp-directory-header').getByText('组件目录', { exact: true }).waitFor()
         assert.equal(await directory.locator('.erp-directory-item').first().innerText(), '组件使用指南', '指南固定在目录首项')
         assert.deepEqual(await directory.locator('[data-control-group] > .erp-directory-group__label').allTextContents(), groupTitles)
-        const entries = await directory.locator('.erp-directory-branch button').allTextContents()
+        const entries = await directory.locator('.erp-directory-branch button > span:first-child').allTextContents()
         const branchLayout = await inputGroup.evaluate((group) => {
           const branch = group.querySelector('.erp-directory-branch')
           const parentLabel = group.querySelector(':scope > .erp-directory-group__label > span:last-child')
-          const childLabel = branch.querySelector('button > span:last-child')
+          const childLabel = branch.querySelector('button > span:first-child')
           return {
             indent: childLabel.getBoundingClientRect().left - parentLabel.getBoundingClientRect().left,
             guideWidth: getComputedStyle(branch).borderInlineStartWidth,
@@ -569,8 +915,9 @@ export function createDevSharedComponentScenarios({
         const guideEntries = await catalog.getByRole('link', { name: /^操作.+示例$/u }).allTextContents()
         assert.deepEqual(entries.sort(), guideEntries.sort(), '分组完整覆盖选用页的样例入口')
         assert.equal(await directory.locator('code').count(), 0, '代码名放在样例正文')
-        await expect(navigationGroup.getByRole('button', { name: 'Mermaid 图表', exact: true })).toBeVisible()
-        for (const title of ['业务表单与明细', '筛选与搜索', '页签与视图', '抽屉内查看附件', '危险操作确认']) {
+        await verifyControlDevices(page, assert, assertNoHorizontalOverflow)
+        await expect(navigationGroup.getByRole('button', { name: '图形查看器', exact: true })).toBeVisible()
+        for (const title of ['业务表单与明细', '筛选与搜索', '页签与视图', '分栏内查看附件', '危险操作确认']) {
           await compositionGroup.getByRole('button', { name: title, exact: true }).waitFor()
         }
         await directory.getByRole('region', { name: '操作与反馈', exact: true })
@@ -611,7 +958,7 @@ export function createDevSharedComponentScenarios({
         await catalog.waitFor()
 
         for (const [query, title, control] of [
-          ['附件预览', '抽屉内查看附件', 'attachment-drawer'],
+          ['附件预览', '分栏内查看附件', 'attachment-drawer'],
           ['作废草稿', '危险操作确认', 'danger-confirm'],
         ]) {
           await submitSearch(query)
@@ -628,8 +975,8 @@ export function createDevSharedComponentScenarios({
 
         await submitSearch('业务日期')
         await compositionGroup.waitFor({ state: 'detached' })
-        await directory.getByRole('button', { name: '业务日期、日期时间及日期范围筛选', exact: true }).click()
-        await catalog.locator('[data-control-guide-match]').getByText(/业务日期、日期时间及日期范围筛选/u).waitFor()
+        await directory.getByRole('button', { name: 'ERP 与工作台的日期、日期时间及范围筛选', exact: true }).click()
+        await catalog.locator('[data-control-guide-match]').getByText(/ERP 与工作台的日期、日期时间及范围筛选/u).waitFor()
         await search.fill('')
         await search.press('Enter')
         await catalogEntry.click()
@@ -1506,7 +1853,9 @@ export function createDevSharedComponentScenarios({
         await assertMarkedTarget(stage.getByRole('group', { name: '演示风险筛选', exact: true }))
         await search.fill('未提交的查询词')
         await clickRule('手机快捷项')
-        await assertMarkedTarget(stage.locator('.erp-control-filter-preview--mobile .erp-horizontal-scroll'))
+        const selectedQuick = stage.locator('.erp-control-filter-preview--mobile [aria-label="演示风险筛选"] .erp-filter-chip[aria-pressed="true"]')
+        await expect(selectedQuick).toHaveAttribute('data-sample-usage-highlight', '')
+        await assertMarkedTarget(selectedQuick)
         assert.equal(await stage.locator('.erp-mobile-search input').count(), 0)
         await clickRule('主搜索')
         const mobileSearch = stage.getByTestId('mobile-list-search-toggle')
@@ -1524,7 +1873,14 @@ export function createDevSharedComponentScenarios({
         const secondary = usage.getByRole('button', { name: '次级条件', exact: true })
         await secondary.press('Enter')
         const panel = page.locator('.erp-business-filter-popover').getByRole('dialog', { name: '筛选条件', exact: true })
-        await assertMarkedTarget(panel.locator('.erp-filter-popover-panel__fields'))
+        const controls = panel.locator('.erp-filter-popover-panel__fields')
+        await controls.locator('.ant-select-selector').waitFor()
+        const chips = controls.locator('.erp-filter-chip')
+        assert(await chips.count() > 0)
+        for (const control of [...await chips.all(), controls.locator('.ant-select-selector')]) {
+          await expect(control).toHaveAttribute('data-sample-usage-highlight', '')
+          await assertMarkedTarget(control)
+        }
         assert.equal(await search.inputValue(), '未提交的查询词')
         await page.waitForFunction(() => Boolean(document.activeElement?.closest('.erp-business-filter-popover__content')))
         await page.keyboard.press('Escape')
@@ -1586,7 +1942,8 @@ export function createDevSharedComponentScenarios({
         await assertMarkedTarget(app.locator('.ant-modal-content.erp-control-usage-highlight'))
         await closeWithEscape(app, '遮罩与焦点')
         await openPart('尺寸与页脚')
-        await assertMarkedTarget(app.locator('.ant-modal-footer.erp-control-usage-highlight'))
+        await assertMarkedTarget(app.locator('.ant-modal-content.erp-control-usage-highlight'))
+        await assertMarkedTarget(app.locator('.ant-modal-footer button.erp-control-usage-highlight'))
         assert.equal(await app.locator('.ant-modal-header.erp-control-usage-highlight').count(), 0)
         await closeWithEscape(app, '尺寸与页脚')
 
@@ -1647,7 +2004,8 @@ export function createDevSharedComponentScenarios({
         await closeWithEscape(drawer, '标题与上下文')
         await openPart('宽度与附加动作')
         await assertMarkedTarget(drawer.and(page.locator('.erp-control-usage-highlight')))
-        await assertMarkedTarget(drawer.getByRole('button', { name: '查看交期', exact: true }))
+        await assertMarkedTarget(drawer.locator('[data-sample-part="drawer-due-date"].erp-control-usage-highlight'))
+        await expect(drawer.locator('[data-sample-part="drawer-due-date"]')).toHaveText('样例交期 2026-10-24')
         await closeWithEscape(drawer, '宽度与附加动作')
 
         await openPart('侧边展开')
@@ -1655,21 +2013,22 @@ export function createDevSharedComponentScenarios({
         await page.evaluate(() => {
           const root = document.getElementById('root')
           const search = root.querySelector('input[aria-label="搜索组件设计"]')
-          if (!root.inert || !search) throw new Error('抽屉打开时，组件搜索应在隔离的背景内')
+          const panel = root.querySelector('.erp-control-library-stage .app-side-target:not([hidden])')
+          if (root.inert || !panel || !search) throw new Error('详情分栏应与组件搜索同时可用')
           const observeClose = new MutationObserver(() => {
-            if (root.inert) return
+            if (!panel.hidden) return
             observeClose.disconnect()
             search.focus({ preventScroll: true })
             if (document.activeElement === search) search.dataset.drawerFocusTaken = 'true'
           })
-          observeClose.observe(root, { attributes: true, attributeFilter: ['inert'] })
+          observeClose.observe(panel, { attributes: true, attributeFilter: ['hidden'] })
         })
         await page.keyboard.press('Escape')
         const search = page.getByRole('textbox', { name: '搜索组件设计', exact: true })
         await search.and(page.locator('[data-drawer-focus-taken="true"]')).waitFor()
         await drawer.waitFor({ state: 'hidden' })
         await waitForFiniteAnimations(page, { selector: '.ant-drawer' })
-        assert(await search.evaluate((input) => document.activeElement === input), '抽屉退场结束后保留搜索框的新焦点')
+        assert(await search.evaluate((input) => document.activeElement === input), '收起分栏后保留搜索框的新焦点')
         await assertSelectedRule(usage, '侧边展开')
 
         await goTo('alert-dialog')
@@ -1847,7 +2206,9 @@ export function createDevSharedComponentScenarios({
         }
         const chooseState = (name) => stage.getByRole('radio', { name, exact: true }).locator('..').click()
         const resetSample = () => stage.getByRole('button', { name: '重置日期示例', exact: true }).click()
+        const calendar = popup.locator('.ant-picker-panel-container')
         await date.click({ position: { x: 12, y: 12 } })
+        await assertDatePopup(date, calendar)
         await popup
           .locator('.ant-picker-cell-in-view[title="2026-10-09"]')
           .click()
@@ -1876,6 +2237,7 @@ export function createDevSharedComponentScenarios({
           exact: true,
         })
         await deadline.click({ position: { x: 12, y: 12 } })
+        await assertDatePopup(deadline, calendar)
         await popup
           .locator(
             '.ant-picker-time-panel-column:last-child .ant-picker-time-panel-cell'
@@ -1911,6 +2273,19 @@ export function createDevSharedComponentScenarios({
         await resetSample()
         assert.equal(await deadlineValue.innerText(), '2026-10-08T09:00')
 
+        const desktop = page.viewportSize()
+        await deadline.click()
+        await calendar.waitFor()
+        await page.setViewportSize({ width: 700, height: 844 })
+        await deadline.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        await assertDatePopup(deadline, calendar, true)
+        await page.setViewportSize({ width: 1280, height: 620 })
+        await deadline.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        await assertDatePopup(deadline, calendar, true)
+        await calendar.getByRole('button', { name: '7 天后', exact: true }).click()
+        await popup.waitFor({ state: 'hidden' })
+        await page.setViewportSize(desktop)
+
         await choose('日期范围筛选')
         const range = stage.getByRole('region', {
           name: '日期范围示例',
@@ -1918,7 +2293,7 @@ export function createDevSharedComponentScenarios({
         })
         await waitForFiniteAnimations(page)
         const dates = await openDateFilter(page, range)
-        await waitForFiniteAnimations(page)
+        await assertDatePopup(range.locator('.erp-filter-date-trigger'), page.locator('.erp-filter-date-popover:visible'))
         const [previousMonth, nextMonth, monthHeadings] = await Promise.all([
           dateFilterButton(dates, '上个月').boundingBox(),
           dateFilterButton(dates, '下个月').boundingBox(),

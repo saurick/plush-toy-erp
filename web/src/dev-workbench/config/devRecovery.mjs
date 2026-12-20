@@ -303,9 +303,12 @@ function backupRestoreEvidenceState(summary, nowMs) {
     Number.isFinite(verifiedAtMs) &&
     /^[0-9a-f]{64}$/u.test(String(receipt.reportSha256 || '')) &&
     /^[0-9a-f]{64}$/u.test(String(receipt.backupSha256 || '')) &&
-    ((Number.isSafeInteger(receipt.backupSizeBytes) &&
+    ((receipt.coverage === undefined &&
+      Number.isSafeInteger(receipt.backupSizeBytes) &&
       receipt.backupSizeBytes > 0) ||
       (receipt.coverage === 'database-and-attachments' &&
+        Number.isSafeInteger(receipt.publicTableCount) &&
+        receipt.publicTableCount > 0 &&
         Number.isSafeInteger(receipt.attachmentCount) &&
         receipt.attachmentCount >= 0 &&
         Number.isSafeInteger(receipt.attachmentBytes) &&
@@ -383,6 +386,16 @@ function backupRestoreEvidenceState(summary, nowMs) {
     at: verifiedAt,
     operationId: receipt.backupId,
     note: `隔离恢复回执已通过 · 版本 ${currentSha.slice(0, 12)}`,
+  }
+}
+
+// 仅消费已核验身份、版本和时效的回执。旧版数据库演练不能证明附件和业务读取。
+export function restoreCoverage(evidence) {
+  const attachments = evidence?.coverage === 'database-and-attachments'
+  return {
+    database: attachments || evidence?.status === 'current',
+    attachments,
+    business: attachments && evidence.businessSmoke === 'passed',
   }
 }
 
@@ -563,13 +576,10 @@ export function buildDevRecoveryOverview(
   const databaseRestore = drills.find(
     (drill) => drill.key === 'backup-restore-isolated'
   )
+  const coverage = restoreCoverage(databaseRestore.evidenceState)
   const securityChecks = SECURITY_CHECKS.map((check) => {
-    const pairedVerified =
-      check.key === 'backup' &&
-      databaseRestore.evidenceState.coverage === 'database-and-attachments'
-    const databaseVerified =
-      check.key === 'backup' &&
-      (databaseRestore.status === 'current' || pairedVerified)
+    const pairedVerified = check.key === 'backup' && coverage.attachments
+    const databaseVerified = check.key === 'backup' && coverage.database
     return Object.freeze({
       ...check,
       status: databaseVerified ? 'partial' : 'not_checked',

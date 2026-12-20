@@ -21,7 +21,7 @@ export function ImagePlaceholder({ item = {}, state = 'empty' }) {
       title={description}
     >
       <Icon aria-hidden="true" />
-      <span aria-hidden="true">{label}</span>
+      <span className="erp-business-image-thumbnail__placeholder-label" aria-hidden="true">{label}</span>
     </span>
   )
 }

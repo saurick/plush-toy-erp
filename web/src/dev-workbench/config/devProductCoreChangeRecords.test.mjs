@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { listProductChangeRecords } from './devProductCoreChangeApi.mjs'
 import {
   applyProductChange,
   currentProductChangeDecision,
@@ -141,4 +142,25 @@ test('legacy normalization keeps decisions and their original contact times', ()
   assert.throws(() => normalizeLegacyProductChange({
     ...legacy, events: [...legacy.events, { type: 'corrected', at: third, changes: [null], note: '' }],
   }), { code: 'legacyImport' })
+})
+
+const decision = { effectiveOn: '2026-12-01', rule: '收货重试沿用原结果', scope: '待入库', boundary: '只查已质检行', acceptance: '核对库存流水' }
+const record = {
+  id: 17,
+  area: 'purchase',
+  title: '内部标题',
+  status: 'confirmed',
+  events: [{ type: 'created' }, { type: 'decided', decision }, { type: 'corrected' }],
+}
+
+test('只读现有变更，不尝试从浏览器迁入记录', async (t) => {
+  const { signal } = new AbortController()
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/__dev/api/product-change-records')
+    assert.equal(options.method || 'GET', 'GET')
+    assert.equal(options.signal === signal, true)
+    return { ok: true, json: async () => ({ records: [record] }) }
+  })
+  assert.deepEqual(await listProductChangeRecords(signal), [record])
+  assert.equal(fetch.mock.calls.length, 1)
 })

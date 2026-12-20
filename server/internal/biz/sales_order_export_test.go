@@ -12,8 +12,9 @@ type salesOrderExportTestRepo struct {
 	read func(context.Context, SalesOrderExportQuery) ([]*SalesOrder, error)
 }
 
-func (r *salesOrderExportTestRepo) ExportSalesOrders(ctx context.Context, query SalesOrderExportQuery) ([]*SalesOrder, error) {
-	return r.read(ctx, query)
+func (r *salesOrderExportTestRepo) ExportSalesOrders(ctx context.Context, query SalesOrderExportQuery) (*SalesOrderExportResult, error) {
+	rows, err := r.read(ctx, query)
+	return &SalesOrderExportResult{Orders: rows}, err
 }
 
 func TestSalesOrderExportAdmissionCancellationAndPreparation(t *testing.T) {

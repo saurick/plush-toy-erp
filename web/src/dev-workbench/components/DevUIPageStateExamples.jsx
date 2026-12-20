@@ -238,9 +238,10 @@ function DesktopExample({ state, setState }) {
   )
 }
 
-export default function DevUIPageStateExamples({ annotate, usageExample } = {}) {
-  const [device, setDevice] = useState('mobile')
-  const [state, setState] = useState('loading')
+export default function DevUIPageStateExamples({ annotate, usageExample, sampleDevice } = {}) {
+  const desktop = sampleDevice === 'desktop'
+  const [device, setDevice] = useState(desktop ? 'desktop' : 'mobile')
+  const [state, setState] = useState(desktop ? 'route-loading' : 'loading')
   const [width, setWidth] = useState(390)
   const [attentionOnly, setAttentionOnly] = useState(false)
   useLayoutEffect(() => {

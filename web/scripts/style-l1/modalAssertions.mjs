@@ -51,6 +51,8 @@ export async function assertBusinessModalViewport(
       }
     }
     const body = node.querySelector('.ant-modal-body')
+    const scroller = [...body.querySelectorAll('[data-business-form-body]')]
+      .find((element) => element.getClientRects().length) || body
     return {
       viewport: { width: innerWidth, height: innerHeight },
       dialog: box(node),
@@ -61,6 +63,7 @@ export async function assertBusinessModalViewport(
         clientHeight: body.clientHeight,
         scrollHeight: body.scrollHeight,
       },
+      verticalOverflow: scroller.scrollHeight - scroller.clientHeight,
       header: box(node.querySelector('.ant-modal-header')),
       footer: box(node.querySelector('.ant-modal-footer')),
     }
@@ -97,7 +100,7 @@ export async function assertBusinessModalViewport(
   }
   if (scrollable) {
     assert.ok(
-      body.scrollHeight > body.clientHeight + 10,
+      metrics.verticalOverflow > 10,
       `${label}: long content scrolls inside the body`
     )
   }
@@ -387,33 +390,26 @@ async function assertAdminRoleModalLayout(page, { scenarioName, title }) {
   const metrics = await modal.evaluate((node) => {
     const body = node.querySelector('.erp-business-form-page__body')
     const formItems = [...node.querySelectorAll('.ant-form-item')]
-    const controls = [
-      ...node.querySelectorAll(
-        '.ant-input, .ant-input-affix-wrapper, .ant-select-selector'
-      ),
-    ]
-      .filter(
-        (control) =>
-          !(
-            control.matches('.ant-input') &&
-            control.closest('.ant-input-affix-wrapper')
-          )
-      )
-      .map((control) => {
-        const rect = control.getBoundingClientRect()
-        const style = window.getComputedStyle(control)
-        return {
-          text: control.textContent?.trim()?.slice(0, 32) || '',
-          width: rect.width,
-          height: rect.height,
-          borderRadius: style.borderRadius,
-          borderColor: style.borderColor,
-        }
-      })
+    // 逐项检查员工表单，避免把窄屏分区导航也当成登录字段。
+    const controls = formItems.map((item) => {
+      const control = item.querySelector('.ant-input-affix-wrapper, .ant-select-selector, .ant-input')
+      const label = item.querySelector('.ant-form-item-label label')?.textContent?.trim()
+      if (!control) throw new Error(`员工表单缺少控件：${label}`)
+      const rect = control.getBoundingClientRect()
+      const style = window.getComputedStyle(control)
+      return {
+        text: label,
+        width: rect.width,
+        height: rect.height,
+        borderRadius: style.borderRadius,
+        borderColor: style.borderColor,
+      }
+    })
     const bodyRect = body?.getBoundingClientRect()
 
     return {
-      hasPermissionModalClass: node.classList.contains('erp-permission-editor'),
+      sections: [...node.querySelectorAll('.erp-business-action-form [data-form-section]')]
+        .map((section) => section.dataset.formSection),
       body: bodyRect
         ? {
             width: bodyRect.width,
@@ -434,25 +430,26 @@ async function assertAdminRoleModalLayout(page, { scenarioName, title }) {
 
   assert(
     metrics.body,
-    `${scenarioName} 缺少弹窗 body: ${JSON.stringify(metrics)}`
+    `${scenarioName} 缺少员工表单正文: ${JSON.stringify(metrics)}`
   )
   assert(
-    metrics.formItemCount >= 4 && metrics.hasRoleSelect,
-    `${scenarioName} 创建员工账号弹窗缺少账号/手机号/密码/岗位字段: ${JSON.stringify(metrics)}`
+    metrics.formItemCount === 5 && metrics.hasRoleSelect,
+    `${scenarioName} 创建员工账号应保留姓名、手机号、账号、密码、岗位五项: ${JSON.stringify(metrics)}`
   )
-  assert(
-    metrics.hasPermissionModalClass,
-    `${scenarioName} 权限弹窗未挂载 erp-permission-modal，输入控件无法继承统一样式: ${JSON.stringify(metrics)}`
+  assert.deepEqual(
+    metrics.sections,
+    ['员工资料', '登录与岗位'],
+    `${scenarioName} 创建页使用业务表单分区`
   )
   assert(
     metrics.body.scrollWidth <= metrics.body.width + 8,
-    `${scenarioName} 创建员工账号弹窗出现横向滚动: ${JSON.stringify(metrics)}`
+    `${scenarioName} 创建员工账号页面出现横向滚动: ${JSON.stringify(metrics)}`
   )
   assert(
     metrics.controls.every(
       (control) => control.width >= 120 && control.height >= 30
     ),
-    `${scenarioName} 创建员工账号弹窗控件尺寸异常: ${JSON.stringify(metrics)}`
+    `${scenarioName} 创建员工账号页面控件尺寸异常: ${JSON.stringify(metrics)}`
   )
   const controlRadii = [
     ...new Set(metrics.controls.map((control) => control.borderRadius)),
@@ -460,7 +457,7 @@ async function assertAdminRoleModalLayout(page, { scenarioName, title }) {
   assert(
     controlRadii.length === 1 &&
       Number.parseFloat(controlRadii[0] || '0') === 8,
-    `${scenarioName} 创建员工账号弹窗输入框圆角不一致: ${JSON.stringify(metrics)}`
+    `${scenarioName} 创建员工账号页面输入框圆角不一致: ${JSON.stringify(metrics)}`
   )
 }
 

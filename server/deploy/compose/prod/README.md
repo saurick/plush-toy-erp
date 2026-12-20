@@ -332,12 +332,12 @@ docker build \
   -t plush-toy-erp-web:yoyoosun-dev .
 ```
 
-本地验证生产入口：
+本地验证生产制品时显式选择一个空闲验证端口。容器内的端口仍由镜像提供。
 
 ```bash
 cd "$(git rev-parse --show-toplevel)/web"
 pnpm build:all
-APP_ID=desktop PORT=5175 API_ORIGIN=http://127.0.0.1:8300 pnpm serve:prod
+APP_ID=desktop PORT="$(node ../scripts/dev-ports.mjs --find-free-aux-port)" API_ORIGIN=http://127.0.0.1:8300 pnpm serve:prod
 ```
 
 生产入口：

@@ -1,10 +1,24 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { filterVisualizationEntries, readVisualizationCardGuidance, readVisualizationChoices, readVisualizationEntries, readVisualizationGuideIntro, readVisualizationGuideSection } from './devVisualization.mjs'
+import { filterVisualizationEntries, readVisualizationChoices, readVisualizationEntries, readVisualizationGuideIntro, readVisualizationGuideSection, readVisualizationWireTypes } from './devVisualization.mjs'
 import { DEV_PAGE_TITLE_BY_ROUTE } from './devRoutes.mjs'
 
 const source = readFileSync(new URL('../../../../docs/design/可视化表达规范.md', import.meta.url), 'utf8')
+
+test('基础线型按可视化规范读取，漏项、重复或未知类型不能展示为完整图例', () => {
+  const types = readVisualizationWireTypes(source)
+  assert.deepEqual(types.map(({ label }) => label), [
+    '主流程连接', '条件分支', '异常分支', '恢复与回接', '业务移交',
+    '数据供给', '来源引用', '过账后纠正', '无向关联', '待核对关系',
+  ])
+  assert.deepEqual(types.filter(({ appearance }) => appearance.includes('无箭头')).map(({ kind }) => kind), ['association', 'pending'])
+  assert.deepEqual(readVisualizationWireTypes(source.replace('</a>异常分支 |', '</a>其他分支 |')), [])
+  assert.deepEqual(readVisualizationWireTypes(source.replace(/^.*visual-wire-exception.*$/mu, '')), [])
+  for (const name of ['condition', 'unknown']) {
+    assert.deepEqual(readVisualizationWireTypes(source.replace('visual-wire-exception', `visual-wire-${name}`)), [])
+  }
+})
 
 test('visualization choices come from the documented reader questions and limits', () => {
   const choices = readVisualizationChoices(source)
@@ -21,10 +35,7 @@ test('visualization choices come from the documented reader questions and limits
   ])
   assert.match(choices.find(({ value }) => value === 'planning').rule, /计划起止时间/u)
   assert.match(choices.find(({ value }) => value === 'progress').rule, /并行时长不能相加/u)
-  assert.match(choices.find(({ value }) => value === 'relations').preferredForms, /结构化卡片式示意图/u)
-  const guidance = readVisualizationCardGuidance(source)
-  assert.deepEqual(guidance.map(({ title }) => title), ['何时使用', '与卡片列表区分', '何时换图'])
-  assert.match(guidance[2].description, /时序图.*ERD/u)
+  assert.match(choices.find(({ value }) => value === 'relations').rule, /实体关系保留一对多和可选关联/u)
 })
 
 test('a missing choice chapter or a duplicate category is rejected instead of inventing rules', () => {
@@ -45,24 +56,24 @@ test('visualization guide tabs render their own chapters from the original speci
 test('formal catalog uses the documented question order, reading tasks, routes and rule sources', () => {
   const entries = readVisualizationEntries(source)
   assert.deepEqual(entries.map(({ question }) => question), [
-    '整个 ERP 有哪些能力', '一个订单如何履约', '节点如何连接', '系统各层负责什么', 'ERP 的接口和数据如何贯通', '采购入库有哪些办理入口', '数据表如何关联', '数据从哪里产生', '请求如何经过前后端',
+    '整个 ERP 有哪些能力', '一个订单如何履约', '节点如何连接', '复用动作后能怎样交接', '系统各层负责什么', 'ERP 的接口和数据如何贯通', '采购入库有哪些办理入口', '数据表如何关联', '数据从哪里产生', '请求如何经过前后端',
     '对象状态如何变化', '岗位负责哪些任务', '审批如何流转', '异常怎么返回主链', '已过账错误怎么处理', '修改节点影响哪里',
-    '测试覆盖哪些业务', '测试执行到哪一步', 'CI 哪些环节耗时', '如何部署', '数据库升级失败后如何处理', '代码和文档如何分类', '新旧客户有什么差异',
+    '测试覆盖哪些业务', '测试执行到哪一步', '本机哪些检查需要核对', '发布前能否继续', '发布结果如何分布', '故障后怎样核对恢复', '内外网和存储有哪些依赖', '如何部署', '数据库升级失败后如何处理', '代码和文档如何分类', '新旧客户有什么差异',
   ])
   assert.deepEqual(Object.fromEntries(Object.entries(Object.groupBy(entries, ({ task }) => task))
     .map(([task, rows]) => [task, rows.length])), {
-    业务结构: 7,
-    数据与架构: 6,
+    业务结构: 8,
+    数据与架构: 7,
     责任与治理: 4,
-    测试与执行: 4,
+    测试与执行: 7,
     资源组织: 1,
   })
   const document = new URL('../../../../docs/design/可视化表达规范.md', import.meta.url)
   for (const { interaction, links, forms, workbench } of entries) {
-    assert.ok(links[0].to.startsWith('/__dev/'))
+    assert.match(links[0].to, /^\/__dev(?:[/?#]|$)/u)
     assert.ok(interaction && workbench.tool && workbench.view)
     for (const { to } of links) {
-      if (to.startsWith('/__dev/')) assert.ok(Object.hasOwn(DEV_PAGE_TITLE_BY_ROUTE, to.split(/[?#]/u)[0]), to)
+      if (/^\/__dev(?:[/?#]|$)/u.test(to)) assert.ok(Object.hasOwn(DEV_PAGE_TITLE_BY_ROUTE, to.split(/[?#]/u)[0]), to)
       else assert.doesNotThrow(() => readFileSync(new URL(to, document)))
     }
     assert.ok(forms.length > 0 && forms.every(({ rule }) => rule))
@@ -83,12 +94,15 @@ test('formal catalog uses the documented question order, reading tasks, routes a
   ])
   const ports = entries.find(({ label }) => label === '输入输出端口关系图')
   assert.equal(new URL(ports.links[0].to, 'https://workbench.local').searchParams.get('flow_tab'), 'ports')
-  assert.deepEqual(ports.workbench, { tool: '流程探索', view: '订单履约' })
+  assert.deepEqual(ports.workbench, { tool: '建模工作台', view: '订单履约' })
+  const modeling = entries.find(({ label }) => label === '组合路径与连线契约')
+  assert.deepEqual(modeling.workbench, { tool: '建模工作台', view: '组合与核验' })
   const migration = entries.find(({ label }) => label === '迁移事务与恢复图')
   assert.equal(migration.links[0].to, '/__dev/database-migration#database-migration-recovery')
   const system = entries.find(({ label }) => label === '接口系统关系图')
   assert.equal(system.links[0].to, '/__dev/integration?view=architecture&architectureTab=system')
   const impact = entries.find(({ label }) => label === '依赖传播图')
+  assert.equal(impact.links[0].to, '/__dev/customer-config?view=import')
   assert.deepEqual(impact.workbench, { tool: '客户配置', view: '校验与影响' })
   const categories = entries.find(({ label }) => label === '树状图、脑图')
   assert.deepEqual(categories.workbench, { tool: '文档与规范', view: '项目文档' })
@@ -115,8 +129,9 @@ test('formal catalog combines the reading task with normalized search across que
   }
   assert.deepEqual(select('', 'ERP 六层职责图'), ['ERP 六层职责图'])
   assert.deepEqual(select('', '采购入库节点图'), ['采购入库节点图'])
-  assert.equal(select('业务结构', ' ').length, 7)
-  assert.equal(select('', '').length, 22)
+  assert.ok(select('业务结构', ' ').includes('组合路径与连线契约'))
+  assert.equal(select('业务结构', ' ').length, 8)
+  assert.equal(select('', '').length, 27)
 })
 
 test('formal catalog drawer reads its guides from the specification', () => {

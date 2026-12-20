@@ -12,6 +12,7 @@ import Tabs from '@/common/components/navigation/SlidingTabs'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import { Loading } from '@/common/components/loading'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
+import WorkbenchRecordList from '../components/WorkbenchRecordList.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import { DevReadingLink, DevReadingReturn } from '../components/DevReadingNavigation.jsx'
@@ -22,7 +23,7 @@ import DevTaskResponsibilityMatrix, { exportTaskResponsibilityMatrix } from '../
 import DevRoleResponsibilityGraph from '../components/DevRoleResponsibilityGraph.jsx'
 import { buildRoleResponsibilityModel, buildTaskResponsibilityView, getTaskResponsibilityRoleOptions } from '../config/devRoleResponsibilities.mjs'
 import { getRoleDisplayName } from '../../erp/utils/roleKeys.mjs'
-import { WorkbenchEmpty, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchEmpty, WorkbenchSurface, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import { readPermissionRelationshipSnapshot } from '../config/devPermissionRelationshipApi.mjs'
 import { buildPermissionMobileEntries, buildPermissionRelationshipNavigationModel } from '../config/devPermissionNavigation.mjs'
 import {
@@ -150,7 +151,7 @@ export default function DevPermissionRelationshipsPage() {
     ...getTaskResponsibilityRoleOptions(snapshot.roles),
   ], [snapshot.roles])
   const wantedDutyRole = savedDutyRole ?? (viewMode === ROLE ? requestedTarget : context.roleKeys[0])
-  const dutyRole = wantedDutyRole ?? (dutyRoleOptions.find(({ value }) => value === 'sales')?.value || dutyRoleOptions[1]?.value || '')
+  const dutyRole = wantedDutyRole ?? 'all'
   const missingDutyRole = Boolean(dutyRole && !dutyRoleOptions.some(({ value }) => value === dutyRole))
   const roleLabel = useCallback((key) => dutyRoleOptions.find(({ value }) => value === key)?.label || getRoleDisplayName(key), [dutyRoleOptions])
   const dutyView = useMemo(() => buildTaskResponsibilityView(dutyRole, dutyGroup, dutyQuery), [dutyRole, dutyGroup, dutyQuery])
@@ -507,10 +508,11 @@ export default function DevPermissionRelationshipsPage() {
                 {selectedGroup.label}
               </Text>
             </div>
-            <Table
+            <WorkbenchRecordList
+              recordLabel={(row) => row.label}
+              detailTitle="功能与可用结果"
               key={`${viewMode}/${targetKey}/${selectedGroup.key}/${keyword}/${restrictedOnly}`}
               rowKey="key"
-              size="small"
               columns={capabilityColumns}
               dataSource={selectedGroup.items}
               scroll={{ x: 680 }}
@@ -595,6 +597,7 @@ export default function DevPermissionRelationshipsPage() {
         {showDuties ? (
           <>
             <WorkbenchToolbar
+              surface
               role="group"
               aria-label="岗位职责工具"
               tools={!graphDuties ? (
@@ -654,6 +657,7 @@ export default function DevPermissionRelationshipsPage() {
         ) : (
           <>
             <WorkbenchToolbar
+              surface
               role="group"
               className="erp-permission-relationship__toolbar"
               aria-label="选择查看对象"
@@ -727,9 +731,9 @@ export default function DevPermissionRelationshipsPage() {
                   </FilterChip>
                 </div>
             ) : null}
+              <Text type="secondary">登记开发库 · 只读查询</Text>
             </WorkbenchToolbar>
-            <Text type="secondary">登记开发库 · 只读查询</Text>
-            <section className="erp-permission-relationship">
+            <WorkbenchSurface as="section" className="erp-permission-relationship">
               {notice && readingTarget ? (
                 <Alert type="warning" showIcon message={notice} />
           ) : null}
@@ -782,7 +786,7 @@ export default function DevPermissionRelationshipsPage() {
               },
             ]}
               />
-            </section>
+            </WorkbenchSurface>
           </>
         )}
       </main>

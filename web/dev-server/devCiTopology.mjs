@@ -1,18 +1,17 @@
-import { execFile } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { promisify } from 'node:util'
 
 const { parse } = createRequire(new URL('../package.json', import.meta.url))('yaml')
-const exec = promisify(execFile)
 const UNAVAILABLE = Object.freeze({ status: 'unavailable', jobs: [] })
 
 // Timing evidence supplies the jobs that exist in this pipeline. Job needs come from its source commit.
 function configuredJobNames(config, roots) {
-  const names = new Set(roots)
+  const names = new Set(roots.filter((name) => Object.hasOwn(config, name)))
   for (const name of names) {
-    for (const needs of config[name]?.needs || []) {
+    const jobNeeds = config[name]?.needs
+    if (!Array.isArray(jobNeeds)) continue
+    for (const needs of jobNeeds) {
       const job = typeof needs === 'string' ? needs : needs.job
-      if (Object.hasOwn(config, job) && !needs.optional) names.add(job)
+      if (Object.hasOwn(config, job) && !needs.optional && !needs.pipeline && !needs.project) names.add(job)
     }
   }
   return [...names]
@@ -23,9 +22,11 @@ export function projectCiTopology(source, jobNames, scope = 'observed') {
   if (!config || config.include || !Array.isArray(config.stages)) return { ...UNAVAILABLE, scope }
   const names = scope === 'configuration' ? configuredJobNames(config, jobNames) : jobNames
   const observed = new Set(names)
+  if (!names.length || observed.size !== names.length || names.length > 100) return { ...UNAVAILABLE, scope }
+  const missingRoots = jobNames.some((name) => !observed.has(name))
   const jobs = names.map((name) => {
     const job = config[name]
-    if (!job || job.extends) return { name, known: false, needs: [] }
+    if (!job || job.extends || job.parallel || (job.rules && !Array.isArray(job.rules))) return { name, known: false, needs: [] }
     const ruleNeeds = (job.rules || []).flatMap((rule) => Array.isArray(rule.needs) ? [rule.needs] : [])
     // The executed job set selects a rule variant only when its nonoptional needs identify it uniquely.
     const choices = ruleNeeds.length ? [...ruleNeeds, ...(Array.isArray(job.needs) ? [job.needs] : [])] : [job.needs]
@@ -37,22 +38,19 @@ export function projectCiTopology(source, jobNames, scope = 'observed') {
       return { name, known: independent, needs: [] }
     }
     const dependencies = matching[0].map((item) => typeof item === 'string' ? item : item.job).filter((key) => observed.has(key))
-    return { name, known: true, needs: [...new Set(dependencies)] }
+    if (dependencies.includes(name) || new Set(dependencies).size !== dependencies.length) {
+      return { name, known: false, needs: [] }
+    }
+    return { name, known: true, needs: dependencies }
   })
-  return { status: jobs.every(({ known }) => known) ? 'available' : 'partial', scope, jobs }
-}
-
-export async function readCiTopology(root, sha, jobNames, scope = 'observed') {
-  if (!/^[0-9a-f]{40}$/u.test(sha)) return { ...UNAVAILABLE, scope }
-  try {
-    const { stdout } = await exec('git', ['show', `${sha}:.gitlab-ci.yml`], {
-      cwd: root,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
-      timeout: 2000,
-      maxBuffer: 512 * 1024,
-    })
-    return projectCiTopology(stdout, jobNames, scope)
-  } catch {
-    return { ...UNAVAILABLE, scope }
+  // A cyclic needs graph is not a pipeline. Never draw it as a verified path.
+  const pending = new Map(jobs.map((job) => [job.name, job.needs]))
+  while (pending.size) {
+    const before = pending.size
+    for (const [name, needs] of pending) {
+      if (needs.every((key) => !pending.has(key))) pending.delete(name)
+    }
+    if (before === pending.size) return { ...UNAVAILABLE, scope }
   }
+  return { status: !missingRoots && jobs.every(({ known }) => known) ? 'available' : 'partial', scope, jobs }
 }

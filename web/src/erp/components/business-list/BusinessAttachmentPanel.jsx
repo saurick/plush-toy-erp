@@ -36,6 +36,7 @@ import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
 import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import BusinessAttachmentThumbnail from './BusinessAttachmentThumbnail.jsx'
+import BusinessFormSection from './BusinessFormSection.jsx'
 
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import BusinessImage from '../media/BusinessImage.jsx'
@@ -62,7 +63,7 @@ import {
 } from '../../utils/businessAttachmentPanelState.mjs'
 import { PRINT_APPENDIX_ATTACHMENT_TYPE } from '../../utils/businessAttachmentPrintAppendix.mjs'
 import { isMutationResultUnknown } from '../../utils/sourceDocumentMutation.mjs'
-import { BusinessFormPendingAttachmentsContext } from './BusinessFormPageContext.js'
+import { BusinessFormDraftContext, BusinessFormPendingAttachmentsContext } from './BusinessFormPageContext.js'
 
 const MAX_ATTACHMENT_SIZE = AttachmentPolicy.maxBytes
 const MAX_ATTACHMENT_SIZE_LABEL = `${MAX_ATTACHMENT_SIZE / (1024 * 1024)}MB`
@@ -183,7 +184,7 @@ function createUploadIssueItems(failed, targetOwnerId) {
       ...item,
       upload_status: resultUnconfirmed ? 'unconfirmed' : 'failed',
       upload_error: resultUnconfirmed
-        ? '上传结果尚未确认，请刷新附件列表核对，不要直接重试'
+        ? '请核对列表中的已上传文件，避免重复上传。'
         : getActionErrorMessage(error, '上传该附件'),
       retry_owner_id: targetOwnerId,
     }
@@ -285,6 +286,7 @@ const BusinessAttachmentPanel = forwardRef(
     const scopeRef = useRef(scope)
     const [attachments, setAttachments] = useState([])
     const [pendingAttachments, setPendingAttachments] = useState([])
+    const formOpen = useContext(BusinessFormDraftContext)?.open ?? true
     const reportPendingAttachments = useContext(
       BusinessFormPendingAttachmentsContext
     )
@@ -293,7 +295,7 @@ const BusinessAttachmentPanel = forwardRef(
     const [loading, setLoading] = useState(false)
     const [uploading, setUploading] = useState(false)
     const [preparing, setPreparing] = useState(false)
-    const [loadError, setLoadError] = useState('')
+    const [loadError, setLoadError] = useState(null)
     const [category, setCategory] = useState('all')
     const [dragging, setDragging] = useState(false)
     const [uploadProgress, setUploadProgress] = useState(null)
@@ -348,10 +350,12 @@ const BusinessAttachmentPanel = forwardRef(
       withdrawing,
     ])
 
+    const sectioned = variant === 'section' && !compact
     const containerClassName = useMemo(
       () =>
         [
           'business-attachment-panel',
+          sectioned ? 'business-attachment-panel--section' : '',
           variant === 'inline' ? 'business-attachment-panel--inline' : '',
           variant === 'manager' ? 'business-attachment-panel--manager' : '',
           compact ? 'business-attachment-panel--compact' : '',
@@ -359,7 +363,7 @@ const BusinessAttachmentPanel = forwardRef(
         ]
           .filter(Boolean)
           .join(' '),
-      [className, compact, variant]
+      [className, compact, sectioned, variant]
     )
     const listItems = useMemo(
       () => [
@@ -433,11 +437,11 @@ const BusinessAttachmentPanel = forwardRef(
         if (!ownerType || targetOwnerId <= 0) {
           setAttachments([])
           setLoading(false)
-          setLoadError('')
+          setLoadError(null)
           return
         }
         setLoading(true)
-        setLoadError('')
+        setLoadError(null)
         try {
           const nextItems = await listBusinessAttachments({
             owner_type: ownerType,
@@ -454,7 +458,10 @@ const BusinessAttachmentPanel = forwardRef(
             request === listRequestRef.current &&
             requestScope === scopeRef.current
           ) {
-            setLoadError(getActionErrorMessage(error, '加载业务附件'))
+            setLoadError({
+              ownerId: targetOwnerId,
+              message: getActionErrorMessage(error, '加载业务附件'),
+            })
           }
         } finally {
           if (
@@ -543,7 +550,8 @@ const BusinessAttachmentPanel = forwardRef(
     }, [resolveBatchRetryDecision])
 
     useEffect(() => {
-      // 先激活当前归属再加载，清理与重启必须使用同一个请求生命周期。
+      // 编辑页关闭后仍挂载，再次打开同一条记录也要读取最新附件。
+      if (!formOpen) return undefined
       scopeRef.current = scope
       const previous = previousOwnerRef.current
       if (
@@ -562,7 +570,7 @@ const BusinessAttachmentPanel = forwardRef(
         listRequestRef.current += 1
         scopeRef.current = ''
       }
-    }, [clearPendingAttachments, normalizedOwnerId, ownerType, reload, scope])
+    }, [clearPendingAttachments, formOpen, normalizedOwnerId, ownerType, reload, scope])
 
     const waitForBatchRetryDecision = useCallback((nextState) => {
       const previousResolve = batchRetryResolveRef.current
@@ -868,7 +876,7 @@ const BusinessAttachmentPanel = forwardRef(
       if ((batchRetryState?.unconfirmedItems || []).length > 0) {
         message.warning({
           key: uploadMessageKey,
-          content: '请刷新附件列表核对结果，确认未上传后再重新选择',
+          content: '请先核对已上传文件，确认未上传后再重新选择',
         })
       } else if (waitingForSavedRecord) {
         message.info({
@@ -1117,6 +1125,17 @@ const BusinessAttachmentPanel = forwardRef(
       if (item.__kind === 'pending') {
         return [
           renderPreviewAction(item),
+          item.upload_status === 'unconfirmed' && !loadError ? (
+            <Button
+              key="recheck"
+              size="small"
+              loading={loading}
+              disabled={uploading || preparing || withdrawing}
+              onClick={() => reload(item.retry_owner_id)}
+            >
+              重新核对
+            </Button>
+          ) : null,
           item.upload_status === 'failed' && !uploadWithForm ? (
             <Button
               key="retry-pending"
@@ -1223,7 +1242,8 @@ const BusinessAttachmentPanel = forwardRef(
       )
     }
 
-    const toolbar = (
+    const showHelp = (compact || sectioned) && (!missingOwner || canQueuePending)
+    const toolbar = imagesOnly && !showHelp ? null : (
       <div className="business-attachment-panel__toolbar">
         {imagesOnly ? null : <FilterChipGroup
           aria-label="附件分类"
@@ -1231,20 +1251,7 @@ const BusinessAttachmentPanel = forwardRef(
           value={category}
           onChange={setCategory}
         />}
-        {compact && (!missingOwner || canQueuePending) ? <BusinessHelpLabel iconOnly label={title} description={panelDescription} /> : null}
-        {!missingOwner ? (
-          <Button
-            type="text"
-            className="business-attachment-panel__refresh"
-            aria-label="刷新列表"
-            icon={<RedoOutlined aria-hidden="true" />}
-            loading={loading}
-            disabled={uploading || preparing}
-            onClick={() => reload()}
-          >
-            刷新
-          </Button>
-        ) : null}
+        {showHelp ? <BusinessHelpLabel iconOnly label={title} description={panelDescription} /> : null}
       </div>
     )
     const saveHint = pendingAttachments.length > 0 && (uploadWithForm || (missingOwner && canQueuePending))
@@ -1258,8 +1265,8 @@ const BusinessAttachmentPanel = forwardRef(
       canUploadHere
     )
 
-    return (
-      <section id={sectionId} className={containerClassName} aria-label={title} data-detail-section={title} tabIndex={-1}>
+    const content = (
+      <>
         {compact ? (
           <div className="business-attachment-panel__compact-header">
             <span className="business-attachment-panel__compact-copy">
@@ -1277,9 +1284,9 @@ const BusinessAttachmentPanel = forwardRef(
           </div>
         ) : null}
         <div className="business-attachment-panel__content">
-          {!compact || (missingOwner && !canQueuePending) ? (
+          {(!compact && !sectioned) || (missingOwner && !canQueuePending) ? (
             <div className="business-attachment-panel__header">
-              {!compact && variant !== 'manager' ? (
+              {!compact && variant === 'inline' ? (
                 <BusinessHelpLabel label={title} description={!missingOwner ? panelDescription : undefined} />
               ) : !compact && !missingOwner ? <BusinessHelpLabel label="附件说明" description={panelDescription} /> : null}
               {missingOwner ? (
@@ -1403,12 +1410,12 @@ const BusinessAttachmentPanel = forwardRef(
               type="error"
               showIcon
               message="附件列表加载失败"
-              description={loadError}
+              description={loadError.message}
               action={
                 <Button
                   size="small"
                   disabled={uploading || preparing}
-                  onClick={() => reload()}
+                  onClick={() => reload(loadError.ownerId)}
                 >
                   重试加载
                 </Button>
@@ -1520,7 +1527,7 @@ const BusinessAttachmentPanel = forwardRef(
             </Typography.Paragraph>
             {(batchRetryState?.unconfirmedItems.length || 0) > 0 ? (
               <Typography.Paragraph type="warning">
-                “结果待确认”表示服务端可能已经收到文件。请先刷新附件列表核对，避免直接重试产生重复附件。
+                “结果待确认”表示服务端可能已经收到文件。请先核对已上传文件，避免重复上传。
               </Typography.Paragraph>
             ) : null}
             <List
@@ -1618,6 +1625,15 @@ const BusinessAttachmentPanel = forwardRef(
             </div>
           )}
         </BusinessModal>
+      </>
+    )
+    return sectioned ? (
+      <BusinessFormSection title={title} layout="content">
+        <div className={containerClassName}>{content}</div>
+      </BusinessFormSection>
+    ) : (
+      <section id={sectionId} className={containerClassName} aria-label={title} data-detail-section={title} tabIndex={-1}>
+        {content}
       </section>
     )
   }

@@ -1,10 +1,10 @@
 import { Remarkable } from 'remarkable'
+import { CONNECTIONS } from '../../common/components/diagram/diagramConnections.mjs'
 import { resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
 
 const CHOICES_HEADING = '选择表达 / Choosing A View'
 const DIRECTORY_HEADING = '正式工作台入口 / Workbench Views'
 const PRESENTATIONS_HEADING = '结构关系的呈现形式 / Structural Diagram Forms'
-const CARD_GUIDANCE_HEADING = '选择卡片式图形 / Card-based Diagram Decisions'
 const CHOICE = /^<a id="visual-form-([a-z][a-z-]*)"><\/a>([^<]+)$/u
 const PRESENTATION = /^<a id="(visual-presentation-[a-z][a-z-]*)"><\/a>([^<]+)$/u
 const MARKDOWN_LINK = /\[([^\]]+)\]\(([^\s)]+)\)/gu
@@ -13,7 +13,7 @@ const RELATIVE_DOCUMENT = /^(?:\.\.?\/)+[^\s]+\.md(?:#[^\s]+)?$/u
 const isChapter = (token) => token.type === 'heading_open' && token.hLevel <= 2
 
 // The selection table is the rule source for both readers and the workbench.
-function readVisualizationRows(source, heading) {
+export function readVisualizationRows(source, heading) {
   const tokens = new Remarkable({ html: true }).parse(source, {})
   const start = tokens.findIndex(
     (token, index) =>
@@ -51,6 +51,20 @@ export function readVisualizationGuideSection(source, anchor) {
   return lines.slice(anchorLine, nextChapter).join('\n').trim().replace(/\n\s*<a id="[^"]+"><\/a>$/u, '')
 }
 
+export function readVisualizationWireTypes(source) {
+  const remaining = new Set(Object.keys(CONNECTIONS))
+  const types = []
+  for (const cells of readVisualizationRows(source, '基础线型 / Wire Types')) {
+    const [identity, appearance, meaning] = cells
+    const match = /^<a id="visual-wire-([a-z-]+)"><\/a>([^<]+)$/u.exec(identity)
+    if (!match || cells.length !== 3 || !appearance || !meaning || !remaining.delete(match[1])) return []
+    const [, kind, label] = match
+    if (CONNECTIONS[kind].name !== label) return []
+    types.push({ kind, label, appearance, meaning })
+  }
+  return remaining.size ? [] : types
+}
+
 export function readVisualizationChoices(source) {
   const choices = []
   for (const cells of readVisualizationRows(source, CHOICES_HEADING)) {
@@ -60,13 +74,9 @@ export function readVisualizationChoices(source) {
     const [, value, rawLabel] = match
     const label = rawLabel.trim()
     if (!label || choices.some((item) => item.value === value || item.label === label)) return []
-    choices.push({ value, label, question, preferredForms, rule })
+    choices.push({ value, label, rule })
   }
   return choices
-}
-
-export function readVisualizationCardGuidance(source) {
-  return readVisualizationRows(source, CARD_GUIDANCE_HEADING).map(([title, description]) => ({ title, description }))
 }
 
 function readVisualizationPresentations(source) {

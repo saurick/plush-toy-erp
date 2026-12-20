@@ -1,19 +1,17 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  CopyOutlined,
+  ApartmentOutlined,
   DownOutlined,
-  EllipsisOutlined,
   FileMarkdownOutlined,
   FolderOpenOutlined,
   FolderOutlined,
-  LeftOutlined,
   PushpinFilled,
   PushpinOutlined,
   RightOutlined,
   VerticalAlignTopOutlined,
 } from '@ant-design/icons'
-import { Button, Dropdown, Input, Space, Spin, Tooltip, Typography } from 'antd'
-import { createPath, useLocation, useNavigate } from 'react-router-dom'
+import { Button, Dropdown, Space, Spin, Tooltip, Typography } from 'antd'
+import { createPath, Link, useLocation, useNavigate } from 'react-router-dom'
 import currentMarkdownModules from 'virtual:plush-workbench-documents'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp.jsx'
@@ -21,17 +19,17 @@ import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import FilterSelect from '@/common/components/select/FilterSelect.jsx'
-import { Markdown, extractMarkdownHeadings } from '@/common/components/markdown'
+import { extractMarkdownHeadings } from '@/common/components/markdown'
+import { renderDevDocsScan } from '../components/DevDocsScan.jsx'
+import WorkbenchMarkdown from '../components/WorkbenchMarkdown.jsx'
 import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
-import { message, useModal } from '@/common/utils/antdApp'
-import { copyTextToClipboard } from '@/common/utils/clipboard.mjs'
 import { downloadBlob } from '@/common/utils/downloadBlob.mjs'
 import DevDocsLayout from '../components/DevDocsLayout.jsx'
-import { renderDevDocsFence } from '../components/DevDocsDiagram.jsx'
+import { renderDevDocsGuide } from '../components/DevDocsGuide.jsx'
 import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import { DevProjectDocumentNav } from '../components/DevWorkspaceDocumentNav.jsx'
 import DevDocsMindmap from '../components/DevDocsMindmap.jsx'
-import { WorkbenchNotice } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchNotice, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import { isDocumentReadingClick, useDevDocumentReading } from '../components/useDevDocumentReading.js'
 import { DevDocumentFigureLink } from '../components/DevReadingNavigation.jsx'
 import { DOCUMENT_FIGURES } from '../config/devDocumentFigures.mjs'
@@ -61,6 +59,7 @@ import {
 } from '../config/devDocs.mjs'
 import {
   buildDevDocsChapterOutline,
+  focusDevDocsSection,
   buildDevDocsLocation,
   findDevDocsMarkdownAnchor,
   resolveDevDocsBookmark,
@@ -164,6 +163,16 @@ function scrollMarkdownContainerToHeading(container, headingId) {
   return { id: target?.id, scrollTop }
 }
 
+function captureDocumentReading(container, documentPath, documentFigure) {
+  return {
+    documentPath,
+    documentTop: container?.scrollTop ?? 0,
+    documentPageTop: window.scrollY,
+    documentFigure,
+    documentScan: container?.querySelector('.erp-dev-scan__sections')?.dataset.kind,
+  }
+}
+
 function readPinnedPaths(docs = []) {
   if (typeof window === 'undefined') {
     return getDefaultDevDocsPinnedPaths(docs)
@@ -202,37 +211,26 @@ function readSelectedKey(docs = []) {
   }
 }
 
-function DevDocsPath({ path, documentPath = false, onDirectory, className = '' }) {
-  const folder = documentPath ? getDevDocsParentDirectory(path) : path
-  const trail = getDevDocsDirectoryTrail(folder)
+function DevDocsPath({ path, onDirectory, className = '' }) {
+  const trail = getDevDocsDirectoryTrail(path)
   return (
     <nav className={`erp-dev-docs-path ${className}`.trim()} aria-label="仓库路径" title={path || '仓库'}>
-      {documentPath ? null : (
-        <button type="button" className="erp-dev-docs-path__part" aria-current={!folder ? 'location' : undefined} onClick={() => onDirectory('')}>
-          仓库
-        </button>
-      )}
-      {trail.map(({ name, path: location }, index) => (
+      <button type="button" className="erp-dev-docs-path__part" aria-current={!path ? 'location' : undefined} onClick={() => onDirectory('')}>
+        仓库
+      </button>
+      {trail.map(({ name, path: location }) => (
         <React.Fragment key={location}>
-          {!documentPath || index > 0 ? <span className="erp-dev-docs-path__separator" aria-hidden="true">/</span> : null}
+          <span className="erp-dev-docs-path__separator" aria-hidden="true">/</span>
           <button
             type="button"
             className="erp-dev-docs-path__part"
-            aria-current={!documentPath && location === folder ? 'location' : undefined}
+            aria-current={location === path ? 'location' : undefined}
             onClick={() => onDirectory(location)}
           >
             {name}
           </button>
         </React.Fragment>
       ))}
-      {documentPath ? (
-        <>
-          {folder ? <span className="erp-dev-docs-path__separator" aria-hidden="true">/</span> : null}
-          <Tooltip title={path} trigger={['hover', 'focus', 'click']}>
-            <button type="button" className="erp-dev-docs-path__part" aria-current="page">{path.split('/').at(-1)}</button>
-          </Tooltip>
-        </>
-      ) : null}
     </nav>
   )
 }
@@ -296,7 +294,7 @@ function DevDocsTreeNode({
     >
       <DirectoryItem
         className="erp-dev-docs-tree__row erp-dev-docs-tree__doc"
-        title={`${node.item.title}\n${node.item.path}`}
+        title={getDevDocsDisplayTitle(node.item.title)}
         aria-current={active ? 'true' : undefined}
         onClick={() => onSelectDoc(node.item.key)}
       >
@@ -445,7 +443,6 @@ export default function DevDocsPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const reading = useDevDocumentReading()
-  const modal = useModal()
   const [directoryOpen, setDirectoryOpen] = useState(false)
   const mapReading = useRef(null)
   const mapViewport = useRef(null)
@@ -498,7 +495,7 @@ export default function DevDocsPage() {
         reading.goBack()
         return
       }
-      mapReading.current = { path: selectedDocPath, top: markdownRef.current?.scrollTop || 0 }
+      mapReading.current = captureDocumentReading(markdownRef.current, selectedDocPath)
       params.set('directory', 'graph')
       if (folder !== undefined) {
         params.set('folder', folder)
@@ -669,11 +666,17 @@ export default function DevDocsPage() {
     selectedDocPath === DEV_DOCS_API_PATH && selectedDocSource ? buildDevDocsApiReading(selectedDocSource) : null
   ), [selectedDocPath, selectedDocSource])
   const apiSection = apiReading?.byAnchor.get(requestedHeadingId) ?? apiReading?.overview
-  const renderedSource = apiSection?.source ?? selectedDocSource
   const headings = useMemo(
-    () => apiReading?.headings ?? extractMarkdownHeadings(selectedDocSource || '', [1, 2, 3, 4, 5, 6]),
+    () => apiReading?.headings ?? extractMarkdownHeadings(selectedDocSource || '', [1, 2, 3, 4, 5, 6], { includeSourceLine: true }),
     [apiReading, selectedDocSource]
   )
+  const focusSection = viewParams.get('focus') || 'auto'
+  const section = useMemo(() => (
+    !apiReading && selectedDocSource
+      ? focusDevDocsSection(selectedDocSource, headings, requestedHeadingId, focusSection) : null
+  ), [apiReading, focusSection, headings, requestedHeadingId, selectedDocSource])
+  const renderedSource = apiSection?.source ?? section?.source ?? selectedDocSource
+  const nextSection = apiSection?.next ?? section?.next
   const titleHeadingId =
     headings[0]?.level === 1 && headings[0].title === selectedDoc?.title
       ? headings[0].id
@@ -702,7 +705,7 @@ export default function DevDocsPage() {
           <Space size={[12, 4]} wrap>
             {apiSection.domain && <a href={`#${encodeURIComponent(apiSection.domain.id)}`}>业务域规则与权限</a>}
             <a href="#鉴权规则">通用鉴权</a>
-            <a href="#默认返回结构">返回与错误码</a>
+            <a href="#默认返回结构">响应与错误码</a>
           </Space>
         </React.Fragment>
       )
@@ -727,12 +730,7 @@ export default function DevDocsPage() {
         <DevDocumentFigureLink
           figureKey={figure.key}
           data-document-figure={figure.key}
-          capture={() => ({
-            documentPath: selectedDocPath,
-            documentTop: markdownRef.current?.scrollTop ?? 0,
-            documentPageTop: window.scrollY,
-            documentFigure: figure.key,
-          })}
+          capture={() => captureDocumentReading(markdownRef.current, selectedDocPath, figure.key)}
         >
           查看完整图
         </DevDocumentFigureLink>
@@ -756,8 +754,8 @@ export default function DevDocsPage() {
     if (!landing) return false
 
     if ((headingId || requestedPath) && window.matchMedia('(max-width: 1023px)').matches) {
-      container.scrollIntoView({
-        block: headingId ? 'nearest' : 'start',
+      container.closest('.erp-dev-docs-reader').scrollIntoView({
+        block: 'start',
         inline: 'nearest',
         behavior: 'instant',
       })
@@ -780,7 +778,17 @@ export default function DevDocsPage() {
     }), { state: location.state })
   }, [jumpToHeading, location.pathname, location.search, location.state, navigate, requestedHeadingId, selectedDocPath])
 
+  const openScanHeading = (id) => {
+    openHeading(id)
+    const anchor = id && markdownRef.current && findDevDocsMarkdownAnchor(markdownRef.current, id)
+    if (anchor) {
+      anchor.tabIndex = -1
+      anchor.focus({ preventScroll: true })
+    }
+  }
+
   const savedDocument = reading.restored?.documentPath === selectedDocPath ? reading.restored : undefined
+  const scanKind = savedDocument?.documentScan ?? (mapReading.current?.documentPath === selectedDocPath ? mapReading.current?.documentScan : undefined)
   const comesFromFigure = reading.from?.kind === 'figure'
   const comesFromDirectory = reading.from?.kind === 'directory'
   const savedDocumentTop = savedDocument?.documentTop
@@ -790,19 +798,23 @@ export default function DevDocsPage() {
     if (mapOpen) return
     headingLandingRef.current = null
     const container = markdownRef.current
-    if (container && savedDocumentTop !== undefined) {
-      container.scrollTop = savedDocumentTop
-      window.scrollTo({ top: savedDocumentPageTop, behavior: 'instant' })
+    const previous = mapReading.current
+    mapReading.current = null
+    const fromMap = previous?.documentPath === selectedDocPath ? previous : undefined
+    const top = savedDocumentTop ?? fromMap?.documentTop
+    const pageTop = savedDocumentPageTop ?? fromMap?.documentPageTop
+    if (container && top !== undefined) {
+      const restore = () => {
+        container.scrollTop = top
+        window.scrollTo({ top: pageTop, behavior: 'instant' })
+      }
+      restore()
       const link = [...container.querySelectorAll('[data-document-figure]')]
         .find((element) => element.dataset.documentFigure === savedDocumentFigure)
       link?.focus({ preventScroll: true })
-      return
-    }
-    const saved = mapReading.current
-    mapReading.current = null
-    if (saved?.path === selectedDocPath && container) {
-      container.scrollTop = saved.top
-      return
+      // 内嵌图在布局阶段测量后才撑开正文，首轮滚动可能被截到临时页底。
+      const frame = window.requestAnimationFrame(restore)
+      return () => window.cancelAnimationFrame(frame)
     }
     const located = jumpToHeading(requestedHeadingId)
     setMissingHeading(located === false ? { path: selectedDocPath, heading: requestedHeadingId } : null)
@@ -1050,11 +1062,14 @@ export default function DevDocsPage() {
   }, [mapOpen, selectedDoc?.path])
 
   useEffect(() => {
+    // 文档分包加载期间可能已切换工具，默认文档只能补全原地址。
+    if (window.location.pathname !== location.pathname || window.location.search !== location.search) return
     if (!mapOpen && !requestedPath && selectedDoc?.path) {
       navigate(
         buildDevDocsLocation({
           pathname: location.pathname,
-          search: location.search,
+          search: new URLSearchParams([...new URLSearchParams(location.search)].filter(([key]) =>
+            ['library', 'focus'].includes(key))),
           path: selectedDoc.path,
         }),
         { replace: true, state: location.state }
@@ -1113,14 +1128,10 @@ export default function DevDocsPage() {
 
       const doc = docs.find((item) => item.path === path)
       const targetSearch = new URLSearchParams(location.search)
+      targetSearch.delete('focus')
       for (const [key, value] of link.searchParams) targetSearch.set(key, value)
       if (doc && !doc.core && !doc.bookmarks) targetSearch.set('library', 'all')
-      remember({
-        documentPath: selectedDocPath,
-        documentTop: container.scrollTop,
-        documentPageTop: window.scrollY,
-        documentFigure: undefined,
-      })
+      remember(captureDocumentReading(container, selectedDocPath))
       navigate(buildDevDocsLocation({ search: targetSearch, path, headingId }), {
         state: {
           ...(comesFromDirectory ? location.state : undefined),
@@ -1133,30 +1144,6 @@ export default function DevDocsPage() {
     return () => container.removeEventListener('click', handleMarkdownLinkClick)
   }, [comesFromDirectory, location.search, location.state, mapOpen, navigate, openHeading, remember,
     searchForDocument, selectedDocPath, selectedDocSource])
-
-  const copyPath = async () => {
-    if (!selectedDoc?.path) {
-      return
-    }
-    try {
-      await copyTextToClipboard(selectedDoc.path)
-      message.success('已复制文档路径')
-    } catch {
-      modal.info({
-        maskClosable: true,
-        title: '请手动复制文档路径',
-        content: (
-          <Input.TextArea
-            aria-label="完整文档路径"
-            value={selectedDoc.path}
-            readOnly
-            autoSize
-            onFocus={(event) => event.currentTarget.select()}
-          />
-        ),
-      })
-    }
-  }
 
   const toggleDocPin = (doc) => {
     if (!doc?.path) {
@@ -1182,6 +1169,8 @@ export default function DevDocsPage() {
     const destinationSearch = searchForDocument(docKey)
     const targetSearch = new URLSearchParams(location.search)
     targetSearch.delete('directory')
+    if (isSearching) targetSearch.set('focus', 'full')
+    else targetSearch.delete('focus')
     if (mapOpen || !doc.core) targetSearch.set('library', doc.core ? libraryScope : 'all')
     const to = buildDevDocsLocation({ pathname: location.pathname, search: targetSearch, path: doc.path })
     if (mapOpen) {
@@ -1213,23 +1202,16 @@ export default function DevDocsPage() {
     setSourceReloadToken((current) => current + 1)
   }
 
-  const returnFolder = mapGroup && mapGroup !== 'all' ? mapGroup :
-    !mapGroup && mapDirectory.path ? `${mapDirectory.path.split('/').at(-1)}/` : ''
-  const returnLabel = comesFromFigure ? '返回专题图'
-    : comesFromDirectory ? `返回目录图${returnFolder ? ` · ${returnFolder}` : ''}` : ''
-  const returnControl = returnLabel ? (
-    <Button type="link" size="small" icon={<LeftOutlined aria-hidden="true" />} onClick={reading.goBack}>{returnLabel}</Button>
-  ) : null
-
   return (
     <div className="erp-dev-docs-view">
       <DevProjectDocumentNav mapOpen={mapOpen} onMapChange={showMap} />
       <DevDocsLayout
+        readingSection={Boolean(section && !mapOpen && !isSearching)}
         directoryOpen={directoryOpen}
         onToggleDirectory={() => setDirectoryOpen((open) => !open)}
       >
         <aside id="dev-docs-sidebar" className="erp-dev-docs-sidebar">
-          <div className="erp-dev-docs-controls" role="group" aria-label="项目文档检索">
+          <div className="erp-dev-docs-controls erp-workbench-surface" role="group" aria-label="项目文档检索">
             <SearchInput
               allowClear
               submitOnClear
@@ -1275,7 +1257,7 @@ export default function DevDocsPage() {
             ) : null}
           </div>
           {!mapOpen && pinnedDocs.length > 0 ? (
-            <section className="erp-dev-docs-sidebar__section erp-dev-docs-pinned">
+            <section className="erp-dev-docs-sidebar__section erp-dev-docs-pinned erp-workbench-surface">
               <h2 className="erp-dev-docs-sidebar__section-head">
                 <span>
                   <PushpinOutlined className="erp-dev-docs-sidebar__section-icon" />
@@ -1296,7 +1278,7 @@ export default function DevDocsPage() {
                     <button
                       type="button"
                       className="erp-directory-item erp-dev-docs-pinned__open"
-                      title={`${item.title}\n${item.path}`}
+                      title={getDevDocsDisplayTitle(item.title)}
                       aria-current={
                         item.key === selectedDoc?.key ? 'true' : undefined
                       }
@@ -1327,7 +1309,7 @@ export default function DevDocsPage() {
           ) : null}
 
           {isSearching ? (
-            <section className="erp-dev-docs-sidebar__section erp-dev-docs-sidebar__section--results">
+            <section className="erp-workbench-surface erp-dev-docs-sidebar__section erp-dev-docs-sidebar__section--results">
               <div className="erp-directory-header erp-dev-docs-sidebar__section-head">
                 <Text strong>搜索结果</Text>
                 <Text type="secondary" className="erp-dev-docs-list__query" title={trimmedKeyword}>
@@ -1378,7 +1360,7 @@ export default function DevDocsPage() {
                       <button
                         type="button"
                         className="erp-directory-item erp-dev-docs-list__open erp-directory-item--stacked"
-                        title={`${item.title}\n${item.path}`}
+                        title={getDevDocsDisplayTitle(item.title)}
                         aria-label={isTitleOnlySearch ? item.title : undefined}
                         aria-current={
                           item.key === (matchingBookmark?.key ?? selectedDoc?.key) ? 'true' : undefined
@@ -1392,7 +1374,6 @@ export default function DevDocsPage() {
                           </span>
                         </span>
                         {isTitleOnlySearch ? null : <span className="erp-dev-docs-list__tag">{item.group}</span>}
-                        <span className="erp-dev-docs-list__path">{item.path}</span>
                       </button>
                       <Tooltip title={item.pinned ? '取消置顶' : '置顶文档'}>
                         <button
@@ -1429,7 +1410,7 @@ export default function DevDocsPage() {
           ) : null}
           <Directory
             as="section"
-            className="erp-dev-docs-sidebar__section erp-dev-docs-sidebar__section--tree"
+            className="erp-workbench-surface erp-dev-docs-sidebar__section erp-dev-docs-sidebar__section--tree"
             aria-label="文档目录"
             headerClassName="erp-dev-docs-sidebar__section-head"
             actions={(
@@ -1492,20 +1473,39 @@ export default function DevDocsPage() {
 
         <section className="erp-dev-docs-reader">
           {selectedDoc && !mapOpen ? (
-            <div className="erp-dev-docs-reader__toolbar erp-dev-docs-reader__toolbar--document">
-              {returnControl ?? (
-                <Button type="link" size="small" onClick={() => showMap(true, getDevDocsParentDirectory(selectedDoc.path))}>查看所属目录图</Button>
-              )}
+            <WorkbenchToolbar surface className="erp-dev-docs-reader__toolbar erp-dev-docs-reader__toolbar--document">
+              <Tooltip title="查看所属目录图">
+                <Button
+                  aria-label="查看所属目录图"
+                  type="text"
+                  size="small"
+                  icon={<ApartmentOutlined />}
+                  onClick={() => showMap(true, getDevDocsParentDirectory(selectedDoc.path))}
+                />
+              </Tooltip>
               <DevDocsPath
                 className="erp-dev-docs-reader__path"
-                documentPath
-                path={selectedDoc.path}
+                path={getDevDocsParentDirectory(selectedDoc.path)}
                 onDirectory={(folder) => {
                   setDirectoryOpen(true)
                   revealDirectoryInTree(folder)
                 }}
               />
               <div className="erp-dev-docs-reader__actions">
+                {!apiReading && (section || locationByHeadingId.has(activeHeadingId)) && (
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => {
+                      const params = new URLSearchParams(location.search)
+                      params.set('focus', section ? 'full' : 'section')
+                      navigate(buildDevDocsLocation({
+                        search: params, path: selectedDocPath, headingId: section ? requestedHeadingId : activeHeadingId,
+                      }), { state: location.state })
+                    }}
+                  >{section ? '查看全文' : '只看本节'}
+                  </Button>
+                )}
                 <Tooltip title={selectedDocPinned ? '取消置顶' : '置顶文档'}>
                   <Button
                     type="text"
@@ -1532,27 +1532,18 @@ export default function DevDocsPage() {
                   className="erp-dev-docs-reader__top"
                   type="text"
                   size="small"
+                  aria-label="回到顶部"
+                  title="回到顶部"
                   icon={<VerticalAlignTopOutlined aria-hidden="true" />}
                   aria-current={atReadingTop ? 'location' : undefined}
                   aria-disabled={atReadingTop || undefined}
                   tabIndex={atReadingTop ? -1 : undefined}
                   onClick={() => { if (!atReadingTop) openHeading('') }}
                 >
-                  回到顶部
+                  <span className="erp-dev-docs-reader__top-label">回到顶部</span>
                 </Button>
-                <Button className="erp-dev-docs-reader__copy" size="small" icon={<CopyOutlined aria-hidden="true" />} onClick={copyPath}>
-                  复制路径
-                </Button>
-                <Dropdown
-                  trigger={['click']}
-                  placement="bottomRight"
-                  autoFocus
-                  menu={{ items: [{ key: 'copy', label: '复制路径', icon: <CopyOutlined aria-hidden="true" />, onClick: copyPath }] }}
-                >
-                  <Button className="erp-dev-docs-reader__more" size="small" aria-label="更多文档操作" aria-haspopup="menu" icon={<EllipsisOutlined aria-hidden="true" />} />
-                </Dropdown>
               </div>
-            </div>
+            </WorkbenchToolbar>
           ) : null}
 
           {!mapOpen && selectedDoc && missingHeading?.path === selectedDocPath && missingHeading.heading === requestedHeadingId && (
@@ -1560,7 +1551,7 @@ export default function DevDocsPage() {
           )}
 
           {apiSection && !mapOpen && (
-            <div className="erp-dev-docs-reader__toolbar">
+            <WorkbenchToolbar surface className="erp-dev-docs-reader__toolbar">
               <AppSelect
                 className="erp-dev-docs-api-method"
                 aria-label="查找接口方法"
@@ -1574,7 +1565,7 @@ export default function DevDocsPage() {
               <Button onClick={() => downloadBlob(new Blob([selectedDocSource], { type: 'text/markdown;charset=utf-8' }), 'api.md')}>
                 下载完整 Markdown
               </Button>
-            </div>
+            </WorkbenchToolbar>
           )}
 
           {mapOpen ? (
@@ -1590,7 +1581,6 @@ export default function DevDocsPage() {
               )}
               onOpenFolder={openMapFolder}
               onGroupSelect={selectMapGroup}
-              onReturnOverview={() => reading.from?.kind === 'directoryOverview' ? reading.goBack() : selectMapGroup('all')}
               onDocSelect={(key) => selectDoc(key, 'graph')}
               selectedKey={reading.restored?.openedDoc ?? (structureMap ? undefined : selectedDoc?.key)}
               restoreKey={reading.restored?.focusNode}
@@ -1600,7 +1590,7 @@ export default function DevDocsPage() {
               search={mapSearch}
             />
           ) : (
-            <div className="erp-dev-docs-reader__body">
+            <div className="erp-dev-docs-reader__body erp-workbench-surface erp-workbench-surface--flush">
               <DevDocsChapterNavigation
                 key={selectedDocPath}
                 chapters={chapters}
@@ -1613,30 +1603,28 @@ export default function DevDocsPage() {
                 <div className="erp-dev-docs-markdown erp-dev-docs-reader-state">
                   <Empty description="当前工作台未收录此文档">
                     <Typography.Paragraph>核对文档路径。受控资料须凭授权在完整仓库按原路径或在对应受控存储查阅。发布与验收请查正式回执。</Typography.Paragraph>
-                    <Space wrap>
-                      {returnControl}
-                      <Button onClick={() => selectDoc(`doc:${DEV_DOCS_HOME_PATH}`)}>返回文档首页</Button>
-                    </Space>
+                    <Link to={buildDevDocsLocation({ path: DEV_DOCS_HOME_PATH })}>文档首页</Link>
                   </Empty>
                 </div>
               ) : selectedDoc?.source ? (
                 <article className="erp-dev-docs-markdown" ref={markdownRef}>
                   <div className="erp-dev-docs-document">
-                    <Markdown
+                    <WorkbenchMarkdown
                       key={selectedDocPath}
                       source={renderedSource}
-                      headings={apiSection?.headings ?? headings}
+                      headings={apiSection?.headings ?? section?.headings ?? headings}
                       renderHeading={renderChapterHeading}
                       resolveLinkHref={resolveMarkdownHref}
-                      renderFence={renderDevDocsFence}
+                      renderGuide={renderDevDocsGuide}
+                      renderBlocks={section ? undefined : (nodes) => renderDevDocsScan(nodes, openScanHeading, scanKind)}
                       cardLists
                       documentOverviews
                       hideSkillManifest={/^\.agents\/skills\/[^/]+\/SKILL\.md$/u.test(selectedDocPath)}
                     />
-                    {apiSection && (
-                      <nav className="erp-dev-docs-api-adjacent" aria-label="相邻接口文档章节">
-                        {apiSection.previous && <a href={`#${encodeURIComponent(apiSection.previous.id)}`}>上一节 · {apiSection.previous.title}</a>}
-                        {apiSection.next && <a href={`#${encodeURIComponent(apiSection.next.id)}`}>下一节 · {apiSection.next.title}</a>}
+                    {(apiSection || nextSection) && (
+                      <nav className="erp-dev-docs-api-adjacent" aria-label={apiSection ? '相邻接口文档章节' : '相邻文档章节'}>
+                        {apiSection?.previous && <a href={`#${encodeURIComponent(apiSection.previous.id)}`}>上一节 · {apiSection.previous.title}</a>}
+                        {nextSection && <a href={`#${encodeURIComponent(nextSection.id)}`}>下一节 · {nextSection.title}</a>}
                       </nav>
                     )}
                   </div>

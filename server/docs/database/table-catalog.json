@@ -575,7 +575,7 @@
       "title": "生产事实",
       "domain": "production-outsourcing",
       "kind": "Fact",
-      "purpose": "保存生产领料、余料退仓、完工入库和返工的实际记录。",
+      "purpose": "保存生产领料、余料退仓、完工入库和返工记录。返工保存仓库实物核对人及时间，生产确认过账才扣减库存。",
       "boundary": "生产订单、WIP 或 Workflow 完成都不等于本表已 POSTED。",
       "lifecycle": "DRAFT 转 POSTED；DRAFT 或 POSTED 可 CANCELLED，已过账取消以 REVERSAL 冲正库存；不删除。",
       "writeBoundary": "生产事实入口从生产订单、用料需求、已过账完工或原领料及出库凭证创建，再按类型过账和取消。"
@@ -625,7 +625,7 @@
       "title": "生产订单",
       "domain": "production-outsourcing",
       "kind": "SourceDocument",
-      "purpose": "保存生产承诺、计划日期、产品行及来源销售订单或 BOM 引用。",
+      "purpose": "保存生产承诺、计划日期、产品行及来源销售订单或 BOM 引用。在制变更保留最近申请和审批依据，历次操作留存于调整回执。",
       "boundary": "发布只冻结生产输入并初始化正式路线/WIP，不等于领料、完工、入库或财务事实。",
       "lifecycle": "DRAFT 转 RELEASED，再 CLOSED；DRAFT 或 RELEASED 可在事实门禁允许时 CANCELLED；禁止物理删除。",
       "writeBoundary": "ProductionOrderUsecase 创建和保存草稿，通过对应动作发布、调整计划、关闭和取消。"
@@ -825,10 +825,10 @@
       "title": "运行时审计事件",
       "domain": "workflow-runtime",
       "kind": "Fact",
-      "purpose": "保存账号管理、客户配置、Workflow break-glass 和运行控制面的审计事件。",
-      "boundary": "它补充控制面审计，不替代领域 Fact、WorkflowTaskEvent 或完整外部日志链。",
+      "purpose": "保存管理操作、敏感访问和缺少领域回执的关键单据状态变化。",
+      "boundary": "按来源和业务权限查阅，不替代领域 Fact、WorkflowTaskEvent 或外部日志。",
       "lifecycle": "只追加、不可修改、不可删除。",
-      "writeBoundary": "AdminManageUsecase、CustomerConfigUsecase、Workflow 管理动作和受控 bootstrap 写入。",
+      "writeBoundary": "管理、客户配置、Workflow、受控初始化和敏感读取入口写入。单据变化随所属领域事务追加。",
       "sensitiveFields": [
         "payload"
       ]

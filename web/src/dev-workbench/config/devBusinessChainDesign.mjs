@@ -4,6 +4,7 @@ import {
   describeDevBusinessChainStep,
   describeDevBusinessChainResponsibility,
   assessBusinessChainActionHandoff,
+  compareBusinessActionStates,
 } from './devBusinessChainProjection.mjs'
 import {
   isBusinessChainStep,
@@ -27,15 +28,6 @@ import { parseBusinessChainMap } from './devBusinessChainMap.mjs'
 import { CHAIN_READING_LAYERS, businessChainSourceEdgeKind } from './devBusinessChainReading.mjs'
 
 export { CHAIN_DESIGN_NODE_SIZE } from './devBusinessChainDesignView.mjs'
-
-export const CHAIN_CONNECTION_HINT = '从节点圆点拖到目标，或先点圆点再点目标，查看衔接规则。'
-
-export const CHAIN_CONNECTION_LABELS = Object.freeze({
-  source: '当前起点',
-  known: '此方向有衔接规则',
-  blocked: '不能直连',
-  unknown: '连接规则待核对',
-})
 
 export const CHAIN_DESIGN_TYPES = Object.freeze(Object.fromEntries(
   ['task', 'business_action', 'document', 'record', 'master', 'group', 'result', 'rule', 'system'].map((key) => [key, DIAGRAM_NODE_TYPES[key]])
@@ -63,6 +55,10 @@ const NODE_DOMAINS = {
   generated_purchase_order: 'purchase',
   stock_reservation: 'inventory',
   production_order: 'production',
+  production_material_issue: 'inventory',
+  issued_material: 'inventory',
+  production_material_return: 'inventory',
+  production_completion: 'inventory',
   packaging_confirmation: 'production',
   packaging_execution: 'production',
 }
@@ -326,6 +322,31 @@ export function buildBusinessChainDesignLibrary(catalog) {
       relations.push({ ...edge, from: command.id })
     }
   }
+  // A single domain command at the approved branch exit may supply a
+  // registered consumer outside the runtime. A task or a rejection cannot.
+  for (const command of nodes) {
+    if (!command.processNode || command.source.type !== 'domain_command' ||
+        command.rejectionCommand || command.steps.length !== 1) continue
+    const [step] = command.steps
+    const group = byId.get(`step:${step.key}`)
+    if (!group?.splitInto?.includes(command.id)) continue
+    const writers = group.splitInto.map((id) => byId.get(id)).filter((node) =>
+      node.source.type === 'domain_command' && !node.rejectionCommand)
+    if (writers.length !== 1 || writers[0].id !== command.id) continue
+    const output = relations.find((link) => link.from === group.id && link.to === `node:${step.toNodeKey}`)
+    if (!output) continue
+    for (const input of relations.filter((link) => link.from === output.to)) {
+      const next = byId.get(input.to)
+      if (!next || next.processNode || next.splitInto || next.steps.length !== 1 || next.id === group.id ||
+          next.steps[0].ports.outcomeKind !== 'creates_fact_draft' ||
+          assessBusinessChainActionHandoff(step, next.steps[0], catalog.processDefinitions) !== 'compatible') continue
+      relations.push({
+        ...input,
+        from: command.id,
+        evidence: { ...input.evidence, via: byId.get(output.to).label },
+      })
+    }
+  }
   const canonical = (id) => byId.get(id).representedBy || id
   const retainsRuntimeHandoff = (from, to) => {
     const source = byId.get(from)
@@ -397,6 +418,11 @@ export function buildBusinessChainDesignLibrary(catalog) {
     relations,
     explorationRelations,
     stepRelations,
+    downstream: [...relations, ...explorationRelations, ...stepRelations].reduce((index, edge) => {
+      if (!index.has(edge.from))index.set(edge.from, new Set())
+      index.get(edge.from).add(edge.to)
+      return index
+    }, new Map()),
     byPair: new Map(
       [...relations, ...explorationRelations, ...stepRelations].map((edge) => [
         pairKey(edge.from, edge.to),
@@ -435,7 +461,9 @@ export function assessBusinessChainConnection(library, from, to) {
   const sourceStep = source.connectionStep || (source.steps.length === 1 ? source.steps[0] : null)
   const targetStep = target.connectionStep || (target.steps.length === 1 ? target.steps[0] : null)
   const actionHandoff = isBusinessChainStep(source) && isBusinessChainStep(target) && sourceStep && targetStep
-    ? assessBusinessChainActionHandoff(sourceStep, targetStep, library.processDefinitions)
+    ? source.parentId && source.parentId === target.parentId
+      ? compareBusinessActionStates(sourceStep, targetStep)
+      : assessBusinessChainActionHandoff(sourceStep, targetStep, library.processDefinitions)
     : 'unrelated'
   if (actionHandoff === 'incompatible') {
     return { status: 'blocked', code: 'incompatible-action-states', reason: '这两个动作的产出状态和前置状态不相容。请补齐中间动作。' }
@@ -444,6 +472,7 @@ export function assessBusinessChainConnection(library, from, to) {
   if (relation) {
     return {
       status: 'known',
+      handoff: source.processNode && target.processNode ? 'scheduled' : actionHandoff,
       reason: actionHandoff === 'related'
         ? '这是同对象的已登记说明关系。需另核对前置状态和中间动作。'
         : '现有链路登记了这个方向；仍须满足对应动作的接入条件。',
@@ -468,7 +497,7 @@ export function assessBusinessChainConnection(library, from, to) {
   return {
     status: 'unknown',
     reason:
-      '当前链路目录没有登记这个接点，尚不能判断是否允许。可保留无方向的参考线，待核对具体业务动作与条件。',
+      '当前链路目录没有登记这个接点，尚不能判断是否允许。请核对具体业务动作与条件。',
   }
 }
 
@@ -477,27 +506,6 @@ export const emptyBusinessChainDraft = () => ({
   edges: [],
 })
 
-export function addBusinessChainDraftEdge(draft, library, from, to) {
-  const result = assessBusinessChainConnection(library, from, to)
-  if (result.status === 'blocked') return draft
-  if (![from, to].every((id) => draft.nodes.some((node) => node.id === id))) {
-    return draft
-  }
-  if (
-    draft.edges.some(
-      (edge) =>
-        (edge.from === from && edge.to === to) ||
-        (edge.kind === 'unknown' && edge.from === to && edge.to === from)
-    )
-  ) {
-    return draft
-  }
-  return {
-    ...draft,
-    edges: [...draft.edges, { from, to, kind: result.status }],
-  }
-}
-
 export function parseBusinessChainDraft(raw, library) {
   const draft = JSON.parse(raw)
   if (
@@ -505,7 +513,7 @@ export function parseBusinessChainDraft(raw, library) {
     !Array.isArray(draft.nodes) ||
     !Array.isArray(draft.edges)
   ) {
-    throw new Error('Invalid chain design draft')
+    throw new Error('Invalid chain reading view')
   }
   const ids = new Set()
   for (const node of draft.nodes) {
@@ -551,7 +559,7 @@ export function parseBusinessChainDraft(raw, library) {
   }
   const savedRoles = draft.presentation?.highlightedRoles
   const legacyRole = draft.presentation?.role
-  // Older saved views stored one role in the browser's working draft.
+  // Older saved views stored one role in the browser's reading view.
   const highlightedRoles = savedRoles === undefined && typeof legacyRole === 'string'
     ? legacyRole ? [legacyRole] : []
     : savedRoles
@@ -564,8 +572,6 @@ export function parseBusinessChainDraft(raw, library) {
       highlightedRoles.some((key) => typeof key !== 'string' || !key) ||
       (draft.presentation.layout !== undefined && !['flow', 'lanes'].includes(draft.presentation.layout)) ||
       (draft.presentation.direction !== undefined && !['LR', 'TB'].includes(draft.presentation.direction)) ||
-      (draft.presentation.salesAcceptanceVariant !== undefined &&
-        !library.salesAcceptanceVariants.some(({ key }) => key === draft.presentation.salesAcceptanceVariant)) ||
       (draft.presentation.showBranches !== undefined && typeof draft.presentation.showBranches !== 'boolean') ||
       (savedLayers !== undefined && (!Array.isArray(savedLayers) ||
         new Set(savedLayers).size !== savedLayers.length ||
@@ -591,7 +597,6 @@ export function parseBusinessChainDraft(raw, library) {
             mode: draft.presentation.mode,
             highlightedRoles: highlightedRoles.filter((key) => library.roles.some(({ value }) => value === key)),
             ...(draft.presentation.layout ? { layout: draft.presentation.layout } : {}),
-            ...(draft.presentation.salesAcceptanceVariant ? { salesAcceptanceVariant: draft.presentation.salesAcceptanceVariant } : {}),
             ...(draft.presentation.direction ? { direction: draft.presentation.direction } : {}),
             ...(draft.presentation.showBranches ? { layers: CHAIN_READING_LAYERS.map(({ value }) => value) } :
               // The previously saved combined layer enabled both registered categories.

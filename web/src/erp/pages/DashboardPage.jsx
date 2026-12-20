@@ -191,6 +191,7 @@ export default function DashboardPage() {
   const [taskFiltersOpen, setTaskFiltersOpen] = useState(false)
   const taskViewsRef = useRef(null)
   const [selectedTask, setSelectedTask] = useState(null)
+  const [entryRead, setEntryRead] = useState(null)
   const [returnedBusinessTask, setReturnedBusinessTask] = useState(null)
   const pendingReturnPosition = useRef(null)
   const [materialSaving, setMaterialSaving] = useState(false)
@@ -267,6 +268,9 @@ export default function DashboardPage() {
     Number.isSafeInteger(sourceID) && sourceID > 0 && filters.mode === 'all' && !searchParams.has('tracking')
   const groupByDocument = canGroupTasks && !linkedSource && filters.mode === 'all' && searchParams.get('view') === 'documents' && !searchParams.has('tracking')
   const exactTask = searchParams.get('task_id')
+  const workbenchTask = location.state?.workbenchTask
+  const fromWorkbench = !linkedSource && exactTask !== null && Boolean(adminProfile.id) &&
+    workbenchTask?.adminID === adminProfile.id && workbenchTask.taskID === Number(exactTask)
   const progressOrigin = location.state?.progressOrigin
   const fromProgress = !linkedSource && exactTask !== null && Boolean(adminProfile.id) && progressOrigin?.adminID === adminProfile.id
   const progressBackLabel = progressOrigin?.fromDetail ? '返回关联任务' : '返回进度看板'
@@ -812,6 +816,7 @@ export default function DashboardPage() {
     setAssignmentTarget(undefined)
     setActionReceipt(null)
     if (linkedSource) setDocumentRefresh((key) => key + 1)
+    if (fromWorkbench) return navigate(-1)
     if (fromProgress) {
       const currentIndex = window.history.state?.idx
       const delta = Number.isSafeInteger(currentIndex) && Number.isSafeInteger(progressOrigin.index) && progressOrigin.index < currentIndex
@@ -1413,13 +1418,16 @@ export default function DashboardPage() {
           value={exactTask}
           profile={adminProfile}
           onClose={closeTaskDrawer}
-          onOpen={openTaskDrawer}
+          onOpen={(task) => {
+            setEntryRead(task ? { task, scope: workflowWorkbenchScopeKey } : null)
+            openTaskDrawer(task)
+          }}
         />
       )}
       <WorkflowTaskActionDrawer
         startHandling={sharedHandlingID === selectedTask?.id}
         closeLabel={
-          fromProgress ? progressBackLabel : linkedSource ? '返回单据任务' : groupByDocument ? '返回单据汇总' : exceptionsView
+          fromWorkbench ? '返回工作台' : fromProgress ? progressBackLabel : linkedSource ? '返回单据任务' : groupByDocument ? '返回单据汇总' : exceptionsView
             ? exceptionQueryRef.current?.query?.view === 'tasks'
               ? '返回关联待办'
               : '返回异常跟踪'
@@ -1427,10 +1435,14 @@ export default function DashboardPage() {
         }
         onOpenRelatedTask={openTaskDrawer}
         task={selectedTask}
+        sourceTaskRead={entryRead?.scope === workflowWorkbenchScopeKey && entryRead.task === selectedTask &&
+          selectedTask?.id === Number(exactTask)}
         onTaskRead={(fresh) => { setSelectedTask(fresh); reloadTaskData() }}
         profile={adminProfile}
         sourceSummary={
           <EngineeringMaterialTaskSummaryEntry
+            inline
+            buttonText="用料明细"
             key={selectedTask?.id}
             task={selectedTask}
             profile={adminProfile}
@@ -1468,6 +1480,7 @@ export default function DashboardPage() {
         actionMode={actionMode}
         actionReason={actionReason}
         materialDraftRef={materialDraftRef}
+        canReviewMaterial={actionDrawerAccess.source === 'backend' && actionDrawerAccess.canHandle}
         trackingDraft={trackingScope && trackingActionDraftRef.current?.id === selectedTask?.id && trackingActionDraftRef.current?.version === selectedTask?.version ? trackingActionDraftRef.current : null}
         onRememberTrackingDraft={trackingScope ? (quantity) => {
           trackingActionDraftRef.current = selectedTask && !actionReceipt && actionMode

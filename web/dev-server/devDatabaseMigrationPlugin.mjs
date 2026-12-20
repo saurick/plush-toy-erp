@@ -22,6 +22,8 @@ import {
   isSameOriginRequest,
   readJsonBody,
   isDevWorkbenchRequest,
+  isLoopbackHostHeader,
+  isLoopbackRemoteAddress,
 } from './devServerSecurity.mjs'
 import {
   createDevDatabaseMigrationRuntime,
@@ -1015,6 +1017,7 @@ export function createDevDatabaseMigrationMiddleware({
   apiOrigin,
   service,
   onRuntimeReady,
+  isRuntimeRecoveryActive = () => false,
   csrfToken = randomBytes(32).toString('base64url'),
 } = {}) {
   const migrationService =
@@ -1023,6 +1026,7 @@ export function createDevDatabaseMigrationMiddleware({
       projectRoot,
       apiOrigin,
       onRuntimeReady,
+      isRuntimeRecoveryActive,
     })
   return async (request, response, next) => {
     let requestPath
@@ -1044,6 +1048,13 @@ export function createDevDatabaseMigrationMiddleware({
       })
       return
     }
+    const canRecover = () => isRuntimeRecoveryActive() &&
+      isLoopbackRemoteAddress(request.socket?.remoteAddress) &&
+      isLoopbackHostHeader(request.headers?.host)
+    if (!canRecover() && [DEV_DATABASE_MIGRATION_SESSION_API_PATH, DEV_DATABASE_MIGRATION_ACTION_API_PATH].includes(requestPath)) {
+      sendJson(response, 403, { status: 'blocked', message: '仅本机启动恢复模式可办理迁移' })
+      return
+    }
     try {
       if (
         request.method === 'GET' &&
@@ -1062,7 +1073,7 @@ export function createDevDatabaseMigrationMiddleware({
       ) {
         sendJson(response, 200, {
           ...(await migrationService.summary()),
-          readOnly: false,
+          readOnly: !canRecover(),
         })
         return
       }
@@ -1093,14 +1104,17 @@ export function createDevDatabaseMigrationMiddleware({
           })
           return
         }
-        const result = await migrationService.act(
-          validateDevDatabaseMigrationAction(
-            await readJsonBody(request, {
-              maxBytes: MAX_REQUEST_BYTES,
-              label: 'request',
-            })
-          )
+        const action = validateDevDatabaseMigrationAction(
+          await readJsonBody(request, {
+            maxBytes: MAX_REQUEST_BYTES,
+            label: 'request',
+          })
         )
+        if (!canRecover()) {
+          sendJson(response, 403, { status: 'blocked', message: '恢复模式已结束，请刷新状态' })
+          return
+        }
+        const result = await migrationService.act(action)
         sendJson(response, result.accepted ? 202 : 200, result)
         return
       }

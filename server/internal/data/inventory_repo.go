@@ -421,14 +421,7 @@ func (r *inventoryRepo) ListInventoryLotsForAccess(ctx context.Context, filter b
 	return r.listInventoryLots(ctx, filter, biz.NormalizeWarehouseDataScope(scope))
 }
 
-func (r *inventoryRepo) inventoryLotListQuery(filter biz.InventoryLotFilter, scope biz.WarehouseDataScope) *ent.InventoryLotQuery {
-	query := r.data.postgres.InventoryLot.Query()
-	if filter.IDs != nil {
-		query.Where(inventorylot.IDIn(filter.IDs...))
-	}
-	if filter.StockCategory != "" {
-		query.Where(inventoryMaterialCategoryPredicate(filter.StockCategory))
-	}
+func scopeInventoryLots(query *ent.InventoryLotQuery, scope biz.WarehouseDataScope) *ent.InventoryLotQuery {
 	switch scope.Mode {
 	case biz.DataScopeModeAssigned:
 		query = query.Where(inventorylot.Or(
@@ -443,6 +436,18 @@ func (r *inventoryRepo) inventoryLotListQuery(filter biz.InventoryLotFilter, sco
 	default:
 		query = query.Where(inventorylot.IDIn())
 	}
+	return query
+}
+
+func (r *inventoryRepo) inventoryLotListQuery(filter biz.InventoryLotFilter, scope biz.WarehouseDataScope) *ent.InventoryLotQuery {
+	query := r.data.postgres.InventoryLot.Query()
+	if filter.IDs != nil {
+		query.Where(inventorylot.IDIn(filter.IDs...))
+	}
+	if filter.StockCategory != "" {
+		query.Where(inventoryMaterialCategoryPredicate(filter.StockCategory))
+	}
+	query = scopeInventoryLots(query, scope)
 	if filter.SubjectType != "" {
 		query = query.Where(inventorylot.SubjectTypeEQ(filter.SubjectType))
 	}

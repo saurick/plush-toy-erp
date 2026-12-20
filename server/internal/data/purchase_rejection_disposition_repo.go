@@ -249,7 +249,7 @@ func (r *inventoryRepo) CancelPurchaseRejectionDisposition(ctx context.Context, 
 		if err := settleUnpostedPurchaseReceiptLinesCancellation(ctx, tx, replacement, items, in.ActorID); err != nil {
 			return nil, err
 		}
-		if err := updatePurchaseReceiptCancelled(ctx, tx, replacement.ID); err != nil {
+		if err := updatePurchaseReceiptCancelled(ctx, tx, replacement, in.ActorID); err != nil {
 			return nil, err
 		}
 	}
@@ -450,7 +450,7 @@ func createPurchaseReplacementReceipt(ctx context.Context, tx *inventoryDBTx, so
 		amount = &calculated
 	}
 	lineNote := fmt.Sprintf("由不合格处置 %s 形成待收；经办人 %d", disposition.DispositionNo, actorID)
-	_, _, err = createPreparedPurchaseReceiptItem(ctx, tx, replacement, &biz.PurchaseReceiptItemCreate{MaterialID: item.MaterialID, WarehouseID: item.WarehouseID, UnitID: item.UnitID, PurchaseOrderItemID: item.PurchaseOrderItemID, Quantity: disposition.Quantity, UnitPrice: item.UnitPrice, Amount: amount, SourceLineNo: item.SourceLineNo, Note: &lineNote, IdempotencyKey: fmt.Sprintf("PURCHASE_REJECTION:%d:REPLACEMENT:ITEM", disposition.ID), IdempotencyPayloadHash: disposition.IdempotencyPayloadHash}, 1)
+	_, _, err = createPreparedPurchaseReceiptItem(ctx, tx, replacement, &biz.PurchaseReceiptItemCreate{MaterialID: item.MaterialID, WarehouseID: item.WarehouseID, UnitID: item.UnitID, PurchaseOrderItemID: item.PurchaseOrderItemID, Quantity: disposition.Quantity, UnitPrice: item.UnitPrice, Amount: amount, SourceLineNo: item.SourceLineNo, Note: &lineNote, IdempotencyKey: fmt.Sprintf("PURCHASE_REJECTION:%d:REPLACEMENT:ITEM", disposition.ID), IdempotencyPayloadHash: disposition.IdempotencyPayloadHash}, 1, actorID)
 	if err != nil {
 		return 0, err
 	}

@@ -3,7 +3,7 @@ import { DEV_BUSINESS_RULES_ROUTE, DEV_STATUS_FLOWS_ROUTE } from '../config/devR
 export const DEV_BUSINESS_RULE_VIEWS = Object.freeze(['states', 'processes', 'facts', 'finance_rules'])
 
 export function resolveDevFlowViewRoute(view) {
-  if (DEV_BUSINESS_RULE_VIEWS.includes(view)) return DEV_BUSINESS_RULES_ROUTE
+  if (view === 'finance_records' || DEV_BUSINESS_RULE_VIEWS.includes(view)) return DEV_BUSINESS_RULES_ROUTE
   return DEV_STATUS_FLOWS_ROUTE
 }
 
@@ -145,6 +145,10 @@ export function canonicalizeDevFlowStateSearchParams(value, { defaultView = DEV_
   const next = new URLSearchParams(current)
   for (const key of DEV_FLOW_STATE_SELECTION_QUERY_KEYS) {
     if (!allowedSelectionKeys.includes(key)) next.delete(key)
+  }
+  if (view !== 'finance_records') next.delete(DEV_FLOW_STATE_QUERY_KEYS.financeFact)
+  if (view === 'finance_records') {
+    for (const key of [DEV_FLOW_STATE_QUERY_KEYS.taskId, DEV_FLOW_STATE_QUERY_KEYS.taskFilter, DEV_FLOW_STATE_QUERY_KEYS.taskGroup]) next.delete(key)
   }
   const portsTab = next.get(DEV_FLOW_STATE_QUERY_KEYS.roleTab) === DEV_FLOW_PORTS_TAB
   if (view !== 'chain' && portsTab) next.delete(DEV_FLOW_STATE_QUERY_KEYS.roleTab)

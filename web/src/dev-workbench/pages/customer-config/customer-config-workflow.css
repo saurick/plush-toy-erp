@@ -109,11 +109,12 @@
   overflow-wrap: anywhere;
 }
 
+.erp-dev-customer-review,
 .erp-dev-customer-task {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  padding: var(--dev-workbench-panel-padding);
+  min-width: 0;
+  gap: var(--erp-page-gap);
 }
 
 .erp-dev-customer-task details > summary {
@@ -130,12 +131,6 @@
 
 .erp-dev-customer-review-toolbar {
   justify-content: space-between;
-  border-block-end: 1px solid var(--erp-border);
-}
-
-.erp-dev-customer-review-content {
-  min-width: 0;
-  padding-block-start: 8px;
 }
 
 .erp-dev-customer-field-ref {
@@ -166,7 +161,16 @@
   overflow-wrap: anywhere;
 }
 
-.erp-dev-customer-fields tr[aria-current='location'] {
+.erp-dev-customer-fields th > button {
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.erp-dev-customer-fields tr[aria-selected='true'] {
   background: var(--erp-interactive-bg-active);
 }
 
@@ -235,17 +239,8 @@
   width: 19%;
 }
 
-.erp-dev-customer-declaration-table col:last-child {
-  width: 68px;
-}
-
 .erp-dev-customer-declaration-source-row {
   background: var(--erp-surface-bg-soft);
-}
-
-.erp-dev-customer-declaration-table tr[aria-current='location'],
-.erp-dev-customer-json-location {
-  background: var(--erp-interactive-bg-active);
 }
 
 .erp-dev-customer-declaration-table[data-layout='compact'] .erp-dev-customer-declaration-description {
@@ -258,26 +253,6 @@
 
 .erp-dev-customer-declaration-pagination {
   margin-block-start: 8px;
-}
-
-.erp-dev-customer-export-json {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 6px;
-  background: var(--erp-surface-bg-soft);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.erp-dev-customer-json-comment {
-  color: var(--erp-text-muted);
-}
-
-.erp-dev-customer-json-meaning-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
 }
 
 .erp-dev-customer-review-table[data-layout='compact'],

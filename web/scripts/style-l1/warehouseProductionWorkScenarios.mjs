@@ -73,6 +73,24 @@ async function closeRoute(page) {
     .click()
 }
 
+async function verifyWorkProgressClose(page, table, title) {
+  const trigger = table.getByRole('button', { name: '查看处理进度', exact: true })
+  const dialog = page.getByRole('dialog', { name: title, exact: true })
+  for (const close of ['button', 'escape', 'icon']) {
+    await trigger.focus()
+    await trigger.press('Enter')
+    await expect(dialog.getByRole('heading', { name: '办理信息' })).toBeVisible()
+    await expect(dialog.getByRole('navigation', { name: '详情目录' })).toHaveCount(0)
+    await expect(dialog).toContainText('MO-WAREHOUSE-TEST')
+    if (close === 'button') await dialog.locator('.ant-modal-footer button').click()
+    if (close === 'escape') await page.keyboard.press('Escape')
+    if (close === 'icon') await dialog.locator('.ant-modal-close').click()
+    await expect(dialog).toBeHidden()
+    await expect(trigger).toBeFocused()
+    await expect(table.locator('.ant-table-row-selected')).toHaveCount(1)
+  }
+}
+
 export function createWarehouseProductionWorkScenarios(deps) {
   return [
     {
@@ -198,6 +216,7 @@ export function createWarehouseProductionWorkScenarios(deps) {
           await page.getByRole('button', { name: '关闭图片预览', exact: true }).click()
           await expect(table.locator('.ant-table-row-selected')).toHaveCount(0)
           await table.getByText('FG-WAREHOUSE-TEST', { exact: true }).click()
+          await verifyWorkProgressClose(page, table, '成品入库处理进度')
           await table
             .getByRole('button', { name: '确认成品入库', exact: true })
             .click()
@@ -378,6 +397,7 @@ export function createWarehouseProductionWorkScenarios(deps) {
         const scope = page.locator('.erp-business-toolbar-workspace')
         await expect(scope.getByRole('button', { name: '查看模拟抱抱熊大图', exact: true }).first().locator('img')).toBeVisible()
         await scope.getByText('MO-WAREHOUSE-TEST', { exact: true }).click()
+        await verifyWorkProgressClose(page, scope, '工序回货处理进度')
         const response = page.waitForResponse(
           (res) => res.request().postDataJSON()?.method === 'get_production_wip'
         )

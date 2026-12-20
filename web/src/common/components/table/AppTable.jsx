@@ -66,6 +66,8 @@ const AppTable = React.forwardRef(
       ...components,
       header: { table: MeasuredHeaderTable, ...components?.header },
     }), [components])
+    // Ant replaces its body scroller when the sticky header is enabled or disabled.
+    const stickyHeader = Boolean(props.sticky)
     const scrollRevision = useMemo(
       () => [
         alignedColumns,
@@ -74,6 +76,7 @@ const AppTable = React.forwardRef(
         scroll,
         props.pagination,
         props.tableLayout,
+        stickyHeader,
       ],
       [
         alignedColumns,
@@ -82,6 +85,7 @@ const AppTable = React.forwardRef(
         scroll,
         props.pagination,
         props.tableLayout,
+        stickyHeader,
       ]
     )
     return (

@@ -34,7 +34,7 @@ function releaseReadyPackage(customerPackage) {
   };
 }
 
-test("sales order field policy controls both visible columns and CSV export", () => {
+test("sales order field policy controls both visible columns and Excel export", () => {
   const salesOrderPage = read("web/src/erp/pages/SalesOrdersPage.jsx");
   const columns = read(
     "web/src/erp/components/sales-orders/salesOrderColumns.jsx",
@@ -50,7 +50,7 @@ test("sales order field policy controls both visible columns and CSV export", ()
   assertIncludes(
     salesOrderPage,
     "columns: visibleOrderDataColumns",
-    "SalesOrdersPage CSV export",
+    "SalesOrdersPage Excel export",
   );
   assertNotIncludes(
     salesOrderPage,
@@ -60,7 +60,7 @@ test("sales order field policy controls both visible columns and CSV export", ()
   assertNotIncludes(
     salesOrderPage,
     "buildSalesOrderItemColumns",
-    "SalesOrdersPage main CSV export must stay on order columns",
+    "SalesOrdersPage main Excel export must stay on order columns",
   );
 
   assertIncludes(
@@ -108,7 +108,7 @@ test("sales order line numeric display keeps explicit zero values", () => {
   assertIncludes(
     columns,
     "displaySalesOrderItemAmount(record, '')",
-    "sales order item CSV export",
+    "sales order item Excel export",
   );
   assertNotIncludes(
     columns,

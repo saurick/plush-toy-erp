@@ -175,7 +175,8 @@ path: '/erp/purchase/material-bom',
         const editor = page.locator('.erp-business-form-page:not([hidden])')
         await expectLocator(editor.locator('[data-bom-part-index]')).toHaveCount(before)
         const [detailChooser] = await Promise.all([page.waitForEvent('filechooser'), editor.getByRole('button', { name: '从 Excel 导入', exact: true }).click()])
-        await detailChooser.setFiles({ name: '筛选模拟BOM明细.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: createBOMImportWorkbookFixture({ grouped: true, unmatchedProduct: true }) })
+        const detailFile = `筛选模拟BOM明细-${'LongMaterialReference'.repeat(4)}.xlsx`
+        await detailChooser.setFiles({ name: detailFile, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: createBOMImportWorkbookFixture({ grouped: true, unmatchedProduct: true }) })
         const detailPicker = page.getByRole('dialog', { name: '导入材料明细', exact: true })
         await detailPicker.locator('.ant-table-row').first().waitFor()
         assert.match(await detailPicker.getByRole('status').innerText(), /确认后带入全部/u)
@@ -185,8 +186,40 @@ path: '/erp/purchase/material-bom',
         const append = detailPicker.getByRole('button', { name: `追加 ${before} 个部位`, exact: true })
         await expectLocator(append).toBeEnabled()
         await append.click()
-        await editor.locator('.erp-bom-import-review').waitFor()
         await expectLocator(editor.locator('[data-bom-part-index]')).toHaveCount(before * 2)
+        const review = editor.locator('.erp-bom-import-review')
+        const details = review.getByRole('button', { name: '查看导入详情', exact: true })
+        const popup = page.locator('.erp-bom-import-review__details')
+        await expectLocator(review).toBeVisible()
+        await expectLocator(review).toContainText('沿用草稿产品和版本')
+        await expectLocator(review.getByRole('alert')).toContainText('请先选择产品、关联 2 种物料（涉及 6 个部位）')
+        for (const [width, height] of [[1440, 900], [390, 844]]) {
+          await page.setViewportSize({ width, height })
+          await waitForFiniteAnimations(page)
+          await review.scrollIntoViewIfNeeded()
+          await expectLocator(details).toHaveAttribute('aria-expanded', 'false')
+          const layout = await review.evaluate((node) => ({
+            height: node.offsetHeight,
+            overflow: node.scrollWidth - node.clientWidth,
+            lineHeight: parseFloat(getComputedStyle(node).lineHeight),
+            warningHeight: node.querySelector('[role="alert"]').offsetHeight,
+          }))
+          const maxHeight = layout.warningHeight + (width === 390 ? 3 * layout.lineHeight + 4 : 0)
+          assert.ok(layout.height <= maxHeight && layout.overflow <= 1, `核对摘要在 ${width}px 应紧凑且无横向溢出：${JSON.stringify(layout)}`)
+          await review.screenshot({ path: `${outputDir}/bom-import-review-${width}.png` })
+          await details.click()
+          await expectLocator(popup).toBeVisible()
+          await expectLocator(popup).toContainText(`${detailFile} / 材料分析明细表`)
+          await expectLocator(popup).toContainText('反算 2 行')
+          await expectLocator(popup).toContainText('此次导入不上传原文件')
+          await waitForFiniteAnimations(page)
+          await expectLocator(popup).toBeInViewport()
+          assert.ok(await popup.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), '长文件名在浮层内完整换行')
+          assert.equal(await review.evaluate((node) => node.offsetHeight), layout.height, '查看导入详情不挤动明细表')
+          await details.click()
+          await expectLocator(popup).toBeHidden()
+        }
+        await page.setViewportSize(base.viewport)
         const [cancelChooser] = await Promise.all([page.waitForEvent('filechooser'), editor.getByRole('button', { name: '从 Excel 导入', exact: true }).click()])
         await cancelChooser.setFiles({ name: '取消模拟BOM明细.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: createBOMImportWorkbookFixture({ grouped: true }) })
         await detailPicker.getByRole('button', { name: '取消', exact: true }).click()

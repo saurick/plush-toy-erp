@@ -1,4 +1,13 @@
 import { openBusinessRecordDetails } from './businessDetailsScenarios.mjs'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { getBusinessDocumentTitle } from '../../src/erp/config/businessModules.mjs'
+
+// The title uses the document name. Its help button can extend the accessible name.
+const receiptDetailsName = new RegExp(`^${getBusinessDocumentTitle('purchase_receipt')}详情(?:\\s|$)`, 'u')
+
+export function purchaseReceiptDetails(page) {
+  return page.getByRole('dialog', { name: receiptDetailsName })
+}
 
 export function createPurchaseReceiptAssertions(deps) {
   const { assert, path, outputDir, assertThemeReadable, expectText } = deps
@@ -56,10 +65,11 @@ export function createPurchaseReceiptAssertions(deps) {
       .first()
     await row.waitFor({ state: 'visible', timeout: 10_000 })
     await openBusinessRecordDetails(page, receiptNo)
-    const modal = page.getByRole('dialog', { name: /^采购入库详情/u })
+    const modal = purchaseReceiptDetails(page)
     await modal.getByText(`采购入库明细（共 ${expectedCount} 条）`, { exact: true }).waitFor()
     assert.equal(await modal.locator('.erp-business-row-item-card').count(), Math.min(expectedCount, 10))
-    await modal.getByRole('button', { name: /关\s*闭/u }).click()
+    await waitForFiniteAnimations(page)
+    await modal.getByRole('button', { name: /^关\s*闭$/u }).click()
     await modal.waitFor({ state: 'hidden' })
   }
 

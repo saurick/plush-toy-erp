@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { existsSync, readFileSync } from "node:fs";
 
+import { CI_JOB_CATALOG } from "./ci-job-catalog.mjs";
 import { CI_NODE_TEST_LANES } from "./ci-node-test-lane.mjs";
 import {
   CI_BROWSER_QUALITY_LANES,
@@ -25,6 +26,7 @@ test("CI Job guide covers registered quality and PDF monitor jobs exactly once",
     "plan",
     "prepare",
     "quality_docs",
+    "quality_affected",
     ...jobNames(CI_NODE_TEST_LANES),
     ...jobNames(CI_RESOURCE_TEST_LANES),
     ...jobNames(CI_WEB_QUALITY_LANES),
@@ -112,4 +114,29 @@ test("CI Job guide projection follows actual Job order and fails open only for c
       ),
     /projection is invalid/u,
   );
+});
+
+test("each check is explained once and registered CI steps cannot disappear from the reader", () => {
+  for (const { name, checks } of CI_JOB_CATALOG) {
+    const guide = CI_JOB_GUIDES.find((item) => item.name === name);
+    assert.deepEqual(guide.checks, checks.map((item) => item.label), name);
+    assert.equal(new Set(guide.checks).size, checks.length, name);
+    for (const { criterion, pass, fail, illustration } of checks) {
+      assert(criterion.trim() && pass.trim() && fail.trim() && pass !== fail, name);
+      assert([undefined, "stylelint", "viewport"].includes(illustration), name);
+    }
+  }
+  for (const registry of [
+    CI_QUALITY_SHARDS, CI_WEB_QUALITY_LANES, CI_SERVER_QUALITY_LANES,
+    CI_BROWSER_QUALITY_LANES, CI_NODE_TEST_LANES,
+  ]) {
+    for (const { job, stages, substeps, profiles } of Object.values(registry)) {
+      const expected = substeps?.length ? substeps : profiles || stages;
+      const { checks } = CI_JOB_CATALOG.find(({ name }) => name === job);
+      const keys = checks.flatMap(({ step }) => step ? [step] : []);
+      // Some fan-in jobs present evidence by lane, not in stage execution order.
+      if (registry === CI_QUALITY_SHARDS) assert.deepEqual(keys.sort(), [...expected].sort(), job);
+      else assert.deepEqual(keys, expected, job);
+    }
+  }
 });

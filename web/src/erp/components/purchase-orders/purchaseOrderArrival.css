@@ -3,7 +3,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px 16px;
-  margin-bottom: 20px;
+  margin-bottom: 0;
   overflow-wrap: anywhere;
 }
 
@@ -23,9 +23,10 @@
 }
 
 .erp-business-action-form.erp-purchase-arrival__form {
+  container: business-form-fields / inline-size;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--erp-form-section-gap);
 }
 
 .erp-purchase-arrival__form[data-mobile-arrival] {
@@ -104,10 +105,6 @@
   width: 100%;
 }
 
-.erp-purchase-arrival__add-record {
-  padding: 0 16px 14px;
-}
-
 .erp-purchase-arrival__help {
   margin: 16px 0 0;
   line-height: 1.6;
@@ -139,7 +136,7 @@
   margin-inline-start: 0;
 }
 
-@media (max-width: 900px) {
+@container business-form-fields (max-width: 900px) {
   .erp-purchase-arrival__receipt {
     --erp-purchase-arrival-receipt-columns: repeat(2, minmax(0, 1fr));
   }
@@ -149,11 +146,13 @@
   }
 }
 
-@media (max-width: 540px) {
+@container business-form-fields (max-width: 540px) {
   .erp-purchase-arrival__receipt {
     --erp-purchase-arrival-receipt-columns: minmax(0, 1fr);
   }
+}
 
+@media (max-width: 540px) {
   .erp-purchase-arrival__material-quantity {
     align-items: flex-start;
   }

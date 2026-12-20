@@ -836,6 +836,9 @@ func (r *operationalFactRepo) RecordShipmentFinanceReleaseProcessCommand(
 		}
 		return nil, err
 	}
+	if err := recordDocumentTransition(ctx, tx.client, "shipment", row.ID, "finance_release", row.FinanceReleaseStatus, updated.FinanceReleaseStatus, actorID, ""); err != nil {
+		return nil, err
+	}
 	if err := recordProcessDomainCommandResultInInventoryTx(ctx, tx, command, result, actorID); err != nil {
 		return nil, err
 	}
@@ -923,6 +926,9 @@ func (r *operationalFactRepo) RecordShipmentFinanceRejectionProcessCommand(
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrShipmentNotFound
 		}
+		return nil, err
+	}
+	if err := recordDocumentTransition(ctx, tx.client, "shipment", row.ID, "finance_reject", row.FinanceReleaseStatus, updated.FinanceReleaseStatus, actorID, reason); err != nil {
 		return nil, err
 	}
 	if err := recordProcessDomainCommandResultInInventoryTx(ctx, tx, command, result, actorID); err != nil {
@@ -1203,6 +1209,7 @@ func (r *operationalFactRepo) shipShipment(
 			return nil, err
 		}
 	}
+	beforeStatus := parent.Status
 	parent, err = tx.client.Shipment.Get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -1223,6 +1230,13 @@ func (r *operationalFactRepo) shipShipment(
 		if err := recordProcessDomainCommandResultInInventoryTx(ctx, tx, command, result, actorID); err != nil {
 			return nil, err
 		}
+	}
+	action := "ship"
+	if cancel {
+		action = "cancel"
+	}
+	if err := recordDocumentTransition(ctx, tx.client, "shipment", parent.ID, action, beforeStatus, parent.Status, actorID, ""); err != nil {
+		return nil, err
 	}
 	return commitShipment(ctx, tx, parent, actorID)
 }

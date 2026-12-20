@@ -60,6 +60,8 @@ const (
 var (
 	ErrProductionFactNotFound               = errors.New("production fact not found")
 	ErrProductionReworkSourceInvalid        = errors.New("production rework source invalid")
+	ErrProductionReworkHandover             = errors.New("production rework handover missing or does not match")
+	ErrProductionReworkHandoverLocked       = errors.New("verified rework draft is locked")
 	ErrProductionReworkSourceState          = errors.New("production rework source state does not allow creation")
 	ErrProductionReworkQuantityExceeded     = errors.New("production rework quantity exceeds source completion")
 	ErrProductionReworkDependency           = errors.New("production completion has active rework")

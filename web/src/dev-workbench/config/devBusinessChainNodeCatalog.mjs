@@ -1,4 +1,5 @@
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
+import { PURCHASE_RECEIPT_STEPS } from '../../common/consts/purchaseReceiptSteps.mjs'
 import { getPermissionCenterRoleName } from '../../erp/utils/permissionCenterAccess.mjs'
 import { describeDevBusinessChainStep } from './devBusinessChainProjection.mjs'
 
@@ -25,6 +26,9 @@ const exceptionChains = new Set([
 
 // Names distinguish an action from its input, result and source-specific variants.
 const labels = {
+  ...Object.fromEntries(
+    Object.values(PURCHASE_RECEIPT_STEPS).map(({ key, label }) => [`step:${key}`, label])
+  ),
   'node:sales_order': '销售订单',
   'node:purchase_order': '采购订单',
   'node:material_request': '工程用料申请单',
@@ -44,8 +48,6 @@ const labels = {
   'step:material_request:creates_source:generated_purchase_order':
     '生成厂商采购单',
   'step:material_request:requires:production_order': '核对生产发布条件',
-  'step:purchase_approval:creates_fact_draft:purchase_receipt':
-    '登记采购到货实点',
   'step:purchase_order:creates_fact_draft:purchase_receipt':
     '登记用料采购到货实点',
   'step:purchase_quality:creates_fact_draft:purchase_quality_correction':
@@ -64,8 +66,8 @@ const labels = {
   'step:returned_material_stock:reverses:production_material_return': '冲正余料入库',
   'step:production_completion:posts_fact:finished_goods_lot':
     '成品库存入账结果',
-  'step:finished_goods_lot:requires:finished_quality': '判定成品检验合格',
-  'step:finished_quality:requires:packaging_confirmation': '确认包装用料',
+  'step:wip_batch:requires:finished_quality': '判定成品检验合格',
+  'step:released_production_order:requires:packaging_confirmation': '确认包材要求',
   'step:outsourcing_return:creates_fact_draft:outsourcing_quality':
     '创建委外回货检验草稿',
   'step:outsourcing_lot:creates_fact_draft:outsourcing_payable_draft':
@@ -92,8 +94,6 @@ const labels = {
   'step:affected_wip:derives:affected_production_fact': '后续正常生产事实',
   'step:production_exception_over_issue:derives:affected_production_fact':
     '超领额度使用结果',
-  'step:rejected_purchase_quality:creates_fact_draft:purchase_disposition':
-    '创建采购拒收处置',
   'step:purchase_disposition:returns:vendor_return_result': '确认退供应商处置',
   'step:purchase_disposition:creates_fact_draft:replacement_receipt':
     '确认补换来料实点',
@@ -396,12 +396,15 @@ export function governBusinessChainNodes(catalog, nodes) {
       node.domain = 'delivery'
     }
     if (
-      node.id === 'step:finished_quality:requires:packaging_confirmation' ||
+      node.id === 'step:released_production_order:requires:packaging_confirmation' ||
       (node.parentId &&
         node.roles.includes('warehouse') &&
         node.machineKeys.includes('fact.production_wip_batch'))
     ) {
       node.domain = 'production'
+    }
+    if (node.id === 'step:finished_quality:requires:packaging_execution') {
+      node.domain = 'quality'
     }
     if (node.id === 'step:released_production_order:posts_fact:wip_batch') {
       node.type = 'system'
@@ -524,8 +527,25 @@ function matchesView(node, view) {
   return true
 }
 
+// Workshop words can denote several operations. Keep the distinct source documents visible.
+const aliases = new Map([
+  ['step:production_rework:calls_domain_command:verified_production_rework', ['返工实点', '退库实物交接']],
+  ['step:released_production_order:creates_source:production_plan_request', ['在制改量', '生产中换料']],
+  ['step:verified_production_rework:reworks:wip_batch', ['退库', '成品退库', '返工退库', '扣回成品']],
+  ['step:production_material_return:posts_fact:returned_material_stock', ['退库', '余料退库', '退料', '确认入库']],
+  ['step:wip_batch:creates_fact_draft:production_material_return', ['退料', '剩料登记']],
+  ['action:wip_batch:posts_fact:production_completion:post', ['成品收仓', '确认入库', '补制入库']],
+  ['step:purchase_accepted:posts_fact:purchase_lot', ['材料收仓', '确认入库', '采购入库']],
+])
+export const nodeAliases = (node) => aliases.get(node.id) || []
+const searchIndex = new WeakMap()
 export function businessChainNodeSearchText(node) {
-  return [node.label, node.chainLabel, node.variantLabel, node.definition, ...node.searchLabels, ...node.roleLabels]
+  if (!searchIndex.has(node))searchIndex.set(node, buildSearchText(node))
+  return searchIndex.get(node)
+}
+
+function buildSearchText(node) {
+  return [node.label, ...nodeAliases(node), node.id, node.chainLabel, node.variantLabel, node.definition, ...node.searchLabels, ...node.roleLabels]
     .join(' ')
     .toLocaleLowerCase()
 }
@@ -537,8 +557,7 @@ function nodeMatchesTerms(node, terms) {
 
 export function filterBusinessChainEntries(
   library,
-  filters = {},
-  allowedIds = null
+  filters = {}
 ) {
   const {
     view = 'steps',
@@ -549,7 +568,7 @@ export function filterBusinessChainEntries(
     role = '',
   } = filters
   const terms = search.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean)
-  return library.entries
+  const matches = library.entries
     .map((entry) => ({
       ...entry,
       nodes: entry.nodes.filter(
@@ -559,26 +578,34 @@ export function filterBusinessChainEntries(
           (!type || node.type === type) &&
           (!chain || node.chainKey === chain) &&
           (!role || node.roles.includes(role)) &&
-          (!allowedIds || allowedIds.has(node.id)) &&
           (!terms.length || nodeMatchesTerms(node, terms))
       ),
     }))
     .filter((entry) => entry.nodes.length)
+  if (!terms.length) return matches
+  const rank = (node) => terms.reduce((score, term) => {
+    const title = node.label.toLocaleLowerCase()
+    return score + (title === term || node.id === term ? 0 : nodeAliases(node).includes(term) ? 1 : title.includes(term) ? 2 : 3)
+  }, 0)
+  const scores = new Map()
+  for (const entry of matches) {
+    entry.nodes.sort((a, b) => rank(a) - rank(b))
+    scores.set(entry, rank(entry.nodes[0]))
+  }
+  return matches.sort((a, b) => scores.get(a) - scores.get(b))
 }
 
 export function businessChainFacetOptions(
   library,
   filters,
   field,
-  options,
-  allowedIds = null
+  options
 ) {
   return options.map((option) => ({
     ...option,
     count: filterBusinessChainEntries(
       library,
-      { ...filters, [field]: option.value },
-      allowedIds
+      { ...filters, [field]: option.value }
     ).length,
   }))
 }

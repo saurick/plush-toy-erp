@@ -292,7 +292,7 @@ function normalizeRelease(release, files) {
   });
 }
 
-function latestJobAttempts(jobs) {
+export function latestJobAttempts(jobs) {
   const latest = new Map();
   for (const job of jobs) {
     if (!latest.has(job.name) || latest.get(job.name).id < job.id) latest.set(job.name, job);
@@ -330,18 +330,6 @@ function normalizeJob(job) {
         : elapsedMs(createdAt, startedAt),
     url: `${GITLAB_DELIVERY_BASE_URL}/${GITLAB_DELIVERY_PROJECT}/-/jobs/${String(job.id)}`,
     steps: [],
-    hasArtifacts: Boolean(
-      job.artifacts_file?.filename && Number(job.artifacts_file?.size) > 0,
-    ),
-    coverage:
-      job.coverage !== null &&
-      job.coverage !== undefined &&
-      job.coverage !== "" &&
-      Number.isFinite(Number(job.coverage)) &&
-      Number(job.coverage) >= 0 &&
-      Number(job.coverage) <= 100
-        ? Number(job.coverage)
-        : null,
   };
 }
 
@@ -897,25 +885,6 @@ export function createGitlabDeliveryProvider({
       };
     },
 
-    async listPipelineHistory({ limit = 20 } = {}) {
-      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 20) {
-        throw new Error("GitLab pipeline history limit is invalid");
-      }
-      // Native history is navigation, not proof of the project's strict gate.
-      return (await listPipelines({ limit })).map((run) => {
-        if (!Number.isSafeInteger(run?.id) || run.id < 1 || !SHA_PATTERN.test(run.sha)) {
-          throw new Error("GitLab pipeline history identity is invalid");
-        }
-        return {
-          id: run.id,
-          gitSha: run.sha,
-          status: normalizeStatus(run.status),
-          conclusion: normalizeConclusion(run.status),
-          url: parsePipelineUrl(run.web_url, run.id),
-        };
-      });
-    },
-
     async readCiEvidencePackage({ sha, pipeline }) {
       if (pipeline?.gitSha !== sha || pipeline.workflow !== "ci" ||
           pipeline.status !== "completed" || pipeline.conclusion !== "success") {
@@ -939,57 +908,6 @@ export function createGitlabDeliveryProvider({
           MAX_JSON_BYTES, "CI evidence file", size),
       });
       return { validUntil };
-    },
-
-    async readPipelineReports({ pipelineId, sha, pipeline: observedPipeline } = {}) {
-      if (
-        !Number.isSafeInteger(pipelineId) ||
-        pipelineId < 1 ||
-        !SHA_PATTERN.test(String(sha || ""))
-      )
-        throw new Error("invalid pipeline report identity");
-      const [pipeline, report] = await Promise.all([
-        observedPipeline || readPipeline({ id: pipelineId }),
-        requestJson(
-          request,
-          env,
-          `/projects/${PROJECT_ID}/pipelines/${pipelineId}/test_report_summary`,
-        ),
-      ]);
-      if (pipeline.id !== pipelineId || pipeline.gitSha !== sha)
-        throw new Error("pipeline report SHA mismatch");
-      const total = report?.total;
-      const keys = ["count", "success", "failed", "skipped", "error"];
-      if (
-        !keys.every(
-          (key) => Number.isSafeInteger(total?.[key]) && total[key] >= 0,
-        ) ||
-        total.count !==
-          total.success + total.failed + total.skipped + total.error
-      )
-        throw new Error("invalid GitLab test report counts");
-      return {
-        status:
-          total.count > 0 && !total.suite_error
-            ? "available"
-            : total.suite_error
-              ? "invalid"
-              : "missing",
-        gitSha: sha,
-        pipelineId,
-        tests: Object.fromEntries(keys.map((key) => [key, total[key]])),
-        testsUrl: total.count > 0 ? `${pipeline.url}/test_report` : null,
-        coverage: latestJobAttempts(pipeline.jobs)
-          .filter((job) => job.coverage !== null && job.coverage !== undefined)
-          .map((job) => ({
-            job: job.name,
-            percent: job.coverage,
-            url: job.url,
-            artifactUrl: job.hasArtifacts
-              ? `${job.url}/artifacts/browse/output/ci/reports/coverage/`
-              : null,
-          })),
-      };
     },
 
     async getReleaseStatus(gitSha, { pipelineId = null } = {}) {

@@ -2,7 +2,7 @@ import { customerPackageFieldGuide } from '../../../../../config/schemas/custome
 import { getActiveERPBrand } from '../../../common/consts/brand.js'
 import { buildRuntimeProcessSelection } from '../../config/devFlowStateCatalog.mjs'
 
-export const CONFIG_FILE_LOCATION_LABEL = '配置文件位置'
+export const CONFIG_FIELD_KEY_LABEL = '配置字段键'
 export const DEFAULT_VALUE_COLUMN = '系统默认值'
 export const PREVIEW_VALUE_COLUMN = '客户包预览值'
 
@@ -62,7 +62,7 @@ function customerPackageRows({ customerPackageSummary, menuSummary }) {
     value: item.candidateVisible,
     valueLabel: item.candidateLabel,
     overridden: item.overridden,
-    description: `控制该列在列表和导出 CSV 中的显示。${item.impact.includes('受保护') ? '这是必须显示的列。' : ''}`,
+    description: `控制该列在列表和导出的 Excel 中的显示。${item.impact.includes('受保护') ? '这是必须显示的列。' : ''}`,
     reason: item.reason,
   }))
   const printing = customerPackageSummary.printTemplateDefaults.map((item) =>

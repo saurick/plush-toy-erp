@@ -1111,8 +1111,10 @@ export async function runManualAcceptanceTaskInformationBrowser(browser, {
         const overview = info.getByRole("region", { name: "任务信息", exact: true });
         const sourceLabel = formatWorkflowTaskSource({ source_type: sample.sourceType, source_no: sample.sourceNo });
         await overview.getByText(sourceLabel, { exact: true }).first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        const dataButton = overview.getByRole("button", { name: "任务资料", exact: true });
+        const backToInfo = page.getByRole("button", { name: "返回任务信息", exact: true }).first();
+        await dataButton.click();
         const taskNumber = overview.locator(".workflow-task-info-card__details");
-        if ((await taskNumber.getAttribute("open")) === null) await taskNumber.locator("summary").click();
         await taskNumber.getByText(sample.taskNo, { exact: true }).first().waitFor({ timeout: PAGE_TIMEOUT_MS });
         const imageSelector = ".workflow-task-information .workflow-task-info-card__identity .erp-business-image-thumbnail img";
         await page.waitForFunction((selector) =>
@@ -1122,45 +1124,72 @@ export async function runManualAcceptanceTaskInformationBrowser(browser, {
           .filter({ hasText: /[\p{L}\p{N}]/u }).filter({ hasNotText: /^\s*(暂无.*|未记录|待确认)\s*$/u });
         await values.first().waitFor({ timeout: PAGE_TIMEOUT_MS });
         const businessFields = await values.count();
+        await backToInfo.click();
+        await dataButton.and(page.locator(":focus")).waitFor({ timeout: PAGE_TIMEOUT_MS });
 
-        const progress = info.getByRole("region", { name: "任务进度", exact: true });
-        const current = progress.locator(`[data-task-row="${sample.taskID}"][aria-current="step"]`);
-        await current.waitFor({ timeout: PAGE_TIMEOUT_MS });
+        const progress = info.getByRole("region", { name: "相关工作", exact: true });
+        const current = progress.locator(`[data-task-row="${sample.taskID}"]`);
         const source = sample.document.sources.find((entry) => entry.key === sample.document.key);
         assert.ok(source?.no);
         if (sample.document.sources.length > 1) {
           await progress.getByRole("combobox", { name: "选择进度单据" }).click();
           await page.getByRole("option", { name: source.no, exact: true }).click();
         }
-        const documentScope = progress.locator(".workflow-task-progress-tree__scope");
+        const documentScope = sample.document.sources.length === 1 && source.no === sample.sourceNo
+          ? overview : progress.locator(".workflow-task-progress-tree__scope");
         await documentScope.getByText(source.no, { exact: false }).first().waitFor({ timeout: PAGE_TIMEOUT_MS });
         await progress.getByRole("status").first().waitFor({ state: "hidden", timeout: PAGE_TIMEOUT_MS });
         assert.equal((await progress.getByRole("alert").count()), 0);
-        const relatedSelector = sample.relatedTaskIDs.map((id) => `[data-progress-current="${id}"]`).join(",");
-        const related = progress.locator(relatedSelector).filter({ visible: true });
-        await related.first().waitFor({ timeout: PAGE_TIMEOUT_MS });
-        const relatedID = await related.first().getAttribute("data-progress-current");
-        const relatedScope = progress.locator(`[data-task-row="${relatedID}"] dd`).filter({ hasText: /^关联任务(?: · 同属所选单据)?$/u });
-        await relatedScope.waitFor({ timeout: PAGE_TIMEOUT_MS });
+        const expand = progress.getByRole("button", { name: "展开相关工作", exact: true });
+        if (await expand.count()) await expand.click();
+        const tabs = progress.getByRole("tablist", { name: "相关工作分类" }).getByRole("tab");
+        await tabs.first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        assert.equal(await tabs.count(), 3);
+        const relatedSelector = sample.relatedTaskIDs.map((id) => `[data-task-row="${id}"][data-related="true"]`).join(",");
+        const related = progress.locator(relatedSelector);
+        let relatedID, relatedTab;
+        for (const tab of await tabs.all()) {
+          await tab.click();
+          assert.equal(await current.count(), 0, "相关工作不重复本任务");
+          if (!relatedID && await related.count()) {
+            relatedID = await related.first().getAttribute("data-task-row");
+            relatedTab = tab;
+          }
+        }
+        assert.ok(relatedID, "三个分类中没有找到当前样本的关联任务");
+        const relatedScope = progress.locator(`[data-task-row="${relatedID}"]`);
+        await relatedTab.click();
+        await relatedScope.getByRole("button").click();
+        const association = relatedScope.locator(".workflow-task-progress-tree__detail").filter({ hasText: /直接关联/u });
+        await association.waitFor({ timeout: PAGE_TIMEOUT_MS });
 
         const records = info.getByTestId("workflow-task-event-trail");
+        await records.getByRole("button", { name: "展开记录", exact: true }).click();
         const own = records.getByRole("button", { name: "只看本任务", exact: true });
         if (await own.count()) await own.click();
         await records.locator("ol li").first().waitFor({ timeout: PAGE_TIMEOUT_MS });
         const visibleRecords = await records.locator("ol li").count();
 
-        await info.getByRole("button", { name: "查看流程详情", exact: true }).click();
-        const stages = page.getByRole("region", { name: "已发生的流程节点", exact: true });
-        await stages.locator(".workflow-process-stage__item").first().waitFor({ timeout: PAGE_TIMEOUT_MS });
-        assert.equal(await stages.locator(".workflow-process-stage__item").count(), sample.flow.steps);
-        await page.getByRole("button", { name: "返回任务信息", exact: true }).last().click();
-        await current.waitFor({ timeout: PAGE_TIMEOUT_MS });
-        assert.equal(await relatedScope.isVisible(), true);
+        const flow = info.getByRole("region", { name: "本次流程", exact: true });
+        const summary = flow.locator(".workflow-task-steps");
+        await summary.waitFor({ timeout: PAGE_TIMEOUT_MS });
+        const before = await summary.innerText();
+        await flow.getByRole("button", { name: "查看流程详情", exact: true }).click();
+        const stages = flow.getByRole("list", { name: "本次流程步骤", exact: true }).locator(":scope > li");
+        await stages.first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        assert.equal(await stages.count(), sample.flow.steps);
+        assert.equal(await summary.innerText(), before);
+        await flow.getByRole("button", { name: "收起流程详情", exact: true }).click();
+        await stages.first().waitFor({ state: "hidden", timeout: PAGE_TIMEOUT_MS });
+        assert.equal(await summary.innerText(), before);
+        assert.equal(await association.isVisible(), true);
         await documentScope.getByText(source.no, { exact: false }).first().waitFor({ timeout: PAGE_TIMEOUT_MS });
-        await selected.click();
-        await selected.click();
+        await progress.getByRole("button", { name: "收起相关工作", exact: true }).click();
+        await expand.click();
         await relatedScope.waitFor({ timeout: PAGE_TIMEOUT_MS });
+        await dataButton.click();
         await taskNumber.getByText(sample.taskNo, { exact: true }).first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        await backToInfo.click();
         assert.equal(new URL(page.url()).pathname, new URL(route, baseURL).pathname);
         assert.deepEqual(writes, []);
         const errors = partitionTargetRuntimeEvents({ group: device }, runtimeEvents).blocking;
@@ -3203,7 +3232,7 @@ async function readListEvidence(page, target, datasetBinding) {
   if (target.key === "permission-center") {
     await page.getByRole("tab", { name: /员工账号/u }).click();
     await page
-      .locator(".erp-permission-section--admins .ant-table-tbody")
+      .locator("#permission-admins-panel .erp-business-data-table-card .ant-table-tbody")
       .waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
   }
   if (target.key === "inventory") {

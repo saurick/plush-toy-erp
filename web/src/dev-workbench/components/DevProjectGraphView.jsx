@@ -1,5 +1,5 @@
 import React from 'react'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { getProjectGraphNodeContext } from '../config/devProjectGraph.mjs'
 import '../styles/dev-project-relationships.css'
 
@@ -8,8 +8,8 @@ export default function DevProjectGraphView({ graph, selectedNodeId, onNodeSelec
 
   return (
     <>
-      <MermaidDiagram
-        chart={graph.chart}
+      <DiagramViewer
+        graph={graph}
         label="项目关系图"
         nativeSize
         interactiveNodes={graph.nodes}

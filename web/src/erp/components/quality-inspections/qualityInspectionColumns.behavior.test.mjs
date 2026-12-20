@@ -4,16 +4,22 @@ import test from 'node:test'
 import { businessFormHarness } from '../../../../scripts/test/businessFormHarness.mjs'
 import { resolveBusinessDetailCopyText } from '../../utils/businessTableCopy.mjs'
 import {
+  applyModuleColumnOrder,
   applyModuleColumnVisibility,
-  buildDefaultModuleHiddenColumns,
+  resolveModuleHiddenColumns,
 } from '../../utils/moduleTableColumns.mjs'
 
 test('quality list presents one decision while retaining separate status and result exports', async (t) => {
   const ui = await businessFormHarness(t)
   const { buildQualityInspectionDataColumns, buildQualityInspectionExportColumns } = await import('./qualityInspectionColumns.jsx')
   const columns = buildQualityInspectionDataColumns({})
-  const visible = applyModuleColumnVisibility(columns, buildDefaultModuleHiddenColumns(columns))
-  assert.deepEqual(visible.filter(({ dataIndex }) => ['status', 'result'].includes(dataIndex)).map(({ dataIndex }) => dataIndex), ['status'])
+  for (const order of [[], ['inspection_no', 'status', 'result', 'inspection_type']]) {
+    const ordered = applyModuleColumnOrder(columns, order)
+    const hidden = resolveModuleHiddenColumns(order, [], columns)
+    const visible = applyModuleColumnVisibility(ordered, hidden)
+    assert.equal(ordered.some(({ dataIndex }) => dataIndex === 'result'), false)
+    assert.deepEqual(visible.filter(({ dataIndex }) => ['status', 'result'].includes(dataIndex)).map(({ dataIndex }) => dataIndex), ['status'])
+  }
   const status = columns.find(({ dataIndex }) => dataIndex === 'status')
   for (const [record, expected] of [
     [{ status: 'DRAFT', result: 'PASS' }, '草稿'],
@@ -34,7 +40,6 @@ test('quality list presents one decision while retaining separate status and res
   const exports = buildQualityInspectionExportColumns({})
   assert.equal(exports.find(({ dataIndex }) => dataIndex === 'status').exportValue(record), '合格')
   assert.equal(exports.find(({ dataIndex }) => dataIndex === 'result').exportValue(record), '让步接收')
-  assert.equal(columns.find(({ dataIndex }) => dataIndex === 'result').exportValue(record), '让步接收')
 })
 
 test('quality export identifies the recorded inspector and superseded lineage without pretending all types are listed', async (t) => {

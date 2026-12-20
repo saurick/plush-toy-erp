@@ -12,6 +12,8 @@ import {
   progressMetricDetails,
   progressDeliveryDetails,
   progressStatusLabel,
+  progressProductLine,
+  progressQuantity,
   progressStages,
   progressAttention,
   progressDue,
@@ -23,6 +25,50 @@ import {
   progressExtraFilters,
   withProgressFilters,
 } from './businessProgress.mjs'
+
+test('订单产品行保留工程状态、真实零出货、原单位和精确小数', () => {
+  const line = {
+    ...progressFixtureData({}, { detail: true }).sections.lines[0],
+    quantity: '12.000000',
+    note: '已出货 0.000000',
+    status: '待完善工程资料',
+  }
+  assert.deepEqual(progressProductLine(line), {
+    name: '云朵小熊',
+    status: '待完善工程资料',
+    quantity: '订购 12 只',
+    note: '已出货 0 只',
+    date: '交期 2026-09-26',
+  })
+  assert.deepEqual(progressProductLine({
+    ...line, label: '', status: '已取消', quantity: '', date: '', note: '出货关联待核对',
+  }), {
+    name: '产品名称未填写',
+    status: '已取消',
+    quantity: '订购 —',
+    note: '出货关联待核对',
+    date: '未排交期',
+  })
+  assert.equal(progressProductLine({ ...line, status: 'UNRECOGNIZED' }).status, '待核对')
+  assert.equal(progressQuantity('123456789012345.100001'), '123456789012345.100001')
+  assert.equal(progressQuantity('0.010000'), '0.01')
+  assert.equal(progressQuantity('0.000000'), '0')
+  assert.equal(progressQuantity(null), '—')
+})
+
+test('生产产品行展示计划量与销售关联，不补造出货或交期', () => {
+  const line = {
+    ...progressFixtureData({ view: 'production' }, { detail: true }).sections.lines[0],
+    note: 'SO-0001 · 模拟客户',
+    quantity: '2.500000',
+    unit: '套',
+    date: '',
+    status: '',
+  }
+  assert.deepEqual(progressProductLine(line), {
+    name: '云朵小熊', status: '', quantity: '计划 2.5 套', note: line.note, date: '',
+  })
+})
 
 test('进度表排序随视图和方向校验，清除或切换成不适用的视图后移除整组参数', () => {
   const lines = new URLSearchParams('view=orders&display=lines&q=小熊&sort_by=product&sort_direction=desc')

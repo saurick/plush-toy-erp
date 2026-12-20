@@ -284,7 +284,7 @@ function PressureReportDetails({ report, reports, part }) {
               <p>
                 候选{' '}
                 <code>{report.candidate.commit?.slice(0, 12) || '未记录'}</code> ·{' '}
-                {report.candidate.treeState || '源码状态未记录'} ·{' '}
+                {report.candidate.treeState || '候选状态未记录'} ·{' '}
                 <DevTimestamp value={report.completedAt} action="完成于" />
               </p>
             </div>
@@ -346,7 +346,7 @@ function PressureReportDetails({ report, reports, part }) {
           </section>
           {report.freshness !== 'matched' ? (
             <p className="erp-dev-pressure-note">
-              这是历史候选的运行证据；当前源码的容量结论需要重新运行对应档位。
+              这是历史候选的运行证据；当前候选的容量结论需要重新运行对应档位。
             </p>
           ) : null}
           <DevPressureDataset report={report} reports={reports} />
@@ -629,7 +629,7 @@ export default function DevPressurePanel({ section }) {
               </>
             ) : null}
             <Tag color={freshness.color}>{freshness.label}</Tag>
-            <code title={report.candidate.commit || undefined}>{report.candidate.commit?.slice(0, 12) || '源码未记录'}</code>
+            <code title={report.candidate.commit || undefined}>{report.candidate.commit?.slice(0, 12) || '候选版本未记录'}</code>
           </div>
         ) : null}
       </WorkbenchToolbar>
@@ -656,7 +656,7 @@ export default function DevPressurePanel({ section }) {
         <Paragraph>用料计算 → 提交 → 老板审批 → 财务审批 → 采购读回。每次新建隔离 PostgreSQL、S3、后端及模拟订单池。</Paragraph>
         <ol>
           <li>
-            数据规模与负载档位独立选择。逻辑改动后先跑基础规模短档；比较规模时保持负载不变，源码稳定后按需要跑 10 分钟容量档。
+            数据规模与负载档位独立选择。逻辑改动后先跑基础规模短档；比较规模时保持负载不变，候选版本稳定后按需要跑 10 分钟容量档。
           </li>
           <li>
             主段采用等待上次操作完成后再发起的 worker 模型，约 90% 查询 / 10%

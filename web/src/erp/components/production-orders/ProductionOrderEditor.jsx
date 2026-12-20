@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react'
 import { Alert, Button, Form, Input, Space, Switch, Tag } from 'antd'
+import DocumentStatusHistoryButton from '../business-list/DocumentStatusHistoryButton.jsx'
 import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
@@ -17,7 +18,7 @@ import ProductFieldControl from '../master-data/ProductFieldControl.jsx'
 import { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 import BusinessFormPage from '../business-list/BusinessFormPage.jsx'
-import BusinessLineItemsFooter from '../business-list/BusinessLineItemsFooter.jsx'
+import BusinessLineItemsFooter, { BusinessLineItemsAddButton } from '../business-list/BusinessLineItemsFooter.jsx'
 import { useLineItemAppendScroll } from '../business-list/useLineItemAppendScroll.mjs'
 import { DateInput } from '../business-list/BusinessDateInputs.jsx'
 import ProductionOrderReferenceSelect from './ProductionOrderReferenceSelect.jsx'
@@ -438,7 +439,8 @@ export default function ProductionOrderEditor({
   onSubmit,
   savedRecordActions,
 }) {
-  const readOnly = mode === 'view'
+  // 切到领料弹窗时表单仍在退场，不能把空模式当作编辑态加载候选。
+  const readOnly = !open || mode === 'view'
   const quantityUnitOptions = useQuantityUnits(open && !readOnly)
   const { registerLineItemRow, requestLineItemScroll } =
     useLineItemAppendScroll()
@@ -481,6 +483,7 @@ export default function ProductionOrderEditor({
       onCancel={onCancel}
       onOk={readOnly ? undefined : () => form.submit()}
       savedRecordActions={savedRecordActions}
+      headerActions={open && readOnly && <DocumentStatusHistoryButton type="production_order" id={order?.id} number={order?.order_no} />}
     >
       <BusinessForm
         form={form}
@@ -524,6 +527,7 @@ export default function ProductionOrderEditor({
               <div className="erp-sales-order-lines-form erp-line-editor-surface">
                 <BusinessGroupedLineItems
                   title="生产明细"
+                  headerActions={!readOnly && <BusinessLineItemsAddButton addLabel="添加生产明细" onAdd={() => appendProductionLine(add, fields.length)} />}
                   description="发布后固定生产路线；客户验货仅在订单明确要求时开启，不能替代系统验收。"
                   fields={fields}
                   form={form}
@@ -571,8 +575,6 @@ export default function ProductionOrderEditor({
                 </BusinessGroupedLineItems>
                 {!readOnly ? (
                   <BusinessLineItemsFooter
-                    addLabel="添加生产明细"
-                    onAdd={() => appendProductionLine(add, fields.length)}
                     stats={[
                       {
                         key: 'count',

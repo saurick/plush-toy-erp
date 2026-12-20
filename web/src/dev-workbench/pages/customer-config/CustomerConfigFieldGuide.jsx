@@ -8,11 +8,10 @@ import { CustomerConfigTrace } from './CustomerConfigTrace.jsx'
 const { Text } = Typography
 const groups = customerPackageFieldGuide.map(({ key, label }) => ({ value: key, label }))
 
-export function CustomerConfigFieldGuide({ packageSourcePath, menuSourcePath }) {
+export function CustomerConfigFieldGuide() {
   const [groupKey, setGroupKey] = useState(groups[0].value)
   const group = customerPackageFieldGuide.find(({ key }) => key === groupKey)
   const example = group.example ? JSON.stringify(group.example) : ''
-  const sourcePath = group.source === 'frontend' ? menuSourcePath : packageSourcePath
 
   return (
     <section className="erp-dev-customer-field-guide" aria-label="配置字段说明">
@@ -47,7 +46,7 @@ export function CustomerConfigFieldGuide({ packageSourcePath, menuSourcePath }) 
                 <td>{field.type}{field.required ? ' · 必填' : ''}</td>
                 <td>
                   {field.description}
-                  <CustomerConfigTrace sourcePath={sourcePath} fieldPath={field.path} trace={field.trace} />
+                  <CustomerConfigTrace trace={field.trace} />
                 </td>
               </tr>
             ))}

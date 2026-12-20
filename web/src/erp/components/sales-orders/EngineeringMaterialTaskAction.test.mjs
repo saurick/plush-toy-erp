@@ -29,7 +29,7 @@ const taskFor = (stage) => ({
   },
 })
 
-async function setup(t, { stage = 'boss', mobile = false } = {}) {
+async function setup(t, { stage = 'boss', mobile = false, materialChoice } = {}) {
   const dom = installTestDOM()
   window.HTMLElement.prototype.scrollIntoView = () => {}
   const { createRoot } = await import('react-dom/client')
@@ -158,6 +158,7 @@ async function setup(t, { stage = 'boss', mobile = false } = {}) {
         mobile,
         render,
         draftRef,
+        materialChoice,
         leaveGuardRef,
         onBusyChange: setBusy,
         onChanged: (value, details) => {
@@ -618,6 +619,21 @@ test('an incomplete or mismatched source response never becomes a confirmed task
   await ui.click(ui.button('确认通过，交财务'))
   assert.equal(ui.receipt, undefined)
   assert.ok(ui.button('确认通过，交财务'))
+})
+
+test('an updated request cannot turn an inline rejection choice into approval', async (t) => {
+  const ui = await setup(t, {
+    mobile: true,
+    materialChoice: { taskID: 7, taskVersion: 4, version: 1, decision: 'reject' },
+  })
+  await ui.render()
+  assert.equal(ui.button('请选择处理方式').disabled, true)
+  assert.equal(document.querySelector('input[value="approve"]').checked, false)
+  assert.equal(document.querySelector('input[value="reject"]').checked, false)
+  assert.match(document.body.textContent, /用料已更新/u)
+  await ui.click(document.querySelector('input[value="reject"]'))
+  assert.equal(ui.button('确认退回工程').disabled, false)
+  assert.equal(ui.receipt, undefined)
 })
 
 test('a restored material draft belongs to the exact task and source version', async (t) => {

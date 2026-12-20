@@ -1,0 +1,8 @@
+.erp-purchase-receipt-progress-trigger {
+  max-inline-size: 100%;
+}
+
+.erp-purchase-receipt-progress-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

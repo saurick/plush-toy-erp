@@ -38,6 +38,10 @@ export function getMermaidDirection(source) {
   return String(source || '').match(FLOWCHART_HEADER)?.[2] || ''
 }
 
+export function isMermaidStateDiagram(source) {
+  return /^\s*(?:---\s*\r?\n[\s\S]*?\r?\n---\s*)?(?:(?:%%\{[\s\S]*?\}%%|%%[^\n]*)\s*)*stateDiagram(?:-v2)?(?=\s|;|$)/u.test(String(source || ''))
+}
+
 export function toggleMermaidDirection(direction) {
   return { LR: 'TB', RL: 'BT', TB: 'LR', TD: 'LR', BT: 'RL' }[direction] || ''
 }

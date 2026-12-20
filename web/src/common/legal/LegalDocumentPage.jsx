@@ -1,10 +1,9 @@
 import React, { useMemo } from 'react'
-import { ArrowLeftOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
+import { LeftOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import { Button, Tag } from 'antd'
 import { Helmet } from 'react-helmet-async'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { getStoredAdminProfile } from '@/common/auth/auth'
-import ERPThemeToggle from '@/common/components/theme/ERPThemeToggle'
 import { getActiveERPBrand } from '@/common/consts/brand'
 import { getLegalNoticeBundle } from './legalNoticeConfig.mjs'
 import './legal.css'
@@ -32,46 +31,51 @@ function LegalPageHeader({ activeDocument, bundle }) {
   }
 
   return (
-    <header className="legal-document-header">
-      <div className="legal-document-toolbar">
-        <Button icon={<ArrowLeftOutlined />} onClick={handleReturn}>
-          返回系统
-        </Button>
-        <ERPThemeToggle />
-      </div>
-      <div className="legal-document-brand">
-        <span className="legal-document-brand__mark" aria-hidden="true">
-          {activeBrand.brandMark}
-        </span>
-        <div>
-          <div className="legal-document-eyebrow">公开告知与使用边界</div>
-          <h1>
-            {activeDocument === 'privacy' ? '个人信息处理规则' : '系统使用规则'}
-          </h1>
-          <p>{bundle.controllerName}</p>
+    <>
+      <header className="legal-document-topbar">
+        <Button
+          type="text"
+          aria-label="返回系统"
+          classNames={{ icon: 'legal-document-back-icon' }}
+          icon={<LeftOutlined aria-hidden="true" />}
+          onClick={handleReturn}
+        />
+      </header>
+      <div className="legal-document-header">
+        <div className="legal-document-brand">
+          <span className="legal-document-brand__mark" aria-hidden="true">
+            {activeBrand.brandMark}
+          </span>
+          <div>
+            <div className="legal-document-eyebrow">公开告知与使用边界</div>
+            <h1>
+              {activeDocument === 'privacy' ? '个人信息处理规则' : '系统使用规则'}
+            </h1>
+            <p>{bundle.controllerName}</p>
+          </div>
         </div>
+        <nav className="legal-document-tabs" aria-label="规则文档">
+          <Link
+            to={PRIVACY_PATH}
+            replace
+            state={preservedLocationState}
+            className={activeDocument === 'privacy' ? 'is-active' : ''}
+            aria-current={activeDocument === 'privacy' ? 'page' : undefined}
+          >
+            个人信息处理规则
+          </Link>
+          <Link
+            to={SYSTEM_RULES_PATH}
+            replace
+            state={preservedLocationState}
+            className={activeDocument === 'system-rules' ? 'is-active' : ''}
+            aria-current={activeDocument === 'system-rules' ? 'page' : undefined}
+          >
+            系统使用规则
+          </Link>
+        </nav>
       </div>
-      <nav className="legal-document-tabs" aria-label="规则文档">
-        <Link
-          to={PRIVACY_PATH}
-          replace
-          state={preservedLocationState}
-          className={activeDocument === 'privacy' ? 'is-active' : ''}
-          aria-current={activeDocument === 'privacy' ? 'page' : undefined}
-        >
-          个人信息处理规则
-        </Link>
-        <Link
-          to={SYSTEM_RULES_PATH}
-          replace
-          state={preservedLocationState}
-          className={activeDocument === 'system-rules' ? 'is-active' : ''}
-          aria-current={activeDocument === 'system-rules' ? 'page' : undefined}
-        >
-          系统使用规则
-        </Link>
-      </nav>
-    </header>
+    </>
   )
 }
 
@@ -361,7 +365,7 @@ export default function LegalDocumentPage({ documentKey = 'privacy' }) {
         <footer className="legal-document-footer">
           <span>版本 {bundle.noticeVersion}</span>
           <span>生效日期 {bundle.effectiveDate}</span>
-          <Tag color="green">便于查阅和保存</Tag>
+          <Tag>便于查阅和保存</Tag>
         </footer>
       </div>
     </div>

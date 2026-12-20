@@ -1,11 +1,14 @@
 import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createMobileTaskHandlingCoverageScenarios } from './mobileTaskHandlingCoverageScenarios.mjs'
+import { assertSeparateCards } from './mobileCardFooterScenarios.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { stylePaginatedRpcData } from './rpcMockResult.mjs'
 import { assertInlineTaskFactsLayout, assertTaskFactsSourceNumber } from './businessRecordDetailsAssertions.mjs'
 import { createWorkflowSourceTaskFixture } from './workflowSourceTaskFixtures.mjs'
+import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
+import { assertTaskEventTrailMarkers } from './taskEventTrailAssertions.mjs'
 
 async function verifyProductPreview(page, preview) {
   const stage = page.locator('.erp-business-image-preview__stage')
@@ -26,7 +29,7 @@ export function createTaskBusinessFactsScenarios(deps) {
     ? [{ base, historical: false }, { base, historical: true }]
     : [{ base, historical: false }])
 
-  return cases.flatMap(({ base, historical }) => [false, true].map((mobile) => {
+  const factsScenarios = cases.flatMap(({ base, historical }) => [false, true].map((mobile) => {
     const original = base.workflowTaskFixtures[0]
     const source = original.source_type
     const task = source === 'production_order'
@@ -140,6 +143,8 @@ export function createTaskBusinessFactsScenarios(deps) {
           await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
         }
         await page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab').nth(0).click()
+        await page.getByText('任务已创建', { exact: true }).first().waitFor()
+        await openTaskData(page)
         const information = page.getByTestId('workflow-task-business-information')
         const sourceCard = information.getByTestId('mobile-task-business-source')
         await waitForFiniteAnimations(page)
@@ -165,7 +170,6 @@ export function createTaskBusinessFactsScenarios(deps) {
           await verifyProductPreview(page, preview)
         }
         await assertTaskFactsSourceNumber(page, facts, assert, task.source_no)
-        await page.getByText('任务已创建', { exact: true }).first().waitFor()
         assert.equal(await information.locator('[role="alert"]').count(), 0)
         assert.equal(await facts.locator('details').count(), customerStyle ? 1 : 0, 'only supplementary product information needs a disclosure')
         assert.equal((await facts.innerText()).includes('未填写信息'), false)
@@ -231,9 +235,11 @@ export function createTaskBusinessFactsScenarios(deps) {
         const business = page.getByRole('region', { name: '业务资料', exact: true })
         await business.getByRole('heading', { name: '业务资料', exact: true }).scrollIntoViewIfNeeded()
         assert.equal(await page.getByRole('dialog').filter({ visible: true }).count(), mobile ? 0 : 1)
+        await returnFromTaskData(page)
         const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
         await steps.getByRole('tab').nth(1).click()
         await steps.getByRole('tab').nth(0).click()
+        await openTaskData(page)
         await sourceCard.waitFor()
         if (order) await facts.getByText('暂未生成', { exact: true }).waitFor()
         assert.deepEqual(mutations, [], 'viewing and switching steps must not write business data')
@@ -259,4 +265,278 @@ export function createTaskBusinessFactsScenarios(deps) {
       },
     }
   }))
+  const scheduling = factsScenarios.filter(({ name }) => name.startsWith('task-business-facts-production_order-'))
+  return [...factsScenarios, ...scheduling.map((base) => taskProgressChecklist(base, deps))]
+}
+
+function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizontalOverflow }) {
+  const mobile = base.path.startsWith('/m/')
+  const name = `task-progress-checklist-${mobile ? 'mobile' : 'desktop'}`
+  const task = {
+    ...base.workflowTaskFixtures[0],
+    task_no: 'RW20261128-0142',
+    source_no: 'SC-20261128-0042',
+    created_at: 1795843740,
+    version: 5,
+    discovery: { stage_key: 'production_schedule', assignee_name: '' },
+  }
+  const product = { ...task.display_context.items[0], name: '云朵小熊', code: 'YS-261107V9', style_no: 'YS-261107V9' }
+  task.display_context = { available: true, source_no: task.source_no, items: [product] }
+  const pending = [
+    ['成品入库', 'warehouse', '周明', 'finished_inbound'],
+    ['成品检验', 'quality', '林晓', 'finished_quality'],
+    ['包装确认', 'warehouse', '周明', 'packaging'],
+  ]
+  const history = ['确认生产资料', '核对裁剪用料', '核对裁床领料', '核对裁剪数量', '复核裁片数量', '确认裁片检验记录', '核对车缝用料', '核对车缝数量', '核对空壳质检记录', '核对手工数量', '复核生产记录']
+  const results = { 核对手工数量: 'rejected', 核对车缝数量: 'withdrawn' }
+  const entries = [...pending, ...history.map((label) => [label, 'production', '陈静', 'sewing_execute'])].map(
+    ([task_name, owner_role_key, assignee_name, stage_key], i) => ({
+      id: 91000 + i, task_name, task_status_key: i < pending.length ? 'ready' : results[task_name] || 'done',
+      completed_at: i <= pending.length ? null : task.created_at + i * 3600,
+      source_type: task.source_type, source_no: task.source_no, owner_role_key,
+      discovery: { stage_key, assignee_name },
+    })
+  )
+  return {
+    ...base, name,
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1920, height: 1080 },
+    deviceScaleFactor: mobile ? 3 : 2,
+    themeMode: 'light',
+    adminProfile: { ...base.adminProfile, erp_preferences: { appearance: { accent: 'mauve' } } },
+    workflowTaskFixtures: [task, ...Array.from({ length: 5 }, (_, idx) => {
+      const number = `SC-20261128-00${43 + idx}`
+      return {
+        ...task,
+        id: task.id + idx + 100,
+        task_name: ['确认加工回货入库', '确认加工回货入库', '确认生产资料', '安排打样', '核对发货计划'][idx],
+        source_id: task.source_id + idx + 100,
+        source_no: number,
+        task_no: `RW20261128-0${143 + idx}`,
+        task_code: `STYLE-WC-${idx}`,
+        created_at: task.created_at - 60 * (idx + 1),
+        display_context: { ...task.display_context, source_no: number },
+      }
+    })],
+    beforeNavigate: async (page) => {
+      await base.beforeNavigate(page)
+      const content = (await readFile(new URL('../../../scripts/qa/fixtures/plush-products/cloud_bear.jpg', import.meta.url))).toString('base64')
+      await page.route('**/rpc/*', async (route) => {
+        const { id, method, params } = route.request().postDataJSON()
+        const reply = (data) => route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, message: 'OK', data } } })
+        if (method === 'list_sales_order_summary' && mobile) {
+          return reply({ items: [
+            { id: 101, order_no: 'SO-20261128-0042', product_id: product.product_id, product_image_attachment_id: product.image_attachment_id, requested_product_name: '云朵小熊', ordered_quantity: '800', unit_name: '只', customer_name: '模拟客户', lifecycle_status: 'active' },
+            { id: 102, order_no: 'SO-20261128-0043', requested_product_name: '森林朋友系列', ordered_quantity: '500', unit_name: '只', customer_name: '模拟客户', lifecycle_status: 'active' },
+          ],
+          total: 2 })
+        }
+        if (method === 'download_attachment' && params.id === product.image_attachment_id) {
+          return reply({ attachment: { id: params.id, owner_type: 'product', owner_id: product.product_id, attachment_type: 'product_image', slot_key: 'primary', mime_type: 'image/jpeg', content_base64: content } })
+        }
+        if (method === 'get_production_order') {
+          return reply({
+            production_order: { id: task.source_id, order_no: task.source_no, status: 'RELEASED', version: 1, item_count: 1, planned_start_at: 1797004800, planned_end_at: 1797264000 },
+            production_order_items: [{ id: 7101, production_order_id: task.source_id, line_no: 1, product_id: product.product_id, unit_id: 1, unit_name_snapshot: '只', planned_quantity: '800', route_code: 'PLUSH_SEW_HAND_V1', customer_inspection_required: false }],
+            production_material_requirements: [], material_requirements_state: 'NOT_REQUIRED',
+          })
+        }
+        if (method === 'list_task_events' && params.task_id === task.id) {
+          const events = [
+            { event_type: 'created', to_status_key: 'ready' },
+            { event_type: 'urge_role', actor_role_key: 'sales', actor_display_name: '林佳', reason: '请核对本批交期。' },
+            { event_type: 'status_changed', from_status_key: 'ready', to_status_key: 'blocked', actor_role_key: 'pmc', actor_display_name: '李华', reason: '白色短毛绒库存不足，等待补料。' },
+            { event_type: 'payload_refreshed', from_status_key: 'blocked', to_status_key: 'blocked' },
+            { event_type: 'status_changed', from_status_key: 'blocked', to_status_key: 'ready', actor_role_key: 'pmc', actor_display_name: '李华', reason: '材料已到齐，可以继续排产。' },
+          ]
+          const items = events.map((event, i) => ({
+            ...event, task_id: task.id, task, id: 92101 + i, task_version: i + 1, created_at: task.created_at + i * 1800,
+          })).reverse()
+          return reply({ items, truncated: false })
+        }
+        if (method === 'get_task_handling_chain') {
+          const source = { key: `production:${task.source_id}`, kind: 'production_order', no: task.source_no }
+          return reply(params.view === 'order'
+            ? { items: [task, ...entries], truncated: false, sources: [source], source_key: source.key }
+            : { items: [task, entries[0]], truncated: false })
+        }
+        return route.fallback()
+      })
+    },
+    verify: async (page) => {
+      if (mobile) {
+        await page.getByTestId('mobile-role-nav-workbench').click()
+        const home = page.getByRole('region', { name: '岗位工作台', exact: true })
+        await home.getByRole('button', { name: '查看安排生产订单详情', exact: true }).waitFor()
+        if (!base.effectiveSession.pages?.includes('global-dashboard')) {
+          assert.equal(await home.getByRole('region', { name: '工作台汇总' }).count(), 0)
+        }
+        await waitForFiniteAnimations(page)
+        await assertSeparateCards(home.locator('.mobile-task-list-row'), assert)
+        const summary = home.getByRole('region', { name: '工作台汇总' })
+        if (await summary.count()) {
+          await summary.getByText('森林朋友系列', { exact: true }).waitFor({ timeout: 5000 })
+          await assertSeparateCards(summary.locator('.mobile-task-workbench__card'), assert)
+        }
+        await page.screenshot({ path: path.join(outputDir, 'mobile-workbench.png') })
+        await page.setViewportSize({ width: 320, height: 720 })
+        await assertSeparateCards(home.locator('.mobile-task-list-row'), assert)
+        await assertNoHorizontalOverflow(page, 'mobile-workbench-320')
+        await page.screenshot({ path: path.join(outputDir, 'mobile-workbench-320.png'), animations: 'disabled' })
+        await page.setViewportSize({ width: 390, height: 844 })
+        await home.getByRole('button', { name: '全部任务', exact: true }).click()
+      }
+      await page.getByRole('button', { name: '查看安排生产订单详情', exact: true }).waitFor()
+      await waitForFiniteAnimations(page)
+      if (mobile) {
+        await assertSeparateCards(page.locator('.mobile-task-list-row:visible'), assert)
+        const visibleRows = await page.locator('.mobile-task-list-row:visible').evaluateAll((rows) => {
+          const end = document.querySelector('.mobile-role-bottom-nav').getBoundingClientRect().top
+          return rows.filter((row) => row.getBoundingClientRect().bottom <= end).length
+        })
+        assert.equal(visibleRows, 6, '390 × 844 的六条常规任务首屏可完整查阅')
+      }
+      await page.screenshot({ path: path.join(outputDir, `${name}-list.png`) })
+      await page.getByRole('button', { name: '查看安排生产订单详情', exact: true }).click()
+      const info = page.locator('.workflow-task-information:visible')
+      const progress = info.getByRole('region', { name: '相关工作', exact: true })
+      const expand = progress.getByRole('button', { name: '展开相关工作', exact: true })
+      await expand.waitFor()
+      assert.equal(await expand.getAttribute('aria-expanded'), 'false')
+      assert.equal(await progress.locator('[data-task-row]').count(), 0)
+      assert.match(await progress.innerText(), /待办\s*3[\s\S]*已处理\s*11/u)
+      await page.screenshot({ path: path.join(outputDir, `${name}-compact.png`), animations: 'disabled' })
+      await expand.click()
+      const pendingTab = progress.getByRole('tab', { name: '待办 3', exact: true })
+      const historyTab = progress.getByRole('tab', { name: '已处理 11', exact: true })
+      await pendingTab.waitFor()
+      await info.getByText('800 只', { exact: true }).waitFor()
+      assert.equal(await info.locator('.workflow-task-info-card__badges').innerText(), '待办理')
+      await info.locator('.workflow-task-info-card__identity img').first().waitFor()
+      await waitForFiniteAnimations(page)
+      assert.equal(await pendingTab.getAttribute('aria-selected'), 'true')
+      assert.equal(await progress.locator('[data-task-row]').count(), 3)
+      assert.equal(await progress.locator(`[data-task-row="${task.id}"]`).count(), 0)
+      assert.equal(await progress.getByRole('tab', { name: '受阻 0' }).count(), 1)
+      assert.equal((await info.innerText()).split(task.source_no).length, 2, '单号只在概况显示一次')
+      await info.getByRole('region', { name: '本次流程', exact: true }).getByText('未关联正式流程', { exact: true }).waitFor()
+      assert.equal(await info.getByRole('region', { name: '业务资料', exact: true }).count(), 0)
+      assert.match(await progress.innerText(), /待办\s*3[\s\S]*成品入库[\s\S]*成品检验[\s\S]*包装确认/u)
+      await assertNoHorizontalOverflow(page, name)
+      const capture = async (suffix) => {
+        await waitForFiniteAnimations(page)
+        await page.screenshot({ path: path.join(outputDir, name + suffix + '.png'), animations: 'disabled' })
+      }
+      await capture('-overview')
+      if (mobile) {
+        const bounds = await progress.evaluate((node) => {
+          const last = node.querySelector('[data-task-row]:last-child').getBoundingClientRect()
+          const area = node.closest('.mobile-role-tasks-page__detail-main').getBoundingClientRect()
+          return { bottom: last.bottom, limit: area.bottom }
+        })
+        assert.ok(bounds.bottom <= bounds.limit + 1, JSON.stringify(bounds))
+      }
+      if (!mobile) await page.locator('.ant-drawer-content-wrapper:visible').screenshot({ path: path.join(outputDir, name + '-drawer.png') })
+      const trail = info.getByTestId('workflow-task-event-trail')
+      await trail.getByRole('button', { name: '展开记录', exact: true }).click()
+      const rows = trail.locator('.workflow-task-event-trail__item')
+      await rows.nth(4).waitFor()
+      await assertTaskEventTrailMarkers(trail, name)
+      assert.equal(await rows.locator('.workflow-task-event-trail__meta-time').count(), 5, '每条记录只显示一次办理人和时间')
+      assert.deepEqual(await rows.evaluateAll((nodes) => nodes.map((node) => node.querySelector('[data-event-marker]').dataset.eventMarker)), ['resume', 'dot', 'blocked', 'remind', 'created'])
+      assert.equal(await trail.locator('.workflow-task-event-trail__transition').count(), 0)
+      await trail.evaluate((node) => node.scrollIntoView({ block: 'start', behavior: 'instant' }))
+      await page.mouse.move(1, 1)
+      await waitForFiniteAnimations(page)
+      const metrics = await rows.evaluateAll((nodes) => nodes.map((node) => {
+        const time = node.querySelector('.workflow-task-event-trail__meta-time')
+        const marker = node.querySelector('.workflow-task-event-trail__marker')
+        const button = node.querySelector('.workflow-task-event-trail__audit-trigger')
+        return { height: node.offsetHeight, timeLines: time.getClientRects().length, marker: getComputedStyle(marker).width, button: button.offsetHeight, overflow: node.scrollWidth - node.clientWidth }
+      }))
+      await writeFile(path.join(outputDir, name + '-events.json'), JSON.stringify(metrics))
+      assert.ok(metrics.every((item) => item.overflow <= 1 && item.timeLines === 1 && item.button >= (mobile ? 44 : 32)), JSON.stringify(metrics))
+      const verifyLastAction = async () => {
+        const scroller = page.getByTestId('mobile-task-detail-screen').locator('main')
+        await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight })
+        await waitForFiniteAnimations(page)
+        const button = rows.last().getByRole('button', { name: '查看任务已创建记录详情' })
+        const floating = page.getByTestId('mobile-back-to-top').filter({ visible: true })
+        if (await floating.count()) {
+          const { y, height } = await button.boundingBox()
+          assert.ok(y + height <= (await floating.boundingBox()).y, '末条详情避开回到顶部按钮')
+        }
+        await button.click({ trial: true })
+        await page.mouse.move(1, 1)
+      }
+      if (mobile) {
+        await verifyLastAction()
+        await capture('-events')
+      } else await page.locator('.ant-drawer-content-wrapper:visible').screenshot({ path: path.join(outputDir, name + '-events.png') })
+      const detail = rows.first().getByRole('button', { name: /记录详情/u })
+      await detail.press('Enter')
+      const audit = page.locator('.workflow-task-event-trail__audit:visible')
+      await audit.getByText('已阻塞 → 待处理', { exact: true }).waitFor()
+      const exactTime = await page.evaluate((seconds) => new Date(seconds * 1000).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }), task.created_at + 7200)
+      assert.ok((await audit.innerText()).includes(exactTime))
+      await detail.press('Escape')
+      await audit.waitFor({ state: 'hidden' })
+      assert.ok(await detail.evaluate((node) => node === document.activeElement))
+      await historyTab.click()
+      const historyRows = progress.locator('[data-task-row]')
+      assert.equal(await historyRows.count(), 11)
+      const statusIcons = await historyRows.evaluateAll((nodes) => nodes.slice(0, 4).map((row) => row.querySelector('.workflow-task-progress-tree__status svg')?.dataset.icon))
+      assert.deepEqual(statusIcons, ['check', 'rollback', 'check', 'undo'], '完成、退回和撤回按记录的结果区分')
+      if (mobile) {
+        assert.ok(await historyRows.evaluateAll((nodes) => nodes.every((node) => {
+          const title = node.querySelector('.workflow-task-progress-tree__name > span')
+          const status = node.querySelector('.workflow-task-progress-tree__status')
+          return status.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1
+        })), '手机已处理清单中的状态均在标题下方对齐')
+      }
+      assert.match(await historyRows.first().innerText(), /复核生产记录/u)
+      assert.match(await historyRows.last().innerText(), /结束时间未记录/u)
+      await openTaskData(page)
+      await info.locator('.workflow-task-information__availability').getByText('未关联正式流程', { exact: true }).waitFor()
+      await info.getByText(task.task_no, { exact: true }).waitFor()
+      await capture('-data')
+      if (mobile) await page.goBack()
+      else await returnFromTaskData(page)
+      await historyTab.waitFor()
+      assert.equal(await historyTab.getAttribute('aria-selected'), 'true')
+      const showProgress = async (suffix) => {
+        await page.mouse.move(2, 2)
+        await progress.evaluate((node) => node.scrollIntoView({ block: 'start', behavior: 'instant' }))
+        await capture(suffix)
+        await assertNoHorizontalOverflow(page, name + suffix)
+      }
+      await historyRows.last().scrollIntoViewIfNeeded()
+      await showProgress('-history')
+      await pendingTab.click()
+      const peer = progress.locator('[data-task-row="91000"] button')
+      const url = page.url()
+      const depth = await page.evaluate(() => window.history.length)
+      await peer.click()
+      await waitForFiniteAnimations(page)
+      assert.equal(await peer.getAttribute('aria-expanded'), 'true')
+      assert.match(await peer.innerText(), /直接关联 · 同属所选单据/u)
+      assert.equal(page.url(), url)
+      assert.equal(await page.evaluate(() => window.history.length), depth)
+      assert.equal(await progress.locator('[data-related="true"][data-in-order="true"]').count(), 1)
+      await showProgress('-relation')
+      await peer.click()
+      assert.equal(await peer.getAttribute('aria-expanded'), 'false')
+      assert.equal(await pendingTab.getAttribute('aria-selected'), 'true')
+      if (mobile) {
+        await page.setViewportSize({ width: 320, height: 680 })
+        await waitForFiniteAnimations(page)
+        assert.equal(await progress.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true)
+        await trail.evaluate((node) => node.scrollIntoView({ block: 'end', behavior: 'instant' }))
+        await waitForFiniteAnimations(page)
+        await verifyLastAction()
+        await assertTaskEventTrailMarkers(trail, name + '-320')
+        assert.ok(await trail.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
+        await capture('-events-320')
+      }
+    },
+  }
 }

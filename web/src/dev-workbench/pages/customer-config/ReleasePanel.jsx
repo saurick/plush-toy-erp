@@ -1,15 +1,12 @@
-import { Alert, Button, Typography } from 'antd'
-import { CopyOutlined } from '@ant-design/icons'
+import { Alert, Button } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
 import DevStaticGuidance from '../../components/DevStaticGuidance.jsx'
-import { WorkbenchNotice, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
+import { WorkbenchNotice, WorkbenchSection, WorkbenchSectionHeading, WorkbenchSurface } from '../../components/WorkbenchPattern.jsx'
 import { CustomerConfigPath } from './CustomerConfigPath.jsx'
 import { ReleaseApplySummary } from './ReleaseApplySummary.jsx'
-import { CommandList, FormalGateItem, copyText } from './presentation.jsx'
+import { FormalGateItem } from './presentation.jsx'
 import { DEV_DELIVERY_TARGETS } from '../../config/devDelivery.mjs'
-
-const { Text } = Typography
 
 export function ReleasePanel({
   importSummary,
@@ -19,24 +16,15 @@ export function ReleasePanel({
   deploymentTarget,
   onDeploymentTargetChange,
   onReleaseBatchChange,
-  onCheckReleaseReadiness,
   onRetryRead,
   onReviewConfig,
-  disabled,
 }) {
-  const passed = releaseState.status === 'success'
-  const checked = releaseState.result
-  const planOutputPath = checked?.manifestPath?.replace(/[^/]+\.json$/u, 'plan')
-  const plan = passed && checked?.manifestPath && checked.deploymentTarget === deploymentTarget &&
-    `node scripts/deploy/customer-config-release-execute.mjs --customer ${checked.customerKey} --deployment-target ${checked.deploymentTarget} --manifest ${checked.manifestPath} --evidence-dir ${checked.evidenceDir} --out ${planOutputPath}`
   const batches = releaseBatchesState.batches || []
   const checkStatus = {
-    idle: '待检查',
-    historical: '历史检查，待复核',
-    checking: '正在检查',
-    blocked: '条件未通过',
-    error: '检查失败',
-    success: '本次检查通过',
+    idle: '缺少匹配回执',
+    historical: '仅有历史记录',
+    loading: '读取中',
+    unavailable: '读取失败',
   }[releaseState.status]
   const targetLabel = DEV_DELIVERY_TARGETS.find(({ key }) => key === deploymentTarget)?.label
   const path = [
@@ -47,18 +35,13 @@ export function ReleasePanel({
     },
     {
       title: '发布检查',
-      status: checkStatus,
+      status: releaseBatch && targetLabel ? checkStatus : '待选定范围',
       detail: '核对登记发布包与所选批次的门禁证据。',
     },
     {
       title: '配置生效交接',
-      status: plan ? '可以交接' : '待取得本次检查清单',
-      detail: '受控执行器按清单应用配置并读回目标版本。',
-      action: plan ? (
-        <Button type="link" icon={<CopyOutlined aria-hidden="true" />} disabled={disabled} onClick={() => copyText(plan)}>
-          复制已检查清单的计划命令
-        </Button>
-      ) : null,
+      status: '需目标读回',
+      detail: '按目标核对有效版本与审批流程，历史检查不推定配置生效。',
     },
     {
       title: '服务器版本部署',
@@ -71,17 +54,14 @@ export function ReleasePanel({
       className="erp-dev-customer-task"
       data-dev-customer-view="发布交接"
     >
-      <WorkbenchSection
-        title="发布交接清单"
-        tools={<Button type="link" onClick={onReviewConfig} disabled={disabled}>回查配置与差异</Button>}
-      >
+      <WorkbenchSurface kind="operations">
+        <WorkbenchSectionHeading title="发布交接清单" tools={<Button type="link" onClick={onReviewConfig}>回查配置与差异</Button>} />
         {batches.length > 0 ? (
           <div className="erp-dev-customer-release-input">
             <label htmlFor="customer-config-release-batch">发布证据批次</label>
             <Select
               id="customer-config-release-batch"
               aria-label="选择发布证据批次"
-              disabled={disabled}
               value={releaseBatch || undefined}
               placeholder="选择已登记批次"
               loading={releaseBatchesState.status === 'loading'}
@@ -91,30 +71,17 @@ export function ReleasePanel({
             <Select
               aria-label="选择发布目标"
               label="发布目标"
-              disabled={disabled}
               value={deploymentTarget || null}
               placeholder="选择已登记目标"
               options={DEV_DELIVERY_TARGETS.map(({ key, shortLabel }) => ({ value: key, label: shortLabel }))}
               onChange={(target) => onDeploymentTargetChange(target || '')}
             />
-            <Button
-              type="primary"
-              loading={releaseState.status === 'checking'}
-              disabled={
-                disabled ||
-                !importSummary.canCheckReleaseReadiness ||
-                !releaseBatch ||
-                !deploymentTarget
-              }
-              onClick={onCheckReleaseReadiness}
-            >
-              {releaseState.status === 'idle'
-                ? '检查发布条件'
-                : '重新检查发布条件'}
-            </Button>
+            <Button onClick={onRetryRead}>重读记录</Button>
           </div>
         ) : null}
-        {releaseBatchesState.status === 'loading' ? <Text role="status">正在读取发布证据批次</Text> : null}
+      </WorkbenchSurface>
+      <WorkbenchSection aria-label="发布交接清单">
+        {releaseBatchesState.status === 'loading' ? <p role="status">正在读取发布证据批次</p> : null}
         {releaseBatchesState.status === 'error' ? (
           <Alert
             type="error"
@@ -150,13 +117,6 @@ export function ReleasePanel({
           <p>
             配置回滚只恢复配置版本，并保留审计。库存、出货、财务与业务单据按对应业务规则处理；真实客户数据导入另行办理。
           </p>
-          <Text strong>备用命令与输入模板</Text>
-          <CommandList
-            commands={(importSummary.tools || []).map((tool) => ({
-              ...tool,
-              label: tool.title,
-            }))}
-          />
         </DevStaticGuidance>
       </WorkbenchSection>
     </div>

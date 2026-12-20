@@ -1,29 +1,43 @@
 import React, { lazy, Suspense } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Markdown } from '@/common/components/markdown'
+import { ConnectionSample } from '@/common/components/diagram/DiagramConnections.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
+import DevInteractionExamples from '../components/DevInteractionExamples.jsx'
 import source from '../../../../docs/design/可视化表达规范.md?raw'
-import { renderDevDocsFence } from '../components/DevDocsDiagram.jsx'
-import { DevDocumentReferenceLink } from '../components/DevReadingNavigation.jsx'
-import { WorkbenchNotice, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchNotice } from '../components/WorkbenchPattern.jsx'
 import DevVisualizationDirectory from '../components/DevVisualizationDirectory.jsx'
-import { readVisualizationEntries, readVisualizationGuideSection } from '../config/devVisualization.mjs'
-import { VISUALIZATION_CHOICES_VIEW, VISUALIZATION_DOCUMENT, VISUALIZATION_DOCUMENT_VIEWS, resolveVisualizationDocumentView } from '../config/devWorkspaceDocumentViews.mjs'
-import { buildDevDocsLocation, resolveDevDocsMarkdownHref } from './devDocsNavigation.mjs'
+import { BusinessConnectionRuleList } from '../components/flow-state/BusinessConnectionRules.jsx'
+import { readVisualizationEntries, readVisualizationWireTypes } from '../config/devVisualization.mjs'
+import { resolveVisualizationDocumentView } from '../config/devWorkspaceDocumentViews.mjs'
 import '../styles/dev-visualization.css'
 
 const DevDocumentFigure = lazy(() => import('../components/DevDocumentFigure.jsx'))
-const DevVisualizationChoices = lazy(() => import('../components/DevVisualizationChoices.jsx'))
 const entries = readVisualizationEntries(source)
+const wireTypes = readVisualizationWireTypes(source)
 const tasks = [...new Set(entries.map(({ task }) => task))]
-const examples = entries.filter(({ presentation }) => presentation)
-const guideSections = Object.fromEntries(VISUALIZATION_DOCUMENT_VIEWS.filter(({ anchor }) => anchor)
-  .map(({ anchor }) => [anchor, readVisualizationGuideSection(source, anchor)]))
 
-function resolveGuideLink(href) {
-  const target = resolveDevDocsMarkdownHref(href, VISUALIZATION_DOCUMENT)
-  if (!target || href.startsWith('#')) return href
-  const { pathname, search, hash } = buildDevDocsLocation(target)
-  return `${pathname}${search}${hash}`
+function WireLegend() {
+  return (
+    <section className="erp-wire-legend" aria-label="基础线型">
+      <header>
+        <strong>基础线型{wireTypes.length > 0 && ` · ${wireTypes.length} 种`}</strong>
+        <span>先看单条线的含义，再看下方的连接组合。</span>
+      </header>
+      {wireTypes.length ? (
+        <dl>
+          {wireTypes.map(({ kind, label, appearance, meaning }) => (
+            <div key={kind}>
+              <dt>
+                <span role="img" aria-label={appearance} data-wire={kind}><ConnectionSample kind={kind} /></span>
+                {label}
+              </dt>
+              <dd>{meaning}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : <p role="status">基础线型暂不可读，请核对《可视化表达规范》中的基础线型表。</p>}
+    </section>
+  )
 }
 
 export default function DevVisualizationPage() {
@@ -31,13 +45,12 @@ export default function DevVisualizationPage() {
   const navigate = useNavigate()
   const params = new URLSearchParams(location.search)
   const figure = params.get('figure')
-  const view = params.get('view')
-  const { anchor: guideAnchor } = resolveVisualizationDocumentView(view)
+  const { value: view } = resolveVisualizationDocumentView(params.get('view'))
 
   if (figure) {
     return (
       <Suspense fallback={<p role="status">正在打开专题图</p>}>
-        <DevDocumentFigure key={figure} figureKey={figure} />
+        <DiagramViewer renderer={DevDocumentFigure} key={figure} figureKey={figure} />
       </Suspense>
     )
   }
@@ -57,31 +70,13 @@ export default function DevVisualizationPage() {
 
   return (
     <main className="erp-dev-visualization">
-      {view === VISUALIZATION_CHOICES_VIEW ? (
-        <Suspense fallback={<p role="status">正在打开选图指南</p>}>
-          <DevVisualizationChoices examples={examples} />
-        </Suspense>
-      ) : guideAnchor ? (
+      {view === 'semantics' ? (
         <>
-          <WorkbenchToolbar
-            className="erp-dev-visualization__toolbar"
-            tools={(
-              <DevDocumentReferenceLink
-                className="erp-dev-visualization__tool-link"
-                path={VISUALIZATION_DOCUMENT}
-                headingId={guideAnchor}
-                fromLabel="可视化规范"
-              >
-                规则源文档
-              </DevDocumentReferenceLink>
-            )}
-          />
-          <article className="erp-dev-docs-markdown erp-dev-visualization__guide">
-            {guideSections[guideAnchor] ? (
-              <Markdown source={guideSections[guideAnchor]} resolveLinkHref={resolveGuideLink} renderFence={renderDevDocsFence} />
-            ) : <WorkbenchNotice tone="error" title="章节暂不可用" description="可从规则源文档查看完整规范。" />}
-          </article>
+          <WireLegend />
+          <BusinessConnectionRuleList gallery />
         </>
+      ) : view === 'interactions' ? (
+        <DevInteractionExamples />
       ) : (
         <>
           {location.state?.documentFigureUnavailable && (

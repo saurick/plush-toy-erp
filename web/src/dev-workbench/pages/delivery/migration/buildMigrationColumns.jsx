@@ -30,7 +30,11 @@ export function buildMigrationColumns({ setOperationDetail }) {
       dataIndex: 'kind',
       key: 'kind',
       width: 112,
-      render: (value) => (value === 'migration' ? '数据库升级' : '后端重启'),
+      render: (value, record) => (
+        <Button type="link" onClick={() => setOperationDetail(record)} aria-label="查看">
+          {value === 'migration' ? '数据库升级' : '后端重启'}
+        </Button>
+      ),
     },
     {
       title: '状态',
@@ -61,15 +65,6 @@ export function buildMigrationColumns({ setOperationDetail }) {
             </Text>
           ) : null}
         </Space>
-      ),
-    },
-    {
-      title: '操作',
-      key: 'action',
-      align: 'center',
-      width: 96,
-      render: (_value, record) => (
-        <Button onClick={() => setOperationDetail(record)}>查看</Button>
       ),
     },
   ]

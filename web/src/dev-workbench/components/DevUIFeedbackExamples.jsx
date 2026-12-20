@@ -16,6 +16,7 @@ import BusinessTextArea from '@/erp/components/business-list/BusinessTextArea.js
 import BusinessModal from '@/erp/components/business-list/BusinessModal'
 import AlertDialog from '@/common/components/modal/AlertDialog'
 import AppModal from '@/common/components/modal/AppModal'
+import SidePanelLayout from '@/common/components/layout/SidePanelLayout.jsx'
 import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
 import { canRestoreOverlayFocus, useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import { showCopySuccess } from '@/common/components/feedback/copyFeedback.jsx'
@@ -502,7 +503,7 @@ function SessionAlertExample({ open, close, part }) {
 const STANDALONE_OVERLAYS = {
   standard: { label: '打开标准弹窗', Component: StandardModal },
   record: { label: '打开业务弹窗', Component: RecordModal, content: '包装说明 · 演示附件 · 只读预览' },
-  drawer: { label: '打开上下文抽屉', Component: ContextDrawer },
+  drawer: { label: '打开上下文面板', Component: ContextDrawer },
   alert: { label: '打开会话提示', Component: SessionAlertExample },
 }
 
@@ -566,9 +567,12 @@ function StandaloneOverlayExample({ type, usageId, usageRules, onEditorExample }
         afterOpenChange={type === 'drawer' ? (visible) => {
           if (visible || drawerWasOpen.current) return
           const target = drawerCloseTarget()
-          // rc-drawer tries its original trigger immediately after this callback.
+          // 收起与恢复入口之间，用户可能已将焦点移到组件搜索。
           queueMicrotask(() => {
-            if (!drawerWasOpen.current) focusDrawerTarget(target)
+            const current = document.activeElement
+            if (!drawerWasOpen.current && (current === document.body || current === drawerInvoker.current)) {
+              focusDrawerTarget(target)
+            }
           })
         } : undefined}
       >
@@ -604,7 +608,7 @@ function AttachmentDrawerExample({ usageExample }) {
   return (
     <div className="erp-feedback-example" data-feedback-example="attachment-drawer">
       <Tooltip title="单击查看已有摘要，不离开当前页面">
-        <Button data-sample-part={returning && !drawer ? 'attachment-return' : undefined} onClick={() => setDrawer(true)}>打开上下文抽屉</Button>
+        <Button data-sample-part={returning && !drawer ? 'attachment-return' : undefined} onClick={() => setDrawer(true)}>打开上下文面板</Button>
       </Tooltip>
       <ContextDrawer
         open={drawer}
@@ -689,7 +693,7 @@ function DangerConfirmExample({ usageExample, onDialogClose }) {
 const FEEDBACK_SCENES = {
   editor: { label: '编辑与提交', Component: EditorExample },
   feedback: { label: '消息与恢复', Component: FeedbackExample },
-  'attachment-drawer': { label: '抽屉内查看附件', Component: AttachmentDrawerExample },
+  'attachment-drawer': { label: '分栏内查看附件', Component: AttachmentDrawerExample },
   'danger-confirm': { label: '危险操作确认', Component: DangerConfirmExample },
 }
 const SCENE_OPTIONS = Object.entries(FEEDBACK_SCENES).map(([value, { label }]) => ({ value, label }))
@@ -725,7 +729,11 @@ export default function DevUIFeedbackExamples({ sample, ...props }) {
   const getContainer = host ? () => host : undefined
   return (
     <App message={{ ...MESSAGE_CONFIG, getContainer }} notification={{ ...NOTIFICATION_CONFIG, getContainer }}>
-      {Sample ? <Sample {...props} /> : sample ? <StandaloneOverlayExample type={sample} {...props} /> : <Examples {...props} />}
+      <div className="erp-feedback-panel-example">
+        <SidePanelLayout>
+          {Sample ? <Sample {...props} /> : sample ? <StandaloneOverlayExample type={sample} {...props} /> : <Examples {...props} />}
+        </SidePanelLayout>
+      </div>
     </App>
   )
 }

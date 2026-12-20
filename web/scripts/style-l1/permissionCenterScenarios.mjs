@@ -1,4 +1,9 @@
+import { setERPFormDisplay } from './themeAssertions.mjs'
+import { confirmRoleSettings } from './permissionAssertions.mjs'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { styleRpcResult } from './rpcMockResult.mjs'
 import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
+import { BUSINESS_PAGE_SIZE_OPTIONS, DEFAULT_BUSINESS_PAGE_SIZE } from '../../src/erp/utils/businessPagination.mjs'
 import {
   assertBusinessFormPage,
   closeBusinessFormPage,
@@ -10,6 +15,7 @@ import { createRoleResponsibilityScenarios } from './roleResponsibilityScenarios
 import { createPermissionRoleSwitchScenarios } from './permissionRoleSwitchScenarios.mjs'
 
 export function createPermissionCenterScenarios({
+  outputDir,
   expectText,
   assertERPThemeMode,
   assertDarkLoadingState,
@@ -30,6 +36,28 @@ export function createPermissionCenterScenarios({
   openControlledAntSelectDropdown,
   selectVirtualizedAntOption,
 }) {
+  const recordAction = (page, name) => page
+    .getByRole('group', { name: '当前记录操作', exact: true })
+    .getByRole('button', { name, exact: true })
+  const employeeAction = async (page, name) => {
+    await page.getByRole('group', { name: '当前记录操作', exact: true }).waitFor()
+    await waitForFiniteAnimations(page)
+    const direct = recordAction(page, name)
+    if (await direct.isVisible()) return direct
+    await page.locator('#permission-admins-panel').getByRole('button', { name: /^更多操作/u }).click()
+    const menu = page.getByRole('toolbar', { name: '更多操作', exact: true })
+    const action = menu.getByRole('button', { name, exact: true })
+    await action.waitFor({ state: 'visible' })
+    return action
+  }
+  const editApproval = async (page, row) => {
+    await row.click()
+    await recordAction(page, '调整审批责任').click()
+  }
+  const accountStatus = (page, label, count) => page
+    .getByRole('group', { name: '账号状态', exact: true })
+    .getByRole('button', { name: `${label}，共 ${count} 个`, exact: true })
+
   const waitForApprovalResponsibilityInputs = async (page) => {
     await expectText(page.locator('.erp-role-center-sidebar'), 'PMC')
     const adminTab = page.getByRole('tab', { name: /员工账号/u })
@@ -117,20 +145,37 @@ export function createPermissionCenterScenarios({
     await assertTextAbsent(preview, '常用工作')
     await assertTextAbsent(preview, '系统推荐')
     const readCount = accessReads
-    const tabsBefore = await page
-      .locator('.erp-role-navigation-workspace-tabs .ant-tabs-nav')
-      .boundingBox()
-    await page.getByRole('tab', { name: '页面访问', exact: true }).click()
+    const tabs = page
+      .locator('[data-page-area="operations"]')
+      .getByRole('tablist', { name: '岗位导航视图' })
+    const menu = tabs.getByRole('tab', { name: '实际菜单' })
+    const access = tabs.getByRole('tab', { name: '页面访问' })
+    await menu.waitFor()
+    const tabsBefore = await tabs.boundingBox()
+    if (!mobile) {
+      const saveBox = await save.boundingBox()
+      const sidebar = await page.locator('.erp-role-center-sidebar').boundingBox()
+      const panel = await page.getByRole('tabpanel', { name: '实际菜单' }).boundingBox()
+      assert(
+        Math.abs(tabsBefore.y - saveBox.y) <= 1 &&
+          tabsBefore.x + tabsBefore.width <= saveBox.x &&
+          Math.abs(panel.y - sidebar.y) <= 1,
+        '岗位导航页签与保存同排，菜单正文和岗位目录顶部对齐'
+      )
+    }
+    await access.click()
     await page.locator('.erp-role-effective-access__results').waitFor()
-    await page
+    const blocked = page
       .getByRole('group', { name: '筛选页面访问' })
       .getByRole('button', { name: /不可进入/u })
-      .click()
-    await page.getByRole('tab', { name: '实际菜单', exact: true }).click()
+    await blocked.click()
+    await menu.click()
     await preview.waitFor()
-    const tabsAfter = await page
-      .locator('.erp-role-navigation-workspace-tabs .ant-tabs-nav')
-      .boundingBox()
+    await menu.press('ArrowRight')
+    assert.equal(await blocked.getAttribute('aria-pressed'), 'true', '往返保留访问筛选')
+    await access.press('ArrowLeft')
+    await preview.waitFor()
+    const tabsAfter = await tabs.boundingBox()
     assert(
       Math.abs(tabsAfter.y - tabsBefore.y) < 1 &&
         Math.abs(tabsAfter.height - tabsBefore.height) < 1,
@@ -162,6 +207,7 @@ export function createPermissionCenterScenarios({
     await preview.getByText('未保存的功能草稿', { exact: true }).waitFor()
     assert.equal(await save.isEnabled(), true)
     await save.click()
+    await confirmRoleSettings(page)
     await page
       .locator('.erp-role-center-save-status')
       .getByText('当前设置已保存', { exact: true })
@@ -305,10 +351,7 @@ export function createPermissionCenterScenarios({
         })
         await expectText(disabledShipmentRow, '停用')
         await expectText(disabledShipmentRow, '不参与流程')
-        await page
-          .getByRole('row', { name: /销售订单审批/ })
-          .getByRole('button', { name: '调整' })
-          .click()
+        await editApproval(page, page.getByRole('row', { name: /销售订单审批/ }))
         const dialog = page
           .getByRole('dialog')
           .filter({ hasText: '调整销售订单审批' })
@@ -430,7 +473,7 @@ export function createPermissionCenterScenarios({
         const row = page.getByRole('row', { name: /销售订单审批/ })
         await expectText(row, '全部审批')
         const edit = async () => {
-          await row.getByRole('button', { name: '调整', exact: true }).click()
+          await editApproval(page, row)
           return page
             .getByRole('dialog')
             .filter({ hasText: '调整销售订单审批' })
@@ -510,10 +553,7 @@ export function createPermissionCenterScenarios({
           .getByRole('button', { name: '放弃调整', exact: true })
           .click()
         await expectText(row, '全部审批')
-        await page
-          .getByRole('row', { name: /出货财务放行/ })
-          .getByRole('button', { name: '调整', exact: true })
-          .click()
+        await editApproval(page, page.getByRole('row', { name: /出货财务放行/ }))
         const shipment = page
           .getByRole('dialog')
           .filter({ hasText: '调整出货财务放行' })
@@ -627,10 +667,7 @@ export function createPermissionCenterScenarios({
         await page.getByRole('tab', { name: /审批责任/ }).click()
         await initialSettingsRead
         await waitForApprovalReadsIdle()
-        await page
-          .getByRole('row', { name: /销售订单审批/ })
-          .getByRole('button', { name: '调整' })
-          .click()
+        await editApproval(page, page.getByRole('row', { name: /销售订单审批/ }))
         const dialog = page
           .getByRole('dialog')
           .filter({ hasText: '调整销售订单审批' })
@@ -708,10 +745,7 @@ export function createPermissionCenterScenarios({
         await expectHeading(page, '权限管理')
         await waitForApprovalResponsibilityInputs(page)
         await page.getByRole('tab', { name: /审批责任/ }).click()
-        await page
-          .getByRole('row', { name: /销售订单审批/ })
-          .getByRole('button', { name: '调整' })
-          .click()
+        await editApproval(page, page.getByRole('row', { name: /销售订单审批/ }))
         const dialog = page
           .getByRole('dialog')
           .filter({ hasText: '调整销售订单审批' })
@@ -940,16 +974,15 @@ export function createPermissionCenterScenarios({
           '只看已选保留已选功能所在业务域'
         )
         await selectedOnlySwitch.click()
-        const financeToggle = page.locator(
-          '[data-permission-module="finance"] .erp-permission-checklist__toggle'
-        )
-        await financeToggle.focus()
+        const financeDomain = page
+          .getByRole('navigation', { name: '业务域' })
+          .getByRole('button', { name: /^财务，/ })
+        await financeDomain.focus()
         await page.keyboard.press('Enter')
-        assert.equal(await financeToggle.getAttribute('aria-expanded'), 'false')
-        await page.keyboard.press('Enter')
-        assert.equal(await financeToggle.getAttribute('aria-expanded'), 'true')
+        await page.locator('[data-permission-module="finance"][data-current="true"]').waitFor()
+        assert.equal(await financeDomain.getAttribute('aria-current'), 'true')
         const permissionModuleTitles = await page
-          .locator('.erp-permission-checklist__toggle .ant-typography')
+          .locator('.erp-permission-checklist__title strong')
           .allTextContents()
         for (const expectedTitle of ['敏感字段', '财务']) {
           assert(
@@ -1039,9 +1072,9 @@ export function createPermissionCenterScenarios({
           .getByRole('button', { name: '关闭', exact: true })
           .click()
         await page.getByRole('tab', { name: /岗位导航/u }).click()
-        const navigationWorkspaceTabs = page.locator(
-          '.erp-role-navigation-workspace-tabs'
-        )
+        const navigationWorkspaceTabs = page.getByRole('tablist', {
+          name: '岗位导航视图',
+        })
         const navigationLayoutTab = navigationWorkspaceTabs.getByRole('tab', {
           name: '实际菜单',
         })
@@ -1116,15 +1149,17 @@ export function createPermissionCenterScenarios({
             : ''
           return {
             hasPreview: Boolean(preview),
-            groupCount: groups?.length || 0,
+            groupLabels: [...groups].map((group) =>
+              group.querySelector(':scope > .ant-typography').textContent
+            ),
             columns,
             scrollWidth: preview?.scrollWidth || 0,
             clientWidth: preview?.clientWidth || 0,
           }
         })
+        assert.deepEqual(navigationPreviewMetrics.groupLabels, ['工作中心', '业务模块'])
         assert(
           navigationPreviewMetrics.hasPreview &&
-            navigationPreviewMetrics.groupCount === 3 &&
             navigationPreviewMetrics.columns.split(' ').length === 4 &&
             navigationPreviewMetrics.scrollWidth <=
               navigationPreviewMetrics.clientWidth + 1,
@@ -1170,7 +1205,7 @@ export function createPermissionCenterScenarios({
               ? window.getComputedStyle(tabIndicator, '::before')
               : null
           const adminSection = document.querySelector(
-            '.erp-permission-section--admins'
+            '#permission-admins-panel .erp-business-data-table-card'
           )
           const roleSection = document.querySelector(
             '.erp-permission-section--roles'
@@ -1234,8 +1269,7 @@ export function createPermissionCenterScenarios({
         )
         assert(
           roleCenterMetrics.hasLayout &&
-            roleCenterMetrics.sidebarWidth >= 256 &&
-            roleCenterMetrics.sidebarWidth <= 264 &&
+            Math.abs(roleCenterMetrics.sidebarWidth - 160) <= 1 &&
             roleCenterMetrics.detailWidth >= 640,
           `权限管理角色中心布局宽度异常: ${JSON.stringify(roleCenterMetrics)}`
         )
@@ -1284,10 +1318,10 @@ export function createPermissionCenterScenarios({
             '.erp-permission-tabs [role=tab][aria-selected=true]'
           )
           const adminSection = document.querySelector(
-            '.erp-permission-section--admins'
+            '#permission-admins-panel .erp-business-data-table-card'
           )
           const table = document.querySelector(
-            '.erp-permission-section--admins .ant-table'
+            '#permission-admins-panel .erp-business-data-table-card .ant-table'
           )
           const adminRect = adminSection?.getBoundingClientRect()
           const tableRect = table?.getBoundingClientRect()
@@ -1317,7 +1351,7 @@ export function createPermissionCenterScenarios({
         await adminSearch.press('Enter')
         await expectText(page, '命中 1/7 个员工账号')
         const filteredTableText = await page
-          .locator('.erp-permission-section--admins .ant-table-tbody')
+          .locator('#permission-admins-panel .erp-business-data-table-card .ant-table-tbody')
           .innerText()
         assert(
           filteredTableText.includes('assistant-admin') &&
@@ -1326,7 +1360,7 @@ export function createPermissionCenterScenarios({
         )
         await adminSearch.fill('')
         await adminSearch.press('Enter')
-        await expectText(page, '共 7 个员工账号')
+        await accountStatus(page, '不限状态', 7).waitFor()
         await assertPaginationSizeChangerFocusStyle(page, {
           scenarioName: 'permission-center-desktop',
         })
@@ -1352,31 +1386,22 @@ export function createPermissionCenterScenarios({
           .last()
           .getByRole('button', { name: '返回列表' })
           .click()
-        await page
-          .getByRole('row', { name: /assistant-admin/ })
-          .getByRole('button', { name: '重置密码' })
-          .click()
-        const resetModal = page
-          .locator('.ant-modal-content')
-          .filter({ hasText: '重置密码：业务助理（assistant-admin）' })
-          .last()
-        await resetModal.getByText('新密码').waitFor()
+        await page.getByRole('row', { name: /assistant-admin/ }).click()
+        await recordAction(page, '重置密码').click()
+        const resetModal = page.getByRole('dialog', { name: '重置密码', exact: true })
+        await expectText(resetModal, '业务助理')
+        await expectText(resetModal, 'assistant-admin')
         await assertVisibleModalInputFocusStyle(page, {
           scenarioName: 'permission-center-reset-modal-focus',
-          modalText: '重置密码：业务助理（assistant-admin）',
+          modalText: 'assistant-admin',
         })
-        await resetModal
-          .locator('.ant-input-affix-wrapper input')
-          .fill('new-secret')
-        await page
-          .getByRole('button', { name: /重\s*置/ })
-          .last()
-          .click()
-        await expectText(page, '已重置 业务助理（assistant-admin） 的密码')
-        await page
-          .getByRole('row', { name: /assistant-admin/ })
-          .getByRole('button', { name: '离职注销' })
-          .click()
+        await resetModal.getByLabel('新密码', { exact: true }).fill('new-secret')
+        await resetModal.getByRole('button', { name: '确认重置' }).click()
+        const result = page.getByRole('dialog', { name: '重置成功' })
+        await expectText(result, '密码已重置，所有设备已退出登录')
+        await result.getByRole('button', { name: '完成' }).click()
+        await result.waitFor({ state: 'hidden' })
+        await (await employeeAction(page, '离职注销')).click()
         await expectText(page, '未完成的个人待办将退回原负责岗位')
         await expectText(page, '注销原因')
         await page
@@ -1395,13 +1420,414 @@ export function createPermissionCenterScenarios({
         const revokedRow = page.getByRole('row', { name: /assistant-admin/ })
         await expectText(revokedRow, '已注销')
         await expectText(revokedRow, '员工离职')
-        await expectText(revokedRow, '已注销')
-        const revokeButton = revokedRow.getByRole('button', { name: '已注销' })
+        await expectText(page, '不可恢复，如需使用请创建新账号')
+        assert(await recordAction(page, '临时停用').isDisabled())
+        const revokeButton = await employeeAction(page, '离职注销')
         assert.equal(
           await revokeButton.isDisabled(),
           true,
           '已注销账号不能再次执行注销或通过普通启停恢复'
         )
+      },
+    },
+    {
+      name: 'permission-center-account-toolbar',
+      path: '/erp/system/permissions?tab=admins',
+      auth: 'admin',
+      viewport: { width: 1920, height: 818 },
+      deviceScaleFactor: 2,
+      themeMode: 'dark',
+      verify: async (page) => {
+        const panel = page.locator('#permission-admins-panel .erp-business-operation-panel')
+        const search = panel.getByRole('textbox', { name: '搜索员工账号' })
+        const all = accountStatus(page, '不限状态', 7)
+        await all.waitFor()
+        assert.equal(await all.getAttribute('aria-pressed'), 'true')
+        for (const [label, count] of [
+          ['启用', 5], ['临时停用', 1], ['已注销', 1], ['超级管理员', 1],
+        ]) {
+          await accountStatus(page, label, count).waitFor()
+        }
+        const { controls, panelHeight } = await panel.evaluate((root) => {
+          const box = (element) => {
+            const { x, y, width, height } = element.getBoundingClientRect()
+            return { x, right: x + width, center: y + height / 2, height }
+          }
+          return {
+            controls: [
+              ...root.querySelectorAll('.erp-business-status-filters button'),
+              root.querySelector('.erp-business-operation-panel__search'),
+              root.querySelector('.erp-business-operation-panel__primary button'),
+            ].map(box),
+            panelHeight: root.querySelector('.erp-business-operation-panel__command').getBoundingClientRect().height,
+          }
+        })
+        assert.equal(controls.length, 7)
+        assert(Math.abs(panelHeight - Math.max(...controls.map(({ height }) => height)) - 10) <= 1,
+          '紧凑查询行上下各留 5px，记录操作另起一行')
+        for (const [i, control] of controls.entries()) {
+          assert(Math.abs(control.center - controls[0].center) <= 1, '状态、搜索和创建应在同一水平线上')
+          if (i) assert(control.x > controls[i - 1].right, '快捷状态在左、搜索居中、创建在右')
+        }
+        await panel.screenshot({ path: 'output/playwright/style-l1/permission-account-toolbar.png' })
+        await accountStatus(page, '临时停用', 1).click()
+        await expectText(page, '命中 1/7 个员工账号')
+        await search.fill('assistant')
+        await search.press('Enter')
+        await expectText(page, '没有匹配的员工账号')
+        await accountStatus(page, '不限状态', 1).waitFor()
+        await page.getByRole('tab', { name: '岗位设置', exact: true }).click()
+        await page.getByRole('tab', { name: '员工账号', exact: true }).click()
+        assert.equal(await search.inputValue(), 'assistant')
+        assert.equal(await accountStatus(page, '临时停用', 0).getAttribute('aria-pressed'), 'true')
+        await panel.getByRole('button', { name: '清除搜索', exact: true }).click()
+        await expectText(page, '命中 1/7 个员工账号')
+        assert.equal(await accountStatus(page, '临时停用', 1).getAttribute('aria-pressed'), 'true')
+        await accountStatus(page, '临时停用', 1).click()
+        assert.equal(await all.getAttribute('aria-pressed'), 'true')
+        await page.setViewportSize({ width: 390, height: 844 })
+        await accountStatus(page, '超级管理员', 1).click()
+        await expectText(page, '命中 1/7 个员工账号')
+        await assertNoHorizontalOverflow(page, 'permission-center-account-toolbar')
+        const clipped = await panel.evaluate((root) => {
+          const bounds = root.getBoundingClientRect()
+          return [...root.querySelectorAll('button, input')].some((node) => {
+            const box = node.getBoundingClientRect()
+            return box.width && (box.left < bounds.left - 1 || box.right > bounds.right + 1)
+          })
+        })
+        assert.equal(clipped, false, '窄屏操作不得被面板裁切')
+        await panel.screenshot({ path: 'output/playwright/style-l1/permission-account-toolbar-narrow.png' })
+      },
+    },
+    {
+      name: 'permission-center-account-record-actions',
+      path: '/erp/system/permissions?tab=admins',
+      auth: 'admin',
+      adminProfile: { erp_preferences: { appearance: { accent: 'mauve', density: 'compact' } } },
+      viewport: { width: 1920, height: 818 },
+      deviceScaleFactor: 2,
+      beforeNavigate: async (page) => {
+        const employees = [
+          ['周文', 'boss', '管理层'], ['陈静', 'sales', '业务'], ['杨帆', 'purchase', '采购'],
+          ['王林', 'warehouse', '仓库'], ['林岚', 'quality', '品质'], ['李敏', 'finance', '财务'],
+          ['谢宁', 'pmc', 'PMC'], ['张伟', 'production', '生产'], ['钟云', 'engineering', '工程'],
+        ]
+        // 切到每页 100 条后仍有第二页，才能区分主动回首页和页码越界回退。
+        while (employees.length < 101) {
+          employees.push([`分页员工${employees.length + 1}`, 'sales', '业务'])
+        }
+        const admins = employees.map(([displayName, roleKey, roleName], i) => ({
+          id: i + 1,
+          username: `employee-${i + 1}`,
+          display_name: displayName,
+          phone: '',
+          account_status: i === 2 ? 'suspended' : i === 3 ? 'revoked' : 'active',
+          status_reason: i === 2 ? '休假' : i === 3 ? '离职' : '',
+          roles: [{ role_key: roleKey, name: roleName }],
+          permission_count: i === 3 ? 0 : 40 - (i % 10),
+          is_super_admin: i === 0,
+        }))
+        await page.route('**/rpc/admin', async (route) => {
+          const { method, id } = route.request().postDataJSON()
+          if (method !== 'list') return route.fallback()
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ admins }) } })
+        })
+      },
+      verify: async (page) => {
+        const panel = page.locator('#permission-admins-panel')
+        const rows = panel.locator('tbody tr[data-row-key]')
+        const row = (id) => panel.locator(`tr[data-row-key="${id}"]`)
+        const edit = recordAction(page, '修改资料')
+        const assertDisabledAction = async (name) => {
+          const direct = recordAction(page, name)
+          if (await direct.isVisible()) {
+            assert(await direct.isDisabled(), `当前账号不可${name}`)
+            return
+          }
+          await panel.getByRole('button', { name: /^更多操作/u }).click()
+          const menu = page.getByRole('toolbar', { name: '更多操作', exact: true })
+          assert(await menu.getByRole('button', { name, exact: true }).isDisabled(), `当前账号不可${name}`)
+          await menu.press('Escape')
+          await menu.waitFor({ state: 'hidden' })
+        }
+        await row(1).waitFor()
+        assert.equal(await rows.count(), DEFAULT_BUSINESS_PAGE_SIZE)
+        await expectText(page, '第 1-50 条 / 共 101 条')
+        assert.equal(await panel.getByRole('columnheader', { name: '操作', exact: true }).count(), 0)
+        assert.equal(await rows.getByRole('switch').count(), 0)
+        assert(await edit.isDisabled())
+        assert.equal(await row(2).evaluate((node) => node.offsetHeight), 42)
+        await row(1).click()
+        assert(await edit.isEnabled(), '超级管理员可以修改本人资料')
+        for (const action of ['分配岗位', '重置密码', '临时停用', '离职注销']) {
+          await assertDisabledAction(action)
+        }
+        await row(2).click()
+        assert(await row(2).getByRole('radio').isChecked())
+        assert(await recordAction(page, '分配岗位').isEnabled())
+        await panel.screenshot({ path: 'output/playwright/style-l1/permission-employee-selection.png' })
+        await panel.getByRole('button', { name: '清空已选' }).click()
+        assert(await edit.isDisabled())
+        await row(3).click()
+        assert(await recordAction(page, '启用').isEnabled())
+        await row(4).click()
+        assert(await edit.isDisabled())
+        await assertDisabledAction('离职注销')
+        await panel.getByRole('button', { name: '下一页', exact: true }).click()
+        await row(51).waitFor()
+        await expectText(page, '第 51-100 条 / 共 101 条')
+        assert.equal(await panel.getByRole('radio', { checked: true }).count(), 0)
+        await row(51).click()
+        assert(await edit.isEnabled())
+        await panel.locator('.ant-pagination-options .ant-select').click()
+        const options = page.locator('.ant-select-dropdown:visible .ant-select-item-option-content')
+        assert.deepEqual(await options.allTextContents(), BUSINESS_PAGE_SIZE_OPTIONS.map((size) => `${size} 条/页`))
+        await options.getByText('100 条/页', { exact: true }).click()
+        await expectText(page, '第 1-100 条 / 共 101 条')
+        assert.equal(await rows.count(), 100)
+        assert.equal(await panel.getByRole('radio', { checked: true }).count(), 0)
+        assert(await edit.isDisabled(), '调整条数后即使原账号仍在本页，也应清除选择')
+        await panel.getByRole('button', { name: '下一页', exact: true }).click()
+        await row(101).click()
+        assert.equal(await rows.count(), 1)
+        await accountStatus(page, '临时停用', 1).click()
+        await row(3).waitFor()
+        assert(await edit.isDisabled(), '筛选不能保留不可见账号的操作')
+        await panel.getByRole('button', { name: '表格工具' }).click()
+        assert.equal(await page.getByRole('menuitem', { name: /导出/ }).count(), 0)
+        await page.getByRole('menuitem', { name: /列设置/ }).click()
+        const dialog = page.getByRole('dialog', { name: /^列设置/ })
+        await dialog.getByRole('checkbox', { name: '手机号', exact: true }).uncheck()
+        await dialog.getByRole('button', { name: /^完\s*成$/u }).click()
+        await dialog.waitFor({ state: 'hidden' })
+        assert.equal(await panel.getByRole('columnheader', { name: '手机号' }).count(), 0)
+        assert.equal(await rows.count(), 1)
+      },
+    },
+    {
+      name: 'permission-center-account-toolbar-restricted',
+      path: '/erp/system/permissions?tab=admins',
+      auth: 'admin',
+      adminProfile: {
+        is_super_admin: false,
+        permissions: [PermissionCode.SYSTEM_ROLE_READ, PermissionCode.SYSTEM_PERMISSION_READ],
+      },
+      viewport: { width: 1366, height: 768 },
+      verify: async (page) => {
+        await expectText(page, '无权查看员工账号')
+        const group = page.getByRole('group', { name: '账号状态', exact: true })
+        assert.equal(await group.locator('.erp-filter-chip__count').count(), 0)
+        assert.equal(await group.getByRole('button', { disabled: true }).count(), 5)
+        assert(await page.getByRole('textbox', { name: '搜索员工账号' }).isDisabled())
+        assert(await page.getByRole('button', { name: '创建员工账号' }).isDisabled())
+        assert.equal(await page.getByRole('group', { name: '当前记录操作' }).count(), 0)
+        assert.equal(await page.getByRole('button', { name: '表格工具' }).count(), 0)
+      },
+    },
+    {
+      name: 'permission-center-employee-forms',
+      path: '/erp/system/permissions?tab=admins',
+      auth: 'admin',
+      adminProfile: { erp_preferences: { appearance: { accent: 'mauve', density: 'compact' } } },
+      viewport: { width: 1920, height: 818 },
+      deviceScaleFactor: 2,
+      verify: async (page) => {
+        const editor = page.locator('.erp-business-form-page:visible')
+        const button = (name) => editor.getByRole('button', { name, exact: true })
+        const name = editor.locator('input[autocomplete=name]')
+        const phone = editor.locator('input[inputmode=tel]')
+        const assistant = page.getByRole('row', { name: /assistant-admin/u })
+        const changes = []
+        page.on('request', (request) => {
+          if (!request.url().endsWith('/rpc/admin') || request.method() !== 'POST') return
+          const { method, params } = request.postDataJSON()
+          if (method === 'create') changes.push({ method, username: params.username })
+          if (method === 'set_profile') changes.push({ method, id: params.id, cleared: params.phone === '' })
+        })
+        const assertEditor = async (groups) => {
+          await button('返回列表').waitFor()
+          await assertBusinessFormPage(page, editor)
+          const layout = await editor.evaluate((root) => {
+            const body = root.querySelector('.erp-business-form-page__body')
+            const fields = [...root.querySelectorAll('[data-form-section]')]
+            const widths = [...root.querySelectorAll('.ant-form-item')].map((item) => item.offsetWidth)
+            return {
+              sections: fields.map((field) => field.dataset.formSection),
+              widths,
+              overflow: body.scrollWidth - body.clientWidth,
+              nav: Boolean(root.querySelector('.erp-business-form-page__navigation')),
+            }
+          })
+          assert.deepEqual(layout.sections, groups)
+          assert.equal(layout.nav, groups.length >= 2)
+          if (layout.nav) {
+            const nav = editor.getByRole('navigation', { name: '表单分区' })
+            if (page.viewportSize().width < 768) await nav.getByRole('combobox', { name: '跳转到' }).waitFor()
+            else assert.deepEqual(await nav.getByRole('button').allTextContents(), groups)
+          }
+          assert(layout.overflow <= 1 && layout.widths.every((x) => x >= 180 && x <= 680), JSON.stringify(layout))
+        }
+        const assertFocus = async (field) => {
+          const input = await field.elementHandle()
+          try {
+            await page.waitForFunction((node) => node === document.activeElement, input)
+          } finally {
+            await input.dispose()
+          }
+        }
+        await page.getByRole('button', { name: '创建员工账号', exact: true }).click()
+        await assertEditor(['员工资料', '登录与岗位'])
+        const initialPassword = editor.getByLabel('初始密码', { exact: true })
+        assert.equal(await initialPassword.getAttribute('data-bwignore'), 'true')
+        assert.equal(await initialPassword.getAttribute('autocomplete'), 'new-password')
+        await editor.screenshot({ path: `${outputDir}/permission-employee-create.png` })
+        await button('创建').click()
+        await expectText(editor, '请输入员工姓名')
+        await assertFocus(name)
+        await name.fill('业务助理')
+        await expectText(editor, '发现 1 个同名账号')
+        await editor.getByText('请输入员工姓名', { exact: true }).waitFor({ state: 'hidden' })
+        await page.setViewportSize({ width: 390, height: 790 })
+        await assertEditor(['员工资料', '登录与岗位'])
+        await editor.screenshot({ path: `${outputDir}/permission-employee-narrow.png` })
+        await closeBusinessFormPage(page, editor)
+        await page.setViewportSize({ width: 1920, height: 818 })
+        await assistant.click()
+        await recordAction(page, '修改资料').click()
+        await assertEditor(['员工资料'])
+        assert.equal(await name.inputValue(), '业务助理')
+        assert.equal(await phone.inputValue(), '13900139000')
+        await editor.screenshot({ path: `${outputDir}/permission-employee-profile.png` })
+        await phone.fill('123')
+        await button('保存资料').click()
+        await expectText(editor, '请输入有效手机号')
+        await assertFocus(phone)
+        assert.deepEqual(changes, [])
+        await phone.fill('')
+        await button('保存资料').click()
+        await editor.waitFor({ state: 'hidden' })
+        await expectText(assistant, '未录入')
+        assert.deepEqual(changes, [{ method: 'set_profile', id: 2, cleared: true }])
+        await page.getByRole('row', { name: /purchase-employee/u }).dblclick()
+        assert.equal(await name.inputValue(), '采购专员')
+        assert.equal(await phone.inputValue(), '13900139001')
+        await closeBusinessFormPage(page, editor)
+        await page.getByRole('button', { name: '创建员工账号', exact: true }).click()
+        assert.equal(await name.inputValue(), '')
+        await name.fill('测试员工')
+        await setERPFormDisplay(page, 'section')
+        const tabs = editor.getByRole('tablist', { name: '表单页签' })
+        await tabs.waitFor()
+        assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['员工资料', '登录与岗位'])
+        const username = editor.locator('input[autocomplete=username]')
+        assert.equal(await username.isVisible(), false)
+        await editor.screenshot({ path: `${outputDir}/permission-employee-tabs.png` })
+        await button('创建').click()
+        await assertFocus(username)
+        assert.equal(changes.length, 1, '隐藏分区未填完整时不得创建账号')
+        await username.fill('test_employee')
+        await tabs.getByRole('tab', { name: /员工资料/u }).click()
+        assert.equal(await name.inputValue(), '测试员工')
+        await tabs.getByRole('tab', { name: /登录与岗位/u }).click()
+        assert.equal(await username.inputValue(), 'test_employee')
+        await editor.locator('input[autocomplete=new-password]').fill('fixture-only-19')
+        await button('创建').click()
+        await editor.waitFor({ state: 'hidden' })
+        assert.equal(changes.length, 2)
+        assert.deepEqual(changes[1], { method: 'create', username: 'test_employee' })
+      },
+    },
+    {
+      name: 'permission-center-dialog-layout',
+      path: '/erp/system/permissions?tab=admins',
+      auth: 'admin',
+      adminProfile: { erp_preferences: { appearance: { accent: 'mauve', density: 'compact' } } },
+      viewport: { width: 1600, height: 850 },
+      deviceScaleFactor: 2,
+      verify: async (page) => {
+        const dialog = page.getByRole('dialog')
+        const measure = async (label, narrow = false) => {
+          await dialog.waitFor()
+          await waitForFiniteAnimations(page)
+          if (!label.startsWith('review')) await assertAntdModalCentered(page, dialog, label)
+          await dialog.screenshot({ path: `output/playwright/style-l1/permission-${label}.png` })
+          const geometry = await dialog.evaluate((node) => {
+            const rect = node.getBoundingClientRect()
+            const header = node.querySelector('.ant-modal-header, .ant-drawer-header')
+            const body = node.querySelector('.ant-modal-body, .ant-drawer-body')
+            const footer = node.querySelector('.ant-modal-footer, .ant-drawer-footer')
+            const buttons = [...footer.querySelectorAll('button')].map((btn) => btn.getBoundingClientRect())
+            return {
+              business: Boolean(node.matches('.erp-business-action-modal, .ant-drawer-content')),
+              bodyOverflow: body.scrollWidth - body.clientWidth,
+              clipped: rect.left < -1 || rect.top < -1 || rect.right > innerWidth + 1 || rect.bottom > innerHeight + 1,
+              separate: header.getBoundingClientRect().bottom <= body.getBoundingClientRect().top + 1 &&
+                body.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top + 1,
+              actionsFit: buttons.every((button) => button.left >= rect.left && button.right <= rect.right + 1 &&
+                button.top >= rect.top && button.bottom <= rect.bottom + 1),
+              splitFooter: buttons.at(-1).left - buttons[0].right,
+            }
+          })
+          assert(geometry.business && geometry.separate && geometry.actionsFit &&
+            !geometry.clipped && geometry.bodyOverflow <= 1, `${label} ${JSON.stringify(geometry)}`)
+          if (label.startsWith('review')) {
+            assert(geometry.splitFooter > 12, '继续编辑靠左，确认保存靠右')
+          }
+          if (narrow) await assertNoHorizontalOverflow(page, label)
+        }
+        const close = async (text) => {
+          const footer = dialog.locator('.ant-modal-footer, .ant-drawer-footer')
+          await footer.getByRole('button', { name: text, exact: true }).click()
+          await dialog.waitFor({ state: 'hidden' })
+        }
+        await page.getByRole('row', { name: /assistant-admin/u }).click()
+        for (const [action, label] of [
+          ['分配岗位', 'assignment'], ['重置密码', 'reset'],
+          ['临时停用', 'disable'], ['离职注销', 'revoke'],
+        ]) {
+          await (await employeeAction(page, action)).click()
+          await measure(label)
+          if (label === 'assignment') {
+            const assignment = page.getByRole('dialog', { name: /分配岗位：/u })
+            await assignment.locator('.ant-select-selection-item-remove').first().click()
+            await assignment.getByRole('button', { name: '取消', exact: true }).click()
+            await page.getByRole('button', { name: '继续编辑', exact: true }).click()
+            await page.locator('.ant-modal-confirm').waitFor({ state: 'hidden' })
+            assert.equal(await assignment.locator('.ant-select-selection-item').count(), 0)
+            await assignment.getByRole('button', { name: '取消', exact: true }).click()
+            await page.getByRole('button', { name: '放弃修改', exact: true }).click()
+            await assignment.waitFor({ state: 'hidden' })
+            await recordAction(page, action).click()
+            await assignment.locator('.ant-select-selection-item').filter({ hasText: '业务' }).waitFor()
+          }
+          await close('取消')
+        }
+        await page.getByRole('tab', { name: '审批责任', exact: true }).click()
+        await editApproval(page, page.getByRole('row', { name: /销售订单审批/ }))
+        await dialog.getByRole('radio', { name: '按金额审批', exact: true }).check()
+        await expectText(dialog, '尚未选择岗位')
+        await measure('approval')
+        await page.setViewportSize({ width: 390, height: 790 })
+        await measure('approval-narrow', true)
+        await dialog.getByRole('button', { name: '取消', exact: true }).click()
+        await page.getByRole('button', { name: '放弃调整', exact: true }).click()
+        await page.locator('.ant-modal:visible').first().waitFor({ state: 'hidden' })
+        await page.setViewportSize({ width: 1600, height: 850 })
+        await page.getByRole('tab', { name: '岗位设置', exact: true }).click()
+        for (const [trigger, label] of [
+          [/^配置数据范围$/u, 'scope'], [/^查看敏感字段$/u, 'sensitive'], [/^关联账号/u, 'associated'],
+        ]) {
+          await page.getByRole('button', { name: trigger }).click()
+          await measure(label)
+          await close('关闭')
+        }
+        await page.getByRole('checkbox', { name: '查看财务结算字段', exact: true }).click()
+        await page.getByRole('button', { name: '保存岗位设置', exact: true }).click()
+        await measure('review')
+        await page.setViewportSize({ width: 390, height: 660 })
+        await measure('review-narrow', true)
+        await close('继续编辑')
       },
     },
     {
@@ -1412,7 +1838,7 @@ export function createPermissionCenterScenarios({
       verify: async (page) => {
         await expectHeading(page, '权限管理')
         await page.getByRole('tab', { name: /员工账号/u }).click()
-        await expectText(page, '共 7 个员工账号')
+        await accountStatus(page, '不限状态', 7).waitFor()
         assert.equal(
           await page
             .getByText(
@@ -1477,7 +1903,8 @@ export function createPermissionCenterScenarios({
         await page.setViewportSize({ width: 1486, height: 1058 })
 
         const assistantRow = page.getByRole('row', { name: /assistant-admin/ })
-        await assistantRow.getByRole('button', { name: '分配岗位' }).click()
+        await assistantRow.getByRole('radio').check()
+        await recordAction(page, '分配岗位').click()
         const roleModal = page
           .locator('.ant-modal-content')
           .filter({ hasText: '分配岗位：业务助理（assistant-admin）' })
@@ -1493,7 +1920,7 @@ export function createPermissionCenterScenarios({
         )
         await roleModal.locator('.ant-modal-footer button').first().click()
 
-        await assistantRow.getByRole('button', { name: '修改资料' }).click()
+        await assistantRow.dblclick()
         const phoneModal = page
           .locator('.erp-business-form-page:not([hidden])')
           .filter({ hasText: '修改资料：业务助理（assistant-admin）' })
@@ -1511,23 +1938,22 @@ export function createPermissionCenterScenarios({
         )
         await closeBusinessFormPage(page, phoneModal)
 
-        await assistantRow.getByRole('button', { name: '重置密码' }).click()
-        const resetModal = page
-          .locator('.ant-modal-content')
-          .filter({ hasText: '重置密码：业务助理（assistant-admin）' })
-          .last()
-        await resetModal.getByText('新密码').waitFor()
+        await recordAction(page, '重置密码').click()
+        const resetModal = page.getByRole('dialog', { name: '重置密码', exact: true })
+        await expectText(resetModal, '业务助理')
+        await expectText(resetModal, 'assistant-admin')
         await assertVisibleModalInputFocusStyle(page, {
           scenarioName: 'permission-center-admin-dialogs-reset',
-          modalText: '重置密码：业务助理（assistant-admin）',
+          modalText: 'assistant-admin',
         })
-        await resetModal
-          .locator('.ant-input-affix-wrapper input')
-          .fill('new-secret')
-        await resetModal.getByRole('button', { name: /^重\s*置$/u }).click()
-        await expectText(page, '已重置 业务助理（assistant-admin） 的密码')
+        await resetModal.getByLabel('新密码', { exact: true }).fill('new-secret')
+        await resetModal.getByRole('button', { name: '确认重置' }).click()
+        const result = page.getByRole('dialog', { name: '重置成功' })
+        await expectText(result, '密码已重置，所有设备已退出登录')
+        await result.getByRole('button', { name: '完成' }).click()
+        await result.waitFor({ state: 'hidden' })
 
-        await assistantRow.getByRole('switch').click()
+        await recordAction(page, '临时停用').click()
         const statusModal = page
           .locator('.ant-modal-content')
           .filter({ hasText: '临时停用账号' })
@@ -1535,7 +1961,7 @@ export function createPermissionCenterScenarios({
         await expectText(statusModal, '将立即无法继续访问后台')
         await statusModal.locator('.ant-modal-footer button').first().click()
 
-        await assistantRow.getByRole('button', { name: '离职注销' }).click()
+        await (await employeeAction(page, '离职注销')).click()
         const revokeModal = page
           .locator('.ant-modal-content')
           .filter({ hasText: '离职注销账号' })
@@ -1548,7 +1974,7 @@ export function createPermissionCenterScenarios({
         const revokedRow = page.getByRole('row', { name: /assistant-admin/ })
         await expectText(revokedRow, '已注销')
         assert.equal(
-          await revokedRow.getByRole('button', { name: '已注销' }).isDisabled(),
+          await (await employeeAction(page, '离职注销')).isDisabled(),
           true,
           '已注销账号不能重复注销'
         )

@@ -6,6 +6,22 @@ import { assertBusinessFormPage } from './businessFormPageAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 
+export async function assertLineToolbarHeight(editor) {
+  const metrics = await editor.locator('.erp-sales-order-lines-form__head:visible').first().evaluate((node) => {
+    const style = getComputedStyle(node)
+    return {
+      title: node.querySelector('[role="heading"]')?.textContent,
+      height: node.getBoundingClientRect().height,
+      padding: [style.paddingTop, style.paddingBottom],
+      width: node.getBoundingClientRect().width,
+      viewport: innerWidth,
+    }
+  })
+  console.log('[line-toolbar]', JSON.stringify(metrics))
+  assert.deepEqual(metrics.padding, ['6px', '6px'], JSON.stringify(metrics))
+  if (metrics.viewport >= 1440 && metrics.width >= 1200) assert.equal(metrics.height, 46, JSON.stringify(metrics))
+}
+
 export async function assertBusinessSectionTitleBands(editor) {
   await waitForFiniteAnimations(editor.page())
   const coverage = await editor.evaluate((root) => [...root.querySelectorAll('[data-form-section]')].filter((section) => section.getClientRects().length).map((section) => ({
@@ -35,6 +51,7 @@ export async function assertBusinessSectionTitleBands(editor) {
           height: node.getBoundingClientRect().height,
           overflow: node.scrollWidth - node.clientWidth,
           minimumHeight: style.minHeight,
+          bom: Boolean(node.closest('.erp-bom-material-groups')),
           background: style.backgroundColor,
           foreground: style.color,
           marker: { content: marker.content, width: marker.width, height: marker.height, background: marker.backgroundColor },
@@ -58,7 +75,7 @@ export async function assertBusinessSectionTitleBands(editor) {
     assert.ok(heading.overflow <= 1, `section titles and actions wrap within their own region: ${detail}`)
     assert.ok(heading.background && !['transparent', 'rgba(0, 0, 0, 0)'].includes(heading.background), `section title is distinct from input and table borders: ${detail}`)
     assert.ok(!['none', 'normal'].includes(heading.marker.content) && heading.marker.width === '3px' && heading.marker.height === '14px', `section titles retain their short marker: ${detail}`)
-    assert.ok(heading.labelLeft >= 11 && heading.labelLeft <= 13, `title and marker stay aligned when actions wrap: ${detail}`)
+    assert.ok(Math.abs(heading.labelLeft - (heading.bom ? 5 : 12)) <= 1, `title and marker stay aligned when actions wrap: ${detail}`)
     const fill = parseRgb(heading.background)
     const ink = parseRgb(heading.foreground)
     const marker = parseRgb(heading.marker.background)
@@ -102,6 +119,17 @@ export async function assertCurrentBusinessSection(page, editor, title) {
   }
 }
 
+export async function chooseDetailDirectorySection(dialog, title) {
+  const navigation = dialog.getByRole('navigation', { name: '详情目录', exact: true })
+  const link = navigation.getByRole('button', { name: title, exact: true })
+  if (await link.isVisible()) {
+    await link.click()
+    return
+  }
+  const id = await dialog.locator(`[data-form-section=${JSON.stringify(title)}], [data-form-navigation-title=${JSON.stringify(title)}]`).getAttribute('id')
+  await chooseSelectOption(navigation.getByRole('combobox', { name: '跳转到', exact: true }), id)
+}
+
 export async function assertBusinessLineItemsFooterSpacing(editor) {
   await waitForFiniteAnimations(editor.page())
   const metrics = await editor.evaluate((root) => {
@@ -126,7 +154,7 @@ export async function assertBusinessLineItemsFooterSpacing(editor) {
         gapAbove: previous ? box.top - previous.getBoundingClientRect().bottom : null,
         paddingTop: style.paddingTop,
         paddingBottom: style.paddingBottom,
-        buttonInset: button ? button.getBoundingClientRect().top - box.top - parseFloat(style.borderTopWidth) : null,
+        hasAddButton: Boolean(button),
         overflow: footer.scrollWidth - footer.clientWidth,
       }
     })
@@ -137,7 +165,7 @@ export async function assertBusinessLineItemsFooterSpacing(editor) {
     assert.ok(metric.gapAbove !== null && Math.abs(metric.gapAbove - 12) <= 1, `明细与底栏分隔线保留 12px，已有间距不重复叠加: ${detail}`)
     assert.equal(metric.paddingTop, '10px', `底栏分隔线内侧保持 10px 留白: ${detail}`)
     assert.equal(metric.paddingBottom, '10px', `底栏下侧保持 10px 留白: ${detail}`)
-    if (metric.buttonInset !== null) assert.ok(metric.buttonInset >= 9, `添加按钮与分隔线不贴边: ${detail}`)
+    assert.equal(metric.hasAddButton, false, '添加按钮只能出现在上方操作区')
     assert.ok(metric.overflow <= 1, `明细底栏内容保留在所属区域内: ${detail}`)
   }
   if (process.env.STYLE_L1_OUTPUT_DIR) {
@@ -407,7 +435,7 @@ export async function assertBusinessFormNavigationSurface(page, editor) {
   })
   const detail = JSON.stringify(metrics)
   assert.ok(metrics.bodyOverflow <= 1, `editor body keeps horizontal overflow inside its detail table: ${detail}`)
-  if (metrics.sectionCount < 3) {
+  if (metrics.sectionCount < 2) {
     assert.equal(metrics.nav, undefined, `short forms do not add an empty directory: ${detail}`)
     return metrics
   }
@@ -433,6 +461,7 @@ export async function assertBusinessFormNavigationSurface(page, editor) {
 }
 
 const expectedSections = {
+  payment: ['往来与金额', '账户与凭据'],
   customers: ['基本资料', '联系人', '默认收货信息', '结算方式', '备注'],
   suppliers: ['基本资料', '联系人', '结算与发票', '加工能力', '备注'],
   materials: ['基本资料', '采购与库存', '备注'],

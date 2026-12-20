@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { Tag } from 'antd'
 import { useLocation } from 'react-router-dom'
 import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGraph.mjs'
-import { DEV_DEPLOYMENT_TOPOLOGY, DEV_SYSTEM_ARCHITECTURE_SOURCES } from '../config/devSystemArchitecture.mjs'
+import { DEV_DEPLOYMENT_TOPOLOGY } from '../config/devSystemArchitecture.mjs'
 import { DEV_TESTING_ROUTE } from '../config/devRoutes.mjs'
 import { DevReadingLink } from './DevReadingNavigation.jsx'
-import { DevSourceReference } from './DevSourceReferences.jsx'
-import DevVisualizationMermaid from './DevVisualizationMermaid.jsx'
-import { WorkbenchFacts, WorkbenchSection } from './WorkbenchPattern.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
+import WorkbenchObject from './WorkbenchObject.jsx'
+import { WorkbenchFacts, WorkbenchSection, WorkbenchSectionHeading } from './WorkbenchPattern.jsx'
 
 const graph = buildBusinessFlowMermaid({
   direction: 'LR',
@@ -19,13 +19,12 @@ const graph = buildBusinessFlowMermaid({
 const validSha = (value) => /^[a-f0-9]{40}$/u.test(value || '')
 
 export default function DevDeploymentTopology({
-  id, target, runtime, publicEntry, verification, operation, stale = false, tools, showEnvironmentLink = false,
+  id, target, runtime, publicEntry, verification, operation, stale = false, tools, environmentSearch,
 }) {
   const restored = useLocation().state?.flowRestoreFrame?.sourceContext?.deploymentNode
   const [selected, select] = useState(graph.ids.get(restored) ?? graph.ids.get('web'))
   const item = graph.nodes.find(({ id }) => id === selected)
   const definition = DEV_DEPLOYMENT_TOPOLOGY.nodes.find(({ id }) => id === item.key)
-  const source = definition.sources.map((key) => DEV_SYSTEM_ARCHITECTURE_SOURCES[key]).find((entry) => entry?.path)
   const identity = (value) => validSha(value) ? <code>{value}</code> : '版本待证明'
   const client = { label: '共用 Web 制品', value: identity(runtime?.webSha) }
   const facts = {
@@ -43,38 +42,44 @@ export default function DevDeploymentTopology({
       flat
       id={id}
       tabIndex={id ? -1 : undefined}
-      title="部署拓扑"
-      tools={(
-        <>
-          {tools}
-          {showEnvironmentLink && target ? (
-            <DevReadingLink
-              to={`${DEV_TESTING_ROUTE}?${new URLSearchParams({ view: 'server', section: 'targets', target: target.key })}`}
-              fromLabel="版本与环境"
-              captureSourceContext={() => ({ deploymentNode: item.key })}
-            >
-              核对所选环境
-            </DevReadingLink>
-          ) : null}
-        </>
-      )}
-      description={<>{target?.shortLabel || '选择目标环境'} {stale ? <Tag>上次读取 · 待核实</Tag> : null}</>}
+      aria-label="部署拓扑"
     >
-      <DevVisualizationMermaid
-        chart={graph.chart}
-        label="ERP 部署服务与存储拓扑"
-        interactiveNodes={graph.nodes}
-        interactiveEdges={graph.edges}
-        selectedNodeId={selected}
-        onNodeSelect={select}
-      />
-      <WorkbenchFacts items={[
-        { label: '所选对象', value: definition.label },
-        facts[item.key],
-        { label: '职责', value: definition.description },
-        { label: '来源', value: <DevSourceReference path={source?.path} label={source?.label} /> },
-      ]}
-      />
+      <WorkbenchObject
+        embedded
+        controls={(
+          <WorkbenchSectionHeading
+            title="部署拓扑"
+            tools={(
+              <>
+                {tools}
+                {environmentSearch && target ? (
+                  <DevReadingLink
+                    to={`${DEV_TESTING_ROUTE}?${environmentSearch}`}
+                    fromLabel="版本与环境"
+                    captureSourceContext={() => ({ deploymentNode: item.key })}
+                  >
+                    核对所选环境
+                  </DevReadingLink>
+                ) : null}
+              </>
+            )}
+            description={<>{target?.shortLabel || '选择目标环境'} {stale ? <Tag>上次读取 · 待核实</Tag> : null}</>}
+          />
+        )}
+        label={definition.label}
+        summary={<span>{facts[item.key].label} · {facts[item.key].value}</span>}
+        detail={<WorkbenchFacts layout="rows" items={[{ label: '所选对象', value: definition.label }, facts[item.key], { label: '职责', value: definition.description }]} />}
+      >
+        <DiagramViewer
+          responsive
+          graph={graph}
+          label="ERP 部署服务与存储拓扑"
+          interactiveNodes={graph.nodes}
+          interactiveEdges={graph.edges}
+          selectedNodeId={selected}
+          onNodeSelect={select}
+        />
+      </WorkbenchObject>
     </WorkbenchSection>
   )
 }

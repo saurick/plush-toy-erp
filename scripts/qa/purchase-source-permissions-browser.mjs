@@ -38,8 +38,13 @@ export async function verifyPurchaseSourceRevocation({ client, page, role, actio
     })
     assert.deepEqual(updated.permissions, permissions)
   }
-  const refreshProfile = () => clickRPC(page, 'get_effective_session', () =>
-    page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))))
+  const refreshProfile = async ({ pendingRead = false } = {}) => {
+    await clickRPC(page, 'get_effective_session', () =>
+      page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))))
+    // Readbacks triggered by the effective session must settle before the
+    // next role revision, so that a previous scope never supplies its rows.
+    if (!pendingRead) await settleRPCPage(page)
+  }
   const actionButton = page.locator('button').filter({ hasText: new RegExp(`^${button}$`, 'u') })
   const openEditor = async () => {
     if (selectionID) await selectRow(page, selectionID)

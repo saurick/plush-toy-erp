@@ -1,7 +1,15 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Form, Input, Space, Tag, Typography } from 'antd'
-import { EditOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons'
+import { createPortal } from 'react-dom'
+import { Alert, Button, Form, Input, Space, Typography } from 'antd'
+import { PlusOutlined } from '@ant-design/icons'
 import { useLocation } from 'react-router-dom'
+import { manufacturingExports } from '../components/business-list/orderWorkbookActions.mjs'
+import { isEffectiveFieldVisible } from '../utils/adminProfileSync.mjs'
+import { productionDraft, productionHeaders } from '../utils/draftWorkbooks.mjs'
+import { loadSelectedProductionOptions } from '../utils/productionOrderReferencePagination.mjs'
+import TemplateDraftImport from '../components/business-list/TemplateDraftImport.jsx'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
+import { BusinessStatusTag } from '../components/business-list/BusinessEventMark.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import { documentProductGalleryColumn } from '../components/business-list/BusinessDocumentProductGallery.jsx'
 import { DOCUMENT_PRODUCT_SOURCES } from '../utils/businessProductGallery.mjs'
@@ -22,7 +30,7 @@ import { BUSINESS_SEARCH_SCOPES } from '../utils/businessSearchScopes.mjs'
 import { message, useModal } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
-import { currentBusinessDate } from '../utils/businessDate.mjs'
+import { currentBusinessDate, unixSecondsToBusinessDate } from '../utils/businessDate.mjs'
 import {
   applyBusinessServerColumnSorters,
   readBusinessServerTableSort,
@@ -48,6 +56,7 @@ import ProductionMaterialIssueModal from '../components/production-orders/Produc
 import ProductionOverIssueRequestModal from '../components/production-orders/ProductionOverIssueRequestModal.jsx'
 import ProductionOrderEditor from '../components/production-orders/ProductionOrderEditor.jsx'
 import ProductionOrderPreparationModal from '../components/production-orders/ProductionOrderPreparationModal.jsx'
+import ProductionPlanReviewModal from '../components/production-orders/ProductionPlanReviewModal.jsx'
 import ProductionOrderPlanAdjustModal from '../components/production-orders/ProductionOrderPlanAdjustModal.jsx'
 import ProductionReworkProgressModal from '../components/production-orders/ProductionReworkProgressModal.jsx'
 import ProductionRouteExecutionModal from '../components/production-orders/ProductionRouteExecutionModal.jsx'
@@ -100,7 +109,6 @@ import {
 import useBusinessListExport from '../hooks/useBusinessListExport.js'
 import {
   resolveBusinessActionAvailability,
-  resolveContextualBusinessActionAvailability,
 } from '../utils/businessActionAvailability.mjs'
 import {
   LIFECYCLE_SCOPE,
@@ -164,6 +172,28 @@ function queryFromSearchParams(params) {
 function displayTime(value, { emptyText = '-' } = {}) {
   if (!value) return emptyText
   return new Date(value * 1000).toLocaleString('zh-CN', { hour12: false })
+}
+
+// 排产概况复用已获授权的来源读取，多款不同单位不合并成一个数量。
+function TaskPlanSummary({ aggregate, taskBusiness, loading }) {
+  const host = taskBusiness?.information?.summaryHost
+  const { order, items } = aggregate || {}
+  if (!host || loading || !order || taskBusiness.mode !== 'source' || taskBusiness.sourceFailure ||
+    taskBusiness.task.task_group !== 'production_scheduling' || order.id !== taskBusiness.task.source_id) return null
+  const start = unixSecondsToBusinessDate(order.planned_start_at)
+  const end = unixSecondsToBusinessDate(order.planned_end_at)
+  const item = items.length === 1 ? items[0] : null
+  const quantity = item?.unit_name_snapshot && item.planned_quantity
+  const endLabel = end && start.slice(0, 4) === end.slice(0, 4) ? end.slice(5) : end
+  return createPortal(
+    <>
+      {start && end ? (
+        <span><span>排产计划</span><span>{start}{end !== start && <> 至 {endLabel}</>}</span></span>
+      ) : start || end ? <span><span>{start ? '计划开始' : '计划结束'}</span>{start || end}</span> : null}
+      {quantity ? <span><span className="workflow-task-info-card__quantity-label">计划数量</span><strong>{quantity} {item.unit_name_snapshot}</strong></span> : null}
+    </>,
+    host
+  )
 }
 
 function optionIDs(items, key) {
@@ -278,6 +308,13 @@ export default function ProductionOrdersPage() {
   const [formValues, setFormValues] = useState(null)
   const [preparationOrderID, setPreparationOrderID] = useState(null)
   const [adjustOrderID, setAdjustOrderID] = useState(null)
+  const [submitReplan, setSubmitReplan] = useState(false)
+  const [reviewOrderID, setReviewOrderID] = useState(null)
+  const planReview = aggregate?.order?.plan_review
+  const pendingReview = Boolean(planReview && !planReview.decision)
+  const canRequestReview = hasActionPermission(adminProfile, PermissionCode.PRODUCTION_REPLAN_SUBMIT)
+  const canDecideReview = hasActionPermission(adminProfile, PermissionCode.PRODUCTION_REPLAN_APPROVE)
+
   const [reasonAction, setReasonAction] = useState(null)
   const [optionsByType, setOptionsByType] = useState({})
   const [productionRouteOpen, setProductionRouteOpen] = useState(false)
@@ -410,11 +447,12 @@ export default function ProductionOrdersPage() {
     routeProductionOrderID,
   ])
   const productionRouteActionAvailability = productionRouteReadOnly
-    ? resolveContextualBusinessActionAvailability({
+    ? resolveBusinessActionAvailability({
         authorized: canReadProductionWip,
         selected: Boolean(selected),
         relevant: selectedProductionRouteRelevant,
         busy: detailLoading || mutationLoading,
+        unavailableReason: '生产订单发布后可查看工序',
         busyReason: '当前资料处理完成后可查看工序',
       })
     : resolveBusinessActionAvailability({
@@ -431,11 +469,12 @@ export default function ProductionOrdersPage() {
     selected, canReadProductionWip && canReadProductionFacts
   )
   const productionReworkProgressAvailability =
-    resolveContextualBusinessActionAvailability({
+    resolveBusinessActionAvailability({
       authorized: canReadProductionWip && canReadProductionFacts,
       selected: Boolean(selected),
       relevant: selectedProductionRouteRelevant,
       busy: detailLoading || reworkProgress.loading,
+      unavailableReason: '生产订单发布后可查看返工进度',
       busyReason: '当前资料加载完成后可查看返工进度',
     })
   const canOpenProductionScheduling = canOpenRelatedDocumentPath({
@@ -449,11 +488,12 @@ export default function ProductionOrdersPage() {
     PRODUCTION_ORDER_STATUS.CANCELLED,
   ].includes(selected?.status)
   const productionSchedulingActionAvailability =
-    resolveContextualBusinessActionAvailability({
+    resolveBusinessActionAvailability({
       authorized: canOpenProductionScheduling,
       selected: Boolean(selected),
       relevant: productionSchedulingRelevant,
       busy: detailLoading || mutationLoading,
+      unavailableReason: '生产订单草稿尚未进入排产',
       busyReason: '当前资料处理完成后可查看排产确认',
     })
 
@@ -607,8 +647,7 @@ export default function ProductionOrdersPage() {
     async (items, { productionOrderID, ...options } = {}) => {
       const snapshotOptions = productionReferenceSnapshotOptions(items)
       if (options.mode === 'view') {
-        setOptionsByType(snapshotOptions)
-        return
+        return snapshotOptions
       }
       const definitions = [
         ['product', 'product_id'],
@@ -618,30 +657,26 @@ export default function ProductionOrdersPage() {
         ['active_bom', 'bom_header_id'],
       ].filter(([type]) => productionReferenceAccess[type] === true)
       if (definitions.length === 0) {
-        setOptionsByType(snapshotOptions)
-        return
+        return snapshotOptions
       }
       const pairs = await Promise.all(
         definitions.map(async ([type, key]) => {
           const ids = optionIDs(items, key)
           if (ids.length === 0) return [type, []]
-          const data = await listProductionOrderReferenceOptions(
+          const selected = await loadSelectedProductionOptions(ids, (batch) => listProductionOrderReferenceOptions(
             type,
             {
-              selected_ids: ids,
+              selected_ids: batch,
               ...(type === 'sales_order_item' && productionOrderID
                 ? { production_order_id: productionOrderID }
                 : {}),
             },
             options
-          )
-          return [type, data.options]
+          ), options.signal)
+          return [type, selected]
         })
       )
-      setOptionsByType({
-        ...snapshotOptions,
-        ...Object.fromEntries(pairs),
-      })
+      return { ...snapshotOptions, ...Object.fromEntries(pairs) }
     },
     [productionReferenceAccess]
   )
@@ -660,13 +695,14 @@ export default function ProductionOrdersPage() {
           `订单关联的${detailAccess.unreadableSources.join('、')}不在当前账号读取范围内，已按只读方式打开`
         )
       }
-      await loadHistoricalOptions(nextAggregate.items, {
+      const references = await loadHistoricalOptions(nextAggregate.items, {
         mode: detailAccess.mode,
         productionOrderID:
           nextAggregate.order.status === PRODUCTION_ORDER_STATUS.DRAFT
             ? nextAggregate.order.id
             : null,
       })
+      setOptionsByType(references)
       setAggregate(nextAggregate)
       setSelected(nextAggregate.order)
       setFormValues(aggregateToForm(nextAggregate))
@@ -780,9 +816,9 @@ export default function ProductionOrdersPage() {
     setOverIssueRequirement(requirement)
   }
 
-  const beginCreate = () => {
+  const beginCreate = (draft) => {
     setAggregate(null)
-    setOptionsByType({})
+    setOptionsByType(draft?.references || {})
     setFormValues({
       order_no: '',
       planned_start_at: '',
@@ -796,6 +832,7 @@ export default function ProductionOrdersPage() {
           customer_inspection_required: false,
         },
       ],
+      ...draft?.values,
     })
     setFormMode('create')
   }
@@ -957,18 +994,19 @@ export default function ProductionOrdersPage() {
   }
 
   const applyPlanAdjustment = async (values) => {
-    if (!aggregate?.order || aggregate.order.id !== adjustOrderID) return
+    if (!aggregate?.order || ![adjustOrderID, reviewOrderID].includes(aggregate.order.id)) return
     const orderID = aggregate.order.id
     const result = await runMutation(
       `adjust:${orderID}`,
       { ...values, production_order_id: orderID, expected_version: aggregate.order.version },
       adjustProductionOrderPlan,
-      '生产计划调整成功'
+      ({ submit: '已提交生产经理审批，原计划仍有效', approve: '在制变更已批准', reject: '已驳回变更，原计划保留', withdraw: '已撤回在制变更' })[values.review_action] || '生产计划调整成功'
     )
     if (!result) return
     setFormValues(aggregateToForm(result))
     setAdjustOrderID(null)
-    setPreparationOrderID(orderID)
+    setReviewOrderID(null)
+    if (!values.review_action || values.review_action === 'approve') setPreparationOrderID(orderID)
   }
 
   const renderReleaseAction = ({
@@ -977,7 +1015,6 @@ export default function ProductionOrdersPage() {
   } = {}) =>
     canUpdate ? (
       <BusinessActionTooltip
-        visible={!selected || selected.status === PRODUCTION_ORDER_STATUS.DRAFT}
         disabled={
           disabled ||
           !selected ||
@@ -1000,6 +1037,7 @@ export default function ProductionOrdersPage() {
         }
       >
         <Button
+          icon={recordActionIcons.release}
           data-business-action-key="release"
           data-business-action-role="primary"
           type="primary"
@@ -1039,14 +1077,17 @@ export default function ProductionOrdersPage() {
       {
         title: '状态',
         dataIndex: 'status',
-        width: 110,
-        render: (value) => (
-          <Tag color={PRODUCTION_ORDER_STATUS_META[value]?.color}>
-            {PRODUCTION_ORDER_STATUS_META[value]?.label || '待核对'}
-          </Tag>
+        width: 156,
+        render: (value, record) => (
+          <Space wrap size="small">
+            <BusinessStatusTag color={PRODUCTION_ORDER_STATUS_META[value]?.color}>
+              {PRODUCTION_ORDER_STATUS_META[value]?.label || '待核对'}
+            </BusinessStatusTag>
+            {record?.plan_review && !record.plan_review.decision && <span>变更待审</span>}
+          </Space>
         ),
         exportValue: (record) =>
-          PRODUCTION_ORDER_STATUS_META[record?.status]?.label || '待核对',
+          [PRODUCTION_ORDER_STATUS_META[record?.status]?.label || '待核对', record?.plan_review && !record.plan_review.decision ? '变更待审' : ''].filter(Boolean).join(' · '),
       },
       {
         title: '计划开始',
@@ -1145,7 +1186,7 @@ export default function ProductionOrdersPage() {
   const { exporting, exportRows } = useBusinessListExport({
     requestKey: 'production-orders-export',
     loadRows: loadExportOrders,
-    filename: `生产订单-${currentBusinessDate()}.csv`,
+    filename: `生产订单-${currentBusinessDate()}`,
     columns: exportColumns,
     recordLabel: '生产订单',
   })
@@ -1165,6 +1206,7 @@ export default function ProductionOrdersPage() {
 
   return (
     <BusinessPageLayout>
+      <TaskPlanSummary aggregate={aggregate} taskBusiness={taskBusiness} loading={loading} />
       <PageHeaderCard
         helpKey="production-orders"
         title={getBusinessDocumentTitle('production_order')}
@@ -1229,10 +1271,32 @@ export default function ProductionOrdersPage() {
           </>
         }
         actions={
-          <BusinessListToolbarActions
-            onExport={exportRows}
-            exportDisabled={loading || exporting || total === 0}
-            exportDisabledReason={
+          <Space wrap>
+            {canCreate && canReadSalesOrderReferences && !taskBusiness && isEffectiveFieldVisible(adminProfile, 'sales_orders.default', 'order_no') && (
+              <TemplateDraftImport
+                key={adminProfile.id || adminProfile.user_id}
+                title="生产订单"
+                headers={productionHeaders}
+                guide="每份文件一单，按销售单号和销售行号精确匹配可排产来源，数量不能超过可排产余量。"
+                disabled={Boolean(formMode) || mutationLoading}
+                prepare={async (rows, signal) => {
+                  const draft = await productionDraft(rows, listProductionOrderReferenceOptions, signal)
+                  const references = await loadHistoricalOptions(draft.values.items, { signal })
+                  return { ...draft, references }
+                }}
+                apply={beginCreate}
+              />
+            )}
+            <BusinessListToolbarActions
+              onExport={exportRows}
+              exportItems={canReadProductionPlan && !outletContext?.taskBusiness ? manufacturingExports({
+              source: loadExportOrders,
+              production: true,
+              facts: canReadProductionFacts,
+              wip: canReadProductionWip,
+            }) : []}
+              exportDisabled={loading || exporting || total === 0}
+              exportDisabledReason={
               exporting
                 ? '正在准备导出，请稍候'
                 : loading
@@ -1241,15 +1305,16 @@ export default function ProductionOrdersPage() {
                     ? '当前筛选没有可导出的生产订单'
                     : ''
             }
-            onOpenColumnOrder={openColumnOrder}
-          />
+              onOpenColumnOrder={openColumnOrder}
+            />
+          </Space>
         }
         primaryAction={
           canCreate ? (
             <Button
               type="primary"
               icon={<PlusOutlined />}
-              onClick={beginCreate}
+              onClick={() => beginCreate()}
             >
               新建生产订单
             </Button>
@@ -1303,6 +1368,7 @@ export default function ProductionOrdersPage() {
         <SelectionActionBar
           embedded
           selectedCount={selected ? 1 : 0}
+          nodeHint={selected?.status === PRODUCTION_ORDER_STATUS.CLOSED ? '已关闭 · 仅限返工' : undefined}
           selectedLabel={selected ? `已选择 ${selected.order_no}` : ''}
         >
           <SelectionClearAction
@@ -1323,7 +1389,7 @@ export default function ProductionOrdersPage() {
               data-business-action-key="view"
               data-business-action-role="view"
               disabled={!selected || detailLoading}
-              icon={<EyeOutlined />}
+              icon={recordActionIcons.view}
               onClick={() => loadDetail(selected, 'view')}
             >
               查看
@@ -1331,9 +1397,6 @@ export default function ProductionOrdersPage() {
           </BusinessActionTooltip>
           {canUpdate ? (
             <BusinessActionTooltip
-              visible={
-                !selected || selected.status === PRODUCTION_ORDER_STATUS.DRAFT
-              }
               disabled={
                 !selected ||
                 selected.status !== PRODUCTION_ORDER_STATUS.DRAFT ||
@@ -1357,7 +1420,7 @@ export default function ProductionOrdersPage() {
                   selected.status !== PRODUCTION_ORDER_STATUS.DRAFT ||
                   detailLoading
                 }
-                icon={<EditOutlined />}
+                icon={recordActionIcons.edit}
                 onClick={() => loadDetail(selected, 'edit')}
               >
                 编辑
@@ -1366,14 +1429,6 @@ export default function ProductionOrdersPage() {
           ) : null}
           {canCreateCompletion ? (
             <BusinessActionTooltip
-              visible={
-                !selected ||
-                [
-                  PRODUCTION_ORDER_STATUS.DRAFT,
-                  PRODUCTION_ORDER_STATUS.RELEASED,
-                  PRODUCTION_ORDER_STATUS.CLOSED,
-                ].includes(selected.status)
-              }
               disabled={
                 !selected ||
                 ![
@@ -1397,6 +1452,7 @@ export default function ProductionOrdersPage() {
               }
             >
               <Button
+                icon={recordActionIcons.receive}
                 data-business-action-key="completion"
                 data-business-action-role="primary"
                 type={
@@ -1415,9 +1471,7 @@ export default function ProductionOrdersPage() {
                 }
                 onClick={() => openProductionCompletion()}
               >
-                {selected?.status === PRODUCTION_ORDER_STATUS.CLOSED
-                  ? '登记返工成品收仓'
-                  : '登记成品收仓'}
+                登记成品收仓
               </Button>
             </BusinessActionTooltip>
           ) : null}
@@ -1427,6 +1481,7 @@ export default function ProductionOrdersPage() {
               disabledReason={productionRouteActionAvailability.disabledReason}
             >
               <Button
+                icon={recordActionIcons.route}
                 data-business-action-key="route-execution"
                 data-business-action-role="action"
                 data-business-action-group={
@@ -1437,9 +1492,7 @@ export default function ProductionOrdersPage() {
               >
                 {productionRouteReadOnly
                   ? '查看工序'
-                  : selected?.status === PRODUCTION_ORDER_STATUS.CLOSED
-                    ? '返工工序办理'
-                    : '工序办理'}
+                  : '工序办理'}
               </Button>
             </BusinessActionTooltip>
           ) : null}
@@ -1451,6 +1504,7 @@ export default function ProductionOrdersPage() {
               }
             >
               <Button
+                icon={recordActionIcons.progress}
                 data-business-action-key="rework-progress"
                 data-business-action-role="related"
                 disabled={productionReworkProgressAvailability.disabled}
@@ -1469,6 +1523,7 @@ export default function ProductionOrdersPage() {
               }
             >
               <Button
+                icon={recordActionIcons.records}
                 data-business-action-key="production-records"
                 data-business-action-role="related"
                 disabled={!selected || detailLoading}
@@ -1486,6 +1541,7 @@ export default function ProductionOrdersPage() {
               }
             >
               <Button
+                icon={recordActionIcons.schedule}
                 data-business-action-key="production-scheduling"
                 data-business-action-role="action"
                 data-business-action-group="collaboration"
@@ -1499,13 +1555,6 @@ export default function ProductionOrdersPage() {
           {renderReleaseAction()}
           {canUpdate ? (
             <BusinessActionTooltip
-              visible={
-                !selected ||
-                [
-                  PRODUCTION_ORDER_STATUS.DRAFT,
-                  PRODUCTION_ORDER_STATUS.RELEASED,
-                ].includes(selected.status)
-              }
               disabled={
                 !selected ||
                 selected.status !== PRODUCTION_ORDER_STATUS.RELEASED ||
@@ -1525,6 +1574,7 @@ export default function ProductionOrdersPage() {
               }
             >
               <Button
+                icon={recordActionIcons.normal_close}
                 data-business-action-key="close"
                 data-business-action-role="secondary"
                 data-business-action-group="lifecycle"
@@ -1543,13 +1593,6 @@ export default function ProductionOrdersPage() {
           ) : null}
           {canUpdate ? (
             <BusinessActionTooltip
-              visible={
-                !selected ||
-                [
-                  PRODUCTION_ORDER_STATUS.DRAFT,
-                  PRODUCTION_ORDER_STATUS.RELEASED,
-                ].includes(selected.status)
-              }
               disabled={
                 !selected ||
                 ![
@@ -1575,6 +1618,7 @@ export default function ProductionOrdersPage() {
               }
             >
               <Button
+                icon={recordActionIcons.cancel}
                 data-business-action-key="cancel"
                 data-business-action-role="danger"
                 danger
@@ -1596,6 +1640,7 @@ export default function ProductionOrdersPage() {
           ) : null}
           {canReadProductionWip && canReadProductionFacts ? (
             <Button
+              icon={recordActionIcons.progress}
               size="small"
               data-business-action-group="query"
               disabled={!selected}
@@ -1678,7 +1723,17 @@ export default function ProductionOrdersPage() {
         materialActions={aggregate?.order?.status === PRODUCTION_ORDER_STATUS.RELEASED ? (
           <Space wrap>
             <Button disabled={mutationLoading} onClick={() => setPreparationOrderID(aggregate.order.id)}>物料齐套</Button>
-            {canUpdate && !taskBusiness ? <Button disabled={mutationLoading} onClick={() => setAdjustOrderID(aggregate.order.id)}>调整生产计划</Button> : null}
+            {canUpdate && !taskBusiness && !pendingReview ? (
+              <>
+                <Button disabled={mutationLoading} onClick={() => { setSubmitReplan(false); setAdjustOrderID(aggregate.order.id) }}>调整生产计划</Button>
+                {canRequestReview && <Button disabled={mutationLoading} onClick={() => { setSubmitReplan(true); setAdjustOrderID(aggregate.order.id) }}>申请在制变更</Button>}
+              </>
+            ) : null}
+            {planReview && !taskBusiness && (
+              <Button type={pendingReview ? 'primary' : 'default'} disabled={mutationLoading} onClick={() => setReviewOrderID(aggregate.order.id)}>
+                {pendingReview ? (canDecideReview ? '审批在制变更' : '变更待审批') : '查看变更结果'}
+              </Button>
+            )}
           </Space>
         ) : null}
         onCancel={() => {
@@ -1699,8 +1754,17 @@ export default function ProductionOrdersPage() {
       {preparationOrderID && aggregate?.order?.id === preparationOrderID ? (
         <ProductionOrderPreparationModal order={aggregate.order} onCancel={() => setPreparationOrderID(null)} />
       ) : null}
+      {planReview && reviewOrderID === aggregate?.order?.id && <ProductionPlanReviewModal
+        order={aggregate.order}
+        loading={mutationLoading}
+        canApprove={canUpdate && canDecideReview && planReview.applicant_id !== adminProfile.id}
+        canWithdraw={canUpdate && canRequestReview && planReview.applicant_id === adminProfile.id}
+        onCancel={() => setReviewOrderID(null)}
+        onSubmit={applyPlanAdjustment}
+      />}
       {adjustOrderID && aggregate?.order?.id === adjustOrderID ? (
         <ProductionOrderPlanAdjustModal
+          review={submitReplan}
           aggregate={aggregate}
           canReplace={hasActionPermission(adminProfile, PermissionCode.MATERIAL_READ)}
           loading={mutationLoading}

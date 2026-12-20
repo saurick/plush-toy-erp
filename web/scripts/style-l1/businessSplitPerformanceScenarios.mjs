@@ -61,10 +61,28 @@ export function createBusinessSplitPerformanceScenarios({ assert, customerRuntim
         const bar = panels.locator(':scope > .ant-splitter-bar .ant-splitter-bar-dragger')
         const bounds = await panels.boundingBox()
         const handle = await bar.boundingBox()
+        const reads = count('list_materials')
         const before = await session?.send('Performance.getMetrics')
         await page.evaluate(() => {
           const pane = document.querySelector('.erp-split-pane--left')
-          const sample = { frames: [], frame: 0 }
+          // 驱动发送事件的间隔计入帧间隔。另测浏览器接收最后一次移动至面板完成布局的时间。
+          const sample = { frames: [], layoutDelays: [], frame: 0 }
+          let movedAt = null
+          const onMove = (event) => {
+            if (event.buttons === 1) movedAt = performance.now()
+          }
+          const observer = new ResizeObserver(() => {
+            if (movedAt === null) return
+            sample.layoutDelays.push(performance.now() - movedAt)
+            movedAt = null
+          })
+          observer.observe(pane)
+          window.addEventListener('pointermove', onMove, true)
+          sample.stop = () => {
+            observer.disconnect()
+            window.removeEventListener('pointermove', onMove, true)
+            cancelAnimationFrame(sample.frame)
+          }
           window.__splitResizeSample = sample
           const tick = (time) => {
             if (sample.frames.length < 240) sample.frames.push({ time, width: pane.getBoundingClientRect().width })
@@ -76,21 +94,31 @@ export function createBusinessSplitPerformanceScenarios({ assert, customerRuntim
         await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
         await page.mouse.down()
         await page.mouse.move(bounds.x + bounds.width * 0.63, handle.y + handle.height / 2, { steps: 60 })
+        await page.evaluate(() => new Promise(requestAnimationFrame))
         const duringWidth = (await page.locator('.erp-split-pane--left').boundingBox()).width
         await page.mouse.up()
         await page.waitForTimeout(100)
-        const frames = await page.evaluate(() => {
+        const { frames, layoutDelays } = await page.evaluate(() => {
           const sample = window.__splitResizeSample
-          cancelAnimationFrame(sample.frame)
+          sample.stop()
           delete window.__splitResizeSample
-          return sample.frames
+          return { frames: sample.frames, layoutDelays: sample.layoutDelays }
         })
         const metrics = Object.fromEntries((await session?.send('Performance.getMetrics'))?.metrics?.map((entry) => [entry.name, entry.value]) || [])
         const previous = Object.fromEntries(before?.metrics?.map((entry) => [entry.name, entry.value]) || [])
         const intervals = frames.slice(1).map((frame, index) => frame.time - frames[index].time).sort((a, b) => a - b)
         const sample = { state, pointerSteps: 60, durationMs: performance.now() - started, changedFrames: frames.slice(1).filter((frame, index) => Math.abs(frame.width - frames[index].width) > 0.5).length, frameCount: frames.length, p95FrameMs: intervals[Math.floor(intervals.length * 0.95)], maxFrameMs: intervals.at(-1), duringWidth, endWidth: (await page.locator('.erp-split-pane--left').boundingBox()).width, taskSeconds: metrics.TaskDuration - previous.TaskDuration, layoutCount: metrics.LayoutCount - previous.LayoutCount, recalcCount: metrics.RecalcStyleCount - previous.RecalcStyleCount }
+        layoutDelays.sort((a, b) => a - b)
+        sample.pointerLayoutSamples = layoutDelays.length
+        sample.pointerLayoutP95Ms = layoutDelays[Math.floor(layoutDelays.length * 0.95)]
+        sample.listReads = count('list_materials') - reads
         evidence.operations.resize ||= []
         evidence.operations.resize.push(sample)
+        assert.equal(sample.listReads, 0, '拖动和松手不重新请求列表')
+        assert.ok(sample.pointerLayoutSamples > 1, '拖动中收到多次栏宽变化通知')
+        assert.ok(sample.changedFrames > 1, '拖动过程应持续调整布局')
+        assert.ok(Math.abs(sample.duringWidth / bounds.width - (state === 'original-order' ? 0.63 : 0.37)) < 0.002)
+        assert.ok(Math.abs(sample.duringWidth - sample.endWidth) < 1, '松手不再跳变')
         await businessSplitLayoutButton(page).click()
         await page.locator('.erp-split-layout-options input').fill('50')
         await page.locator('.erp-split-layout-options input').blur()

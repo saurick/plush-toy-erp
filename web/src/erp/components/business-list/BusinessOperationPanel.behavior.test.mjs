@@ -3,6 +3,19 @@ import test from 'node:test'
 import React, { createElement } from 'react'
 import { businessFormHarness } from '../../../../scripts/test/businessFormHarness.mjs'
 
+test('配置摘要与页面操作同行，不能生成筛选入口或记录操作', async (t) => {
+  const harness = await businessFormHarness(t)
+  const { BusinessOperationPanel } = await import('./BusinessListLayout.jsx')
+  await harness.render(createElement(BusinessOperationPanel, {
+    commandSummary: createElement('span', { role: 'status' }, '已生效'),
+    actions: createElement('button', null, '保存并生效'),
+  }))
+  const command = document.querySelector('.erp-business-operation-panel__command')
+  assert.equal(command.querySelector('[role="status"]').textContent, '已生效')
+  assert.equal(command.querySelector('button').textContent, '保存并生效')
+  assert.equal(document.querySelector('.erp-business-operation-panel__selection, .erp-business-operation-panel__quick, .erp-business-operation-panel__filter'), null)
+})
+
 test('共享筛选只在存在可清空的条件时显示直接清空入口', async (t) => {
   const harness = await businessFormHarness(t)
   const { BusinessOperationPanel, BusinessSearchInput, SelectFilter } = await import('./BusinessListLayout.jsx')

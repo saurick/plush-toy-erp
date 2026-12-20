@@ -8,7 +8,7 @@ import (
 )
 
 func (d *jsonrpcDispatcher) adjustProductionOrderPlan(ctx context.Context, pm map[string]any) *v1.JsonrpcResult {
-	if !jsonRPCParamsAllowed(pm, "production_order_id", "production_order_item_id", "expected_version", "planned_quantity", "material_requirement_id", "replacement_material_id", "reason", "idempotency_key") {
+	if !jsonRPCParamsAllowed(pm, "production_order_id", "production_order_item_id", "expected_version", "planned_quantity", "material_requirement_id", "replacement_material_id", "reason", "idempotency_key", "review_action") {
 		return invalidParamResult()
 	}
 	if res := d.RequireAdminPermission(ctx, biz.PermissionPMCPlanUpdate); res != nil {
@@ -24,6 +24,16 @@ func (d *jsonrpcDispatcher) adjustProductionOrderPlan(ctx context.Context, pm ma
 	input, ok := productionOrderPlanAdjustmentFromParams(pm)
 	if !ok {
 		return invalidParamResult()
+	}
+	switch input.ReviewAction {
+	case biz.ProductionPlanSubmit, biz.ProductionPlanWithdraw:
+		if res := d.RequireAdminPermission(ctx, biz.PermissionProductionReplanSubmit); res != nil {
+			return res
+		}
+	case biz.ProductionPlanApprove, biz.ProductionPlanReject:
+		if res := d.RequireAdminPermission(ctx, biz.PermissionProductionReplanApprove); res != nil {
+			return res
+		}
 	}
 	if input.ReplacementMaterialID > 0 {
 		if res := d.RequireAdminPermission(ctx, biz.PermissionMaterialRead); res != nil {
@@ -48,6 +58,18 @@ func productionOrderPlanAdjustmentFromParams(pm map[string]any) (*biz.Production
 		return nil, false
 	}
 	input := &biz.ProductionOrderPlanAdjust{ID: orderID, ItemID: itemID, ExpectedVersion: version, Reason: reason, IdempotencyKey: key}
+	if raw, exists := pm["review_action"]; exists {
+		review, ok := raw.(string)
+		if !ok || review == "" {
+			return nil, false
+		}
+		input.ReviewAction = review
+	}
+	if _, has := pm["material_requirement_id"]; has {
+		if _, ok := pm["replacement_material_id"]; !ok {
+			return nil, false
+		}
+	}
 	if _, exists := pm["planned_quantity"]; exists {
 		quantity, ok := productionOrderRequiredDecimalString(pm, "planned_quantity")
 		if !ok {
@@ -65,5 +87,5 @@ func productionOrderPlanAdjustmentFromParams(pm map[string]any) (*biz.Production
 	} else if _, exists := pm["material_requirement_id"]; exists {
 		return nil, false
 	}
-	return input, input.PlannedQuantity != nil || input.ReplacementMaterialID > 0
+	return input, input.PlannedQuantity != nil || input.ReplacementMaterialID > 0 || input.ReviewAction != ""
 }

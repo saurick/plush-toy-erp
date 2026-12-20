@@ -1,5 +1,5 @@
-import { chooseSelectOption } from './selectControlActions.mjs'
 import { Buffer } from 'node:buffer'
+import { chooseSelectOption } from './selectControlActions.mjs'
 import {
   buildMaterialPurchaseContractBatchDraft,
   groupMaterialPurchaseContracts,
@@ -823,6 +823,8 @@ export function createPrintWorkspaceScenarios({
             return {
               guide: box(node),
               toolbar: box(node.querySelector('.erp-template-guide__toolbar')),
+              panel: box(node.querySelector('.erp-print-center-workbench')),
+              pageGap: parseFloat(getComputedStyle(node).getPropertyValue('--erp-page-gap')),
               title: box(node.querySelector('.erp-template-guide__title')),
               summary: box(node.querySelector('.erp-document-guide__summary')),
               details: box(node.querySelector('.erp-document-guide__details')),
@@ -868,6 +870,7 @@ export function createPrintWorkspaceScenarios({
             const thumbnail = document.querySelector(
               '.erp-template-guide__thumbnail'
             )
+            if (!viewport?.firstElementChild || !paper || !thumbnail) return false
             const style = getComputedStyle(viewport.firstElementChild)
             const scale = Math.min(
               (viewport.clientWidth -
@@ -915,7 +918,10 @@ export function createPrintWorkspaceScenarios({
         assert(
           initial.title.top >= initial.toolbar.top - 1 &&
             initial.title.bottom <= initial.toolbar.bottom + 1 &&
-            initial.viewport.top - initial.guide.top <= 48,
+            initial.toolbar.height <= 48 &&
+            initial.pageGap > 0 &&
+            Math.abs(initial.panel.top - initial.toolbar.bottom - initial.pageGap) <= 1 &&
+            initial.viewport.top - initial.panel.top <= initial.pageGap + 1,
           `模板名与缩放应合为一行，将高度留给纸面: ${JSON.stringify(initial)}`
         )
         assert(
@@ -977,8 +983,9 @@ export function createPrintWorkspaceScenarios({
         assert.equal(await zoomIn.isDisabled(), true)
         await zoomOut.click()
         assert.equal(await percentage(), '125%')
-        for (let i = 0; i < 5 && !(await zoomOut.isDisabled()); i += 1)
+        for (let i = 0; i < 5 && !(await zoomOut.isDisabled()); i += 1) {
           await zoomOut.click()
+        }
         assert.equal(await percentage(), '25%')
         assert.equal(await zoomOut.isDisabled(), true)
         await fit.click()
@@ -1234,7 +1241,7 @@ export function createPrintWorkspaceScenarios({
             .getByRole('button', { name: template.name })
             .click()
           await page
-            .locator('.erp-print-center-preview-panel')
+            .locator('.erp-template-guide__toolbar')
             .getByRole('heading', { name: template.title, exact: true })
             .waitFor({ state: 'visible' })
           await assertPrintTemplateGuide(page)
@@ -1280,6 +1287,7 @@ export function createPrintWorkspaceScenarios({
                     height: paperRect.height,
                   }
                 : null,
+              currentTitle: document.querySelector('.erp-template-guide__title')?.textContent,
               previewText:
                 previewPanel?.textContent?.replace(/\s+/gu, ' ').trim() || '',
               viewportHeight: window.innerHeight,
@@ -1308,7 +1316,7 @@ export function createPrintWorkspaceScenarios({
           assert(
             metrics.paperRect?.width >= 190 &&
               metrics.paperRect?.height >= 260 &&
-              metrics.previewText.includes(template.title),
+              metrics.currentTitle === template.title && metrics.previewText.length > 0,
             `工程模板纸面预览应渲染当前模板样例: ${JSON.stringify(metrics)}`
           )
           assert(
@@ -1588,7 +1596,7 @@ export function createPrintWorkspaceScenarios({
             flexShrink: window.getComputedStyle(node).flexShrink,
             wrapperWidth: node.parentElement.getBoundingClientRect().width,
           }))
-        const zoom = page.getByRole('combobox', { name: "显示比例", exact: true })
+        const zoom = page.getByRole('combobox', { name: '显示比例', exact: true })
         await chooseSelectOption(zoom, '1')
         const original = await readPaperSize()
         assert(

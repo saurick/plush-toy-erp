@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { confirmRoleSettings } from './permissionAssertions.mjs'
 import { styleRpcResult } from './rpcMockResult.mjs'
 import { assertNoHorizontalOverflow } from './pageAssertions.mjs'
 import { selectAppearance } from './devWorkbenchThemeScenarios.mjs'
@@ -233,7 +234,7 @@ deviceScaleFactor: 2,
         assert.equal(await page.getByRole('button', { name: '岗位配置', exact: true }).count(), 0)
         await results.getByRole('link', { name: '业务链路', exact: true }).click()
         await page.waitForURL('**/__dev/status-flows?**')
-        await page.getByRole('heading', { name: '流程探索', exact: true }).waitFor()
+        await page.getByRole('heading', { name: '建模工作台', exact: true }).waitFor()
         assert.equal(new URL(page.url()).searchParams.get('flow_permission'), 'warehouse.inbound.confirm')
         assert.equal(new URL(page.url()).searchParams.get('flow_role'), 'warehouse')
         await page.goBack(); await page.waitForURL(originalURL)
@@ -309,7 +310,7 @@ deviceScaleFactor: 2,
         const source = new URL(originalURL)
         await drawer.getByRole('button', { name: '打开业务链路', exact: true }).click()
         await page.waitForURL('**/__dev/status-flows?**')
-        await page.getByRole('heading', { name: '流程探索', exact: true }).waitFor()
+        await page.getByRole('heading', { name: '建模工作台', exact: true }).waitFor()
         const destination = new URL(page.url())
         assert.equal(destination.searchParams.get('flow_role'), 'warehouse')
         assert.equal(destination.searchParams.get('flow_stage'), source.searchParams.get('duty').split('/').slice(1).join('/'))
@@ -372,6 +373,7 @@ deviceScaleFactor: 2,
         await page
           .getByRole('button', { name: '保存岗位设置', exact: true })
           .click()
+        await confirmRoleSettings(page)
         await page.getByText('当前设置已保存', { exact: true }).waitFor()
         assert.equal(state.writes.length, 1)
         assert.equal(
@@ -407,6 +409,7 @@ deviceScaleFactor: 2,
         await page
           .getByRole('button', { name: '保存岗位设置', exact: true })
           .click()
+        await confirmRoleSettings(page)
         await page.getByText('当前设置已保存', { exact: true }).waitFor()
         assert.equal(state.writes.length, 1)
         assert.ok(

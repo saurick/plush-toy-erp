@@ -9,6 +9,11 @@ export function buildAuditLogParams({
   eventKey = '',
   eventType = '',
   keyword = '',
+  actorKey = '',
+  targetKey = '',
+  documentType = '',
+  documentID,
+  riskLevel = 'all',
   createdFrom = '',
   createdTo = '',
   pageSize = DEFAULT_AUDIT_LOG_LIMIT,
@@ -31,6 +36,14 @@ export function buildAuditLogParams({
   const normalizedEventType = normalizeString(eventType)
   if (normalizedEventType) {
     params.event_type = normalizedEventType
+  }
+
+  if (normalizeString(actorKey)) params.actor_key = normalizeString(actorKey)
+  if (riskLevel && riskLevel !== 'all') params.risk_level = riskLevel
+  if (normalizedSource === 'business') {
+    if (documentType) params.target_type = documentType
+    if (documentType && documentID) params.document_id = documentID
+    if (normalizeString(targetKey)) params.target_key = normalizeString(targetKey)
   }
 
   const normalizedKeyword = normalizeString(keyword)

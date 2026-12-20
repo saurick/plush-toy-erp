@@ -11,110 +11,158 @@ export const TASK_FILTER_QUESTIONS = [
 ]
 
 const workCenterRules = {
-  'task-cards': '任务卡片的条件差异',
-  'task-handling': 'task-action-input',
-  'work-progress': '1-各业务视图比较什么',
-  'work-tracking': '流程跟踪',
-  'work-exceptions': 'exception-follow-up',
-  'work-results': '提交结果',
-  'work-overview': '待办日历',
-  'mobile-entry': '手机任务界面层级--mobile-task-presentation',
+  'task-cards': { label: '任务卡片', rule: '任务卡片的条件差异' },
+  'task-handling': { label: '办理信息', rule: 'task-action-input' },
+  'work-progress': { label: '进度数字', rule: '1-各业务视图比较什么' },
+  'work-tracking': { label: '流程跟踪', rule: '流程跟踪' },
+  'work-exceptions': { label: '异常', rule: 'exception-follow-up' },
+  'work-results': { label: '办理结果', rule: '提交结果' },
+  'work-overview': { label: '待办日历', rule: '待办日历' },
+  'mobile-entry': { label: '岗位与换端', rule: '手机任务界面层级--mobile-task-presentation' },
 }
 
 const UI_DESIGN_TOPICS = [
-  ...WORK_CENTER_DESIGN_TOPICS.map(({ key, title, description }) => ({
-    key, title, description, group: '工作中心', rules: { specification: workCenterRules[key] },
-  })),
-  {
-    key: 'layout',
-    title: '页面骨架',
-    group: '布局与视觉',
-    description: '在采购订单整页位置图中查看页签、搜索筛选、整页操作、记录操作、表格、可视化和说明的放置理由',
-    rules: { specification: 'page-shell-dimensions' },
-  },
   {
     key: 'spacing',
     title: '间距与密度',
-    group: '布局与视觉',
+    group: '基础视觉',
     description: '调整留白，对比同一屏里的内容空间',
-    rules: { rationale: '2-各处留白解决什么问题' },
+    rules: { specification: 'page-shell-dimensions', rationale: '2-各处留白解决什么问题' },
   },
   {
     key: 'surfaces',
     title: '平面与层次',
-    group: '布局与视觉',
+    group: '基础视觉',
     description: '底色、边界、圆角与选中态',
-    rules: { rationale: 'flat-and-hierarchy' },
+    rules: { specification: 'erp-surface-palette', rationale: 'flat-and-hierarchy' },
   },
   {
     key: 'type',
     title: '文字与对齐',
-    group: '布局与视觉',
+    group: '基础视觉',
     description: '标题、复合信息、金额与辅助说明的阅读顺序',
     rules: { specification: 'composite-cell-layout', rationale: 'composite-cell-layout' },
   },
   {
-    key: 'navigation',
-    title: '查找、下钻与返回',
-    group: '操作与反馈',
-    description: '筛选结果、精确来源和返回时的上下文',
-    rules: { specification: '1-查找与返回的主线', rationale: '状态与上下文' },
+    key: 'layout',
+    title: '页面骨架',
+    group: '页面布局',
+    description: '在采购订单整页位置图中查看页签、搜索筛选、整页操作、记录操作、表格、可视化和说明的放置理由',
+    rules: { specification: 'page-shell-dimensions', rationale: '1-入口与标题减少重复查找' },
   },
   {
     key: 'forms',
-    title: '整页、弹窗与抽屉',
-    group: '操作与反馈',
-    description: '连续录入、局部选择和上下文查看',
+    title: '整页、分栏、弹窗与抽屉',
+    group: '页面布局',
+    description: '详情查看与办理方式选择规范。先判断是连续换行、聚焦一张单，还是同时对照两页。',
     rules: { specification: '2-根据任务选择容器', rationale: '3-表单与详情保留录入和核对上下文' },
   },
   {
     key: 'dialogs',
+    sample: 'business-form-modal',
     title: '弹窗结构与尺寸',
-    group: '操作与反馈',
+    group: '页面布局',
     description: '解剖标题、正文和操作区，按任务选择尺寸',
     rules: { specification: '弹窗结构与尺寸--dialog-anatomy', rationale: '弹窗布局的取舍--dialog-layout-tradeoffs' },
   },
   {
+    key: 'data',
+    rationale: '表格方便逐笔核对，图表适合比较变化。缺少来源或范围时，图形容易让人误读。',
+    sample: 'table',
+    title: '数据与可视化',
+    group: '数据展示',
+    description: '来源、权限、筛选与表格、图表的选择',
+    rules: { specification: '1-各业务视图比较什么', rationale: '1-业务问题与视图对应' },
+  },
+  {
+    key: 'navigation',
+    rationale: '带着原来的条件、记录和位置返回，查完详情就能接着处理下一条。',
+    sample: 'navigation',
+    title: '查找、下钻与返回',
+    group: '数据展示',
+    description: '筛选结果、精确来源和返回时的上下文',
+    rules: { specification: '1-查找与返回的主线', rationale: '状态与上下文' },
+  },
+  {
+    key: 'filters',
+    sample: 'filter-chip',
+    title: '状态筛选与数量',
+    group: '数据展示',
+    direct: true,
+    rules: { specification: '带数量的状态筛选--counted-status-filters', rationale: '2-列表与筛选让条件紧邻结果' },
+  },
+  {
     key: 'feedback',
+    sample: 'feedback',
     title: 'Toast 与反馈选择',
-    group: '操作与反馈',
+    group: '交互与反馈',
     description: '点选字段错误、区域提示、Toast 或持续通知，查看实际显示的位置',
     rules: { specification: '反馈选择--feedback-selection', rationale: '反馈持续时间的取舍--feedback-lifetime' },
   },
   {
     key: 'submission',
+    sample: 'business-form',
     title: '提交与恢复',
-    group: '操作与反馈',
+    group: '交互与反馈',
     description: '校验、加载、成功、失败与结果未知的可用动作',
     rules: { specification: '提交与恢复--submission-and-recovery', rationale: '保留上下文与确认结果--context-and-results' },
   },
   {
     key: 'closing',
+    sample: 'business-form-modal',
     title: '关闭与焦点',
-    group: '操作与反馈',
+    group: '交互与反馈',
     description: '未保存保护、Escape、遮罩、嵌套浮层与焦点返回',
     rules: { specification: 'dismissal-behavior', rationale: 'dismissal-rationale' },
   },
   {
     key: 'states',
+    rationale: '首次读取还没有可用内容。刷新失败时保留上次结果，并标明数据未更新。',
+    sample: 'empty',
     title: '状态与异常恢复',
-    group: '操作与反馈',
+    group: '交互与反馈',
     description: '首次读取、刷新、空结果和读取失败时保留什么',
     rules: { specification: 'reading-and-recovery', rationale: '6-状态键盘与关闭保护' },
   },
   {
-    key: 'data',
-    title: '数据与可视化',
-    group: '数据与适配',
-    description: '来源、权限、筛选与表格、图表的选择',
-    rules: { specification: '1-各业务视图比较什么', rationale: '1-业务问题与视图对应' },
-  },
-  {
     key: 'responsive',
+    rationale: '窄屏优先保留对象、状态和操作。重排能减少来回横滑，减少动效时仍需看清状态变化。',
     title: '窄屏与动效',
-    group: '数据与适配',
+    group: '多端适配',
     description: '重排内容、局部滚动与减少动态效果',
     rules: { specification: '响应式与动效--responsive-and-motion', rationale: '8-动效与验证各自证明什么' },
+  },
+  ...WORK_CENTER_DESIGN_TOPICS.map(({ key, title, description, points }) => ({
+    key,
+    title,
+    description,
+    group: '业务场景',
+    points,
+    workCenter: workCenterRules[key].label,
+    rules: { specification: workCenterRules[key].rule, rationale: 'work-center-rationale' },
+  })),
+  {
+    key: 'fulfillment',
+    title: '全端任务与成品入库',
+    group: '业务场景',
+    direct: true,
+    rules: { specification: TASK_FULFILLMENT_CHAPTER, rationale: TASK_FULFILLMENT_CHAPTER },
+  },
+  {
+    key: 'lines',
+    sample: 'business-form',
+    title: '单据明细编辑',
+    group: '业务场景',
+    direct: true,
+    rules: { specification: '明细编辑--line-editing', rationale: '3-表单与详情保留录入和核对上下文' },
+  },
+  {
+    key: 'workbench',
+    sample: 'workbench-layout',
+    title: '效能工作台',
+    group: '业务场景',
+    direct: true,
+    rules: { specification: '效能工作台交互演示--engineering-workbench-preview', rationale: '5-工作台工具原理与证据分别展开' },
   },
 ]
 
@@ -199,6 +247,7 @@ export function findUIDesignChapter(chapters, value) {
 export function getUIDesignTopics(view, chapters) {
   return UI_DESIGN_TOPICS.filter(({ rules }) => view in rules).map(({ rules, ...topic }) => ({
     ...topic,
+    description: view === 'rationale' && topic.rationale ? topic.rationale : topic.description,
     rule: findUIDesignRule(chapters, rules[view]),
   }))
 }
@@ -227,18 +276,17 @@ export function resolveUIDesignReading(chapters, topics, params, hash, view = 's
     !params.has('ruleOnly') && requestedTopic?.rule?.chapterId === linkedRule.id
     ? requestedTopic.rule
     : linkedRule
-  const defaultChapter = view === 'specification' && !read && !params.has('topic') && !chapterParam && !hash && params.get('page') !== 'task-handling'
-    ? findUIDesignChapter(chapters, TASK_FULFILLMENT_CHAPTER)
-    : undefined
-  const fallbackTopic = topics.find(({ key }) => key === (params.get('page') === 'task-handling' ? 'task-handling' : 'task-cards')) || topics[0]
-  const rule = scopedRule || defaultChapter || (read === 'reference' && !chapterParam && !hash ? (requestedTopic || fallbackTopic)?.rule : undefined)
+  const questionLink = view === 'specification' && TASK_FILTER_QUESTIONS.some(({ value }) => value === params.get('point'))
+  const fallbackKey = params.get('page') === 'task-handling' ? 'task-handling' : questionLink ? 'fulfillment' : null
+  const fallbackTopic = fallbackKey ? topics.find(({ key }) => key === fallbackKey) : topics[0]
+  const current = requestedTopic || fallbackTopic
+  const direct = current?.direct
+  const rule = scopedRule || (direct || (read === 'reference' && !chapterParam && !hash) ? current?.rule : undefined)
   const chapter = rule?.chapterId ? chapters.find(({ id }) => id === rule.chapterId) : rule
-  const topic = rule
-    ? requestedTopic?.rule === rule ? requestedTopic : topics.find((entry) => entry.rule === rule)
-    : requestedTopic || fallbackTopic
+  const topic = rule && requestedTopic?.rule !== rule ? undefined : current
   const mode = read === 'full' && chapter ? 'full'
     : rule && rule === chapter && chapter.sections.length && !['rule', 'search-rule'].includes(read) &&
-      (!hash || hash === chapter.id || chapter.aliases.includes(hash)) && !topic ? 'chapter'
+      (!hash || hash === chapter.id || chapter.aliases.includes(hash)) && (!topic || topic.direct) ? 'chapter'
     : rule ? 'rule' : 'topic'
   return { topic, rule, chapter, mode }
 }
@@ -261,16 +309,93 @@ export function filterUIDesignRules(chapters, query) {
   })).sort((left, right) => Number(left.match === '正文') - Number(right.match === '正文'))
 }
 
-export function filterUIDesignTopics(topics, query) {
+export function filterUIDesignTopics(topics, query, includeRule = true) {
   const terms = query.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean)
   return topics.filter((topic) => {
     const text = [
       topic.title,
+      topic.group,
+      topic.workCenter && '工作中心',
+      topic.workCenter,
+      topic.points?.map(({ title }) => title).join(' '),
       topic.description,
-      topic.rule?.content,
+      includeRule ? (topic.rule?.excerpt ?? topic.rule?.content) : null,
     ]
       .join(' ')
       .toLocaleLowerCase()
     return terms.every((term) => text.includes(term))
   })
+}
+
+// 一个原文片段只归到一个最贴近的演示。其余命中仍可从原文目录按锚点阅读。
+const relatedRules = {
+  specification: {
+    spacing: ['控件与表格尺寸', '4-页签表格与密度', 'control-width'],
+    layout: ['2-标题与导航各做什么', 'business-toolbar-composition', 'navigation-and-task-context'],
+    type: ['销售订单示例', '页面信息层级--page-information-hierarchy'],
+    data: ['list-table-width', '5-宽表怎样滚动', '3-列设置选择保存恢复', '业务汇总口径--summary-scope'],
+    filters: ['数量从哪里来', '点击与恢复', '统一筛选', '追踪筛选', '单据类型与任务筛选'],
+    lines: ['editor-field-density', 'editor-line-grouping', '明细列分组与长名称', '连续新增与样例', '长明细分组与回货进度'],
+    navigation: ['2-历史中心怎样返回与导出', '3-生产入口与任务返回'],
+    responsive: ['1-变窄时先重排什么', '2-页签怎样连续切换'],
+    states: ['空提示与读取反馈', 'boundary-preview'],
+    workbench: ['workbench-patterns', '导航与动作位置', '说明与引用', '内容组织与视图选择--content-and-views'],
+    'task-cards': ['4-任务标题卡片和看板', 'compact-work-items', '缺值与实际责任'],
+    'task-handling': ['task-step-responsibilities', '任务详情与回执', '任务管理与提交去向'],
+    'work-tracking': ['返回与底栏', '进入办理', '相关工作'],
+    'work-progress': ['7-订单进度与详情', '8-哪些数据可以画进度条'],
+    'work-exceptions': ['异常关联与处理历史', '关联筛选与异常分支'],
+    'work-results': ['回执版本与继续办理', '已办记录与审批去向'],
+    fulfillment: ['风险和截止筛选', '手机筛选与条件清除--mobile-filter-controls', ...TASK_FILTER_QUESTIONS.map(({ anchor }) => anchor)],
+  },
+  rationale: {
+    spacing: ['1-同一内容边距改变了什么', '3-调整尺寸的顺序'],
+    navigation: ['导航与列表'],
+    filters: ['桌面筛选与任务日历', '手机上怎样撤销筛选'],
+    lines: ['4-长表单与展开内容'],
+    type: ['按信息关系选择表达'],
+    'task-cards': ['4-任务先看办理事项再核对对象'],
+    'work-progress': ['任务进度与单据范围'],
+    responsive: ['不同设备怎样保留同一任务'],
+  },
+}
+
+export function designRuleGuides(view, chapters, topics) {
+  const guides = new Map()
+  for (const topic of topics) {
+    // 工作中心共用一篇依据，单次搜索不重复列出八个问题。
+    if (topic.rule && !guides.has(topic.rule)) guides.set(topic.rule, topic.key)
+    for (const id of relatedRules[view][topic.key] ?? []) {
+      const rule = findUIDesignRule(chapters, id)
+      if (!rule) throw new Error(`设计图解缺少原文：${topic.key} / ${id}`)
+      guides.set(rule, topic.key)
+    }
+  }
+  return guides
+}
+
+export function searchUIDesign(documents, view, query) {
+  const rules = Object.entries(documents).flatMap(([key, document]) =>
+    filterUIDesignRules(document.chapters, query).map((entry) => ({
+      ...entry,
+      view: key,
+      label: document.label,
+      resultId: `${key}/${entry.key}`,
+      guide: document.guides.get(entry.rule),
+    }))
+  ).sort((a, b) => Number(a.match === '正文') - Number(b.match === '正文'))
+  const keys = new Set()
+  const sources = Object.values(documents)
+  for (const { topics } of sources) {
+    for (const item of filterUIDesignTopics(topics, query, false)) keys.add(item.key)
+  }
+  // 正文里顺带提及的关键词留在原文检索，避免长章挤占主题结果。
+  for (const entry of rules) if (entry.guide && entry.match === '章节') keys.add(entry.guide)
+  if (!keys.size) {
+    for (const entry of rules) if (entry.guide) keys.add(entry.guide)
+  }
+  const topics = documents[view].topics.filter(({ key }) => keys.has(key))
+  const best = topics.find((entry) => entry.title.includes(query.trim()))?.key ??
+    rules.find((entry) => entry.guide && entry.match === '章节')?.guide ?? keys.values().next().value
+  return { topics, rules, best }
 }

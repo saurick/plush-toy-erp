@@ -49,11 +49,11 @@ export function normalizeBusinessRuleEvidence(value) {
 export const BUSINESS_RULE_STATUS = Object.freeze({
   passed: ['用例通过', 'green'],
   failed: ['用例失败', 'red'],
-  blocked: ['验证受阻', 'red'],
+  blocked: ['验证受阻', 'gold'],
   skipped: ['已跳过', 'gold'],
   stale: ['历史证据', 'gold'],
   pending: ['待核对', 'default'],
-  unavailable: ['读取失败', 'red'],
+  unavailable: ['读取失败', 'default'],
   missing: ['未验证', 'default'],
 })
 
@@ -66,6 +66,29 @@ export function summarizeBusinessRuleStatus(statuses) {
       ? 'passed'
       : 'missing')
   )
+}
+
+export const CASE_RESULTS = Object.freeze([
+  { key: 'passed', label: '当前通过' },
+  { key: 'issue', label: '失败或受阻' },
+  { key: 'history', label: '仅历史' },
+  { key: 'missing', label: '缺少证据' },
+  { key: 'pending', label: '读取中' },
+  { key: 'unavailable', label: '读取失败' },
+])
+
+export function caseResult(status) {
+  if (status === 'stale') return 'history'
+  if (['failed', 'blocked', 'skipped'].includes(status)) return 'issue'
+  return ['passed', 'pending', 'unavailable'].includes(status) ? status : 'missing'
+}
+
+// 同一断言可对应多条业务规则。跨组统计按登记键去重，不能把历史通过计入本次。
+export function summarizeCaseResults(rows) {
+  const unique = new Map(rows.flatMap((row) => row.tests.map((item) => [item.id, caseResult(item.status)])))
+  const counts = Object.fromEntries(CASE_RESULTS.map(({ key }) => [key, 0]))
+  for (const state of unique.values()) counts[state] += 1
+  return { total: unique.size, counts }
 }
 
 export function parseBusinessRuleSearch(params) {

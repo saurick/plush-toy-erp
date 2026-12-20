@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"server/internal/core/productionplan"
 	"server/internal/data/model/ent/adminuser"
 	"server/internal/data/model/ent/predicate"
 	"server/internal/data/model/ent/productionorder"
@@ -81,6 +82,18 @@ func (_u *ProductionOrderUpdate) SetNillableVersion(v *int) *ProductionOrderUpda
 // AddVersion adds value to the "version" field.
 func (_u *ProductionOrderUpdate) AddVersion(v int) *ProductionOrderUpdate {
 	_u.mutation.AddVersion(v)
+	return _u
+}
+
+// SetPlanReview sets the "plan_review" field.
+func (_u *ProductionOrderUpdate) SetPlanReview(v *productionplan.ProductionPlanReview) *ProductionOrderUpdate {
+	_u.mutation.SetPlanReview(v)
+	return _u
+}
+
+// ClearPlanReview clears the value of the "plan_review" field.
+func (_u *ProductionOrderUpdate) ClearPlanReview() *ProductionOrderUpdate {
+	_u.mutation.ClearPlanReview()
 	return _u
 }
 
@@ -725,6 +738,12 @@ func (_u *ProductionOrderUpdate) sqlSave(ctx context.Context) (_node int, err er
 	if value, ok := _u.mutation.AddedVersion(); ok {
 		_spec.AddField(productionorder.FieldVersion, field.TypeInt, value)
 	}
+	if value, ok := _u.mutation.PlanReview(); ok {
+		_spec.SetField(productionorder.FieldPlanReview, field.TypeJSON, value)
+	}
+	if _u.mutation.PlanReviewCleared() {
+		_spec.ClearField(productionorder.FieldPlanReview, field.TypeJSON)
+	}
 	if value, ok := _u.mutation.PlannedStartAt(); ok {
 		_spec.SetField(productionorder.FieldPlannedStartAt, field.TypeTime, value)
 	}
@@ -1199,6 +1218,18 @@ func (_u *ProductionOrderUpdateOne) SetNillableVersion(v *int) *ProductionOrderU
 // AddVersion adds value to the "version" field.
 func (_u *ProductionOrderUpdateOne) AddVersion(v int) *ProductionOrderUpdateOne {
 	_u.mutation.AddVersion(v)
+	return _u
+}
+
+// SetPlanReview sets the "plan_review" field.
+func (_u *ProductionOrderUpdateOne) SetPlanReview(v *productionplan.ProductionPlanReview) *ProductionOrderUpdateOne {
+	_u.mutation.SetPlanReview(v)
+	return _u
+}
+
+// ClearPlanReview clears the value of the "plan_review" field.
+func (_u *ProductionOrderUpdateOne) ClearPlanReview() *ProductionOrderUpdateOne {
+	_u.mutation.ClearPlanReview()
 	return _u
 }
 
@@ -1872,6 +1903,12 @@ func (_u *ProductionOrderUpdateOne) sqlSave(ctx context.Context) (_node *Product
 	}
 	if value, ok := _u.mutation.AddedVersion(); ok {
 		_spec.AddField(productionorder.FieldVersion, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.PlanReview(); ok {
+		_spec.SetField(productionorder.FieldPlanReview, field.TypeJSON, value)
+	}
+	if _u.mutation.PlanReviewCleared() {
+		_spec.ClearField(productionorder.FieldPlanReview, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.PlannedStartAt(); ok {
 		_spec.SetField(productionorder.FieldPlannedStartAt, field.TypeTime, value)

@@ -1,48 +1,7 @@
 /* stylelint-disable no-descending-specificity -- selectors are intentionally scoped to separate DEV-only pages. */
 /* Quality workbench: task-first reading order with technical evidence on demand. */
 
-.erp-dev-ci-critical {
-  display: grid;
-  gap: 8px;
-}
-
-.erp-dev-ci-critical p {
-  margin: 0;
-}
-
-.erp-dev-ci-critical__path {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.erp-dev-ci-critical__path .ant-btn {
-  display: grid;
-  align-content: center;
-  gap: 3px;
-  width: 100%;
-  height: 100%;
-  min-height: 54px;
-  padding: 6px 8px;
-  border: 1px solid var(--erp-border);
-  border-radius: 6px;
-  background: var(--erp-primary-softer);
-  color: var(--erp-primary-strong);
-  text-align: start;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.erp-dev-ci-critical__path .ant-btn span {
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
-}
-
-.erp-dev-testing-validation__eyebrow,
-.erp-dev-data-header__eyebrow {
+.erp-dev-testing-validation__eyebrow {
   color: var(--erp-primary-strong);
   font-size: var(--erp-font-caption);
   font-weight: 800;
@@ -50,19 +9,8 @@
 }
 
 .erp-dev-testing-disclosure,
-.erp-dev-data-local-boundary,
-.erp-dev-data-profile__details,
-.erp-dev-data-preflight-row details,
 .erp-dev-data-operation-technical {
   min-width: 0;
-}
-
-.erp-dev-data-history {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--erp-border);
-  border-radius: 10px;
-  background: var(--erp-surface-bg-soft);
 }
 
 /* Testing: keep the recommended path visible and move inventories behind disclosure. */
@@ -404,29 +352,6 @@
   line-height: 1.5;
 }
 
-.erp-dev-testing-closeout-step__sources {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 2px;
-}
-
-.erp-dev-testing-closeout-step__sources code,
-.erp-dev-testing-hook-row code,
-.erp-dev-testing-closeout-commands code {
-  min-width: 0;
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
-  overflow-wrap: anywhere;
-}
-
-.erp-dev-testing-closeout-step__sources code {
-  border-radius: 6px;
-  background: var(--erp-surface-bg-soft);
-  padding: 2px 6px;
-}
-
 .erp-dev-testing-hook-list {
   display: grid;
   overflow: hidden;
@@ -448,41 +373,7 @@
   border-top: 1px solid var(--erp-border);
 }
 
-.erp-dev-testing-hook-row > div {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
 .erp-dev-testing-hook-row strong {
-  color: var(--erp-text-muted);
-}
-
-.erp-dev-testing-closeout-commands {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.erp-dev-testing-closeout-commands article {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  min-width: 0;
-  align-items: center;
-  gap: 12px;
-  border: 1px solid var(--erp-border);
-  border-radius: 12px;
-  background: var(--erp-surface-bg-soft);
-  padding: 12px 14px;
-}
-
-.erp-dev-testing-closeout-commands article > div {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-}
-
-.erp-dev-testing-closeout-commands strong {
   color: var(--erp-text-muted);
 }
 
@@ -539,7 +430,6 @@
 
 .erp-dev-testing-validation-plan__details,
 .erp-dev-testing-closeout-step__details,
-.erp-dev-testing-closeout-command-disclosure,
 .erp-dev-testing-coverage-boundary,
 .erp-dev-testing-coverage-card__details,
 .erp-dev-testing-coverage-identity__details {
@@ -611,36 +501,6 @@
   letter-spacing: 0.04em;
   padding: 8px 14px;
   margin-bottom: -10px;
-}
-
-.erp-dev-testing-closeout-command-disclosure {
-  overflow: hidden;
-  border: 1px solid var(--erp-border);
-  border-radius: 12px;
-  background: var(--erp-surface-bg-soft);
-}
-
-.erp-dev-testing-closeout-command-disclosure > h3 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.erp-dev-testing-closeout-command-disclosure > h3 > span:first-child {
-  display: grid;
-  gap: 2px;
-}
-
-.erp-dev-testing-closeout-command-disclosure > h3 small,
-.erp-dev-testing-closeout-command-disclosure > h3 > span:last-child {
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
-}
-
-.erp-dev-testing-closeout-command-disclosure
-  .erp-dev-testing-closeout-commands {
-  padding: 12px;
 }
 
 .erp-dev-testing-coverage-actions {
@@ -899,11 +759,6 @@
   line-height: 1.45;
 }
 
-.erp-dev-testing-coverage-card__details
-  .erp-dev-testing-coverage-card__evidence {
-  margin-top: 6px;
-}
-
 .erp-dev-testing-coverage-scenarios {
   grid-column: 1 / -1;
   min-width: 0;
@@ -918,10 +773,6 @@
 
 .erp-dev-testing-coverage-scenarios > .ant-typography {
   margin-inline-end: 12px;
-}
-
-.erp-dev-quality-actions__buttons .ant-select {
-  min-width: 140px;
 }
 
 .erp-dev-testing-coverage-scenarios td {
@@ -945,27 +796,6 @@
 .erp-dev-testing-coverage-scenarios code {
   white-space: normal;
   overflow-wrap: anywhere;
-}
-
-/* Data preparation: one connected workflow instead of independent cards. */
-
-.erp-dev-data-page .erp-dev-hub-header {
-  align-items: center;
-}
-
-.erp-dev-data-page .erp-dev-hub-header__copy {
-  align-items: flex-start;
-  flex-wrap: nowrap;
-}
-
-.erp-dev-data-page .erp-dev-hub-header__copy > div {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.erp-dev-data-page .erp-dev-hub-summary {
-  margin: 0;
 }
 
 [data-erp-theme='dark'] .erp-dev-testing-validation__title {
@@ -996,8 +826,7 @@
 
 [data-erp-theme='dark'] .erp-dev-testing-closeout-loading,
 [data-erp-theme='dark'] .erp-dev-testing-closeout-steps,
-[data-erp-theme='dark'] .erp-dev-testing-hook-list,
-[data-erp-theme='dark'] .erp-dev-testing-closeout-commands article {
+[data-erp-theme='dark'] .erp-dev-testing-hook-list {
   border-color: var(--erp-border);
   background: var(--erp-surface-bg);
   color: var(--erp-text);
@@ -1008,7 +837,6 @@
   h3.ant-typography,
 [data-erp-theme='dark'] .erp-dev-testing-closeout-step__title h4.ant-typography,
 [data-erp-theme='dark'] .erp-dev-testing-hook-row strong,
-[data-erp-theme='dark'] .erp-dev-testing-closeout-commands strong,
 [data-erp-theme='dark'] .erp-dev-testing-closeout-step__copy p {
   color: var(--erp-text);
 }
@@ -1017,15 +845,8 @@
 [data-erp-theme='dark']
   .erp-dev-testing-closeout-section__head
   p.ant-typography,
-[data-erp-theme='dark'] .erp-dev-testing-closeout-step__copy small,
-[data-erp-theme='dark'] .erp-dev-testing-closeout-step__sources code,
-[data-erp-theme='dark'] .erp-dev-testing-hook-row code,
-[data-erp-theme='dark'] .erp-dev-testing-closeout-commands code {
+[data-erp-theme='dark'] .erp-dev-testing-closeout-step__copy small {
   color: var(--erp-text-muted);
-}
-
-[data-erp-theme='dark'] .erp-dev-testing-closeout-step__sources code {
-  background: var(--erp-surface-bg-soft);
 }
 
 [data-erp-theme='dark'] .erp-dev-testing-validation-plan__map,
@@ -1109,12 +930,6 @@
   border-color: var(--erp-border);
 }
 
-[data-erp-theme='dark'] .erp-dev-testing-closeout-command-disclosure {
-  border-color: var(--erp-border);
-  background: var(--erp-surface-bg);
-  color: var(--erp-text);
-}
-
 [data-erp-theme='dark'] .erp-dev-testing-coverage-boundary .ant-typography {
   color: var(--erp-text-muted);
 }
@@ -1156,7 +971,6 @@
 }
 
 @media screen and (max-width: 767px) {
-  .erp-dev-data-page .erp-dev-hub-header,
   .erp-dev-testing-validation__action-intro {
     align-items: stretch;
     flex-direction: column;
@@ -1202,10 +1016,6 @@
     gap: 6px;
   }
 
-  .erp-dev-testing-closeout-commands {
-    grid-template-columns: 1fr;
-  }
-
   .erp-dev-testing-closeout-steps {
     grid-template-columns: 1fr;
   }
@@ -1224,24 +1034,6 @@
     left: 28px;
     width: 2px;
     height: 36px;
-  }
-
-  .erp-dev-testing-closeout-command-disclosure > h3 {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .erp-dev-testing-closeout-command-disclosure > h3 > span:last-child {
-    display: none;
-  }
-
-  .erp-dev-testing-closeout-commands article {
-    grid-template-columns: 1fr;
-  }
-
-  .erp-dev-testing-closeout-commands .ant-btn {
-    width: 100%;
-    min-height: 44px;
   }
 
   .erp-dev-testing-closeout-view .ant-alert-action .ant-btn {

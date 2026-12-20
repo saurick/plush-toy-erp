@@ -21,7 +21,7 @@ const actionContracts = {
   'purchase_order:starts_process:purchase_approval': 'purchase_approval',
   'purchase_approval:creates_fact_draft:purchase_receipt': 'purchase_receipt',
   'purchase_order:creates_fact_draft:purchase_receipt': 'purchase_receipt',
-  'purchase_receipt:creates_fact_draft:purchase_quality': ['仓库保存收货实点后，后端按每一条实收行建立待检记录并登记品质待办。', '一个收货行、该行的检验单与品质待办。', '采购入库单、品质来料检验待办', '待检记录及其任务；检验结果由品质人员填写。', '创建来源失败时不产生部分待检记录。'],
+  'purchase_receipt:creates_fact_draft:purchase_quality': ['仓库保存收货实点', '每条实收行', '采购入库单、品质来料检验待办', '逐行生成待检记录和品质待办，由品质人员判定。', '创建失败时，不保留部分待检记录。'],
   'purchase_quality:posts_fact:purchase_accepted': 'purchase_quality',
   'purchase_quality_correction:posts_fact:purchase_accepted': 'purchase_quality',
   'purchase_accepted:posts_fact:purchase_lot': 'purchase_lot',

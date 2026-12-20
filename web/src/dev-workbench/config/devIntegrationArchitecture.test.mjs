@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
-import { buildIntegrationERD, INTEGRATION_LINEAGE, INTEGRATION_SEQUENCE, resolveIntegrationLineageNode } from './devIntegrationArchitecture.mjs'
+import { buildIntegrationERD, INTEGRATION_SEQUENCE, resolveIntegrationLineageNode } from './devIntegrationArchitecture.mjs'
+import { buildIntegrationChainDiagram, PURCHASE_INTEGRATION_CHAIN } from './devIntegrationChainDiagrams.mjs'
 import { renderIntegrationArchitectureSvg } from './devIntegrationArchitectureSvg.mjs'
 
 const repository = new URL('../../../../', import.meta.url)
@@ -69,31 +70,37 @@ test('an additional documented link between visible entities requires a canvas r
 })
 
 test('purchase lineage keeps independent stock and finance readbacks and links to declared sources', () => {
-  const { nodes, groups, relations } = INTEGRATION_LINEAGE
-  assert.deepEqual(groups.map(({ label }) => label), ['单据与检查结果', '领域动作与事实', '读取结果'])
+  const lineage = buildIntegrationChainDiagram(PURCHASE_INTEGRATION_CHAIN, 'lineage', dictionary)
+  const { nodes, relations } = lineage
   assert.equal(nodes.length, 9)
+  assert.equal(relations.length, 10)
+  for (const { groups } of Object.values(lineage.layouts)) {
+    assert.deepEqual(groups.map(({ label }) => label), ['单据与检查结果', '领域动作与事实', '读取结果'])
+  }
   const byKey = new Map(nodes.map((node) => [node.key, node]))
   assert(relations.every(({ from, to }) => byKey.has(from) && byKey.has(to)))
   assert.equal(byKey.get('inventory_read').rpc, 'inventory.list_inventory_balances')
   assert.equal(byKey.get('payable_posting').rpc, 'operational_fact.post_finance_fact')
   assert.equal(byKey.get('purchase_payable').rpc, 'operational_fact.get_finance_fact')
-  assert(relations.some(({ from, to, dashed }) => from === 'purchase_quality' && to === 'purchase_payable_draft' && dashed))
+  const edges = new Map(relations.map((relation) => [relation.key, relation]))
+  for (const key of ['purchase_quality:purchase_inbound', 'purchase_receipt:purchase_payable_draft',
+    'purchase_quality:purchase_payable_draft', 'purchase_inbound:purchase_payable_draft']) {
+    assert.equal(edges.get(key).dashed, true, key)
+  }
+  for (const key of ['purchase_inbound:purchase_lot', 'purchase_lot:inventory_read',
+    'purchase_payable_draft:payable_posting', 'payable_posting:purchase_payable']) {
+    assert(!edges.get(key).dashed, key)
+  }
   assert.equal(resolveIntegrationLineageNode('purchase_accepted'), 'purchase_inbound')
   assert.equal(resolveIntegrationLineageNode('purchase_lot'), 'purchase_lot')
   assert.equal(resolveIntegrationLineageNode('purchase_approval'), 'purchase_order')
   assert(!nodes.some(({ key }) => key.startsWith('purchase_approval')))
-  const vertical = INTEGRATION_LINEAGE.layouts.TB
-  assert.deepEqual(vertical.groups.map(({ label }) => label), groups.map(({ label }) => label))
-  for (const [index, group] of vertical.groups.entries()) {
-    if (index > 0) assert(group.y >= vertical.groups[index - 1].y + vertical.groups[index - 1].height)
-    for (const node of vertical.nodes.filter(({ group: key }) => key === group.key)) {
-      assert(node.x >= group.x && node.x + node.width <= group.x + group.width)
-      assert(node.y >= group.y && node.y + node.height <= group.y + group.height)
-    }
-  }
+  const vertical = lineage.layouts.TB
+  assert.deepEqual(vertical.nodes.map(({ key }) => key), nodes.map(({ key }) => key))
   assert.deepEqual(vertical.relations.map(({ key, dashed }) => [key, dashed]),
     relations.map(({ key, dashed }) => [key, dashed]))
   assert.equal(INTEGRATION_SEQUENCE.layouts, undefined)
+  assert.match(renderIntegrationArchitectureSvg(lineage), /拒收处置完成/u)
   for (const entry of [...nodes, ...relations, ...INTEGRATION_SEQUENCE.messages]) {
     assert(entry.sources.length)
     for (const file of entry.sources) assert(existsSync(end(file.split('#')[0])), file)

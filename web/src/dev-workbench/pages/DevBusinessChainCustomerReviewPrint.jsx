@@ -1,7 +1,7 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
 
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 
 function ReviewHeader({ review }) {
   const date = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(review.generatedAt))
@@ -69,7 +69,7 @@ function ChainContent({ chain }) {
       {chain.diagram.parts.map((part, index) => (
         <section className="erp-dev-flow-customer-review__diagram" data-customer-review-diagram key={part.key}>
           {chain.diagram.parts.length > 1 ? <p>第 {index + 1} / {chain.diagram.parts.length} 段 · 按同编号、同名节点衔接</p> : null}
-          <MermaidDiagram
+          <DiagramViewer
             chart={part.mermaidSource}
             label={`${chain.chainName}流程图第${index + 1}段`}
             showSourceOnError={false}

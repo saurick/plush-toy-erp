@@ -138,16 +138,30 @@
   font-weight: 600;
 }
 
-.workflow-task-current--facts { display: block; margin: 14px 0 0; padding: 0; border-radius: 0; background: transparent; }
-.workflow-task-info-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0; border: 1px solid var(--erp-border); border-radius: 9px; overflow: hidden; }
-.workflow-task-info-facts > div { display: flex; min-width: 0; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; }
-.workflow-task-info-facts > div + div { border-inline-start: 1px solid var(--erp-border); }
-.workflow-task-info-facts dt { flex-shrink: 0; color: var(--erp-text-muted); }
-.workflow-task-info-facts dd { min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; }
+.workflow-task-current--facts { display: block; margin: 8px 0 0; padding: 0; border-radius: 0; background: transparent; }
+.workflow-task-info-facts { display: flex; flex-wrap: wrap; gap: 5px 14px; margin: 0; padding: 0; }
+.workflow-task-info-facts > div { display: flex; min-width: 0; align-items: baseline; gap: 6px; }
+.workflow-task-info-facts dt { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; color: var(--task-deadline-color, var(--erp-text-muted)); }
+.workflow-task-info-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .workflow-task-info-facts dd > span { font-size: var(--erp-font-caption); color: var(--erp-text-muted); }
-.workflow-task-info-facts dd[data-tone='danger'] { color: var(--erp-visual-danger-text); }
+.workflow-task-info-facts [data-tone='danger'] { --task-deadline-color: var(--erp-visual-danger-text); }
+.workflow-task-info-facts [data-tone='warning'] { --task-deadline-color: var(--erp-warning-text); }
+.workflow-task-info-facts time { color: var(--task-deadline-color, inherit); }
 .workflow-task-info-step { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 6px; white-space: nowrap; }
 .workflow-task-info-step .workflow-task-current__step-number { width: 20px; height: 20px; border-width: 1px; }
 .workflow-task-info-cause { display: grid; gap: 7px; margin-top: 14px; border: 1px solid color-mix(in srgb, var(--erp-visual-danger-text) 25%, var(--erp-border)); border-radius: 9px; padding: 13px; background: color-mix(in srgb, var(--erp-visual-danger-text) 8%, var(--erp-surface-bg)); color: var(--erp-visual-danger-text); }
 .workflow-task-info-cause p:first-child { display: flex; align-items: flex-start; gap: 7px; }
 .workflow-task-current--facts .workflow-task-current__guidance { margin-top: 10px; }
+
+@media (max-width: 767px) {
+  .workflow-task-info-facts {
+    gap: 3px 10px;
+  }
+
+  .workflow-task-info-facts__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}

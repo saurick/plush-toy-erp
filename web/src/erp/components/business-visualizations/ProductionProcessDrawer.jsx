@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Button, Tag } from 'antd'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import { progressPanel } from '../../config/sidePanelSizes.mjs'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { OperationalFactStatus } from '../../../common/consts/statuses.generated.mjs'
 
@@ -51,6 +52,7 @@ export default function ProductionProcessDrawer({
   )
   return (
     <Drawer
+      sidePanel={{ ...progressPanel, purpose: 'production-process' }}
       title={
         step ? (
           <div className="erp-production-process-drawer__heading">

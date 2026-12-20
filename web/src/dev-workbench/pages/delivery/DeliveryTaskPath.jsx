@@ -41,6 +41,7 @@ export function DeliveryTaskPath({
                 ) : null}
               </div>
               {item.description ? <p>{item.description}</p> : null}
+              {item.guard ? <div className="erp-dev-delivery-path__guard">{item.guard}</div> : null}
             </div>
           </li>
         ))}

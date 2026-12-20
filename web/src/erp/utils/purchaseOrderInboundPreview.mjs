@@ -87,6 +87,9 @@ export function validatePurchaseOrderReceiptProgress(
       }
       quantities[field] = canonical
     }
+    if (Object.hasOwn(item, 'registered_quantity') && canonicalQuantity(item.registered_quantity) === null) {
+      throw invalidPurchaseOrderReceiptProgressResponse()
+    }
     if (
       (item.can_generate &&
         (item.disabled_reason !== '' ||

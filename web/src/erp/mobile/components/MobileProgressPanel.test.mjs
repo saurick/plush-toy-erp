@@ -68,3 +68,39 @@ test('等待进度数据时保留恢复位置，返回历史和卸载时取消�
   await act(async () => new Promise((resolve) => setTimeout(resolve, 200)))
   assert.equal(window.history.state.mobileProgress.scrollTop, 120, '离开后不能再写入旧页面的滚动位置')
 })
+
+test('从默认进度页返回旧统计记录时，同一查询也清理失效的历史状态', async (t) => {
+  const harness = await businessFormHarness(t, { rpc: () => new Promise(() => {}) })
+  const [{ default: Panel }, { MemoryRouter }] = await Promise.all([
+    import('./MobileProgressPanel.jsx'),
+    import('react-router-dom'),
+  ])
+  const props = {
+    active: true,
+    access: { global: true, sales: true, production: true, finance: true },
+    scopeKey: 'history-account',
+    roleKey: 'boss',
+    adminProfile: {},
+  }
+  await harness.render(h(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, h(Panel, props)))
+  const saved = window.history.state.mobileProgress
+  assert.equal(saved.query.view, 'orders')
+  await act(async () => {
+    const mobileProgress = {
+      ...saved,
+      query: { view: 'statistics' },
+      queries: { ...saved.queries, statistics: { view: 'statistics' } },
+      statisticsQuery: 'report=receivables',
+      detailEntry: true,
+      scrollTop: 260,
+    }
+    window.history.replaceState({ ...window.history.state, mobileProgress }, '')
+    window.dispatchEvent(new window.PopStateEvent('popstate', { state: window.history.state }))
+  })
+  const restored = window.history.state.mobileProgress
+  assert.equal(restored.query.view, 'orders')
+  assert.equal(restored.scrollTop, 0)
+  assert.equal('detailEntry' in restored, false)
+  assert.equal('statisticsQuery' in restored, false)
+  assert.equal('statistics' in restored.queries, false)
+})

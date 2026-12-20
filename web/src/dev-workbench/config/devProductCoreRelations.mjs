@@ -1,5 +1,6 @@
 import {
   DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
+  DEV_BUSINESS_RULES_ROUTE,
   DEV_CUSTOMER_CONFIG_ROUTE,
   DEV_DRILL_RECOVERY_ROUTE,
   DEV_FLOW_EXPLORER_ROUTE,
@@ -9,13 +10,13 @@ import {
   DEV_TASK_HANDLING_ROUTE,
   DEV_TESTING_ROUTE,
   DEV_VERSION_CENTER_ROUTE,
-  devFlowExplorerChainURL,
 } from './devRoutes.mjs'
-import { chainStepAuditURL, findChainAcceptanceScenario } from './devBusinessChainVerification.mjs'
+import { findChainAcceptanceScenario } from './devBusinessChainVerification.mjs'
 import { CHAIN_AUDIT_BATCH_PATTERN } from './devBusinessChainAudit.mjs'
 import { DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS } from './devBusinessChainStepContracts.mjs'
 import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 import { ROLE_KEY_BY_POOL } from '../../../../config/catalog/customerWorkPoolRoles.mjs'
+import { BUSINESS_RULES } from './devBusinessRules.mjs'
 import { DEV_DELIVERY_TARGETS } from './devDelivery.mjs'
 import { DEV_CUSTOMER_SCOPE_REGISTRY } from './devCustomerScope.mjs'
 import { TASK_HANDLING_ROWS } from './devTaskHandling.mjs'
@@ -32,13 +33,21 @@ export const PRODUCT_CORE_CHAIN_REFERENCES = Object.freeze([
   ['生产订单、WIP、生产事实与委外', ['production_to_inventory', 'outsourcing_to_inventory', 'outsourcing_quality_disposition', 'production_exception']],
 ].map(([capability, chainKeys]) => Object.freeze({ capability, chainKeys: Object.freeze(chainKeys) })))
 
-const CAPABILITY_CHAIN_ENTRY_NODES = {
-  purchase_to_inventory: ['purchase_receipt', 'purchase_quality'],
+export function changeReference(record) {
+  const source = record.source && isProductCoreReadingDestination(record.source) ?
+    new URL(record.source, 'https://workbench.invalid') : null
+  const capability = (source?.pathname === DEV_PRODUCT_CORE_ROUTE && source.searchParams.get('capability')) || record.feature
+  const matched = PRODUCT_CORE_CHAIN_REFERENCES.find((item) => item.capability === capability)
+  if (source?.pathname === DEV_FLOW_EXPLORER_ROUTE && source.searchParams.has('chain')) {
+    return { capability: matched?.capability, direct: [source.searchParams.get('chain')] }
+  }
+  return { capability: matched?.capability, direct: matched?.chainKeys || [] }
 }
 
-export function productCoreCapabilityURL(capability) {
-  return `${DEV_PRODUCT_CORE_ROUTE}?${new URLSearchParams({ capability })}`
-}
+export const PRODUCT_CAPABILITY_LEDGER = Object.freeze({
+  path: 'docs/product/产品能力进度台账.md',
+  headingId: '能力状态',
+})
 
 export const PRODUCT_CORE_RELEASE_EVIDENCE_URL = `${DEV_VERSION_CENTER_ROUTE}?view=history`
 
@@ -75,8 +84,14 @@ export function isProductCoreReadingDestination(value) {
       Object.hasOwn(DEV_CUSTOMER_SCOPE_REGISTRY, query.get('customer')) &&
       DEV_DELIVERY_TARGETS.some(({ key }) => key === query.get('target'))
   }
+  if (url.pathname === DEV_BUSINESS_RULES_ROUTE) {
+    return onlyKeys(['view']) && query.get('view') === 'finance_records'
+  }
   if (url.pathname === DEV_STATUS_FLOWS_ROUTE) {
-    return onlyKeys(['view', 'chain']) && query.get('view') === 'tracking' && knownChain(query.get('chain'))
+    if (!onlyKeys(['view', 'chain', 'node']) || query.get('view') !== 'tracking') return false
+    if (!query.has('chain')) return !query.has('node')
+    const chain = DEV_FLOW_STATE_CATALOG.businessChains.find(({ key }) => key === query.get('chain'))
+    return Boolean(chain && (!query.has('node') || chain.nodes.some(({ key }) => key === query.get('node'))))
   }
   if (url.pathname === DEV_CUSTOMER_CONFIG_ROUTE) {
     return onlyKeys(['customer', 'view', 'section']) && query.get('view') === 'preflight' &&
@@ -87,7 +102,13 @@ export function isProductCoreReadingDestination(value) {
       Object.values(ROLE_KEY_BY_POOL).includes(query.get('target'))
   }
   if (url.pathname === DEV_TESTING_ROUTE) {
-    return onlyKeys(['view', 'section', 'target']) && query.get('view') === 'server' && query.get('section') === 'targets' &&
+    if (query.get('view') === 'coverage') {
+      return onlyKeys(['view', 'coverage', 'rule']) && query.get('coverage') === 'rules' &&
+        BUSINESS_RULES.some(({ id }) => id === query.get('rule'))
+    }
+    return onlyKeys(['view', 'section', 'target', 'customer']) &&
+      (!query.has('customer') || Object.hasOwn(DEV_CUSTOMER_SCOPE_REGISTRY, query.get('customer'))) &&
+      query.get('view') === 'server' && query.get('section') === 'targets' &&
       (!query.has('target') || DEV_DELIVERY_TARGETS.some(({ key }) => key === query.get('target')))
   }
   if (url.pathname === DEV_TASK_HANDLING_ROUTE) {
@@ -100,27 +121,4 @@ export function isProductCoreReadingDestination(value) {
 export function productCapabilitiesForChain(chainKey) {
   return PRODUCT_CORE_CHAIN_REFERENCES.filter((entry) => entry.chainKeys.includes(chainKey))
     .map((entry) => entry.capability)
-}
-
-export function buildProductCoreChainRelations(capabilities, catalog, references = PRODUCT_CORE_CHAIN_REFERENCES) {
-  const names = new Set(capabilities.map((entry) => entry.capability))
-  const chains = new Map(catalog.businessChains.map((chain) => [chain.key, chain]))
-  const seen = new Set()
-  for (const entry of references) {
-    if (!names.has(entry.capability) || seen.has(entry.capability) ||
-      !entry.chainKeys.length || new Set(entry.chainKeys).size !== entry.chainKeys.length ||
-      entry.chainKeys.some((key) => !chains.has(key))) {
-      throw new Error('产品能力与业务链路引用不完整')
-    }
-    seen.add(entry.capability)
-  }
-  return new Map(references.map((entry) => [entry.capability, entry.chainKeys.map((key) => {
-    const chain = chains.get(key)
-    const nodes = (CAPABILITY_CHAIN_ENTRY_NODES[key] || []).map((nodeKey) => {
-      const node = chain.nodes.find((item) => item.key === nodeKey)
-      if (!node) throw new Error('产品能力引用了未登记的链路节点')
-      return { key: nodeKey, label: node.label, url: devFlowExplorerChainURL(key, nodeKey) }
-    })
-    return { key, label: chain.label, definitionURL: devFlowExplorerChainURL(key), evidenceURL: chainStepAuditURL(key, ''), nodes }
-  })]))
 }

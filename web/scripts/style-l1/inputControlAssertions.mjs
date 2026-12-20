@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import {
   assertNoUnconfiguredFocusStyle,
+  getContrastRatio,
   isAcceptedFocusBorder,
+  parseRgb,
 } from './colorAssertions.mjs'
 
 function assertAffixInputMetric(metric, scenarioName) {
@@ -493,7 +495,7 @@ async function assertVisibleRoundedInputWrapperClipping(page, scenarioName) {
 }
 
 async function assertVisibleInputFocusRingNotClipped(page, scenarioName) {
-  const metrics = await page.evaluate(async () => {
+  const { metrics, resting } = await page.evaluate(async () => {
     const ignoredAncestorSelector = [
       '.ant-picker-dropdown',
       '.ant-select-dropdown',
@@ -648,12 +650,35 @@ async function assertVisibleInputFocusRingNotClipped(page, scenarioName) {
       }
     }
 
-    const targets = Array.from(document.querySelectorAll(focusTargetSelector))
+    const visible = Array.from(document.querySelectorAll(focusTargetSelector))
       .filter((node) => node instanceof HTMLElement)
       .filter(isVisible)
       .filter((node) => !node.closest(ignoredAncestorSelector))
-      .filter((node) => !node.disabled && !node.readOnly)
+      .filter((node) => !node.disabled)
 
+    // 聚焦后能看到焦点环，不代表静止时能看出哪里可填。先读取所有普通编辑框的真实外壳。
+    const borders = new Map()
+    for (const node of visible) {
+      if (!node.closest('.erp-business-form-page, .erp-business-action-form, .erp-business-form, .erp-business-action-modal, .erp-task-action-drawer')) continue
+      if (node.readOnly && !node.closest('.ant-select, .ant-picker')) continue
+      if (node.closest('.ant-form-item-has-error, .ant-form-item-has-warning, .ant-select-disabled, .ant-picker-disabled, .ant-input-number-disabled')) continue
+      const owner = focusOwnerOf(node)
+      if (!isVisible(owner) || owner.matches(':hover, :focus-within')) continue
+      const style = window.getComputedStyle(owner)
+      const key = [style.borderWidth, style.borderStyle, style.borderColor, style.backgroundColor].join('/')
+      if (!borders.has(key)) {
+        borders.set(key, {
+          field: node.getAttribute('aria-label') || node.id || owner.className,
+          background: style.backgroundColor,
+          sides: ['Top', 'Right', 'Bottom', 'Left'].map((side) => ({
+            width: parseFloat(style[`border${side}Width`]),
+            style: style[`border${side}Style`],
+            color: style[`border${side}Color`],
+          })),
+        })
+      }
+    }
+    const targets = visible.filter((node) => !node.readOnly)
     const checked = []
     const seenOwners = new Set()
     const previousActive = document.activeElement
@@ -682,8 +707,17 @@ async function assertVisibleInputFocusRingNotClipped(page, scenarioName) {
     if (previousActive instanceof HTMLElement) {
       previousActive.focus({ preventScroll: true })
     }
-    return checked
+    return { metrics: checked, resting: [...borders.values()] }
   })
+
+  for (const { field, background, sides } of resting) {
+    const surface = parseRgb(background)
+    for (const side of sides) {
+      const ink = parseRgb(side.color)
+      assert(side.width >= 1 && side.style === 'solid' && ink && surface && getContrastRatio(ink, surface) >= 3,
+        `${scenarioName} ${field} 未聚焦时应有完整清晰的输入边框：${JSON.stringify({ background, side })}`)
+    }
+  }
 
   const focusIssues = metrics.filter((item) => {
     const boxShadow = String(item.boxShadow || '').toLowerCase()

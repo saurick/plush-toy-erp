@@ -39,6 +39,8 @@ var productionFactLockedFields = map[string]struct{}{
 	"idempotency_key":         {},
 	"occurred_at":             {},
 	"occurred_at_specified":   {},
+	"handover_at":             {},
+	"handover_by":             {},
 	"posted_at":               {},
 	"posted_by":               {},
 	"cancelled_at":            {},
@@ -54,6 +56,7 @@ func (ProductionFact) Hooks() []ent.Hook {
 					m,
 					"production_fact",
 					[]string{
+						"handover_at", "handover_by",
 						"posted_at",
 						"posted_by",
 						"cancelled_at",
@@ -80,6 +83,7 @@ func (ProductionFact) Annotations() []schema.Annotation {
 	return []schema.Annotation{
 		entsql.Annotation{
 			Checks: map[string]string{
+				"production_facts_handover":            "((handover_at IS NULL AND handover_by IS NULL) OR (fact_type = 'REWORK' AND handover_at IS NOT NULL AND handover_by IS NOT NULL AND handover_by > 0))",
 				"production_facts_type_allowed":        "fact_type IN ('MATERIAL_ISSUE', 'MATERIAL_RETURN', 'FINISHED_GOODS_RECEIPT', 'REWORK')",
 				"production_facts_status_allowed":      "status IN ('DRAFT', 'POSTED', 'CANCELLED')",
 				"production_facts_subject_allowed":     "subject_type IN ('MATERIAL', 'PRODUCT')",
@@ -132,6 +136,8 @@ func (ProductionFact) Fields() []ent.Field {
 		field.String("idempotency_key").NotEmpty().MaxLen(128),
 		field.Time("occurred_at").Default(time.Now),
 		field.Bool("occurred_at_specified").Default(false),
+		field.Time("handover_at").Optional().Nillable(),
+		field.Int("handover_by").Optional().Nillable().Positive(),
 		field.Time("posted_at").Optional().Nillable(),
 		field.Int("posted_by").Optional().Nillable().Positive(),
 		field.Time("cancelled_at").Optional().Nillable(),

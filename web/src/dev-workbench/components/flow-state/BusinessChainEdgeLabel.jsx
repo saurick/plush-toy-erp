@@ -1,5 +1,5 @@
 import React from 'react'
-import { CHAIN_EDGE_LABEL_SIZE, placeBusinessChainLabel, placeBusinessChainOutlet } from '../../config/devBusinessChainDesignView.mjs'
+import { CHAIN_ARROW_SIZE, CHAIN_EDGE_LABEL_SIZE, placeBusinessChainLabel, placeBusinessChainOutlet } from '../../config/devBusinessChainDesignView.mjs'
 
 export default function BusinessChainEdgeLabel({ routeKey, outlet, children }) {
   if (!children) return null
@@ -42,7 +42,8 @@ export function positionBusinessChainEdgeLabels(surface, routes, options = {}) {
   }
   const cardBoxes = new Map(cards.map(([key, element]) => [key, boxFor(element)]))
   const cardBounds = [...cardBoxes.values()]
-  const obstacles = [...cardBounds, ...avoid.map(boxFor)]
+  const endpoints = [...svg.querySelectorAll('.erp-chain-design__continuation circle')]
+  const obstacles = [...cardBounds, ...avoid.map(boxFor), ...endpoints.map(boxFor)]
   const extent = {
     left: Math.min(...obstacles.map((box) => box.left)),
     right: Math.max(...obstacles.map((box) => box.right)),
@@ -55,11 +56,11 @@ export function positionBusinessChainEdgeLabels(surface, routes, options = {}) {
     top: Math.min(start.y, end.y),
     bottom: Math.max(start.y, end.y),
   })
-  for (const { segments } of routes) {
+  for (const { segments, continuation } of routes) {
     segments.forEach((segment, index) => {
       obstacles.push({ ...obstacleBetween(segment.start, segment.end), segment })
       const next = segments[index + 1]
-      if (next) obstacles.push(obstacleBetween(segment.end, next.start))
+      if (next && !continuation) obstacles.push(obstacleBetween(segment.end, next.start))
     })
   }
   const byKey = new Map(routes.map((edge) => [edge.key, edge]))
@@ -79,7 +80,7 @@ export function positionBusinessChainEdgeLabels(surface, routes, options = {}) {
     const width = text.width + padX * 2
     const height = Math.max(CHAIN_EDGE_LABEL_SIZE.height, text.height + 4)
     const padY = (height - text.height) / 2
-    const inline = placeBusinessChainLabel(segments, width, height, obstacles)
+    const inline = placeBusinessChainLabel(segments, width, height, obstacles, route.kind === 'unknown' ? 0 : CHAIN_ARROW_SIZE * 9 / 10)
     if (inlineOnly && !inline) return false
     const callout = !inline && placeBusinessChainOutlet(segments, width, height, obstacles, {
       extent, cards: cardBounds, from: cardBoxes.get(from), to: cardBoxes.get(to),

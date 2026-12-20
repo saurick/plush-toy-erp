@@ -42,6 +42,8 @@ import {
   inspectBusinessChainRuleResults,
 } from '../../scripts/qa/lib/business-chain-rule-contract.mjs'
 import { planChainRuleCheck } from '../../scripts/qa/business-chain-rule-check.mjs'
+import { CYCLE_ACTION, FLOW_API } from '../src/dev-workbench/config/devFlowProposal.mjs'
+import { createFlowHandler, cycleDirectory, localFlowRequest, requireProductionModel, verifyCycle } from './devFlowTrials.mjs'
 import { createDevBusinessChainAuditService } from './devBusinessChainAuditPlugin.mjs'
 import { RPC_EXAMPLE_OPERATION_ENV } from '../../scripts/lib/rpc-contract-review-node.mjs'
 import { DEV_QA_TESTING_ROUNDS } from '../src/dev-workbench/config/devVerificationRoundPaths.mjs'
@@ -66,8 +68,13 @@ const OPERATION_PATH_PATTERN = new RegExp(
   'u'
 )
 const IDEMPOTENCY_PATTERN =
-  /^testing:(fast|role-access|field-linkage|business-consistency|rpc-examples|chain-rules|named-web|pressure-quick|pressure-capacity):[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
+  /^testing:(fast|role-access|field-linkage|business-consistency|rpc-examples|chain-rules|named-web|production-cycle|pressure-quick|pressure-capacity):[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 const ACTION_MESSAGES = Object.freeze({
+  [CYCLE_ACTION]: Object.freeze({
+    running: '正在隔离环境按七个岗位办理同一张生产单',
+    passed: '生产单与两批可发量已核对，隔离资源已回收',
+    failed: '同单验收未通过，请核对本批执行记录',
+  }),
   [NAMED_WEB_RULE_ACTION]: Object.freeze({
     running: '正在运行已登记的 Web 具名测试',
     passed: 'Web 具名测试通过，执行与计数已保存',
@@ -101,7 +108,7 @@ const ACTION_MESSAGES = Object.freeze({
   }),
   'rpc-examples': Object.freeze({
     running: '正在核对接口文档样例与实际服务响应',
-    passed: '已登记接口样例执行通过，回执已绑定本次源码身份',
+    passed: '已登记接口样例执行通过，回执已绑定本次受测版本',
     failed: '接口样例核对未通过，请到接口合同查看执行回执',
   }),
   'pressure-quick': Object.freeze({
@@ -224,13 +231,14 @@ export function validateDevQaTestingAction(value) {
   }
   assertExactKeys(
     value.payload,
-    value.action.startsWith('pressure-')
+    value.action === CYCLE_ACTION ? ['idempotencyKey', 'proposalId'] : value.action.startsWith('pressure-')
       ? ['idempotencyKey', 'dataScale']
       : value.action === BUSINESS_CHAIN_RULE_ACTION
         ? ['idempotencyKey', 'chainKey']
         : value.action === NAMED_WEB_RULE_ACTION ? ['idempotencyKey', 'testId'] : ['idempotencyKey'],
     'testing action payload'
   )
+  if (value.action === CYCLE_ACTION && (typeof value.payload.proposalId !== 'string' || !/^[0-9a-f]{64}$/u.test(value.payload.proposalId))) throw new Error('invalid flow proposal')
   if (value.action.startsWith('pressure-'))
     { pressureDataScale(value.payload.dataScale) }
   if (value.action === BUSINESS_CHAIN_RULE_ACTION) {
@@ -284,11 +292,14 @@ export function buildDevQaTestingCommand({
   dataScale,
   chainKey,
   testId,
+  proposalId,
 }) {
   if (action.startsWith('pressure-')) pressureDataScale(dataScale)
   if (action === BUSINESS_CHAIN_RULE_ACTION) planChainRuleCheck(chainKey)
   if (action === NAMED_WEB_RULE_ACTION) requireNamedWebRule(testId)
+  if (action === CYCLE_ACTION && !/^[0-9a-f]{64}$/u.test(proposalId)) throw new Error('missing production proposal')
   const commands = {
+    [CYCLE_ACTION]: action === CYCLE_ACTION ? ['scripts/qa/transaction-browser-isolated.mjs', '--run', '--production-cycle', '--out', cycleDirectory(operationId)] : null,
     [NAMED_WEB_RULE_ACTION]: ['scripts/qa/named-web-rule-check.mjs', testId, operationId],
     [BUSINESS_CHAIN_RULE_ACTION]: action === BUSINESS_CHAIN_RULE_ACTION ? [
       'scripts/qa/business-chain-rule-check.mjs',
@@ -347,6 +358,7 @@ export function buildDevQaTestingCommand({
     env: {
       ...process.env,
       GIT_OPTIONAL_LOCKS: '0',
+      ...(action === CYCLE_ACTION ? { PLUSH_QA_PRODUCTION_PROPOSAL: proposalId } : {}),
       ...(action === 'rpc-examples' ? { [RPC_EXAMPLE_OPERATION_ENV]: operationId } : {}),
       PATH: [path.dirname(nodeRuntime), String(process.env.PATH || '')]
         .filter(Boolean)
@@ -416,6 +428,7 @@ function busyProjection(lock) {
 
 export function createDevQaTestingService({
   projectRoot,
+  readStructureHash,
   operationStore,
   processId = process.pid,
   processAlive = processIsAlive,
@@ -530,6 +543,13 @@ export function createDevQaTestingService({
         })
         return
       }
+      if (code === 0 && operation.action === CYCLE_ACTION) {
+        try {
+          await requireProductionModel(root, operation.proposalId, readStructureHash)
+          const report = await verifyCycle(root, operation)
+          if (!report.current)code = 1
+        } catch { code = 1 }
+      }
       if (code === 0 && operation.action.startsWith('pressure-')) {
         const evidence = readPressureReports(root, {
           id: `workbench-${operation.id}`,
@@ -615,6 +635,7 @@ export function createDevQaTestingService({
         dataScale: operation.dataScale,
         chainKey: operation.chainKey,
         testId: operation.testId,
+        proposalId: operation.proposalId,
         nodeRuntime,
         operationId: operation.id,
         projectRoot: root,
@@ -667,7 +688,7 @@ export function createDevQaTestingService({
       if (
         existing.action !== action ||
         existing.dataScale !== payload.dataScale ||
-        existing.chainKey !== payload.chainKey || existing.testId !== payload.testId
+        existing.chainKey !== payload.chainKey || existing.testId !== payload.testId || existing.proposalId !== payload.proposalId
       )
         { throw new Error('testing idempotency intent mismatch') }
       return {
@@ -699,6 +720,7 @@ export function createDevQaTestingService({
         dataScale: payload.dataScale,
         chainKey: payload.chainKey,
         testId: payload.testId,
+        proposalId: payload.proposalId,
         repository,
         operationId,
         now: now().toISOString(),
@@ -763,7 +785,7 @@ export function createDevQaTestingService({
         busy: busyProjection(readDevQaExecutionLock(store)),
         hooks: readHookGovernance(root),
         operations: Object.fromEntries(
-          DEV_TESTING_ACTIONS.filter((action) => action !== NAMED_WEB_RULE_ACTION).map((action) => [
+          DEV_TESTING_ACTIONS.filter((action) => action !== NAMED_WEB_RULE_ACTION && action !== CYCLE_ACTION).map((action) => [
             action,
             publicOperation(
               operations.find((operation) => operation.action === action) ||
@@ -772,6 +794,25 @@ export function createDevQaTestingService({
           ])
         ),
       }
+    },
+    listCycles() {
+      // Only identify candidates here. Opening a run checks the model and the complete receipt.
+      return listDevTestingOperations(store, { limit: 1000 })
+        .filter((op) => op.action === CYCLE_ACTION && op.exitCode === 0 &&
+          ['completed', 'not_proven'].includes(op.status))
+        .map(({ id, proposalId, finishedAt }) => ({ run: id, plan: proposalId, finishedAt }))
+    },
+    readCycle(operationId, proposalId) {
+      recoverInterruptedOperation()
+      const op = readDevTestingOperation(store, operationId)
+      if (op?.action !== CYCLE_ACTION || op.proposalId !== proposalId) throw new Error('unknown trial')
+      return op
+    },
+    async startCycle(value) {
+      const { action, payload } = validateDevQaTestingAction(value)
+      if (action !== CYCLE_ACTION) throw new Error('invalid cycle action')
+      await requireProductionModel(root, payload.proposalId, readStructureHash)
+      return start(action, payload)
     },
     readOperation(operationId) {
       recoverInterruptedOperation()
@@ -793,6 +834,7 @@ export function createDevQaTestingService({
     },
     async act(value) {
       const action = validateDevQaTestingAction(value)
+      if (action.action === CYCLE_ACTION) throw new Error('local trial required')
       return start(action.action, action.payload)
     },
   }
@@ -811,12 +853,16 @@ function sendJson(response, statusCode, payload, headers = {}) {
 
 export function createDevQaTestingMiddleware({
   projectRoot,
+  readStructureHash,
+  loadProjectMap = () => import('./devQaTestingProcessMap.mjs'),
+  localWorkbench = false,
   service,
   roundService,
   csrfToken = randomBytes(32).toString('base64url'),
 } = {}) {
-  const testingService = service || createDevQaTestingService({ projectRoot })
+  const testingService = service || createDevQaTestingService({ projectRoot, readStructureHash })
   const root = path.resolve(projectRoot || process.cwd())
+  const flowHandler = createFlowHandler({ root, localWorkbench, testingService, sendJson, readStructureHash })
   const rounds = roundService || createDevVerificationRoundService({ root, runner: testingService })
   return async (request, response, next) => {
     let requestUrl
@@ -841,13 +887,14 @@ export function createDevQaTestingMiddleware({
       })
       return
     }
+    if (requestPath === FLOW_API || requestPath.startsWith(`${FLOW_API}/`)) return flowHandler(request, response, requestUrl)
     if (requestPath === DEV_TESTING_PROJECT_MAP_API) {
       if (request.method !== 'GET') {
         sendJson(response, 405, { status: 'failed', message: '项目测试流程仅支持读取' }, { Allow: 'GET' })
         return
       }
       try {
-        const { selectDevQaTestingMap } = await import('./devQaTestingProcessMap.mjs')
+        const { selectDevQaTestingMap } = await loadProjectMap(root)
         sendJson(response, 200, await selectDevQaTestingMap(root, requestUrl.searchParams))
       } catch (error) {
         const status = [400, 404, 503].includes(error?.status) ? error.status : 503
@@ -934,18 +981,14 @@ export function createDevQaTestingMiddleware({
         if (requestUrl.search) {
           throw new Error('testing action query is unsupported')
         }
-        sendJson(
-          response,
-          202,
-          await testingService.act(
-            validateDevQaTestingAction(
-              await readJsonBody(request, {
-                maxBytes: MAX_QA_TESTING_REQUEST_BYTES,
-                label: 'testing request',
-              })
-            )
-          )
-        )
+        const intent = validateDevQaTestingAction(await readJsonBody(request, {
+          maxBytes: MAX_QA_TESTING_REQUEST_BYTES, label: 'testing request',
+        }))
+        if (intent.action === CYCLE_ACTION && !localFlowRequest(request, localWorkbench)) {
+          sendJson(response, 403, { status: 'failed', message: '此验收仅支持本机独立工作台' })
+          return
+        }
+        sendJson(response, 202, intent.action === CYCLE_ACTION ? await testingService.startCycle(intent) : await testingService.act(intent))
         return
       }
       if (request.method === 'GET' && requestPath === DEV_QA_TESTING_API_PATH) {
@@ -995,7 +1038,17 @@ export function createDevQaTestingPlugin(options = {}) {
     name: 'plush-dev-qa-testing',
     apply: 'serve',
     configureServer(server) {
-      server.middlewares.use(createDevQaTestingMiddleware(options))
+      server.middlewares.use(createDevQaTestingMiddleware({
+        ...options,
+        // 目录、专题和搜索跟随 Vite 的依赖失效，避免与当前链路定义分属两个版本。
+        loadProjectMap: (root) => server.ssrLoadModule(path.join(root, 'web/dev-server/devQaTestingProcessMap.mjs')),
+        // A running workbench must compare a proposal with the same catalogue
+        // Vite serves to the page, including changed rules and action bindings.
+        readStructureHash: async (root) => {
+          const trials = await server.ssrLoadModule(path.join(root, 'web/dev-server/devFlowTrials.mjs'))
+          return trials.flowStructureHash
+        },
+      }))
     },
   }
 }

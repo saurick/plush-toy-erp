@@ -328,7 +328,7 @@ test('空间变大展开少量动作，变窄收纳，确认中不迁移触发�
   assert.equal(Boolean(more()), false, '少量动作在窄容器仍能放下时不强制收纳')
 })
 
-test('放得下时完整展示动作，按钮颜色和临时忙碌不改变分组', async (t) => {
+test('其他操作固定收纳，按钮颜色和临时忙碌不改变分组', async (t) => {
   installActionSpace(t, 600)
   const [{ SelectionActionBar }, { Button, Space }] = await Promise.all([import('./BusinessListLayout.jsx'), import('antd')])
   const container = document.createElement('div')
@@ -340,14 +340,16 @@ test('放得下时完整展示动作，按钮颜色和临时忙碌不改变分�
   )))
   const direct = () => [...container.querySelectorAll('.erp-business-selection-action-bar__record-actions button')].map((button) => button.textContent.replace(/\s+/gu, ''))
   await render()
-  assert.deepEqual(direct(), ['编辑', '判定合格', '判定不合格', '查看', '打印', '重新读取'])
-  assert.deepEqual([...container.querySelectorAll('.erp-business-selection-action-bar__compact-visible .erp-business-selection-action-bar__group-heading')].map((node) => node.textContent), ['业务办理', '查看与关联', '其他操作'])
+  assert.deepEqual(direct(), ['编辑', '判定合格', '判定不合格', '查看', '更多操作2'])
+  assert.deepEqual([...container.querySelectorAll('.erp-business-selection-action-bar__compact-visible .erp-business-selection-action-bar__group-heading')].map((node) => node.textContent), ['业务办理', '查看与关联'])
+  const other = document.querySelector('.erp-business-selection-action-menu [aria-label="其他操作"]')
+  assert.deepEqual([...other.querySelectorAll('button')].map((button) => button.textContent.replace(/\s+/gu, '')), ['打印', '重新读取'])
   const measurement = container.querySelector('.erp-business-selection-action-bar__measure')
   assert.equal(measurement.getAttribute('aria-hidden'), 'true')
   assert.equal(measurement.hasAttribute('inert'), true, '测量副本不参与焦点与操作')
   busy = true
   await render()
-  assert.deepEqual(direct(), ['编辑', '判定合格', '判定不合格', '查看', '打印', '重新读取'])
+  assert.deepEqual(direct(), ['编辑', '判定合格', '判定不合格', '查看', '更多操作2'])
   assert.equal([...container.querySelectorAll('button')].find((button) => button.textContent.replace(/\s+/gu, '') === '编辑').disabled, true)
 })
 
@@ -525,7 +527,8 @@ test('表格工具保留导出和列设置各自回调，禁用导出不能执�
   await render()
   assert.equal(container.querySelector('button').getAttribute('aria-label'), '表格工具')
   await open()
-  await act(async () => item('导出筛选结果').click())
+  assert.deepEqual([...document.querySelectorAll('[role="menuitem"]')].map((node) => node.textContent), ['导出筛选结果（Excel）', '列设置'])
+  await act(async () => item('导出筛选结果（Excel）').click())
   assert.equal(exported, 1)
   assert.equal(configured, 0)
   await open()
@@ -535,8 +538,8 @@ test('表格工具保留导出和列设置各自回调，禁用导出不能执�
   disabled = true
   await render()
   await open()
-  assert.equal(item('导出筛选结果').getAttribute('aria-disabled'), 'true')
-  await act(async () => item('导出筛选结果').click())
+  assert.equal(item('导出筛选结果（Excel）').getAttribute('aria-disabled'), 'true')
+  await act(async () => item('导出筛选结果（Excel）').click())
   assert.equal(exported, 1)
 })
 
@@ -948,9 +951,13 @@ test('动作增长到 9、18、30 项时任务协作直达，分类完整且缩�
     assert.equal(menu.querySelectorAll('[data-growth-action]').length, count, '菜单打开时不移动当前项')
     await act(async () => more().click())
     await settle()
-    assert.equal(container.querySelectorAll('[data-growth-action]').length, count)
+    const direct = container.querySelectorAll('.erp-business-selection-action-bar__compact-visible [data-growth-action]')
+    const hidden = document.querySelectorAll('.erp-business-selection-action-menu [data-growth-action]')
+    assert.equal(direct.length, Math.min(count - 1, 9), '保留任务协作，整栏至多十个按钮')
+    assert.equal(direct.length + hidden.length, count, '直接和收纳入口合计不变')
+    assert.equal(new Set([...direct, ...hidden].map((item) => item.dataset.growthAction)).size, count)
     assert.equal(container.querySelector('.erp-business-selection-action-bar__compact-visible button') === task, true)
-    assert.equal(Boolean(more()), false, '空间足够时全部直接显示')
+    assert.equal(more().getAttribute('aria-label'), `更多操作，共 ${hidden.length} 项`)
   }
   const task = container.querySelector('.erp-business-selection-action-bar__compact-visible button')
   await act(async () => task.click())
@@ -1068,4 +1075,38 @@ test('手机只提供适合触屏的当前操作，电脑覆盖相同权限下�
     if (index === 2) await act(async () => [...actionHost.querySelectorAll('button')].find((button) => button.textContent === '提交合同').click())
   }
   assert.equal(handled, 1)
+})
+
+test('查看与关联达到上限时，相关单据下拉在直显和收纳中都保留唯一触发按钮', async (t) => {
+  installActionSpace(t, 1200)
+  const [{ SelectionActionBar, BusinessActionTooltip }, { Button, Dropdown }] =
+    await Promise.all([import('./BusinessListLayout.jsx'), import('antd')])
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  t.after(async () => {
+    await act(async () => root.unmount())
+    container.remove()
+  })
+  const views = ['查看详情', '查看交付进度', '查看审批'].map((label) =>
+    createElement(Button, { key: label, 'data-business-action-role': 'view' }, label)
+  )
+  const related = createElement(
+    BusinessActionTooltip,
+    { disabled: false },
+    createElement(
+      Dropdown,
+      { menu: { items: [{ key: 'receipt', label: '收货记录' }] } },
+      createElement(Button, { 'aria-label': '相关单据', 'data-business-action-role': 'related' }, '相关单据')
+    )
+  )
+  for (const count of [0, 2, 3, 0]) {
+    for (const selectedCount of [0, 1, 0]) {
+      await act(async () => root.render(createElement(SelectionActionBar, { selectedCount }, views.slice(0, count), related)))
+      await act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      const triggers = document.querySelectorAll('button[aria-label="相关单据"]')
+      assert.equal(triggers.length, 1)
+      assert.equal(Boolean(triggers[0].closest('.erp-business-selection-action-menu')), count === 3)
+      assert.equal(triggers[0].disabled, selectedCount === 0)
+    }
+  }
 })

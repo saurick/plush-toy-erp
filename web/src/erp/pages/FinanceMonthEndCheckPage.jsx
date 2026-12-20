@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
 import { Button, Descriptions, Space, Tag } from 'antd'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import BusinessModal from '../components/business-list/BusinessModal.jsx'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import BusinessLink from '../components/business-list/BusinessLink.jsx'
-import { BusinessDataTable, BusinessOperationPanel, BusinessPageLayout } from '../components/business-list/BusinessListLayout.jsx'
+import { BusinessActionTooltip, SelectionActionBar, SelectionClearAction, BusinessDataTable, BusinessOperationPanel, BusinessPageLayout } from '../components/business-list/BusinessListLayout.jsx'
 import ReviewMonthPicker from '../components/finance/ReviewMonthPicker.jsx'
 import { useMonthlyCostTrial } from '../components/finance/MonthlyCostTrialProvider.jsx'
 import { calculateMonthlyCost, formatTrialAmount, MONTHLY_COST_PATH, summarizeMonthlyCosts } from '../utils/monthlyCostTrial.mjs'
@@ -75,6 +76,9 @@ export default function FinanceMonthEndCheckPage() {
     status: check.external ? '外部办理' : check.key === 'cost' && cost.ready ? '试算就绪' : '待核',
     destinations: (check.destinations || []).filter(({ path }) => visibleMenuPaths.includes(path)),
   }))
+  const [selection, setSelection] = useState(null)
+  const currentRow = rows.find((row) => selection?.month === month && row.key === selection.id)
+  const openRow = (row) => setOpenKey(row.key)
   const selected = rows.find(({ key }) => key === openKey)
 
   function destinationLink({ path, label, carryMonth }) {
@@ -117,8 +121,28 @@ export default function FinanceMonthEndCheckPage() {
             }}
           />
         )}
+      >
+        <SelectionActionBar embedded selectedCount={currentRow ? 1 : 0} selectedLabel={currentRow?.title}>
+          <SelectionClearAction selectedCount={currentRow ? 1 : 0} onClear={() => setSelection(null)} />
+          <BusinessActionTooltip disabled={!currentRow} disabledReason="请先选择一条记录">
+            <Button icon={recordActionIcons.view} data-business-action-role="view" data-business-action-key="view-details" disabled={!currentRow} onClick={() => openRow(currentRow)}>
+              查看检查项
+            </Button>
+          </BusinessActionTooltip>
+        </SelectionActionBar>
+      </BusinessOperationPanel>
+      <BusinessDataTable
+        rowSelection={{
+          type: 'radio',
+          selectedRowKeys: currentRow ? [currentRow.key] : [],
+          onChange: ([id]) => setSelection({ month, id }),
+        }}
+        onOpenRecord={openRow}
+        rowKey="key"
+        columns={columns}
+        dataSource={rows}
+        pagination={false}
       />
-      <BusinessDataTable rowKey="key" columns={columns} dataSource={rows} pagination={false} />
       {selected && (
         <BusinessModal
           open

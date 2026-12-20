@@ -8,6 +8,7 @@ import {
 import { PrintAppendixImages } from './PrintAppendixImages.jsx'
 import {
   MATERIAL_DETAIL_COLUMNS,
+  materialPrintSubtotal,
   MATERIAL_DETAIL_COLUMN_WIDTHS,
   engineeringImageSlots,
 } from '../../data/engineeringPrintTemplates.mjs'
@@ -17,6 +18,7 @@ import {
   isMergeTopLeftCell,
 } from '../../utils/detailCellMerge.mjs'
 
+const NUMERIC_COLUMNS = new Set(['pieces', 'unitUsage', 'lossRate', 'totalUsage'])
 const SHORT_META_FIELDS = new Set(['quantityText', 'spareText', 'dateText'])
 
 function MaterialDetailPaper({
@@ -176,6 +178,7 @@ function MaterialDetailPaper({
                 if (merge && !isMergeTopLeftCell(merge, rowIndex, colIndex)) {
                   return null
                 }
+                const subtotal = materialPrintSubtotal(draft, merge)
                 const isSelectionAnchor =
                   activeCell?.rowIndex === rowIndex &&
                   activeCell?.colIndex === colIndex
@@ -194,6 +197,7 @@ function MaterialDetailPaper({
                       merge ? merge.colEnd - merge.colStart + 1 : undefined
                     }
                     className={[
+                      NUMERIC_COLUMNS.has(column.key) ? 'erp-material-detail-table__number' : '',
                       merge ? 'erp-engineering-print-cell--merged' : '',
                       isSelectedCell
                         ? 'erp-engineering-print-cell--selected'
@@ -220,11 +224,12 @@ function MaterialDetailPaper({
                       value={line[column.key]}
                       multiline={column.key === 'remark'}
                       rich
-                      className="erp-material-detail-table__editable"
+                      className={`erp-material-detail-table__editable${subtotal ? ' erp-material-detail-table__editable--with-total' : ''}`}
                       onCommit={(value) =>
                         onLineChange(rowIndex, column.key, value)
                       }
                     />
+                    {subtotal ? <small className="erp-material-detail-table__subtotal">{subtotal}</small> : null}
                   </td>
                 )
               })}

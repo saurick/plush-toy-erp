@@ -173,12 +173,38 @@ def acquire(mutex, seconds, paths):
         signal.signal(signal.SIGALRM, previous)
 
 
+def decision_message(root, message, decisions):
+    if re.search(r"(?im)^\s*Requirement-Decision\s*[:=]", message):
+        raise Refused("请用 --decision 关联已确认的需求版本，不手填追踪标识")
+    if not decisions:
+        return message
+    if len(set(decisions)) != len(decisions) or not all(
+        re.fullmatch(r"[1-9]\d*:[1-9]\d*", item) for item in decisions
+    ):
+        raise Refused("需求版本须为不重复的 记录ID:版本号")
+    try:
+        result = subprocess.run(
+            ["node", str(Path(root) / "web/dev-server/productChangeCli.mjs"), "trailer", *decisions],
+            cwd=root, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
+            capture_output=True, text=True, timeout=15, check=True,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise Refused("无法核实需求决定，检查工作台专用库、状态和版本") from error
+    trailers = result.stdout.splitlines()
+    if len(set(trailers)) != len(decisions) or len(trailers) != len(decisions) or not all(
+        re.fullmatch("Requirement-Decision: [a-f0-9]{64}", line) for line in trailers
+    ):
+        raise Refused("需求决定标识不完整")
+    return message.rstrip() + "\n\n" + "\n".join(trailers)
+
+
 def commit(args):
     reject_skip_environment()
     if any(os.environ.get(key) for key in ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")):
         raise Refused("提交入口不接受外部 Git 目录或 index 覆盖")
     patch_file = Path(args.patch).resolve() if args.patch else None
     root, index = repository()
+    message = decision_message(root, args.message, args.decision)
     base = value("rev-parse", "--verify", f"{args.base}^{{commit}}")
     parent = value("rev-parse", "--verify", f"{args.merge_parent}^{{commit}}") if args.merge_parent else None
     if value("config", "--get", "core.hooksPath", ok=(0, 1)) != ".githooks":
@@ -262,7 +288,7 @@ def commit(args):
                 )
                 result = subprocess.run(
                     ["git", "-c", "core.lockfilePid=true", "-c", f"core.hooksPath={frozen / '.githooks'}",
-                     "commit", "-m", args.message],
+                     "commit", "-m", message],
                     env=env, pass_fds=(mutex.fileno(),),
                 )
                 if result.returncode:
@@ -300,6 +326,7 @@ def main():
     parser.add_argument("--verify", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--base", help="已审查补丁/文件对应的完整 HEAD SHA")
     parser.add_argument("--message", help="提交说明")
+    parser.add_argument("--decision", action="append", default=[], help="关联已确认的工作台决定，记录ID:版本号，可重复")
     parser.add_argument("--patch", help="已审查的 Git 补丁（支持混合文件和 binary diff）")
     parser.add_argument("--merge-parent", help="已授权合并的第二父提交完整 SHA；须配合 --patch 且等于无冲突标准合并树")
     parser.add_argument("--wait-seconds", type=float, default=45, help="操作系统互斥等待上限，0–60 秒，默认 45")

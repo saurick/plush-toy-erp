@@ -107,6 +107,20 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'integer | string',
       }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "document_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok || filter.Source != biz.BusinessAuditSource || filter.TargetType == ""”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "document_id")',
+        name: 'document_id',
+        required: '条件必填（document_id 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'document_id',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_audit.go',
+          symbol: 'checkAuditFilter',
+        }),
+        type: 'integer',
+      }), Object.freeze({
         description: '解析器 `getString`；调用 `getString(pm, "event_key")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
         expression: 'getString(pm, "event_key")',
         name: 'event_key',
@@ -162,6 +176,17 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'integer',
       }), Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "risk_level")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
+        expression: 'getString(pm, "risk_level")',
+        name: 'risk_level',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_dispatch_admin.go',
+          symbol: 'jsonrpcDispatcher.handleAdmin',
+        }),
+        type: 'string',
+      }), Object.freeze({
         description: '解析器 `getString`；调用 `getString(pm, "source")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
         expression: 'getString(pm, "source")',
         name: 'source',
@@ -196,6 +221,14 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([Object.freeze({
+        expression: '"document_types": access.Options()',
+        name: 'result.data.document_types',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_dispatch_admin.go',
+          symbol: 'jsonrpcDispatcher.handleAdmin',
+        }),
+        type: '待核对',
+      }), Object.freeze({
         expression: '"events": runtimeAuditEventsToAny(result.Events)',
         name: 'result.data.events',
         source: Object.freeze({
@@ -565,6 +598,47 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+    }),
+    list_document_history: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_dispatch_admin.go',
+        symbol: 'jsonrpcDispatcher.handleAdmin',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "document_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok || biz.DocumentAuditLabel(kind) == ""”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "document_id")',
+        name: 'document_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_dispatch_admin.go',
+          symbol: 'jsonrpcDispatcher.handleAdmin',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `DocumentAuditLabel`；调用 `biz.DocumentAuditLabel(kind)`。',
+        expression: 'biz.DocumentAuditLabel(kind)',
+        name: 'document_type',
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_dispatch_admin.go',
+          symbol: 'jsonrpcDispatcher.handleAdmin',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCNonNegativeInt`；调用 `getOptionalJSONRPCNonNegativeInt(pm, "offset")`。',
+        expression: 'getOptionalJSONRPCNonNegativeInt(pm, "offset")',
+        name: 'offset',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_dispatch_admin.go',
+          symbol: 'jsonrpcDispatcher.handleAdmin',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
     }),
     list_partners: Object.freeze({
       emptyData: false,
@@ -13810,6 +13884,77 @@ export const RpcInspection = Object.freeze({
       })]),
       response: Object.freeze([]),
     }),
+    confirm_production_rework_handover: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_operational_fact.go',
+        symbol: 'jsonrpcDispatcher.handleOperationalFact',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getRequiredJSONRPCNumeric20Scale6`；调用 `getRequiredJSONRPCNumeric20Scale6(pm, "counted_quantity")`。 十进制字符串，保留精度；不以 JSON 浮点数代替。 拒绝条件：“!ok || !qOK || !wOK || !lOK”。',
+        expression: 'getRequiredJSONRPCNumeric20Scale6(pm, "counted_quantity")',
+        name: 'counted_quantity',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_production.go',
+          symbol: 'jsonrpcDispatcher.handleOperationalFactProduction',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "customer_key")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
+        expression: 'getString(pm, "customer_key")',
+        name: 'customer_key',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_production.go',
+          symbol: 'jsonrpcDispatcher.handleOperationalFactProduction',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "expected_version")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok || actorID <= 0”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "expected_version")',
+        name: 'expected_version',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_shared.go',
+          symbol: 'operationalFactStatusMutationFromParams',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "id")',
+        name: 'id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_shared.go',
+          symbol: 'operationalFactStatusMutationFromParams',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "lot_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok || !qOK || !wOK || !lOK”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "lot_id")',
+        name: 'lot_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_production.go',
+          symbol: 'jsonrpcDispatcher.handleOperationalFactProduction',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "warehouse_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok || !qOK || !wOK || !lOK”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "warehouse_id")',
+        name: 'warehouse_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_production.go',
+          symbol: 'jsonrpcDispatcher.handleOperationalFactProduction',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+    }),
     create_finance_credit_note: Object.freeze({
       emptyData: false,
       emptyParameters: false,
@@ -21118,6 +21263,20 @@ export const RpcInspection = Object.freeze({
           symbol: 'productionOrderPlanAdjustmentFromParams',
         }),
         type: 'integer',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!ok || review == ""”。',
+        expression: 'raw.(string)',
+        name: 'review_action',
+        required: '条件必填（review_action 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'review_action',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_order_adjust.go',
+          symbol: 'productionOrderPlanAdjustmentFromParams',
+        }),
+        type: 'string',
       })]),
       response: Object.freeze([]),
     }),
@@ -24825,6 +24984,27 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'integer | string',
       }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCID`；调用 `getOptionalJSONRPCID(pm, "id")`。',
+        expression: 'getOptionalJSONRPCID(pm, "id")',
+        name: 'id',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_order_document.go',
+          symbol: 'jsonrpcDispatcher.handlePurchaseOrderDocument',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCBool`；调用 `getOptionalJSONRPCBool(pm, "include_receipt_progress")`。',
+        expression: 'getOptionalJSONRPCBool(pm, "include_receipt_progress")',
+        name: 'include_receipt_progress',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_order_document.go',
+          symbol: 'jsonrpcDispatcher.handlePurchaseOrderDocument',
+        }),
+        type: 'boolean',
+      }), Object.freeze({
         description: '解析器 `getOptionalJSONRPCBool`；调用 `getOptionalJSONRPCBool(params, "include_status_counts")`。',
         expression: 'getOptionalJSONRPCBool(params, "include_status_counts")',
         name: 'include_status_counts',
@@ -27404,7 +27584,7 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'integer | string',
       }), Object.freeze({
-        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!valid || !jsonRPCParamsAllowed(pm, "id")”。',
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!valid || !jsonRPCParamsAllowed(pm, "id", "workbook")”。',
         expression: 'getRequiredJSONRPCPositiveInt(pm, "id")',
         name: 'id',
         required: '条件必填（id 有值）',
@@ -27470,6 +27650,20 @@ export const RpcInspection = Object.freeze({
         source: Object.freeze({
           path: 'server/internal/service/jsonrpc_sales_order_export.go',
           symbol: 'salesOrderListFilterFromParams',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!ok || (mode != biz.SalesWorkbookLines && mode != biz.SalesWorkbookDelivery)”。',
+        expression: 'raw.(string)',
+        name: 'workbook',
+        required: '条件必填（workbook 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'workbook',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_export.go',
+          symbol: 'jsonrpcDispatcher.exportSalesOrders',
         }),
         type: 'string',
       })]),

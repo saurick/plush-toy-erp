@@ -2,11 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  DEV_COVERAGE_ACTION_API_PATH,
   DEV_COVERAGE_OPERATION_API_PREFIX,
   DEV_COVERAGE_OPERATION_KIND,
-  DEV_COVERAGE_SESSION_API_PATH,
-  createDevCoverageIdempotencyKey,
   createDevCoverageOperationClient,
   getDevCoverageOperationPresentation,
   normalizeDevCoverageOperation,
@@ -97,51 +94,17 @@ test('coverage operation presentation reports bounded baseline progress', () => 
   assert.equal(issues.percentage, 100)
 })
 
-test('coverage client posts only the fixed intent and polls only its operation id', async () => {
-  const calls = []
+test('覆盖采集记录仅允许按运行编号读取', async () => {
   const client = createDevCoverageOperationClient({
     async fetchImpl(url, options) {
-      calls.push({ url, options })
-      if (url === DEV_COVERAGE_SESSION_API_PATH) {
-        return jsonResponse({
-          kind: 'plush.dev-qa-coverage-session',
-          apiPath: '/__dev/api/qa/coverage',
-          csrfToken: 's'.repeat(43),
-        })
-      }
-      if (url === DEV_COVERAGE_ACTION_API_PATH) {
-        return jsonResponse({
-          kind: 'plush.dev-qa-coverage-action-result',
-          action: 'collect',
-          reused: false,
-          operation: operation(),
-        })
-      }
-      return jsonResponse({
-        kind: 'plush.dev-qa-coverage-operation-result',
-        operation: operation({ stage: 'web' }),
-      })
+      assert.equal(url, `${DEV_COVERAGE_OPERATION_API_PREFIX}/${ID}`)
+      assert.equal(options.method, 'GET')
+      assert.equal(options.body, undefined)
+      return jsonResponse({ kind: 'plush.dev-qa-coverage-operation-result', operation: operation({ stage: 'web' }) })
     },
   })
-  const key = createDevCoverageIdempotencyKey({ randomUUID: () => ID })
-  assert.equal(key, `coverage:collect:baseline:${ID}`)
-  await client.start(key)
-  await client.read(ID)
-
-  assert.deepEqual(
-    calls.map(({ url }) => url),
-    [
-      DEV_COVERAGE_SESSION_API_PATH,
-      DEV_COVERAGE_ACTION_API_PATH,
-      `${DEV_COVERAGE_OPERATION_API_PREFIX}/${ID}`,
-    ]
-  )
-  assert.deepEqual(JSON.parse(calls[1].options.body), {
-    action: 'collect',
-    payload: { idempotencyKey: key },
-  })
-  assert.equal(calls[1].options.headers['X-CSRF-Token'], 's'.repeat(43))
-  assert.equal(JSON.stringify(calls).includes('command'), false)
+  assert.deepEqual(Object.keys(client), ['read'])
+  assert.equal((await client.read(ID)).stage, 'web')
 })
 
 test('coverage client rejects invalid ids and malformed response contracts', async () => {
@@ -154,4 +117,13 @@ test('coverage client rejects invalid ids and malformed response contracts', asy
   })
   await assert.rejects(() => client.read('../private'), /任务标识无效/u)
   await assert.rejects(() => client.read(ID), /unsupported fields/u)
+})
+
+test('只读采集跟踪拒绝另一次任务的有效回执', async () => {
+  const client = createDevCoverageOperationClient({
+    fetchImpl: async () => jsonResponse({
+      kind: 'plush.dev-qa-coverage-operation-result', operation: operation(),
+    }),
+  })
+  await assert.rejects(client.read('00000000-0000-4000-8000-000000000009'))
 })

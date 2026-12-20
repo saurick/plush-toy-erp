@@ -5,7 +5,7 @@ import { TaskBusinessInformationContext } from '../../hooks/useBusinessPageConte
 import WorkflowTaskHandlingChain from './WorkflowTaskHandlingChain.jsx'
 import './workflowTaskInformation.css'
 
-export default function WorkflowTaskInformation({ overview, business, businessNotice, handling, records, hidden }) {
+export default function WorkflowTaskInformation({ overview, business, businessNotice, handling, records, view }) {
   const information = useContext(TaskBusinessInformationContext)
   const sourceID = Number(handling.task?.source_id)
   const hasSource = sourceID > 0 && handling.task.source_type !== 'business_followup'
@@ -15,9 +15,9 @@ export default function WorkflowTaskInformation({ overview, business, businessNo
   const summary = !business && !businessNotice && !hasSource ? emptyBusiness : ''
 
   return (
-    <div className="workflow-task-information" hidden={hidden}>
+    <div className="workflow-task-information" ref={view.setInformationHost} tabIndex={-1} role="group" aria-label={view.showData ? '任务资料' : '任务信息正文'}>
       <div>{overview}</div>
-      <section className={`workflow-task-info-card workflow-task-information__business${summary ? ' workflow-task-section-summary' : ''}`} aria-label="业务资料">
+      <section hidden={!view.showData} className={`workflow-task-info-card workflow-task-information__business${summary ? ' workflow-task-section-summary' : ''}`} aria-label="业务资料">
         <div className="workflow-task-info-card__heading workflow-task-section-heading">
           <h3><FileTextOutlined className="workflow-task-section-heading__icon" aria-hidden="true" />业务资料</h3>
           {summary ? <span className="workflow-task-section-summary__status">{summary}</span> : null}
@@ -25,8 +25,8 @@ export default function WorkflowTaskInformation({ overview, business, businessNo
         <div ref={information?.setHost} className="workflow-task-information__source" data-testid="workflow-task-business-information">{information?.retained}</div>
         {business || (summary ? null : <AppEmpty variant="inline" className="workflow-task-information__business-empty" description={emptyBusiness} />)}
       </section>
-      <WorkflowTaskHandlingChain {...handling} showEmptySections focused />
-      <div>{records}</div>
+      <WorkflowTaskHandlingChain {...handling} showData={view.showData} />
+      <div hidden={view.showData}>{records}</div>
     </div>
   )
 }

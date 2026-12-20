@@ -113,7 +113,7 @@ test('configuration boundary failures are visible with actual and required value
   }
   const panel = (nextOverview, activeSection) => h(CustomerConfigReview, {
     route: { overview: nextOverview, activeSection, activeDetail: '', fieldQuery: '', fieldScope: '' },
-    operations: { dryRunState: { status: 'idle' }, applyState: { status: 'idle' } },
+    operations: { dryRunState: { status: 'idle' } },
   })
   await render(async ({ container, update }) => {
     await update(panel(blocked, 'fields'))
@@ -154,11 +154,11 @@ test('configuration comparison shows paths, record selectors and falsy values fr
     await update(compare({ ...overview, customerPackageSummary: changed }))
     const table = () => container.querySelector('table[aria-label="配置字段及影响"]')
     const values = () => table().querySelector('tbody')
-    const locationCodes = (row) => [...row.querySelectorAll('td[data-customer-value-label="配置文件位置"] code')]
+    const locationCodes = (row) => [...row.querySelectorAll('td[data-customer-value-label="配置字段键"] code')]
       .map((node) => node.textContent)
     const previewValue = (row) => row.querySelector('td[data-customer-value-label="客户包预览值"]').textContent
     assert.deepEqual([...table().querySelectorAll('thead th')].map((node) => node.textContent.trim()), [
-      '配置字段', '配置文件位置', '系统默认值', '客户包预览值', '用途与影响',
+      '配置字段', '配置字段键', '系统默认值', '客户包预览值', '用途与影响',
     ])
     const row = values().firstElementChild
     assert.equal(row.querySelector('th').firstChild.textContent, module.label)

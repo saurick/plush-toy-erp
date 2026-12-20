@@ -76,11 +76,11 @@ test('finance payments and account adjustments retain independent column-order t
 test('finance payments: exports complete active-tab filters with readable values', () => {
   assert.match(
     exportSource,
-    /const exportPaymentRows = useCallback\([\s\S]*?listAllFinancePayments\([\s\S]*?status: paymentStatusFilter,[\s\S]*?direction: paymentDirectionFilter,[\s\S]*?downloadBusinessListCSV\(\{[\s\S]*?columns: paymentExportColumns,[\s\S]*?rows,/u
+    /const loadPaymentRows = useCallback\([\s\S]*?listAllFinancePayments\([\s\S]*?status: paymentStatusFilter,[\s\S]*?direction: paymentDirectionFilter,[\s\S]*?const exportPaymentRows = useCallback[\s\S]*?await loadPaymentRows[\s\S]*?downloadBusinessList\(\{[\s\S]*?columns: paymentExportColumns,[\s\S]*?rows,/u
   )
   assert.match(
     exportSource,
-    /const exportCreditRows = useCallback\([\s\S]*?listAllFinanceCreditNotes\([\s\S]*?status: creditStatusFilter[\s\S]*?downloadBusinessListCSV\(\{[\s\S]*?columns: creditExportColumns,[\s\S]*?rows,/u
+    /const exportCreditRows = useCallback\([\s\S]*?listAllFinanceCreditNotes\([\s\S]*?status: creditStatusFilter[\s\S]*?downloadBusinessList\(\{[\s\S]*?columns: creditExportColumns,[\s\S]*?rows,/u
   )
 
   for (const text of [

@@ -27,7 +27,7 @@ const node = {
   outcome: '',
 }
 
-export function createMobileInputScenarios() {
+export function createMobileInputScenarios({ outputDir }) {
   return ['light', 'dark'].map((themeMode) => ({
     name: `mobile-input-controls-${themeMode}`,
     path: `${fixturePath}?theme=${themeMode}`,
@@ -105,6 +105,19 @@ export function createMobileInputScenarios() {
         name: '确认审批通过',
         exact: true,
       })
+      const checkPrimary = async (button, state) => {
+        await page.mouse.move(1, 1)
+        await waitForFiniteAnimations(page)
+        assert(await button.isEnabled(), `可提交的审批操作不可用 ${themeMode}/${state}`)
+        const paint = await button.evaluate((element) => ({
+          foreground: getComputedStyle(element.querySelector('span')).color,
+          background: getComputedStyle(element).backgroundColor,
+        }))
+        const contrast = getContrastRatio(parseRgb(paint.foreground), parseRgb(paint.background))
+        assert(contrast >= 4.5, `审批按钮文字难辨 ${themeMode}/${state} ${JSON.stringify(paint)}`)
+        console.log('[mobile-approval-contrast]', themeMode, state, JSON.stringify({ ...paint, contrast }))
+        await page.screenshot({ path: `${outputDir}/mobile-approval-${themeMode}-${state}.png` })
+      }
       const output = page.getByTestId('input-submission')
       const footer = page.locator('.mobile-task-action-footer')
       const blocked = footer.getByRole('alert').filter({ hasText: '审批表单读取或核对失败' })
@@ -135,6 +148,17 @@ export function createMobileInputScenarios() {
         ) >= 4.5,
         JSON.stringify(titlePaint)
       )
+      const controls = page.locator('.mobile-task-action-input, .mobile-task-action-choice__radio:not(:checked)')
+      await waitForFiniteAnimations(page)
+      const borders = await controls.evaluateAll((fields) => fields.map((field) => {
+        const style = getComputedStyle(field)
+        return { tag: field.tagName, border: style.borderColor, width: style.borderWidth, background: style.backgroundColor }
+      }))
+      assert(borders.length >= 3, '审批意见、数量、未选中的审批选项均应可见')
+      for (const item of borders) {
+        assert(Number.parseFloat(item.width) >= 1 && getContrastRatio(parseRgb(item.border), parseRgb(item.background)) >= 3,
+          `手机审批控件边框过浅 ${themeMode} ${JSON.stringify(item)}`)
+      }
       await assertMobileEditableInputSize(page, `审批输入 ${themeMode}`)
       assert.equal(await quantity.getAttribute('inputmode'), 'decimal')
 
@@ -172,6 +196,7 @@ export function createMobileInputScenarios() {
         assert.equal(await output.textContent(), 'null')
       }
       await quantity.fill('12.345678')
+      await checkPrimary(submit, 'approve')
       assert.equal(await quantityHint.isVisible(), true, '填写数量后仍可查看留空规则')
       assert.equal(await quantity.getAttribute('aria-invalid'), 'false')
       await submit.click()
@@ -198,7 +223,9 @@ export function createMobileInputScenarios() {
       )
       await quantity.waitFor({ state: 'detached' })
       assert.equal(await quantity.count(), 0, '离开审批通过后不残留批准数量输入')
-      await page.getByRole('button', { name: '确认审批退回', exact: true }).click()
+      const rejectSubmit = page.getByRole('button', { name: '确认审批退回', exact: true })
+      await checkPrimary(rejectSubmit, 'reject')
+      await rejectSubmit.click()
       assert.equal(JSON.parse(await output.textContent()).action, 'rejected')
       await page.getByRole('radio', { name: '审批通过', exact: true }).check()
       await quantity.waitFor()

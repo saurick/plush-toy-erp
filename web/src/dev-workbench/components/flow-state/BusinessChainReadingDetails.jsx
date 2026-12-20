@@ -6,6 +6,9 @@ import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import { WorkbenchFacts } from '../WorkbenchPattern.jsx'
 import { ChainCapabilityLinks, ChainEvidenceLinks } from '../DevProductCoreRelations.jsx'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
+import { BusinessConnectionRuleDetails } from './BusinessConnectionRules.jsx'
+import { businessConnectionRules } from '../../config/devBusinessConnectionRuleSource.mjs'
+import { checkBusinessConnectionRule } from '../../config/devBusinessConnectionRules.mjs'
 import { describeDevBusinessChainResponsibility, describeDevBusinessChainStep } from '../../config/devBusinessChainProjection.mjs'
 import {
   businessChainApprovalReading,
@@ -147,7 +150,7 @@ export function ChainPurposeDetails({ catalog, chainKey, listedHandoffs, onRelat
   )
 }
 
-export function ChainHandoffDetails({ catalog, relation, originChainKey, onNavigate }) {
+export function ChainHandoffDetails({ catalog, library, relation, originChainKey, onNavigate }) {
   const source = catalog.businessChains.find((chain) => chain.key === relation.fromChainKey)
   const target = catalog.businessChains.find((chain) => chain.key === relation.toChainKey)
   const peerKey = businessChainHandoffPeer(relation, originChainKey)
@@ -164,6 +167,7 @@ export function ChainHandoffDetails({ catalog, relation, originChainKey, onNavig
         { label: peerNode ? '对方交接节点' : '对方链路入口', value: peerNode?.label || destination.inputs.map((node) => node.label).join('、') },
       ]}
       />
+      <BusinessConnectionRuleDetails check={checkBusinessConnectionRule(businessConnectionRules, library, { overview: relation })} omit={['condition', 'target']} />
       <p>{destination.chain.summary}</p>
       {peerNode ? null : <p className="erp-chain-design__muted">此关系登记到链路，具体接点待核对。</p>}
       <Button type="primary" onClick={() => onNavigate(destination.chain.key, peerKey ? 'mainline' : undefined, undefined, peerNode?.key)}>
@@ -176,35 +180,46 @@ export function ChainHandoffDetails({ catalog, relation, originChainKey, onNavig
 export function ChainApprovalDetails({ library, choices, onHighlight }) {
   const [choiceKey, setChoiceKey] = useState(choices[0].key)
   const choice = choices.find((item) => item.key === choiceKey) || choices[0]
-  const [outcomeKey, setOutcomeKey] = useState(choice.outcomes[0]?.key)
+  const [outcomeKey, setOutcomeKey] = useState('all')
   const reading = useMemo(() => businessChainApprovalReading(library, choice, outcomeKey), [library, choice, outcomeKey])
   useEffect(() => {
+    // 节点库没有外部画布。切换分支或卸载时只清理实际建立的高亮。
+    if (typeof onHighlight !== 'function') return undefined
     onHighlight(reading.nodeIds)
     return () => onHighlight(null)
   }, [onHighlight, reading])
   return (
     <div className="erp-chain-reading-details">
-      {choices.length > 1 ? (
-        <AppSelect
-          aria-label="查看哪项审批"
-          value={choice.key}
-          allowClear={false /* 不可清空：路径预览必须选定一项已登记审批。 */}
-          options={choices.map((item) => ({ value: item.key, label: item.approval.label }))}
-          onChange={(key) => { setChoiceKey(key); setOutcomeKey(null) }}
+      <div className="erp-approval-choices">
+        {choices.length > 1 ? (
+          <AppSelect
+            aria-label="查看哪项审批"
+            value={choice.key}
+            allowClear={false /* 不可清空：路径预览必须选定一项已登记审批。 */}
+            options={choices.map((item) => ({ value: item.key, label: item.definition.label }))}
+            onChange={(key) => { setChoiceKey(key); setOutcomeKey('all') }}
+          />
+        ) : <strong>{choice.approval.label}</strong>}
+        <SlidingTabList
+          aria-label="审批结果路径"
+          value={reading.outcome?.key ?? 'all'}
+          options={[
+            { value: 'all', label: '全部分支' },
+            ...choice.outcomes.map((item) => ({
+              value: item.key,
+              label: item.branchLabel || item.label,
+            })),
+          ]}
+          onChange={setOutcomeKey}
         />
-      ) : <strong>{choice.approval.label}</strong>}
-      <SlidingTabList
-        aria-label="审批结果路径"
-        value={reading.outcome?.key}
-        options={choice.outcomes.map((item) => ({ value: item.key, label: `查看${item.label}路径` }))}
-        onChange={setOutcomeKey}
-      />
+      </div>
       <BusinessFlowDiagram
         relationships
+        detailed
         flow={reading.graph}
         label={`${choice.approval.label}所选结果路径`}
         selectedKey={reading.outcome?.key}
-        legend="只读查看所选审批结果的登记路径；任务结束与后续库存、出货、财务事实分别确认。"
+        legend="审批路径预览"
       />
     </div>
   )

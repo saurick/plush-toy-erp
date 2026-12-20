@@ -90,10 +90,11 @@ export default function ScopedOverlayDialog({ children, open = true, mask = true
 }
 
 // 打开期间固定 portal 节点，切换布局不重建正在填写的弹窗。
-export function useOverlayContainer(open, explicitContainer) {
+export function useOverlayContainer(open, explicitContainer, preRender = false) {
   const scope = useOverlayScope()
   const previous = useRef({ open: false, target: undefined, scoped: false })
-  if (open && !previous.current.open) {
+  // 预渲染的抽屉先选定宿主，避免首次打开时从默认节点搬家并重新挂载内容。
+  if (!previous.current.open && (open || (preRender && previous.current.target === undefined))) {
     const scoped = scope && (scope.portalScoped || scope.enabled || !scope.visible)
     previous.current.target = scoped ? scope.host : scope ? document.body : undefined
     previous.current.scoped = Boolean(scoped)

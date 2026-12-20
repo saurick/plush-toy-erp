@@ -2,6 +2,7 @@ import { dateFilterButton, manualDateInputs, openDateFilter } from './dateFilter
 import { clickLineItemAction, revealLineItemDetails } from './lineEditorActions.mjs'
 import { assertCompactLineNoteDisclosure } from './businessLineItemDisclosureAssertions.mjs'
 import { openBusinessRecordDetails } from './businessDetailsScenarios.mjs'
+import { purchaseReceiptDetails } from './purchaseReceiptAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { createBusinessAttachmentAssertions } from './businessAttachmentAssertions.mjs'
 import { assertBusinessModalViewport } from './modalAssertions.mjs'
@@ -56,6 +57,11 @@ export function createPurchaseReceiptScenarios(deps) {
   const clickSelectionAction = async (page, name) => {
     const button = await getSelectionActionButton(page, name)
     await button.click()
+  }
+
+  const expectReceiptList = async (page) => {
+    await expectHeading(page, '入库办理')
+    await page.getByRole('tab', { name: '采购收货单', exact: true, selected: true }).waitFor()
   }
 
   const assertPurchaseReceiptToolbarShell = async (page, scenarioName) => {
@@ -124,7 +130,7 @@ export function createPurchaseReceiptScenarios(deps) {
       .first()
     await row.scrollIntoViewIfNeeded()
     await openBusinessRecordDetails(page, receiptNo)
-    const details = page.getByRole('dialog', { name: /^采购收货单详情/u })
+    const details = purchaseReceiptDetails(page)
     await details.locator('.erp-business-row-item-card').first().waitFor()
     const metrics = await page.evaluate(() => {
       const list = document.querySelector('.erp-business-details-modal')
@@ -334,8 +340,7 @@ export function createPurchaseReceiptScenarios(deps) {
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await expectHeading(page, '入库办理')
-        await page.getByRole('tab', { name: '采购收货单', exact: true, selected: true }).waitFor()
+        await expectReceiptList(page)
         await expectText(page, 'PR-STYLE-L1')
         await assertPurchaseReceiptToolbarShell(
           page,
@@ -464,7 +469,7 @@ export function createPurchaseReceiptScenarios(deps) {
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await expectHeading(page, '采购入库')
+        await expectReceiptList(page)
         await expectText(page, 'PR-STYLE-L1-DRAFT')
         await assertTextAbsent(page, '入库单：正式入库记录')
         await assertTextAbsent(page, '过账后更新库存记录')
@@ -474,6 +479,9 @@ export function createPurchaseReceiptScenarios(deps) {
 
         await selectPurchaseReceiptRow(page, 'PR-STYLE-L1-DRAFT')
         await assertPurchaseReceiptRowItemCount(page, 'PR-STYLE-L1-DRAFT', 1)
+        // Exercise the nested menu at a width where related records move into it.
+        await page.setViewportSize({ width: 1024, height: 900 })
+        await waitForFiniteAnimations(page)
         await clickSelectionAction(page, /相关单据/u)
         const purchaseOrderMenuItem = page.getByRole('menuitem', {
           name: '采购订单',
@@ -500,30 +508,27 @@ export function createPurchaseReceiptScenarios(deps) {
           .innerText()
         const discardDraftButton = await getSelectionActionButton(
           page,
-          /作废草稿/u
+          /作废材料入库草稿$/u
         )
         assert.equal(
           await discardDraftButton.isDisabled(),
           false,
           `采购入库草稿作废入口不应被禁用: ${actionBarText}`
         )
-        await discardDraftButton.dispatchEvent('click')
+        await discardDraftButton.click()
         const visiblePopover = page
-          .locator('.ant-popover:visible')
-          .filter({ hasText: '确认作废采购入库草稿' })
-          .last()
+          .locator('.ant-popconfirm:visible')
+          .filter({ hasText: '作废材料入库草稿？' })
         await visiblePopover.waitFor({ state: 'visible', timeout: 10_000 })
-        const confirmDiscardButton = visiblePopover
-          .locator('button')
-          .filter({ hasText: /确\s*认/u })
-          .last()
+        const confirmDiscardButton = visiblePopover.getByRole('button', { name: '作废材料入库草稿', exact: true })
         await confirmDiscardButton.waitFor({
           state: 'visible',
           timeout: 10_000,
         })
         assert.equal(await confirmDiscardButton.isDisabled(), false)
         await confirmDiscardButton.click()
-        await expectText(page, '采购入库草稿已作废，未更新库存')
+        await expectText(page, '材料入库草稿已作废，库存未发生变动')
+        await page.getByRole('row').filter({ hasText: 'PR-STYLE-L1-DRAFT' }).getByText('已取消', { exact: true }).waitFor()
         await assertTextAbsent(page, '添加明细')
         await assertNoHorizontalOverflow(
           page,
@@ -673,7 +678,7 @@ export function createPurchaseReceiptScenarios(deps) {
       themeMode: 'dark',
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await expectHeading(page, '采购入库')
+        await expectReceiptList(page)
         await assertERPThemeMode(page, {
           scenarioName:
             'purchase-receipt-source-generated-boundary-dark-desktop',
@@ -698,7 +703,7 @@ export function createPurchaseReceiptScenarios(deps) {
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 390, height: 844 },
       verify: async (page) => {
-        await expectHeading(page, '采购入库')
+        await expectReceiptList(page)
         await assertTextAbsent(page, '入库单：正式入库记录')
         await selectPurchaseReceiptRow(page, 'PR-STYLE-L1-DRAFT')
         await assertPurchaseReceiptRowItemCount(page, 'PR-STYLE-L1-DRAFT', 1)

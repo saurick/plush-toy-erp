@@ -1,8 +1,3 @@
-.erp-dev-data-shell {
-  display: grid;
-  min-width: 0;
-}
-
 .erp-dev-data-card {
   --erp-workbench-section-gap: 16px;
   --erp-workbench-section-padding: clamp(12px, 2vw, 20px);
@@ -10,37 +5,6 @@
 
 .erp-dev-data-card--reading {
   max-inline-size: 1040px;
-}
-
-.erp-dev-data-target {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-}
-
-.erp-dev-data-target > label {
-  color: var(--erp-text-muted);
-  white-space: nowrap;
-}
-
-.erp-dev-data-target > .ant-select {
-  width: min(178px, 48vw);
-}
-
-.erp-dev-data-recent {
-  display: grid;
-  gap: 5px;
-  padding-block-start: 12px;
-  border-block-start: 1px solid var(--erp-border);
-}
-
-.erp-dev-data-recent > :last-child {
-  margin-block-start: 6px;
-}
-
-.erp-dev-data-guide-back {
-  justify-self: start;
 }
 
 .erp-dev-data-disclosure {
@@ -91,13 +55,6 @@
 
 .erp-dev-data-step-label {
   white-space: nowrap;
-}
-
-@media (min-width: 1101px) {
-  .erp-dev-data-coverage .erp-workbench-reading {
-    grid-template-columns: clamp(190px, 20%, 228px) minmax(0, 1fr);
-    gap: 20px;
-  }
 }
 
 .erp-dev-data-acceptance-plan {
@@ -153,23 +110,6 @@
   padding: 10px 12px;
   display: grid;
   gap: 12px;
-}
-
-.erp-dev-data-history-label {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-
-.erp-dev-data-history-label > :first-child {
-  font-weight: 600;
-}
-
-.erp-dev-data-history {
-  max-width: 100%;
-  overflow-wrap: anywhere;
 }
 
 .erp-dev-data-operation-detail {

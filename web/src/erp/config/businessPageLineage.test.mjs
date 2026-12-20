@@ -280,6 +280,16 @@ test('business page lineage: declares the complete typed flow vocabulary', () =>
   ])
 })
 
+test('返工实物核对只推进生产记录的交接，不登记库存过账', () => {
+  const flows = businessPageFlowDefinitions.filter(
+    (item) => item.action === 'confirm_production_rework_handover'
+  )
+  assert.equal(flows.length, 1)
+  assert.equal(flows[0].flowType, BUSINESS_FLOW_TYPES.LIFECYCLE_TRANSITION)
+  assert.equal(flows[0].fromPageKey, 'production-progress')
+  assert.equal(flows[0].toPageKey, 'production-progress')
+})
+
 test('business page lineage: draft saves are self mutations, not record producers', () => {
   const expected = new Map([
     ['save_production_material_issue_draft', 'production-progress'],
@@ -597,6 +607,7 @@ test('business page lineage: producer and typed flow actions are backed by curre
     '../utils/operationalFactDraftEdit.mjs',
     '../api/productionOrderApi.mjs',
     '../api/productionWipApi.mjs',
+    '../../common/api/productionWipReadApi.mjs',
     '../api/warehouseProductionApi.mjs',
     '../api/purchaseApi.mjs',
     '../api/qualityApi.mjs',
@@ -716,6 +727,7 @@ test('business page lineage: real source and lifecycle service actions are class
     '../api/operationalFactApi.mjs',
     '../api/productionOrderApi.mjs',
     '../api/productionWipApi.mjs',
+    '../../common/api/productionWipReadApi.mjs',
     '../api/purchaseApi.mjs',
     '../api/qualityApi.mjs',
   ])

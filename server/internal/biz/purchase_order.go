@@ -66,7 +66,8 @@ type PurchaseOrder struct {
 	UpdatedAt                    time.Time
 	// ItemCount is populated only by the list read model. Nil means the
 	// repository did not load the detail count for this response.
-	ItemCount *int
+	ItemCount              *int
+	ReceiptProgressSummary *PurchaseOrderReceiptSummary
 }
 
 type PurchaseOrderItem struct {
@@ -166,24 +167,45 @@ type PurchaseOrderReceiptProgressItem struct {
 	PurchasedQuantity            decimal.Decimal
 	EffectiveReceivedQuantity    decimal.Decimal
 	DraftReservedQuantity        decimal.Decimal
+	RegisteredQuantity           decimal.Decimal
 	RemainingReceivableQuantity  decimal.Decimal
 	RemainingGeneratableQuantity decimal.Decimal
 	CanGenerate                  bool
 	DisabledReason               string
 }
 
+type PurchaseOrderReceiptSummary struct {
+	HasRegistered      bool
+	AllRegistered      bool
+	HasInbound         bool
+	AllInbound         bool
+	AwaitingInspection bool
+	NeedsReview        bool
+	SingleLine         *PurchaseOrderReceiptSummaryLine
+}
+
+type PurchaseOrderReceiptSummaryLine struct {
+	PurchasedQuantity         decimal.Decimal
+	RegisteredQuantity        decimal.Decimal
+	EffectiveReceivedQuantity decimal.Decimal
+	UnitName                  string
+}
+
 type PurchaseOrderFilter struct {
-	Keyword         string
-	SupplierID      int
-	LifecycleStatus string
-	LifecycleScope  string
-	DateField       string
-	DateFrom        *time.Time
-	DateTo          *time.Time
-	SortBy          string
-	SortDirection   string
-	Limit           int
-	Offset          int
+	ID                     int
+	Keyword                string
+	SupplierID             int
+	LifecycleStatus        string
+	LifecycleScope         string
+	DateField              string
+	DateFrom               *time.Time
+	DateTo                 *time.Time
+	SortBy                 string
+	SortDirection          string
+	Limit                  int
+	Offset                 int
+	IncludeReceiptProgress bool
+	ReceiptInspectionScope *WarehouseDataScope
 }
 
 type PurchaseOrderItemFilter struct {
@@ -751,7 +773,7 @@ func normalizePurchaseOrderFilter(in PurchaseOrderFilter) (PurchaseOrderFilter, 
 	) {
 		return PurchaseOrderFilter{}, ErrBadParam
 	}
-	if in.SupplierID < 0 {
+	if in.ID < 0 || in.SupplierID < 0 {
 		return PurchaseOrderFilter{}, ErrBadParam
 	}
 	switch in.DateField {

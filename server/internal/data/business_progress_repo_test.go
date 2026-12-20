@@ -395,6 +395,7 @@ func TestBusinessProgressCompletionReworkAndWIPPermission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rework = verifyReworkForTest(t, ctx, factUC, rework, f.actorID)
 	_, err = factUC.PostProductionFact(ctx, operationalFactStatusMutation(rework.ID, rework.Version, f.actorID, ""))
 	if err != nil {
 		t.Fatal(err)

@@ -239,7 +239,7 @@ function createWorkbook(sheets, styles, extraEntries = {}) {
   const workbookSheets = sheets
     .map(
       (sheet, index) =>
-        `<sheet name="${escapeXml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`
+        `<sheet name="${escapeXml(sheet.name)}" state="${escapeXml(sheet.state || 'visible')}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`
     )
     .join('')
   const relationships = sheets
@@ -484,6 +484,26 @@ test('parseBOMXlsx: second shape normalizes explicit percentages and infers blan
   assert.equal(result.rows[1].lossSource, 'calculated')
   assert.equal(result.rows[2].lossRate, '0')
   assert.equal(result.rows[2].pieceCount, '2')
+})
+
+test('隐藏的分析表和汇总后再计算的无名行阻止导入，明确部位按明细保留', async () => {
+  const parse = (state, position = '', formula = '=SUM($F$2:F3)*1.03') => parseBOMXlsx(createWorkbook([{
+    name: '材料分析明细表',
+state,
+    rows: [
+      ['物料名称', '厂商料号', '规格', '单位', '组装部位', '单位用量', '总用量'],
+      ['绒布', 'A', '58', '码', '左', '1', '10'],
+      ['', '', '', '', '右', '2', '20'],
+      ['', '', '', '', position, { formula, value: '3.09' }, '30.9'],
+    ],
+  }]), { fileName: '用料.xlsx' })
+  for (const state of ['hidden', 'veryHidden']) {
+    await assert.rejects(parse(state), /已隐藏。第 4 行.*重复计量/u)
+    await assert.rejects(parse(state, '另加'), /已隐藏/u)
+  }
+  await assert.rejects(parse('visible'), /第 4 行.*重复计量/u)
+  assert.equal((await parse('visible', '另加')).rows.length, 3)
+  assert.equal((await parse('visible', '', 'SUM(F2:F3)')).rows.length, 2)
 })
 
 test('subtotal formulas are excluded before carrying identity, while actual parts without positions remain', async () => {

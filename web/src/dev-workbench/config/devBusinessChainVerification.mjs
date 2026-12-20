@@ -151,22 +151,25 @@ status: summarizeBusinessRuleStatus(selected.map((test) => test.status)),
 source: selected.length ? source : '本动作尚未登记此层检查',
 time }
   }
+  const coverageSource = evidence.reportReadStatus === 'failed' ? '覆盖报告读取失败'
+    : evidence.reportCurrent ? '当前工作区覆盖报告' : evidence.report ? '历史覆盖报告' : '暂无覆盖报告'
   const layers = [
-    layer('server', '后端规则', 'server', evidence.ruleResult ? evidence.ruleResult.current ? '本次链路规则检查' : '历史链路规则检查'
-        : evidence.reportCurrent ? '当前工作区覆盖报告' : evidence.report ? '历史覆盖报告' : '未采集', evidence.ruleResult?.generatedAt || evidence.report?.generatedAt),
+    layer('server', '后端规则', 'server', evidence.ruleResult ? evidence.ruleResult.current ? '所选批次的后端规则检查' : '历史链路规则检查'
+        : coverageSource, evidence.ruleResult?.generatedAt || evidence.report?.generatedAt),
   ]
   if (tests.some((test) => test.gate === 'web')) {
-    layers.push(layer('web', '前端合同', 'web', evidence.reportCurrent ? '当前工作区覆盖报告' : evidence.report ? '历史覆盖报告' : '未采集', evidence.report?.generatedAt))
+    layers.push(layer('web', '前端合同', 'web', coverageSource, evidence.report?.generatedAt))
   }
-  layers.push(layer('postgres', '真实数据库', 'postgres', evidence.evidence?.current ? '源码一致的数据库回执'
-      : evidence.evidence?.run ? '历史数据库回执' : '未采集', evidence.evidence?.run?.finishedAt))
+  layers.push(layer('postgres', '真实数据库', 'postgres', evidence.evidence?.current ? '匹配受测版本的数据库回执'
+      : evidence.evidence?.run ? '历史数据库回执' : evidence.databaseReadStatus === 'failed' ? '数据库回执读取失败' : '暂无数据库回执', evidence.evidence?.run?.finishedAt))
   const observed = audit?.files?.some((file) => file.path === 'test-results.json') ? null :
     audit?.report?.chains.find((chain) => chain.key === audit.chainKey)?.steps.find((row) => row.key === step.key)
   layers.push({
     key: 'chain',
 label: '链路实测',
     status: observed && !['not_proven', 'not_run'].includes(observed.status) ? 'stale' : 'missing',
-    source: observed ? audit.freshness === 'historical' ? '历史批次，不计入本次' : '批次未证明完整工作区一致' : '当前未读取此动作的链路实测',
+    source: observed ? audit.freshness === 'historical' ? '历史批次，不计入本次' : '批次未证明完整工作区一致'
+      : audit?.files?.some((file) => file.path === 'test-results.json') ? '所选批次未执行链路实测' : '暂无所选动作的实测回执',
     time: audit?.report?.generatedAt,
     observed,
   })
@@ -250,7 +253,9 @@ export async function readChainVerificationEvidence({
     report: coverage.status === 'fulfilled' ? coverage.value.report : null,
     reportCurrent:
       coverage.status === 'fulfilled' && coverage.value.status === 'current',
+    reportReadStatus: coverage.status === 'fulfilled' ? 'ready' : 'failed',
     evidence: database.status === 'fulfilled' ? database.value : null,
+    databaseReadStatus: database.status === 'fulfilled' ? 'ready' : 'failed',
     batches: audits.status === 'fulfilled' ? audits.value : [],
     batchesLoaded: audits.status === 'fulfilled',
     errors: [

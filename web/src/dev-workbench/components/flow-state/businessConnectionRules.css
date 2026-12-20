@@ -1,0 +1,102 @@
+.erp-connection-rule-list,
+.erp-connection-rule-details { display: grid; gap: 8px; min-width: 0; }
+.erp-connection-rule-list > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.erp-connection-rule-list > dl { display: grid; gap: 0; margin: 0; }
+.erp-connection-rule-list > dl > div { border-block-start: 1px solid var(--erp-border); padding-block: 10px; }
+.erp-connection-rule-list dt { font-weight: 600; }
+.erp-connection-rule-list dd { display: grid; gap: 6px; margin: 4px 0 0; }
+.erp-connection-rule-list summary { cursor: pointer; color: var(--erp-text-muted); }
+.erp-connection-rule-list details > div { margin-block-start: 6px; color: var(--erp-text); }
+.erp-connection-rule-list p,
+.erp-connection-rule-details > p { margin: 0; }
+.erp-connection-rule-details { border-block-start: 1px solid var(--erp-border); padding-block-start: 8px; }
+.erp-connection-rule-gap { color: var(--erp-warning-text); }
+
+.erp-wire-legend,
+.erp-connection-rule-list[data-gallery] {
+  background: var(--erp-surface-bg);
+  border: 1px solid var(--erp-border);
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+.erp-wire-legend {
+  container: wire-legend / inline-size;
+  margin-block-end: 8px;
+}
+.erp-wire-legend header,
+.erp-wire-legend dt { display: flex; align-items: center; gap: 8px; }
+.erp-wire-legend header { flex-wrap: wrap; gap: 4px 12px; }
+.erp-wire-legend header span,
+.erp-wire-legend dd { font-size: var(--erp-font-small); color: var(--erp-text-muted); }
+.erp-wire-legend dl {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 8px 0 0;
+}
+.erp-wire-legend dt { font-weight: 600; }
+.erp-wire-legend svg { display: block; width: 44px; height: auto; }
+.erp-wire-legend dd { margin: 0 0 0 52px; }
+@container wire-legend (width < 1000px) {
+  .erp-wire-legend dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container wire-legend (width < 740px) {
+  .erp-wire-legend dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .erp-wire-legend dd { margin: 0; }
+}
+@container wire-legend (width < 330px) {
+  .erp-wire-legend dl { grid-template-columns: minmax(0, 1fr); }
+  .erp-wire-legend dd { margin-inline-start: 52px; }
+}
+.erp-connection-rule-list[data-gallery] { container: connection-gallery / inline-size; }
+.erp-connection-rule-list[data-gallery] > dl {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 24px;
+}
+.erp-connection-rule-list[data-gallery] > dl > div {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  text-align: center;
+  padding-block: 16px;
+}
+.erp-connection-rule-list[data-gallery] dd { align-items: center; margin-block-start: 8px; }
+@container connection-gallery (width < 912px) {
+  .erp-connection-rule-list[data-gallery] > dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container connection-gallery (width < 600px) {
+  .erp-connection-rule-list[data-gallery] > dl { grid-template-columns: minmax(0, 1fr); }
+}
+
+.erp-rule-example {
+  display: block;
+  width: min(100%, 330px);
+  height: auto;
+  justify-self: center;
+  color: var(--erp-text-muted);
+}
+.erp-connection-rule-list[data-gallery] .erp-rule-example { width: min(100%, 360px); }
+.erp-rule-example text { fill: var(--erp-text); text-anchor: middle; dominant-baseline: central; font-size: 14px; }
+.erp-rule-example [data-endpoint] rect,
+.erp-rule-example__choice { fill: var(--erp-surface-bg-soft); stroke: currentColor; }
+.erp-rule-example__bar { fill: currentColor; }
+.erp-rule-example__stem,
+.erp-rule-example [data-wire] > path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.erp-rule-example [data-wire] { color: var(--rule-wire-color); }
+.erp-production-handoff {
+  container: production-handoff / inline-size;
+  margin-block: 12px;
+  padding-block: 8px;
+  border-block: 1px solid var(--erp-border);
+}
+.erp-production-handoff__route {
+  display: grid;
+  grid-template-columns: 300fr 28fr 300fr;
+  align-items: center;
+  max-width: 690px;
+  margin-inline: auto;
+}
+.erp-production-handoff__links { width: 100%; color: var(--erp-text-muted); }
+@container production-handoff (width < 548px) {
+  .erp-production-handoff__route { grid-template-columns: 1fr; gap: 8px; }
+  .erp-production-handoff__links { display: none; }
+}

@@ -60,6 +60,10 @@ type ProductionFact struct {
 	OccurredAt time.Time `json:"occurred_at,omitempty"`
 	// OccurredAtSpecified holds the value of the "occurred_at_specified" field.
 	OccurredAtSpecified bool `json:"occurred_at_specified,omitempty"`
+	// HandoverAt holds the value of the "handover_at" field.
+	HandoverAt *time.Time `json:"handover_at,omitempty"`
+	// HandoverBy holds the value of the "handover_by" field.
+	HandoverBy *int `json:"handover_by,omitempty"`
 	// PostedAt holds the value of the "posted_at" field.
 	PostedAt *time.Time `json:"posted_at,omitempty"`
 	// PostedBy holds the value of the "posted_by" field.
@@ -211,11 +215,11 @@ func (*ProductionFact) scanValues(columns []string) ([]any, error) {
 			values[i] = new(decimal.Decimal)
 		case productionfact.FieldOccurredAtSpecified:
 			values[i] = new(sql.NullBool)
-		case productionfact.FieldID, productionfact.FieldVersion, productionfact.FieldSubjectID, productionfact.FieldProductSkuID, productionfact.FieldWarehouseID, productionfact.FieldUnitID, productionfact.FieldLotID, productionfact.FieldSourceID, productionfact.FieldSourceLineID, productionfact.FieldProductionWipBatchID, productionfact.FieldPostedBy, productionfact.FieldCancelledBy:
+		case productionfact.FieldID, productionfact.FieldVersion, productionfact.FieldSubjectID, productionfact.FieldProductSkuID, productionfact.FieldWarehouseID, productionfact.FieldUnitID, productionfact.FieldLotID, productionfact.FieldSourceID, productionfact.FieldSourceLineID, productionfact.FieldProductionWipBatchID, productionfact.FieldHandoverBy, productionfact.FieldPostedBy, productionfact.FieldCancelledBy:
 			values[i] = new(sql.NullInt64)
 		case productionfact.FieldFactNo, productionfact.FieldFactType, productionfact.FieldStatus, productionfact.FieldSubjectType, productionfact.FieldSourceType, productionfact.FieldIdempotencyKey, productionfact.FieldCancelReason, productionfact.FieldNote:
 			values[i] = new(sql.NullString)
-		case productionfact.FieldOccurredAt, productionfact.FieldPostedAt, productionfact.FieldCancelledAt, productionfact.FieldCreatedAt, productionfact.FieldUpdatedAt:
+		case productionfact.FieldOccurredAt, productionfact.FieldHandoverAt, productionfact.FieldPostedAt, productionfact.FieldCancelledAt, productionfact.FieldCreatedAt, productionfact.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -351,6 +355,20 @@ func (_m *ProductionFact) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field occurred_at_specified", values[i])
 			} else if value.Valid {
 				_m.OccurredAtSpecified = value.Bool
+			}
+		case productionfact.FieldHandoverAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field handover_at", values[i])
+			} else if value.Valid {
+				_m.HandoverAt = new(time.Time)
+				*_m.HandoverAt = value.Time
+			}
+		case productionfact.FieldHandoverBy:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field handover_by", values[i])
+			} else if value.Valid {
+				_m.HandoverBy = new(int)
+				*_m.HandoverBy = int(value.Int64)
 			}
 		case productionfact.FieldPostedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -552,6 +570,16 @@ func (_m *ProductionFact) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("occurred_at_specified=")
 	builder.WriteString(fmt.Sprintf("%v", _m.OccurredAtSpecified))
+	builder.WriteString(", ")
+	if v := _m.HandoverAt; v != nil {
+		builder.WriteString("handover_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.HandoverBy; v != nil {
+		builder.WriteString("handover_by=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	if v := _m.PostedAt; v != nil {
 		builder.WriteString("posted_at=")

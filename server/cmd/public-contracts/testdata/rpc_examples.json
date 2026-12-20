@@ -17,6 +17,7 @@
   "admin.audit_logs": {
     "basis": "handler-fixture",
     "data": {
+      "document_types": [],
       "events": [
         {
           "action_label": "密码重置",
@@ -60,6 +61,7 @@
       "created_to": "2026-10-19T15:17:22+08:00",
       "keyword": "password",
       "limit": 10,
+      "risk_level": "high",
       "source": "admin_manage",
       "target_key": "demo_debug",
       "target_type": "admin_user"
@@ -1039,6 +1041,39 @@
     "message": "OK",
     "params": {},
     "test": "TestJsonrpcDispatcher_AdminListUsesMinimalAccountProjection"
+  },
+  "admin.list_document_history": {
+    "basis": "handler-fixture",
+    "data": {
+      "events": [
+        {
+          "action_label": "订单生效",
+          "actor_current": false,
+          "actor_name": "模拟业务员",
+          "created_at": 1792394182,
+          "event_key": "activate",
+          "from_status": "submitted",
+          "origin": "transition",
+          "reason": "",
+          "references": null,
+          "to_status": "active"
+        }
+      ],
+      "limit": 10,
+      "offset": 0,
+      "total": 1
+    },
+    "message": "OK",
+    "params": {
+      "document_id": 71,
+      "document_type": "sales_order",
+      "offset": 0
+    },
+    "test": "TestRPCDocumentedExamples",
+    "verification": {
+      "case": "admin.list_document_history",
+      "test": "TestRPCDocumentedExamples"
+    }
   },
   "admin.list_partners": {
     "basis": "backend-wire-shape",
@@ -17319,6 +17354,62 @@
       "id": 2
     }
   },
+  "operational_fact.confirm_production_rework_handover": {
+    "basis": "backend-wire-shape",
+    "data": {
+      "production_fact": {
+        "cancel_reason": null,
+        "cancelled_at": null,
+        "cancelled_by": null,
+        "cancelled_by_name": null,
+        "created_at": 1792394184,
+        "fact_no": "PRW-DEMO-503",
+        "fact_type": "REWORK",
+        "id": 503,
+        "idempotency_key": "",
+        "lot_id": 3,
+        "lot_no": "",
+        "note": null,
+        "occurred_at": 1792394184,
+        "posted_at": null,
+        "posted_by": null,
+        "posted_by_name": null,
+        "product_sku_id": null,
+        "production_order_id": null,
+        "production_order_item_id": null,
+        "production_wip_batch_id": null,
+        "quantity": "3",
+        "sku_code_snapshot": "",
+        "source_id": 500,
+        "source_line_id": 2,
+        "source_no": null,
+        "source_type": "PRODUCTION_FACT",
+        "status": "DRAFT",
+        "subject_code": "",
+        "subject_id": 1,
+        "subject_name": "",
+        "subject_type": "PRODUCT",
+        "unit_id": 1,
+        "unit_name": "",
+        "updated_at": 1792394184,
+        "version": 2,
+        "warehouse_code": "",
+        "warehouse_id": 1,
+        "warehouse_name": "",
+        "handover_by": 8,
+        "handover_at": 1792394185
+      }
+    },
+    "message": "OK",
+    "params": {
+      "expected_version": 1,
+      "id": 503,
+      "warehouse_id": 1,
+      "lot_id": 3,
+      "counted_quantity": "3"
+    },
+    "test": "TestProductionReworkFromCompletionOwnsSourceQuantityAndReversal"
+  },
   "operational_fact.post_production_fact": {
     "basis": "handler-fixture",
     "data": {
@@ -20643,6 +20734,7 @@
             "material_name": "短毛绒",
             "purchase_order_item_id": 71,
             "purchased_quantity": "10.000006",
+            "registered_quantity": "7.000003",
             "remaining_generatable_quantity": "3.000003",
             "remaining_receivable_quantity": "5.000005",
             "unit_code": "KG",
@@ -20725,16 +20817,37 @@
   "purchase_order.list_purchase_orders": {
     "basis": "handler-fixture",
     "data": {
-      "limit": 20,
+      "limit": 50,
       "offset": 0,
-      "purchase_orders": [],
-      "total": 0
+      "purchase_orders": [
+        {
+          "id": 7,
+          "lifecycle_status": "approved",
+          "purchase_order_no": "PO-SUMMARY-RPC",
+          "receipt_progress": {
+            "all_inbound": false,
+            "all_registered": false,
+            "awaiting_inspection": false,
+            "has_inbound": true,
+            "has_registered": true,
+            "needs_review": false,
+            "single_line": {
+              "effective_received_quantity": "40",
+              "purchased_quantity": "100",
+              "registered_quantity": "60",
+              "unit_name": "米"
+            }
+          }
+        }
+      ],
+      "total": 1
     },
     "message": "OK",
     "params": {
-      "limit": 20
+      "id": 7,
+      "include_receipt_progress": true
     },
-    "test": "TestJsonrpcDispatcher_PurchaseOrderAPIRequiresEnabledModule"
+    "test": "TestJsonrpcDispatcher_PurchaseOrderReceiptSummaryIsOptInAndPermissionBound"
   },
   "purchase_order.save_purchase_order_with_items": {
     "basis": "handler-fixture",
@@ -21791,18 +21904,50 @@
   "sales_order.export_sales_orders": {
     "basis": "handler-fixture",
     "data": {
+      "sales_order_items": [
+        {
+          "id": 1,
+          "line_no": 1,
+          "ordered_quantity": "4",
+          "sales_order_id": 1,
+          "shipped_quantity": "4",
+          "unit_id": 1,
+          "unshipped_quantity": "0"
+        }
+      ],
       "sales_orders": [
         {
-          "customer_id": 1,
           "id": 1,
-          "lifecycle_status": "draft",
-          "order_no": "SO-EXPORT-001"
+          "item_count": 1,
+          "lifecycle_status": "active",
+          "order_no": "SO-EXPORT-001",
+          "version": 1
+        }
+      ],
+      "shipments": [
+        {
+          "id": 1,
+          "items": [
+            {
+              "id": 1,
+              "quantity": "4",
+              "sales_order_item_id": 1,
+              "shipment_id": 1,
+              "unit_id": 1
+            }
+          ],
+          "sales_order_id": 1,
+          "shipment_no": "SH-EXPORT-001",
+          "shipped_at": 1700000000,
+          "status": "SHIPPED"
         }
       ],
       "total": 1
     },
     "message": "OK",
-    "params": {},
+    "params": {
+      "workbook": "delivery"
+    },
     "test": "TestRPCDocumentedExamples",
     "verification": {
       "case": "sales_order.export_sales_orders",
@@ -22983,6 +23128,7 @@
         {
           "assignee_id": 0,
           "batch_no": "",
+          "completed_at": null,
           "discovery": null,
           "exception_id": 9,
           "exception_no": "EX-9",

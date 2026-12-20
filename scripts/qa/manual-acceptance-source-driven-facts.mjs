@@ -205,6 +205,9 @@ export const FORMAL_RPC_PARAM_ALLOWLIST = Object.freeze({
     "idempotency_key",
     "reason",
   ]),
+  "operational_fact.confirm_production_rework_handover": Object.freeze([
+    "customer_key", "id", "expected_version", "warehouse_id", "lot_id", "counted_quantity",
+  ]),
   "operational_fact.post_production_fact": Object.freeze([
     "customer_key",
     "id",
@@ -2191,6 +2194,13 @@ async function createPostFact({
       `${createMethod} expected DRAFT or POSTED, got ${created.status || "missing"}`,
     );
   }
+  let confirmed = created;
+  if (postMethod && createMethod === "create_production_rework_from_completion" && !created.handover_at) {
+    confirmed = requireResult(await invoke(rpc, "operational_fact", "confirm_production_rework_handover", customerParams({
+      id: created.id, expected_version: created.version, warehouse_id: created.warehouse_id,
+      lot_id: created.lot_id, counted_quantity: created.quantity,
+    }), "warehouse"), resultKey, "DRAFT", "confirm_production_rework_handover");
+  }
   if (!postMethod) return created;
   const posted = requireResult(
     await invoke(
@@ -2200,7 +2210,7 @@ async function createPostFact({
       customerParams({
         id: created.id,
         expected_version: positiveID(
-          created.version,
+          confirmed.version,
           `${createMethod}.version`,
         ),
       }),

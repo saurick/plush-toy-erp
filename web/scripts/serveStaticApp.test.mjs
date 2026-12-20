@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import net from 'node:net'
@@ -9,6 +9,16 @@ import { performance } from 'node:perf_hooks'
 import test from 'node:test'
 
 const scriptPath = path.join(import.meta.dirname, 'serveStaticApp.mjs')
+
+test('静态服务没有显式端口时直接退出，不占用本地开发地址', () => {
+  const result = spawnSync(process.execPath, [scriptPath], {
+    env: { ...process.env, PORT: '', APP_ID: 'desktop' },
+    encoding: 'utf8',
+    timeout: 5_000,
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /需要显式指定 PORT/u)
+})
 
 async function reservePort() {
   const server = net.createServer()

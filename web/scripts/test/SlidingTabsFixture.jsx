@@ -1,13 +1,16 @@
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Button, ConfigProvider, theme } from 'antd'
+import { Button, ConfigProvider, Dropdown, Splitter, theme } from 'antd'
+import OverlayScopeProvider from '../../src/common/components/overlay/OverlayScopeProvider.jsx'
 import SlidingSegmented from '../../src/common/components/navigation/SlidingSegmented'
 import SlidingTabList from '../../src/common/components/navigation/SlidingTabList'
 import Tabs from '../../src/common/components/navigation/SlidingTabs'
 import DevTaskNav from '../../src/dev-workbench/components/DevTaskNav'
-import { SelectionActionBar } from '../../src/erp/components/business-list/BusinessListLayout'
+import { ERPThemeContext } from '../../src/common/theme/erpThemeContext'
+import { BusinessDataTable, BusinessOperationPanel, BusinessPageLayout, SelectionActionBar } from '../../src/erp/components/business-list/BusinessListLayout'
 import 'antd/dist/reset.css'
 import '../../src/erp/styles/app.css'
+import '../../src/erp/components/businessSplitWorkspace.css'
 import '../../src/dev-workbench/styles/index.css'
 import '../../src/erp/components/sales-orders/EngineeringMaterialRequest.css'
 
@@ -92,6 +95,71 @@ function ActionBarMountFixture() {
         ))}
       </SelectionActionBar>
     </section>
+  )
+}
+
+const railTheme = { appearance: { listOperationLayout: 'side' } }
+
+function LongActionMenuFixture({ pane, rail = false }) {
+  const containerRef = React.useRef(null)
+  const [command, setCommand] = useState('')
+  const items = Array.from({ length: 30 }, (_, i) => ({ key: String(i), label: `关联记录 ${i + 1}` }))
+  const actions = (
+    <SelectionActionBar embedded selectedCount={1}>
+      <Dropdown trigger={['click']} menu={{ items, onClick: ({ key }) => setCommand(items[Number(key)].label) }}>
+        <Button data-business-action-placement="more">相关单据</Button>
+      </Dropdown>
+      {items.slice(1).map(({ key }, index) => (
+        <Button
+          key={key}
+          data-business-action-placement="more"
+          data-business-action-role={index < 12 ? 'action' : 'view'}
+          onClick={() => setCommand(`操作 ${index + 2}`)}
+        >
+          {index === 1 ? '查看采购订单的材料明细与供应商确认交期及历次调整记录' : `操作 ${index + 2}`}
+        </Button>
+      ))}
+    </SelectionActionBar>
+  )
+  if (rail) {
+    return (
+      <ERPThemeContext.Provider value={railTheme}>
+        <main className="erp-admin-content" data-last-command={command} style={{ height: '100dvh' }}>
+          <BusinessPageLayout>
+            <BusinessOperationPanel>{actions}</BusinessOperationPanel>
+            <BusinessDataTable rowKey="key" columns={[{ title: '单据', dataIndex: 'label' }]} dataSource={items} pagination={false} />
+          </BusinessPageLayout>
+        </main>
+      </ERPThemeContext.Provider>
+    )
+  }
+  const content = (
+    <div style={{ minHeight: 1500, paddingTop: 640 }}>
+      <section data-last-command={command} style={{ width: 320, maxWidth: '100%', marginInline: 'auto' }}>
+        {actions}
+      </section>
+    </div>
+  )
+  if (!pane) return <main>{content}</main>
+  return (
+    <OverlayScopeProvider enabled visible containerRef={containerRef} scopeKey={pane}>
+      <section ref={containerRef} data-erp-split-pane={pane} className={`erp-split-pane erp-split-pane--${pane}`}>
+        {content}
+      </section>
+    </OverlayScopeProvider>
+  )
+}
+
+function ActionMenuWorkspace() {
+  const mode = new URLSearchParams(window.location.search).get('actions')
+  if (mode !== 'split') return <LongActionMenuFixture rail={mode === 'rail'} />
+  return (
+    <main className="erp-split-workspace" data-split-open="true" style={{ height: '100dvh', padding: '36px 60px' }}>
+      <Splitter className="erp-split-panels">
+        <Splitter.Panel defaultSize="32%"><LongActionMenuFixture pane="left" /></Splitter.Panel>
+        <Splitter.Panel><LongActionMenuFixture pane="right" /></Splitter.Panel>
+      </Splitter>
+    </main>
   )
 }
 
@@ -243,4 +311,6 @@ function Fixture() {
   )
 }
 
-createRoot(document.getElementById('root')).render(<Fixture />)
+createRoot(document.getElementById('root')).render(
+  new URLSearchParams(window.location.search).has('actions') ? <ActionMenuWorkspace /> : <Fixture />
+)

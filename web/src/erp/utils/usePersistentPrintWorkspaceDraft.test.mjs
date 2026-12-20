@@ -68,7 +68,7 @@ function installTestDOM() {
 }
 
 function DraftInteractionHarness({ storageKey, onPreparedAction }) {
-  const [draft, setDraft, flushDraft] = usePersistentPrintWorkspaceDraft(
+  const [draft, setDraft, flushDraft, , , syncDraftView] = usePersistentPrintWorkspaceDraft(
     () =>
       readPrintWorkspaceDraftSnapshot(storageKey) || {
         quantity: '1',
@@ -97,6 +97,7 @@ function DraftInteractionHarness({ storageKey, onPreparedAction }) {
       {
         contentEditable: true,
         'data-testid': 'draft-quantity',
+        onBlur: syncDraftView,
         onInput: (event) => {
           const quantity = event.currentTarget.textContent || ''
           runSilentPrintWorkspaceDraftUpdate(() =>
@@ -235,6 +236,14 @@ test('usePersistentPrintWorkspaceDraft: 不 blur 也能恢复最后输入，立�
       action: 'preview',
       total: '32.10',
     })
+
+    await editQuantity(mounted.container, '10')
+    await act(async () => document.activeElement.blur())
+    assert.equal(
+      mounted.container.querySelector('[data-testid="draft-total"]').textContent,
+      '26.75',
+      '离开纸面输入框时，关联显示直接读取最新草稿，不需要再次输入或预览'
+    )
 
     await editQuantity(mounted.container, '13')
     await runPreparedAction(mounted.container, 'print')

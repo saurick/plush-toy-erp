@@ -1,12 +1,10 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect } from 'react'
 import { SettingOutlined } from '@ant-design/icons'
 import { Alert, Button, Space, Tag, Typography } from 'antd'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
-import { canCreateLocalCustomerDraft, DEV_CUSTOMER_CONFIG_ROUTE } from '../config/devCustomerConfig.mjs'
-import { CustomerDraftDialog } from './customer-config/CustomerDraftDialog.jsx'
 import { CustomerConfigReview } from './customer-config/CustomerConfigReview.jsx'
 import { ReleasePanel } from './customer-config/ReleasePanel.jsx'
 import { ValidationPanel } from './customer-config/ValidationPanel.jsx'
@@ -15,7 +13,7 @@ import {
   MissingCustomerPanel,
 } from './customer-config/presentation.jsx'
 import {
-  CUSTOMER_CONFIG_TASKS, RELEASE_TASK, REVIEW_FLOW, REVIEW_TASK, VALIDATION_TASK, customerConfigTaskSearch,
+  CUSTOMER_CONFIG_TASKS, RELEASE_TASK, REVIEW_TASK, VALIDATION_TASK,
 } from './customer-config/navigation.mjs'
 import { useCustomerConfigOperations } from './customer-config/useCustomerConfigOperations.mjs'
 import { useCustomerConfigRoute } from './customer-config/useCustomerConfigRoute.mjs'
@@ -24,8 +22,7 @@ import './customer-config/customer-config-workflow.css'
 const { Title } = Typography
 
 function CustomerConfigTaskContent({ route, operations }) {
-  const { overview, activeTask, focusTestApply } = route
-  const { isMutationRunning } = operations
+  const { overview, activeTask } = route
 
   if (overview.status !== 'ready') return <MissingCustomerPanel overview={overview} />
 
@@ -34,11 +31,7 @@ function CustomerConfigTaskContent({ route, operations }) {
       <ValidationPanel
         route={route}
         dryRunState={operations.dryRunState}
-        applyState={operations.applyState}
-        focusApply={focusTestApply}
-        onRunDryRun={operations.handleRunDryRun}
-        onApplyTestConfig={operations.requestApplyTestConfig}
-        disabled={isMutationRunning}
+        onReload={operations.retryRead}
       />
     )
   }
@@ -51,22 +44,10 @@ function CustomerConfigTaskContent({ route, operations }) {
         releaseBatchesState={operations.releaseBatchesState}
         releaseBatch={operations.releaseBatch}
         deploymentTarget={operations.releaseTarget}
-        onDeploymentTargetChange={(target) => {
-          if (!isMutationRunning) {
-            operations.resetRelease()
-            operations.setReleaseTarget(target)
-          }
-        }}
-        onReleaseBatchChange={(batch) => {
-          if (!isMutationRunning) {
-            operations.resetRelease()
-            route.selectReleaseBatch(batch)
-          }
-        }}
-        onCheckReleaseReadiness={operations.handleCheckReleaseReadiness}
+        onDeploymentTargetChange={operations.setReleaseTarget}
+        onReleaseBatchChange={route.selectReleaseBatch}
         onRetryRead={operations.retryRead}
         onReviewConfig={() => route.navigate(REVIEW_TASK)}
-        disabled={isMutationRunning}
       />
     )
   }
@@ -74,24 +55,20 @@ function CustomerConfigTaskContent({ route, operations }) {
   return (
     <CustomerConfigReview
       route={route}
-      disabled={isMutationRunning}
-      onUpdateDraftProcesses={canCreateLocalCustomerDraft(globalThis.location?.hostname) ? operations.requestUpdateDraftProcesses : undefined}
-      onPrepareProcessCandidate={canCreateLocalCustomerDraft(globalThis.location?.hostname) ? operations.requestProcessCandidate : undefined}
     />
   )
 }
 
 export default function DevCustomerConfigPage() {
-  const [draftOpen, setDraftOpen] = useState(false)
   const route = useCustomerConfigRoute()
   const { overview, activeTask } = route
   const operations = useCustomerConfigOperations({
+    activeTask,
     overview,
     requestedReleaseBatch: route.requestedReleaseBatch,
   })
-  const { isMutationRunning, releaseBatch, releaseBatchesState } = operations
+  const { releaseBatch, releaseBatchesState } = operations
   const isMissingCustomer = overview.status !== 'ready'
-  const canCreateDraft = canCreateLocalCustomerDraft(globalThis.location?.hostname)
 
   useEffect(() => {
     if (
@@ -130,9 +107,8 @@ export default function DevCustomerConfigPage() {
               items={CUSTOMER_CONFIG_TASKS}
               value={activeTask}
               onChange={(task) => {
-                if (!isMutationRunning) route.navigate(task)
+                route.navigate(task)
               }}
-              disabled={isMutationRunning}
             />
           ) : null
         }
@@ -144,44 +120,22 @@ export default function DevCustomerConfigPage() {
         >
           <CustomerPackageSelector
             overview={overview}
-            onChange={(key) => {
-              if (!isMutationRunning) route.selectCustomer(key)
-            }}
-            disabled={isMutationRunning}
+            onChange={route.selectCustomer}
           />
           {!isMissingCustomer ? (
             <Tag>{overview.customerPackageSummary.status === 'draft' ? '工作区草案' : '工作区候选'}</Tag>
           ) : null}
-          {canCreateDraft ? (
-            <Button disabled={isMutationRunning} onClick={() => setDraftOpen(true)}>
-              从模板新建草稿
-            </Button>
-          ) : null}
         </section>
       </DevPageHeader>
 
-      {canCreateDraft ? (
-        <CustomerDraftDialog
-          open={draftOpen}
-          busy={operations.draftCreating}
-          onClose={() => setDraftOpen(false)}
-          onCreate={operations.requestCreateDraft}
-          onCreated={(customerKey, hasSelectedProcesses) => {
-            const query = new URLSearchParams({ customer: customerKey })
-            const search = hasSelectedProcesses ? customerConfigTaskSearch(query, REVIEW_TASK, REVIEW_FLOW) : query
-            window.location.assign(`${DEV_CUSTOMER_CONFIG_ROUTE}?${search}`)
-          }}
-        />
-      ) : null}
-
-      {operations.historyState.status === 'error' ? (
+      {activeTask !== REVIEW_TASK && operations.historyState.status === 'error' ? (
         <Alert
           type="warning"
           showIcon
           message="操作历史暂不可读"
           description={operations.historyState.error}
           action={
-            <Button disabled={isMutationRunning} onClick={operations.retryRead}>
+            <Button onClick={operations.retryRead}>
               重试读取
             </Button>
           }

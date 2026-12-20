@@ -118,7 +118,9 @@ test('missing rule diagrams derive conditions and corrections from their selecte
     assert.equal(graph.nodes.find((node) => node.key === 'source').summary, fact.sourceDocument)
     assert.equal(graph.edges.find((edge) => edge.to === 'correction').condition, fact.correction)
     assert.equal(graph.edges.find((edge) => edge.to === 'fact').condition, fact.occurrenceCondition)
-    buildBusinessFlowMermaid(graph)
+    const projected = buildBusinessFlowMermaid(graph)
+    assert.equal(projected.edges.find((edge) => edge.to === 'correction').connectionKind, 'correction')
+    assert.match(projected.chart, /class E3 diagramCorrectionWire/u)
   }
   for (const flow of catalog.flows.filter((item) => item.kind === 'taxonomy' || item.kind === 'projection')) {
     if (flow.key === 'master.lifecycle') continue

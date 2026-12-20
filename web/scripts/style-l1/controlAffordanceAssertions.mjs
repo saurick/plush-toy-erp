@@ -200,6 +200,7 @@ export async function assertFilterAffordance(locator, minHeight = 32, { mobileVi
       const count = button.querySelector('.erp-filter-chip__count')
       return {
         mobile,
+        listControl: Boolean(button.closest('.erp-mobile-action-row')),
         visualContent: mobile ? visual.content : null,
         visualHeight: mobile
           ? height - parseFloat(visual.top) - parseFloat(visual.bottom)
@@ -238,7 +239,8 @@ export async function assertFilterAffordance(locator, minHeight = 32, { mobileVi
     if (metric.mobile) {
       assert(metric.height >= 44, `手机筛选保留独立触区：${JSON.stringify(metric)}`)
       assert.notEqual(metric.visualContent, 'none')
-      assert(Math.abs(metric.visualHeight - mobileVisualHeight) <= 1, `快捷项可见高度为 ${mobileVisualHeight}px：${JSON.stringify(metric)}`)
+      const expectedHeight = metric.listControl ? 36 : mobileVisualHeight
+      assert(Math.abs(metric.visualHeight - expectedHeight) <= 1, `快捷项可见高度为 ${expectedHeight}px：${JSON.stringify(metric)}`)
       assert.equal(metric.visualRadius, 8, '手机快捷项沿用圆角矩形')
       if (metric.countBackground) {
         assert.notEqual(metric.countBackground, 'rgba(0, 0, 0, 0)', '数量保留独立底色')

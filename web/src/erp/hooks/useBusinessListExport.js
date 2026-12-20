@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
-import { downloadBusinessListCSV } from '../components/business-list/BusinessListToolbarActions.jsx'
+import { downloadBusinessList } from '../components/business-list/BusinessListToolbarActions.jsx'
 import useLatestRequestCoordinator from './useLatestRequestCoordinator.js'
 
 function invalidExportRowsResponse() {
@@ -37,13 +37,14 @@ export default function useBusinessListExport({
         message.info(`当前筛选没有可导出的${recordLabel}`)
         return
       }
-      downloadBusinessListCSV({
+      const saved = await downloadBusinessList({
+        current: request.isCurrent,
         filename:
           typeof filename === 'function' ? filename() : String(filename || ''),
         columns,
         rows,
       })
-      message.success(`已导出 ${rows.length} 条${recordLabel}`)
+      if (saved && request.isCurrent()) message.success(`已导出 ${rows.length} 条${recordLabel}`)
     } catch (error) {
       if (!request.isCurrent() || isRpcAbortError(error)) return
       message.error(getActionErrorMessage(error, `导出${recordLabel}`))

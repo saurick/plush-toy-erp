@@ -1,0 +1,27 @@
+[data-business-tone='info'] { --erp-business-tone: var(--erp-visual-info-text); }
+[data-business-tone='success'] { --erp-business-tone: var(--erp-visual-success-text); }
+[data-business-tone='warning'] { --erp-business-tone: var(--erp-warning-text); }
+[data-business-tone='danger'] { --erp-business-tone: var(--erp-visual-danger-text); }
+[data-business-tone='closed'] { --erp-business-tone: var(--erp-visual-closed-text); }
+[data-business-tone='neutral'] { --erp-business-tone: var(--erp-text-muted); }
+
+.erp-business-state-text {
+  color: var(--erp-business-tone);
+}
+
+.erp-business-event-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 var(--status-marker, 22px);
+  width: var(--status-marker, 22px);
+  height: var(--status-marker, 22px);
+  border-radius: 50%;
+  color: var(--erp-business-tone);
+  background: color-mix(in srgb, currentColor 11%, var(--erp-surface-bg));
+}
+
+.erp-business-status-tag.ant-tag {
+  color: var(--erp-business-tone);
+  border-color: color-mix(in srgb, var(--erp-business-tone) 28%, var(--erp-border));
+  background: color-mix(in srgb, var(--erp-business-tone) 6%, var(--erp-surface-bg));
+}

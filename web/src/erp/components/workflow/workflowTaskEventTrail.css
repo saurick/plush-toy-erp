@@ -12,7 +12,7 @@
 .workflow-task-event-trail__body {
   display: grid;
   min-width: 0;
-  gap: 10px;
+  gap: 6px;
 }
 
 .workflow-task-event-trail__head {
@@ -32,7 +32,6 @@
 .workflow-task-event-trail__head p,
 .workflow-task-event-trail__state,
 .workflow-task-event-trail__meta,
-.workflow-task-event-trail__source,
 .workflow-task-event-trail__transition,
 .workflow-task-event-trail__reason {
   margin: 0;
@@ -90,16 +89,19 @@
 }
 
 .workflow-task-event-trail__list {
-  --workflow-event-marker-size: 12px;
-  --workflow-event-title-height: calc(var(--erp-font-body) * 1.45);
+  --workflow-event-marker-size: 20px;
+  --workflow-event-title-height: max(24px, calc(var(--erp-font-body) * 1.45));
   --workflow-event-marker-offset: calc((var(--workflow-event-title-height) - var(--workflow-event-marker-size)) / 2);
-  --workflow-event-marker-color: var(--erp-text-subtle);
   display: grid;
+  container-type: inline-size;
   min-width: 0;
-  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.workflow-task-event-trail__list--mobile {
+  --workflow-event-marker-size: 22px;
 }
 
 .workflow-task-event-trail__item {
@@ -108,14 +110,16 @@
   min-width: 0;
   grid-template-columns: var(--workflow-event-marker-size) minmax(0, 1fr);
   gap: 10px;
-  padding-bottom: 14px;
+  padding-bottom: 16px;
+}
+
+.workflow-task-event-trail__item:last-child {
+  padding-bottom: 0;
 }
 
 .workflow-task-event-trail__item::after {
   position: absolute;
-  top: calc(
-    var(--workflow-event-marker-offset) + var(--workflow-event-marker-size)
-  );
+  top: calc(var(--workflow-event-marker-offset) + var(--workflow-event-marker-size));
   bottom: calc(-1 * var(--workflow-event-marker-offset));
   left: calc(var(--workflow-event-marker-size) / 2 - 0.5px);
   width: 1px;
@@ -123,62 +127,104 @@
   content: '';
 }
 
-.workflow-task-event-trail__item:last-child {
-  padding-bottom: 0;
-}
-
 .workflow-task-event-trail__item:last-child::after {
   display: none;
 }
 
 .workflow-task-event-trail__marker {
-  position: relative;
-  z-index: 1;
+  display: grid;
+  place-items: center;
   width: var(--workflow-event-marker-size);
   height: var(--workflow-event-marker-size);
   margin-top: var(--workflow-event-marker-offset);
   border-radius: 50%;
-  background: var(--workflow-event-marker-color);
+  color: var(--erp-business-tone);
+  background: color-mix(in srgb, currentColor 13%, var(--erp-surface-bg));
+  font-size: calc(var(--workflow-event-marker-size) - 7px);
+}
+
+.workflow-task-event-trail__item:first-child .workflow-task-event-trail__marker:not([data-event-marker='dot']) {
+  background: var(--erp-business-tone);
+  color: var(--erp-surface-bg);
+}
+
+.workflow-task-event-trail__marker[data-event-marker='dot'] {
+  background: transparent;
+}
+
+.workflow-task-event-trail__marker[data-event-marker='dot']::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .workflow-task-event-trail__content {
-  position: relative;
   min-width: 0;
 }
 
 .workflow-task-event-trail__item-head {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  padding-right: 54px;
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
 }
 
 .workflow-task-event-trail__item-head strong {
   color: var(--erp-text);
-  font-size: var(--erp-font-body);
+  font-size: var(--workflow-event-font-size, var(--erp-font-body));
+  font-weight: 500;
   line-height: var(--workflow-event-title-height);
   overflow-wrap: anywhere;
 }
 
-.workflow-task-event-trail__item-head > span {
-  flex: 0 0 auto;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--erp-surface-bg-muted);
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-micro);
-  line-height: 1.45;
+.workflow-task-event-trail__item:first-child .workflow-task-event-trail__item-head strong {
+  font-weight: 600;
 }
 
-.workflow-task-event-trail__meta,
-.workflow-task-event-trail__source,
-.workflow-task-event-trail__transition {
-  margin-top: 3px;
+.workflow-task-event-trail__origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  min-width: 0;
+}
+
+.workflow-task-event-trail__source {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-inline: 6px;
+  border-radius: 5px;
+  background: var(--erp-primary-soft);
+  color: var(--erp-primary-strong);
+  font-size: var(--erp-font-caption);
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.workflow-task-event-trail__source[data-source='related'] {
+  background: var(--erp-surface-bg-soft);
+  box-shadow: inset 0 0 0 1px var(--erp-border);
+  color: var(--erp-text-muted);
+}
+
+.workflow-task-event-trail__task-name {
+  min-width: 0;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.workflow-task-event-trail__transition,
+.workflow-task-event-trail__meta {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .workflow-task-event-trail__scope {
@@ -186,35 +232,69 @@
   max-width: 100%;
 }
 
-.workflow-task-event-trail__source {
-  overflow-wrap: anywhere;
-}
-
 .workflow-task-event-trail__meta {
-  padding-right: 54px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  min-width: 0;
 }
 
 .workflow-task-event-trail__actor-name {
   font-weight: 600;
 }
 
-.workflow-task-event-trail__actor-role,
-.workflow-task-event-trail__meta-time,
-.workflow-task-event-trail__meta-version {
-  font-weight: 400;
+.workflow-task-event-trail__meta-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .workflow-task-event-trail__reason {
-  margin-top: 6px;
-  padding: 8px 10px;
-  border: 1px solid var(--erp-border);
-  border-radius: 5px;
-  background: var(--erp-surface-bg-soft);
+  margin-top: 4px;
+  min-width: 0;
   color: var(--erp-text);
   font-size: var(--erp-font-small);
   line-height: 1.55;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.workflow-task-event-trail__audit-trigger.ant-btn {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  min-height: 32px;
+  align-items: flex-start;
+  padding: 0 6px;
+  color: var(--erp-text-muted);
+  line-height: var(--workflow-event-title-height);
+}
+
+.workflow-task-event-trail__list--mobile .workflow-task-event-trail__audit-trigger.ant-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+@media (pointer: coarse) {
+  .workflow-task-event-trail__audit-trigger.ant-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@container (min-width: 520px) {
+  .workflow-task-event-trail__item-head {
+    grid-template-columns: fit-content(48%) minmax(0, 1fr) auto;
+    column-gap: 14px;
+  }
+
+  .workflow-task-event-trail__meta {
+    justify-content: flex-end;
+    line-height: var(--workflow-event-title-height);
+  }
+
+  .workflow-task-event-trail__audit-trigger.ant-btn {
+    grid-column: 3;
+    grid-row: 1;
+  }
 }
 
 .workflow-task-event-trail__state {
@@ -231,22 +311,6 @@
   color: #b42318;
 }
 
-.workflow-task-event-trail__item--success {
-  --workflow-event-marker-color: #287a40;
-}
-
-.workflow-task-event-trail__item--info {
-  --workflow-event-marker-color: #245c9f;
-}
-
-.workflow-task-event-trail__item--warning {
-  --workflow-event-marker-color: #a14d05;
-}
-
-.workflow-task-event-trail__item--danger {
-  --workflow-event-marker-color: #b42318;
-}
-
 .workflow-task-event-trail--mobile {
   border-radius: var(--workflow-task-section-radius, 16px);
   padding: var(--workflow-task-section-inset, 16px);
@@ -260,26 +324,6 @@
   .workflow-task-event-trail__responsibility {
     grid-template-columns: 1fr;
   }
-
-  .workflow-task-event-trail__item-head > span {
-    width: fit-content;
-  }
-}
-
-[data-erp-theme='dark'] .workflow-task-event-trail__item--success {
-  --workflow-event-marker-color: #86c89c;
-}
-
-[data-erp-theme='dark'] .workflow-task-event-trail__item--info {
-  --workflow-event-marker-color: #60a5fa;
-}
-
-[data-erp-theme='dark'] .workflow-task-event-trail__item--warning {
-  --workflow-event-marker-color: #fbbf24;
-}
-
-[data-erp-theme='dark'] .workflow-task-event-trail__item--danger {
-  --workflow-event-marker-color: #f87171;
 }
 
 [data-erp-theme='dark'] .workflow-task-event-trail__state--error {
@@ -322,17 +366,29 @@
   margin-inline-start: auto;
 }
 
-.workflow-task-event-trail--compact .workflow-task-event-trail__item-head strong {
-  font-size: var(--erp-font-small);
+.workflow-task-event-trail--compact {
+  --workflow-event-font-size: var(--erp-font-small);
 }
 
-.workflow-task-event-trail--compact .workflow-task-event-trail__meta {
-  font-size: var(--erp-font-caption);
-}
-
-.workflow-task-event-trail__audit { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; max-width: min(360px, calc(100vw - 64px)); margin: 0; }
+.workflow-task-event-trail__audit { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; max-width: min(360px, calc(100vw - 64px)); max-height: 60dvh; overflow: auto; margin: 0; }
 .workflow-task-event-trail__audit dt { color: var(--erp-text-muted); }
 .workflow-task-event-trail__audit dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.workflow-task-event-trail__audit-trigger.ant-btn { position: absolute; top: 0; right: 0; min-height: 32px; align-items: flex-start; padding: 0 8px; color: var(--erp-text-muted); line-height: var(--workflow-event-title-height); }
-.workflow-task-event-trail__list--mobile .workflow-task-event-trail__audit-trigger.ant-btn { min-width: 44px; min-height: 44px; }
-@media (pointer: coarse) { .workflow-task-event-trail__audit-trigger.ant-btn { min-width: 44px; min-height: 44px; } }
+
+.workflow-task-event-trail[data-collapsed] {
+  padding-block-end: 0;
+}
+
+.workflow-task-event-trail[data-collapsed] .workflow-task-event-trail__head {
+  border-block-end: 0;
+  border-radius: var(--workflow-task-section-radius);
+}
+
+@media (max-width: 767px) {
+  .workflow-task-event-trail__head:has(.workflow-task-event-trail__scope) .workflow-task-event-trail__heading-label {
+    flex-basis: 100%;
+  }
+
+  .workflow-task-event-trail__head:has(.workflow-task-event-trail__scope) {
+    gap: 4px;
+  }
+}

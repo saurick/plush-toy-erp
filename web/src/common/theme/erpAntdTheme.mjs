@@ -10,7 +10,9 @@ export function createERPAntdTheme({ isDark, accent, density, mobile = false, wo
   const fieldTokens = {
     colorBgContainer: isDark ? palette.field : palette.surface,
     colorTextPlaceholder: palette.textSubtle,
-    ...(isDark ? { colorBorder: palette.fieldBorder } : {}),
+    // 录入边界与表格分隔线分别取色，组合输入只在外层绘制一次。
+    colorBorder: palette.fieldBorder,
+    hoverBorderColor: isDark ? palette.textSubtle : accent.strong,
   }
   return {
     algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
@@ -18,6 +20,13 @@ export function createERPAntdTheme({ isDark, accent, density, mobile = false, wo
       Input: fieldTokens,
       InputNumber: fieldTokens,
       DatePicker: fieldTokens,
+      Checkbox: { colorBorder: palette.fieldBorder },
+      Radio: { colorBorder: palette.fieldBorder },
+      Switch: {
+        colorTextQuaternary: palette.fieldBorder,
+        colorTextTertiary: palette.textSubtle,
+        handleBg: isDark ? palette.onAccent : palette.surface,
+      },
       Select: { ...fieldTokens, selectorBg: fieldTokens.colorBgContainer },
       Modal: {
         contentBg: overlaySurface,
@@ -63,7 +72,7 @@ export function createERPAntdTheme({ isDark, accent, density, mobile = false, wo
       colorInfo: isDark ? '#75b9ff' : '#3275c7',
       borderRadius: 8,
       fontSize: phone ? 16 : 14,
-      fontSizeSM: phone || workbench ? 14 : 12,
+      fontSizeSM: phone ? 14 : 12,
       controlHeight: phone ? 46 : 34,
       controlHeightSM: phone ? 44 : 28,
       controlHeightLG: phone ? 48 : 40,

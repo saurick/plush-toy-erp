@@ -17,6 +17,7 @@ import { isRpcAbortError } from '@/common/utils/jsonRpc'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { message } from '@/common/utils/antdApp'
 import BusinessForm from '../business-list/BusinessForm.jsx'
+import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 
 const dateParam = (value) =>
   value ? Date.parse(`${value}T00:00:00Z`) / 1000 : null
@@ -146,12 +147,14 @@ export default function PurchaseOrderTermsModal({
   }
 
   const closed = context?.order.lifecycle_status === 'closed'
+  const sectionNavigation = context?.items.length > 1
   return (
     <BusinessModal
       taskInline
       open={Boolean(orderID)}
       title={`${deliveryOnly ? '维护交期' : '补齐价格与交期'}${order?.purchase_order_no ? ` · ${order.purchase_order_no}` : ''}`}
       size="localAction"
+      sectionNavigation={sectionNavigation}
       form={form}
       okText="保存"
       onOk={submit}
@@ -164,66 +167,70 @@ export default function PurchaseOrderTermsModal({
           <p>
             {deliveryOnly ? '交期可独立维护或清空，无需填写价格。明细交期优先于整单交期，采购数量沿用批准结果。' : '采购数量沿用批准结果。已确认价格保持锁定，晚补价用于缺价收货的结算。'}
           </p>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              gap: 16,
-            }}
-          >
-            <Form.Item name="expected_arrival_date" label="预计到货日期">
-              <DateInput disabled={closed} />
-            </Form.Item>
-            <Form.Item
-              name="supplier_confirmed_arrival_date"
-              label="供应商确认到货日期"
+          <BusinessFormSection title="整单交期" showHeading={sectionNavigation} layout="content">
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: 16,
+              }}
             >
-              <DateInput disabled={closed} />
-            </Form.Item>
-          </div>
-          <BusinessGroupedLineItems
-            fields={(context?.items || []).map((item, index) => ({ key: item.id, name: index }))}
-            form={form}
-            table={BusinessCompactFieldTable}
-            getGroup={(value, field) => {
-              const item = context.items[field.name]
-              const label = [item.material_code_snapshot, item.material_name_snapshot].filter(Boolean).join(' ') || '采购物料'
-              return { key: item.material_id && item.unit_id ? `${item.material_id}:${item.unit_id}` : undefined, label }
-            }}
-            tableProps={{
-              label: '采购价格与交期明细',
-              showSequence: true,
-              columns: [
-                { label: '物料' },
-                { label: '采购数量', width: 130 },
-                ...(!deliveryOnly ? [{ label: context?.order.currency ? `单价（${context.order.currency}）` : '单价', width: 170 }] : []),
-                { label: '明细预计到货', width: 170 },
-              ],
-            }}
-          >
-            {(field) => {
-              const item = context.items[field.name]
-              const index = field.name
-              return (
-                <BusinessCompactFieldRow
-                  sequence={index + 1}
-                  label={`采购明细 ${index + 1}`}
-                  cells={[
-                    [item.material_code_snapshot, item.material_name_snapshot].filter(Boolean).join(' ') || '采购物料',
-                    `${item.purchased_quantity} ${referenceLabel(unitOptions, item.unit_id, '单位')}`,
-                    ...(!deliveryOnly ? [
-                      <Form.Item key="price" name={['items', index, 'unit_price']} rules={[{ required: true, message: '请填写单价' }]}>
-                        <InputNumber aria-label={`第${index + 1}行单价`} min="0" stringMode disabled={item.unit_price != null} />
+              <Form.Item name="expected_arrival_date" label="预计到货日期">
+                <DateInput disabled={closed} />
+              </Form.Item>
+              <Form.Item
+                name="supplier_confirmed_arrival_date"
+                label="供应商确认到货日期"
+              >
+                <DateInput disabled={closed} />
+              </Form.Item>
+            </div>
+          </BusinessFormSection>
+          <BusinessFormSection title={deliveryOnly ? '明细交期' : '明细价格与交期'} showHeading={sectionNavigation} layout="content">
+            <BusinessGroupedLineItems
+              fields={(context?.items || []).map((item, index) => ({ key: item.id, name: index }))}
+              form={form}
+              table={BusinessCompactFieldTable}
+              getGroup={(value, field) => {
+                const item = context.items[field.name]
+                const label = [item.material_code_snapshot, item.material_name_snapshot].filter(Boolean).join(' ') || '采购物料'
+                return { key: item.material_id && item.unit_id ? `${item.material_id}:${item.unit_id}` : undefined, label }
+              }}
+              tableProps={{
+                label: '采购价格与交期明细',
+                showSequence: true,
+                columns: [
+                  { label: '物料' },
+                  { label: '采购数量', width: 130 },
+                  ...(!deliveryOnly ? [{ label: context?.order.currency ? `单价（${context.order.currency}）` : '单价', width: 170 }] : []),
+                  { label: '明细预计到货', width: 170 },
+                ],
+              }}
+            >
+              {(field) => {
+                const item = context.items[field.name]
+                const index = field.name
+                return (
+                  <BusinessCompactFieldRow
+                    sequence={index + 1}
+                    label={`采购明细 ${index + 1}`}
+                    cells={[
+                      [item.material_code_snapshot, item.material_name_snapshot].filter(Boolean).join(' ') || '采购物料',
+                      `${item.purchased_quantity} ${referenceLabel(unitOptions, item.unit_id, '单位')}`,
+                      ...(!deliveryOnly ? [
+                        <Form.Item key="price" name={['items', index, 'unit_price']} rules={[{ required: true, message: '请填写单价' }]}>
+                          <InputNumber aria-label={`第${index + 1}行单价`} min="0" stringMode disabled={item.unit_price != null} />
+                        </Form.Item>,
+                      ] : []),
+                      <Form.Item key="arrival" name={['items', index, 'expected_arrival_date']}>
+                        <DateInput aria-label={`第${index + 1}行预计到货日期`} disabled={closed} />
                       </Form.Item>,
-                    ] : []),
-                    <Form.Item key="arrival" name={['items', index, 'expected_arrival_date']}>
-                      <DateInput aria-label={`第${index + 1}行预计到货日期`} disabled={closed} />
-                    </Form.Item>,
-                  ]}
-                />
-              )
-            }}
-          </BusinessGroupedLineItems>
+                    ]}
+                  />
+                )
+              }}
+            </BusinessGroupedLineItems>
+          </BusinessFormSection>
         </BusinessForm>
       </Spin>
     </BusinessModal>

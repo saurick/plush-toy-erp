@@ -108,7 +108,7 @@ export default function MaterialPurchaseContractWorkbench({
   customerKey = '',
 }) {
   const modal = useModal()
-  const [draft, setDraft, flushDraft, draftRef, persistenceStatus] =
+  const [draft, setDraft, flushDraft, draftRef, persistenceStatus, syncDraftView] =
     usePersistentPrintWorkspaceDraft(
       () =>
         loadDraft(template, draftStorageKey, {
@@ -629,6 +629,7 @@ export default function MaterialPurchaseContractWorkbench({
       onClearFeedback={clearFeedback}
       tools={template.runtime.tools}
       persistenceStatus={persistenceStatus}
+      onPaperBlur={syncDraftView}
       onRetrySave={flushDraft}
       selectionMode={
         cellSelectionMode ? '选择单元格' : rowSelectionMode ? '选择明细行' : ''

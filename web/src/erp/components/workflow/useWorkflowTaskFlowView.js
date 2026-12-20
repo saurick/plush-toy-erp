@@ -8,34 +8,43 @@ export default function useWorkflowTaskFlowView(task, profile, { step = 'context
     adminAccessRequestIdentity(profile), Boolean(profile?.disabled),
     task.id, tracking?.kind, tracking?.id, step,
   ]) : ''
-  const [openScope, setOpenScope] = useState('')
-  const [host, setHost] = useState(null)
+  const [opened, setOpened] = useState(null)
+  const [informationHost, setInformationHost] = useState(null)
   const source = useRef(null)
-  const active = Boolean(scope && (openInHistory ?? (openScope === scope)))
+  const page = scope && (openInHistory ?? (opened?.scope === scope && opened.page))
+  const active = page === 'task-data'
+  const target = informationHost
 
   useLayoutEffect(() => {
     const origin = source.current
     if (origin && origin.scope !== scope) {
       source.current = null
-      setOpenScope('')
+      setOpened(null)
     } else if (active) {
-      if (!host) return
-      const scroller = origin?.scroller || host.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main')
+      if (!target) return
+      const scroller = origin?.scroller || target.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main')
       if (scroller) scroller.scrollTop = 0
-      host.focus({ preventScroll: true })
+      target.focus({ preventScroll: true })
     } else if (origin) {
       source.current = null
       if (origin.scroller) origin.scroller.scrollTop = origin.scrollTop
       if (origin.trigger.isConnected) origin.trigger.focus({ preventScroll: true })
     }
-  }, [active, host, scope])
+  }, [active, target, scope])
 
-  const open = (trigger) => {
+  const openData = (trigger) => {
+    const page = 'task-data'
     const scroller = trigger.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main')
     source.current = { scope, trigger, scroller, scrollTop: scroller?.scrollTop || 0 }
-    if (onOpen) onOpen()
-    else setOpenScope(scope)
+    if (onOpen) onOpen(page)
+    else setOpened({ scope, page })
   }
 
-  return { active, host, setHost, open, close: onClose || (() => setOpenScope('')) }
+  return {
+    active,
+    showData: active,
+    setInformationHost,
+    openData,
+    close: onClose || (() => setOpened(null)),
+  }
 }

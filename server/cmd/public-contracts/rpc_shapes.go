@@ -100,7 +100,7 @@ func newRPCShapeReader(root string) (*rpcShapeReader, error) {
 func rpcShapeDirectories(root string) ([]string, error) {
 	// RPC handlers may project types from internal packages that differ across
 	// snapshots. Index direct package imports without walking generated ORM trees.
-	directories := []string{"service", "biz", "buildinfo", "core/qualitycheck"}
+	directories := []string{"service", "biz", "buildinfo", "core/qualitycheck", "core/productionplan"}
 	seen := map[string]bool{"service": true, "biz": true, "buildinfo": true}
 	handlers, err := filepath.Glob(filepath.Join(root, "server/internal/service/jsonrpc*.go"))
 	if err != nil {

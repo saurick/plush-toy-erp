@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createElement as h } from 'react'
+import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
+
+test('侧面板在当前区域内无蒙层展开，多层返回保留前一层输入且解除来源锁定', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: SidePanelLayout } = await import('./SidePanelLayout.jsx')
+  const { default: Panel } = await import('../drawer/AppDrawer.jsx')
+  const render = (open, review) => ui.render(h(
+    SidePanelLayout,
+    null,
+    h('input', { 'aria-label': '查询' }),
+    h(Panel, { open, title: '处理', lockSource: true }, h('input', { 'aria-label': '说明' })),
+    h(Panel, { open: review, title: '核对', destroyOnHidden: true }, '核对内容'),
+  ))
+  await render(false, false)
+  const source = ui.container.querySelector('.app-side-source')
+  const target = ui.container.querySelector('.app-side-target')
+  const main = source.querySelector('input')
+  assert.equal(target.hidden, true)
+  await render(true, false)
+  assert.equal(target.hidden, false)
+  assert.equal(source.hasAttribute('inert'), true)
+  assert.equal(document.querySelector('.ant-drawer-mask'), null)
+  const draft = target.querySelector('input')
+  draft.value = '保留本次核对'
+  await render(true, true)
+  assert.equal(Boolean(draft.closest('[hidden]')), true)
+  assert.equal(target.querySelector('[role="dialog"][aria-modal="false"]') !== null, true)
+  assert.equal(source.hasAttribute('inert'), true)
+  await render(true, false)
+  assert.equal(draft.closest('[hidden]'), null)
+  assert.equal(target.querySelector('input') === draft, true)
+  assert.equal(draft.value, '保留本次核对')
+  await render(false, false)
+  assert.equal(source.hasAttribute('inert'), false)
+  assert.equal(target.hidden, true)
+  assert.equal(main === source.querySelector('input'), true)
+})
+
+test('同一工作区按用途和内容宽度恢复偏好，内外层互不覆盖且保留草稿', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: SidePanelLayout } = await import('./SidePanelLayout.jsx')
+  const { default: Panel } = await import('../drawer/AppDrawer.jsx')
+  const storageKey = 'test.panels'
+  window.localStorage.setItem(storageKey, '360')
+  const task = { purpose: 'task', min: 480, initialRatio: 0.45 }
+  const form = { purpose: 'form', min: 480, initialRatio: 0.6 }
+  const progress = { purpose: 'progress', initialRatio: 0.45 }
+  const render = (layout, nested = false) => ui.render(h(
+    SidePanelLayout,
+    { storageKey },
+    h('div', null, '列表'),
+    h(Panel, { open: true, title: '任务', sidePanel: layout }, h('input', { 'aria-label': '草稿' })),
+    h(Panel, { open: nested, title: '记录', sidePanel: { purpose: 'record', max: 540 } }, '详情'),
+  ))
+  const Original = globalThis.ResizeObserver
+  let resize
+  globalThis.ResizeObserver = class extends Original {
+    constructor(callback) {
+      super(callback)
+      this.resize = callback
+    }
+
+    observe(node) {
+      if (node.classList.contains('app-side-layout')) {
+        resize = (width) => ui.act(() => this.resize([{ contentRect: { width } }]))
+      }
+      super.observe(node)
+    }
+  }
+  t.after(() => { globalThis.ResizeObserver = Original })
+  const grip = () => ui.container.querySelector('.app-split-divider')
+  const width = () => Number(grip().getAttribute('aria-valuenow'))
+  const press = (key) => ui.act(() => grip().dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true })))
+  await render(task)
+  await resize(1698)
+  assert.equal(width(), 759)
+  const input = ui.container.querySelector('[aria-label="草稿"]')
+  input.value = '待保存'
+  await press('Home')
+  assert.equal(width(), 480)
+  await render(progress)
+  assert.equal(width(), 759)
+  await press('ArrowLeft')
+  await render(form)
+  assert.equal(width(), 1012)
+  await press('ArrowRight')
+  await render(form, true)
+  assert.equal(width(), 540)
+  await press('Home')
+  assert.equal(width(), 360)
+  await render(form)
+  assert.equal(width(), 992)
+  await resize(1000)
+  assert.equal(width(), 568)
+  await resize(900)
+  assert.equal(grip(), null)
+  await resize(1698)
+  assert.equal(width(), 992)
+  await render(task)
+  assert.equal(width(), 480)
+  await press('Enter')
+  assert.equal(width(), 759)
+  assert.equal(window.localStorage.getItem(`${storageKey}:task`), null)
+  assert.equal(window.localStorage.getItem(`${storageKey}:form`), '992')
+  assert.equal(window.localStorage.getItem(storageKey), '360')
+  await render(progress)
+  assert.equal(width(), 779)
+  assert.equal(input === ui.container.querySelector('[aria-label="草稿"]'), true)
+  assert.equal(input.value, '待保存')
+})

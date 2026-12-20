@@ -57,6 +57,10 @@ export async function resolve(specifier, context, nextResolve) {
 }
 
 export async function load(url, context, nextLoad) {
+  if (url.startsWith('file:') && /\\.md\\?raw$/u.test(url)) {
+    const source = await readFile(new URL(url), 'utf8')
+    return { format: 'module', source: 'export default ' + JSON.stringify(source), shortCircuit: true }
+  }
   if (/\\.(?:css|less|scss|sass)$/u.test(url)) {
     return { format: 'module', source: 'export default {}', shortCircuit: true }
   }

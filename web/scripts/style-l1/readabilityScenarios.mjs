@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import {
   DEV_WORKSPACE_NAV_ITEMS,
@@ -282,7 +283,8 @@ export function createReadabilityScenarios({
         await page.goBack()
         await page.getByTestId('mobile-role-nav-tasks').waitFor()
         for (const tab of ['progress', 'messages', 'mine']) {
-          await page.getByTestId(`mobile-role-nav-${tab}`).click()
+          if (tab === 'messages') await openMobileTaskView(page, '风险')
+          else await page.getByTestId(`mobile-role-nav-${tab}`).click()
           await check(page, `mobile-readability-${themeMode}-${tab}`)
         }
       },

@@ -174,15 +174,41 @@ export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverf
         await page.keyboard.press('Escape')
         await expect(fullscreen).toBeFocused()
 
+        const product = buildDevDocsLocation({ path: 'docs/architecture/产品款号物料清单边界评审.md' })
+        await page.goto(new URL(product.pathname + product.search, page.url()).href)
+        const productChart = page.locator('.erp-dev-docs-markdown [data-mermaid-status="rendered"]').filter({ hasText: '显式规格' })
+        const checkLabels = async (container) => {
+          const labels = container.locator('g.edgeLabel foreignObject p')
+          await expect(labels).toHaveText(['显式规格', '按产品和版本管理'])
+          const clipped = await labels.evaluateAll((items) => items.filter((label) => {
+            const outer = label.closest('foreignObject').getBoundingClientRect()
+            const inner = label.getBoundingClientRect()
+            return inner.height <= 0 || inner.bottom > outer.bottom + 0.5 || inner.top < outer.top - 0.5 ||
+              inner.left < outer.left - 0.5 || inner.right > outer.right + 0.5
+          }).map((label) => label.textContent))
+          assert.deepEqual(clipped, [], '正文行高不能裁切图内标签及其边框')
+        }
+        await productChart.waitFor()
+        await checkLabels(productChart)
+        await productChart.locator('[data-diagram-layout-action]').click()
+        await expect(productChart).toHaveAttribute('data-mermaid-direction', 'LR')
+        await checkLabels(productChart)
+        const exportedProduct = await openDownload('图表.svg', () => productChart.locator('[data-diagram-export-action]').click())
+        await checkLabels(exportedProduct)
+
         const { pathname, search } = buildDevDocsLocation({ path: 'docs/design/打印模板实现原理.md' })
         await page.goto(new URL(pathname + search, page.url()).href)
+        await page.getByRole('link', { name: '窗口传参和初始草稿', exact: true }).click()
         const sequenceTitle = '独立窗口怎样读回打印草稿'
         const sequenceLabel = '返回独立草稿'
         const sequenceGraph = page.locator('.erp-dev-docs-markdown .erp-markdown-mermaid').filter({ hasText: sequenceLabel })
+        await sequenceGraph.locator('.erp-markdown-mermaid__canvas > svg').waitFor()
         await expect(sequenceGraph.locator('svg > title')).toHaveText(sequenceTitle)
+        await expect(sequenceGraph.locator('[data-diagram-layout-action]')).toBeDisabled()
+        await expect(sequenceGraph.locator('.erp-diagram-view-controls button')).toHaveCount(8)
         const sequenceExport = sequenceGraph.getByRole('button', { name: '导出 SVG', exact: true })
         await expect(sequenceExport).toBeEnabled()
-        const sequence = await openDownload('Mermaid 图表.svg', () => sequenceExport.press('Enter'))
+        const sequence = await openDownload('图表.svg', () => sequenceExport.press('Enter'))
         await expect(sequence).toContainText(sequenceLabel)
         await expect(sequence).not.toContainText('按所属规则纠正')
         await page.emulateMedia({ media: 'print' })

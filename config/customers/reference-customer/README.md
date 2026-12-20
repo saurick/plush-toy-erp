@@ -6,13 +6,13 @@
 
 ## 新建客户草稿 / New Customer Draft
 
-从模板新建草稿时可选择登记流程。保存后在「流程与策略 → 编辑草稿流程」调整已登记选项，校验通过才写 JSON 文件。流程图随选择变化，未选时沿用新建模板或清除编辑中的该项。此步骤只保存工作区草稿，发布和目标生效继续使用[正式配置合同](../../../docs/architecture/配置与权限策略.md#流程与责任--process-responsibility)。
+从模板新建草稿时可选择登记流程。保存后由 Codex 会话调用本机配置服务调整已登记选项，校验通过才写 JSON 文件。流程图随选择变化，未选时沿用新建模板或清除编辑中的该项。此步骤只保存工作区草稿，发布和目标生效继续使用[正式配置合同](../../../docs/architecture/配置与权限策略.md#流程与责任--process-responsibility)。
 
 <!-- dev-docs:overview -->
 
-1. 在本机开发服务打开「交付运维 → 客户配置」，点页头「从模板新建草稿」。
-2. 弹窗可下载当前 JSON 模板。只填写客户标识和客户名称，标识最多 32 个字符，由小写字母、数字和连字符组成。点击「创建并检查」后生成 `config/customers/<customer-key>/customerPackage.json` 并登记到 `customerPackageEntries`。名称、客户配置和菜单默认值均存入这份 JSON。
-3. 在新草稿的「检查配置」核对包结构，再打开「核对变化」和「预览界面」。已使用的客户标识会保留原文件。提交结果不明确时，可以用相同的标识和名称重试，已完成的相同草稿会直接打开。
+1. 核对客户标识、名称和已确认的流程。标识最多 32 个字符，由小写字母、数字和连字符组成。
+2. 经授权的 Codex 会话调用[本机配置服务](../../../web/dev-server/README.md#本地访问与身份校验)的 `createDraft`。按标准模板生成 `config/customers/<customer-key>/customerPackage.json` 并登记到 `customerPackageEntries`。客户名称、配置和菜单默认值存入这份 JSON。编辑已有草稿流程使用 `updateDraftProcesses` 核对原选择。
+3. 在「客户配置」核对结构、差异及预览。结果不明先检查原文件和登记。同内容重试可恢复登记，不覆盖已有不同内容。
 
 ### 在仓库维护草稿 / Workspace Files
 

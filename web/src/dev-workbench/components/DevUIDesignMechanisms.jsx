@@ -1,10 +1,11 @@
 import React, { Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from 'antd'
+import { useDevReadingHistory } from './useDevReadingHistory.js'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { Loading } from '@/common/components/loading'
 import SearchInput from '@/common/components/SearchInput'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { lazyWithDynamicImportRetry } from '@/common/utils/lazyImportRetry.mjs'
 import DevUIDesignCallouts from './DevUIDesignCallouts.jsx'
 
@@ -19,7 +20,7 @@ const MECHANISMS = {
     points: [
       { key: 'query', title: '查询条件', description: '试搜 A、B 或 C。打开详情后仍能看到来源查询；查不到时清除条件，不清空整页。' },
       { key: 'record', title: '选中具体记录', description: '从某一行打开对应详情。进入详情后先核对名称和状态，避免在相似记录之间认错对象。' },
-      { key: 'return', title: '回到原列表', description: '点击“返回原列表”，核对查询和选中记录；焦点回到刚才的详情入口，可继续键盘操作。' },
+      { key: 'return', title: '回到原列表', description: '使用浏览器后退，核对查询和选中记录；焦点回到刚才的详情入口，可继续键盘操作。' },
     ],
   },
   states: {
@@ -73,6 +74,7 @@ function NavigationExample({ point }) {
   const [query, setQuery] = useState(SAMPLE_ORDERS[0].name)
   const [selected, setSelected] = useState(null)
   const [showDetail, setShowDetail] = useState(false)
+  const rememberList = useDevReadingHistory(() => ({ showDetail }), (frame) => setShowDetail(frame.showDetail))
   const resultButton = useRef(null)
   const detailTitle = useRef(null)
   const results = SAMPLE_ORDERS.filter(({ name }) =>
@@ -127,6 +129,7 @@ function NavigationExample({ point }) {
                   ref={selected === order ? resultButton : undefined}
                   aria-label={`查看${order.name}详情`}
                   onClick={() => {
+                    rememberList()
                     setSelected(order)
                     setShowDetail(true)
                   }}
@@ -140,7 +143,7 @@ function NavigationExample({ point }) {
           <Empty description="没有匹配的样例订单" />
         ))}
         {point('return', showDetail ? (
-          <Button onClick={() => setShowDetail(false)}>返回原列表</Button>
+          <p className="erp-design-example-hint">使用浏览器后退，核对筛选条件和选中记录。</p>
         ) : (
           <p className="erp-design-example-hint" role="status">
             {selected ? `已回到${selected.name}，查询条件仍在。` : '返回后会保留当前查询和选中记录。'}
@@ -266,7 +269,7 @@ export default function DevUIDesignMechanisms({ topic, chapters }) {
       <div className="erp-design-mechanism-rule">
         <span className="erp-design-eyebrow">关系与边界</span>
         {diagram ? (
-          <MermaidDiagram chart={diagram} label={`${topic.title}原理图`} />
+          <DiagramViewer chart={diagram} label={`${topic.title}原理图`} />
         ) : (
           <p>对应原理图暂不可读，请查阅下方规范。</p>
         )}

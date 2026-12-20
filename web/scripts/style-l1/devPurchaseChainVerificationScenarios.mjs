@@ -23,6 +23,189 @@ export function createDevPurchaseChainVerificationScenarios({
   const evidence = [{ path: 'payable.json', label: '财务应付读回' }]
   return [
     {
+      name: 'dev-purchase-rejection-evidence-landing',
+      path: '/__dev/flow-explorer',
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+      expectedConsoleErrorPatterns: [
+        /console error.*status of 503.*\/__dev\/api\/qa\/business-chain-audit\/report\?batch=rejection-other-action:0:0$/u,
+        /console error.*status of 503.*\/__dev\/api\/qa\/business-chain-audit:0:0$/u,
+      ],
+      verify: async (page) => {
+        const { origin } = new URL(page.url())
+        const chainKey = 'purchase_quality_disposition'
+        const actionKey = 'rejected_purchase_quality:creates_fact_draft:purchase_disposition'
+        const matchingBatch = 'rejection-action-history'
+        const missingBatch = 'rejection-other-action'
+        const observed = '该批读回：拒收行生成退厂处置草稿。'
+        const attachment = { path: 'disposition.json', label: '处置草稿读回' }
+        const unrelated = { path: 'other-disposition.json', label: '其他链路的处置读回' }
+        const action = {
+          key: actionKey,
+          number: 1,
+          label: '登记拒收处置',
+          fromLabel: '拒收行',
+          toLabel: '处置草稿',
+          responsibleRole: '采购',
+          status: 'passed',
+          statusLabel: '通过',
+          level: '隔离模拟',
+          observed,
+          preconditions: ['质检判定拒收'],
+          actions: ['登记退厂处置'],
+          results: ['处置草稿待确认'],
+          facts: ['本步登记草稿'],
+          evidence: [attachment],
+        }
+        const chain = (key, label, step) => ({
+          key,
+          label,
+          summary: label,
+          status: 'passed',
+          statusLabel: '通过',
+          stepCount: 1,
+          steps: [step],
+          scenarios: [],
+          evidence: [],
+        })
+        const reportData = (id, matches) => ({
+          batch: id,
+          freshness: 'historical',
+          definitionComparison: { status: 'changed', differences: [] },
+          files: matches ? [attachment] : [unrelated],
+          report: {
+            title: '隔离采购拒收报告',
+            verdict: '本批结果',
+            generatedAt,
+            scope: {
+              sourceCommit: 'a'.repeat(40),
+              customer: 'Demo',
+              data: '隔离模拟',
+              mode: '采购岗位',
+              terminal: '处置草稿',
+              chainCount: matches ? 1 : 2,
+              stepCount: matches ? 1 : 2,
+              registeredScenarioCount: 0,
+              notIncluded: [],
+            },
+            metrics: { stepStates: { passed: matches ? 1 : 2 } },
+            chains: matches ? [chain(chainKey, '采购拒收与补换', action)] : [
+              chain(chainKey, '采购拒收与补换', { ...action, key: 'old_combined', label: '历史合并步骤', observed: '仅有合并记录', evidence: [] }),
+              chain('other_chain', '其他链路', { ...action, observed: '错链的同名结果', evidence: [unrelated] }),
+            ],
+            findings: [],
+            evidence: [],
+            coverageLimits: [],
+            lineage: [],
+            createEdit: [],
+            mobileActions: [],
+            pages: [],
+            printing: { templates: [] },
+            pdfValidation: { templates: [] },
+          },
+        })
+        const reports = {
+          [matchingBatch]: reportData(matchingBatch, true),
+          [missingBatch]: reportData(missingBatch, false),
+        }
+        const matchingStep = reports[matchingBatch].report.chains[0].steps[0]
+        let empty = true
+        let failRead = false
+        let failCatalog = false
+        const writes = []
+        page.on('request', (request) => {
+          if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.url())
+        })
+        await page.route('**/__dev/api/qa/business-chain-audit', (route) => {
+          if (failCatalog) return route.fulfill({ status: 503, json: {} })
+          const batches = empty ? [] : [matchingBatch, missingBatch].map((id) => ({
+            id,
+            title: reports[id].report.title,
+            status: 'ready',
+            generatedAt,
+            chainKeys: reports[id].report.chains.map(({ key }) => key),
+            stepKeysWithEvidence: { [chainKey]: id === matchingBatch ? [actionKey] : [] },
+          }))
+          return route.fulfill({ json: { batches } })
+        })
+        await page.route('**/__dev/api/qa/business-chain-audit/report?*', (route) => {
+          const id = new URL(route.request().url()).searchParams.get('batch')
+          return failRead ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: reports[id] })
+        })
+        const attachmentURL = new URL(`/__dev/api/qa/business-chain-audit/artifact?${new URLSearchParams({
+          batch: matchingBatch, file: attachment.path,
+        })}`, origin)
+        const openReport = async () => {
+          const query = new URLSearchParams({ view: 'evidence', chain: chainKey, step: actionKey })
+          await page.goto(new URL(`/__dev/business-chain-audit?${query}`, origin).href)
+          const tabs = page.getByRole('tablist', { name: '链路实测报告视图' })
+          await expect(tabs.getByRole('tab', { name: '批次证据', exact: true, selected: true })).toBeVisible()
+        }
+        const step = page.getByRole('region', { name: '所选动作的执行证据', exact: true })
+        await openReport()
+        await expect(page.getByText('尚未采集所选链路的实测报告。', { exact: true })).toBeVisible()
+        await expect(step).toHaveCount(0)
+
+        empty = false
+        await openReport()
+        await expect(step.getByRole('heading', { name: '1. 登记拒收处置', exact: true })).toBeVisible()
+        await expect(step).toContainText(observed)
+        await expect(step).toContainText('历史报告')
+        await expect(step).toContainText('本批结果')
+        await expect(step.getByText('通过', { exact: true })).toBeVisible()
+        await expect(page.getByText('历史报告 · 定义已变化，需复验', { exact: true })).toBeVisible()
+        await expect(step.getByRole('link', { name: attachment.label })).toHaveAttribute('href', attachmentURL.pathname + attachmentURL.search)
+        await assertNoHorizontalOverflow(page)
+        await page.screenshot({ path: path.join(outputDir, 'dev-purchase-rejection-action-evidence-4k.png'), animations: 'disabled' })
+
+        await page.setViewportSize({ width: 1024, height: 768 })
+        await page.reload()
+        await expect(step.getByRole('link', { name: attachment.label })).toBeVisible()
+        await assertNoHorizontalOverflow(page, '采购拒收动作证据 1024 px')
+
+        await page.setViewportSize({ width: 390, height: 844 })
+        await expect(step).toContainText(matchingBatch)
+        matchingStep.evidence = []
+        await page.getByRole('button', { name: '重读链路实测' }).click()
+        await expect(step).toContainText('该动作暂无登记附件')
+        await expect(step.getByRole('link')).toHaveCount(0)
+        matchingStep.evidence = [unrelated]
+        await page.getByRole('button', { name: '重读链路实测' }).click()
+        await expect(step).toContainText('未登记证据')
+        await expect(step.getByRole('link')).toHaveCount(0)
+        await assertNoHorizontalOverflow(page, '采购拒收证据缺失 390 px')
+        matchingStep.evidence = [attachment]
+        await page.setViewportSize({ width: 1024, height: 768 })
+
+        const missingURL = new URL(page.url())
+        const unselectedURL = new URL(page.url())
+        unselectedURL.searchParams.set('batch', '')
+        await page.goto(unselectedURL.href)
+        await expect(page.getByText('请选择实跑批次', { exact: true }).filter({ visible: true })).toBeVisible()
+        await expect(step).toHaveCount(0)
+
+        missingURL.searchParams.set('batch', missingBatch)
+        await page.goto(missingURL.href)
+        await expect(step.getByRole('alert')).toContainText('所选批次没有这一步的执行记录')
+        await expect(step).not.toContainText(observed)
+        await expect(step).not.toContainText('错链的同名结果')
+        await expect(step.getByRole('link')).toHaveCount(0)
+
+        failRead = true
+        await page.getByRole('button', { name: '重读链路实测' }).click()
+        await expect(page.getByRole('alert').filter({ hasText: '链路报告读取失败' })).toBeVisible()
+        await expect(step).toHaveCount(0)
+        failRead = false
+        await page.getByRole('button', { name: '重读链路实测' }).click()
+        await expect(step.getByRole('alert')).toContainText('所选批次没有这一步的执行记录')
+        failCatalog = true
+        await page.getByRole('button', { name: '重读链路实测' }).click()
+        await expect(page.getByRole('alert').filter({ hasText: '链路批次目录读取失败' })).toBeVisible()
+        await expect(step).toHaveCount(0)
+        assert.deepEqual(writes, [])
+      },
+    },
+    {
       name: 'dev-purchase-chain-verification',
       path: '/__dev/flow-explorer',
       viewport: { width: 1920, height: 1080 },
@@ -141,12 +324,30 @@ export function createDevPurchaseChainVerificationScenarios({
         }
         await showAction('独立人工单提交审批', approvalStep, '提交采购订单')
         await expect(detail.getByRole('tab', { name: '办理规则', exact: true, selected: true })).toBeVisible()
-        await expect(detail).toContainText('demo · fixture-active')
-        await expect(detail).toContainText('CNY 10,000 起需审批')
-        await expect(detail).toContainText('达到门槛、金额缺失或币种不同时仍需人工审批')
-        await expect(detail.getByRole('link', { name: '按实际单号或任务查询实例' })).toHaveAttribute('href', '/__dev/status-flows?view=tracking&chain=purchase_to_inventory')
+        await expect(detail.getByText(/CNY 10,000 起需审批/u)).toBeVisible()
+        await detail.getByText('当前版本与读取时间', { exact: true }).click()
+        await expect(detail.getByText('demo · fixture-active', { exact: true })).toBeVisible()
+        const policy = detail.getByText(/达到门槛、金额缺失或币种不同时仍需人工审批/u)
+        await expect(policy).toBeHidden()
+        await detail.getByText('独立采购单的审批策略', { exact: true }).click()
+        await expect(policy).toBeVisible()
+        await expect(detail.getByRole('link', { name: '按单核对', exact: true })).toHaveAttribute('href', '/__dev/status-flows?view=tracking&chain=purchase_to_inventory')
         await detail.getByRole('tab', { name: '验证证据', exact: true }).click()
-        await expect(detail).toContainText('TestOrderApprovalConditionSourceTransactionAndRouting')
+        const results = detail.getByRole('group', { name: '按验证层结果筛选' })
+        await results.getByRole('button', { name: /未登记/u }).click()
+        await expect(detail.getByRole('columnheader')).toHaveText(['真实数据库'])
+        await expect(detail.getByRole('cell').filter({ hasText: '未登记' }).first()).toContainText('0 项')
+        await results.getByRole('button', { name: /全部/u }).click()
+        await expect(detail.getByRole('columnheader')).toHaveCount(3)
+        const check = detail.getByText('TestOrderApprovalConditionSourceTransactionAndRouting', { exact: true })
+        await expect(check).toBeHidden()
+        await detail.getByText('独立采购单的审批策略', { exact: true }).click()
+        const described = detail.locator('li').filter({ hasText: '订单保留草稿，流程节点无成功回执' })
+        await expect(described).toBeVisible()
+        await expect(described.getByText(/内存 SQLite/u)).toBeVisible()
+        await expect(check).toBeHidden()
+        await described.getByText('用例标识', { exact: true }).click()
+        await expect(check).toBeVisible()
         await expect(detail).toContainText('本动作暂无可查的执行批次')
         await expect(detail.getByText('TestPurchaseReceiptMixedQualityPostsOnlyPassedLinesAndSettlesIndependently')).toHaveCount(0)
         await drawer.getByRole('button', { name: '关闭', exact: true }).click()
@@ -206,7 +407,7 @@ export function createDevPurchaseChainVerificationScenarios({
         assert.equal(reportURL.searchParams.get('batch'), batch)
         await reportLink.click()
         await expect(page).toHaveURL((url) => url.pathname === '/__dev/business-chain-audit' && url.searchParams.get('step') === reportURL.searchParams.get('step'))
-        await page.getByRole('button', { name: '返回 财务确认并过账应付', exact: true }).click()
+        await page.goBack()
         await expect(detail).toHaveAttribute('data-chain-step-verification', reportURL.searchParams.get('step'))
         const originalViewport = page.viewportSize()
         for (const width of [1280, 1024]) {
@@ -264,6 +465,7 @@ export function createDevPurchaseChainVerificationScenarios({
       verify: async (page) => {
         const card = page.getByRole('dialog', { name: '已入库的合格批次', exact: true })
         await card.getByRole('tab', { name: '接入规则', exact: true }).click()
+        await card.getByRole('button', { name: /条规则 · .*项用例/u }).click()
         await expect(card.getByRole('region', { name: '节点办理契约', exact: true })).toContainText('inventory.post_inbound')
         const open = card.getByRole('button', { name: '核对同一张收货单', exact: true })
         await open.click()

@@ -1,4 +1,6 @@
-import { Card, Space, Tag, Typography } from 'antd'
+import { Space, Tag, Typography } from 'antd'
+import WorkbenchObject from '../../../components/WorkbenchObject.jsx'
+import { WorkbenchFacts } from '../../../components/WorkbenchPattern.jsx'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
 import {
   deliveryReleaseEvidenceDescription,
@@ -16,13 +18,14 @@ function publicProbeLabel(status, reading) {
 }
 
 export function VersionOverview({
+  compact = false,
   checkedAt,
   currentTargetSha,
   deliveryProviderName,
   initializationPreflight,
   initializationReady,
   publicEntry,
-  releaseVerified,
+  qualityGateIdentityCurrent,
   reading,
   releaseDecision,
   repository,
@@ -69,8 +72,8 @@ export function VersionOverview({
       {publicProbeLabel(publicEntry?.provider, reading)}
     </Text>
   )
-  return (
-    <Card className="erp-dev-version-overview">
+  const report = (
+    <div className="erp-dev-version-overview erp-workbench-stack">
       {showPrevious ? (
         <p role="status" className="erp-dev-version-workspace__evidence-note">
           <DevTimestamp value={checkedAt} action="上次读回于" missing="上次读回时间未证明" />
@@ -78,21 +81,41 @@ export function VersionOverview({
         </p>
       ) : null}
       <aside
-        className="erp-dev-version-next"
+        className="erp-dev-version-next erp-workbench-stack"
         data-decision={releaseDecision.color}
         aria-label="当前发布结论与下一步"
       >
-        <Title level={3}>{releaseDecision.title}</Title>
+        <WorkbenchObject
+          embedded
+          label={selectedTargetDefinition.shortLabel}
+          summary={<Title level={3}>{releaseDecision.title}</Title>}
+          detail={(
+            <WorkbenchFacts
+              layout="rows"
+              items={[
+                { label: '候选提交', value: shortGitSha(repository?.commit) },
+                { label: '本地严格诊断', value: strictSummaryLabel },
+                { label: '目标预检', value: preflightPresentation.label },
+                { label: '运行版本', value: shortGitSha(currentTargetSha) },
+                { label: '公网入口', value: entryPresentation.label },
+              ]}
+            />
+          )}
+        />
         <Paragraph>{releaseDecision.description}</Paragraph>
 
         <section
           className="erp-dev-version-quality-gate-summary"
-          aria-label="当前发布 SHA 严格门禁摘要"
+          aria-label="本地严格诊断摘要"
         >
           <Space wrap size={6}>
-            <Text strong>当前发布 SHA 严格门禁</Text>
+            <Text strong>本地严格诊断</Text>
             <Tag
-              color={releaseVerified ? 'success' : 'warning'}
+              color={
+                strictProof?.current && strictProof.status === 'passed' && qualityGateIdentityCurrent
+                  ? 'success'
+                  : 'warning'
+              }
             >
               {strictSummaryLabel}
             </Tag>
@@ -214,6 +237,23 @@ export function VersionOverview({
           ) : null}
         </details>
       </div>
-    </Card>
+    </div>
+  )
+  if (!compact) return report
+  return (
+    <details key={selectedTargetDefinition.key} className="erp-dev-version-review">
+      <summary>
+        <strong>候选版本资格</strong>
+        <span className="erp-dev-version-review__verdict">{releaseDecision.title}</span>
+        {showPrevious ? <Tag>上次结果待核对</Tag> : (
+          <>
+            <Tag color={qualityGateIdentityCurrent && strictProof?.current && strictProof.status === 'passed' ? 'success' : 'warning'}>本地严格诊断 · {strictSummaryLabel}</Tag>
+            <Tag color={preflightPresentation.color}>{preflightPresentation.label}</Tag>
+            <Tag color={entryPresentation.color}>{entryPresentation.label}</Tag>
+          </>
+        )}
+      </summary>
+      {report}
+    </details>
   )
 }

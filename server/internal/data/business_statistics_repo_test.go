@@ -180,10 +180,27 @@ func assertStatisticsReceivableAging(t *testing.T, data *Data, client *ent.Clien
 		t.Fatal(err)
 	}
 	board, err = uc.Board(ctx, q)
-	if err != nil || *board.Totals.Balance != "100" {
+	if err != nil || board.Total != 1 || len(board.Groups) != 1 || board.Totals.Balance == nil || *board.Totals.Balance != "100" {
 		t.Fatalf("allocation reversal=%+v %v", board, err)
 	}
 
+	groupKey := board.Groups[0].Key
+	_, err = ucFinance.CreateFinanceCreditNote(ctx, &biz.FinanceCreditNoteCreate{
+		CreditNoteNo: "STAT-CN-FULL", FinanceFactID: fact.ID,
+		Amount: decimal.NewFromInt(100), Reason: "模拟全额冲减", IdempotencyKey: "stat-cn-full",
+	}, actor.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	board, err = uc.Board(ctx, q)
+	if err != nil || board.Total != 0 || len(board.Groups) != 0 || board.Totals.Balance == nil || *board.Totals.Balance != "0" {
+		t.Fatalf("settled board=%+v %v", board, err)
+	}
+	q.GroupKey = groupKey
+	sources, err := uc.Sources(ctx, q)
+	if err != nil || sources.Total != 0 || len(sources.Rows) != 0 {
+		t.Fatalf("settled sources=%+v %v", sources, err)
+	}
 }
 
 func TestBusinessStatisticsReceivableAging(t *testing.T) {

@@ -1,14 +1,14 @@
 .workflow-task-information:not([hidden]) {
   display: grid;
   min-width: 0;
-  gap: 10px;
+  gap: 6px;
 }
 
 .workflow-task-information__source:not(:empty) + .workflow-task-information__business-empty {
   display: none;
 }
 
-.workflow-task-information__business {
+.workflow-task-information__business:not([hidden]) {
   display: grid;
   min-width: 0;
   gap: 8px;
@@ -25,7 +25,7 @@
   --workflow-task-section-title-color: var(--erp-text);
   margin-block-start: calc(-1 * var(--workflow-task-section-inset, 0px));
   margin-inline: calc(-1 * var(--workflow-task-section-inset, 0px));
-  padding: 7px var(--workflow-task-section-inset, 14px);
+  padding: 4px var(--workflow-task-section-inset, 12px);
   border-block-end: 1px solid var(--erp-border);
   border-radius: 11px 11px 0 0;
   background-color: var(--workflow-task-section-tint);
@@ -33,6 +33,13 @@
 
 .workflow-task-information .workflow-task-section-heading[data-tone='progress'] {
   --workflow-task-section-tint: color-mix(in srgb, var(--erp-primary-soft), var(--erp-primary) 8%);
+}
+
+@media (pointer: coarse) {
+  .workflow-task-information .workflow-task-section-heading:has(button) {
+    padding-block: 0;
+    min-height: 44px;
+  }
 }
 
 .workflow-task-information .workflow-task-section-summary:not(:has(> .workflow-task-information__source:not(:empty))) {
@@ -57,12 +64,18 @@
   display: none;
 }
 
-.workflow-task-progress__row:has(> .workflow-task-section-summary__status) > .workflow-task-progress__identity {
-  flex: 0 0 auto;
+.workflow-task-detail-flow:not(:has(> :not([hidden], :empty))) {
+  display: none;
+}
+
+.workflow-task-information__availability {
+  margin: 0;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
 }
 
 .workflow-task-information .workflow-task-section-heading__icon,
-.workflow-task-progress__identity > .workflow-task-section-heading__icon {
+.workflow-task-progress__heading > .workflow-task-section-heading__icon {
   display: inline-grid;
   place-items: center;
   flex: 0 0 28px;

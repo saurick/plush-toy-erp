@@ -68,7 +68,7 @@ func (r *inventoryRepo) CreatePurchaseReceiptWithItems(ctx context.Context, in *
 	for index, item := range items {
 		nextItem := *item
 		nextItem.ReceiptID = receipt.ID
-		if _, _, err := createPreparedPurchaseReceiptItem(ctx, tx, receipt, &nextItem, index+1); err != nil {
+		if _, _, err := createPreparedPurchaseReceiptItem(ctx, tx, receipt, &nextItem, index+1, 0); err != nil {
 			return nil, err
 		}
 	}
@@ -354,7 +354,7 @@ func (r *inventoryRepo) createPurchaseReceiptFromPurchaseOrder(
 			Amount:              amount,
 			SourceLineNo:        &sourceLineNo,
 			Note:                line.Note,
-		}, createdLineCount+1); err != nil {
+		}, createdLineCount+1, actorID); err != nil {
 			return nil, err
 		}
 		createdLineCount++
@@ -480,7 +480,7 @@ func (r *inventoryRepo) AddPurchaseReceiptItem(ctx context.Context, in *biz.Purc
 	if err != nil {
 		return nil, err
 	}
-	row, _, err := createPreparedPurchaseReceiptItem(ctx, tx, receipt, in, sequence+1)
+	row, _, err := createPreparedPurchaseReceiptItem(ctx, tx, receipt, in, sequence+1, 0)
 	if err != nil {
 		writeErr := err
 		rollbackInventoryDBTx(ctx, tx, r.log)
@@ -619,10 +619,15 @@ func (r *inventoryRepo) postPurchaseReceipt(
 				return nil, err
 			}
 		}
+		action := "receive_more"
 		if receipt.Status == biz.PurchaseReceiptStatusDraft {
+			action = "post"
 			if err := updatePurchaseReceiptPosted(ctx, tx, receipt.ID, time.Now()); err != nil {
 				return nil, err
 			}
+		}
+		if err := recordDocumentTransition(ctx, tx.client, "purchase_receipt", receipt.ID, action, receipt.Status, biz.PurchaseReceiptStatusPosted, actorID, "", gate.ReadyLineIDs...); err != nil {
+			return nil, err
 		}
 	}
 	receipt, err = tx.client.PurchaseReceipt.Get(ctx, receipt.ID)
@@ -838,7 +843,7 @@ func (r *inventoryRepo) cancelPostedPurchaseReceipt(ctx context.Context, receipt
 		if err := settleUnpostedPurchaseReceiptLinesCancellation(ctx, tx, receipt, items, actorID); err != nil {
 			return nil, err
 		}
-		if err := updatePurchaseReceiptCancelled(ctx, tx, receipt.ID); err != nil {
+		if err := updatePurchaseReceiptCancelled(ctx, tx, receipt, actorID); err != nil {
 			return nil, err
 		}
 		receipt, err = tx.client.PurchaseReceipt.Get(ctx, receipt.ID)
@@ -948,7 +953,7 @@ func (r *inventoryRepo) cancelPostedPurchaseReceipt(ctx context.Context, receipt
 			return nil, err
 		}
 	}
-	if err := updatePurchaseReceiptCancelled(ctx, tx, receipt.ID); err != nil {
+	if err := updatePurchaseReceiptCancelled(ctx, tx, receipt, actorID); err != nil {
 		return nil, err
 	}
 	receipt, err = tx.client.PurchaseReceipt.Get(ctx, receipt.ID)
@@ -1107,7 +1112,7 @@ func settleUnpostedPurchaseReceiptLinesCancellation(
 	for _, inspection := range inspections {
 		switch inspection.Status {
 		case biz.QualityInspectionStatusDraft:
-			if err := updateQualityInspectionCancelled(ctx, tx, inspection.ID, inspection.DecisionNote); err != nil {
+			if err := updateQualityInspectionCancelled(ctx, tx, inspection, inspection.DecisionNote, actorID, "采购收货取消"); err != nil {
 				return err
 			}
 		case biz.QualityInspectionStatusSubmitted:
@@ -1115,7 +1120,7 @@ func settleUnpostedPurchaseReceiptLinesCancellation(
 			if lot == nil || lot.Status != biz.InventoryLotHold {
 				return biz.ErrBadParam
 			}
-			if err := updateQualityInspectionCancelled(ctx, tx, inspection.ID, inspection.DecisionNote); err != nil {
+			if err := updateQualityInspectionCancelled(ctx, tx, inspection, inspection.DecisionNote, actorID, "采购收货取消"); err != nil {
 				return err
 			}
 			if _, prepared := preparedLotItems[lot.ID]; !prepared {
@@ -1896,7 +1901,7 @@ func createPreparedPurchaseReceiptItem(
 	tx *inventoryDBTx,
 	receipt *ent.PurchaseReceipt,
 	in *biz.PurchaseReceiptItemCreate,
-	sequence int,
+	sequence, actorID int,
 ) (*ent.PurchaseReceiptItem, *ent.QualityInspection, error) {
 	if tx == nil || receipt == nil || in == nil || sequence <= 0 || receipt.Status != biz.PurchaseReceiptStatusDraft {
 		return nil, nil, biz.ErrBadParam
@@ -2003,6 +2008,9 @@ func createPreparedPurchaseReceiptItem(
 		SetOriginalLotStatus(biz.InventoryLotHold).
 		Save(ctx)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := recordDocumentTransition(ctx, tx.client, "quality_inspection", inspection.ID, "submit", "", inspection.Status, actorID, "收货自动送检"); err != nil {
 		return nil, nil, err
 	}
 	return item, inspection, nil
@@ -2130,11 +2138,14 @@ func updatePurchaseReceiptPosted(ctx context.Context, tx *inventoryDBTx, receipt
 	return err
 }
 
-func updatePurchaseReceiptCancelled(ctx context.Context, tx *inventoryDBTx, receiptID int) error {
+func updatePurchaseReceiptCancelled(ctx context.Context, tx *inventoryDBTx, receipt *ent.PurchaseReceipt, actorID int) error {
 	p := inventorySQLPlaceholders(tx.dialect, 3)
 	query := fmt.Sprintf(`UPDATE purchase_receipts SET status = %s, updated_at = %s WHERE id = %s`, p[0], p[1], p[2])
-	_, err := tx.sqlTx.ExecContext(ctx, query, biz.PurchaseReceiptStatusCancelled, time.Now(), receiptID)
-	return err
+	_, err := tx.sqlTx.ExecContext(ctx, query, biz.PurchaseReceiptStatusCancelled, time.Now(), receipt.ID)
+	if err != nil {
+		return err
+	}
+	return recordDocumentTransition(ctx, tx.client, "purchase_receipt", receipt.ID, "cancel", receipt.Status, biz.PurchaseReceiptStatusCancelled, actorID, "")
 }
 
 func lockPurchaseReceipt(ctx context.Context, tx *inventoryDBTx, receiptID int) error {

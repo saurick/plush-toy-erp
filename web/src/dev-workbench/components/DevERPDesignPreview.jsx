@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button, Checkbox, Popover, Typography } from 'antd'
+import { WorkbenchToolbar } from './WorkbenchPattern.jsx'
 import { Loading } from '@/common/components/loading'
 import Select from '@/common/components/select/AppSelect'
 import {
@@ -22,6 +23,7 @@ const messageTimeoutMs = 15000
 export default function DevERPDesignPreview({
   active,
   selection,
+  navigation,
   label,
   onLocation,
   onRole,
@@ -174,7 +176,8 @@ export default function DevERPDesignPreview({
       aria-label={label}
       hidden={!active}
     >
-      <div className="erp-dev-ui-design-toolbar">
+      <WorkbenchToolbar surface className="erp-dev-ui-design-toolbar">
+        {navigation}
         <div className="erp-dev-ui-design-scene">
           {mode === 'mobile-tasks' && (
             <Select
@@ -214,9 +217,9 @@ export default function DevERPDesignPreview({
           )}
           <Button onPointerDown={keepPreviewFocus} onClick={reset}>重置演示</Button>
         </div>
-      </div>
+      </WorkbenchToolbar>
       {mode === 'mobile-tasks' && settingsOpen && (
-        <div
+        <WorkbenchToolbar
           id={settingsId}
           className="erp-dev-ui-design-toolbar"
           role="group"
@@ -226,10 +229,11 @@ export default function DevERPDesignPreview({
             模拟下次任务读取失败
           </Button>
           <Button onPointerDown={keepPreviewFocus} onClick={simulateArrivalFailure}>模拟下次到货提交失败</Button>
-        </div>
+        </WorkbenchToolbar>
       )}
       <div
-        className={`erp-dev-ui-design-stage erp-dev-erp-design-stage${mode === 'mobile-tasks' ? ' is-mobile-preview' : ''}`}
+        data-workbench-area="content"
+        className={`erp-dev-ui-design-stage erp-workbench-surface erp-workbench-surface--flush erp-dev-erp-design-stage${mode === 'mobile-tasks' ? ' is-mobile-preview' : ''}`}
         aria-busy={status === 'loading'}
       >
         <iframe

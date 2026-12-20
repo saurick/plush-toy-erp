@@ -11,11 +11,43 @@ import {
 } from './devTesting.mjs'
 import {
   buildTestingScenarioCoverage,
+  taskGapSummary,
+  scenarioCaseGraph,
   describeTestingCoverage,
   mostRecentTestingBatch,
 } from './devTestingOverview.mjs'
 import { DEV_TESTING_NAV_ITEMS, DEV_TESTING_ROUTE } from './devRoutes.mjs'
+import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 import { resolveChainAuditView } from './devBusinessChainAudit.mjs'
+
+test('按所选链路匹配最新可读批次，其他链路更新时仍可核对原批次', () => {
+  const first = { id: 'one', chainKeys: ['purchase'], status: 'ready', generatedAt: '2026-12-11T00:00:00Z' }
+  const second = { ...first, id: 'two', chainKeys: ['sales'], generatedAt: '2026-12-12T00:00:00Z' }
+  const batches = [second, first, { ...second, chainKeys: ['purchase'], status: 'invalid' }]
+  assert.equal(mostRecentTestingBatch(batches), second)
+  assert.equal(mostRecentTestingBatch(batches, 'purchase'), first)
+  assert.equal(mostRecentTestingBatch(batches, 'other'), null)
+})
+
+test('链路用例仅展示场景登记的业务环节，节点与连线均可回查', () => {
+  const { businessChains } = DEV_FLOW_STATE_CATALOG
+  assert(businessChains.length > 0)
+  for (const chain of businessChains) {
+    assert(chain.acceptanceScenarios.length > 0)
+    for (const scenario of chain.acceptanceScenarios) {
+      const graph = scenarioCaseGraph(chain, scenario)
+      assert.deepEqual(new Set(graph.edges.map((edge) => edge.key)), new Set(scenario.stepKeys))
+      assert.equal(graph.edges.length, scenario.stepKeys.length)
+      assert.deepEqual(new Set(graph.nodes.map((node) => node.key)), new Set(graph.edges.flatMap((edge) => [edge.from, edge.to])))
+      assert(!graph.chart.includes('undefined'))
+      for (const edge of graph.edges) {
+        const step = chain.steps.find((item) => item.key === edge.key)
+        assert.deepEqual([edge.from, edge.to], [step.fromNodeKey, step.toNodeKey])
+        assert(graph.nodes.some((node) => node.id === edge.selectId))
+      }
+    }
+  }
+})
 
 test('scenario coverage retains registration and only projects attributable step receipts', () => {
   const scenario = { key: 'scene', kind: 'happy_path', label: '正常主路径', stepKeys: ['first', 'second'] }
@@ -33,11 +65,13 @@ test('scenario coverage retains registration and only projects attributable step
   assert.equal(cell(null, { loading: true }).status, 'loading')
   assert.equal(cell(null, { unavailable: true }).status, 'unavailable')
   assert.equal(cell(audit).status, 'covered')
+  assert.deepEqual(cell(audit).stepResults, { first: 'passed', second: 'passed' })
   assert.equal(cell(audit).label, '正常主路径')
   assert.equal(cell(audit).statusLabel, '当批覆盖')
   const historicalRule = { ...audit, files: [{ path: 'test-results.json' }] }
   assert.deepEqual(coverage(historicalRule).summary, { chains: 1, scenarios: 1, failures: null, pending: 1 })
   assert.equal(cell(historicalRule).status, 'unverified')
+  assert.deepEqual(cell(historicalRule).stepResults, {})
   assert.equal(cell({ ...audit, execution: { status: 'not_proven' } }).status, 'unverified')
   assert.equal(cell({ ...audit, definitionComparison: { chains: [{ key: 'chain', status: 'changed' }] } }).status, 'unverified')
   assert.equal(cell({ ...audit, files: [] }).status, 'unverified')
@@ -54,7 +88,7 @@ test('coverage summary distinguishes freshness, a failed read and no receipt', (
   const report = { generatedAt: '2026-11-28T00:00:00Z', gates: [{ status: 'failed' }] }
   const history = { status: 'snapshot', report }
   assert.equal(describeTestingCoverage(null, null, true).source, null)
-  assert.equal(describeTestingCoverage({ status: 'current', report }, history, false).label, '覆盖报告匹配当前源码')
+  assert.equal(describeTestingCoverage({ status: 'current', report }, history, false).label, '覆盖报告匹配当前工作区版本')
   assert.equal(describeTestingCoverage({ status: 'current', report }, history, false).source, 'workspace')
   assert.deepEqual(describeTestingCoverage({ status: 'stale', report }, null, false), {
     source: 'workspace', label: '仅有历史覆盖报告', color: 'warning', generatedAt: report.generatedAt,
@@ -68,7 +102,7 @@ test('coverage summary distinguishes freshness, a failed read and no receipt', (
 
 test('all QA links and historical aliases select their original independent sidebar entries', () => {
   assert.deepEqual(DEV_TESTING_NAV_ITEMS.filter(({ key }) => ['ci', 'server'].includes(key)), [
-    { key: 'server', label: 'CI 与服务器', route: DEV_TESTING_ROUTE, search: '?view=server' },
+    { key: 'server', label: '环境核验', route: DEV_TESTING_ROUTE, search: '?view=server&section=targets' },
   ])
   for (const { key, route, search, label } of DEV_TESTING_NAV_ITEMS) {
     assert.equal(resolveDevTestingNavKey(route, search), key)
@@ -78,7 +112,7 @@ test('all QA links and historical aliases select their original independent side
     ['', '', 'overview'],
     ['?round=previous', '', 'archive'],
     ['?view=commands', '', 'guide'],
-    ['?view=coverage&coverage=acceptance', '#coverage-browser', 'server'],
+    ['?view=coverage&coverage=acceptance', '#coverage-browser', 'coverage'],
     ['?view=coverage&coverage=rules&rule=example', '', 'rules'],
     ['?view=coverage&coverage=business', '', 'coverage'],
   ]) {
@@ -105,23 +139,12 @@ test('latest chain result uses the newest valid report timestamp', () => {
   assert.equal(mostRecentTestingBatch([invalid]), null)
 })
 
-test('CI and target bookmarks select the matching tab under one sidebar entry', () => {
-  for (const [search, hash, section] of [
-    ['view=server', '', 'reports'],
-    ['view=server&section=browser', '', 'browser'],
-    ['view=server&section=targets', '', 'targets'],
-    ['view=server&section=overview', '', 'reports'],
-    ['view=server&section=ci', '', 'reports'],
-    ['view=server&section=unknown', '', 'reports'],
-    ['view=ci', '', 'reports'],
-    ['view=ci&job=quality_web_checks&ciGroup=web', '', 'reports'],
-    ['view=ci&job=browser', '', 'browser'],
-    ['view=coverage&coverage=acceptance&acceptanceItem=browser', '', 'browser'],
-    ['view=coverage&coverage=acceptance', '#coverage-browser', 'browser'],
-  ]) {
-    const params = new URLSearchParams(search)
-    assert.deepEqual(resolveDevTestingPage(params, hash), { view: 'server', key: 'server', label: 'CI 与服务器' })
-    assert.equal(resolveDevTestingServerSection(params, hash), section)
+test('仅目标核验保留服务器页面，旧 CI 链接回到概览', () => {
+  const params = new URLSearchParams('view=server&section=targets')
+  assert.deepEqual(resolveDevTestingPage(params), { view: 'server', key: 'server', label: '环境核验' })
+  assert.equal(resolveDevTestingServerSection(params), 'targets')
+  for (const query of ['view=server', 'view=ci', 'view=server&section=browser', 'view=ci&job=browser']) {
+    assert.equal(resolveDevTestingView(new URLSearchParams(query)), 'overview')
   }
   for (const search of [
     'view=coverage&coverage=acceptance&acceptanceItem=browser&reportSource=snapshot',
@@ -174,4 +197,18 @@ test('coverage keeps required gaps and uncollected acceptance results visible', 
     ['targetEnvironment', 'not_collected'],
     ['uat', 'not_collected'],
   ])
+})
+
+test('区分无改动、未匹配、缺口与门禁有据', () => {
+  const empty = { categories: [], matched: false, changedCount: 0 }
+  assert.equal(taskGapSummary(null), null)
+  assert.equal(taskGapSummary(empty).label, '无改动')
+  assert.equal(taskGapSummary({ ...empty, changedCount: 3 }).label, '范围待核对')
+  const gap = { label: '库存', status: 'missing', highRisk: true }
+  const covered = { status: 'covered' }
+  const summary = taskGapSummary({ changedCount: 2, matched: true, categories: [gap, covered] })
+  assert.deepEqual(summary.missing, [gap])
+  assert.equal(summary.highRisk, 1)
+  assert.equal(summary.label, '1 类缺证')
+  assert.equal(taskGapSummary({ changedCount: 1, matched: true, categories: [covered] }).label, '匹配门禁有据')
 })

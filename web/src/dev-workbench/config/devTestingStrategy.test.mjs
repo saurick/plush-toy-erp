@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { parseDevTestingStrategyGuide } from './devTesting.mjs'
+import { buildTestingSelection, parseDevTestingStrategyGuide } from './devTesting.mjs'
 
 const strategy = readFileSync(
   new URL('../../../../docs/engineering/testing/自动化测试策略.md', import.meta.url),
@@ -14,6 +14,22 @@ const methodsTable = (rows, headers = '测试方式 | 适用场景 | 当前入�
 | --- | --- | --- | --- |
 ${rows}
 `
+
+test('按改动选测以正式名称关联方式、用途与证据，换序不会改变工具定位', () => {
+  const tables = parseDevTestingStrategyGuide(strategy)
+  tables.tools.rows.reverse()
+  const selection = buildTestingSelection(tables)
+  assert.equal(selection.options.length, 8)
+  assert.equal(selection.byMethod.size, 10)
+  assert(selection.options.find(({ short }) => short === '移动').methods.includes('手机真机'))
+  assert.equal(selection.byMethod.get('手机真机').uses[0], '真机操作')
+  assert.equal(selection.byMethod.get('浏览器与真实后端').uses[0], '页面与浏览器')
+  assert.equal(selection.byMethod.get('真实数据库').uses[0], '数据库与迁移')
+  assert.equal(buildTestingSelection({ ...tables, changes: { rows: [] } }), null)
+  tables.tools.rows.pop()
+  assert.equal(buildTestingSelection(tables), null)
+  assert.equal(buildTestingSelection(parseDevTestingStrategyGuide(strategy.replace('领域逻辑与 fuzz，真实数据库', '失效引用'))), null)
+})
 
 test('测试方式读取正式策略，保留模拟、真机与探索的独立边界', () => {
   const { methods, evidence, devices } = parseDevTestingStrategyGuide(strategy)

@@ -31,7 +31,7 @@ test('财务搜索在提交后查询，重复提交可刷新，清空同时恢�
     return ok(rpc, { finance_facts: [], total: 0 })
   })
   await harness.render(h(View, {
-    factID: null, onSelectFact: (id) => selections.push(id), onOpenRules: () => {},
+    factID: null, onSelectFact: (id) => selections.push(id),
   }))
   await harness.flush()
   const input = harness.container.querySelector('input[aria-label="查询财务记录"]')
@@ -103,7 +103,7 @@ test('财务关联分页读取，局部失败不掩盖其他结果，退款只�
     throw new Error(`Unexpected read: ${rpc.method}`)
   })
   await harness.render(
-    h(View, { factID: 9, onSelectFact: () => {}, onOpenRules: () => {} })
+    h(View, { factID: 9, onSelectFact: () => {} })
   )
   await harness.flush()
   const root = harness.container
@@ -171,7 +171,7 @@ test('切换账款与卸载会中止旧读取，迟到数据不能覆盖新账�
   })
   const render = (id) =>
     harness.render(
-      h(View, { factID: id, onSelectFact: () => {}, onOpenRules: () => {} })
+      h(View, { factID: id, onSelectFact: () => {} })
     )
   await render(9)
   await render(10)

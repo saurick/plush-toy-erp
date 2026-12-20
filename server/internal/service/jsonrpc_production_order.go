@@ -566,6 +566,21 @@ func productionOrderToMap(order *biz.ProductionOrder) map[string]any {
 		"released_at": optionalTimeUnix(order.ReleasedAt), "closed_at": optionalTimeUnix(order.ClosedAt), "cancelled_at": optionalTimeUnix(order.CancelledAt),
 		"created_at": order.CreatedAt.Unix(), "updated_at": order.UpdatedAt.Unix(),
 	}
+	if order.PlanReview != nil {
+		review := order.PlanReview
+		materials := make([]any, 0, len(review.Materials))
+		for _, line := range review.Materials {
+			materials = append(materials, map[string]any{"requirement_id": line.RequirementID, "material_id": line.MaterialID, "material_name": line.MaterialName, "unit_name": line.UnitName,
+				"ordered": optionalStringValue(line.Ordered), "issued": line.Issued, "reserved": line.Reserved, "required": line.Required, "remaining": line.Remaining})
+		}
+		out["plan_review"] = map[string]any{
+			"item_id": review.ItemID, "applicant_id": review.ApplicantID, "submitted_at": review.SubmittedAt, "review_version": review.ReviewVersion,
+			"reason": review.Reason, "old_quantity": review.OldQuantity, "target_quantity": review.TargetQuantity, "committed_quantity": review.CommittedQuantity,
+			"completed_quantity": review.CompletedQuantity, "remaining_quantity": review.RemainingQuantity, "requirement_id": review.RequirementID,
+			"replacement_id": review.ReplacementID, "replacement_name": review.ReplacementName, "materials": materials, "decision": review.Decision,
+			"decision_by": review.DecisionBy, "decided_at": review.DecidedAt, "decision_note": review.DecisionNote,
+		}
+	}
 	if order.ItemCount != nil {
 		out["item_count"] = *order.ItemCount
 	}
@@ -614,6 +629,14 @@ func (d *jsonrpcDispatcher) mapProductionOrderError(ctx context.Context, err err
 		return &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "生产订单引用的产品、规格、单位、销售明细或 BOM 已失效，请刷新后检查"}
 	case errors.Is(err, biz.ErrProductionOrderPlannedQuantityExceeded):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该销售订单行的累计生产计划数量超过生产需求数量（订单数量＋船头样），请刷新可排产数量后调整"}
+	case errors.Is(err, biz.ErrProductionReviewPending):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "生产单有待审批的在制变更，请先审批或撤回申请"}
+	case errors.Is(err, biz.ErrProductionReviewSelf):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "提交人不能审批自己的申请，撤回须由原提交人办理"}
+	case errors.Is(err, biz.ErrProductionReviewStale):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "批次、材料或计划依据已变化，请先驳回或撤回，再按最新用量提交"}
+	case errors.Is(err, biz.ErrProductionReviewCommitted):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "只能调整尚未投入的首道工序余量，不能改写已经安排、开工或完工的批次"}
 	case errors.Is(err, biz.ErrProductionOrderPlanAlreadyCommitted):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该生产行已有工序、外发或完工安排，请选择仍未分派、未开工的生产行"}
 	case errors.Is(err, biz.ErrProductionOrderPlanBelowIssue):

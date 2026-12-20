@@ -1,0 +1,21 @@
+.erp-dev-handoffs {
+  margin-block-end: 12px;
+}
+
+.erp-dev-handoffs__map {
+  container: chain-neighbors / inline-size;
+}
+
+.erp-dev-handoffs__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-handoffs__actions > .ant-select {
+  width: 280px;
+  max-width: 100%;
+}

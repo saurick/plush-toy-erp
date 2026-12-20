@@ -1,10 +1,11 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Form, Popconfirm, Space, Typography } from 'antd'
-import { UploadOutlined } from '@ant-design/icons'
+import { Alert, Button, Form, Input, Popconfirm, Space, Typography } from 'antd'
+import { UploadOutlined, PrinterOutlined } from '@ant-design/icons'
 import { applyBusinessFormReadback } from '../../utils/businessFormReadback.mjs'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import BusinessFormPage from '../business-list/BusinessFormPage.jsx'
 import { BusinessEditorPaneContext } from '../business-list/BusinessFormPageContext.js'
+import { BusinessFormSectionContext } from '../business-list/BusinessFormSectionContext.js'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 import BusinessAttachmentPanel from '../business-list/BusinessAttachmentPanel.jsx'
 import { useLineItemAppendScroll } from '../business-list/useLineItemAppendScroll.mjs'
@@ -28,6 +29,7 @@ import BusinessImportActions from '../business-list/BusinessImportActions.jsx'
 import BOMExcelImportFormat from './BOMExcelImportFormat.jsx'
 import BOMImportReviewSummary from './BOMImportReviewSummary.jsx'
 import BOMRevisionAction from './BOMRevisionAction.jsx'
+import { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
 import { canEditBOM } from './bomLifecycle.mjs'
 import { bomStatusText } from './BOMVersionColumns.jsx'
 import BusinessForm from '../business-list/BusinessForm.jsx'
@@ -50,17 +52,90 @@ function formValues(record = {}) {
   }
 }
 
-// 仅撤销可用时订阅完整快照，避免每次输入重绘整张材料表。
-function BOMImportUndoWatcher({ form, snapshot, onInvalidated }) {
+// 一次导入只允许从可撤销变为失效。仅工具栏订阅，首个按键也无需重绘整张表。
+function createImportUndo(current, values, review) {
+  let invalidated = false
+  const listeners = new Set()
+  return {
+    values: { items: structuredClone(current.items || []), quantity_text: current.quantity_text ?? '' },
+    review,
+    appliedSnapshot: bomImportItemsSnapshot({ ...current, ...values }),
+    isInvalidated: () => invalidated,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    invalidate() {
+      if (invalidated) return
+      invalidated = true
+      listeners.forEach((listener) => listener())
+    },
+  }
+}
+
+function BOMImportUndoWatcher({ form, undo }) {
   const current = Form.useWatch(bomImportItemsSnapshot, { form, preserve: true })
   useEffect(() => {
-    if (current !== undefined && current !== snapshot) onInvalidated()
-  }, [current, snapshot, onInvalidated])
+    if (current === undefined || current === undo.appliedSnapshot || undo.isInvalidated()) return
+    // 连续带入文件时，上一份导入的订阅值不能使新快照失效。
+    if (bomImportItemsSnapshot(form.getFieldsValue(true)) !== undo.appliedSnapshot) undo.invalidate()
+  }, [current, form, undo])
   return null
 }
 
+const noUndo = { subscribe: () => () => {}, isInvalidated: () => false }
+
+function BOMImportActions({ form, undo, ...props }) {
+  const source = undo || noUndo
+  const changed = React.useSyncExternalStore(source.subscribe, source.isInvalidated)
+  return (
+    <>
+      {undo && !changed && <BOMImportUndoWatcher form={form} undo={undo} />}
+      <BusinessImportActions {...props} undoState={!undo ? '' : changed ? 'changed' : 'ready'} />
+    </>
+  )
+}
+
+// 版本页注册字段，明细页只读写同一份表单值，不重复注册或再次加算样品。
+function BOMContextLine({ form, products, units, onChange, disabled }) {
+  const navigation = React.useContext(BusinessFormSectionContext)
+  const id = Form.useWatch('product_id', form)
+  const order = Form.useWatch('source_order_no', form)
+  const quantity = Form.useWatch('quantity_text', form)
+  const product = products.find((item) => item.id === id)
+  const unit = units.find((item) => item.id === product?.default_unit_id)
+  if (!navigation?.sectionMode) return null
+  return (
+    <div className="erp-bom-context">
+      <div className="erp-bom-context__product">
+        {id ? <ProductThumbnail productId={id} name={product?.name} code={product?.code} /> : null}
+        <span>产品 / 款号</span>
+        <strong>{product?.name || (id ? '已关联产品' : '请在版本信息选择产品')}</strong>
+        <span>{product?.style_no || product?.code}</span>
+      </div>
+      <div><span>来源订单</span><strong>{order || '—'}</strong></div>
+      <label>本版计算数量
+        <Form.Item className="erp-bom-context__quantity">
+          <Input
+            value={quantity ?? ''}
+            autoComplete="off"
+            aria-label="本版计算数量"
+            disabled={disabled}
+            onChange={(event) => {
+            const { value } = event.target
+            form.setFields([{ name: 'quantity_text', value, touched: true }])
+            onChange({ quantity_text: value })
+          }}
+          />
+        </Form.Item>
+        {unit?.name}
+      </label>
+    </div>
+  )
+}
+
 // The business list and engineering task use this complete editor and write path.
-export default function BOMEditor({ open, mode = 'view', record, initialValues, importDraft, onSaved, onComplete, onClose, continuous = false, actions, readOnly = false, renderProductActions }) {
+export default function BOMEditor({ open, mode = 'view', record, initialValues, importDraft, onSaved, onComplete, onClose, continuous = false, actions, sourceItemID, onPrint, printing, readOnly = false, renderProductActions }) {
   const context = useBusinessPageContext()
   const profile = context?.adminProfile || {}
   const taskReadOnly = readOnly || context?.taskBusiness?.readOnly === true
@@ -80,6 +155,7 @@ export default function BOMEditor({ open, mode = 'view', record, initialValues, 
   const [materials, setMaterials] = useState([])
   const [units, setUnits] = useState([])
   const [referencesReady, setReferencesReady] = useState(false)
+  const [statsHost, setStatsHost] = useState(null)
   const [review, setReview] = useState(null)
   const [pendingImport, setPendingImport] = useState(null)
   const [undo, setUndo] = useState(null)
@@ -101,7 +177,6 @@ export default function BOMEditor({ open, mode = 'view', record, initialValues, 
   const canCreate = !taskReadOnly && hasActionPermission(profile, PermissionCode.BOM_CREATE)
   const canUpdate = !taskReadOnly && hasActionPermission(profile, PermissionCode.BOM_UPDATE)
   const writable = editorMode !== 'view' && !taskReadOnly && (editorMode === 'edit' ? canUpdate && canEditBOM(detail) : canCreate)
-  const undoState = !undo ? '' : undo.invalidated ? 'changed' : 'ready'
   useEffect(() => {
     if (!open || !writable || !canReadMaterials || !canReadProducts) {
       setUndo(null)
@@ -331,48 +406,94 @@ export default function BOMEditor({ open, mode = 'view', record, initialValues, 
     if (!pendingImport || !writable || busy.current) return
     const current = form.getFieldsValue(true)
     const values = mergeBOMImportedValues(current, pendingImport, kind)
-    setUndo({ values: { items: structuredClone(current.items || []), quantity_text: current.quantity_text ?? '' }, review, appliedSnapshot: bomImportItemsSnapshot({ ...current, ...values }) })
+    setUndo(createImportUndo(current, values, review))
     form.setFieldsValue(values)
     setReview({ ...pendingImport.review, detailsOnly: true })
     setPendingImport(null)
   }
   const changeValues = (changed) => {
     if (!changed.items && !Object.hasOwn(changed, 'quantity_text')) return
-    setUndo((current) => current ? { ...current, invalidated: true } : null)
+    undo?.invalidate()
     // Material/unit changes are handled for every grouped part by their own controls.
     if (!Object.hasOwn(changed, 'quantity_text') && !(changed.items || []).some((item) => item && (Object.hasOwn(item, 'quantity') || Object.hasOwn(item, 'loss_rate')))) return
     const items = form.getFieldValue('items') || []
-    invalidateBOMUsageSnapshots(items, changed).forEach((item, index) => { if (item.total_usage_snapshot !== items[index].total_usage_snapshot) form.setFieldValue(['items', index, 'total_usage_snapshot'], item.total_usage_snapshot) })
+    const next = invalidateBOMUsageSnapshots(items, changed)
+    // 整单换量一次清除原表总量，逐格录入只通知改动行。
+    if (Object.hasOwn(changed, 'quantity_text')) {
+      if (items.some((item) => item.total_usage_snapshot !== undefined)) form.setFieldValue('items', next)
+      return
+    }
+    next.forEach((item, index) => {
+      if (item.total_usage_snapshot !== items[index].total_usage_snapshot) {
+        form.setFieldValue(['items', index, 'total_usage_snapshot'], item.total_usage_snapshot)
+      }
+    })
   }
   const title = editorMode === 'view' || (!writable && !loading) ? `查看 BOM 版本 · ${bomStatusText(detail?.status)} · 只读` : editorMode === 'edit' ? '编辑 BOM 草稿 · 未生效' : editorMode === 'copy' ? '复制 BOM 新版本' : mode === 'import' ? '检查并保存导入草稿' : '新建 BOM 草稿'
   const importActions = writable && editorMode !== 'copy' ? (
     <Space wrap>
       {!referencesReady ? <Typography.Text type="secondary" role="status">{error ? '资料加载失败，请先重新读取' : '基础资料加载中，请稍候'}</Typography.Text> : saving ? <Typography.Text type="secondary" role="status">正在保存，请稍候</Typography.Text> : null}
-      <BusinessImportActions
-        undoState={undoState}
+      <BOMImportActions
+        form={form}
+        undo={undo}
         disabled={saving || importing || !referencesReady}
         onUndo={() => {
-          if (!undo || undo.invalidated || !writable || saving || importing || !referencesReady || bomImportItemsSnapshot(form.getFieldsValue(true)) !== undo.appliedSnapshot) return
+          if (!undo || undo.isInvalidated() || !writable || saving || importing || !referencesReady || bomImportItemsSnapshot(form.getFieldsValue(true)) !== undo.appliedSnapshot) return
           form.setFieldsValue(undo.values)
           setReview(undo.review)
           setUndo(null)
           importButton.current?.focus()
         }}
       >
-        <Button ref={importButton} aria-label="从 Excel 导入" icon={<UploadOutlined aria-hidden="true" />} disabled={saving || !referencesReady} loading={importing} onClick={() => importInput.current?.click()}>从 Excel 导入</Button>
-      </BusinessImportActions>
-      <Button type="link" disabled={saving} onClick={() => setFormatOpen(true)}>查看 Excel 格式</Button>
+        <Button ref={importButton} aria-label="从 Excel 导入" icon={<UploadOutlined aria-hidden="true" />} disabled={saving || !referencesReady} loading={importing} onClick={() => importInput.current?.click()}>Excel 导入</Button>
+      </BOMImportActions>
     </Space>
   ) : null
   return (
     <ReferenceRecordsProvider component={React.Fragment} adminProfile={profile} handlers={{ products: (rows) => setProducts((current) => mergeReferenceRecords(current, rows)), materials: (rows) => setMaterials((current) => mergeReferenceRecords(current, rows)) }}>
-      <BusinessFormPage open={open} form={form} baselineKey={`${readyScope}:${editorRevision}`} className="erp-bom-editor" title={title} readOnly={!writable} initialDirty={mode === 'import'} hasChanges={Boolean(pendingResult)} loading={loading} confirmLoading={saving} processing={importing} onOk={onComplete && canActivate ? complete : save} okText={onComplete && canActivate ? '完成工程资料' : '保存草稿'} okButtonProps={{ disabled: creationUnknown || Boolean(pendingImport) || !referencesReady }} onCancel={onClose} headerActions={<Space wrap><BOMVersionSummary form={form} readState={loading ? 'loading' : referencesReady ? 'ready' : 'unavailable'} />{actions}{editorMode === 'view' && canUpdate ? <BOMRevisionAction record={detail} canCreate={canCreate} disabled={saving} onEdit={(next) => { setDetail(next); setEditorMode('edit'); applyBusinessFormReadback(form, formValues(next)); savedSnapshot.current = null; setEditorRevision((value) => value + 1) }} /> : null}</Space>} secondaryAction={onComplete ? (writable && canActivate ? <Button disabled={saving || importing || creationUnknown || Boolean(pendingImport) || !referencesReady} onClick={() => save()}>保存草稿</Button> : !writable && canActivate ? <Button type="primary" loading={saving} disabled={importing || loading} onClick={complete}>完成工程资料</Button> : null) : !pendingResult && continuous && canActivate && detail?.status === 'DRAFT' ? <Popconfirm title="确认启用此 BOM 版本？" onConfirm={activate} disabled={saving}><Button disabled={saving || importing}>启用 BOM</Button></Popconfirm> : null}>
+      <BusinessFormPage
+        open={open}
+        form={form}
+        baselineKey={`${readyScope}:${editorRevision}`}
+        className="erp-bom-editor"
+        inlineSections
+        initialSection={sourceItemID || (editorMode === 'edit' && !inWorkspace) ? '材料分析明细表' : undefined}
+        footerSummary={editorMode !== 'copy' ? <div className="erp-bom-stats-host" ref={setStatsHost} /> : null}
+        renderSavedHeaderActions={onPrint && referencesReady && detail?.id && editorMode !== 'copy' ? ({ disabled, disabledReason }) => (
+          <Button
+            size="small"
+            aria-label="打印"
+            icon={<PrinterOutlined aria-hidden="true" />}
+            disabled={disabled || Boolean(printing)}
+            title={disabled ? disabledReason : '打印已保存的物料分析明细表'}
+            loading={printing}
+            onClick={() => onPrint(detail.id)}
+          >打印
+          </Button>
+        ) : null}
+        title={title}
+        readOnly={!writable}
+        initialDirty={mode === 'import'}
+        hasChanges={Boolean(pendingResult)}
+        loading={loading}
+        confirmLoading={saving}
+        processing={importing}
+        onOk={onComplete && canActivate ? complete : save}
+        okText={onComplete && canActivate ? '完成工程资料' : '保存草稿'}
+        okButtonProps={{ disabled: creationUnknown || Boolean(pendingImport) || !referencesReady }}
+        onCancel={onClose}
+        headerActions={<Space wrap><BOMVersionSummary form={form} readState={loading ? 'loading' : referencesReady ? 'ready' : 'unavailable'} />{actions}{editorMode === 'view' && canUpdate ? <BOMRevisionAction record={detail} canCreate={canCreate} disabled={saving} onEdit={(next) => { setDetail(next); setEditorMode('edit'); applyBusinessFormReadback(form, formValues(next)); savedSnapshot.current = null; setEditorRevision((value) => value + 1) }} /> : null}</Space>}
+        secondaryAction={onComplete ? (writable && canActivate ? <Button disabled={saving || importing || creationUnknown || Boolean(pendingImport) || !referencesReady} onClick={() => save()}>保存草稿</Button> : !writable && canActivate ? <Button type="primary" loading={saving} disabled={importing || loading} onClick={complete}>完成工程资料</Button> : null) : !pendingResult && continuous && canActivate && detail?.status === 'DRAFT' ? <Popconfirm title="确认启用此 BOM 版本？" onConfirm={activate} disabled={saving}><Button disabled={saving || importing}>启用 BOM</Button></Popconfirm> : null}
+      >
         {error ? <Alert type="warning" showIcon message={error} action={pendingResult ? <Button loading={saving} onClick={retrySavedResult}>重试保存</Button> : !referencesReady ? <Button onClick={() => setRetry((value) => value + 1)}>重新读取</Button> : undefined} /> : null}
+        {sourceItemID && !loading && referencesReady && !detail?.items?.some((item) => item.id === sourceItemID) ? (
+          <Alert type="warning" showIcon message="当前版本已找不到该部位，请返回用料汇总查看提交时的资料。" />
+        ) : null}
         <BusinessForm name={inWorkspace ? `bom-${formID}` : undefined} form={form} layout="vertical" className="erp-business-action-form" disabled={!writable || saving} onValuesChange={changeValues}>
-          {undo && !undo.invalidated ? <BOMImportUndoWatcher form={form} snapshot={undo.appliedSnapshot} onInvalidated={() => setUndo((current) => current ? { ...current, invalidated: true } : null)} /> : null}
-          <BOMHeaderFormFields form={form} disabled={!writable} productDisabled={['edit', 'copy'].includes(editorMode) || (inWorkspace && Boolean(initialValues?.product_id))} productActions={writable && !['edit', 'copy'].includes(editorMode) ? renderProductActions?.({ onSelect: (product) => { setProducts((current) => mergeReferenceRecords(current, [product])); applyBusinessFormReadback(form, { product_id: product.id }) } }) : null} productOptions={productOptions} attachmentPanel={<BusinessAttachmentPanel ref={attachment} ownerType="bom_header" ownerId={detail?.id} title="BOM 附件" description="色卡、工艺图、作业说明和原始材料清单" canUpload={writable} canWithdraw={writable && canUpdate} variant="inline" compact />}>
+          <BOMHeaderFormFields form={form} disabled={!writable} productDisabled={['edit', 'copy'].includes(editorMode) || (inWorkspace && Boolean(initialValues?.product_id))} productActions={writable && !['edit', 'copy'].includes(editorMode) ? renderProductActions?.({ onSelect: (product) => { setProducts((current) => mergeReferenceRecords(current, [product])); applyBusinessFormReadback(form, { product_id: product.id }) } }) : null} productOptions={productOptions} attachmentPanel={<BusinessAttachmentPanel ref={attachment} ownerType="bom_header" ownerId={!loading && referencesReady ? detail?.id : undefined} title="BOM 附件" description="色卡、工艺图、作业说明和原始材料清单" canUpload={writable} canWithdraw={writable && canUpdate} variant="inline" compact />}>
             {review ? <BOMImportReviewSummary form={form} review={review} productOptions={productOptions} /> : null}
-            <BusinessFormSection title="材料分析明细表" showHeading={editorMode === 'copy'}>
+            <BusinessFormSection title="材料分析明细表" className="erp-bom-sheet" showHeading={editorMode === 'copy'}>
+              {editorMode !== 'copy' ? <BOMContextLine form={form} products={products} units={units} onChange={changeValues} disabled={!writable || saving} /> : null}
               {editorMode === 'copy' ? <p>保存后会复制原版本的全部材料和部位，可在新草稿继续编辑。</p> : (
                 <BOMMaterialGroupsForm
                   form={form}
@@ -382,10 +503,12 @@ export default function BOMEditor({ open, mode = 'view', record, initialValues, 
                   unitOptions={unitOptions}
                   canCreateMaterial={writable && hasActionPermission(profile, PermissionCode.MATERIAL_CREATE)}
                   onMaterialCreated={(item) => setMaterials((current) => mergeReferenceRecords(current, [item]))}
-                  onItemsChange={() => setUndo((current) => current ? { ...current, invalidated: true } : null)}
+                  onItemsChange={undo?.invalidate}
                   registerLineItemRow={registerLineItemRow}
                   requestLineItemScroll={requestLineItemScroll}
-                  selectedVersionID={detail?.id}
+                  sourceItemID={sourceItemID}
+                  statsHost={statsHost}
+                  onShowFormat={() => setFormatOpen(true)}
                   actions={importActions}
                 />
             )}

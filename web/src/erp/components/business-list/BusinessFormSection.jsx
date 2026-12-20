@@ -4,11 +4,13 @@ import { BusinessFormSectionContext } from './BusinessFormSectionContext.js'
 
 export default function BusinessFormSection({
   title,
+  navigationTitle,
   showHeading = true,
   layout = 'fields',
   fieldLayout = 'grid',
   children,
   className = '',
+  sectionRef,
 }) {
   const id = useId()
   const navigation = useContext(BusinessFormSectionContext)
@@ -19,6 +21,7 @@ export default function BusinessFormSection({
   )
   const props = {
     id,
+    ref: sectionRef,
     className: `erp-business-form-section ${className}`.trim(),
     role: navigation?.sectionMode ? 'tabpanel' : undefined,
     'aria-labelledby': navigation?.sectionMode ? `${id}-tab` : showHeading ? `${id}-title` : undefined,
@@ -26,6 +29,7 @@ export default function BusinessFormSection({
     tabIndex: -1,
     hidden: navigation?.sectionMode && navigation.activeSectionID !== id,
     'data-form-section': title,
+    'data-form-navigation-title': navigationTitle,
     'data-heading': showHeading ? 'default' : 'inline',
     'data-current-form-section': navigation?.activeSectionID === id ? 'true' : undefined,
     onFocusCapture: () => navigation?.activateSection?.(id),

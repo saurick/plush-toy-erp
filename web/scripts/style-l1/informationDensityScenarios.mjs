@@ -1,3 +1,4 @@
+import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
 
@@ -62,15 +63,16 @@ export function createInformationDensityScenarios({ assert, path, outputDir, cus
         await page.getByRole('button', { name: '查看核对订单资料详情', exact: true }).click()
         const detail = mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
         await detail.locator('.workflow-task-info-card[aria-label="任务信息"]').waitFor()
+        await detail.getByRole('button', { name: '展开记录', exact: true }).click()
         await detail.getByText('产品资料已交接。', { exact: false }).waitFor()
         await capture(page, `task-info-${surface}`, detail.locator('.workflow-task-info-card[aria-label="任务信息"]'))
         await capture(page, `task-records-${surface}`, detail.getByTestId('workflow-task-event-trail'))
         const information = detail.locator('.workflow-task-info-card__details')
-        assert.equal(await information.getAttribute('open'), null)
-        await information.locator('summary').click()
+        assert.equal(await information.count(), 0)
+        await openTaskData(page)
         assert.match(await information.innerText(), /进入岗位/u)
         await capture(page, `task-info-expanded-${surface}`, information)
-        await information.locator('summary').click()
+        await returnFromTaskData(page)
         const audit = detail.locator('.workflow-task-event-trail__audit-trigger').first()
         await audit.click()
         const auditContent = page.locator('.workflow-task-event-trail__audit:visible')
@@ -81,12 +83,14 @@ export function createInformationDensityScenarios({ assert, path, outputDir, cus
         await auditContent.waitFor({ state: 'hidden' })
         assert.equal(await detail.isVisible(), true)
         assert.match(await detail.innerText(), /规格待核对/u)
-        await detail.locator(mobile ? '.mobile-role-action-bar' : '.ant-drawer-footer').getByRole('button', { name: '选择处理方式', exact: true }).click()
-        const action = mobile ? page.getByTestId('mobile-task-action-screen') : detail.locator('#erp-task-action-step-action')
-        if (mobile) {
-          const resume = action.locator('[data-action-key="resume"]')
-          if (await resume.count()) await resume.click()
-        } else await action.getByRole('radio', { name: /解除阻塞|恢复/u }).click()
+        const steps = page.getByRole('tablist', { name: '任务处理步骤' })
+        await steps.getByRole('tab', { name: /任务办理/u }).click()
+        const openResume = async () => {
+          await page.getByRole('button', { name: '更多', exact: true }).filter({ visible: true }).click()
+          await page.getByRole('menuitem', { name: '解除任务阻塞', exact: true }).click()
+        }
+        await openResume()
+        const action = page.getByRole('dialog', { name: '解除任务阻塞', exact: true })
         await capture(page, `task-action-${surface}`, action)
         const help = action.locator('.erp-business-inline-help-trigger').first()
         await help.click()
@@ -101,14 +105,15 @@ export function createInformationDensityScenarios({ assert, path, outputDir, cus
         await help.press('Escape')
         assert.equal(await action.isVisible(), true, 'Escape 只关闭填写帮助，保留办理页')
         await action.locator('textarea').fill('规格已核对，保留本次处理意见。')
-        if (mobile) await action.locator('[data-step-key="detail"]').click()
-        else await detail.getByRole('tab', { name: /核对任务/u }).click()
-        await detail.locator(mobile ? '.mobile-role-action-bar' : '.ant-drawer-footer').getByRole('button', { name: '选择处理方式', exact: true }).click()
-        assert.equal(await action.locator('textarea').inputValue(), '规格已核对，保留本次处理意见。')
-        if (!mobile) {
-          await detail.getByRole('button', { name: '核对并确认', exact: true }).click()
-          await capture(page, `task-confirm-${surface}`, detail)
-        }
+        assert.equal(await action.getByRole('button', { name: '解除阻塞', exact: true }).isEnabled(), true)
+        assert.equal(await action.getByRole('button', { name: '核对并确认', exact: true }).count(), 0)
+        await action.getByRole('button', { name: '关闭', exact: true }).last().click()
+        await action.waitFor({ state: 'hidden' })
+        await steps.getByRole('tab', { name: /任务信息/u }).click()
+        assert.match(await detail.innerText(), /规格待核对/u)
+        await steps.getByRole('tab', { name: /任务办理/u }).click()
+        await openResume()
+        assert.equal(await action.locator('textarea').inputValue(), '', '取消的解除说明不带入下一次操作')
         await assertNoHorizontalOverflow(page, `information-density-${surface}`)
       },
     }

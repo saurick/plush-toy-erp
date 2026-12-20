@@ -32,9 +32,9 @@ export function buildCurrentTaskStageModel(task) {
             ? 'completed'
             : status === WorkflowTaskStatus.BLOCKED
               ? 'blocked'
-              : [WorkflowTaskStatus.REJECTED, WorkflowTaskStatus.WITHDRAWN].includes(status)
-                ? 'rejected'
-                : 'active',
+              : status === WorkflowTaskStatus.WITHDRAWN
+                ? 'withdrawn'
+                : status === WorkflowTaskStatus.REJECTED ? 'rejected' : 'active',
         current: [WorkflowTaskStatus.READY, WorkflowTaskStatus.BLOCKED].includes(status),
         linked: true,
       },
@@ -83,6 +83,7 @@ export function buildEngineeringMaterialReviewStageModel(request, { task, revisi
   const items = []
   const append = (key, label, statusLabel, tone, at, note, current = false, actor = '') =>
     items.push({
+      id: key,
       key,
       label,
       statusLabel,
@@ -98,7 +99,7 @@ export function buildEngineeringMaterialReviewStageModel(request, { task, revisi
         .filter(Boolean)
         .join(' · '),
     })
-  append('submit', '自动生成用料汇总', '已提交', 'completed', request.submitted_at, '', false, request.submitted_by_name)
+  append('submit', '用料汇总', '已自动送审', 'completed', request.submitted_at, '', false, request.submitted_by_name)
   if (bossApproved) {
     append(
       'boss_review',
@@ -107,8 +108,8 @@ export function buildEngineeringMaterialReviewStageModel(request, { task, revisi
       'completed',
       request.boss_reviewed_at,
       request.boss_review_note,
-false,
-request.boss_reviewed_by_name
+      false,
+      request.boss_reviewed_by_name
     )
   }
   if (financeApproved) {
@@ -119,8 +120,8 @@ request.boss_reviewed_by_name
       'completed',
       request.finance_reviewed_at,
       request.finance_review_note,
-false,
-request.finance_reviewed_by_name
+      false,
+      request.finance_reviewed_by_name
     )
   }
   if (rejected) {
@@ -131,21 +132,23 @@ request.finance_reviewed_by_name
       'rejected',
       request.rejected_at,
       request.review_note,
-false,
-request.rejected_by_name
+      false,
+      request.rejected_by_name
     )
   }
 
   const orderClosed = request.order_status && request.order_status !== SalesOrderStatus.ACTIVE
   if (!orderClosed && (!tracking || currentTask) && [MaterialRequestStatus.SUBMITTED, MaterialRequestStatus.BOSS_APPROVED].includes(request.status)) {
     const finance = request.status === MaterialRequestStatus.BOSS_APPROVED
-    const blocked = currentTask?.task_status_key === WorkflowTaskStatus.BLOCKED
+    const key = finance ? 'finance_review' : 'boss_review'
+    const reviewer = currentTask || (task?.task_group === `engineering_material_${key}` ? task : null)
+    const blocked = reviewer?.task_status_key === WorkflowTaskStatus.BLOCKED
     append(
-      finance ? 'finance_review' : 'boss_review',
+      key,
       finance ? '财务审核' : '老板审核',
-      blocked ? '受阻' : tracking ? '待审批' : '待处理',
+      blocked ? '受阻' : '待审批',
       blocked ? 'blocked' : 'active',
-      currentTask?.created_at ?? null,
+      reviewer?.created_at ?? null,
       null,
       true
     )
@@ -154,6 +157,7 @@ request.rejected_by_name
     const own = buildCurrentTaskStageModel(revisionTask).items[0]
     items.push({
       ...own,
+      id: 'revision',
       key: 'revision',
       linked: Boolean(task),
       label: '工程修改用料',

@@ -1,5 +1,7 @@
-import { chooseSelectOption } from './selectControlActions.mjs'
 import fs from 'node:fs/promises'
+import { assertBlockedAction } from './recordActionReasonAssertions.mjs'
+import { businessModuleDefinitions } from '../../src/erp/config/businessModules.mjs'
+import { chooseSelectOption } from './selectControlActions.mjs'
 import { openBusinessTableTool } from './businessTableTools.mjs'
 import { yoyoosunRoleFlowMatrix } from '../../../config/customers/yoyoosun/roleFlowMatrix.mjs'
 import { installAdminRpcMocks } from './adminRpcMocks.mjs'
@@ -238,6 +240,8 @@ function createProductionExceptionRows() {
     ['SUBMITTED-SCRAP', 'SCRAP', 'SUBMITTED', 'PENDING'],
     ['APPROVED-SCRAP', 'SCRAP', 'APPROVED', 'PENDING'],
     ['APPLIED-SCRAP', 'SCRAP', 'APPROVED', 'APPLIED'],
+    ['REVERSED-SCRAP', 'SCRAP', 'APPROVED', 'REVERSED'],
+    ['SUBMITTED-OVER-ISSUE', 'OVER_ISSUE', 'SUBMITTED', 'PENDING'],
     ['APPROVED-OVER-ISSUE', 'OVER_ISSUE', 'APPROVED', 'PENDING'],
     ['CANCELLED-SCRAP', 'SCRAP', 'CANCELLED', 'PENDING'],
   ].map(([suffix, decisionType, status, executionStatus], index) => ({
@@ -564,7 +568,7 @@ async function captureActionLayout(page) {
         const text = String(button.textContent || '')
           .replace(/\s+/gu, '')
           .trim()
-        const explicitKey = button.getAttribute('data-business-action-key')
+        const explicitKey = button.classList.contains('erp-business-selection-action-bar__compact-more') ? '更多操作' : button.getAttribute('data-business-action-key')
         const key =
           explicitKey ||
           (button.classList.contains('erp-business-module-status-action')
@@ -602,7 +606,7 @@ async function assertDesktopActionState(
   page,
   assert,
   key,
-  { visible, disabled }
+  { visible, disabled, reason }
 ) {
   const scope =
     '.erp-business-module-current-action, .erp-business-selection-action-menu:visible'
@@ -626,10 +630,15 @@ async function assertDesktopActionState(
       disabled,
       `${key} 禁用态应为 ${disabled}`
     ) }
+  if (visible && reason) {
+    const message = await action.evaluate((button) => button.closest('.erp-business-action-tooltip-anchor')?.getAttribute('aria-label'))
+    assert.match(message, reason, `${key} 应解释当前阻断条件`)
+  }
   if (opened) await closeActionMenu(page)
 }
 
 async function assertUnselectedActions(page, assert) {
+  await page.locator('.erp-business-selection-action-bar--empty').first().waitFor({ state: 'visible', timeout: 10_000 })
   const layout = await captureActionLayout(page)
   assert.equal(await page.locator('.erp-business-selection-action-bar--empty:visible').count(), 1, '有记录未选择时保留常驻操作栏')
   assert(layout.buttons.filter((button) => button.key !== '更多操作').every((button) => button.disabled), '未选择时记录动作不可执行')
@@ -784,14 +793,55 @@ async function settleActionSpace(page) {
   })
 }
 
+function assertInlineLimits(assert, buttons, name) {
+  const direct = buttons.filter((button) => !button.menu && button.group)
+  assert.ok(direct.length <= 10, `${name} 整栏最多直接展示十项`)
+  for (const [group, limit] of Object.entries({
+    collaboration: 1, business: 4, query: 3, output: 2, lifecycle: 2, other: 0,
+  })) {
+    assert.ok(direct.filter((button) => button.group === group).length <= limit, `${name} ${group} 超过 ${limit} 项`)
+  }
+}
+
+async function assertRecordActionIcons(page, assert, name) {
+  const issues = await page.locator('[data-selection-action-index] button').evaluateAll((buttons) => {
+    const errors = []
+    for (const button of buttons) {
+      if (button.classList.contains('ant-btn-loading')) continue
+      const icons = button.querySelectorAll(':scope > .ant-btn-icon > .anticon')
+      const icon = icons[0]
+      const style = getComputedStyle(button)
+      const iconStyle = icon && getComputedStyle(icon)
+      if (
+        !button.textContent.trim() || icons.length !== 1 ||
+        icon.getAttribute('aria-hidden') !== 'true' ||
+        iconStyle.fontSize !== '14px' || iconStyle.color !== style.color ||
+        style.columnGap !== '6px'
+      ) {
+        errors.push({
+          action: button.dataset.businessActionKey || button.textContent,
+          count: icons.length,
+          size: iconStyle?.fontSize,
+          gap: style.columnGap,
+          color: iconStyle?.color,
+          textColor: style.color,
+        })
+      }
+    }
+    return errors
+  })
+  assert.deepEqual(issues, [], `${name} 主栏和更多操作均应有同色的语义图标与文字`)
+}
+
 async function assertActionSpace(page, assert, name) {
   await settleActionSpace(page)
+  await assertRecordActionIcons(page, assert, name)
   const metrics = await page.locator('.erp-business-selection-action-bar__record-actions').first().evaluate((bar) => {
     const root = bar.querySelector('.erp-business-selection-action-bar__actions--responsive')
     const rect = root.getBoundingClientRect()
     const buttons = [...root.querySelectorAll('.erp-business-selection-action-bar__compact-visible button, .erp-business-selection-action-bar__compact-more')].map((button) => {
       const box = button.getBoundingClientRect()
-      return { text: button.textContent.trim(), key: button.dataset.businessActionKey, left: box.left, right: box.right, top: box.top, height: box.height }
+      return { text: button.textContent.trim(), key: button.dataset.businessActionKey, group: button.closest('[data-action-category]')?.dataset.actionCategory, left: box.left, right: box.right, top: box.top, height: box.height }
     })
     return {
       width: window.innerWidth,
@@ -803,6 +853,7 @@ async function assertActionSpace(page, assert, name) {
       more: Boolean(root.querySelector('.erp-business-selection-action-bar__compact-more')),
     }
   })
+  assertInlineLimits(assert, metrics.buttons, name)
   assert.ok(metrics.buttons.every((button) => button.left >= metrics.left - 1 && button.right <= metrics.right + 1), `${name} 按钮必须在容器内: ${JSON.stringify(metrics)}`)
   assert.ok(new Set(metrics.buttons.map((button) => Math.round(button.top))).size <= 1, `${name} 动作必须保持一行: ${JSON.stringify(metrics)}`)
   assert.equal(new Set([...metrics.inline, ...metrics.overflow]).size, metrics.inline.length + metrics.overflow.length, `${name} 每个合法动作只渲染一次`)
@@ -855,6 +906,180 @@ export function createBusinessActionStabilityScenarios(deps) {
   const productionIdentity = roleIdentity('production')
 
   return [
+    ...[
+      {
+        key: 'finance',
+        route: FINANCE_PAYMENT_PATH,
+        identity: financeIdentity,
+        cases: [
+          ['PAY-ACTION-DRAFT', 'payment-reverse', /已入账/u],
+          ['PAY-ACTION-APPROVED', 'payment-reverse', /已入账/u],
+          ['PAY-ACTION-REVERSED', 'payment-reverse', /已冲销/u],
+          ['PAY-ACTION-CANCELLED', 'payment-reverse', /已取消/u],
+        ],
+      },
+      {
+        key: 'exception',
+        route: PRODUCTION_EXCEPTION_PATH,
+        identity: productionIdentity,
+        cases: [
+          ['PEX-ACTION-APPROVED-OVER-ISSUE', 'production-exception-reverse', /超领/u],
+          ['PEX-ACTION-CANCELLED-SCRAP', 'production-exception-execute', /取消/u],
+          ['PEX-ACTION-CANCELLED-SCRAP', 'production-exception-reverse', /取消/u],
+          ['PEX-ACTION-APPLIED-SCRAP', 'production-exception-execute', /已执行/u],
+          ['PEX-ACTION-REVERSED-SCRAP', 'production-exception-reverse', /已冲正/u],
+        ],
+      },
+    ].map((profile) => ({
+      name: `business-action-reasons-${profile.key}`,
+      path: profile.route,
+      auth: 'admin',
+      ...profile.identity,
+      viewport: { width: 1920, height: 1080 },
+      beforeNavigate: (page) => installActionStabilityRpcRows(page, { includeSales: false, includeFinance: true, includeProductionExceptions: true }),
+      verify: async (page) => {
+        for (const [row, key, expected] of profile.cases) {
+          await page.setViewportSize({ width: 1920, height: 1080 })
+          await selectBusinessRow(page, row)
+          await settleActionSpace(page)
+          await assertBlockedAction(page, assert, { key, expected })
+          // The primary execution action still fits at 320px. Stress a narrower pane for its menu path.
+          await page.setViewportSize({ width: key === 'production-exception-execute' ? 230 : 320, height: 900 })
+          await settleActionSpace(page)
+          await assertBlockedAction(page, assert, { key, expected, overflow: true })
+        }
+      },
+    })),
+    {
+      name: 'business-action-catalog-desktop',
+      path: businessModuleDefinitions[0].path,
+      auth: 'admin',
+      effectiveSession: customerRuntimeEffectiveSession,
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const results = []
+        for (const [index, entry] of businessModuleDefinitions.entries()) {
+          if (index) await gotoScenarioPath(page, entry.path)
+          const bar = page.locator('.erp-business-selection-action-bar').first()
+          await bar.waitFor({ state: 'attached', timeout: 10000 })
+          await page.locator('.ant-table-tbody .ant-table-row:visible, .ant-empty:visible').first().waitFor({ timeout: 10000 })
+          await settleActionSpace(page)
+          const controls = page.locator('.ant-table-tbody .ant-table-row:visible input:is([type="radio"], [type="checkbox"]):enabled')
+          const rows = Math.min(await controls.count(), 2)
+          const result = { page: entry.key, rows, states: [] }
+          const read = async () => {
+            await settleActionSpace(page)
+            await assertRecordActionIcons(page, assert, entry.key)
+            return bar.evaluate((node) => ({
+              height: node.getBoundingClientRect().height,
+              buttons: [...node.querySelectorAll('.erp-business-selection-action-bar__compact-visible button, .erp-business-selection-action-bar__compact-more'), ...document.querySelectorAll('.erp-business-selection-action-menu button')].map((button) => ({
+                name: button.textContent.trim(),
+                icon: button.querySelector('.ant-btn-icon svg')?.dataset.icon,
+                action: button.dataset.businessActionKey || button.getAttribute('aria-label') || button.textContent.trim(),
+                group: button.closest('[data-action-category]')?.dataset.actionCategory,
+                menu: Boolean(button.closest('.erp-business-selection-action-menu')),
+              })),
+              count: node.querySelector('.erp-record-action-summary')?.innerText,
+            }))
+          }
+          if (rows) {
+            await bar.locator('.erp-record-action-summary').waitFor({ timeout: 5000 })
+            const baseline = await read()
+            assert.ok(baseline.height > 0 && baseline.height <= 76, JSON.stringify({ page: entry.key, baseline }))
+            assert.ok(baseline.buttons.length > 0 && baseline.count, entry.key)
+            assertInlineLimits(assert, baseline.buttons, entry.key)
+            result.states.push(baseline)
+            for (let row = 0; row < rows; row++) {
+              const control = controls.nth(row)
+              if (row && await control.getAttribute('type') === 'checkbox') await controls.first().uncheck()
+              await control.check({ timeout: 5000 })
+              await bar.locator('[data-business-action-key="clear-selection"]').waitFor({ timeout: 5000 })
+              const selected = await read()
+              assert.deepEqual(selected.buttons, baseline.buttons, entry.key)
+              assertInlineLimits(assert, selected.buttons, entry.key)
+              assert.ok(selected.height <= 76 && Math.abs(selected.height - baseline.height) <= 2, JSON.stringify({ page: entry.key, baseline, selected }))
+              result.states.push(selected)
+            }
+          }
+          results.push(result)
+          await fs.writeFile(path.join(outputDir, 'business-action-catalog.json'), JSON.stringify(results, null, 2))
+        }
+        assert.equal(results.length, businessModuleDefinitions.length)
+      },
+    },
+    {
+      name: 'business-action-inspection-guide',
+      path: QUALITY_INSPECTION_PATH,
+      auth: 'admin',
+      effectiveSession: customerRuntimeEffectiveSession,
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+      beforeNavigate: (page) => installActionStabilityRpcRows(page, { includeSales: false, includeQuality: true }),
+      verify: async (page) => {
+        await waitForBusinessPage(page, '质量检验')
+        const bar = page.locator('.erp-business-module-current-action:visible').first()
+        let baseline
+        for (const status of ['SUBMITTED', 'PASSED', 'CANCELLED']) {
+          await selectBusinessRow(page, `QI-ACTION-${status}`)
+          await settleActionSpace(page)
+          const current = await captureActionLayout(page)
+          if (!baseline) baseline = current
+          assertStableDesktopLayout(assert, baseline, current, status)
+          assert.ok((await bar.boundingBox()).height <= 76)
+          await bar.screenshot({ path: path.join(outputDir, `inspection-${status}.png`) })
+          const pass = bar.locator('[data-business-action-key="pass"]')
+          assert.equal(await pass.isEnabled(), status === 'SUBMITTED')
+          const quality = await assertActionSpace(page, assert, '质检宽屏')
+          assert.deepEqual(quality.overflow, ['quality-disposition'])
+          assert.ok(quality.inline.includes('quality-correction'))
+          assert.equal(quality.inline.length, 8)
+          if (status !== 'PASSED') continue
+          const anchor = pass.locator('..')
+          const reason = await anchor.getAttribute('aria-label')
+          assert.ok(reason)
+          assert.match(reason, /已完成判定/u)
+          await anchor.click()
+          const explanation = page.getByRole('tooltip').filter({ hasText: reason })
+          await explanation.waitFor({ timeout: 3000 })
+          await page.mouse.move(0, 0)
+          await bar.getByRole('button', { name: /操作说明/u }).focus()
+          await anchor.focus()
+          await explanation.waitFor({ timeout: 3000 })
+          await page.keyboard.press('Enter')
+          assert.equal(await page.getByRole('dialog').count(), 0)
+          const guide = bar.getByRole('button', { name: /操作说明/u })
+          await guide.focus()
+          await explanation.waitFor({ state: 'hidden', timeout: 3000 })
+          await guide.click()
+          const list = page.locator('.erp-record-action-guide:visible')
+          await list.waitFor({ timeout: 3000 })
+          await waitForFiniteAnimations(page)
+          assert.ok((await list.innerText()).includes(reason))
+          const items = list.locator('.erp-record-action-guide__item')
+          assert.equal(await items.count(), 9)
+          assert.ok((await guide.innerText()).includes('4/9'))
+          assert.equal(await list.getByText('不合格处置', { exact: true }).count(), 1)
+          await list.screenshot({ path: path.join(outputDir, 'inspection-reasons.png') })
+          await page.screenshot({ path: path.join(outputDir, 'inspection-guide-4k.png') })
+          await guide.click()
+        }
+        await page.setViewportSize({ width: 390, height: 844 })
+        await settleActionSpace(page)
+        const summary = bar.getByRole('button', { name: /操作说明/u })
+        await summary.click()
+        const narrowItems = page.locator('.erp-record-action-guide:visible .erp-record-action-guide__item')
+        await narrowItems.first().waitFor({ timeout: 5000 })
+        assert.equal(await narrowItems.count(), 9)
+        await summary.click()
+        await openActionMenu(page)
+        const disabled = page.locator('.erp-business-selection-action-menu:visible .erp-business-action-tooltip-anchor[aria-disabled="true"]').first()
+        const reason = await disabled.getAttribute('aria-label')
+        assert.ok(reason)
+        await disabled.focus()
+        await page.getByRole('tooltip').filter({ hasText: reason }).waitFor({ timeout: 3000 })
+        await closeActionMenu(page)
+      },
+    },
     ...['light', 'dark'].map((themeMode) => ({
       name: `business-action-inline-groups-sales-${themeMode}`,
       themeMode,
@@ -875,14 +1100,23 @@ export function createBusinessActionStabilityScenarios(deps) {
         assert.deepEqual(await groups.locator('.erp-business-selection-action-bar__group-heading').allTextContents(), ['任务协作', '业务办理', '查看与关联', '单据处理'])
         assert.equal(await groups.filter({ has: page.locator('[data-business-action-key="reserve-stock"]') }).getAttribute('data-business-action-group'), 'business')
         assert.equal(await groups.filter({ has: page.locator('[data-business-action-key="view-details"]') }).getAttribute('data-business-action-group'), 'query')
-        assert.equal(await groups.filter({ has: page.locator('[data-business-action-key="lifecycle-cancel"]') }).getAttribute('data-business-action-group'), 'lifecycle')
-        assert.equal(await bar.locator('.erp-business-selection-action-bar__compact-more').count(), 0, '宽屏直接分类，不强制折叠')
+        const wide = await assertActionSpace(page, assert, '销售分类1920')
+        assert.equal(wide.inline.length, 10)
+        assert.deepEqual(wide.overflow, ['engineering-material', 'lifecycle-cancel'])
+        assert.equal(await bar.locator('.erp-business-selection-action-bar__compact-more').getAttribute('aria-label'), '更多操作，共 2 项')
         await page.screenshot({ path: path.join(outputDir, `sales-action-visible-groups-${themeMode}-4k.png`), fullPage: false })
         await page.locator('.erp-business-module-current-action:visible').screenshot({ path: path.join(outputDir, `sales-action-visible-groups-${themeMode}-detail.png`) })
-        const expected = (await assertActionSpace(page, assert, '销售分类1920')).inline.sort()
+        await openActionMenu(page)
+        const menu = page.locator('.erp-business-selection-action-menu:visible')
+        await assertRecordActionIcons(page, assert, '销售订单展开更多操作')
+        assert.deepEqual(await menu.locator('.erp-business-selection-action-menu__heading').allTextContents(), ['业务办理', '单据处理'])
+        await page.screenshot({ path: path.join(outputDir, `sales-action-more-${themeMode}-4k.png`) })
+        await closeActionMenu(page)
+        const expected = [...wide.inline, ...wide.overflow].sort()
         for (const width of [1440, 1280, 991, 768, 390, 320, 1920]) {
           await page.setViewportSize({ width, height: 1080 })
           const current = await assertActionSpace(page, assert, `销售分类${width}`)
+          assert.ok(current.inline.every((key) => wide.inline.includes(key)), '缩窄时不补入已超限的动作')
           assert.deepEqual([...current.inline, ...current.overflow].sort(), expected, '分类与收纳不丢失操作')
           const geometry = await groups.evaluateAll((nodes) => nodes.map((node) => {
             const caption = node.querySelector('.erp-business-selection-action-bar__group-heading')
@@ -912,9 +1146,16 @@ export function createBusinessActionStabilityScenarios(deps) {
           await page.setViewportSize({ width: 1920, height: 1080 })
           await selectBusinessRow(page, `SHIP-ACTION-${suffix}`)
           const wide = await assertActionSpace(page, assert, `出货${suffix}-1920`)
-          assert.equal(wide.more, false, '宽度足够时相关、财务和危险动作均直接展示')
-          const expected = [...wide.inline].sort()
-          if (wide.inline.includes('shipment-cancel')) assert.equal(wide.inline.at(-1), 'shipment-cancel', '危险动作排在末尾')
+          await assertDesktopActionState(page, assert, 'shipment-edit', {
+            visible: true,
+            disabled: suffix !== 'DRAFT',
+            reason: suffix === 'DRAFT-APPROVED' ? /财务放行/u : undefined,
+          })
+          assert.equal(wide.more, true)
+          assert.ok(wide.inline.includes('related-tasks'))
+          assert.deepEqual(wide.overflow, ['shipment-release', 'shipment-invoice'])
+          const expected = [...wide.inline, ...wide.overflow].sort()
+          if (wide.inline.includes('shipment-cancel')) assert.equal(wide.inline.at(-1), 'shipment-reverse', '危险动作排在末尾')
           if (suffix === 'SHIPPED') await page.screenshot({ path: path.join(outputDir, 'business-action-space-shipments-4k.png'), fullPage: false })
           for (const width of [1440, 1280, 1100, 1024, 992, 991, 768, 390, 320, 1920]) {
             await page.setViewportSize({ width, height: 1080 })
@@ -926,7 +1167,11 @@ export function createBusinessActionStabilityScenarios(deps) {
             }
             await assertNoHorizontalOverflow(page, `出货${suffix}-${width}`)
           }
-          if (suffix === 'CANCELLED') assert.ok(wide.inline.every((key) => !['shipment-edit', 'shipment-ship', 'shipment-cancel'].includes(key)), '终态不保留失效动作')
+          if (suffix === 'CANCELLED') {
+            for (const key of ['shipment-edit', 'shipment-ship', 'shipment-cancel', 'shipment-reverse']) {
+              await assertDesktopActionState(page, assert, key, { visible: true, disabled: true })
+            }
+          }
         }
         await selectBusinessRow(page, 'SHIP-ACTION-DRAFT-APPROVED')
         const canceledRequests = []
@@ -975,7 +1220,7 @@ export function createBusinessActionStabilityScenarios(deps) {
             const metrics = await assertActionSpace(page, assert, `出货只读${suffix}-${width}`)
             assert.equal(metrics.more, false, '少量只读按钮放得下时不出现更多操作')
             assert.deepEqual(metrics.inline, ['shipment-details', 'related-records'])
-            assert.equal(await page.locator('.erp-business-selection-action-bar__record-actions .erp-business-selection-action-bar__group-heading').count(), 0, '只有一个类别时不重复增加分类标题')
+            assert.equal(await page.locator('.erp-business-selection-action-bar__compact-visible .erp-business-selection-action-bar__group-heading').count(), 0, '只有一个类别时不重复增加分类标题')
             await assertNoHorizontalOverflow(page, `出货只读${suffix}-${width}`)
           }
         }
@@ -1030,7 +1275,7 @@ export function createBusinessActionStabilityScenarios(deps) {
         )
         assert.equal(await printButton.count(), 1)
         assert.equal(await printButton.isEnabled(), true)
-        assert.match(await printButton.textContent(), /批量打印合同/u)
+        assert.match(await printButton.textContent(), /^打印合同$/u)
         if (printActionInMenu) await closeActionMenu(page)
         await assertDesktopActionState(page, assert, 'purchase-details', {
           visible: true,
@@ -1181,7 +1426,7 @@ export function createBusinessActionStabilityScenarios(deps) {
           assert.equal(await popup.locator('.erp-material-contract-batch__document').count(), 1)
           await verifyBlankPrice(21)
           assert.equal(new Set(checkedContracts.map((contract) => contract.orderNo)).size, 21)
-          await fs.writeFile(path.join(outputDir, 'engineering-summary-purchase-batch-print-values.json'), JSON.stringify({ selectedContracts: 21, batches: [20, 1], checkedContracts }, null, 2) + '\n')
+          await fs.writeFile(path.join(outputDir, 'engineering-summary-purchase-batch-print-values.json'), `${JSON.stringify({ selectedContracts: 21, batches: [20, 1], checkedContracts }, null, 2)}\n`)
           await assertNoHorizontalOverflow(
             popup,
             'engineering-summary-purchase-batch-print'
@@ -1471,10 +1716,12 @@ export function createBusinessActionStabilityScenarios(deps) {
         const shortActions = page
           .locator('.erp-business-selection-action-bar__record-actions')
           .first()
-        const confirm = shortActions.locator(
-          '[data-business-action-key="finance-fact-confirm"]'
-        )
-        assert.equal(await confirm.count(), 0, '已过账记录不显示草稿确认')
+        await assertDesktopActionState(page, assert, 'finance-fact-confirm', {
+          visible: true,
+          disabled: true,
+          reason: /只有财务草稿可以确认/u,
+        })
+        await assertRecordActionIcons(page, assert, '应收已过账')
         await assertButtonSpacing(
           shortActions,
           `button-spacing-${themeMode}-short`,
@@ -1516,31 +1763,33 @@ export function createBusinessActionStabilityScenarios(deps) {
         for (const [status] of SALES_ORDER_STATUSES) {
           await selectBusinessRow(page, `SO-ACTION-${status.toUpperCase()}`)
           await assertDesktopActionState(page, assert, 'edit', {
-            visible: status === 'draft',
-            disabled: false,
+            visible: true,
+            disabled: status !== 'draft',
           })
           await assertDesktopActionState(page, assert, 'reserve-stock', {
-            visible: ['draft', 'submitted', 'active'].includes(status),
+            visible: true,
             disabled: status !== 'active',
           })
           await assertDesktopActionState(page, assert, 'lifecycle-primary', {
-            visible: ['draft', 'active'].includes(status),
-            disabled: false,
+            visible: true,
+            disabled: status !== 'draft',
           })
           await assertDesktopActionState(page, assert, 'lifecycle-cancel', {
-            visible: ['draft', 'submitted', 'active'].includes(status),
-            disabled: false,
+            visible: true,
+            disabled: !['draft', 'submitted', 'active'].includes(status),
           })
           await assertDesktopActionState(
             page,
             assert,
             'lifecycle-short_close',
             {
-              visible: status === 'active',
-              disabled: false,
+              visible: true,
+              disabled: status !== 'active',
             }
           )
-          if (status === 'draft') draftLayout = await captureActionLayout(page)
+          const currentLayout = await captureActionLayout(page)
+          assertStableDesktopLayout(assert, emptyLayout, currentLayout, `销售订单 ${status}`)
+          if (status === 'draft') draftLayout = currentLayout
           await assertNoHorizontalOverflow(page, `销售订单 ${status}`)
           await screenshot(
             page,
@@ -1769,11 +2018,11 @@ export function createBusinessActionStabilityScenarios(deps) {
         username: 'demo_boss',
         is_super_admin: false,
         roles: [{ role_key: 'boss', name: '老板 / 管理层' }],
-        permissions: ['quality.inspection.read', 'outsourcing.fact.read'],
+        permissions: ['quality.inspection.read', 'outsourcing.fact.read', 'purchase.receipt.read'],
       },
       effectiveSession: {
         ...customerRuntimeEffectiveSession,
-        actions: ['quality.inspection.read', 'outsourcing.fact.read'],
+        actions: ['quality.inspection.read', 'outsourcing.fact.read', 'purchase.receipt.read'],
       },
       viewport: { width: 1440, height: 900 },
       beforeNavigate: async (page) => {
@@ -1790,7 +2039,7 @@ export function createBusinessActionStabilityScenarios(deps) {
         const viewDisposition = actionBar.locator(
           '[data-business-action-key="outsourcing-disposition-view"]'
         )
-        assert.equal(await viewDisposition.count(), 0)
+        assert.equal(await viewDisposition.isDisabled(), true)
         assert.equal(
           await actionBar
             .locator('[data-business-action-key="quality-disposition"]')
@@ -1801,9 +2050,9 @@ export function createBusinessActionStabilityScenarios(deps) {
 
         await selectBusinessRow(page, 'QI-ACTION-DRAFT')
         assert.equal(
-          await viewDisposition.count(),
-          0,
-          '来料质检不应占用委外处置查看入口'
+          await viewDisposition.isDisabled(),
+          true,
+          '来料质检保留委外处置查看入口并说明来源限制'
         )
 
         await selectBusinessRow(page, 'QI-ACTION-OUTSOURCING-REJECTED')
@@ -1858,22 +2107,30 @@ export function createBusinessActionStabilityScenarios(deps) {
           }
           await fulfillRpc(route, id, {
             outsourcing_return_dispositions: params.quality_inspection_id === sourceA.id
-              ? [{ id: 9881, disposition_no: 'OUT-DISP-SOURCE-A', status: 'DRAFT',
-                  disposition_type: 'RETURN_TO_VENDOR', quantity: '1', version: 1 }]
+              ? [{
+                  id: 9881,
+                  disposition_no: 'OUT-DISP-SOURCE-A',
+                  status: 'DRAFT',
+                  disposition_type: 'RETURN_TO_VENDOR',
+                  quantity: '1',
+                  version: 1,
+                }]
               : [],
           })
         })
       },
       verify: async (page) => {
         await waitForBusinessPage(page, '质量检验')
-        const action = page.locator('[data-business-action-key="quality-disposition"]')
+        const action = page.locator('.erp-business-selection-action-menu:visible [data-business-action-key="quality-disposition"]')
         await selectBusinessRow(page, 'QI-ACTION-OUTSOURCING-REJECTED')
+        await openActionMenu(page)
         await action.click()
         const dialog = page.getByRole('dialog')
         await dialog.getByText('OUT-DISP-SOURCE-A', { exact: true }).waitFor()
         assert.equal(await dialog.getByRole('button', { name: '确认执行' }).isEnabled(), true)
         await dialog.getByRole('button', { name: '关闭', exact: true }).click()
         await selectBusinessRow(page, 'QI-ACTION-OUTSOURCING-NEXT')
+        await openActionMenu(page)
         await action.click()
         const retry = dialog.getByRole('button', { name: '重试读取' })
         await retry.waitFor()
@@ -1911,34 +2168,34 @@ export function createBusinessActionStabilityScenarios(deps) {
             disabled: false,
           })
           await assertDesktopActionState(page, assert, 'purchase-edit', {
-            visible: status === 'DRAFT',
-            disabled: false,
+            visible: true,
+            disabled: status !== 'DRAFT',
           })
           await assertDesktopActionState(page, assert, 'generate-inbound', {
-            visible: status !== 'CLOSED',
+            visible: true,
             disabled: status !== 'APPROVED',
           })
           await assertDesktopActionState(page, assert, 'lifecycle-primary', {
-            visible: status !== 'CLOSED',
-            disabled: false,
+            visible: true,
+            disabled: status !== 'DRAFT',
           })
           await assertDesktopActionState(page, assert, 'lifecycle-cancel', {
-            visible: status !== 'CLOSED',
-            disabled: false,
+            visible: true,
+            disabled: status === 'CLOSED',
           })
           await assertDesktopActionState(
             page,
             assert,
             'lifecycle-short_close',
             {
-              visible: status === 'APPROVED',
-              disabled: false,
+              visible: true,
+              disabled: status !== 'APPROVED',
             }
           )
           await assertNoHorizontalOverflow(page, `采购订单 ${status}`)
         }
         await gotoScenarioPath(page, PURCHASE_RECEIPT_PATH)
-        await waitForBusinessPage(page, '采购入库')
+        await page.getByRole('tab', { name: '采购收货单', exact: true, selected: true }).waitFor()
         await assertUnselectedActions(page, assert)
         await selectBusinessRow(page, 'PR-STYLE-L1-DRAFT')
         await assertDesktopActionState(page, assert, 'post', {
@@ -1946,7 +2203,7 @@ export function createBusinessActionStabilityScenarios(deps) {
           disabled: false,
         })
         for (const key of ['create-return', 'create-adjustment'])
-          { await assertDesktopActionState(page, assert, key, { visible: false }) }
+          { await assertDesktopActionState(page, assert, key, { visible: true, disabled: true }) }
         await selectBusinessRow(page, 'PR-STYLE-L1-CANCELLED')
         for (const key of [
           'create-return',
@@ -1955,27 +2212,27 @@ export function createBusinessActionStabilityScenarios(deps) {
           'post',
           'cancel',
         ])
-          { await assertDesktopActionState(page, assert, key, { visible: false }) }
+          { await assertDesktopActionState(page, assert, key, { visible: true, disabled: true }) }
         await gotoScenarioPath(page, QUALITY_INSPECTION_PATH)
         await waitForBusinessPage(page, '质量检验')
         await assertUnselectedActions(page, assert)
         for (const status of ['DRAFT', 'SUBMITTED', 'CANCELLED']) {
           await selectBusinessRow(page, `QI-ACTION-${status}`)
           await assertDesktopActionState(page, assert, 'submit', {
-            visible: status === 'DRAFT',
-            disabled: false,
+            visible: true,
+            disabled: status !== 'DRAFT',
           })
           for (const key of ['pass', 'reject'])
             { await assertDesktopActionState(page, assert, key, {
-              visible: status === 'SUBMITTED',
-              disabled: false,
+              visible: true,
+              disabled: status !== 'SUBMITTED',
             }) }
           await assertDesktopActionState(page, assert, 'quality-disposition', {
-            visible: false,
+            visible: true, disabled: true,
           })
           await assertDesktopActionState(page, assert, 'cancel', {
-            visible: status !== 'CANCELLED',
-            disabled: false,
+            visible: true,
+            disabled: status === 'CANCELLED',
           })
           if (status === 'SUBMITTED') {
             for (const width of [1440, 991, 768, 390, 320, 1440]) {
@@ -1990,7 +2247,7 @@ export function createBusinessActionStabilityScenarios(deps) {
         }
         await selectBusinessRow(page, 'QI-ACTION-PRODUCTION-WIP')
         await assertDesktopActionState(page, assert, 'related-records', {
-          visible: false,
+          visible: true, disabled: true,
         })
         await gotoScenarioPath(page, SHIPMENT_PATH)
         await waitForBusinessPage(page, '出货单')
@@ -2005,7 +2262,7 @@ export function createBusinessActionStabilityScenarios(deps) {
           'shipment-receivable',
           'shipment-invoice',
         ])
-          { await assertDesktopActionState(page, assert, key, { visible: false }) }
+          { await assertDesktopActionState(page, assert, key, { visible: true, disabled: true }) }
         await assertNoHorizontalOverflow(page, '取消出货')
         await screenshot(
           page,
@@ -2068,8 +2325,10 @@ export function createBusinessActionStabilityScenarios(deps) {
             'reverse',
           ]) {
             await assertDesktopActionState(page, assert, `payment-${action}`, {
-              visible: Object.hasOwn(actions, action),
-              disabled: actions[action],
+              visible: true,
+              disabled: actions[action] ?? true,
+              reason: status === 'CANCELLED' ? /已取消/u : status === 'REVERSED' ? /已冲销/u
+                : action === 'reverse' && status !== 'POSTED' ? /已入账/u : undefined,
             })
           }
           await assertDesktopActionState(page, assert, 'payment-details', {
@@ -2091,7 +2350,7 @@ export function createBusinessActionStabilityScenarios(deps) {
           .click()
         const cancelDialog = page
           .getByRole('dialog')
-          .filter({ hasText: '取消收付款' })
+          .filter({ hasText: '取消收款登记' })
           .last()
         await assertBusinessModalViewport(page, cancelDialog, {
           label: 'finance-cancel-compact',
@@ -2206,16 +2465,16 @@ export function createBusinessActionStabilityScenarios(deps) {
         ]) {
           await selectBusinessRow(page, `SHIP-ACTION-${suffix}`)
           await assertDesktopActionState(page, assert, 'shipment-ship', {
-            visible: visible && warehouseIdentity.adminProfile.permissions.includes('shipment.ship'),
-            disabled,
+            visible: warehouseIdentity.adminProfile.permissions.includes('shipment.ship'),
+            disabled: !visible || disabled,
           })
           await assertDesktopActionState(page, assert, 'shipment-cancel', {
-            visible: suffix !== 'CANCELLED' && warehouseIdentity.adminProfile.permissions.includes('shipment.cancel'),
-            disabled: false,
+            visible: warehouseIdentity.adminProfile.permissions.includes('shipment.cancel'),
+            disabled: !suffix.startsWith('DRAFT'),
           })
           await assertDesktopActionState(page, assert, 'shipment-release', {
-            visible: suffix === 'DRAFT' && warehouseIdentity.adminProfile.permissions.includes('shipment.create'),
-            disabled: false,
+            visible: warehouseIdentity.adminProfile.permissions.includes('shipment.create'),
+            disabled: suffix !== 'DRAFT',
           })
           for (const key of [
             'shipment-receivable',
@@ -2253,13 +2512,15 @@ export function createBusinessActionStabilityScenarios(deps) {
         await assertUnselectedActions(page, assert)
         const cases = {
           'SUBMITTED-SCRAP': {
-            approval: false,
-            withdraw: false,
+            approval: true,
+            withdraw: true,
             execute: true,
             reverse: true,
           },
           'APPROVED-SCRAP': { execute: false, reverse: true },
           'APPLIED-SCRAP': { reverse: false },
+          'REVERSED-SCRAP': {},
+          'SUBMITTED-OVER-ISSUE': { approval: false, withdraw: false },
           'APPROVED-OVER-ISSUE': { 'revoke-quota': false },
           'CANCELLED-SCRAP': {},
         }
@@ -2278,8 +2539,11 @@ export function createBusinessActionStabilityScenarios(deps) {
               assert,
               `production-exception-${action}`,
               {
-                visible: Object.hasOwn(actions, action),
-                disabled: actions[action],
+                visible: action !== 'decide',
+                disabled: actions[action] ?? true,
+                reason: suffix === 'REVERSED-SCRAP' ? /已冲正/u : suffix === 'CANCELLED-SCRAP' ? /取消/u
+                  : suffix === 'APPLIED-SCRAP' && action === 'execute' ? /已执行/u
+                    : suffix === 'APPROVED-OVER-ISSUE' && action === 'reverse' ? /超领/u : undefined,
               }
             )
           }
@@ -2337,9 +2601,9 @@ export function createBusinessActionStabilityScenarios(deps) {
         await closeActionMenu(page)
         await selectBusinessRow(page, 'SO-ACTION-ACTIVE')
         assert.ok((await captureMobileActionLayout(page)).visible.includes('related-tasks'), '任务协作在窄屏仍直接可见')
-        await assertDesktopActionState(page, assert, 'lifecycle-primary', { visible: true, disabled: false })
-        assert.equal(await page.locator('[data-business-action-key="lifecycle-primary"]').evaluate((button) => button.classList.contains('ant-btn-primary')), false, '正常关闭不使用填色主按钮')
-        await assertDesktopActionState(page, assert, 'edit', { visible: false })
+        await assertDesktopActionState(page, assert, 'lifecycle-normal_close', { visible: true, disabled: false })
+        assert.equal(await page.locator('[data-business-action-key="lifecycle-normal_close"]').evaluate((button) => button.classList.contains('ant-btn-primary')), false, '正常关闭不使用填色主按钮')
+        await assertDesktopActionState(page, assert, 'edit', { visible: true, disabled: true })
         await assertDesktopActionState(page, assert, 'reserve-stock', {
           visible: true,
           disabled: false,
@@ -2353,7 +2617,7 @@ export function createBusinessActionStabilityScenarios(deps) {
           'lifecycle-short_close',
           'lifecycle-cancel',
         ])
-          { await assertDesktopActionState(page, assert, key, { visible: false }) }
+          { await assertDesktopActionState(page, assert, key, { visible: true, disabled: true }) }
         await assertDesktopActionState(page, assert, 'view-details', {
           visible: true,
           disabled: false,

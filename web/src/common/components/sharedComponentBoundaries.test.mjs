@@ -124,6 +124,43 @@ test('keyword search uses the shared search entry even when Ant Design Input is 
   assert.deepEqual(await boundaryMessages("import SearchInput from '@/common/components/SearchInput'; <SearchInput />"), [])
 })
 
+test('diagram entry owns its toolbar and the initial fit mode', async () => {
+  const viewer = "import { DiagramViewer as Graph } from '@/common/components/diagram/DiagramViewer.jsx'; "
+  for (const code of [
+    'import { MermaidRenderer as Graph } from "./MermaidRenderer.jsx"',
+    'const toolbar = import("@/common/components/diagram/DiagramViewControls")',
+    'export { default as GraphTools } from "./DiagramViewControls.jsx"',
+    '<button data-diagram-zoom-action="fit-all" />',
+    '<button data-diagram-fullscreen-action="open" />',
+    "React.createElement('button', { 'data-diagram-layout-action': 'toggle' })",
+    `${viewer}<Graph defaultZoomMode="fit-width" />`,
+    `${viewer}const props = {defaultZoomMode: "reset"}; <Graph {...props} />`,
+    `${viewer}const Alias = Graph; React.createElement(Alias, { defaultZoomMode: 'reset' })`,
+    "import * as Charts from '../common/components/diagram/DiagramViewer'; <Charts.DiagramViewer defaultZoomMode='reset' />",
+  ]) {
+    assert((await boundaryMessages(code)).some(({ messageId }) => messageId === 'diagram'), code)
+  }
+  assert.deepEqual(await boundaryMessages(`${viewer}<Graph chart={chart} />`), [])
+  assert.deepEqual(await boundaryMessages('import { MermaidRenderer } from "./MermaidRenderer.jsx"',
+    'src/common/components/diagram/DiagramViewer.jsx'), [])
+  assert.deepEqual(await boundaryMessages('<button data-diagram-zoom-action="fit" />',
+    'src/common/components/diagram/DiagramViewControls.jsx'), [])
+})
+
+test('independent controls can share labels and prop names with the diagram viewer', async () => {
+  for (const code of [
+    '<button aria-label="适应全图" />',
+    '<Button aria-label="适应采购链路全图" />',
+    '<Map defaultZoomMode="manual" />',
+    'const DiagramViewer = OtherViewer; <DiagramViewer defaultZoomMode="manual" />',
+    'import { DiagramViewer } from "./local/DiagramViewer.jsx"; <DiagramViewer defaultZoomMode="manual" />',
+    'import * as Local from "./local"; <Local.DiagramViewer defaultZoomMode="manual" />',
+    'import { DiagramViewer } from "@/common/components/diagram/DiagramViewer.jsx"; <><DiagramViewer chart={chart} /><Map defaultZoomMode="manual" /></>',
+  ]) {
+    assert.deepEqual(await boundaryMessages(code), [], code)
+  }
+})
+
 test('native controls cannot bypass shared selection and overlay behavior', async () => {
   for (const source of [
     'const control = <select />',

@@ -6,6 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { selectLayoutPlan } from "./lib/page-layout-plan.mjs";
 import { sha256File } from "../lib/file-digest.mjs";
 import {
   parseGateStageTimings,
@@ -189,7 +190,7 @@ function assertGitLabIdentity(root, shard, env) {
   return definition;
 }
 
-function readPlan(root, planFile, rangeFile) {
+function readPlan(root, planFile, rangeFile, shard) {
   const absolutePlan = path.resolve(root, planFile);
   const absoluteRange = path.resolve(root, rangeFile);
   const plan = JSON.parse(readFileSync(absolutePlan, "utf8"));
@@ -203,6 +204,7 @@ function readPlan(root, planFile, rangeFile) {
   }
   return Object.freeze({
     range,
+    ...(shard === "browser" ? selectLayoutPlan(plan.changedFiles) : {}),
     planSha256: sha256File(absolutePlan),
     rangeSha256: sha256File(absoluteRange),
   });
@@ -285,7 +287,7 @@ export async function runCiQualityShard({
   env = process.env,
 } = {}) {
   const definition = assertGitLabIdentity(root, shard, env);
-  const plan = readPlan(root, planFile, rangeFile);
+  const plan = readPlan(root, planFile, rangeFile, shard);
   const startedEpoch = Date.now();
   const startedAt = new Date(startedEpoch).toISOString();
   const childEnv = {
@@ -402,6 +404,8 @@ export async function runCiQualityShard({
         shard,
         directory: `output/ci/${shard}-lanes`,
         expected: {
+          layoutRoutes: plan.layoutRoutes,
+          layoutDensity: plan.layoutDensity,
           repository: env.CI_PROJECT_PATH,
           gitSha: env.CI_COMMIT_SHA,
           pipelineId: String(env.CI_PIPELINE_ID),

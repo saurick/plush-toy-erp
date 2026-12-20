@@ -45,7 +45,7 @@ export function assessRoundRunner(item, operation, version, named) {
     (action === NAMED_WEB_RULE_ACTION && operation.testId !== testId) ||
     !sameRoundRepository(operation.repository, version.repository)
   ) {
-    return { ...receipt, status: 'stale', note: '回执的执行范围、时间或源码身份与本次候选不一致。' }
+    return { ...receipt, status: 'stale', note: '回执的执行范围、时间或受测版本与本次候选不一致。' }
   }
   if (isDevTestingOperationActive(operation)) return { ...receipt, status: 'running' }
   if (operation.status === 'not_proven' || operation.status === 'blocked')

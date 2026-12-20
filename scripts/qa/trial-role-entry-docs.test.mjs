@@ -108,7 +108,7 @@ test("trial role docs cover all current role demo accounts and mobile task paths
   );
   assertIncludes(
     rootReadme,
-    "http://localhost:5175/m/engineering/tasks",
+    "http://127.0.0.1:15200/m/engineering/tasks",
     "root README engineering mobile task URL",
   );
 

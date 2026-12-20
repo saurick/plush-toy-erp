@@ -17,9 +17,8 @@ import {
   WorkflowTaskCopySummary,
   WorkflowTaskSource,
 } from '../../components/workflow/WorkflowTaskCopy.jsx'
-import {
-  getWorkflowTaskProcessContext,
-} from '../../api/workflowApi.mjs'
+import useWorkflowTaskProcessContext from '../../hooks/useWorkflowTaskProcessContext.js'
+import { taskProgressStatusLabel } from '../../utils/workflowBusinessChain.mjs'
 import { isWorkflowApprovalTask } from '../../utils/workflowTaskActionContract.mjs'
 import {
   buildTaskFactRows,
@@ -56,14 +55,12 @@ function mobileFactValueText(value) {
 
 export default function MobileTaskDetailScreen({
   actionAccess,
+  sourceReadable = false,
   backLabel = '返回任务列表',
   onBack,
   flowOpen,
   onOpenFlow,
   onCloseFlow,
-  onOpenLinkedTask,
-  orderReturn,
-  onProgressRestored,
   processingComplete = false,
   onOpenAction,
   onOpenRecordedAction = null,
@@ -73,7 +70,9 @@ export default function MobileTaskDetailScreen({
   selectedCanManageAttachments,
   selectedHasActionCapability = false,
   selectedCanOperate,
+  canReviewMaterial = false,
   selectedCanUrge,
+  supervisedRisk = false,
   selectedSeverity,
   selectedTask,
   sourcePreview,
@@ -93,10 +92,7 @@ export default function MobileTaskDetailScreen({
   const approvalTask = isWorkflowApprovalTask(selectedTask)
   const taskEventRecords = useWorkflowTaskEventRecords({ task: selectedTask, profile: adminProfile })
   const { items: taskEvents, truncated: taskEventsTruncated, status: taskEventsState } = taskEventRecords.task
-  const [processContext, setProcessContext] = React.useState(null)
-  const [processContextState, setProcessContextState] = React.useState('idle')
-  const [processContextReloadKey, setProcessContextReloadKey] =
-    React.useState(0)
+  const { processContext, processContextState, onRetryProcess } = useWorkflowTaskProcessContext(selectedTask, adminProfile)
   const [productionArrangementOpen, setProductionArrangementOpen] =
     React.useState(false)
   const productionArrangementContext = React.useMemo(
@@ -128,37 +124,6 @@ export default function MobileTaskDetailScreen({
     }
   }, [canOpenProductionArrangement, selectedTask?.id])
 
-  React.useEffect(() => {
-    if (!selectedTask?.id || !selectedTask?.process_instance_id) {
-      setProcessContext(null)
-      setProcessContextState('idle')
-      return undefined
-    }
-    const controller = new AbortController()
-    setProcessContext(null)
-    setProcessContextState('loading')
-    getWorkflowTaskProcessContext(selectedTask.id, {
-      signal: controller.signal,
-    })
-      .then((context) => {
-        if (controller.signal.aborted) return
-        setProcessContext(context)
-        setProcessContextState('ready')
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return
-        setProcessContext(null)
-        setProcessContextState('error')
-      })
-    return () => controller.abort()
-  }, [
-    selectedTask?.id,
-    selectedTask?.process_instance_id,
-    selectedTask?.process_node_instance_id,
-    selectedTask?.version,
-    processContextReloadKey,
-  ])
-
   const assignmentAccess = useWorkflowTaskAssignmentAccess({
     adminProfile,
     task: selectedTask,
@@ -189,7 +154,7 @@ export default function MobileTaskDetailScreen({
     getWorkflowTaskExceptionContactPresentation(selectedTask)
   const taskStatusLabel = processingComplete
     ? '本次已办理'
-    : resolveMobileTaskStatusLabel(selectedTask)
+    : taskProgressStatusLabel(selectedTask, resolveMobileTaskStatusLabel(selectedTask))
   const canManageAttachments = selectedCanManageAttachments === true
   const canOpenBusiness = typeof onOpenTaskForm === 'function'
   const canOpenRecorded = typeof onOpenRecordedAction === 'function'
@@ -206,25 +171,20 @@ export default function MobileTaskDetailScreen({
     : actionAccess?.failed
       ? '权限确认失败'
       : '当前仅供查看'
-  const actionGuidance = canOpenProcess
-    ? ''
-    : actionAccess?.loading
-      ? ''
-      : actionAccess?.failed
-        ? '暂时无法确认处理权限，请点击下方重试。'
-        : !selectedCanOperate
-          ? selectedCanUrge
-            ? `这条任务由${ownerRoleLabel}办理，您可以查看并发起催办。`
-            : actionAccess?.readonlyReason ||
-              `这条任务由${ownerRoleLabel}办理，当前页面只供查看。`
-          : ''
+  const urgeOnly = !selectedCanOperate && selectedCanUrge && !canOpenBusiness && !canOpenRecorded && !canProcessMaterial
+  const actionGuidance = actionAccess?.loading ? ''
+    : actionAccess?.failed ? '暂时无法确认处理权限，请点击下方重试。'
+      : supervisedRisk && urgeOnly ? `这条任务由${ownerRoleLabel}办理，您可以查看并发起催办。`
+        : canOpenProcess ? '' : actionAccess?.readonlyReason || `这条任务由${ownerRoleLabel}办理，当前页面只供查看。`
   const canReadMaterials = Boolean((materialContext || getEngineeringMaterialOrderContext(selectedTask)) && canReadEngineeringMaterial(adminProfile))
+  const inlineReview = canReadMaterials && !processingComplete && Boolean(materialContext) &&
+    ['engineering_material_boss_review', 'engineering_material_finance_review'].includes(selectedTask.task_group)
   const taskResources = canReadMaterials ? (
     <div className="mobile-detail-footer-resources">
-      <EngineeringMaterialTaskSummaryEntry key={selectedTask.id} task={selectedTask} profile={adminProfile} mobile compact buttonText="材料汇总" />
+      <EngineeringMaterialTaskSummaryEntry key={selectedTask.id} task={selectedTask} profile={adminProfile} mobile compact inline={inlineReview} buttonText={inlineReview ? '用料明细' : '材料汇总'} />
     </div>
   ) : null
-  const taskAttachments = <MobileTaskAttachments task={selectedTask} canManage={canManageAttachments} />
+  const taskAttachments = <MobileTaskAttachments task={selectedTask} canManage={canManageAttachments} compact={inlineReview} />
   const deviceNotice = taskDeviceNotice(selectedTask)
   const business = factRows.length || canOpenProductionArrangement || relatedDocuments.length ? (
     <>
@@ -290,46 +250,47 @@ export default function MobileTaskDetailScreen({
         onOpenReceipt={onViewReceipt}
         processUnavailableLabel={processUnavailableLabel}
         showSteps={!flowView.active}
-        title={flowView.active ? '流程详情' : '任务详情'}
+        title={flowView.showData ? '任务资料' : '任务详情'}
         trailing={flowView.active ? null : <WorkflowTaskCopySummary task={selectedTask} assigneeLabel={assigneeLabel} compact />}
       />
 
       <main className="mobile-role-tasks-page__detail-main mobile-detail-content">
         <WorkflowTaskInformation
-          hidden={flowView.active}
+          view={flowView}
           overview={(
             <>
               <WorkflowTaskInfoCard
+                view={flowView}
                 task={selectedTask}
                 title={getWorkflowTaskDisplayName(selectedTask)}
                 status={<span className={`mobile-task-flow-status ${selectedSeverity.badgeClass}`}>{taskStatusLabel}</span>}
                 source={<div className="mobile-detail-source"><WorkflowTaskSource task={selectedTask} label={relatedSource} /></div>}
-                assigneeLabel={assigneeLabel}
                 events={taskEventsState === 'ready' ? taskEvents : []}
                 summary={<WorkflowTaskCurrentSummary appearance="facts" task={selectedTask} roleLabel={ownerRoleLabel} assigneeLabel={assigneeLabel} events={taskEventsState === 'ready' ? taskEvents : []} processContext={processContextState === 'ready' ? processContext : null} reason={isTaskRisk(selectedTask) ? taskReason : ''} reasonLabel={taskReasonLabel} contact={exceptionContact} guidance={actionGuidance} />}
               />
-              {deviceNotice ? <p>{deviceNotice}</p> : null}
+              {deviceNotice ? <p className="mobile-task-device-notice">{deviceNotice}</p> : null}
             </>
           )}
           business={sourcePreview ? <>{sourcePreview}{business}</> : business}
           businessNotice={canReadMaterials ? '本次用料资料可从材料汇总查看' : undefined}
           handling={{
             task: selectedTask,
-            onOpenTracking: flowView.open,
-            trackingHost: flowView.active ? flowView.host : null,
-            onOpenTask: onOpenLinkedTask,
-            orderReturn,
-            onProgressRestored,
+            materialTools: inlineReview ? <>{taskResources}{taskAttachments}</> : null,
+            onMaterialDecision: canProcessMaterial && !desktopHandling && canReviewMaterial && onOpenAction
+              ? (decision, version) => onOpenAction('', { taskID: selectedTask.id, taskVersion: selectedTask.version, decision, version })
+              : null,
             profile: adminProfile,
             processContext,
             processContextState,
-            onRetryProcess: () => setProcessContextReloadKey((value) => value + 1),
+            onRetryProcess,
             variant: 'mobile',
           }}
           records={(
             <>
               <WorkflowTaskEventTrail
+                documentProfile={sourceReadable ? adminProfile : null}
                 records={taskEventRecords}
+                collapsible
                 className="mobile-detail-section workflow-task-info-card workflow-task-info-card--records"
                 approvalTask={approvalTask}
                 errorMessage="本任务处理记录加载失败，请刷新后重试。"
@@ -373,7 +334,6 @@ export default function MobileTaskDetailScreen({
           )}
         />
         {!flowView.active ? <MobileBackToTop /> : null}
-        <div ref={flowView.setHost} hidden={!flowView.active} tabIndex={-1} role="group" aria-label="本次流程详情" />
       </main>
 
       {productionArrangementContext ? (
@@ -392,9 +352,9 @@ export default function MobileTaskDetailScreen({
         />
       ) : null}
 
-      <div className={`mobile-role-action-bar${canReadMaterials ? ' mobile-role-action-bar--with-resources' : ''}`} hidden={flowView.active}>
-        {taskAttachments}
-        {taskResources}
+      <div className={`mobile-role-action-bar${canReadMaterials ? ' mobile-role-action-bar--with-resources' : ''}`} hidden={flowView.active || inlineReview}>
+        {!inlineReview && taskAttachments}
+        {!inlineReview && taskResources}
         {canOpenRecorded ? (
           <button type="button" className="mobile-detail-primary mobile-role-action-bar__button min-h-12 w-full rounded-xl bg-emerald-600 px-4 py-3 text-base font-semibold text-white" onClick={onOpenRecordedAction}>查看办理资料</button>
         ) : canProcessMaterial ? (

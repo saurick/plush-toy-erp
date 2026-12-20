@@ -1,12 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RedoOutlined } from '@ant-design/icons'
 import { Alert, Button, Spin } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
-import { ERP_MODAL_WIDTHS } from '../../utils/modalSizes.mjs'
 import BusinessFormModal from './BusinessFormModal.jsx'
+import DocumentStatusHistory from './DocumentStatusHistory.jsx'
 import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
 import BusinessDetailsPagination, {
   BUSINESS_DETAILS_PAGE_SIZE,
@@ -15,7 +15,7 @@ import BusinessRowItemCards from './BusinessRowItemCards.jsx'
 import BusinessRecordDetails from './BusinessRecordDetails.jsx'
 import BusinessFormSection from './BusinessFormSection.jsx'
 import BusinessDetailItemGroups from './BusinessDetailItemGroups.jsx'
-import BusinessDetailsReading, { BusinessDetailsSection } from './BusinessDetailsReading.jsx'
+import BusinessDetailsReading from './BusinessDetailsReading.jsx'
 
 const EMPTY_LINE_ITEMS = Object.freeze([])
 
@@ -108,64 +108,64 @@ function BusinessLineItems({ config, record, state, contentRef }) {
     ? `${title}（共 ${loadState.items.length} 条）`
     : title
   return (
-    <BusinessDetailsSection title={title} contentRef={contentRef}>
-      <BusinessFormSection
-        title={sectionTitle}
-        showHeading={!grouped}
-        layout="content"
-      >
-        {loadState.status === 'success' && loadState.items.length === 0 ? (
-          <Empty description={emptyDescription} />
-        ) : null}
-        {loadState.status === 'loading' || loadState.status === 'idle' ? (
-          <div className="erp-business-detail-items__loading">
-            <Spin size="small" />
-            <span>正在加载明细…</span>
-          </div>
-        ) : null}
-        {loadState.status === 'error' ? (
-          <Alert
-            action={
-              <Button
-                size="small"
-                className="erp-business-retry-button"
-                icon={<RedoOutlined aria-hidden="true" />}
-                onClick={retry}
-              >
-                重试
-              </Button>
-            }
-            message={getActionErrorMessage(loadState.error, '加载明细失败')}
-            showIcon
-            type="error"
+    <BusinessFormSection
+      title={sectionTitle}
+      navigationTitle={title}
+      sectionRef={contentRef}
+      showHeading={!grouped}
+      layout="content"
+    >
+      {loadState.status === 'success' && loadState.items.length === 0 ? (
+        <Empty description={emptyDescription} />
+      ) : null}
+      {loadState.status === 'loading' || loadState.status === 'idle' ? (
+        <div className="erp-business-detail-items__loading">
+          <Spin size="small" />
+          <span>正在加载明细…</span>
+        </div>
+      ) : null}
+      {loadState.status === 'error' ? (
+        <Alert
+          action={
+            <Button
+              size="small"
+              className="erp-business-retry-button"
+              icon={<RedoOutlined aria-hidden="true" />}
+              onClick={retry}
+            >
+              重试
+            </Button>
+          }
+          message={getActionErrorMessage(loadState.error, '加载明细失败')}
+          showIcon
+          type="error"
+        />
+      ) : null}
+      {loadState.status === 'success' && pageItems.length > 0 ? (
+        grouped ? (
+          <BusinessDetailItemGroups
+            config={config}
+            items={pageItems}
+            record={record}
+            startIndex={pageStart}
+            title={sectionTitle}
+            total={loadState.items.length}
           />
-        ) : null}
-        {loadState.status === 'success' && pageItems.length > 0 ? (
-          grouped ? (
-            <BusinessDetailItemGroups
-              config={config}
+        ) : (
+          <div className="erp-business-detail-items__items">
+            <BusinessRowItemCards
+              getItemFields={getItemFields}
+              getItemKey={getItemKey}
+              getItemLabel={getItemLabel}
+              getItemSummary={getItemSummary}
               items={pageItems}
               record={record}
               startIndex={pageStart}
-              title={sectionTitle}
-              total={loadState.items.length}
             />
-          ) : (
-            <div className="erp-business-detail-items__items">
-              <BusinessRowItemCards
-                getItemFields={getItemFields}
-                getItemKey={getItemKey}
-                getItemLabel={getItemLabel}
-                getItemSummary={getItemSummary}
-                items={pageItems}
-                record={record}
-                startIndex={pageStart}
-              />
-            </div>
-          )
-        ) : null}
-      </BusinessFormSection>
-    </BusinessDetailsSection>
+          </div>
+        )
+      ) : null}
+    </BusinessFormSection>
   )
 }
 
@@ -181,17 +181,34 @@ export default function BusinessDetailsModal({
   open,
   record,
   renderAfterSummary,
-  subview,
+  subview: providedSubview,
+  documentType,
+  documentNumber,
+  summaryTitle = '单据信息',
+  documentID = record?.id,
   title = '记录详情',
-  width = lineItems
-    ? ERP_MODAL_WIDTHS.lineItems
-    : ERP_MODAL_WIDTHS.recordDetails,
 }) {
   const lineItemsState = useBusinessLineItems(lineItems, open, record)
   const lineItemsRef = useRef(null)
   const readingRef = useRef(null)
+  const [navigation, setNavigation] = useState(null)
   const [detailFooterHeight, setDetailFooterHeight] = useState(0)
-  const SummarySection = lineItems ? BusinessFormSection : BusinessDetailsSection
+  const [historyKey, setHistoryKey] = useState(null)
+  const identity = open && documentType && Number.isSafeInteger(documentID) && documentID > 0
+    ? `${documentType}/${documentID}` : null
+  useLayoutEffect(() => setHistoryKey(null), [identity])
+  const subview = providedSubview || (identity && identity === historyKey ? {
+    key: 'document-history',
+    title: '状态记录',
+    fitContent: true,
+    content: <DocumentStatusHistory type={documentType} id={documentID} number={documentNumber} />,
+    onBack: () => setHistoryKey(null),
+  } : null)
+  const openHistory = identity && !providedSubview ? (trigger) => {
+    readingRef.current?.capturePosition(trigger)
+    setDetailFooterHeight(trigger?.closest('.ant-modal-footer')?.offsetHeight || 0)
+    setHistoryKey(identity)
+  } : undefined
   const visibleTitle = subview ? `${title} · ${subview.title}` : title
   const actions = renderExtraActions
     ? renderExtraActions({
@@ -204,10 +221,13 @@ export default function BusinessDetailsModal({
         },
       })
     : extraActions
+  const showPagination = lineItems && lineItemsState.loadState.status === 'success' &&
+    lineItemsState.loadState.items.length > 0 &&
+    (!navigation?.visibleSection || navigation.visibleSection === lineItemsRef.current?.id)
   const detailFooter = (
     <>
       {actions}
-      {lineItems && lineItemsState.loadState.status === 'success' && lineItemsState.loadState.items.length > 0 ? (
+      {showPagination ? (
         <BusinessDetailsPagination
           current={lineItemsState.page}
           pageSize={lineItemsState.pageSize}
@@ -215,6 +235,9 @@ export default function BusinessDetailsModal({
           onChange={lineItemsState.changePage}
           contentRef={lineItemsRef}
         />
+      ) : null}
+      {openHistory ? (
+        <Button key="history" onClick={(event) => openHistory(event.currentTarget)}>状态记录</Button>
       ) : null}
       <Button key="close" onClick={onClose}>
         关闭
@@ -224,9 +247,10 @@ export default function BusinessDetailsModal({
   const body = (
     <>
       {record || lineItems ? (
-        <SummarySection title="单据信息" layout="content">
+        <BusinessFormSection title={summaryTitle} layout="content">
+          {!descriptionInHelp && description ? <p className="erp-business-inline-note">{description}</p> : null}
           <BusinessRecordDetails columns={columns} record={record} />
-        </SummarySection>
+        </BusinessFormSection>
       ) : null}
       {renderAfterSummary?.(
         lineItemsState.loadState.record === record
@@ -248,13 +272,12 @@ export default function BusinessDetailsModal({
   return (
     <BusinessFormModal
       className="erp-business-details-modal"
-      description={descriptionInHelp ? undefined : description}
       destroyOnHidden
       closable={!subview?.busy}
       maskClosable={!subview}
       footer={
         <>
-          {renderExtraActions ? (
+          {renderExtraActions || identity ? (
             <div className="erp-business-details-modal__detail-actions" hidden={Boolean(subview)}>{detailFooter}</div>
           ) : detailFooter}
           {subview ? (
@@ -266,12 +289,20 @@ export default function BusinessDetailsModal({
         </>
       }
       open={open}
-      title={descriptionInHelp ? <BusinessHelpLabel label={visibleTitle} description={description} /> : visibleTitle}
+      title={descriptionInHelp ? <BusinessHelpLabel label={visibleTitle} description={description} /> : <span>{visibleTitle}</span>}
       styles={subview && detailFooterHeight ? { footer: { minBlockSize: detailFooterHeight } } : undefined}
-      width={width}
+      size={navigation?.showNavigation ? 'lineItems' : 'recordDetails'}
       onCancel={subview ? (subview.busy ? undefined : subview.onBack) : onClose}
     >
-      <BusinessDetailsReading key={record?.id} ref={readingRef} open={open} subview={subview}>{body}</BusinessDetailsReading>
+      <BusinessDetailsReading
+        key={identity || record?.id}
+        ref={readingRef}
+        open={open}
+        subview={subview}
+        onNavigationChange={setNavigation}
+      >
+        {body}
+      </BusinessDetailsReading>
     </BusinessFormModal>
   )
 }

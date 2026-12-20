@@ -1,7 +1,3 @@
-import { projectCiJobGuides } from '../../../scripts/qa/ci-job-guide.mjs'
-import { CI_WORKFLOW_SECTIONS } from '../../src/dev-workbench/config/devCiWorkflow.mjs'
-import { assertMermaidFits, switchMermaidLayout, waitForMermaidFit } from './mermaidViewerAssertions.mjs'
-
 const NOW = '2026-08-09T08:00:00.000Z'
 const OPERATION_ID = '11111111-1111-4111-8111-111111111111'
 const HISTORY_OPERATION_IDS = Object.freeze([
@@ -15,82 +11,6 @@ const repository = Object.freeze({
   dirty: true,
   fingerprint: 'b'.repeat(64),
 })
-const SERVER_JOB_TIMINGS = Object.freeze([
-  ['plan', 6_000, 900, 'orchestration', 'pipeline', 1],
-  ['prepare', 18_000, 1_200, 'orchestration', 'pipeline', 1],
-  ['quality_static', 31_000, 1_400, 'execution', 'static', 1],
-  ['quality_node_release_preflight_a', 78_000, 2_100, 'execution', 'node', 1],
-  ['quality_node_release_preflight_b', 76_000, 2_000, 'execution', 'node', 1],
-  ['quality_node_release_a', 82_000, 1_900, 'execution', 'node', 1],
-  ['quality_node_release_b', 79_000, 1_700, 'execution', 'node', 1],
-  ['quality_node_release_c', 74_000, 1_600, 'execution', 'node', 1],
-  ['quality_node_core', 102_000, 1_600, 'execution', 'node', 2],
-  ['quality_resource_contract_a', 79_000, 1_300, 'execution', 'resource', 1],
-  ['quality_resource_contract_b', 77_000, 1_400, 'execution', 'resource', 1],
-  ['quality_resource_runtime_a', 81_000, 1_500, 'execution', 'resource', 1],
-  ['quality_resource_runtime_b', 80_000, 1_500, 'execution', 'resource', 1],
-  ['quality_web_checks', 64_000, 1_400, 'execution', 'web', 1],
-  ['quality_web_build', 71_000, 1_500, 'execution', 'web', 1],
-  ['quality_server_schema', 38_000, 1_300, 'execution', 'server', 1],
-  ['quality_server_upgrade', 132_000, 1_800, 'execution', 'server', 1],
-  ['quality_server_test_build', 96_000, 2_000, 'execution', 'server', 1],
-  ['quality_server_critical_postgres', 70_000, 1_800, 'execution', 'server', 1],
-  ['quality_browser 1/2', 81_000, 2_400, 'execution', 'browser', 1],
-  ['quality_node', 28_000, 900, 'aggregate', 'node', 1],
-  ['quality_resource', 8_000, 700, 'aggregate', 'resource', 1],
-  ['quality_web', 7_000, 700, 'aggregate', 'web', 1],
-  ['quality_server', 5_000, 600, 'aggregate', 'server', 1],
-  ['quality_browser 2/2', 6_000, 600, 'aggregate', 'browser', 1],
-  ['quality_security', 38_000, 1_300, 'execution', 'security', 1],
-  ['quality_aggregate', 9_000, 500, 'aggregate', 'pipeline', 1],
-  ['CI Gate', 2_000, 300, 'terminal', 'pipeline', 1],
-])
-function serverHistoryJobs(pipelineId, durationOffset = 0, failureJob = '') {
-  const originByPipeline = {
-    41: '2026-08-09T07:53:15.000Z',
-    40: '2026-08-09T06:48:00.000Z',
-    39: '2026-08-09T05:50:00.000Z',
-  }
-  const offsets = {
-    plan: 0,
-    prepare: 6_000,
-    'quality_browser 1/2': 156_000,
-    'quality_browser 2/2': 237_000,
-    quality_aggregate: 245_000,
-    'CI Gate': 254_000,
-  }
-  return SERVER_JOB_TIMINGS.map(
-    ([name, durationMs, queueMs, role, group, attemptCount], index) => {
-      const start =
-        Date.parse(originByPipeline[pipelineId]) +
-        (offsets[name] ?? (role === 'execution' ? 24_000 : 160_000))
-      const elapsed = Math.max(1_000, durationMs + durationOffset)
-      return {
-        id: pipelineId * 100 + index,
-        name,
-        status: 'completed',
-        conclusion: name === failureJob ? 'failure' : 'success',
-        durationMs: elapsed,
-        queueMs,
-        startedAt: new Date(start).toISOString(),
-        finishedAt: new Date(start + elapsed).toISOString(),
-        attemptCount,
-        role,
-        group,
-        url: `https://gitlab.saurick.me/saurick/plush-toy-erp/-/jobs/${String(pipelineId * 100 + index)}`,
-      }
-    }
-  )
-}
-
-const SERVER_CI_HISTORY = Object.freeze([
-  { id: 41, result: 'success', gitSha: repository.commit },
-  { id: 40, result: 'failed', gitSha: '1'.repeat(40) },
-  { id: 39, result: 'running', gitSha: '2'.repeat(40) },
-  { id: 38, result: 'queued', gitSha: '3'.repeat(40) },
-  { id: 37, result: 'cancelled', gitSha: '4'.repeat(40) },
-  { id: 36, result: 'skipped', gitSha: '5'.repeat(40) },
-].map((run) => ({ ...run, url: `https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/${run.id}` })))
 const historicalRepository = Object.freeze({
   commit: 'f'.repeat(40),
   dirty: false,
@@ -289,98 +209,8 @@ function historicalQualityOperation(id, durationMs, createdAt, finishedAt) {
   }
 }
 
-function createServerEvidence(status = 'passed') {
-  if (status === 'docs_passed') {
-    const full = createServerEvidence()
-    const names = ['plan', 'quality_docs', 'CI Gate']
-    const jobs = full.jobs.slice(0, 3).map((job, index) => ({
-      ...job,
-      name: names[index],
-      role: ['orchestration', 'execution', 'terminal'][index],
-      group: 'pipeline',
-    }))
-    return {
-      ...full,
-      reports: null,
-      status,
-      jobs,
-      jobGuides: projectCiJobGuides(names),
-      history: [],
-      message: '文档检查已通过；完整发布验证未运行。需要发布此 SHA 时，在 GitLab 新建 main 流水线并设置 QA_MODE=full。',
-      notProven: ['当前 exact SHA 的完整 CI 严格门禁', '不可变 Release', '目标部署', '客户 UAT'],
-    }
-  }
-  if (status === 'unavailable') {
-    return {
-      kind: 'plush.dev-quality-gate-server-evidence',
-      historyStatus: status === 'unavailable' ? 'unavailable' : 'available',
-      reports: null,
-      status: 'unavailable',
-      current: false,
-      coversWorkingTree: false,
-      gitSha: '',
-      pipeline: null,
-      jobs: [],
-      jobGuides: [],
-      history: [],
-      message: '未登记只读 GitLab 凭据，当前仅显示本机回执。',
-      notProven: ['当前 exact SHA 的 GitLab 普通 push CI'],
-    }
-  }
-  if (status === 'missing') {
-    return {
-      kind: 'plush.dev-quality-gate-server-evidence',
-      historyStatus: status === 'unavailable' ? 'unavailable' : 'available',
-      reports: null,
-      status: 'missing',
-      current: false,
-      coversWorkingTree: false,
-      gitSha: repository.commit,
-      pipeline: null,
-      jobs: [],
-      jobGuides: [],
-      history: SERVER_CI_HISTORY.slice(1),
-      message:
-        'GitLab 凭据与 API 读取正常；GitLab CI 尚无绑定当前已提交 SHA 的普通 push CI 记录。',
-      notProven: ['当前 exact SHA 的 GitLab 普通 push CI'],
-    }
-  }
-  return {
-    kind: 'plush.dev-quality-gate-server-evidence',
-      historyStatus: status === 'unavailable' ? 'unavailable' : 'available',
-    reports: {
-      status: 'available',
-      gitSha: repository.commit,
-      pipelineId: 41,
-      tests: { count: 120, success: 118, failed: 1, skipped: 1, error: 0 },
-      testsUrl: 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/41/test_report',
-      coverage: serverHistoryJobs(41).filter((job) => job.name === 'quality_web_checks').map((job) => ({ job: job.name, percent: 81.25, url: job.url, artifactUrl: `${job.url}/artifacts/browse/output/ci/reports/coverage/` })),
-    },
-    status: 'passed',
-    current: true,
-    coversWorkingTree: false,
-    gitSha: repository.commit,
-    pipeline: {
-      id: 41,
-      attempt: 41,
-      url: 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/41',
-      status: 'completed',
-      conclusion: 'success',
-      queueMs: 12_000,
-      durationMs: 405_000,
-      finishedAt: NOW,
-    },
-    jobs: serverHistoryJobs(41),
-    jobGuides: projectCiJobGuides(SERVER_JOB_TIMINGS.map(([name]) => name)),
-    history: SERVER_CI_HISTORY,
-    message: 'GitLab CI 已证明当前提交 SHA；该证据不覆盖工作区未提交改动。',
-    notProven: ['工作区未提交改动', '不可变 Release', '目标部署', '客户 UAT'],
-  }
-}
-
 export function createQualityGateStyleSummary(
   mode = 'idle',
-  { serverStatus = 'passed' } = {}
 ) {
   const historicalOperations = [
     historicalQualityOperation(
@@ -413,7 +243,7 @@ export function createQualityGateStyleSummary(
   return {
     kind: 'plush.dev-quality-gates-summary',
     generatedAt: NOW,
-    repository: serverStatus === 'docs_passed' ? { ...repository, dirty: false } : repository,
+    repository,
     environment: {
       disposableDatabaseReady: true,
       message: '一次性数据库环境已就绪',
@@ -537,7 +367,6 @@ export function createQualityGateStyleSummary(
         receipt: null,
       },
     },
-    serverEvidence: createServerEvidence(serverStatus),
     status: {
       tone: active ? 'info' : mode === 'failed' ? 'warning' : 'warning',
       title: active
@@ -551,8 +380,8 @@ export function createQualityGateStyleSummary(
           ? '请先修复第一失败阶段，再重新运行。'
           : '可以验证当前改动，但结果不能作为固定版本发布证明。',
       recommendation: active
-        ? '等待当前运行结束；如确需停止，请使用取消运行。'
-        : '在本地开发机运行严格诊断，先确认当前改动没有质量阻断。',
+        ? '进度会自动更新，结束后可查看诊断结果和资源清理记录。'
+        : '由 Codex 核对当前改动和已有回执，补测缺少的项目。',
       releaseEligible: false,
       notProven: ['干净 exact SHA', '目标环境发布', '客户 UAT'],
     },
@@ -633,7 +462,7 @@ function governance() {
   }
 }
 
-function gaps() {
+export function createQualityGapFixture() {
   return {
     kind: 'plush.quality-gate-gap-analysis',
     range: 'current',
@@ -712,7 +541,7 @@ async function installQualityRoutes(page, mode, counters, options = {}) {
       payload = governance()
     } else if (url.pathname.endsWith('/gaps')) {
       counters.gaps += 1
-      payload = gaps()
+      payload = createQualityGapFixture()
     } else {
       counters.summary += 1
       payload = createQualityGateStyleSummary(mode, options)
@@ -748,337 +577,22 @@ export function createDevQualityGateScenarios({
         })
       },
       verify: async (page) => {
-        await expectHeading(page, 'CI 与门禁')
-        await page.getByText('GitLab 普通 CI 已通过', { exact: true }).waitFor()
-        const headerSurface = await page
-          .locator('.erp-dev-quality-header')
-          .evaluate((node) => {
-            const probe = document.createElement('span')
-            probe.style.backgroundColor = 'var(--erp-surface-bg)'
-            node.append(probe)
-            const expected = getComputedStyle(probe).backgroundColor
-            probe.remove()
-            return {
-              background: getComputedStyle(node).backgroundColor,
-              expected,
-              hasTitle: Boolean(node.querySelector('h1')),
-              hasNavigation: Boolean(node.querySelector('[role="tablist"]')),
-            }
-          })
-        assert.equal(
-          headerSurface.background,
-          headerSurface.expected,
-          '质量门禁页头沿用共享页头的主题内容面'
-        )
-        assert(
-          headerSurface.hasTitle && headerSurface.hasNavigation,
-          '质量门禁标题与主导航由同一页头承载'
-        )
-
-        const serverPanel = page.getByRole('region', {
-          name: 'GitLab CI 质量证据',
-        })
-        await serverPanel.waitFor()
-        await serverPanel.getByText('完整 CI 通过', { exact: true }).waitFor()
-        const pipelineLink = serverPanel.getByRole('link', { name: '查看 GitLab 流水线 #41', exact: true })
-        assert.equal(await pipelineLink.getAttribute('href'), 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/41')
-        assert.equal(await pipelineLink.getAttribute('target'), '_blank')
-        await serverPanel.getByText('测试 120 项 · 成功 118 · 失败 1 · 跳过 1', { exact: true }).waitFor()
-        const reportLink = serverPanel.getByRole('link', { name: '查看 GitLab 测试报告', exact: true })
-        assert.equal(await reportLink.getAttribute('href'), 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/41/test_report')
-        await serverPanel.getByText('Web 行覆盖 81.25%', { exact: true }).waitFor()
-        const job = serverHistoryJobs(41).find((item) => item.name === 'quality_web_checks')
-        assert.equal(await serverPanel.getByRole('link', { name: '查看覆盖率 Job', exact: true }).getAttribute('href'), job.url)
-        assert.equal(await serverPanel.getByRole('link', { name: '查看覆盖率制品', exact: true }).getAttribute('href'), `${job.url}/artifacts/browse/output/ci/reports/coverage/`)
-        assert.equal(await serverPanel.locator('.erp-dev-quality-server-pipeline__dag, .erp-dev-ci-timeline').count(), 0)
-        const history = serverPanel.getByRole('region', { name: '历史流水线记录（GitLab）', exact: true })
-        const historyTable = history.getByRole('table')
-        await historyTable.waitFor()
-        assert.equal(await historyTable.locator('tbody > tr').count(), 5)
-        const historyLink = historyTable.getByRole('link', { name: '#41', exact: true })
-        assert.equal(await historyLink.getAttribute('target'), '_blank')
-        assert.equal(await historyLink.getAttribute('href'), SERVER_CI_HISTORY[0].url)
-        await history.getByRole('button', { name: '下一页', exact: true }).click()
-        await historyTable.getByRole('link', { name: '#36', exact: true }).waitFor()
-        assert.equal(await historyTable.locator('tbody > tr').count(), 1)
-        await history.getByRole('button', { name: '上一页', exact: true }).click()
-        await historyLink.waitFor()
-
-        const jobGuideButton = serverPanel.getByRole('button', {
-          name: '流程与原理',
-        })
-        const originalViewport = page.viewportSize()
-        for (const width of [1024, 1920, 3840]) {
-          await page.setViewportSize({ ...originalViewport, width })
-          const bounds = await jobGuideButton.boundingBox()
-          assert(bounds.width >= 80 && bounds.width <= 240, `流程与原理按钮应按内容宽度排列，${width}px 视口实际为 ${bounds.width}px`)
-          await assertNoHorizontalOverflow(page, `质量门禁 ${width}px`)
-        }
-        await page.setViewportSize(originalViewport)
-        await jobGuideButton.click()
-        const jobGuideDrawer = page.locator('.erp-dev-quality-job-guide-drawer')
-        await jobGuideDrawer.locator('.ant-drawer-content').waitFor()
-        await jobGuideDrawer
-          .getByText('先看阶段，再按需查看单个 Job', { exact: false })
-          .waitFor()
-        const jobDirectory = jobGuideDrawer.getByRole('navigation', { name: 'Job 目录', exact: true })
-        const firstJob = jobDirectory.locator('.erp-directory-branch .erp-directory-item').first()
-        await firstJob.waitFor()
-        const workflowGuide = jobGuideDrawer.getByRole('region', {
-          name: 'CI/CD 流程与原理',
-        })
-        const chapters = workflowGuide.getByRole('tablist', { name: 'CI/CD 指引章节', exact: true })
-        const overviewChapter = chapters.getByRole('tab', { name: CI_WORKFLOW_SECTIONS[0].label, exact: true })
-        await overviewChapter.waitFor()
-        await workflowGuide
-          .locator('[data-section="overview"] [data-mermaid-status="rendered"]')
-          .waitFor()
-        assert.equal(
-          await workflowGuide.locator('.erp-markdown-mermaid').count(),
-          1,
-          '仅展开的原理图参与渲染'
-        )
-        const parallelHeader = chapters.getByRole('tab', {
-          name: 'Job 并行、汇总与等待',
-          exact: true,
-        })
-        await parallelHeader.click()
-        const parallelDiagram = workflowGuide.locator(
-          '[data-section="parallel"]'
-        )
-        await parallelDiagram
-          .locator('[data-mermaid-status="rendered"]')
-          .waitFor()
-        const parallelViewer = parallelDiagram.locator('.erp-markdown-mermaid')
-        await waitForMermaidFit(page, parallelViewer)
-        await assertMermaidFits(parallelViewer, assert)
-        const parallelGeometry = await parallelDiagram.evaluate((node) => {
-          const viewport = node.querySelector('.erp-markdown-mermaid__viewport')
-          const svg = node.querySelector('.erp-markdown-mermaid__canvas > svg')
-          const text = svg.querySelector('text')
-          return {
-            localScroll: viewport.scrollWidth > viewport.clientWidth,
-            renderedFont:
-              (parseFloat(getComputedStyle(text).fontSize) *
-                svg.getBoundingClientRect().width) /
-              svg.viewBox.baseVal.width,
-          }
-        })
-        assert.equal(parallelGeometry.localScroll, false, JSON.stringify(parallelGeometry))
-        const parallelCanvas = parallelDiagram.locator(
-          '.erp-markdown-mermaid__canvas'
-        )
-        await parallelDiagram
-          .getByRole('button', {
-            name: '适配Job 并行、汇总与等待原理图宽度',
-            exact: true,
-          })
-          .click()
-        assert.equal(
-          await parallelCanvas.getAttribute('data-mermaid-zoom'),
-          '100'
-        )
-        const detailFontSize = await parallelDiagram.evaluate((node) => {
-          const svg = node.querySelector('.erp-markdown-mermaid__canvas > svg')
-          return parseFloat(getComputedStyle(svg.querySelector('text')).fontSize) *
-            svg.getBoundingClientRect().width / svg.viewBox.baseVal.width
-        })
-        assert(detailFontSize >= 12, '适配宽度后应能清晰阅读图中文字')
-        assert.equal(
-          await parallelDiagram
-            .locator('.erp-markdown-mermaid__viewport')
-            .evaluate((node) => node.scrollWidth <= node.clientWidth),
-          true,
-          '适配宽度应恢复完整图的概览'
-        )
-        const fullscreenButton = parallelDiagram.getByRole('button', {
-          name: '全屏查看Job 并行、汇总与等待原理图',
-          exact: true,
-        })
-        await switchMermaidLayout(page, parallelDiagram.locator('.erp-markdown-mermaid'), assert)
-        await switchMermaidLayout(page, parallelDiagram.locator('.erp-markdown-mermaid'), assert)
-        await fullscreenButton.click()
-        await parallelDiagram.locator('.erp-markdown-mermaid--fullscreen').waitFor()
-        await parallelDiagram.getByRole('button', {
-          name: '退出Job 并行、汇总与等待原理图全屏',
-          exact: true,
-        }).click()
-        await parallelDiagram.locator('.erp-markdown-mermaid--fullscreen').waitFor({ state: 'hidden' })
-        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '全屏查看Job 并行、汇总与等待原理图')
-        await overviewChapter.click()
-        await parallelDiagram.waitFor({ state: 'hidden' })
-        for (const key of ['commit', 'coverage', 'push', 'ci-entry', 'diagnosis']) {
-          const section = CI_WORKFLOW_SECTIONS.find((item) => item.key === key)
-          const header = chapters.getByRole('tab', { name: section.label, exact: true })
-          await header.click()
-          if (section.chart) {
-            const diagrams = workflowGuide.locator(`[data-section="${key}"] [data-mermaid-status="rendered"]`)
-            const expected = section.charts?.length || 1
-            await diagrams.nth(expected - 1).waitFor()
-            assert.equal(await diagrams.count(), expected)
-          }
-          if (section.table) {
-            const table = workflowGuide.getByRole('region', { name: `${section.label}明细表` })
-            await table.waitFor()
-            const geometry = await table.evaluate((node) => ({ width: node.clientWidth, scroll: node.scrollWidth, overflow: getComputedStyle(node).overflowX, right: node.getBoundingClientRect().right, viewport: innerWidth }))
-            assert.equal(geometry.overflow, 'auto')
-            assert(geometry.right <= geometry.viewport, JSON.stringify(geometry))
-          }
-          await overviewChapter.click()
-        }
-        assert.deepEqual(
-          await jobGuideDrawer
-            .locator('.erp-dev-quality-job-guide-drawer__group-heading strong')
-            .allTextContents(),
-          [
-            '准备',
-            '静态检查',
-            'Node 合同',
-            '资源敏感',
-            'Web',
-            'Server / PostgreSQL',
-            '浏览器',
-            '安全',
-            '聚合与终态',
-          ]
-        )
-        assert.deepEqual(
-          (
-            await jobGuideDrawer
-              .locator('.erp-directory-branch .erp-directory-item code')
-              .allTextContents()
-          ).sort(),
-          SERVER_JOB_TIMINGS.map(([jobName]) => jobName).sort()
-        )
-
-        await jobGuideDrawer
-          .getByRole('button', { name: '查看 quality_node 说明' })
-          .click()
-        await jobGuideDrawer
-          .getByText('Node 汇总', { exact: true })
-          .first()
-          .waitFor()
-        await jobGuideDrawer
-          .getByText('不会重跑分片测试', { exact: false }).first()
-          .waitFor()
-        await jobGuideDrawer
-          .getByText(
-            '核对子 Job 回执并形成领域结论，不代表前序测试只耗时这么久。',
-            { exact: true }
-          )
-          .waitFor()
-        assert.equal(await jobGuideDrawer.getByText('运行 28 秒', { exact: true }).count(), 0)
-        assert.equal(await jobGuideDrawer.getByText('前置依赖', { exact: true }).count(), 0)
-        const jobLink = jobGuideDrawer.getByRole('link', { name: '在 GitLab 查看 Job 与日志', exact: true })
-        assert.equal(await jobLink.getAttribute('target'), '_blank')
-        assert.equal(await jobLink.getAttribute('href'), serverHistoryJobs(41).find((job) => job.name === 'quality_node').url)
-        await jobGuideDrawer.getByText('执行命令', { exact: true }).waitFor()
-        await jobGuideDrawer.getByRole('link', { name: '查看服务器 CI 规则', exact: true }).waitFor()
-        await jobGuideDrawer.getByText('失败排查', { exact: true }).waitFor()
-        const diagnostic = jobGuideDrawer.locator('.erp-dev-ci-diagnostic')
-        await diagnostic.getByText('首个失败子步骤', { exact: false }).waitFor()
-        await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-        await diagnostic.locator('.ant-typography-copy').click()
-        const copied = await page.evaluate(() => navigator.clipboard.readText())
-        assert(copied.includes('quality_node') && copied.includes('CI SHA：') && copied.includes('待补证据：'), copied)
-        assert(!copied.includes('undefined'), copied)
-        await jobGuideDrawer.locator('.ant-drawer-close').click()
-        await jobGuideDrawer.waitFor({ state: 'hidden' })
-        await page.waitForFunction(() =>
-          document.activeElement?.textContent?.includes('流程与原理')
-        )
-
-        await page.unroute('**/__dev/api/qa/quality-gates**')
-        await installQualityRoutes(
-          page,
-          'idle',
-          { summary: 0, governance: 0, gaps: 0 },
-          { serverStatus: 'missing' }
-        )
+        await expectHeading(page, '质量门禁')
+        const link = page.getByRole('link', { name: 'GitLab 流水线', exact: true })
+        await link.waitFor()
+        assert.equal(await link.count(), 1)
+        assert.equal(await link.getAttribute('href'), 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines?ref=main')
+        assert.equal(await link.getAttribute('target'), '_blank')
+        assert.match(await link.getAttribute('rel'), /noopener/u)
+        assert.equal(await page.getByRole('tab', { name: '流水线' }).count(), 0)
+        assert.equal(await page.getByText('重新读取 CI').count(), 0)
+        await page.getByRole('tab', { name: '本地检查', exact: true, selected: true }).waitFor()
+        const overview = page.getByRole('region', { name: '本机诊断概览', exact: true })
         await page.reload()
-        await expectHeading(page, 'CI 与门禁')
-        const trigger = page.getByRole('button', {
-          name: '流程与原理',
-          exact: true,
-        })
-        await trigger.click()
-        const drawer = page.getByRole('dialog', {
-          name: 'Job 说明',
-          exact: true,
-        })
-        const guide = drawer.getByRole('region', { name: 'CI/CD 流程与原理' })
-        await guide
-          .locator('[data-section="overview"] [data-mermaid-status="rendered"]')
-          .waitFor()
-        assert.deepEqual(await guide.getByRole('tablist', { name: 'CI/CD 指引章节' }).getByRole('tab').allTextContents(), CI_WORKFLOW_SECTIONS.map(({ label }) => label))
-        await drawer.locator('.erp-dev-ci-diagnostic').getByText('无可读记录', { exact: false }).waitFor()
-        await drawer
-          .getByText('实际执行结果请查看本次流水线和目标回执。', {
-            exact: false,
-          })
-          .waitFor()
-        await drawer.locator('.ant-drawer-close').click()
-        await drawer.waitFor({ state: 'hidden' })
-        await page.waitForFunction(() =>
-          document.activeElement?.textContent?.includes('流程与原理')
-        )
-        const panel = page.getByRole('region', { name: 'GitLab CI 质量证据' })
-        const currentStatus = page.getByRole('region', { name: '当前质量门禁上下文' }).getByRole('status')
-        await currentStatus.getByText('尚未证明：当前 exact SHA 的 GitLab 普通 push CI', { exact: true }).waitFor()
-        await currentStatus.getByText('下一步：等待该提交触发 CI。', { exact: true }).waitFor()
-        assert.equal(await panel.getByRole('status').count(), 0, '当前 CI 空态由页面摘要统一表达')
-        assert.equal(await panel.locator('dt').filter({ hasText: /^(CI 对应版本|耗时|完成时间)$/u }).count(), 0)
-        assert.equal(await panel.locator('[aria-label="GitLab 测试报告摘要"]').count(), 0)
-        assert.equal(await panel.getByText(/结束时间未记录|测试报告|覆盖率报告/u).count(), 0, '没有流水线时不展开流水线元数据与报告占位')
-        assert.equal(await panel.getByRole('link', { name: '查看 GitLab 测试报告', exact: true }).count(), 0)
-        await historyTable.getByRole('link', { name: '#40', exact: true }).waitFor()
-        await panel.getByRole('link', { name: '查看全部历史流水线', exact: true }).waitFor()
-        await assertNoHorizontalOverflow(page, 'dev-quality-gates-desktop-light')
-
-        await page.unroute('**/__dev/api/qa/quality-gates**')
-        await installQualityRoutes(
-          page,
-          'idle',
-          { summary: 0, governance: 0, gaps: 0 },
-          { serverStatus: 'docs_passed' }
-        )
-        await page.reload()
-        await expectHeading(page, 'CI 与门禁')
-        await page.getByText('GitLab 文档检查已通过', { exact: true }).waitFor()
-        assert.equal(
-          await page.getByText('先恢复 GitLab 读取链路', { exact: false }).count(),
-          0
-        )
-        await page.getByRole('region', { name: '当前质量门禁上下文' })
-          .getByRole('status')
-          .getByText('下一步：发布前在 GitLab 新建 main 流水线，设置 QA_MODE=full。', { exact: true }).waitFor()
-        await panel.getByText('文档检查通过', { exact: true }).waitFor()
-        assert.equal(
-          await panel.getByText('GitLab 普通 CI 已通过', { exact: true }).count(),
-          0
-        )
-        await trigger.click()
-        await drawer.getByText('进入 CI：触发、准备与执行', { exact: true }).click()
-        await guide
-          .locator('[data-section="ci-entry"] [data-mermaid-status="rendered"]')
-          .waitFor()
-        await drawer.getByText('3 个 Job', { exact: false }).first().waitFor()
-        await assertNoHorizontalOverflow(page, 'dev-quality-gates-desktop-light')
-        await drawer.locator('.ant-drawer-close').click()
-        await drawer.waitFor({ state: 'hidden' })
-        await page.getByRole('tab', { name: '本地检查', exact: true }).click()
-        await page.getByRole('tab', { name: '本机诊断', exact: true }).waitFor()
-        const diagnosticActions = page.getByRole('region', { name: '本机质量诊断操作', exact: true })
-        await diagnosticActions.getByRole('button', { name: /运行本机/u }).waitFor()
-        assert.equal(await diagnosticActions.getByRole('button', { name: /运行本机/u }).count(), 1)
-        await diagnosticActions.getByRole('combobox', { name: '诊断范围', exact: true }).press('ArrowDown')
-        await page.locator('.ant-select-dropdown:visible').getByText('完整诊断', { exact: true }).click()
-        await diagnosticActions.getByRole('button', { name: '运行本机完整诊断', exact: true }).waitFor()
-        assert.equal(new URL(page.url()).searchParams.get('profile'), 'full')
-        await page.reload()
-        await diagnosticActions.getByRole('button', { name: '运行本机完整诊断', exact: true }).waitFor()
-        assert.equal(await diagnosticActions.getByRole('button', { name: '运行本机严格诊断', exact: true }).count(), 0)
-        await assertNoHorizontalOverflow(page, '单一诊断入口与范围恢复')
+        await overview.getByRole('button', { name: '诊断说明', exact: true }).waitFor()
+        assert.equal(await overview.getByText('手动干预', { exact: true }).count(), 0)
+        assert.equal(await overview.getByRole('combobox').count(), 0)
+        await assertNoHorizontalOverflow(page, '本机诊断与统一跳转入口')
       },
     },
   ]

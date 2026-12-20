@@ -10,21 +10,12 @@ import { MANUAL_ACCEPTANCE_CORE_CONTRACT } from '../../../../scripts/qa/manual-a
 import { buildManualAcceptanceBusinessChainReviewPlan } from '../../../../scripts/qa/manual-acceptance-business-chain-contract.mjs'
 import { MANUAL_ACCEPTANCE_DATASET_STAGE_KEYS } from '../../../../scripts/qa/manual-acceptance-dataset.mjs'
 import {
-  DEV_DATA_PREPARATION_ACTION_API_PATH,
   DEV_DATA_PREPARATION_API_PREFIX,
-  DEV_DATA_PREPARATION_OPERATION_API_PREFIX,
   DEV_DATA_PREPARATION_PROFILE_KEYS,
-  DEV_DATA_PREPARATION_ROUTE,
-  DEV_DATA_PREPARATION_SESSION_API_PATH,
   DEV_DATA_PREPARATION_SUMMARY_API_PATH,
   DEV_DATA_PREPARATION_TARGET_KEYS,
-  createDataPreparationIdempotencyKey,
   createDevDataPreparationClient,
   projectDataPreparationAcceptancePlan,
-  resolveDataPreparationAvailability,
-  resolveDataPreparationExecutionConfirmation,
-  resolveDataPreparationPrepareIntent,
-  selectRecoverableDataPreparationOperation,
   validateDevDataPreparationOperation,
   validateDevDataPreparationSummary,
 } from './devDataPreparation.mjs'
@@ -334,50 +325,23 @@ function summaryFixture() {
   }
 }
 
-test('data preparation uses one fixed DEV-only API surface', () => {
-  assert.equal(DEV_DATA_PREPARATION_ROUTE, '/__dev/data-preparation')
-  assert.equal(DEV_DATA_PREPARATION_API_PREFIX, '/__dev/api/data-preparation')
-  assert.equal(
-    DEV_DATA_PREPARATION_SESSION_API_PATH,
-    '/__dev/api/data-preparation/session'
-  )
-  assert.equal(
-    DEV_DATA_PREPARATION_SUMMARY_API_PATH,
-    '/__dev/api/data-preparation/summary'
-  )
-  assert.equal(
-    DEV_DATA_PREPARATION_ACTION_API_PATH,
-    '/__dev/api/data-preparation/actions'
-  )
-  assert.equal(
-    DEV_DATA_PREPARATION_OPERATION_API_PREFIX,
-    '/__dev/api/data-preparation/operations'
-  )
-})
-
-test('scenario demo uses the prepared confirmation without exposing a typed secret or long token', () => {
-  const scenarioOperation = operationFixture({
-    profileKey: DEV_DATA_PREPARATION_PROFILE_KEYS.scenarioDemo,
-    confirmationRequired: `DATA_PREPARATION:scenario-demo:local-development:${SCENARIO_OPERATION_RUN_ID}:${PLAN_HASH}:${OPERATION_ID}`,
+test('the workbench only reads the fixed summary, including authoritative refresh', async () => {
+  const requests = []
+  const client = createDevDataPreparationClient({
+    async fetchImpl(url, options) {
+      requests.push([url, options.method])
+      return response(summaryFixture())
+    },
   })
-  assert.equal(
-    resolveDataPreparationExecutionConfirmation(
-      scenarioOperation,
-      'ignored-browser-text'
-    ),
-    scenarioOperation.confirmationRequired
-  )
-  assert.equal(
-    resolveDataPreparationExecutionConfirmation(
-      operationFixture(),
-      'typed-exact-confirmation'
-    ),
-    'typed-exact-confirmation'
-  )
-  assert.throws(
-    () => resolveDataPreparationExecutionConfirmation(null),
-    /operation 无效/u
-  )
+  assert.equal(DEV_DATA_PREPARATION_API_PREFIX, '/__dev/api/data-preparation')
+  assert.equal(DEV_DATA_PREPARATION_SUMMARY_API_PATH, '/__dev/api/data-preparation/summary')
+  assert.deepEqual(Object.keys(client), ['summary'])
+  await client.summary()
+  await client.summary({ force: true })
+  assert.deepEqual(requests, [
+    [DEV_DATA_PREPARATION_SUMMARY_API_PATH, 'GET'],
+    [`${DEV_DATA_PREPARATION_SUMMARY_API_PATH}?refresh=authoritative`, 'GET'],
+  ])
 })
 
 test('summary keeps scenario volume separate from core and full acceptance identities', () => {
@@ -726,188 +690,6 @@ test('scenario demo readback binds the fixed batch and rejects half batches or d
   )
 })
 
-test('prepare intent keeps one idempotency key until the intent is proven or reset', () => {
-  const firstIntent = resolveDataPreparationPrepareIntent(
-    null,
-    'scenario-demo',
-    'local-development',
-    () => '22222222-2222-4222-8222-222222222222'
-  )
-  const retriedIntent = resolveDataPreparationPrepareIntent(
-    firstIntent,
-    'scenario-demo',
-    'local-development',
-    () => {
-      throw new Error('retry must not allocate a second key')
-    }
-  )
-  assert.equal(retriedIntent, firstIntent)
-
-  const resetIntent = resolveDataPreparationPrepareIntent(
-    firstIntent,
-    'full-acceptance',
-    'isolated-local',
-    () => '33333333-3333-4333-8333-333333333333'
-  )
-  assert.equal(resetIntent.profileKey, 'full-acceptance')
-  assert.notEqual(resetIntent.idempotencyKey, firstIntent.idempotencyKey)
-
-  const scenarioIntent = resolveDataPreparationPrepareIntent(
-    resetIntent,
-    'scenario-demo',
-    'customer-trial-133',
-    () => '77777777-7777-4777-8777-777777777777'
-  )
-  assert.equal(scenarioIntent.profileKey, 'scenario-demo')
-  assert.equal(scenarioIntent.targetKey, 'customer-trial-133')
-  assert.match(
-    scenarioIntent.idempotencyKey,
-    /^data-preparation:prepare:scenario-demo:/u
-  )
-})
-
-test('recovery stays in the selected target and never resumes a retired profile', () => {
-  const local = scenarioOperationFixture({
-    status: 'ready', terminal: false, readback: null,
-  })
-  const remote = scenarioOperationFixture({
-    id: '99999999-9999-4999-8999-999999999999',
-    status: 'running',
-    terminal: false,
-    readback: null,
-    targetSummary: {
-      ...local.targetSummary,
-      targetKey: DEV_DATA_PREPARATION_TARGET_KEYS.customerTrial133,
-    },
-  })
-  const terminal = scenarioOperationFixture({ id: '66666666-6666-4666-8666-666666666666' })
-  const oldCore = operationFixture({ id: '77777777-7777-4777-8777-777777777777', status: 'running' })
-  const operations = [local, remote, terminal, oldCore]
-  assert.equal(selectRecoverableDataPreparationOperation(operations, remote.id, 'scenario-demo', 'local-development'), local)
-  assert.equal(selectRecoverableDataPreparationOperation(operations, oldCore.id, 'scenario-demo', 'customer-trial-133'), remote)
-  assert.equal(selectRecoverableDataPreparationOperation(operations, terminal.id, 'scenario-demo', 'local-development'), terminal)
-  assert.equal(selectRecoverableDataPreparationOperation(operations, '', 'full-acceptance', 'isolated-local'), null)
-})
-
-test('client reuses one CSRF session and only posts prepare or execute envelopes', async () => {
-  const requests = []
-  const readyOperation = scenarioOperationFixture({
-    status: 'ready',
-    terminal: false,
-    readback: null,
-    confirmationRequired: `DATA_PREPARATION:scenario-demo:local-development:${SCENARIO_OPERATION_RUN_ID}:${PLAN_HASH}:${OPERATION_ID}`,
-  })
-  const runningOperation = scenarioOperationFixture({
-    readback: null,
-    status: 'running',
-    confirmationRequired: '',
-    terminal: false,
-    updatedAt: '2026-07-29T02:02:00.000Z',
-  })
-  const client = createDevDataPreparationClient({
-    async fetchImpl(url, options) {
-      requests.push({ url, options })
-      if (url === DEV_DATA_PREPARATION_SESSION_API_PATH) {
-        return response({
-          kind: 'plush.dev-data-preparation-session',
-          csrfToken: 's'.repeat(43),
-          apiPrefix: DEV_DATA_PREPARATION_API_PREFIX,
-        })
-      }
-      if (
-        url === DEV_DATA_PREPARATION_SUMMARY_API_PATH ||
-        url === `${DEV_DATA_PREPARATION_SUMMARY_API_PATH}?refresh=authoritative`
-      ) {
-        return response(summaryFixture())
-      }
-      if (url.startsWith(DEV_DATA_PREPARATION_OPERATION_API_PREFIX)) {
-        return response({
-          kind: 'plush.dev-data-preparation-operation-result',
-          operation: runningOperation,
-        })
-      }
-      const body = JSON.parse(options.body)
-      return response({
-        kind: 'plush.dev-data-preparation-action-result',
-        action: body.action,
-        operation:
-          body.action === 'prepare' ? readyOperation : runningOperation,
-        reused: false,
-      })
-    },
-  })
-
-  assert.equal((await client.summary()).profiles.length, 2)
-  assert.equal((await client.summary({ force: true })).profiles.length, 2)
-  assert.equal((await client.operation(OPERATION_ID)).status, 'running')
-  const idempotencyKey = createDataPreparationIdempotencyKey(
-    'scenario-demo',
-    'local-development',
-    () => '22222222-2222-4222-8222-222222222222'
-  )
-  await client.prepare('scenario-demo', 'local-development', idempotencyKey)
-  await client.execute(OPERATION_ID, readyOperation.confirmationRequired)
-
-  assert.equal(
-    requests.filter(
-      (request) => request.url === DEV_DATA_PREPARATION_SESSION_API_PATH
-    ).length,
-    1
-  )
-  assert.equal(
-    requests.filter(
-      (request) =>
-        request.url ===
-        `${DEV_DATA_PREPARATION_SUMMARY_API_PATH}?refresh=authoritative`
-    ).length,
-    1
-  )
-  const posts = requests.filter(
-    (request) => request.url === DEV_DATA_PREPARATION_ACTION_API_PATH
-  )
-  assert.equal(posts.length, 2)
-  assert.deepEqual(JSON.parse(posts[0].options.body), {
-    action: 'prepare',
-    payload: {
-      profileKey: 'scenario-demo',
-      targetKey: 'local-development',
-      idempotencyKey,
-    },
-  })
-  assert.deepEqual(JSON.parse(posts[1].options.body), {
-    action: 'execute',
-    payload: {
-      operationId: OPERATION_ID,
-      confirmation: readyOperation.confirmationRequired,
-    },
-  })
-  assert(
-    posts.every(
-      (request) => request.options.headers['x-csrf-token'] === 's'.repeat(43)
-    )
-  )
-  assert.throws(
-    () =>
-      client.prepare(
-        'core-demo',
-        'local-development',
-        'data-preparation:prepare:core-demo:22222222-2222-4222-8222-222222222222'
-      ),
-    /参数无效/u
-  )
-  assert.throws(
-    () =>
-      client.execute(
-        OPERATION_ID,
-        readyOperation.confirmationRequired.replace(
-          OPERATION_ID,
-          '77777777-7777-4777-8777-777777777777'
-        )
-      ),
-    /参数无效/u
-  )
-})
-
 test('client surfaces only a bounded backend message on rejected requests', async () => {
   const client = createDevDataPreparationClient({
     async fetchImpl() {
@@ -978,58 +760,5 @@ test('review API projects the runner plan and still rejects unregistered or inco
     () =>
       projectDataPreparationAcceptancePlan({ ...ACCEPTANCE_PLAN, chains: [] }),
     /totals/u
-  )
-})
-
-test('preparation availability scopes dirty commits and unavailable targets to their own profile', () => {
-  const summary = summaryFixture()
-  summary.repository.dirty = true
-  summary.target.fullAcceptance.status = 'blocked'
-  summary.issues = [
-    {
-      code: 'full_acceptance_target_unavailable',
-      severity: 'blocked',
-      message: '缺少隔离库配置',
-    },
-  ]
-  const local = resolveDataPreparationAvailability(
-    summary,
-    'scenario-demo',
-    'local-development'
-  )
-  assert.equal(local.status, 'available')
-  assert.deepEqual(local.blockers, [])
-  const full = resolveDataPreparationAvailability(
-    summary,
-    'full-acceptance',
-    'isolated-local'
-  )
-  assert.equal(full.status, 'blocked')
-  assert.equal(full.blockers.length, 2)
-  assert.equal(full.blockers[1].message, '缺少隔离库配置')
-  summary.target.scenarioDemo.status = 'blocked'
-  assert.equal(
-    resolveDataPreparationAvailability(
-      summary,
-      'scenario-demo',
-      'local-development'
-    ).status,
-    'blocked'
-  )
-  const demo = resolveDataPreparationAvailability(
-    summary,
-    'scenario-demo',
-    'customer-trial-133'
-  )
-  assert.equal(demo.status, 'not_proven')
-  assert.deepEqual(demo.blockers, [])
-  summary.repository = null
-  assert.equal(
-    resolveDataPreparationAvailability(
-      summary,
-      'scenario-demo',
-      'local-development'
-    ).status,
-    'blocked'
   )
 })

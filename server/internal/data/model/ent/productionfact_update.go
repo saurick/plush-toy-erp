@@ -331,6 +331,53 @@ func (_u *ProductionFactUpdate) SetNillableOccurredAtSpecified(v *bool) *Product
 	return _u
 }
 
+// SetHandoverAt sets the "handover_at" field.
+func (_u *ProductionFactUpdate) SetHandoverAt(v time.Time) *ProductionFactUpdate {
+	_u.mutation.SetHandoverAt(v)
+	return _u
+}
+
+// SetNillableHandoverAt sets the "handover_at" field if the given value is not nil.
+func (_u *ProductionFactUpdate) SetNillableHandoverAt(v *time.Time) *ProductionFactUpdate {
+	if v != nil {
+		_u.SetHandoverAt(*v)
+	}
+	return _u
+}
+
+// ClearHandoverAt clears the value of the "handover_at" field.
+func (_u *ProductionFactUpdate) ClearHandoverAt() *ProductionFactUpdate {
+	_u.mutation.ClearHandoverAt()
+	return _u
+}
+
+// SetHandoverBy sets the "handover_by" field.
+func (_u *ProductionFactUpdate) SetHandoverBy(v int) *ProductionFactUpdate {
+	_u.mutation.ResetHandoverBy()
+	_u.mutation.SetHandoverBy(v)
+	return _u
+}
+
+// SetNillableHandoverBy sets the "handover_by" field if the given value is not nil.
+func (_u *ProductionFactUpdate) SetNillableHandoverBy(v *int) *ProductionFactUpdate {
+	if v != nil {
+		_u.SetHandoverBy(*v)
+	}
+	return _u
+}
+
+// AddHandoverBy adds value to the "handover_by" field.
+func (_u *ProductionFactUpdate) AddHandoverBy(v int) *ProductionFactUpdate {
+	_u.mutation.AddHandoverBy(v)
+	return _u
+}
+
+// ClearHandoverBy clears the value of the "handover_by" field.
+func (_u *ProductionFactUpdate) ClearHandoverBy() *ProductionFactUpdate {
+	_u.mutation.ClearHandoverBy()
+	return _u
+}
+
 // SetPostedAt sets the "posted_at" field.
 func (_u *ProductionFactUpdate) SetPostedAt(v time.Time) *ProductionFactUpdate {
 	_u.mutation.SetPostedAt(v)
@@ -756,6 +803,11 @@ func (_u *ProductionFactUpdate) check() error {
 			return &ValidationError{Name: "idempotency_key", err: fmt.Errorf(`ent: validator failed for field "ProductionFact.idempotency_key": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.HandoverBy(); ok {
+		if err := productionfact.HandoverByValidator(v); err != nil {
+			return &ValidationError{Name: "handover_by", err: fmt.Errorf(`ent: validator failed for field "ProductionFact.handover_by": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.PostedBy(); ok {
 		if err := productionfact.PostedByValidator(v); err != nil {
 			return &ValidationError{Name: "posted_by", err: fmt.Errorf(`ent: validator failed for field "ProductionFact.posted_by": %w`, err)}
@@ -856,6 +908,21 @@ func (_u *ProductionFactUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if value, ok := _u.mutation.OccurredAtSpecified(); ok {
 		_spec.SetField(productionfact.FieldOccurredAtSpecified, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HandoverAt(); ok {
+		_spec.SetField(productionfact.FieldHandoverAt, field.TypeTime, value)
+	}
+	if _u.mutation.HandoverAtCleared() {
+		_spec.ClearField(productionfact.FieldHandoverAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.HandoverBy(); ok {
+		_spec.SetField(productionfact.FieldHandoverBy, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedHandoverBy(); ok {
+		_spec.AddField(productionfact.FieldHandoverBy, field.TypeInt, value)
+	}
+	if _u.mutation.HandoverByCleared() {
+		_spec.ClearField(productionfact.FieldHandoverBy, field.TypeInt)
 	}
 	if value, ok := _u.mutation.PostedAt(); ok {
 		_spec.SetField(productionfact.FieldPostedAt, field.TypeTime, value)
@@ -1464,6 +1531,53 @@ func (_u *ProductionFactUpdateOne) SetNillableOccurredAtSpecified(v *bool) *Prod
 	return _u
 }
 
+// SetHandoverAt sets the "handover_at" field.
+func (_u *ProductionFactUpdateOne) SetHandoverAt(v time.Time) *ProductionFactUpdateOne {
+	_u.mutation.SetHandoverAt(v)
+	return _u
+}
+
+// SetNillableHandoverAt sets the "handover_at" field if the given value is not nil.
+func (_u *ProductionFactUpdateOne) SetNillableHandoverAt(v *time.Time) *ProductionFactUpdateOne {
+	if v != nil {
+		_u.SetHandoverAt(*v)
+	}
+	return _u
+}
+
+// ClearHandoverAt clears the value of the "handover_at" field.
+func (_u *ProductionFactUpdateOne) ClearHandoverAt() *ProductionFactUpdateOne {
+	_u.mutation.ClearHandoverAt()
+	return _u
+}
+
+// SetHandoverBy sets the "handover_by" field.
+func (_u *ProductionFactUpdateOne) SetHandoverBy(v int) *ProductionFactUpdateOne {
+	_u.mutation.ResetHandoverBy()
+	_u.mutation.SetHandoverBy(v)
+	return _u
+}
+
+// SetNillableHandoverBy sets the "handover_by" field if the given value is not nil.
+func (_u *ProductionFactUpdateOne) SetNillableHandoverBy(v *int) *ProductionFactUpdateOne {
+	if v != nil {
+		_u.SetHandoverBy(*v)
+	}
+	return _u
+}
+
+// AddHandoverBy adds value to the "handover_by" field.
+func (_u *ProductionFactUpdateOne) AddHandoverBy(v int) *ProductionFactUpdateOne {
+	_u.mutation.AddHandoverBy(v)
+	return _u
+}
+
+// ClearHandoverBy clears the value of the "handover_by" field.
+func (_u *ProductionFactUpdateOne) ClearHandoverBy() *ProductionFactUpdateOne {
+	_u.mutation.ClearHandoverBy()
+	return _u
+}
+
 // SetPostedAt sets the "posted_at" field.
 func (_u *ProductionFactUpdateOne) SetPostedAt(v time.Time) *ProductionFactUpdateOne {
 	_u.mutation.SetPostedAt(v)
@@ -1902,6 +2016,11 @@ func (_u *ProductionFactUpdateOne) check() error {
 			return &ValidationError{Name: "idempotency_key", err: fmt.Errorf(`ent: validator failed for field "ProductionFact.idempotency_key": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.HandoverBy(); ok {
+		if err := productionfact.HandoverByValidator(v); err != nil {
+			return &ValidationError{Name: "handover_by", err: fmt.Errorf(`ent: validator failed for field "ProductionFact.handover_by": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.PostedBy(); ok {
 		if err := productionfact.PostedByValidator(v); err != nil {
 			return &ValidationError{Name: "posted_by", err: fmt.Errorf(`ent: validator failed for field "ProductionFact.posted_by": %w`, err)}
@@ -2019,6 +2138,21 @@ func (_u *ProductionFactUpdateOne) sqlSave(ctx context.Context) (_node *Producti
 	}
 	if value, ok := _u.mutation.OccurredAtSpecified(); ok {
 		_spec.SetField(productionfact.FieldOccurredAtSpecified, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HandoverAt(); ok {
+		_spec.SetField(productionfact.FieldHandoverAt, field.TypeTime, value)
+	}
+	if _u.mutation.HandoverAtCleared() {
+		_spec.ClearField(productionfact.FieldHandoverAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.HandoverBy(); ok {
+		_spec.SetField(productionfact.FieldHandoverBy, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedHandoverBy(); ok {
+		_spec.AddField(productionfact.FieldHandoverBy, field.TypeInt, value)
+	}
+	if _u.mutation.HandoverByCleared() {
+		_spec.ClearField(productionfact.FieldHandoverBy, field.TypeInt)
 	}
 	if value, ok := _u.mutation.PostedAt(); ok {
 		_spec.SetField(productionfact.FieldPostedAt, field.TypeTime, value)

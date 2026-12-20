@@ -8,7 +8,7 @@ import { getUIDesignRuleKey, TASK_FILTER_QUESTIONS } from '../config/devUIDesign
 import DevUIDesignTaskFilterDemo from './DevUIDesignTaskFilterDemo.jsx'
 
 export default function DevUIDesignChapter({
-  chapter, question, questionRule, counterpart, onQuestion, onRead, onFull, sourceLocation,
+  chapter, question, questionRule, showExample, counterpart, onQuestion, onRead, onFull, sourceLocation,
 }) {
   const index = (
     <Directory title={null} aria-label="本章入口" className="erp-design-chapter-index">
@@ -30,7 +30,7 @@ export default function DevUIDesignChapter({
         <h2>{chapter.title}</h2>
         {counterpart && <Link to={counterpart.to}>{counterpart.label}</Link>}
       </header>
-      {questionRule && (
+      {showExample && (
         <>
           <Segmented
             className="erp-design-chapter-questions"
@@ -41,19 +41,21 @@ export default function DevUIDesignChapter({
             onChange={onQuestion}
           />
           <DevUIDesignTaskFilterDemo question={question.value} />
-          <div className="erp-design-chapter-actions">
-            <Button
-              type="link"
-              data-reading-focus="question-rule"
-              onClick={() => onRead(questionRule, 'question-rule')}
-            >
-              阅读规则 · {questionRule.title}
-            </Button>
-            <Link to={sourceLocation(questionRule)} target="_blank" rel="noreferrer" aria-label={`${questionRule.title}的正式原文`}>正式原文</Link>
-          </div>
         </>
       )}
-      {questionRule ? (
+      {questionRule && (
+        <div className="erp-design-chapter-actions">
+          <Button
+            type="link"
+            data-reading-focus="question-rule"
+            onClick={() => onRead(questionRule, 'question-rule')}
+          >
+            阅读规则 · {questionRule.title}
+          </Button>
+          <Link to={sourceLocation(questionRule)} target="_blank" rel="noreferrer" aria-label={`${questionRule.title}的正式原文`}>正式原文</Link>
+        </div>
+      )}
+      {showExample ? (
         <details className="erp-design-chapter-details">
           <summary>本章全部入口</summary>
           {index}

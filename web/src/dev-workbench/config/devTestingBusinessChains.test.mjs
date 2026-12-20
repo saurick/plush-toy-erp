@@ -4,6 +4,7 @@ import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 import {
   buildTestingChainOverview,
   defaultTestingBatch,
+  testingChainMatrix,
   TESTING_REPORT_FRESHNESS,
 } from './devTestingBusinessChains.mjs'
 
@@ -53,6 +54,14 @@ test('同一所选批次内区分动作结果、当前定义缺项和其他批�
   assert.equal(active.recordedCount, 1)
   assert.equal(active.steps[0].changed, true)
   assert.equal(active.steps[0].status.label, '当批通过')
+  const groups = buildTestingChainOverview(options)
+  const summary = testingChainMatrix(groups, 'gap')
+  assert.equal(summary.recorded, 1)
+  assert.equal(summary.recordedSteps, 1)
+  assert.equal(summary.options.find(({ value }) => value === 'pending').count, 1)
+  assert.equal(active.changedCount, 1)
+  assert(summary.visible.some((group) => group.chains.some(({ key }) => key === sales)))
+  assert(testingChainMatrix(groups, 'missing').visible.some((group) => group.chains.some(({ key }) => key === sales)))
   assert.deepEqual(active.steps.slice(1).map(({ status }) => status.label), remaining.map(() => '本批无记录'))
   assert.equal(entry(production, options).status.label, '另有批次回执')
   assert.equal(entry(production, options).otherBatch.id, olderProduction.id)
@@ -71,11 +80,18 @@ test('失败优先保留，批次和定义匹配可展示当批通过但不能�
     definitionComparison: { chains: [{ key: sales, status: 'unchanged', stepChanges: [] }] },
   }
   assert.equal(entry(sales, { audit }).status.label, '当批通过')
-  assert.equal(TESTING_REPORT_FRESHNESS[audit.freshness], '当前源码一致性未证明')
+  const matrix = (filter) => testingChainMatrix(buildTestingChainOverview({ audit, batches: [] }), filter)
+  assert.deepEqual(matrix('pending').visible, [])
+  audit.definitionComparison.chains[0].status = 'changed'
+  assert.equal(matrix('pending').visible[0].chains[0].key, sales)
+  assert.equal(matrix('missing').options.find(({ value }) => value === 'missing').count, matrix('all').total - 1)
+  assert.equal(TESTING_REPORT_FRESHNESS[audit.freshness], '与当前工作区版本一致性未证明')
   assert.equal(entry(sales, { audit: { ...audit, definitionComparison: undefined } }).status.label, '待复验')
   audit.report.chains[0].status = 'failed'
   audit.report.chains[0].steps = [{ key: allSteps[0].key, status: 'failed' }]
   assert.equal(entry(sales, { audit }).status.label, '当批阻断')
+  assert.deepEqual(matrix('pending').visible, [])
+  assert.equal(matrix('blocked').visible[0].chains[0].key, sales)
 })
 
 test('加载、读取失败和无法读取的批次各显示自己的状态', () => {

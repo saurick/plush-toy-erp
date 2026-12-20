@@ -1,6 +1,8 @@
-import { AuditOutlined, RollbackOutlined } from '@ant-design/icons'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Input, Tag } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
+import { statusTagColor } from '../../utils/businessStatusTone.mjs'
 import useBusinessSearchParams from '../../hooks/useBusinessSearchParams.js'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import BusinessStatusFilter from '../business-list/BusinessStatusFilter.jsx'
@@ -44,7 +46,7 @@ import {
 } from '../business-list/BusinessListToolbarActions.jsx'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import {
-  canReadProductionExceptionDecisions, productionExceptionSummary, productionExceptionExecutionLabel,
+  canReadProductionExceptionDecisions, productionExceptionSummary, productionExceptionExecutionLabel, productionExceptionExecutionColor,
   PRODUCTION_EXCEPTION_APPROVAL_LABELS, PRODUCTION_EXCEPTION_EXECUTION_LABELS,
 } from '../../utils/productionRecordViews.mjs'
 import ProductionRecordDrawer from '../production-records/ProductionRecordDrawer.jsx'
@@ -522,13 +524,13 @@ export default function ProductionExceptionDecisionPanel({
         defaultPriority: 30,
         title: '审批状态',
         dataIndex: 'status',
-        render: (value) => <Tag>{PRODUCTION_EXCEPTION_APPROVAL_LABELS[value] || '状态待确认'}</Tag>,
+        render: (value) => <BusinessStatusTag color={statusTagColor('production_exception_decision', value)}>{PRODUCTION_EXCEPTION_APPROVAL_LABELS[value] || '状态待确认'}</BusinessStatusTag>,
       },
       {
         defaultPriority: 40,
         title: '业务状态',
         dataIndex: 'execution_status',
-        render: (_, record) => <Tag>{productionExceptionExecutionLabel(record)}</Tag>,
+        render: (_, record) => <BusinessStatusTag color={productionExceptionExecutionColor(record)}>{productionExceptionExecutionLabel(record)}</BusinessStatusTag>,
       },
       { align: 'left', title: '原因', dataIndex: 'reason' },
     ],
@@ -553,6 +555,8 @@ export default function ProductionExceptionDecisionPanel({
   if (!canRead) return null
 
   const selectedRecord = rows.find((item) => item.id === selectedID) || null
+  const canSubmitAny = [PermissionCode.PRODUCTION_OVER_ISSUE_SUBMIT, PermissionCode.PRODUCTION_EXCEPTION_SUBMIT]
+    .some((permission) => hasActionPermission(adminProfile, permission))
   const canCancel = hasActionPermission(
     adminProfile,
     selectedRecord?.decision_type === 'OVER_ISSUE'
@@ -566,7 +570,8 @@ export default function ProductionExceptionDecisionPanel({
   const actionAvailability = {
     approval: resolveProductionExceptionActionAvailability({
       action: 'approval',
-      authorized: canCancel,
+      authorized: canSubmitAny,
+      sourceAuthorized: canCancel,
       productionException: selectedRecord,
       requesterOwned: selectedRequesterOwned,
       busy: loading,
@@ -579,7 +584,8 @@ export default function ProductionExceptionDecisionPanel({
     }),
     withdraw: resolveProductionExceptionActionAvailability({
       action: 'withdraw',
-      authorized: canCancel,
+      authorized: canSubmitAny,
+      sourceAuthorized: canCancel,
       productionException: selectedRecord,
       requesterOwned: selectedRequesterOwned,
       busy: loading,
@@ -722,7 +728,7 @@ export default function ProductionExceptionDecisionPanel({
             selectionLabel="生产异常处置申请"
             onClear={() => setSelectedID(null)}
           />
-          <Button size="small" data-business-action-role="view" disabled={!selectedRecord} onClick={() => setDetailID(selectedID)}>查看异常详情</Button>
+          <Button icon={recordActionIcons.view} size="small" data-business-action-role="view" disabled={!selectedRecord} onClick={() => setDetailID(selectedID)}>查看异常详情</Button>
           <WorkflowSourceProgressButton sourceType="production_exception_decision" sourceID={selectedRecord?.id} profile={adminProfile} disabled={loading} />
           {actionAvailability.approval.visible ? (
             <BusinessActionTooltip
@@ -730,7 +736,7 @@ export default function ProductionExceptionDecisionPanel({
               disabledReason={actionAvailability.approval.disabledReason}
             >
               <Button
-                icon={<AuditOutlined aria-hidden="true" />}
+                icon={recordActionIcons.approve}
                 className="erp-action-button"
                 size="small"
                 data-business-action-key="production-exception-approval"
@@ -749,7 +755,7 @@ export default function ProductionExceptionDecisionPanel({
               disabledReason={actionAvailability.decide.disabledReason}
             >
               <Button
-                icon={<AuditOutlined aria-hidden="true" />}
+                icon={recordActionIcons.approve}
                 className="erp-action-button"
                 size="small"
                 type="primary"
@@ -769,7 +775,7 @@ export default function ProductionExceptionDecisionPanel({
               disabledReason={actionAvailability.withdraw.disabledReason}
             >
               <Button
-                icon={<RollbackOutlined aria-hidden="true" />}
+                icon={recordActionIcons.withdraw}
                 className="erp-action-button"
                 size="small"
                 danger
@@ -788,6 +794,7 @@ export default function ProductionExceptionDecisionPanel({
               disabledReason={actionAvailability.execute.disabledReason}
             >
               <Button
+                icon={recordActionIcons.confirm}
                 size="small"
                 type="primary"
                 data-business-action-key="production-exception-execute"
@@ -805,7 +812,7 @@ export default function ProductionExceptionDecisionPanel({
               disabledReason={actionAvailability.reverse.disabledReason}
             >
               <Button
-                icon={<RollbackOutlined aria-hidden="true" />}
+                icon={recordActionIcons.reverse}
                 className="erp-action-button"
                 size="small"
                 danger
@@ -833,7 +840,7 @@ export default function ProductionExceptionDecisionPanel({
               disabledReason={actionAvailability.revokeQuota.disabledReason}
             >
               <Button
-                icon={<RollbackOutlined aria-hidden="true" />}
+                icon={recordActionIcons.withdraw}
                 className="erp-action-button"
                 size="small"
                 danger
@@ -858,7 +865,7 @@ export default function ProductionExceptionDecisionPanel({
           <ExceptionProcessRecoveryButton
             canRecover={canRecoverProcess}
             disabled={!selectedRecord || loading}
-            disabledReason="请先选择一条生产异常处置申请"
+            disabledReason={selectedRecord ? '当前操作完成后可核对异常流程' : '请先选择一条生产异常处置申请'}
             loadProcess={() =>
               getProductionExceptionApprovalProcess({
                 ...(customerKey ? { customer_key: customerKey } : {}),
@@ -904,6 +911,7 @@ export default function ProductionExceptionDecisionPanel({
       />
       {columnOrderModal}
       <ProductionRecordDrawer
+        documentType="production_exception_decision"
         open={Boolean(detailRecord)}
         onClose={() => setDetailID(null)}
         title="生产异常详情"

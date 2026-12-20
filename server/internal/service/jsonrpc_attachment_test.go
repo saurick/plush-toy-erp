@@ -105,6 +105,7 @@ func newAttachmentJSONRPCTestDispatcher(t *testing.T, repo *stubAttachmentJSONRP
 	dispatcher := &jsonrpcDispatcher{
 		log:              log.NewHelper(log.With(logger, "module", "service.jsonrpc.attachment.test")),
 		adminReader:      stubAdminAccountReader{admin: admin},
+		adminManageUC:    biz.NewAdminManageUsecase(newMemAdminManageRepoForData(), logger, nil),
 		attachmentUC:     biz.NewBusinessAttachmentUsecase(repo),
 		customerConfigUC: biz.NewCustomerConfigUsecase(newServiceCustomerConfigRepo()),
 	}

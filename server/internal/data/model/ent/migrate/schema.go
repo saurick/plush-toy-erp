@@ -2365,6 +2365,8 @@ var (
 		{Name: "idempotency_key", Type: field.TypeString, Size: 128},
 		{Name: "occurred_at", Type: field.TypeTime},
 		{Name: "occurred_at_specified", Type: field.TypeBool, Default: false},
+		{Name: "handover_at", Type: field.TypeTime, Nullable: true},
+		{Name: "handover_by", Type: field.TypeInt, Nullable: true},
 		{Name: "posted_at", Type: field.TypeTime, Nullable: true},
 		{Name: "cancelled_at", Type: field.TypeTime, Nullable: true},
 		{Name: "cancel_reason", Type: field.TypeString, Nullable: true, Size: 255},
@@ -2387,43 +2389,43 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "production_facts_inventory_lots_production_facts",
-				Columns:    []*schema.Column{ProductionFactsColumns[20]},
+				Columns:    []*schema.Column{ProductionFactsColumns[22]},
 				RefColumns: []*schema.Column{InventoryLotsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "production_facts_product_skus_production_facts",
-				Columns:    []*schema.Column{ProductionFactsColumns[21]},
+				Columns:    []*schema.Column{ProductionFactsColumns[23]},
 				RefColumns: []*schema.Column{ProductSkusColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "production_facts_admin_users_poster",
-				Columns:    []*schema.Column{ProductionFactsColumns[22]},
+				Columns:    []*schema.Column{ProductionFactsColumns[24]},
 				RefColumns: []*schema.Column{AdminUsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "production_facts_admin_users_canceller",
-				Columns:    []*schema.Column{ProductionFactsColumns[23]},
+				Columns:    []*schema.Column{ProductionFactsColumns[25]},
 				RefColumns: []*schema.Column{AdminUsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "production_facts_production_wip_batches_completion_facts",
-				Columns:    []*schema.Column{ProductionFactsColumns[24]},
+				Columns:    []*schema.Column{ProductionFactsColumns[26]},
 				RefColumns: []*schema.Column{ProductionWipBatchesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "production_facts_units_production_facts",
-				Columns:    []*schema.Column{ProductionFactsColumns[25]},
+				Columns:    []*schema.Column{ProductionFactsColumns[27]},
 				RefColumns: []*schema.Column{UnitsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "production_facts_warehouses_production_facts",
-				Columns:    []*schema.Column{ProductionFactsColumns[26]},
+				Columns:    []*schema.Column{ProductionFactsColumns[28]},
 				RefColumns: []*schema.Column{WarehousesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -2447,12 +2449,12 @@ var (
 			{
 				Name:    "productionfact_product_sku_id",
 				Unique:  false,
-				Columns: []*schema.Column{ProductionFactsColumns[21]},
+				Columns: []*schema.Column{ProductionFactsColumns[23]},
 			},
 			{
 				Name:    "productionfact_production_wip_batch_id",
 				Unique:  false,
-				Columns: []*schema.Column{ProductionFactsColumns[24]},
+				Columns: []*schema.Column{ProductionFactsColumns[26]},
 			},
 			{
 				Name:    "productionfact_source_type_source_id_source_line_id",
@@ -2462,7 +2464,7 @@ var (
 			{
 				Name:    "productionfact_subject_type_subject_id_warehouse_id_lot_id",
 				Unique:  false,
-				Columns: []*schema.Column{ProductionFactsColumns[5], ProductionFactsColumns[6], ProductionFactsColumns[26], ProductionFactsColumns[20]},
+				Columns: []*schema.Column{ProductionFactsColumns[5], ProductionFactsColumns[6], ProductionFactsColumns[28], ProductionFactsColumns[22]},
 			},
 		},
 	}
@@ -2472,6 +2474,7 @@ var (
 		{Name: "order_no", Type: field.TypeString, Size: 64},
 		{Name: "status", Type: field.TypeString, Size: 16, Default: "DRAFT"},
 		{Name: "version", Type: field.TypeInt, Default: 1},
+		{Name: "plan_review", Type: field.TypeJSON, Nullable: true},
 		{Name: "planned_start_at", Type: field.TypeTime, Nullable: true},
 		{Name: "planned_end_at", Type: field.TypeTime, Nullable: true},
 		{Name: "note", Type: field.TypeString, Nullable: true},
@@ -2495,25 +2498,25 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "production_orders_admin_users_creator",
-				Columns:    []*schema.Column{ProductionOrdersColumns[14]},
-				RefColumns: []*schema.Column{AdminUsersColumns[0]},
-				OnDelete:   schema.NoAction,
-			},
-			{
-				Symbol:     "production_orders_admin_users_releaser",
 				Columns:    []*schema.Column{ProductionOrdersColumns[15]},
 				RefColumns: []*schema.Column{AdminUsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
-				Symbol:     "production_orders_admin_users_closer",
+				Symbol:     "production_orders_admin_users_releaser",
 				Columns:    []*schema.Column{ProductionOrdersColumns[16]},
 				RefColumns: []*schema.Column{AdminUsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
-				Symbol:     "production_orders_admin_users_canceller",
+				Symbol:     "production_orders_admin_users_closer",
 				Columns:    []*schema.Column{ProductionOrdersColumns[17]},
+				RefColumns: []*schema.Column{AdminUsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "production_orders_admin_users_canceller",
+				Columns:    []*schema.Column{ProductionOrdersColumns[18]},
 				RefColumns: []*schema.Column{AdminUsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -2527,17 +2530,17 @@ var (
 			{
 				Name:    "productionorder_status_planned_start_at",
 				Unique:  false,
-				Columns: []*schema.Column{ProductionOrdersColumns[2], ProductionOrdersColumns[4]},
+				Columns: []*schema.Column{ProductionOrdersColumns[2], ProductionOrdersColumns[5]},
 			},
 			{
 				Name:    "productionorder_planned_end_at",
 				Unique:  false,
-				Columns: []*schema.Column{ProductionOrdersColumns[5]},
+				Columns: []*schema.Column{ProductionOrdersColumns[6]},
 			},
 			{
 				Name:    "productionorder_created_by_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{ProductionOrdersColumns[14], ProductionOrdersColumns[12]},
+				Columns: []*schema.Column{ProductionOrdersColumns[15], ProductionOrdersColumns[13]},
 			},
 		},
 	}
@@ -5626,6 +5629,7 @@ func init() {
 	ProductionFactsTable.ForeignKeys[6].RefTable = WarehousesTable
 	ProductionFactsTable.Annotation = &entsql.Annotation{}
 	ProductionFactsTable.Annotation.Checks = map[string]string{
+		"production_facts_handover":              "((handover_at IS NULL AND handover_by IS NULL) OR (fact_type = 'REWORK' AND handover_at IS NOT NULL AND handover_by IS NOT NULL AND handover_by > 0))",
 		"production_facts_quantity_positive":     "quantity > 0",
 		"production_facts_return_source_allowed": "fact_type <> 'MATERIAL_RETURN' OR\n (subject_type = 'MATERIAL' AND source_type IS NOT NULL AND source_type = 'PRODUCTION_FACT' AND source_id IS NOT NULL AND source_line_id IS NOT NULL)",
 		"production_facts_sku_subject_allowed":   "product_sku_id IS NULL OR subject_type = 'PRODUCT'",

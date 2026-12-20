@@ -1,10 +1,10 @@
 import net from 'node:net'
-import { findAvailableDevAuxPort, resolveDevAuxPort, validateDevAuxPort } from '../../scripts/dev-ports.mjs'
+import { findAvailableDevAuxPort, resolveDevAuxPort, validateDevAuxPort, workbenchPortOffset } from '../../scripts/dev-ports.mjs'
 
 export function resolveWorkbenchDevPort(ports, rawPort) {
   return rawPort
     ? validateDevAuxPort(ports, rawPort, '工作台端口')
-    : resolveDevAuxPort(ports, 2, '工作台端口')
+    : resolveDevAuxPort(ports, workbenchPortOffset, '工作台端口')
 }
 
 export function isCodexDevSession(env = process.env) {
@@ -22,12 +22,11 @@ export function resolveERPDevServerPort(rawPort, ports) {
     throw new Error('ERP_VITE_PORT must be an integer between 1024 and 65535')
   }
   if (
-    port !== ports.web &&
     port !== ports.style &&
     (port < ports.auxStart || port > auxEnd)
   ) {
     throw new Error(
-      `ERP_VITE_PORT=${port} must use web=${ports.web}, style=${ports.style}, or auxiliary range ${ports.auxStart}-${auxEnd}`
+      `ERP_VITE_PORT=${port} must use style=${ports.style} or auxiliary range ${ports.auxStart}-${auxEnd}`
     )
   }
   return port
@@ -43,11 +42,7 @@ export async function selectWebDevPort({
     return resolveERPDevServerPort(env.ERP_VITE_PORT, ports)
   }
   if (!isolated) return ports.web
-  const workbenchPort = resolveWorkbenchDevPort(ports)
-  return findPort(ports, {
-    startOffset: 1,
-    isPortAvailable: (port) => port !== workbenchPort && canListenOnPort(port),
-  })
+  return findPort(ports, { startOffset: 1 })
 }
 
 export function resolveERPHMRClientPort(rawPort, serverPort) {

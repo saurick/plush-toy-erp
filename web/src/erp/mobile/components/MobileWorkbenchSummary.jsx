@@ -127,7 +127,6 @@ function SummaryRows({ kind, data, tasks, onOpen, canViewProduct, active }) {
   if (kind === 'payments') {
     return (
       <>
-        <p>{data.range}</p>
         {data.items.map((row) => (
           <div
             key={`${row.currency}-${row.direction}`}
@@ -257,23 +256,27 @@ export default function MobileWorkbenchSummary({
       aria-labelledby={tabbed ? option.tabId : undefined}
       aria-label={tabbed ? undefined : option.label}
     >
-      {kind !== 'payments' && (
-        <SearchInput
-          size="large"
-          submitOnClear
-          value={keyword}
-          key={kind}
-          aria-label="搜索汇总"
-          placeholder="搜单号、产品"
-          maxLength={100}
-          allowClear
-          onSearch={(next) => {
-            if (keyword === next.trim()) return
-            setKeyword(next.trim())
-            scrollRef.current?.scrollTo({ top: 0 })
-          }}
-        />
-      )}
+      <div className="mobile-task-workbench__query">
+        {kind === 'payments' ? (
+          page && <p>{page.range}</p>
+        ) : (
+          <SearchInput
+            size="large"
+            submitOnClear
+            value={keyword}
+            key={kind}
+            aria-label="搜索汇总"
+            placeholder="搜单号、产品"
+            maxLength={100}
+            allowClear
+            onSearch={(next) => {
+              if (keyword === next.trim()) return
+              setKeyword(next.trim())
+              scrollRef.current?.scrollTo({ top: 0 })
+            }}
+          />
+        )}
+      </div>
       {loading && !page && (
         <p role="status">正在读取汇总…</p>
       )}

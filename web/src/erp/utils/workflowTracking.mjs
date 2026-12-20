@@ -1,3 +1,4 @@
+import { businessTagColor, statusTagColor } from './businessStatusTone.mjs'
 import { WorkCenterPaginationPolicy } from '../../common/consts/policies.generated.mjs'
 import { resolveBusinessStatusCounts, businessStatusCount } from './businessStatusCounts.mjs'
 import {
@@ -9,10 +10,10 @@ import {
   MaterialRequestStatus,
   WorkflowTaskStatus,
 } from '../../common/consts/statuses.generated.mjs'
-import { getProcessLabel, getProcessStatusLabel, getProcessNodeLabel, getProcessNodeStatusLabel, getProcessNodeTone, getWorkflowTaskDisplayName } from './processRuntimePresentation.mjs'
+import { getProcessLabel, getProcessStatusLabel, getProcessNodeLabel, getProcessNodeStatusLabel, presentProcessNode, recordedProcessNodes, getWorkflowTaskDisplayName } from './processRuntimePresentation.mjs'
 import { getWorkflowResponsibilityParts } from './workflowTaskLabels.mjs'
 import { isWorkflowApprovalTask } from './workflowTaskActionContract.mjs'
-import { formatWorkflowTaskEventTime, getWorkflowTaskEventStatusLabel, presentWorkflowTaskEvent } from './workflowTaskEventPresentation.mjs'
+import { getWorkflowTaskEventStatusLabel, presentWorkflowTaskEvent } from './workflowTaskEventPresentation.mjs'
 import { buildEngineeringMaterialReviewStageModel } from './workflowTaskHandlingChain.mjs'
 import { getEngineeringMaterialTaskContext, isEngineeringMaterialTask } from './engineeringMaterialTask.mjs'
 
@@ -142,6 +143,14 @@ export function requireTaskSourceProcess(data, task) {
   return value
 }
 
+export function taskSourceTrackingData(process) {
+  // 采购跟进仅获准查看已批准的用料审批。这里不补造来源任务、人员或事件。
+  const summary = process.process_instance
+    ? { ...process.process_instance, kind: 'process', current_tasks: [] }
+    : { kind: MATERIAL_REVIEW_TRACKING_KIND, title: '来源用料审批', status: ProcessStatus.COMPLETED, resolution_kind: ProcessResolution.SUCCEEDED, current_tasks: [] }
+  return { summary, nodes: process.nodes || [], material_review: process.material_review, tasks: [], events: [] }
+}
+
 export function trackingTitle(summary) {
   return summary.kind === 'process' ? getProcessLabel(summary) : getWorkflowTaskDisplayName({ task_name: summary.title })
 }
@@ -157,17 +166,14 @@ export function trackingStatus(summary) {
 
 export function trackingStatusColor(summary) {
   if (isFlowTracking(summary)) {
-    if (summary.status === ProcessStatus.BLOCKED) return 'error'
-    if (summary.status === ProcessStatus.ACTIVE) return 'blue'
+    if (summary.status === ProcessStatus.BLOCKED) return businessTagColor('warning')
+    if (summary.status === ProcessStatus.ACTIVE) return businessTagColor('info')
     if (summary.status === ProcessStatus.COMPLETED) {
-      if (summary.resolution_kind === ProcessResolution.SUCCEEDED) return 'green'
-      if (summary.resolution_kind === ProcessResolution.REJECTED) return 'orange'
+      if (summary.resolution_kind === ProcessResolution.SUCCEEDED) return businessTagColor('success')
+      if (summary.resolution_kind === ProcessResolution.REJECTED) return businessTagColor('warning')
     }
   } else {
-    if (summary.status === WorkflowTaskStatus.BLOCKED) return 'error'
-    if (summary.status === WorkflowTaskStatus.READY) return 'blue'
-    if (summary.status === WorkflowTaskStatus.DONE) return 'green'
-    if (summary.status === WorkflowTaskStatus.REJECTED) return 'orange'
+    return statusTagColor('task', summary.status)
   }
   return 'default'
 }
@@ -246,25 +252,17 @@ export function buildTrackingStageModel(detail) {
     })
     return model ? { ...model, handoffLabel: '' } : null
   }
-  const startedAt = (node) => node.started_at ?? node.completed_at ?? Number.MAX_SAFE_INTEGER
-  const nodes = detail.nodes.filter((node) => node.status !== ProcessNodeStatus.WAITING).toSorted((left, right) => startedAt(left) - startedAt(right) || left.id - right.id)
   return {
     processLabel: trackingTitle(detail.summary),
     handoffLabel: '',
-    items: nodes.map((node) => {
+    items: recordedProcessNodes(detail.nodes).map((node) => {
       const taskIDs = new Set(detail.tasks.filter((task) => task.node_instance_id === node.id).map((task) => task.task_id))
       const completion = detail.events.find((event) => taskIDs.has(event.task_id) && event.event_type === 'status_changed' && ['done', 'rejected', 'withdrawn'].includes(event.to_status_key))
       const actor = node.completed_by_name || (completion ? presentWorkflowTaskEvent(completion).actorLabel : '')
       return {
-        id: node.id,
+        ...presentProcessNode(node),
         key: String(node.id),
-        label: getProcessNodeLabel(node),
-        statusLabel: getProcessNodeStatusLabel(node),
-        tone: getProcessNodeTone(node),
-        current: ['active', 'blocked'].includes(node.status),
-        attemptLabel: node.attempt > 1 ? `第 ${node.attempt} 次` : '',
-        startedAtLabel: node.started_at ? formatWorkflowTaskEventTime(node.started_at) : '',
-        completedAtLabel: node.completed_at ? formatWorkflowTaskEventTime(node.completed_at) : '',
+        current: [ProcessNodeStatus.ACTIVE, ProcessNodeStatus.BLOCKED].includes(node.status),
         actor,
         reason: completion?.reason?.trim() || '',
       }

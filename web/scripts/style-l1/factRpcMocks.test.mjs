@@ -7,6 +7,7 @@ import {
   mockShipmentSourceCandidates,
 } from './factRpcMocks.mjs'
 import { styleRpcResult } from './rpcMockResult.mjs'
+import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { createWorkflowSourceTaskFixture } from './workflowSourceTaskFixtures.mjs'
 import { canEditShipmentDraft } from '../../src/erp/utils/operationalActionAvailability.mjs'
 
@@ -383,6 +384,23 @@ test('style-l1 purchase mock enforces retry-safe receipt mutations', async () =>
     created.result.data.purchase_receipt.id
   )
   assert.equal(created.result.data.purchase_receipt.items.length, 1)
+})
+
+test('采购收货草稿作废可重放，不能作废已入库单或代入其他记录', async () => {
+  const call = await purchaseMockHarness()
+  const cancel = (id) => call('cancel_purchase_receipt_draft', { id })
+  assert.equal((await cancel(601)).result.code, RpcErrorCode.INVALID_PARAM)
+  assert.equal((await cancel(99999)).result.code, RpcErrorCode.RESOURCE_NOT_FOUND)
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const { result } = await cancel(603)
+    assert.equal(result.code, RpcErrorCode.OK)
+    assert.equal(result.data.purchase_receipt.id, 603)
+    assert.equal(result.data.purchase_receipt.status, 'CANCELLED')
+    assert.equal(result.data.purchase_receipt.can_post, false)
+    assert.equal(result.data.purchase_receipt.posted_lines, 0)
+  }
+  const posted = await call('get_purchase_receipt', { id: 601 })
+  assert.equal(posted.result.data.purchase_receipt.status, 'POSTED')
 })
 
 test('style-l1 purchase exception lists preserve source filters and slices', async () => {

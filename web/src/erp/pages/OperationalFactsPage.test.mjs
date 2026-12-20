@@ -78,7 +78,8 @@ test('draft facts can exit without pretending an inventory reversal happened', (
   assert.match(source, /const cancelButtonLabel/u)
   assert.match(source, /cancelPresentation\?\.label/u)
   assert.match(source, /'取消'/u)
-  assert.match(source, />\s*\{cancelButtonLabel\}\s*</u)
+  assert.match(source, />\s*取消\{recordKind\}记录\s*</u)
+  assert.match(source, /title=\{cancelButtonLabel\}[\s\S]*?okText=\{cancelButtonLabel\}/u)
 })
 
 test('production completion actions use warehouse inbound permission and business wording', () => {

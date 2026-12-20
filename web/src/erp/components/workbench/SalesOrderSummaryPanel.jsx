@@ -282,7 +282,7 @@ export default function SalesOrderSummaryPanel({
     requestKey: `sales-summary:${requestKey}`,
     loadRows: async (options) =>
       (await listAllSalesOrderSummary(requestFilters, options)).items,
-    filename: () => `销售订单汇总-${currentBusinessDate()}.csv`,
+    filename: () => `销售订单汇总-${currentBusinessDate()}`,
     columns: exportColumns,
     recordLabel: '产品明细',
   })

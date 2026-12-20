@@ -62,10 +62,7 @@ func (d *jsonrpcDispatcher) handlePurchaseOrderDocument(
 		if res := d.requireSourceActionReadPermissions(ctx, "purchase_order", method); res != nil {
 			return id, res, nil
 		}
-		if res := d.RequireAdminAnyPermission(ctx, biz.PermissionPurchaseReceiptRead, biz.PermissionWarehouseInboundRead); res != nil {
-			return id, res, nil
-		}
-		if res := d.requireCustomerConfigModulesReadable(ctx, "purchase_orders", "purchase_receipts"); res != nil {
+		if res := d.requirePurchaseOrderReceiptProgressRead(ctx); res != nil {
 			return id, res, nil
 		}
 		purchaseOrderID, ok := getRequiredJSONRPCPositiveInt(pm, "id")
@@ -78,6 +75,14 @@ func (d *jsonrpcDispatcher) handlePurchaseOrderDocument(
 		if res := d.RequireAdminPermission(ctx, biz.PermissionPurchaseOrderRead); res != nil {
 			return id, res, nil
 		}
+		orderID, ok := getOptionalJSONRPCID(pm, "id")
+		if !ok {
+			return id, invalidParamResult(), nil
+		}
+		includeProgress, ok := getOptionalJSONRPCBool(pm, "include_receipt_progress")
+		if !ok {
+			return id, invalidParamResult(), nil
+		}
 		dateFrom, ok := getOptionalJSONRPCDateFilter(pm, "date_from")
 		if !ok {
 			return id, invalidParamResult(), nil
@@ -87,6 +92,7 @@ func (d *jsonrpcDispatcher) handlePurchaseOrderDocument(
 			return id, invalidParamResult(), nil
 		}
 		filter := biz.PurchaseOrderFilter{
+			ID:              orderID,
 			Keyword:         getString(pm, "keyword"),
 			SupplierID:      getInt(pm, "supplier_id", 0),
 			LifecycleStatus: getString(pm, "lifecycle_status"),
@@ -99,6 +105,7 @@ func (d *jsonrpcDispatcher) handlePurchaseOrderDocument(
 			Limit:           getInt(pm, "limit", 50),
 			Offset:          getInt(pm, "offset", 0),
 		}
+		d.configurePurchaseOrderReceiptSummary(ctx, includeProgress, &filter)
 		items, total, err := d.purchaseOrderUC.ListPurchaseOrders(ctx, filter)
 		if err != nil {
 			return id, d.mapPurchaseOrderError(ctx, err), nil
@@ -117,5 +124,26 @@ func (d *jsonrpcDispatcher) handlePurchaseOrderDocument(
 		}, statusCounts))}, nil
 	default:
 		return id, unknownPurchaseOrderResult(method), nil
+	}
+}
+
+func (d *jsonrpcDispatcher) requirePurchaseOrderReceiptProgressRead(ctx context.Context) *v1.JsonrpcResult {
+	if res := d.RequireAdminAnyPermission(ctx, biz.PermissionPurchaseReceiptRead, biz.PermissionWarehouseInboundRead); res != nil {
+		return res
+	}
+	return d.requireCustomerConfigModulesReadable(ctx, "purchase_orders", "purchase_receipts")
+}
+
+func (d *jsonrpcDispatcher) configurePurchaseOrderReceiptSummary(ctx context.Context, requested *bool, filter *biz.PurchaseOrderFilter) {
+	if requested == nil || !*requested || d.requirePurchaseOrderReceiptProgressRead(ctx) != nil {
+		return
+	}
+	filter.IncludeReceiptProgress = true
+	if d.RequireAdminPermission(ctx, biz.PermissionQualityInspectionRead) != nil ||
+		d.requireCustomerConfigModulesReadable(ctx, "quality_inspections") != nil {
+		return
+	}
+	if scope, res := d.currentWarehouseDataScope(ctx); res == nil {
+		filter.ReceiptInspectionScope = &scope
 	}
 }

@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Tag } from 'antd'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import { useDevReadingHistory } from '../useDevReadingHistory.js'
 import Table from '@/common/components/table/AppTable'
 import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
 import AppSelect from '@/common/components/select/AppSelect'
@@ -13,6 +14,7 @@ import { WORKFLOW_TASK_COLLABORATION_ACTIONS } from '../../../erp/utils/workflow
 import { workflowTaskActionInput } from '../../../erp/utils/workflowTaskActionContract.mjs'
 import { getRoleDisplayName } from '../../../erp/utils/roleKeys.mjs'
 import BusinessActionRelations from './BusinessActionRelations.jsx'
+import WorkbenchRecordList from '../WorkbenchRecordList.jsx'
 import TaskHandlingFilters from './TaskHandlingFilters.jsx'
 import TaskHandlingExample, { TASK_HANDLING_EXAMPLES } from './TaskHandlingExample.jsx'
 
@@ -41,20 +43,24 @@ const INPUT_RULE_ROWS = [
 
 const exampleRows = TASK_HANDLING_ROWS.filter(({ key }) => Object.hasOwn(TASK_HANDLING_EXAMPLES, key))
 const exampleButtonId = (key) => `dev-task-example-${encodeURIComponent(key)}`
-const EXAMPLE_RETURN_ID = 'dev-task-example-return'
 
 export default function TaskHandlingMatrix({ businessCatalog }) {
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
   const [example, setExample] = useState('')
   const [showExamples, setShowExamples] = useState(false)
+  const rememberExample = useDevReadingHistory(() => ({ example, showExamples }), (frame) => {
+    setExample(frame.example)
+    setShowExamples(frame.showExamples)
+    if (!frame.example && example) requestAnimationFrame(() => document.getElementById(exampleButtonId(example))?.focus())
+  })
   const examplesFocus = useWorkbenchDrawerFocus()
   const [receipts, setReceipts] = useState({})
   const exampleOpener = useRef(null)
   const openExample = (key, trigger) => {
     exampleOpener.current = trigger
+    if (showExamples) rememberExample()
     setExample(key)
-    if (showExamples) requestAnimationFrame(() => document.getElementById(EXAMPLE_RETURN_ID)?.focus())
   }
   const closeExample = () => {
     const target = exampleOpener.current
@@ -102,14 +108,9 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
   const openDetails = (row) => {
     listPosition.current = {
       top: window.scrollY,
-      left: surface.current?.querySelector('.ant-table-content')?.scrollLeft || 0,
+      left: surface.current?.querySelector('.ant-table-body, .ant-table-content')?.scrollLeft || 0,
     }
     update({ stage: row.key, action: null })
-  }
-  const returnToList = () => {
-    const position = filtered.indexOf(selected)
-    const nextPage = position < 0 ? currentPage : Math.floor(position / TASK_HANDLING_PAGE_SIZE) + 1
-    update({ stage: null, action: null, page: nextPage > 1 ? nextPage : null })
   }
   useLayoutEffect(() => {
     const previous = previousStage.current
@@ -117,17 +118,21 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
     if (stage) {
       surface.current?.querySelector('[data-task-detail]')?.focus()
     } else if (previous) {
-      const opener = Array.from(surface.current?.querySelectorAll('[data-task-entry]') || [])
-        .find((button) => button.dataset.taskEntry === previous)
-      const position = listPosition.current
-      const focusTarget = opener || surface.current
-      focusTarget?.focus({ preventScroll: Boolean(position) })
-      if (position) {
-        const scroller = surface.current?.querySelector('.ant-table-content')
-        if (scroller) scroller.scrollLeft = position.left
-        if (window.scrollY !== position.top) window.scrollTo({ top: position.top })
-      }
-      listPosition.current = null
+      // 等待 ERP 表格根据可视区域挂载固定表头后，再恢复原行的键盘焦点。
+      const frame = requestAnimationFrame(() => {
+        const opener = Array.from(surface.current?.querySelectorAll('[data-task-entry]') || [])
+          .find((button) => button.dataset.taskEntry === previous)
+        const position = listPosition.current
+        const focusTarget = opener || surface.current
+        focusTarget?.focus({ preventScroll: Boolean(position) })
+        if (position) {
+          const scroller = surface.current?.querySelector('.ant-table-body, .ant-table-content')
+          if (scroller) scroller.scrollLeft = position.left
+          if (window.scrollY !== position.top) window.scrollTo({ top: position.top })
+        }
+        listPosition.current = null
+      })
+      return () => cancelAnimationFrame(frame)
     }
   }, [stage])
   const actions = useMemo(
@@ -137,6 +142,37 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
   const selectedAction =
     actions.find((item) => item.key === action) ||
     (action === undefined ? actions[0] : null)
+  const filters = (
+    <>
+      <TaskHandlingFilters
+        values={{ role, kind, mobile, q, examples }}
+        onChange={patch}
+        examplesAction={(
+          <Button
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              examplesFocus.remember(event.currentTarget)
+              setShowExamples(true)
+            }}
+          >
+            办理示例（{exampleRows.length} 项）
+          </Button>
+        )}
+        onClear={() => update({
+          role: null,
+          kind: null,
+          mobile: null,
+          q: null,
+          examples: null,
+          page: null,
+        })}
+      />
+      <p className="erp-dev-task-matrix__scope" role="status">
+        {filtered.length} / {rows.length} 项{examples ? ' · 仅查看附办理示例的事项' : '办理'} ·
+        按本项办理责任筛选；可配置审批列示流程默认岗位，实际以生效配置和任务分派为准。
+      </p>
+    </>
+  )
   const details = selected ? (
     <WorkbenchSection
       title={selected.label}
@@ -144,10 +180,7 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
       data-task-detail
       tabIndex={-1}
       tools={(
-        <>
-          {TASK_HANDLING_EXAMPLES[selected.key] ? <Button onClick={(event) => openExample(selected.key, event.currentTarget)}>办理示例</Button> : null}
-          <Button onClick={returnToList}>返回任务清单</Button>
-        </>
+        TASK_HANDLING_EXAMPLES[selected.key] ? <Button onClick={(event) => openExample(selected.key, event.currentTarget)}>办理示例</Button> : null
       )}
     >
       <p>
@@ -243,36 +276,21 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
   ) : null
   return (
     <section ref={surface} tabIndex={-1} className="erp-dev-task-matrix" aria-label="任务清单">
-      <TaskHandlingFilters
-        values={{ role, kind, mobile, q, examples }}
-        onChange={patch}
-        examplesAction={(
+      {details ? <>{filters}{details}</> : <WorkbenchRecordList
+        filters={filters}
+        scope={JSON.stringify([role, kind, mobile, currentPage, examples, q])}
+        recordLabel={(row) => row.label}
+        onOpen={openDetails}
+        actionLabel="查看办理条件"
+        renderActions={(row) => (
           <Button
-            aria-haspopup="dialog"
-            onClick={(event) => {
-            examplesFocus.remember(event.currentTarget)
-            setShowExamples(true)
-          }}
+            disabled={!row || !TASK_HANDLING_EXAMPLES[row.key]}
+            onClick={(event) => openExample(row.key, event.currentTarget)}
           >
-            办理示例（{exampleRows.length} 项）
+            {receipts[row?.key] ? '查看模拟回执' : '办理示例'}
           </Button>
         )}
-        onClear={() => update({
-          role: null,
-          kind: null,
-          mobile: null,
-          q: null,
-          examples: null,
-          page: null,
-        })}
-      />
-      <p className="erp-dev-task-matrix__scope" role="status">
-        {filtered.length} / {rows.length} 项{examples ? ' · 仅查看附办理示例的事项' : '办理'} ·
-        按本项办理责任筛选；可配置审批列示流程默认岗位，实际以生效配置和任务分派为准。
-      </p>
-      {details || <Table
         className="erp-dev-task-catalog"
-        size="small"
         rowKey="key"
         dataSource={filtered}
         pagination={{
@@ -299,16 +317,6 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
                   {row.label}
                 </Button>
                 <small className="erp-dev-task-matrix__stage-group">{row.group}</small>
-                {TASK_HANDLING_EXAMPLES[row.key] ? (
-                  <Button
-                    type="link"
-                    size="small"
-                    aria-label={`${receipts[row.key] ? '查看模拟回执' : '办理示例'} ${row.label}`}
-                    onClick={(event) => openExample(row.key, event.currentTarget)}
-                  >
-                    {receipts[row.key] ? '查看模拟回执' : '办理示例'}
-                  </Button>
-                ) : null}
               </>
             ),
           },
@@ -366,7 +374,6 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
       >
         {showExamples && exampleContent ? (
           <WorkbenchSection flat>
-            <Button id={EXAMPLE_RETURN_ID} onClick={closeExample}>返回办理示例目录</Button>
             {exampleContent}
           </WorkbenchSection>
         ) : (

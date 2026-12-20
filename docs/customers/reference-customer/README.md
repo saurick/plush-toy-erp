@@ -32,7 +32,7 @@
 | 需求 | 归属 | 当前层级 | 实现位置 | 验证位置 | 验收与风险 |
 | --- | --- | --- | --- | --- | --- |
 | 中性品牌、favicon | 客户配置 | `PREVIEW_ONLY` | `config/customers/reference-customer/customer-config.example.js`、`public-assets/` | `scripts/build/apply-customer-web-config.test.mjs` | 只证明构建 overlay；不是后端授权或生产品牌验收 |
-| 供应商列表隐藏“供应商类型” | 客户配置 + Product Core 字段合同 | `RUNTIME_CAPABLE`、未发布 | `customerPackage.mjs.fieldPolicyOverrides`、catalog/schema/compiler/effective session/UI consumer | 客户包、manifest、后端 effective-session 与正式列表/CSV 测试 | 只能隐藏低风险已登记字段；不改变表单、校验或数据真源 |
+| 供应商列表隐藏“供应商类型” | 客户配置 + Product Core 字段合同 | `RUNTIME_CAPABLE`、未发布 | `customerPackage.mjs.fieldPolicyOverrides`、catalog/schema/compiler/effective session/UI consumer | 客户包、manifest、后端 effective-session 与正式列表/Excel 测试 | 只能隐藏低风险已登记字段；不改变表单、校验或数据真源 |
 | `order_review` 责任池投影到既有销售角色 | 客户配置 | `RUNTIME_CAPABLE`、未发布 | `customerPackage.mjs.workPoolRoleOverrides` | manifest 与 effective-session 测试 | 不能增加账号原本没有的后端权限；最终权限仍取交集 |
 | 销售订单评审流程示例 | Workflow 投影 | `PREVIEW_ONLY` | `customerPackage.mjs.workflows` | 客户包 preview 边界测试 | 不接事实写入；task done 不生成库存、出货、应收或发票 |
 | 采购/加工合同中性买方抬头 | 客户配置 | `PREVIEW_ONLY` | `customerPackage.mjs.printTemplateDefaults` | manifest/effective-session 合同测试 | 抬头是默认值；供应商、材料、数量、价格和金额仍来自 Source Document |
@@ -54,10 +54,10 @@
 
 ### 开发人员
 
-1. 接入新客户时从本机工作台[新建客户草稿](../../../config/customers/reference-customer/README.md#new-customer-draft)，核对必填项和产品默认值。工作台把草稿登记到 `config/customers/index.mjs`。
+1. 接入新客户时由 Codex 会话按授权[新建客户草稿](../../../config/customers/reference-customer/README.md#new-customer-draft)，核对必填项和产品默认值。本机配置服务把草稿登记到 `config/customers/index.mjs`。
 2. 把差异写入现有 catalog/schema/compiler 能消费的声明字段；无真实消费者的配置不新增。
 3. 保持 raw package 为 `draft`、`previewOnly=true`，禁止直接 publish/activate/rollback 或写业务 Fact。
-4. 涉及字段时核对真源、列表/CSV consumer、来源切换和旧 revision；涉及 Workflow 时核对 Fact 禁区。
+4. 涉及字段时核对真源、列表/Excel consumer、来源切换和旧 revision；涉及 Workflow 时核对 Fact 禁区。
 5. 运行：
 
 ```bash
@@ -75,7 +75,7 @@ node scripts/qa/customer-config-runtime-manifest.mjs --customer reference-custom
 | --- | --- | --- | --- |
 | package/index | key、包内 key、schema、禁止项正负例 | 构建期登记和声明边界正确 | 后端已发布 |
 | manifest | deterministic compile、未知 key 拒绝 | 受控 payload 可被后端验证 | revision 已激活 |
-| 字段投影 | package → manifest → effective session → 正式列表/CSV | 一个低风险字段差异有真实消费者 | 表单 editable/required 已配置化 |
+| 字段投影 | package → manifest → effective session → 正式列表/Excel | 一个低风险字段差异有真实消费者 | 表单 editable/required 已配置化 |
 | 权限/责任池 | RBAC 上限、角色投影、customer key 不匹配拒绝 | 客户配置不能扩权或切换实例 | 前端隐藏本身是安全边界 |
 | revision | 同 revision 同 hash 幂等、不同 hash conflict、事务回滚、唯一 active | 数据库约束和控制面语义成立 | 目标环境已迁移或已发布 |
 | 部署模板 | 路径、参数、禁止项和 Compose 真源 | 模板边界成立 | 真实备份、smoke 或签收完成 |

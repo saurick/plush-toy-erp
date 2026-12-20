@@ -145,14 +145,28 @@ async function assertTaskFormTabNavigation(page, editor, outputDir, path, assert
   const geometry = await tabs.evaluate((node) => {
     const page = node.closest('[data-business-form-page]')
     const scroller = page.closest('.ant-drawer-body')
-    const taskNavigation = scroller.querySelector('.erp-task-action-drawer__navigation')
+    const taskNavigation = scroller.closest('.erp-task-action-drawer').querySelector('.ant-drawer-header .erp-task-action-drawer__navigation')
     const workspaceNavigation = page.closest('[data-business-editor-workspace]').querySelector('[data-business-editor-navigation]')
     return { top: node.getBoundingClientRect().top, fixedBottom: Math.max(taskNavigation.getBoundingClientRect().bottom, workspaceNavigation.getBoundingClientRect().bottom), scrollTop: scroller.scrollTop }
   })
   assert.ok(Math.abs(geometry.top - geometry.fixedBottom) <= 1, `表单页签接在任务与工作区导航下吸顶：${JSON.stringify(geometry)}`)
-  await tabs.getByRole('tab', { name: '版本信息', exact: true }).click()
-  await tabs.getByRole('tab', { name: '备注与附件', exact: true }).click()
-  await page.waitForFunction(({ node, top }) => Math.abs(node.scrollTop - top) <= 1, { node: await scroller.elementHandle(), top: geometry.scrollTop })
+  // 只点当前可见的吸顶页签。定位器的自动滚入会在按下前移动外层抽屉，改变待验证的原位置。
+  for (const name of ['版本信息', '备注与附件']) {
+    const tab = tabs.getByRole('tab', { name, exact: true })
+    const point = await tab.evaluate((item) => {
+      const bounds = item.getBoundingClientRect()
+      const x = bounds.left + bounds.width / 2
+      const y = bounds.top + bounds.height / 2
+      return item.contains(document.elementFromPoint(x, y)) ? { x, y } : null
+    })
+    assert.ok(point, `${name}页签应在原滚动位置可点`)
+    await page.mouse.click(point.x, point.y)
+    await tabs.getByRole('tab', { name, exact: true, selected: true }).waitFor()
+  }
+  await page.waitForFunction(({ node, top }) => Math.abs(node.scrollTop - top) <= 1, { node: await scroller.elementHandle(), top: geometry.scrollTop }).catch(async (error) => {
+    const result = await scroller.evaluate((node) => [node.scrollTop, node.scrollHeight, node.clientHeight])
+    throw new Error(`切回备注未恢复阅读位置，原位置 ${geometry.scrollTop}，实际位置、内容高和可视高 ${result}`, { cause: error })
+  })
   assert.equal(await identity.evaluate((node) => node.isConnected), true)
   assert.equal(await note.inputValue(), '任务内长备注的阅读与恢复\n'.repeat(60))
   await page.screenshot({ path: path.join(outputDir, 'task-editor-form-tabs-sticky.png') })
@@ -443,12 +457,14 @@ menus: [
         await assertNoHorizontalOverflow(page, `task-editor-bom-${definition.key}`)
         if (definition.entry === 'mobile') {
           const attachmentToolbar = editor.locator('.business-attachment-panel__toolbar').first()
-          const categories = await attachmentToolbar.locator('.ant-segmented-item-label').evaluateAll((nodes) => nodes.map((node) => ({ text: node.textContent, width: node.clientWidth, contentWidth: node.scrollWidth, top: node.getBoundingClientRect().top, bottom: node.getBoundingClientRect().bottom })))
+          const categories = await attachmentToolbar.getByRole('group', { name: '附件分类' }).getByRole('button').evaluateAll((nodes) => nodes.map((node) => ({ text: node.textContent, width: node.clientWidth, contentWidth: node.scrollWidth, top: node.getBoundingClientRect().top, bottom: node.getBoundingClientRect().bottom })))
           assert.equal(categories.length, 3)
           assert.ok(categories.every((item) => item.contentWidth <= item.width + 1), 'all attachment category labels fit on the smallest phone')
-          const refresh = await attachmentToolbar.getByRole('button', { name: '刷新列表', exact: true }).boundingBox()
-          assert.ok(refresh.y >= Math.max(...categories.map((item) => item.bottom)) - 1, 'attachment tools use a separate row instead of squeezing the categories')
-          await writeFile(path.join(outputDir, `task-editor-bom-${definition.key}-attachment-geometry.json`), JSON.stringify({ categories, refresh }, null, 2))
+          assert.equal(await attachmentToolbar.getByRole('button', { name: /刷新|重新核对/u }).count(), 0)
+          const help = await attachmentToolbar.locator('.erp-business-inline-help-trigger').boundingBox()
+          assert.ok(help.width >= 44 && help.height >= 44)
+          assert.ok(categories.every((item) => item.bottom - item.top >= 44))
+          await writeFile(path.join(outputDir, `task-editor-bom-${definition.key}-attachment-geometry.json`), JSON.stringify({ categories, help }, null, 2))
           await attachmentToolbar.scrollIntoViewIfNeeded()
           await page.waitForFunction(() => document.querySelector('.erp-bom-editor:not([hidden]) .erp-business-form-page__section-picker .ant-select-selection-item')?.textContent.trim() === '备注与附件')
           assert.equal(await page.getByTestId('mobile-back-to-top').count(), 0, 'the full source editor uses its own section navigation without a floating action over the attachment tools')

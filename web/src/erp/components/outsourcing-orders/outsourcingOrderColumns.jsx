@@ -1,6 +1,6 @@
 import React from 'react'
-import { Tag } from 'antd'
 
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import {
   OUTSOURCING_ORDER_STATUS_COLORS,
   OUTSOURCING_ORDER_STATUS_LABELS,
@@ -12,9 +12,9 @@ import { applyBusinessColumnSorters } from '../../utils/moduleTableColumns.mjs'
 export function renderOutsourcingOrderStatusTag(status) {
   const key = String(status || '').trim()
   return (
-    <Tag color={OUTSOURCING_ORDER_STATUS_COLORS[key] || 'default'}>
+    <BusinessStatusTag color={OUTSOURCING_ORDER_STATUS_COLORS[key] || 'default'}>
       {statusText(key, OUTSOURCING_ORDER_STATUS_LABELS)}
-    </Tag>
+    </BusinessStatusTag>
   )
 }
 

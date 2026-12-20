@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -1676,11 +1677,15 @@ func (r *adminManageRepo) RecordRuntimeAuditEvent(ctx context.Context, event *bi
 }
 
 func createRuntimeAuditEventInTx(ctx context.Context, tx *ent.Tx, event *biz.RuntimeAuditEventCreate) error {
+	return appendRuntimeAudit(ctx, tx.Client(), event)
+}
+
+func appendRuntimeAudit(ctx context.Context, client *ent.Client, event *biz.RuntimeAuditEventCreate) error {
 	eventType, eventKey, source, encodedPayload, err := normalizeRuntimeAuditEventCreate(ctx, event)
 	if err != nil {
 		return err
 	}
-	_, err = tx.RuntimeAuditEvent.Create().
+	_, err = client.RuntimeAuditEvent.Create().
 		SetEventType(eventType).
 		SetEventKey(eventKey).
 		SetSource(source).
@@ -1726,42 +1731,92 @@ func (r *adminManageRepo) ListRuntimeAuditEvents(
 		offset = 0
 	}
 
-	query := r.data.postgres.RuntimeAuditEvent.Query()
-	countQuery := r.data.postgres.RuntimeAuditEvent.Query()
+	filter.Limit, filter.Offset = limit, offset
+	withDocuments := filter.Source == biz.BusinessAuditSource || (filter.Source == "" && len(filter.Access.Types) > 0 && (filter.TargetType == "" || slices.Contains(filter.Access.Types, filter.TargetType)))
+	snapshot, err := beginClientReadSnapshot(ctx, r.data)
+	if err != nil {
+		return biz.RuntimeAuditEventListResult{}, err
+	}
+	defer snapshot.Rollback()
+	var result biz.RuntimeAuditEventListResult
+	if withDocuments {
+		result, err = r.listAuditWithDocuments(ctx, snapshot.client, filter)
+	} else {
+		result, err = listControlAuditEvents(ctx, snapshot.client, filter)
+	}
+	if err != nil {
+		return biz.RuntimeAuditEventListResult{}, err
+	}
+	if err := resolveAuditIdentities(ctx, snapshot.client, result.Events); err != nil {
+		return biz.RuntimeAuditEventListResult{}, err
+	}
+	if err := loadAuditApprovalChanges(ctx, snapshot.client, result.Events, filter.Access.ConfigCustomer); err != nil {
+		return biz.RuntimeAuditEventListResult{}, err
+	}
+	return result, snapshot.Commit()
+}
+
+func listControlAuditEvents(ctx context.Context, client *ent.Client, filter biz.RuntimeAuditEventListFilter) (biz.RuntimeAuditEventListResult, error) {
+	limit, offset := filter.Limit, filter.Offset
+	query := client.RuntimeAuditEvent.Query().Where(controlAuditPredicates(filter)...)
+	total, err := query.Clone().Count(ctx)
+	if err != nil {
+		return biz.RuntimeAuditEventListResult{}, err
+	}
+	rows, err := query.Order(ent.Desc(runtimeauditevent.FieldCreatedAt), ent.Desc(runtimeauditevent.FieldID)).Offset(offset).Limit(limit).All(ctx)
+	if err != nil {
+		return biz.RuntimeAuditEventListResult{}, err
+	}
+	events := make([]biz.RuntimeAuditEvent, 0, len(rows))
+	for _, row := range rows {
+		events = append(events, controlAuditEvent(row.ID, row.EventType, row.EventKey, row.Source, row.Payload, row.CreatedAt))
+	}
+	return biz.RuntimeAuditEventListResult{Events: events, Total: total, Limit: limit, Offset: offset}, nil
+}
+
+func controlAuditEvent(id int, kind, key, source, raw string, at time.Time) biz.RuntimeAuditEvent {
+	payload := map[string]any{}
+	if strings.TrimSpace(raw) != "" {
+		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+			payload = map[string]any{"_decode_error": "invalid_payload_json"}
+		}
+	}
+	return biz.RuntimeAuditEvent{ID: id, EventType: kind, EventKey: key, Source: source, Payload: payload, CreatedAt: at}
+}
+
+func controlAuditPredicates(filter biz.RuntimeAuditEventListFilter) []predicate.RuntimeAuditEvent {
+	conditions := []predicate.RuntimeAuditEvent{runtimeauditevent.SourceNEQ(biz.BusinessAuditSource)}
+	if filter.RiskLevel == "normal" {
+		conditions = append(conditions, runtimeauditevent.EventKeyNotIn(append(biz.AuditRiskKeys("high"), biz.AuditRiskKeys("warning")...)...))
+	} else if filter.RiskLevel != "" {
+		conditions = append(conditions, runtimeauditevent.EventKeyIn(biz.AuditRiskKeys(filter.RiskLevel)...))
+	}
 	if source := strings.TrimSpace(filter.Source); source != "" {
-		query = query.Where(runtimeauditevent.Source(source))
-		countQuery = countQuery.Where(runtimeauditevent.Source(source))
+		conditions = append(conditions, runtimeauditevent.Source(source))
 	}
 	if eventType := strings.TrimSpace(filter.EventType); eventType != "" {
-		query = query.Where(runtimeauditevent.EventType(eventType))
-		countQuery = countQuery.Where(runtimeauditevent.EventType(eventType))
+		conditions = append(conditions, runtimeauditevent.EventType(eventType))
 	}
 	if eventKey := strings.TrimSpace(filter.EventKey); eventKey != "" {
-		query = query.Where(runtimeauditevent.EventKey(eventKey))
-		countQuery = countQuery.Where(runtimeauditevent.EventKey(eventKey))
+		conditions = append(conditions, runtimeauditevent.EventKey(eventKey))
 	}
 	if !filter.CreatedFrom.IsZero() {
-		query = query.Where(runtimeauditevent.CreatedAtGTE(filter.CreatedFrom))
-		countQuery = countQuery.Where(runtimeauditevent.CreatedAtGTE(filter.CreatedFrom))
+		conditions = append(conditions, auditTimeBound(filter.CreatedFrom, true))
 	}
 	if !filter.CreatedTo.IsZero() {
-		query = query.Where(runtimeauditevent.CreatedAtLTE(filter.CreatedTo))
-		countQuery = countQuery.Where(runtimeauditevent.CreatedAtLTE(filter.CreatedTo))
+		conditions = append(conditions, auditTimeBound(filter.CreatedTo, false))
 	}
 	if actorKey := strings.TrimSpace(filter.ActorKey); actorKey != "" {
-		match := runtimeAuditPayloadFieldEquals(actorKey, []string{"actor", "username"}, []string{"actor", "id"}, []string{"actor", "display_name"})
-		query = query.Where(match)
-		countQuery = countQuery.Where(match)
+		match := runtimeauditevent.Or(runtimeAuditPayloadFieldEquals(actorKey, []string{"actor", "username"}, []string{"actor", "id"}, []string{"actor", "display_name"}), runtimeAuditActorMatch(actorKey, true))
+		conditions = append(conditions, match)
 	}
 	if targetType := strings.TrimSpace(filter.TargetType); targetType != "" {
 		match := runtimeAuditPayloadFieldEquals(targetType, []string{"target", "type"})
-		query = query.Where(match)
-		countQuery = countQuery.Where(match)
+		conditions = append(conditions, match)
 	}
 	if targetKey := strings.TrimSpace(filter.TargetKey); targetKey != "" {
 		match := runtimeAuditPayloadFieldEquals(targetKey, []string{"target", "key"})
-		query = query.Where(match)
-		countQuery = countQuery.Where(match)
+		conditions = append(conditions, match)
 	}
 	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
 		predicate := runtimeauditevent.Or(
@@ -1769,49 +1824,12 @@ func (r *adminManageRepo) ListRuntimeAuditEvents(
 			runtimeauditevent.EventKeyContainsFold(keyword),
 			runtimeauditevent.SourceContainsFold(keyword),
 			runtimeauditevent.PayloadContainsFold(keyword),
-			runtimeAuditActorKeyword(keyword),
+			runtimeAuditActorMatch(keyword, false),
 		)
-		query = query.Where(predicate)
-		countQuery = countQuery.Where(predicate)
+		conditions = append(conditions, predicate)
 	}
 
-	total, err := countQuery.Count(ctx)
-	if err != nil {
-		return biz.RuntimeAuditEventListResult{}, err
-	}
-	rows, err := query.
-		Order(ent.Desc(runtimeauditevent.FieldCreatedAt), ent.Desc(runtimeauditevent.FieldID)).
-		Offset(offset).
-		Limit(limit).
-		All(ctx)
-	if err != nil {
-		return biz.RuntimeAuditEventListResult{}, err
-	}
-
-	events := make([]biz.RuntimeAuditEvent, 0, len(rows))
-	for _, row := range rows {
-		payload := map[string]any{}
-		if strings.TrimSpace(row.Payload) != "" {
-			if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
-				payload = map[string]any{"_decode_error": "invalid_payload_json"}
-			}
-		}
-		events = append(events, biz.RuntimeAuditEvent{
-			ID:        row.ID,
-			EventType: row.EventType,
-			EventKey:  row.EventKey,
-			Source:    row.Source,
-			Payload:   payload,
-			CreatedAt: row.CreatedAt,
-		})
-	}
-
-	return biz.RuntimeAuditEventListResult{
-		Events: events,
-		Total:  total,
-		Limit:  limit,
-		Offset: offset,
-	}, nil
+	return conditions
 }
 
 func stringValue(value *string) string {

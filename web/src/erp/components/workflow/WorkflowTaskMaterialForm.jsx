@@ -28,6 +28,7 @@ export default function WorkflowTaskMaterialForm() {
     readOnly={taskBusiness.readOnly}
     leaveGuardRef={leaveGuard}
     draftRef={taskBusiness.materialDraftRef}
+    materialChoice={taskBusiness.materialChoice}
     onBusyChange={taskBusiness.onBusyChange}
     onChanged={(record, result) => reportResult(result.successMessage, record)}
     render={({ content, footer }) => (

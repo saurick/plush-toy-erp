@@ -11,6 +11,8 @@ test('定义搜索可通过具体业务动作名找到状态规则', () => {
   for (const [query, key] of [
     ['启用 BOM', 'master.lifecycle'],
     ['财务退回用料', 'source.engineering_material_request'],
+    ['工程修改后重提', 'source.engineering_material_request'],
+    ['出库另查出货单', 'fact.shipment_finance_release'],
     ['纠正原判定并重新检验', 'fact.quality_inspection'],
   ]) assert(group(buildDevFlowDefinitionSearchGroups(DEV_FLOW_STATE_CATALOG, query), 'states').some((item) => item.key === key), query)
 })

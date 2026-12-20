@@ -1,4 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
+import { readXlsxWorkbook } from '../../src/erp/utils/xlsxWorkbook.mjs'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 
 export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOverflow, outputDir }) {
@@ -6,6 +8,13 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
   const path = '/__dev/ui-design?page=controls&control=business-toolbar'
   const examples = [['inventory', '库存查询', '仓库'], ['purchase', '采购订单', '供应商'], ['tasks', '任务管理待办', '办理人'], ['history', '历史记录', '操作人']]
   const current = (page) => page.locator('.erp-dev-toolbar-example__page:not([hidden])')
+  const verifySingleSectionAndClose = async (detail) => {
+    await detail.getByRole('heading', { name: '单据信息', exact: true }).waitFor()
+    await waitForFiniteAnimations(detail.page(), { selector: '.erp-business-details-modal' })
+    assert.equal(await detail.getByRole('navigation', { name: '详情目录' }).count(), 0)
+    await detail.getByRole('button', { name: '关闭', exact: true }).click()
+    await detail.waitFor({ state: 'hidden' })
+  }
   const switchBusiness = async (page, label) => {
     await page.getByLabel('组合示例业务', { exact: true }).getByRole('radio', { name: label, exact: true }).locator('..').click()
     await current(page).getByRole('heading', { name: label, exact: true }).waitFor()
@@ -66,8 +75,7 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
         await purchase.getByRole('button', { name: '查看跟进', exact: true }).first().click()
         const followupDetail = page.getByRole('dialog').filter({ hasText: '采购对照 · 查看跟进' })
         await followupDetail.getByText('示例供应商甲', { exact: true }).waitFor()
-        await followupDetail.getByRole('button', { name: '关闭', exact: true }).click()
-        await followupDetail.waitFor({ state: 'hidden' })
+        await verifySingleSectionAndClose(followupDetail)
         await purchase.getByRole('tab', { name: '订单列表', exact: true }).click()
         await waitForSearch('采购对照搜索', 'PO-DEMO-001')
         assert.equal(await purchaseSearch.inputValue(), 'PO-DEMO-001')
@@ -88,8 +96,7 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
           await production.getByRole('button', { name: action, exact: true }).first().click()
           const detail = page.getByRole('dialog').filter({ hasText: `生产对照 · ${action}` })
           await detail.getByText('本地虚构样例，仅演示查看，不办理真实业务。', { exact: true }).waitFor()
-          await detail.getByRole('button', { name: '关闭', exact: true }).click()
-          await detail.waitFor({ state: 'hidden' })
+          await verifySingleSectionAndClose(detail)
         }
         await production.getByRole('tab', { name: '生产执行', exact: true }).click()
         await productionSearch.fill('WIP-DEMO-001')
@@ -175,6 +182,33 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
     },
     {
       ...base,
+      name: 'dev-ui-record-actions-guide',
+      verify: async (page) => {
+        const layout = page.getByRole('region', { name: '组件设计', exact: true })
+        const search = layout.getByRole('textbox', { name: '搜索组件设计' })
+        const directory = layout.getByRole('navigation', { name: '组件设计目录' })
+        for (const query of ['SelectionActionBar', 'BusinessActionTooltip', 'RecordActionGuide']) {
+          await search.fill(query)
+          await search.press('Enter')
+          await page.waitForURL((url) => url.searchParams.get('controlq') === query)
+          await directory.getByRole('button', { name: '业务工具栏组合', exact: true }).click()
+          await layout.getByRole('heading', { name: '业务工具栏组合', exact: true }).waitFor()
+          await current(page).getByRole('button', { name: /操作说明/u }).waitFor({ timeout: 5000 })
+        }
+        const guide = current(page).getByRole('button', { name: /操作说明/u })
+        await guide.click()
+        const list = page.locator('.erp-record-action-guide:visible')
+        await list.getByText('请先选择一条记录', { exact: true }).waitFor({ timeout: 5000 })
+        await guide.click()
+        await current(page).locator('tbody input[type="radio"]').first().check()
+        await current(page).getByRole('button', { name: /操作说明.*1.*1.*可用/u }).waitFor({ timeout: 5000 })
+        await guide.click()
+        await list.getByText('可用', { exact: true }).first().waitFor({ timeout: 5000 })
+        assert.deepEqual(requests.get(page), [])
+      },
+    },
+    {
+      ...base,
       name: 'dev-ui-toolbar-composition',
       verify: async (page) => {
         const inventory = current(page)
@@ -217,22 +251,24 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
         await inventory.getByRole('button', { name: '查看明细', exact: true }).click()
         const detail = page.getByRole('dialog').filter({ hasText: '演示记录详情' })
         await detail.getByText('本地虚构记录，仅用于交互设计演示。', { exact: true }).waitFor()
-        await detail.getByRole('button', { name: '关闭', exact: true }).click()
-        await detail.waitFor({ state: 'hidden' })
+        await verifySingleSectionAndClose(detail)
         await inventory.getByRole('button', { name: '表格工具', exact: true }).click()
         await page.getByRole('menuitem', { name: /列设置/u }).click()
         const columnDialog = page.getByRole('dialog').filter({ has: page.getByRole('list', { name: '演示库存查询列设置', exact: true }) })
+        await columnDialog.waitFor()
+        await waitForFiniteAnimations(page, { selector: '.ant-modal' })
         await columnDialog.locator('[data-column-key="scopeLabel"]').getByRole('checkbox').uncheck()
         await columnDialog.getByRole('button', { name: '完成', exact: true }).click()
         await columnDialog.waitFor({ state: 'hidden' })
         assert.equal(await inventory.getByRole('columnheader', { name: '仓库', exact: true }).count(), 0)
         await inventory.getByRole('button', { name: '表格工具', exact: true }).click()
-        const downloadPromise = page.waitForEvent('download')
-        await page.getByRole('menuitem', { name: /导出筛选结果/u }).click()
-        const download = await downloadPromise
-        const csv = await readFile(await download.path(), 'utf8')
-        assert.match(csv, /仓库/u, '列隐藏不丢失导出字段')
-        assert.equal(csv.trim().split(/\r?\n/u).length, 3, '导出完整筛选范围')
+        const [excel] = await Promise.all([
+          page.waitForEvent('download'),
+          page.getByText('导出筛选结果（Excel）', { exact: true }).click(),
+        ])
+        const { sheets } = await readXlsxWorkbook(await readFile(await excel.path()))
+        assert.equal(sheets[0].rows.length, 3)
+        assert(sheets[0].rows[0].values.includes('仓库'))
         await search.fill('')
         await search.press('Enter')
         await inventory.locator('.ant-pagination-item-2').click()
@@ -330,7 +366,7 @@ name: 'dev-ui-toolbar-data-growth',
           await choose(page, scope, `示例${scope} 30`, '30')
           await page.keyboard.press('Escape')
           assert.equal(await current(page).locator('tbody tr.ant-table-row').count(), 2)
-          assert.match(await current(page).locator('tbody').innerText(), new RegExp(`示例${scope} 30`, 'u'))
+          assert.match(await current(page).locator('tbody.ant-table-tbody').innerText(), new RegExp(`示例${scope} 30`, 'u'))
           await choose(page, '组合示例增长场景', '当前分类示意')
           assert.equal(await current(page).locator('tbody tr.ant-table-row').count(), 5)
           await choose(page, '组合示例增长场景', '假设：数据选项增多')

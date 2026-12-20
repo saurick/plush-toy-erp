@@ -4,7 +4,7 @@ import BusinessChainHandoffMap from './BusinessChainHandoffMap.jsx'
 import { businessChainHandoffPeer } from '../../config/devBusinessChainReading.mjs'
 
 export default function BusinessChainOverviewNeighbors({
-  id, panelRef, style, chainKey, chainDefinitions, relations, relationKey, onRelation, onChain, onClose, onFocus,
+  id, panelRef, style, chainKey, chainDefinitions, relations, relationKey, branchKeys, onRelation, onChain, onClose, onFocus,
 }) {
   const label = (key) => chainDefinitions.get(key).label
   const picked = relations.find((relation) => relation.key === relationKey)
@@ -31,6 +31,7 @@ export default function BusinessChainOverviewNeighbors({
         label={label}
         directionText={directionText}
         relations={relations}
+        branchKeys={branchKeys}
         relationKey={relationKey}
         onRelation={onRelation}
       />

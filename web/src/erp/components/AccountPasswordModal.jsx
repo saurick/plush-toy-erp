@@ -15,13 +15,14 @@ import BusinessForm from './business-list/BusinessForm.jsx'
 
 const accountRpc = new JsonRpc({ url: RpcDomain.ADMIN, basePath: ADMIN_BASE_PATH })
 
-export default function AccountPasswordModal({ onClose }) {
+export function AccountPasswordForm({ children, busyRef, autoFocus = false }) {
   const [form] = Form.useForm()
   const navigate = useNavigate()
   const location = useLocation()
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState('')
-  const savingRef = useRef(false)
+  const localBusy = useRef(false)
+  const savingRef = busyRef || localBusy
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -69,25 +70,8 @@ export default function AccountPasswordModal({ onClose }) {
     }
   }
 
-  return (
-    <BusinessModal
-      className="erp-account-password-modal"
-      title="修改密码"
-      open
-      centered
-      size="confirm"
-      onCancel={() => {
-        if (!savingRef.current) onClose()
-      }}
-      onOk={() => form.submit()}
-      okText="修改并重新登录"
-      cancelText="取消"
-      confirmLoading={saving}
-      cancelButtonProps={{ disabled: saving }}
-      closable={!saving}
-      keyboard={!saving}
-      maskClosable={!saving}
-    >
+  const fields = (
+    <>
       <p>修改后，所有设备上的当前登录都会失效。</p>
       {failure ? <Alert type="error" showIcon message={failure} /> : null}
       <BusinessForm
@@ -102,7 +86,7 @@ export default function AccountPasswordModal({ onClose }) {
           name="old_password"
           rules={[{ required: true, message: '请输入旧密码' }]}
         >
-          <Input.Password autoComplete="current-password" autoFocus />
+          <Input.Password autoComplete="current-password" autoFocus={autoFocus} />
         </Form.Item>
         <Form.Item
           label="新密码"
@@ -141,6 +125,34 @@ export default function AccountPasswordModal({ onClose }) {
           <Input.Password autoComplete="new-password" />
         </Form.Item>
       </BusinessForm>
-    </BusinessModal>
+    </>
+  )
+  return children({ fields, saving, submit: () => form.submit() })
+}
+
+export default function AccountPasswordModal({ onClose }) {
+  return (
+    <AccountPasswordForm autoFocus>
+      {({ fields, saving, submit }) => (
+        <BusinessModal
+          className="erp-account-password-modal"
+          title="修改密码"
+          open
+          centered
+          size="confirm"
+          onCancel={() => { if (!saving) onClose() }}
+          onOk={submit}
+          okText="修改并重新登录"
+          cancelText="取消"
+          confirmLoading={saving}
+          cancelButtonProps={{ disabled: saving }}
+          closable={!saving}
+          keyboard={!saving}
+          maskClosable={!saving}
+        >
+          {fields}
+        </BusinessModal>
+      )}
+    </AccountPasswordForm>
   )
 }

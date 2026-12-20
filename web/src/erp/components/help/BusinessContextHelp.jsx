@@ -1,8 +1,10 @@
 import React, { useRef, useState } from 'react'
-import { QuestionCircleOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined } from '@ant-design/icons'
 import { Button, Tag, Typography } from 'antd'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
+import TableScrollRegion from '@/common/components/table/TableScrollRegion.jsx'
 import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
+import PurchaseReceiptPageGuide from './PurchaseReceiptPageGuide.jsx'
 import {
   BUSINESS_HELP_TYPE_PRESENTATION,
   BUSINESS_HELP_TYPES,
@@ -52,17 +54,44 @@ function ExplanationDetails({ item, showHeading = true }) {
   )
 }
 
+function GuideTable({ title, columns, rows }) {
+  return (
+    <section className="erp-business-page-help__table">
+      <Title level={5}>{title}</Title>
+      <TableScrollRegion>
+        <table data-table-lines="appearance" aria-label={title}>
+          <thead>
+            <tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map(([label, ...values]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                {values.map((value, index) => <td key={columns[index + 1]}>{value}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScrollRegion>
+    </section>
+  )
+}
+
 function PageGuideContent({ entry }) {
   return (
     <div className="erp-business-page-help">
       <p>{entry.task}</p>
+
+      {entry.lookup && (
+        <GuideTable title="这里可以查什么？" columns={['操作来源', '常见问题']} rows={entry.lookup.sources} />
+      )}
 
       <section
         className="erp-business-page-help__flow"
         aria-labelledby={`${entry.key}-page-flow`}
       >
         <Title level={5} id={`${entry.key}-page-flow`}>
-          办理顺序
+          {entry.flowTitle || '办理顺序'}
         </Title>
         <ol>
           {entry.flowSteps.map((step, index) => (
@@ -74,16 +103,20 @@ function PageGuideContent({ entry }) {
         </ol>
       </section>
 
-      <div className="erp-business-page-help__outcomes">
-        <section>
-          <Text type="secondary">做到什么算完成</Text>
-          <p>{entry.completion}</p>
-        </section>
-        <section>
-          <Text type="secondary">完成后交给谁</Text>
-          <p>{entry.handoff}</p>
-        </section>
-      </div>
+      {entry.lookup ? (
+        <GuideTable title="变更前后对照示例" columns={['操作', '变更前', '变更后']} rows={entry.lookup.changes} />
+      ) : (
+        <div className="erp-business-page-help__outcomes">
+          <section>
+            <Text type="secondary">做到什么算完成</Text>
+            <p>{entry.completion}</p>
+          </section>
+          <section>
+            <Text type="secondary">完成后交给谁</Text>
+            <p>{entry.handoff}</p>
+          </section>
+        </div>
+      )}
 
       {entry.items.length > 0 ? (
         <section
@@ -115,30 +148,48 @@ function PageGuideContent({ entry }) {
   )
 }
 
-export function BusinessPageHelpTrigger({ pageKey = '' }) {
+export function BusinessPageHelpTrigger({ pageKey = '', viewKey = '' }) {
   const [open, setOpen] = useState(false)
-  const trigger = useRef(null)
+  const returnToHint = useRef(null)
   const entry = getBusinessUsabilityEntry(pageKey)
 
   if (!entry?.hasPageHelp) return null
 
+  const restoreTrigger = () => {
+    // 由气泡恢复焦点，避免键盘返回图标时再次展开说明。
+    returnToHint.current?.()
+    returnToHint.current = null
+  }
+
   return (
     <>
-      <Button
-        ref={trigger}
-        type="text"
-        size="small"
-        className="erp-business-page-help-trigger"
-        icon={<QuestionCircleOutlined />}
-        aria-label={`查看${entry.title}页面说明`}
-        aria-haspopup="dialog"
-        title="这页怎么用"
-        onClick={() => setOpen(true)}
+      <BusinessHelpLabel
+        key={entry.key}
+        label={`${entry.title}页面`}
+        iconOnly
+        width={360}
+        renderContent={(closeHint) => (
+          <div className="erp-business-page-help-preview">
+            <p>{entry.task}</p>
+            <Button
+              type="link"
+              size="small"
+              aria-haspopup="dialog"
+              onClick={() => {
+                closeHint({ restoreFocus: false })
+                returnToHint.current = closeHint
+                setOpen(true)
+              }}
+            >
+              这页怎么用 <ArrowRightOutlined aria-hidden="true" />
+            </Button>
+          </div>
+        )}
       />
       <BusinessModal
         centered
         destroyOnHidden
-        focusTriggerAfterClose
+        focusTriggerAfterClose={false}
         keyboard
         maskClosable
         className="erp-business-page-help-modal"
@@ -146,14 +197,16 @@ export function BusinessPageHelpTrigger({ pageKey = '' }) {
         open={open}
         title={`${entry.title}怎么用`}
         onCancel={() => setOpen(false)}
-        afterClose={() => trigger.current?.focus({ preventScroll: true })}
+        afterClose={restoreTrigger}
         footer={[
           <Button key="done" type="primary" onClick={() => setOpen(false)}>
             我知道了
           </Button>,
         ]}
       >
-        <PageGuideContent entry={entry} />
+        {entry.key === 'inbound' && viewKey === 'purchase'
+          ? <PurchaseReceiptPageGuide />
+          : <PageGuideContent entry={entry} />}
       </BusinessModal>
     </>
   )

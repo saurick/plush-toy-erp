@@ -13,31 +13,20 @@ export const DEV_TESTING_FULL_ACCEPTANCE_VIEW = 'full-acceptance'
 
 const TESTING_REPORT_VIEWS = new Set([
   'archive', 'coverage', 'pressure', 'server', 'guide', 'closeout',
-  'source-cases', 'acceptance-matrix', DEV_TESTING_FULL_ACCEPTANCE_VIEW,
+  'source-cases', 'acceptance-matrix', 'data-records', 'data-coverage', DEV_TESTING_FULL_ACCEPTANCE_VIEW,
 ])
 
-function isLegacyBrowserCiLink(search, hash) {
+export function resolveDevTestingView(search) {
   const view = search.get('view')
-  if (view === 'ci') return search.get('job') === 'browser'
-  const coverage = search.get(DEV_TESTING_COVERAGE_SECTION_QUERY_KEY)
-  return view === 'coverage' && (!coverage || coverage === 'acceptance') && search.get('reportSource') !== 'snapshot' && (
-    search.get('acceptanceItem') === 'browser' || hash === '#coverage-browser'
-  )
-}
-
-export function resolveDevTestingView(search, hash = '') {
-  const view = search.get('view')
-  if (view === 'ci' || isLegacyBrowserCiLink(search, hash)) return 'server'
+  if (view === 'server' && search.get('section') !== 'targets') return 'overview'
   if (view === 'round' || view === 'results' || (!view && search.has('round'))) return 'archive'
   if (view === 'tiers' || view === 'commands') return 'guide'
   if (view === 'case-library') return 'coverage'
   return TESTING_REPORT_VIEWS.has(view) ? view : 'overview'
 }
 
-export function resolveDevTestingServerSection(search, hash = '') {
-  const section = search.get('section')
-  if (search.get('view') === 'server' && (section === 'browser' || section === 'targets')) return section
-  return isLegacyBrowserCiLink(search, hash) ? 'browser' : 'reports'
+export function resolveDevTestingServerSection(search) {
+  return search.get('section') === 'targets' ? 'targets' : null
 }
 
 export function resolveDevTestingPage(search, hash = '') {
@@ -58,8 +47,8 @@ export function getDevTestingEnvironment(view, standalone = false) {
   if (view === 'server') {
     return {
       kind: 'server',
-      label: '报告来源：GitLab CI',
-      detail: '读取工作台当前提交对应的流水线、测试报告与作业。',
+      label: '报告来源：目标环境',
+      detail: '按登记目标核对运行版本与部署回执。',
     }
   }
   if (view === 'guide') {
@@ -67,13 +56,6 @@ export function getDevTestingEnvironment(view, standalone = false) {
       kind: 'reference',
       label: '通用指引',
       detail: '测试方法与判定口径，适用于本地和服务器。',
-    }
-  }
-  if (view === 'usability') {
-    return {
-      kind: 'reference',
-      label: '通用资料 · 页面说明目录',
-      detail: '按项目登记核对说明覆盖，不表示本地或服务器测试已通过。',
     }
   }
   if (view === 'coverage' || view === 'chains') {
@@ -89,9 +71,9 @@ export function getDevTestingEnvironment(view, standalone = false) {
     detail: view === 'pressure'
       ? `压力测试在${standalone ? '本服务的' : '本机'}隔离环境执行；历史报告按记录的运行条件核对。`
       : view === 'closeout'
-          ? `核对${standalone ? '服务器' : '本地'}工作区的 Git 接线；复制命令不会提交或推送。`
+          ? `核对${standalone ? '服务器' : '本地'}工作区的 Git 接线；提交和推送分别授权。`
           : standalone
-            ? '本服务的项目专项与历史报告；CI 和目标环境回执见「CI 与服务器」。'
+            ? '本服务的项目专项与历史报告；目标环境回执见「环境核验」。'
             : '本地执行入口与本机保存的历史报告；服务器结果单独核对。',
   }
 }
@@ -135,7 +117,7 @@ export function buildDevTestingCoverageSectionSummaries(report) {
     ],
     gates: report?.gates || [],
     acceptance: report?.acceptance ? DEV_TESTING_COVERAGE_ACCEPTANCE_ITEMS.map(({ key, label }) =>
-      report.acceptance[key] || { key, label, status: 'not_collected', counts: {}, metrics: {}, scenarios: [], evidence: [] }
+      report.acceptance[key] || { key, label, status: 'not_collected', counts: {}, metrics: {}, scenarios: [] }
     ) : [],
   }
   return DEV_TESTING_COVERAGE_SECTIONS.map((section) => {
@@ -307,6 +289,14 @@ function parseMarkdownTable(source, heading, expectedHeaders) {
 
 export function parseDevTestingStrategyGuide(source = '') {
   const tables = {
+    changes: {
+      heading: '## 测试方式 / Test Methods',
+      headers: ['改动类型', '列名', '建议测试方式', '关注点'],
+    },
+    associations: {
+      heading: '## 测试方式 / Test Methods',
+      headers: ['测试方式', '关联验证用途', '可核对的内容'],
+    },
     methods: {
       heading: '## 测试方式 / Test Methods',
       headers: ['测试方式', '适用场景', '当前入口', '结果边界'],
@@ -344,6 +334,25 @@ export function parseDevTestingStrategyGuide(source = '') {
   )
 }
 
+// 方式名本身可能含顿号，跨表引用用中文逗号分隔，不依赖文档行序。
+export function buildTestingSelection({ changes, associations, methods, tools }) {
+  const split = (value) => value.split('，').map((name) => name.trim())
+  const byMethod = new Map(associations.rows.map(([method, uses, proof]) => [
+    method, { uses: split(uses), proof },
+  ]))
+  const options = changes.rows.map(([label, short, names, hint]) => ({
+    label, short, methods: split(names), hint,
+  }))
+  const validReferences = (names, rows) => new Set(names).size === names.length &&
+    names.every((name) => rows.some(([label]) => label === name))
+  if (!options.length || !methods.rows.length ||
+      new Set(options.map(({ short }) => short)).size !== options.length ||
+      byMethod.size !== methods.rows.length ||
+      !methods.rows.every(([name]) => byMethod.has(name) && validReferences(byMethod.get(name).uses, tools.rows)) ||
+      !options.every((item) => validReferences(item.methods, methods.rows))) return null
+  return { options, byMethod }
+}
+
 function coverageText(value) {
   return typeof value === 'string' ? value.trim() : ''
 }
@@ -358,19 +367,6 @@ function coverageNumber(value) {
 function normalizeCoverageStatus(value) {
   const normalized = coverageText(value)
   return COVERAGE_STATUS_ALIASES[normalized] || 'not_collected'
-}
-
-function normalizeCoverageEvidence(value) {
-  const values = Array.isArray(value) ? value : value ? [value] : []
-  return values
-    .map((item) => {
-      if (typeof item === 'string') return item.trim()
-      if (!item || typeof item !== 'object') return ''
-      return coverageText(
-        item.label || item.path || item.command || item.note || item.name
-      )
-    })
-    .filter(Boolean)
 }
 
 function normalizeCoverageMetric(value) {
@@ -552,7 +548,6 @@ function normalizeCoverageItem(
     status,
     required: typeof source.required === 'boolean' ? source.required : null,
     note: coverageText(source.note || source.message || source.description),
-    evidence: normalizeCoverageEvidence(source.evidence || source.evidences),
     metrics,
     counts,
     scenarios,

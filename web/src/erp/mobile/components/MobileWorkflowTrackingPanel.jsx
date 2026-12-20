@@ -404,7 +404,7 @@ function MobileTrackingContent({
             <div className="mobile-workflow-tracking mobile-workflow-tracking-list">{items.map((entry) => renderEntry(entry, keyword))}</div>
           )}
         />
-        <div className="mobile-workflow-tracking-query">
+        <div className="mobile-workflow-tracking-query erp-mobile-action-row">
           <strong>当前单据的流转记录</strong>
           <MobileFilterPopover
             compact
@@ -426,7 +426,7 @@ function MobileTrackingContent({
             />
           </MobileFilterPopover>
         </div>
-        <div className="mobile-workflow-tracking-status">
+        <div className="mobile-workflow-tracking-status erp-mobile-action-row">
           <WorkflowTrackingAttentionFilter value={query.attention} disabled={completed} onChange={(attention) => updateQuery({ attention })} />
           <HorizontalScroll className="mobile-workflow-tracking-status-scroll">
             <BusinessStatusFilter

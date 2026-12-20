@@ -2,13 +2,15 @@ import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
 
 async function assertGuidanceGeometry(panel, label, longText = false) {
-  const { text, divider, pageOverflow } = await panel.evaluate((section, useLongText) => {
+  const { text, divider, childrenFit, pageOverflow } = await panel.evaluate((section, useLongText) => {
     const heading = section.querySelector(':scope > h3')
     const body = section.querySelector(':scope > .erp-dev-static-guidance__content')
+    // 发布依据还包含独立带边框的卡片，框内留白与共享正文的起点分别核对。
+    const prose = body.querySelector(':scope > p')
     const runs = Object.entries({
       标题: heading.querySelector('span'),
       副标题: heading.querySelector('small'),
-      正文: body,
+      正文: prose || body,
     }).flatMap(([name, element]) => {
       if (!element) return []
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
@@ -48,6 +50,10 @@ async function assertGuidanceGeometry(panel, label, longText = false) {
       const bodyBox = body.getBoundingClientRect()
       return {
         text,
+        childrenFit: [...body.children].every((child) => {
+          const rect = child.getBoundingClientRect()
+          return rect.left >= bodyBox.left - 1 && rect.right <= bodyBox.right + 1
+        }),
         pageOverflow: Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - window.innerWidth,
         divider: {
           start: bodyBox.left - left,
@@ -60,6 +66,7 @@ async function assertGuidanceGeometry(panel, label, longText = false) {
     }
   }, longText)
 
+  assert(childrenFit, `${label}正文中的卡片和段落须完整位于内容区`)
   const expectedInset = 12
   const titleInset = text.标题.firstInset
   const bodyInset = text.正文.firstInset

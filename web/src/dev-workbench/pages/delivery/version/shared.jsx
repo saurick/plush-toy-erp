@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Alert, Space, Tag, Typography } from 'antd'
 import { Link, useSearchParams } from 'react-router-dom'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { buildDevCustomerScopedRoute, resolveDevCustomerScope } from '../../../config/devCustomerScope.mjs'
+import { workbenchTarget } from '../../../config/devWorkspaceTools.mjs'
 import { DEV_DATABASE_MIGRATION_ROUTE, DEV_DRILL_RECOVERY_ROUTE, DEV_TESTING_ROUTE, DEV_VERSION_CENTER_ROUTE } from '../../../config/devRoutes.mjs'
 import {
   DEV_DELIVERY_TARGETS,
@@ -164,66 +166,73 @@ export function operationHistoryStatePresentation(state) {
   )
 }
 
-export const MANUAL_TAKEOVER_STEPS = [
-  {
-    title: '在 Codex 或本地终端固定代码版本',
-    description:
-      '先完成必要验证与中文提交，再推送 GitLab main，并由镜像任务同步 GitHub；确认工作区干净，且本地 HEAD、GitLab main 都是同一个完整 40 位 SHA。',
-    boundary: '本页不创建 commit、不 push，也不代替代码审查。',
-  },
-  {
-    title: '等待 GitLab CI 证明这个 exact SHA',
-    description:
-      '在 GitLab Pipelines 核对同一 SHA 的 CI Gate 成功；失败、取消、仍在运行或来源不可信时都必须停止。',
-    boundary: '本地通过不能替代远端 CI，旧 SHA 的绿色结果也不能复用。',
-  },
-  {
-    title: '生成不可变 Release',
-    description:
-      '优先回到版本发布页使用“发布当前版本制品”；页面不可用时，才在 GitLab 手动运行受保护的 release pipeline，并填写同一 exact SHA 和新版本号。',
-    boundary: '不要手工创建、移动或覆盖 tag，也不要上传自行拼装的制品。',
-  },
-  {
-    title: '在版本发布页部署已发布版本',
-    description:
-      '先选择 demo 项目演练造数环境或 test 甲方测试验收环境，再选择已发布版本，依次执行“准备部署”和“确认部署”；系统沿用既有制品校验、备份、数据库迁移、服务启动和公网读回。',
-    boundary:
-      '两个固定目标都只加载已构建制品，不在目标服务器构建镜像；普通部署默认保留现有业务数据。',
-  },
-  {
-    title: '需要时独立清空并重建 test 数据',
-    description:
-      '切换到 test 目标，使用“清空并重建测试数据”；该动作固定当前运行的 exact SHA，先独立检查资格，再要求输入完整破坏性确认文本。它不要求先发布新版本。',
-    boundary:
-      '该动作不嵌入普通部署，也不自动重试；必须保留可恢复备份、恢复校验、旧物理数据代和精确回滚身份。',
-  },
-  {
-    title: '核对结果，必要时走正式回滚',
-    description:
-      '在操作记录中核对操作 ID、版本、镜像摘要、数据库迁移、服务健康状态、公网 SHA 和浏览器资源；需要恢复时只使用版本行的“检查回滚”和“确认回滚”。',
-    boundary:
-      'failed、blocked 或 not_proven 先查明回执，不直接重复执行同一写操作。',
-  },
+const releaseBranches = [
+  { label: '条件齐全', action: '继续核对授权', color: 'success', next: '确认本次操作的授权范围，通过后才可进入正式入口。' },
+  { label: '缺少回执', action: '暂停并补证', color: 'warning', next: '先查原回执，补齐同一提交的证据后回到缺项复核。' },
+  { label: '存在冲突', action: '必须停止', color: 'error', next: '查明冲突并处理后，从第 1 步重新核对。不要重复执行。' },
+]
+const releaseChecks = [
+  ['工作区和版本', '工作区干净，本地与 origin/main 的完整 SHA 一致。', '提交身份未读回。', '有未提交改动、SHA 不一致或结果属于其他提交。'],
+  ['当前操作', '发布页已刷新，目标状态可读，没有未结束操作。', '当前版本或目标状态无法读回。', '有操作在执行，或结果为 failed、blocked、not_proven。'],
+  ['发布依据', '本次动作要求的同版 CI、制品及目标预检均通过。', 'CI 未结束，或缺制品清单、校验和、摘要或预检回执。', 'CI 失败或取消、制品校验不一致或预检失败。'],
 ]
 
-export function ManualTakeoverGuide() {
+function ReleaseDecision() {
+  const [selected, setSelected] = useState(null)
+  const branch = releaseBranches[selected]
+  return (
+    <div className="erp-dev-release-tree">
+      <div className="erp-dev-release-tree__root">发布条件核对结果 · 只读推演</div>
+      <div className="erp-dev-version-guide-conditions" role="group" aria-label="发布判断分支">
+        {releaseBranches.map(({ label, action, color }, index) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={selected === index}
+            onClick={() => setSelected(selected === index ? null : index)}
+          >
+            <Tag color={color}>{label}</Tag>
+            <strong>→ {action}</strong>
+          </button>
+        ))}
+      </div>
+      <p role="status">{branch ? branch.next : '先排除冲突，再核验回执。选择分支可逐步查看条件，再次选择可查看全部。'}</p>
+      <ol className="erp-dev-version-guide-steps">
+        {releaseChecks.map(([title, ready, missing, conflict], index) => (
+          <li key={title}>
+            <span aria-hidden="true">{index + 1}</span>
+            <div>
+              <Text strong>{title}</Text>
+              {[ready, missing, conflict].map((condition, i) => (
+                selected === null || selected === i ? (
+                  <Paragraph key={condition}>
+                    <Tag color={releaseBranches[i].color}>{releaseBranches[i].label}</Tag>{condition}
+                  </Paragraph>
+                ) : null
+              ))}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+export function ReleaseGuide() {
   const [search] = useSearchParams()
   const scope = resolveDevCustomerScope(search)
-  const scoped = (route) => scope.status === 'ready' ? buildDevCustomerScopedRoute(route, scope.customerKey) : route
+  const target = workbenchTarget(search)
+  const scoped = (route) => {
+    const url = target ? `${route}${route.includes('?') ? '&' : '?'}target=${target.key}` : route
+    return scope.status === 'ready' ? buildDevCustomerScopedRoute(url, scope.customerKey) : url
+  }
   return (
-    <div className="erp-dev-version-takeover-guide">
-      <Alert
-        type="info"
-        showIcon
-        message="手动操作仍走同一套固定版本流程"
-        description="适用于 AI 暂时不可用或你选择亲自操作；它只解释现有入口，不新增绕过门禁的一键发布、第二套流水线或后台任务。"
-      />
-
-      <section aria-labelledby="dev-version-takeover-scope-title">
-        <Title level={2} id="dev-version-takeover-scope-title">
+    <div className="erp-dev-version-guide-body">
+      <section aria-labelledby="dev-version-guide-scope-title">
+        <Title level={2} id="dev-version-guide-scope-title">
           四处操作各管什么
         </Title>
-        <div className="erp-dev-version-takeover-scope">
+        <div className="erp-dev-version-guide-scope">
           <article>
             <Text strong>Codex / 本地终端</Text>
             <Text type="secondary">检查改动、运行测试、提交并推送代码</Text>
@@ -240,44 +249,27 @@ export function ManualTakeoverGuide() {
           </article>
           <article>
             <Text strong>版本发布页面</Text>
-            <Text type="secondary">看状态、发布制品、部署、回滚和查回执</Text>
+            <Text type="secondary">核对制品、目标状态、部署和回滚回执</Text>
           </article>
         </div>
       </section>
 
-      <section aria-labelledby="dev-version-takeover-conditions-title">
-        <Title level={2} id="dev-version-takeover-conditions-title">
+      <section aria-labelledby="dev-version-guide-conditions-title">
+        <Title level={2} id="dev-version-guide-conditions-title">
           先判断能不能继续
         </Title>
-        <div className="erp-dev-version-takeover-conditions">
-          <article>
-            <Tag color="success">可以继续</Tag>
-            <ul>
-              <li>工作区干净，本地与 origin/main 的完整 SHA 一致</li>
-              <li>版本发布页刚刷新且状态真源可读，没有其他未结束操作</li>
-              <li>当前 SHA 的 CI、Release 或目标预检已明确通过</li>
-            </ul>
-          </article>
-          <article>
-            <Tag color="warning">必须停止</Tag>
-            <ul>
-              <li>存在未提交改动、SHA 不一致或远端结果属于其他提交</li>
-              <li>CI 失败、取消或未完成，manifest、checksum、digest 不完整</li>
-              <li>已有操作仍在执行，或结果为 failed、blocked、not_proven</li>
-            </ul>
-          </article>
-        </div>
+        <ReleaseDecision />
       </section>
 
-      <section aria-labelledby="dev-version-takeover-automation-title">
-        <Title level={2} id="dev-version-takeover-automation-title">
+      <section aria-labelledby="dev-version-guide-automation-title">
+        <Title level={2} id="dev-version-guide-automation-title">
           自动续办怎么交接
         </Title>
         <Paragraph type="secondary">
           等待心跳只负责只读观察。条件满足后，必须先删除并读回本次心跳，再在同一次续办中进入执行阶段，避免等待任务与主执行并发或重复消耗。
         </Paragraph>
-        <div className="erp-dev-version-takeover-automation-flow">
-          <MermaidDiagram
+        <div className="erp-dev-version-guide-automation-flow">
+          <DiagramViewer
             chart={AUTOMATION_EXECUTION_HANDOFF_FLOW}
             label="等待心跳移除与执行阶段交接流程"
           />
@@ -288,16 +280,16 @@ export function ManualTakeoverGuide() {
         </Text>
       </section>
 
-      <section aria-labelledby="dev-version-takeover-lock-title">
-        <Title level={2} id="dev-version-takeover-lock-title">
+      <section aria-labelledby="dev-version-guide-lock-title">
+        <Title level={2} id="dev-version-guide-lock-title">
           Git 索引锁怎么处理
         </Title>
         <Paragraph type="secondary">
           锁是否为空不能判断它还在使用。先识别活动 owner，再保全当前 index
           和旧候选；只有现场稳定且读回未变，才继续原来的 Git 收口。
         </Paragraph>
-        <div className="erp-dev-version-takeover-lock-flow">
-          <MermaidDiagram
+        <div className="erp-dev-version-guide-lock-flow">
+          <DiagramViewer
             chart={GIT_INDEX_LOCK_RECOVERY_FLOW}
             label="Git index.lock 检查与恢复流程"
           />
@@ -308,41 +300,28 @@ export function ManualTakeoverGuide() {
         </Text>
       </section>
 
-      <section aria-labelledby="dev-version-takeover-steps-title">
-        <Title level={2} id="dev-version-takeover-steps-title">
-          手动操作顺序
+      <section aria-labelledby="dev-version-guide-steps-title">
+        <Title level={2} id="dev-version-guide-steps-title">
+          交付核验入口
         </Title>
         <Space wrap role="navigation" aria-label="发布顺序相关入口">
           <Link to={scoped(DEV_VERSION_CENTER_ROUTE)}>版本与部署</Link>
-          <Link to={scoped(`${DEV_VERSION_CENTER_ROUTE}?view=overview`)}>发布核验</Link>
-          <Link to={DEV_DATABASE_MIGRATION_ROUTE}>数据迁移</Link>
-          <Link to={`${DEV_TESTING_ROUTE}?view=server&section=targets`}>环境核验</Link>
+          <Link to={scoped(`${DEV_VERSION_CENTER_ROUTE}?view=overview`)}>候选资格</Link>
+          <Link to={DEV_DATABASE_MIGRATION_ROUTE}>数据库迁移</Link>
+          <Link to={scoped(`${DEV_TESTING_ROUTE}?view=server&section=targets`)}>环境核验</Link>
           <Link to={scoped(DEV_DRILL_RECOVERY_ROUTE)}>安全与恢复</Link>
         </Space>
-        <ol className="erp-dev-version-takeover-steps">
-          {MANUAL_TAKEOVER_STEPS.map((step, index) => (
-            <li key={step.title}>
-              <span aria-hidden="true">{index + 1}</span>
-              <div>
-                <Text strong>{step.title}</Text>
-                <Paragraph>{step.description}</Paragraph>
-                <Text type="secondary">{step.boundary}</Text>
-              </div>
-            </li>
-          ))}
-        </ol>
       </section>
 
-      <section id="dev-version-guide-boundary" aria-label="应急边界与交接">
+      <section id="dev-version-guide-boundary" aria-label="发布边界与结果核验">
         <Alert
           type="warning"
           showIcon
-          message="应急不等于绕过"
+          message="发布前核对授权与同版证据"
           description="禁止 force push、跳过质量门禁、手工覆盖 tag 或目标页面文件、在目标服务器构建镜像、直接执行结构性 SQL、删除数据库或 volume、全局 prune，以及在结果未证明时盲目重试。"
         />
         <Paragraph type="secondary">
-          AI 恢复后，把最终 exact SHA、GitLab pipeline、Release version 和操作 ID
-          交给 Codex，即可从现有回执继续核验，无需重做已被可信证明的步骤。
+          按提交 SHA、GitLab 流水线、发布版本和操作 ID 核对同一次发布的回执。已有有效回执的步骤无需重复执行。
         </Paragraph>
       </section>
     </div>

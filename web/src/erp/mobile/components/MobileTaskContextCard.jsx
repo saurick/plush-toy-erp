@@ -1,3 +1,4 @@
+import '../../components/workflow/workflowTaskInfoCard.css'
 import { WorkflowTaskSource } from '../../components/workflow/WorkflowTaskCopy.jsx'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
 import { getTaskSeverityView, resolveMobileTaskStatusLabel, resolveTaskSourceLabel } from '../utils/mobileRoleTaskModel.mjs'

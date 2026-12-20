@@ -105,13 +105,8 @@
 }
 
 @media (min-width: 721px) {
-  .erp-dev-version-header > .erp-dev-page-header__title {
-    align-self: flex-start;
-  }
-
   .erp-dev-version-header > .erp-dev-page-header__tools {
     flex: 1 1 min-content;
     justify-content: flex-end;
-    align-self: flex-start;
   }
 }

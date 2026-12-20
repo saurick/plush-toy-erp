@@ -28,20 +28,28 @@ export function ProgressDeliverySwitch({ query, onChange }) {
   return <SlidingSegmented aria-label="交付查看方式" hierarchy="secondary" options={deliveryViews} value={query.display || 'orders'} onChange={onChange} />
 }
 
-export function ProgressDeliveryFilters({ query, counts, onChange, showCounts = true }) {
+export function ProgressDeliveryFilters({ query, counts, onChange, showCounts = true, compact = false }) {
+  const current = query.delivery_status || 'all'
+  const options = compact
+    ? PROGRESS_DELIVERY_STATUS_OPTIONS.filter(({ value }) =>
+        current === 'all' ? value === 'all' || value === 'overdue' : value === current
+      )
+    : PROGRESS_DELIVERY_STATUS_OPTIONS
   return (
     <div className="erp-progress-due-options" role="group" aria-label="交付明细状态">
-      {PROGRESS_DELIVERY_STATUS_OPTIONS.map(({ value, label }) => {
+      {options.map(({ value, label }) => {
         const count = countLabel(value === 'all' ? counts?.total : counts?.delivery?.[value] ?? counts?.[value])
         return (
           <FilterChip
             key={value}
-            selected={query.delivery_status === value}
+            selected={current === value}
             removable={value !== 'all'}
-            count={showCounts ? `${count} 条` : undefined}
-            onClick={() => onChange({ delivery_status: query.delivery_status === value ? 'all' : value })}
+            data-attention={compact && value === 'overdue' && counts?.overdue > 0 ? 'overdue' : undefined}
+            aria-label={compact ? `${label} ${count} 条` : undefined}
+            count={showCounts ? (compact ? count : `${count} 条`) : undefined}
+            onClick={() => onChange({ delivery_status: current === value ? 'all' : value })}
           >
-            {label}
+            {compact && value === 'all' ? '全部' : label}
           </FilterChip>
         )
       })}
@@ -68,6 +76,7 @@ export function ProgressDueFilters({
         return (
           <FilterChip
             key={value}
+            data-attention={compact && value === 'overdue' && showCounts && counts?.overdue > 0 ? 'overdue' : undefined}
             selected={query.due_status === value}
             removable={value !== 'all'}
             count={count}
@@ -89,6 +98,7 @@ export function ProgressBlockedFilter({ query, counts, taskAccess, onChange, com
   const count = showCounts ? countLabel(taskAccess === false ? undefined : counts?.blocked) : undefined
   return (
     <FilterChip
+      data-attention={compact && showCounts && taskAccess === true && counts?.blocked > 0 ? 'blocked' : undefined}
       selected={query.blocked_only}
       removable
       disabled={taskAccess === false}
@@ -160,6 +170,11 @@ export default function BusinessProgressFilterFields({
         value={query.scope}
         onChange={(scope) => onChange({ scope })}
       />}
+      {compact && query.display === 'lines' && (
+        <FilterField label="交付明细状态（单选）" className="erp-business-filter-field--choices">
+          <ProgressDeliveryFilters query={query} counts={counts} onChange={onChange} showCounts={counts !== undefined} />
+        </FilterField>
+      )}
       {query.display !== 'lines' && (
         <FilterField label="交期情况（单选）" className="erp-business-filter-field--choices">
           <ProgressDueFilters className={compact ? undefined : 'erp-filter-chip-group'} query={query} counts={counts} onChange={onChange} />

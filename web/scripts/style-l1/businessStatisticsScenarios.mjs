@@ -352,7 +352,7 @@ export function createBusinessStatisticsScenarios({
         assert.equal(calls.at(-1).method, 'list_delivery_statistics_sources')
         assert.equal(calls.at(-1).params.source_status, 'done')
         assert.equal(await stats.locator('.erp-statistics-filters').count(), 0)
-        assert.match(await stats.locator('.erp-statistics-source-context').innerText(), /按客户.+2026-10-01 至 2026-10-31.+CNY/u)
+        assert.match(await stats.locator('.erp-statistics-context-label').innerText(), /按客户.+2026-10-01 至 2026-10-31.+CNY/u)
         await page.getByRole('tooltip').waitFor({ state: 'hidden' })
         await stats.getByRole('button', { name: '返回汇总', exact: true }).click()
         await stats.locator('.erp-statistics-column').first().waitFor()

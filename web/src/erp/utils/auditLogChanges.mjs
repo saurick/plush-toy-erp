@@ -1,3 +1,4 @@
+import { PermissionLabel } from '../../common/consts/permissions.generated.mjs'
 import { formatAdminIdentity } from './adminIdentity.mjs'
 import { getRoleDisplayName, normalizeRoleKey } from './roleKeys.mjs'
 import { positiveID } from './sourceDocumentValues.mjs'
@@ -16,9 +17,12 @@ const fieldLabelMap = {
   password_changed: '密码',
   reset_to_default: '重置方式',
   reset_to_temporary: '重置方式',
-  session_revoke_reason: '登录状态',
+  navigation_mode: '菜单布局',
+  primary_menu_paths: '常用工作',
+  secondary_menu_paths: '更多功能',
+  data_scopes: '仓库范围',
   status_reason: '状态说明',
-  version: '岗位信息',
+  version: '岗位信息版本',
 }
 
 const visibleAuditChangeKeys = new Set(Object.keys(fieldLabelMap))
@@ -88,12 +92,10 @@ function compactValue(value, key) {
   if (key === 'role_type') {
     return roleTypeLabelMap[String(value || '').toUpperCase()] || '已更新'
   }
-  if (key === 'status_reason' || key === 'session_revoke_reason') {
-    return value ? '已填写' : '-'
-  }
-  if (key === 'version') {
-    return value ? '已更新' : '-'
-  }
+  if (key === 'status_reason') return value || '未填写'
+  if (key === 'version') return String(value)
+  if (key === 'navigation_mode') return { recommended: '推荐', custom: '自定义' }[value] || '未记录'
+  if (key === 'primary_menu_paths' || key === 'secondary_menu_paths') return value.join('、') || '无'
   if (typeof value === 'boolean') {
     return value ? '是' : '否'
   }
@@ -142,18 +144,45 @@ export function getApprovalSettingsVersionEvidence(payload = {}) {
   }
 }
 
+function warehouseScope(snapshot) {
+  const scope = snapshot.data_scopes?.find((item) => item.resource_type === 'warehouse')
+  if (!scope) return '未记录'
+  if (scope.mode === 'ALL') return '全部仓库'
+  if (scope.mode === 'NONE') return '无可用仓库'
+  const names = snapshot.warehouse_names || []
+  return names.length ? names.join('、') : '指定仓库（名称未记录）'
+}
+
+function permissionChanges(before, after) {
+  const removed = (before || []).filter((key) => !after?.includes(key))
+  const added = (after || []).filter((key) => !before?.includes(key))
+  const names = (keys) => keys.map((key) => PermissionLabel[key] || '未登记功能').join('、')
+  if (before == null || after == null) {
+    return { before: before == null ? '未记录' : names(before) || '无', after: after == null ? '未记录' : names(after) || '无' }
+  }
+  if (!removed.length && !added.length) return null
+  return {
+    before: removed.length ? `移除 ${names(removed)}` : '无移除',
+    after: added.length ? `新增 ${names(added)}` : '无新增',
+  }
+}
+
 export function getAuditChanges(payload = {}) {
   const before = payload.before || {}
   const after = payload.after || {}
-  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
-    .filter((key) => visibleAuditChangeKeys.has(key))
-    .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))
-    .map((key) => ({
-      key,
-      label: getAuditFieldLabel(key),
-      before: compactValue(before[key], key),
-      after: compactValue(after[key], key),
-    }))
+  const changes = []
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)])
+  if (keys.has('account_status')) keys.delete('disabled')
+  for (const key of keys) {
+    if (!visibleAuditChangeKeys.has(key) || JSON.stringify(before[key]) === JSON.stringify(after[key])) continue
+    let values
+    if (key === 'permission_keys') values = permissionChanges(before[key], after[key])
+    else if (key === 'data_scopes') values = { before: warehouseScope(before), after: warehouseScope(after) }
+    else values = { before: compactValue(before[key], key), after: compactValue(after[key], key) }
+    if (values) changes.push({ key, label: getAuditFieldLabel(key), ...values })
+  }
+  const roleSettings = keys.has('permission_keys') || keys.has('data_scopes')
+  return roleSettings && changes.length > 1 ? changes.filter(({ key }) => key !== 'version') : changes
 }
 
 export function summarizeChange(payload = {}, { limit } = {}) {

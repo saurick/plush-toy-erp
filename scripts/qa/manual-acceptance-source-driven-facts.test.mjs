@@ -459,8 +459,17 @@ function createRPC({
         return productionWIPAggregate();
       }
       case "create_production_material_issue_from_order":
-      case "create_production_rework_from_completion":
         return createRecord("production_fact", {}, method);
+      case "create_production_rework_from_completion":
+        return createRecord("production_fact", { quantity: params.quantity, warehouse_id: 2, lot_id: 10 }, method);
+      case "confirm_production_rework_handover": {
+        const { item } = records.get(params.id);
+        assert.equal(item.version, params.expected_version);
+        assert.equal(item.quantity, params.counted_quantity);
+        item.version++;
+        item.handover_at = 1;
+        return { production_fact: item };
+      }
       case "create_production_completion_from_order": {
         if (params.production_wip_batch_id != null) {
           const batch = productionWIPBatches.find(

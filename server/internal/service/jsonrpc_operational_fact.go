@@ -37,6 +37,7 @@ func (d *jsonrpcDispatcher) handleOperationalFact(
 		"get_production_exception",
 		"get_production_exception_context",
 		"list_production_exceptions",
+		"confirm_production_rework_handover",
 		"post_production_fact",
 		"cancel_production_fact",
 		"list_production_facts",

@@ -4,6 +4,7 @@ import { loadBOMPrintSnapshot } from './bomPrintSnapshot.mjs'
 import {
   buildMaterialDetailDraftFromBOMVersion,
   buildColorCardDraftFromBOMVersion,
+  materialPrintSubtotal,
   buildWorkInstructionDraftFromBOMVersion,
 } from '../data/engineeringPrintTemplates.mjs'
 import { invalidateBOMUsageSnapshots } from './bomMaterialGroups.mjs'
@@ -180,4 +181,33 @@ test('BOM business drafts do not invent order numbers, dates, materials or sampl
   assert.equal(material.lines[0].totalUsage, '')
   assert.equal(material.columnLabels.at(-1), '备注')
   assert.equal(buildColorCardDraftFromBOMVersion(version).dateText, '')
+})
+
+test('物料打印只合并相邻同料同单位的身份列，色卡的部位和工艺逐行对应', () => {
+  const version = {
+    quantity_text: '1',
+    items: [
+      { material_id: 1, unit_id: 1, position: '左耳', quantity: '0.10002', process_base: '顺毛' },
+      { material_id: 1, unit_id: 1, position: '右耳', quantity: '0.20003', process_method: '热裁' },
+      { material_id: 1, unit_id: 2, position: '布条', quantity: '2' },
+      { material_id: 1, unit_id: 1, position: '手掌', quantity: '1' },
+    ],
+  }
+  const data = { materials: [{ id: 1, name: '蓝绒布' }], units: [{ id: 1, name: '码' }, { id: 2, name: '米' }] }
+  const paper = buildMaterialDetailDraftFromBOMVersion(version, data)
+  assert.equal(paper.lines.length, 4)
+  assert.equal(paper.merges.length, 6)
+  assert.ok(paper.merges.every((cell) => cell.rowStart === 0 && cell.rowEnd === 1 && cell.colEnd < 6))
+  assert.equal(paper.columnLabels[2], '厂商料号')
+  assert.equal(paper.columnLabels[11], '加工基础')
+  const name = paper.merges[1]
+  assert.equal(materialPrintSubtotal(paper, name), '小计 0.30005 码')
+  paper.lines[1].totalUsage = '0.3'
+  assert.equal(materialPrintSubtotal(paper, name), '小计 0.40002 码')
+  paper.lines[1].totalUsage = ''
+  assert.equal(materialPrintSubtotal(paper, name), '')
+  assert.equal(version.items[1].quantity, '0.20003')
+  const card = buildColorCardDraftFromBOMVersion(version, data)
+  assert.equal(card.blocks.length, 3)
+  assert.deepEqual(card.blocks[0].lines, [{ position: '左耳', method: '顺毛' }, { position: '右耳', method: '热裁' }])
 })

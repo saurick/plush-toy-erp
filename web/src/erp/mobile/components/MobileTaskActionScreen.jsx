@@ -179,7 +179,9 @@ function MobileWorkflowTaskActionScreen({
       : normalizedActions
   const singleVisibleAction =
     visibleActions.length === 1 ? visibleActions[0] : null
-  const singleVisibleActionKey = singleVisibleAction?.key || ''
+  // 催办只在协作菜单中出现，恢复页面时也要清除已失去权限的办理方式及其草稿。
+  const restoredAction = accessState === MOBILE_TASK_ACTION_ACCESS_STATES.URGE_ONLY &&
+    availableActions.includes('urge') ? 'urge' : singleVisibleAction?.key || ''
   const effectiveAction = singleVisibleAction
     ? singleVisibleAction.key
     : visibleActions.some((option) => option.key === selectedAction)
@@ -280,8 +282,8 @@ function MobileWorkflowTaskActionScreen({
   useEffect(() => {
     if (
       !accessAllowsSubmit ||
-      !singleVisibleActionKey ||
-      selectedAction === singleVisibleActionKey
+      !restoredAction ||
+      selectedAction === restoredAction
     ) {
       return
     }
@@ -290,12 +292,12 @@ function MobileWorkflowTaskActionScreen({
         ? { action: '', approvedQuantity: '', reason: '' }
         : current
     )
-    onActionChange(singleVisibleActionKey)
+    onActionChange(restoredAction)
   }, [
     accessAllowsSubmit,
     onActionChange,
     selectedAction,
-    singleVisibleActionKey,
+    restoredAction,
   ])
 
   useEffect(() => {

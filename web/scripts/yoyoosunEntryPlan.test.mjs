@@ -7,8 +7,8 @@ import test from 'node:test'
 
 import { loadDevPorts } from '../../scripts/dev-ports.mjs'
 import { canListenOnPort, resolveWorkbenchDevPort, selectWebDevPort } from './localPort.mjs'
-import { checkDevCustomerPackage, parseYoyoosunDevArgs, runYoyoosunVite } from './startYoyoosunDev.mjs'
-import { createViteChildEnvironment } from './startWebDev.mjs'
+import { checkDevCustomerPackage } from './devCustomerEntry.mjs'
+import { createViteChildEnvironment, parseStartWebDevArgs, runERPDevVite } from './startWebDev.mjs'
 import {
   buildYoyoosunLocalEntryAudit,
   classifyAssetResponse,
@@ -19,35 +19,37 @@ import {
 const repoRoot = path.resolve(import.meta.dirname, '..', '..')
 const webRoot = path.join(repoRoot, 'web')
 
-test('客户原入口保留辅助块起点，自动分配跳过独立工作台端口', async (t) => {
-  const previousPort = process.env.PORT
-  t.after(() => {
-    if (previousPort === undefined) delete process.env.PORT
-    else process.env.PORT = previousPort
-  })
-  delete process.env.PORT
+test('日常前端和客户命令使用同一入口，独立工作台与临时验证互不占用', async () => {
   const ports = loadDevPorts(repoRoot)
-  assert.equal(parseYoyoosunDevArgs([]).port, String(ports.auxStart))
-  const workbench = resolveWorkbenchDevPort(ports)
-  assert.equal(workbench, ports.auxStart + 2)
-  await selectWebDevPort({
-    ports,
-    env: {},
-    isolated: true,
-    async findPort(_ports, { startOffset, isPortAvailable }) {
-      assert.equal(startOffset, 1)
-      assert.equal(await isPortAvailable(workbench), false)
-      return ports.auxStart + startOffset
-    },
-  })
+  assert.equal(ports.web, ports.auxStart)
+  assert.equal(resolveWorkbenchDevPort(ports), ports.web + 2)
+  const daily = parseStartWebDevArgs([], {})
+  const fixed = parseStartWebDevArgs(['--local'], { CODEX_CI: '1' })
+  assert.deepEqual(fixed, daily)
+  assert.equal(await selectWebDevPort({ ports, isolated: daily.isolated, env: {} }), ports.web)
+  const { scripts } = JSON.parse(readFileSync(path.join(webRoot, 'package.json'), 'utf8'))
+  for (const command of ['start', 'start:yoyoosun', 'restart', 'stop']) {
+    const [runtime, ...args] = scripts[command].split(' ')
+    assert.equal(runtime, 'node')
+    const result = spawnSync(process.execPath, [...args, '--print-plan'], {
+      cwd: webRoot,
+      encoding: 'utf8',
+      env: { ...process.env, CODEX_THREAD_ID: '', CODEX_CI: '', PORT: '', ERP_VITE_PORT: '', ERP_CUSTOMER_KEY: '', ERP_DEV_CUSTOMER_KEY: '' },
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /customer=yoyoosun/u)
+    assert.match(result.stdout, new RegExp(`url=http://localhost:${ports.web}/erp`, 'u'))
+    assert.doesNotMatch(result.stdout, /:5175\b/u)
+  }
 })
 
 test('customer development entry carries the resolved read credential through the shared Vite environment', () => {
   const credential = { source: 'file', token: 'fixture-read-only-token' }
   let captured
-  const result = runYoyoosunVite(
+  const result = runERPDevVite(
     {
       customer: 'yoyoosun',
+      viteArgs: [],
       port: '15200',
       apiOrigin: 'http://127.0.0.1:8300',
       signature: 'fixture-signature',
@@ -184,7 +186,7 @@ async function findConsecutiveFreePortPair(
 }
 
 test('start:yoyoosun print-plan describes dev injection without publishing customer config', () => {
-  const result = runScript('startYoyoosunDev.mjs')
+  const result = runScript('startWebDev.mjs')
 
   assert.equal(result.status, 0, result.stderr)
   assertCommonYoyoosunPlan(result.stdout, 'start-yoyoosun')
@@ -208,15 +210,15 @@ test('start:yoyoosun print-plan describes dev injection without publishing custo
   assert.match(result.stdout, /explicit demo override remains available/u)
   assert.match(
     result.stdout,
-    /\/__dev\/customer-config\?customer=yoyoosun&view=import&action=test-apply/u
+    /\/__dev\/customer-config\?customer=yoyoosun&view=import/u
   )
-  assert.match(result.stdout, /login, review, then apply explicitly/u)
+  assert.doesNotMatch(result.stdout, /action=test-apply|apply explicitly/u)
   assert.match(result.stdout, /ERP_VITE_PORT=\d+/u)
-  assert.match(result.stdout, /pnpm start:yoyoosun/u)
+  assert.match(result.stdout, /pnpm start --local/u)
 })
 
 test('managed yoyoosun entrypoints reject ports outside the plush auxiliary block', () => {
-  for (const scriptName of ['startYoyoosunDev.mjs', 'previewYoyoosun.mjs']) {
+  for (const scriptName of ['startWebDev.mjs', 'previewYoyoosun.mjs']) {
     const result = spawnSync(
       process.execPath,
       [
@@ -244,7 +246,7 @@ test('customer restart keeps the requested occupied port and print-plan never st
   const result = spawnSync(
     process.execPath,
     [
-      path.join(webRoot, 'scripts/startYoyoosunDev.mjs'),
+      path.join(webRoot, 'scripts/startWebDev.mjs'),
       '--restart',
       '--print-plan',
       '--port',
@@ -268,7 +270,7 @@ test('start:yoyoosun statically verifies the dev customer config and public asse
 })
 
 test('start:yoyoosun ignores ambient frontend-only environment state', () => {
-  const result = runScript('startYoyoosunDev.mjs', {
+  const result = runScript('startWebDev.mjs', {
     ERP_FRONTEND_ONLY: '1',
   })
   assert.equal(result.status, 0, result.stderr)
@@ -328,7 +330,7 @@ test('start:yoyoosun keeps an occupied port; only static preview selects another
         }
       )
 
-    const start = runAtOccupiedPort('startYoyoosunDev.mjs')
+    const start = runAtOccupiedPort('startWebDev.mjs')
     assert.equal(start.status, 0, start.stderr)
     assert.match(start.stdout, new RegExp(`\\[start-yoyoosun\\] port=${occupiedPort}\\n`, 'u'))
     assert.match(start.stdout, /port policy=fixed; reuse a matching instance/u)
@@ -396,7 +398,7 @@ test('audit:yoyoosun-entry classifies product core, other app fallback, and yoyo
 
   const report = await buildYoyoosunLocalEntryAudit(
     {
-      ports: ['5175', '5176', '5177'],
+      ports: ['15201', '15203', '15200'],
       backendHealthURL: 'http://127.0.0.1:8300/healthz',
     },
     {
@@ -405,7 +407,7 @@ test('audit:yoyoosun-entry classifies product core, other app fallback, and yoyo
         pid: `pid-${port}`,
         command: `vite-${port}`,
         cwd:
-          port === '5176'
+          port === '15203'
             ? path.resolve(repoRoot, '..', 'openai-oauth-api-service', 'web')
             : webRoot,
       }),
@@ -418,7 +420,7 @@ test('audit:yoyoosun-entry classifies product core, other app fallback, and yoyo
             body: 'ok',
           }
         }
-        if (url.includes(':5177/')) {
+        if (url.includes(':15200/')) {
           return {
             ok: true,
             status: 200,
@@ -426,7 +428,7 @@ test('audit:yoyoosun-entry classifies product core, other app fallback, and yoyo
             body: 'window.__PLUSH_ERP_CUSTOMER_CONFIG__ = Object.freeze({ customerKey: "yoyoosun" })',
           }
         }
-        if (url.includes(':5175/')) {
+        if (url.includes(':15201/')) {
           return {
             ok: true,
             status: 200,
@@ -444,7 +446,7 @@ test('audit:yoyoosun-entry classifies product core, other app fallback, and yoyo
       fetchHead: async (url) => ({
         ok: true,
         status: 200,
-        contentType: url.includes(':5177/')
+        contentType: url.includes(':15200/')
           ? 'image/svg+xml'
           : 'text/html; charset=utf-8',
         body: '',
@@ -458,9 +460,9 @@ test('audit:yoyoosun-entry classifies product core, other app fallback, and yoyo
   assert.equal(report.writesReport, false)
   assert.equal(report.callsJSONRPC, false)
   assert.equal(report.readsSecrets, false)
-  assert.deepEqual(report.summary.yoyoosunPorts, ['5177'])
-  assert.deepEqual(report.summary.productCorePlaceholderPorts, ['5175'])
-  assert.deepEqual(report.summary.htmlFallbackPorts, ['5175', '5176'])
+  assert.deepEqual(report.summary.yoyoosunPorts, ['15200'])
+  assert.deepEqual(report.summary.productCorePlaceholderPorts, ['15201'])
+  assert.deepEqual(report.summary.htmlFallbackPorts, ['15201', '15203'])
   assert(report.notProvenByThisAudit.includes('real login'))
   assert(
     report.notProvenByThisAudit.includes(
@@ -469,7 +471,7 @@ test('audit:yoyoosun-entry classifies product core, other app fallback, and yoyo
   )
 })
 
-test('audit:yoyoosun-entry default port scan includes second fallback port', async () => {
+test('audit:yoyoosun-entry checks the ERP site and nearby ports, excluding the workbench', async () => {
   const report = await buildYoyoosunLocalEntryAudit(
     {
       backendHealthURL: 'http://127.0.0.1:8300/healthz',
@@ -507,14 +509,8 @@ test('audit:yoyoosun-entry default port scan includes second fallback port', asy
   )
 
   assert.deepEqual(report.summary.checkedPorts, [
-    '5175',
-    '5176',
-    '5177',
-    '5178',
-    '5179',
     '15200',
     '15201',
-    '15202',
     '15203',
     '15204',
   ])
@@ -551,7 +547,7 @@ test('audit:yoyoosun-entry help documents current default port range', () => {
   assert.equal(result.status, 0)
   assert.match(
     result.stdout,
-    /--ports 5175,5176,5177,5178,5179,15200,15201,15202,15203,15204/u
+    /--ports 15200,15201,15203,15204/u
   )
   assert.match(
     result.stdout,

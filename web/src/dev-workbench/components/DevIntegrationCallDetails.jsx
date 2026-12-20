@@ -1,8 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CopyOutlined } from '@ant-design/icons'
-import { Button, Tag, Tooltip } from 'antd'
+import { Button, Tag } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import { Markdown } from '@/common/components/markdown'
+import WorkbenchMarkdown from './WorkbenchMarkdown.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import { RpcMethod, RpcTransport } from '@/common/consts/rpcMethods.generated.mjs'
 import { copyTextToClipboard } from '@/common/utils/clipboard.mjs'
@@ -18,7 +18,7 @@ function FieldDescription({ field }) {
     .replace(/\s*依据：`[^`]+`。$/u, '')
     .replace(/^后端返回映射字段；/u, '')
     .trim()
-  return <Markdown source={[description, guard ? `拒绝条件：${guard[1]}` : ''].filter(Boolean).join('\n\n')} />
+  return <WorkbenchMarkdown source={[description, guard ? `拒绝条件：${guard[1]}` : ''].filter(Boolean).join('\n\n')} />
 }
 
 export default function DevIntegrationCallDetails({ entry, view, format, onFormatChange, onContract, onSequence, sequenceRef, exampleMemory }) {
@@ -29,9 +29,7 @@ export default function DevIntegrationCallDetails({ entry, view, format, onForma
   const { inspection } = entry
   const indexed = view === 'request' ? inspection?.parameters : inspection?.response
   const emptyShape = !part && (view === 'request' ? inspection?.emptyParameters : inspection?.emptyData)
-  const fields = part ? part.fields : indexed?.map((field) => ({
-    ...field, required: '', description: '',
-  }))
+  const fields = part ? part.fields : indexed
   const label = view === 'request' ? '请求参数' : '返回结果'
   const exampleLabel = view === 'request' ? '请求示例' : '响应示例'
   const example = part?.example
@@ -74,7 +72,7 @@ export default function DevIntegrationCallDetails({ entry, view, format, onForma
     <section className="erp-dev-integration__call-contract" aria-label={label}>
       <div className="erp-dev-integration__section-heading">
         <h2>{view === 'request' ? '业务参数' : '响应字段'}</h2>
-        <Tag color={part ? 'default' : 'warning'}>{part ? '正式合同' : inspection ? '源码索引 · 约束待核对' : '合同待补齐'}</Tag>
+        <Tag color={part ? 'default' : 'warning'}>{part ? '正式合同' : inspection ? '约束待核对' : '合同待补齐'}</Tag>
       </div>
       {!part && inspection ? (
         <p className="erp-dev-integration__note">
@@ -92,14 +90,9 @@ export default function DevIntegrationCallDetails({ entry, view, format, onForma
                 <td><code>{field.name}</code></td>
                 <td>
                   <code>{field.type}</code>
-                  {field.required ? <span className="erp-dev-integration__required">{field.required}</span> : null}
+                  {part && field.required ? <span className="erp-dev-integration__required">{field.required}</span> : null}
                 </td>
-                <td>{field.source?.path && field.source.symbol ? (
-                  <Tooltip title={`${field.source.path}#${field.source.symbol}`}>
-                    <code>{field.expression}</code>
-                  </Tooltip>
-                ) : <FieldDescription field={field} />}
-                </td>
+                <td>{part ? <FieldDescription field={field} /> : <code>{field.expression}</code>}</td>
               </tr>
             ))}
           </tbody>
@@ -110,7 +103,7 @@ export default function DevIntegrationCallDetails({ entry, view, format, onForma
         <p>成功结果不携带业务 data；仍通过统一响应封装返回结果码与提示。</p>
       ) : null}
       {part?.notesSource ? (
-        <div className="erp-dev-integration__note"><Markdown source={part.notesSource} /></div>
+        <div className="erp-dev-integration__note"><WorkbenchMarkdown source={part.notesSource} /></div>
       ) : !fields?.length && !emptyShape ? (
         <Empty
           description={view === 'request' ? '字段合同待补齐' : '返回合同待补齐'}

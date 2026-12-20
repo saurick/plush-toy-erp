@@ -435,11 +435,41 @@ func (d *jsonrpcDispatcher) handleAdmin(
 			}),
 		}, nil
 
-	case "audit_logs":
-		if res := d.RequireAdminPermission(ctx, biz.PermissionSystemAuditRead); res != nil {
+	case "list_document_history":
+		if res := rejectUnknownAdminParams(pm, "document_type", "document_id", "offset"); res != nil {
 			return id, res, nil
 		}
-		if res := rejectUnknownAdminParams(pm, "source", "event_type", "event_key", "actor_key", "target_type", "target_key", "keyword", "created_from", "created_to", "limit", "offset"); res != nil {
+		kind := getString(pm, "document_type")
+		documentID, ok := getRequiredJSONRPCPositiveInt(pm, "document_id")
+		if !ok || biz.DocumentAuditLabel(kind) == "" {
+			return id, invalidParamResult(), nil
+		}
+		start, ok := getOptionalJSONRPCNonNegativeInt(pm, "offset")
+		if !ok {
+			return id, invalidParamResult(), nil
+		}
+		offset := 0
+		if start != nil {
+			offset = *start
+		}
+		filter, res := d.documentHistoryFilter(ctx, kind, documentID, offset)
+		if res != nil {
+			return id, res, nil
+		}
+		result, err := d.adminManageUC.ListRuntimeAuditEvents(ctx, filter)
+		if err != nil {
+			return id, d.mapAdminManageError(ctx, err), nil
+		}
+		return id, okData(map[string]any{
+			"events": documentHistoryEventsToAny(result.Events),
+			"total": result.Total, "limit": result.Limit, "offset": result.Offset,
+		}), nil
+
+	case "audit_logs":
+		if res := d.RequireAdminRBACPermission(ctx, biz.PermissionSystemAuditRead); res != nil {
+			return id, res, nil
+		}
+		if res := rejectUnknownAdminParams(pm, "source", "event_type", "event_key", "actor_key", "target_type", "target_key", "keyword", "created_from", "created_to", "risk_level", "document_id", "limit", "offset"); res != nil {
 			return id, res, nil
 		}
 		createdFrom, ok := getOptionalJSONRPCTime(pm, "created_from")
@@ -458,7 +488,13 @@ func (d *jsonrpcDispatcher) handleAdmin(
 		if createdTo != nil {
 			createdToValue = *createdTo
 		}
-		result, err := d.adminManageUC.ListRuntimeAuditEvents(ctx, biz.RuntimeAuditEventListFilter{
+		access, res := d.auditDocumentAccess(ctx)
+		if res != nil {
+			return id, res, nil
+		}
+		filter := biz.RuntimeAuditEventListFilter{
+			Access:      access,
+			RiskLevel:   getString(pm, "risk_level"),
 			Source:      getString(pm, "source"),
 			EventType:   getString(pm, "event_type"),
 			EventKey:    getString(pm, "event_key"),
@@ -470,7 +506,11 @@ func (d *jsonrpcDispatcher) handleAdmin(
 			CreatedTo:   createdToValue,
 			Limit:       getInt(pm, "limit", 50),
 			Offset:      getInt(pm, "offset", 0),
-		})
+		}
+		if res := checkAuditFilter(pm, &filter); res != nil {
+			return id, res, nil
+		}
+		result, err := d.adminManageUC.ListRuntimeAuditEvents(ctx, filter)
 		if err != nil {
 			return id, d.mapAdminManageError(ctx, err), nil
 		}
@@ -478,10 +518,11 @@ func (d *jsonrpcDispatcher) handleAdmin(
 			Code:    errcode.OK.Code,
 			Message: errcode.OK.Message,
 			Data: newDataStruct(map[string]any{
-				"events": runtimeAuditEventsToAny(result.Events),
-				"total":  result.Total,
-				"limit":  result.Limit,
-				"offset": result.Offset,
+				"events":         runtimeAuditEventsToAny(result.Events),
+				"document_types": access.Options(),
+				"total":          result.Total,
+				"limit":          result.Limit,
+				"offset":         result.Offset,
 			}),
 		}, nil
 

@@ -28,24 +28,7 @@ export async function prepareProductionOutsourcingOrder(params) {
   return value
 }
 
-function requireProductionOrderID(value) {
-  if (!positiveSafeInteger(value)) {
-    throw new Error('请选择有效的生产订单')
-  }
-  return value
-}
-
-export async function getProductionWip(productionOrderID, options = {}) {
-  const normalizedOrderID = requireProductionOrderID(productionOrderID)
-  const result = await rpc.call(
-    RpcMethod.production_wip.GET_PRODUCTION_WIP,
-    { production_order_id: normalizedOrderID },
-    options
-  )
-  return validateProductionWipAggregate(dataOf(result), {
-    productionOrderID: normalizedOrderID,
-  })
-}
+export { getProductionWip } from '../utils/productionReadback.mjs'
 
 export async function executeProductionWipAction(action, values = {}) {
   const params = buildProductionWipActionParams(action, values)

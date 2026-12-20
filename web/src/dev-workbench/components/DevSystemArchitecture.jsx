@@ -1,6 +1,5 @@
 import React from 'react'
-import { ArrowLeftOutlined } from '@ant-design/icons'
-import { Button } from 'antd'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import {
   DEV_SYSTEM_ARCHITECTURE_FULL,
   DEV_SYSTEM_ARCHITECTURE_SECTIONS,
@@ -23,7 +22,6 @@ export default function DevSystemArchitecture({
   selectedId,
   reading,
   onSelect,
-  onBack,
   inspectorProps,
   visible,
   getCanvasPresentation,
@@ -42,7 +40,8 @@ export default function DevSystemArchitecture({
             graph={section}
             headingProps={{ tabIndex: -1 }}
           >
-            <DevRelationshipCanvas
+            <DiagramViewer
+              renderer={DevRelationshipCanvas}
               graph={section}
               selectedId={selectedId}
               onSelect={onSelect}
@@ -74,15 +73,6 @@ export default function DevSystemArchitecture({
           </RelationshipCard>
         </div>
       ))}
-      <div>
-        <Button
-          size="small"
-          icon={<ArrowLeftOutlined aria-hidden="true" />}
-          onClick={onBack}
-        >
-          返回总览
-        </Button>
-      </div>
     </div>
   )
 }

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFile, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
-import { openBusinessTableTool } from './businessTableTools.mjs'
+import { openBusinessTableTool, readListWorkbook } from './businessTableTools.mjs'
 import { selectWarehouseView } from './warehouseNavigationActions.mjs'
 import { clickERPThemeOption } from './themeAssertions.mjs'
 import { collapseBusinessSplit } from './businessSplitActions.mjs'
@@ -77,10 +77,10 @@ function assertAlignedGrid(result) {
         `表头与表体列宽一致: ${JSON.stringify(column)}`
       ) } }
 }
-async function exportCSV(page) {
+async function exportHeaders(page) {
   const pending = page.waitForEvent('download')
   await openBusinessTableTool(page, '导出筛选结果')
-  return readFile(await (await pending).path(), 'utf8')
+  return (await readListWorkbook(await pending))[0]
 }
 
 const productWidthBudget = {
@@ -359,7 +359,7 @@ export function createBusinessColumnWidthScenarios({
           { assert.ok(labels.includes(label), label) }
         for (const label of optionalLabels)
           { assert.equal(labels.includes(label), false, label) }
-        const csv = await exportCSV(page)
+        const headers = await exportHeaders(page)
         for (const label of [
           '物流信息',
           '明细行',
@@ -368,7 +368,7 @@ export function createBusinessColumnWidthScenarios({
           '总净重（克）',
         ])
           { assert.ok(
-            csv.split('\n')[0].includes(label),
+            headers.includes(label),
             `${label} 不因默认收起而丢失导出`
           ) }
         await openBusinessTableTool(page, '列设置')
@@ -476,7 +476,7 @@ export function createBusinessColumnWidthScenarios({
         })
         await balanceDetails.getByText('存货类型', { exact: true }).waitFor()
         await balanceDetails.locator('.ant-modal-close').click()
-        const csv = await exportCSV(page)
+        const headers = await exportHeaders(page)
         for (const label of [
           '存货类型',
           '库存项',
@@ -485,7 +485,7 @@ export function createBusinessColumnWidthScenarios({
           '待查货包装',
           '可发货数量',
         ])
-          { assert.ok(csv.split('\n')[0].includes(label), label) }
+          { assert.ok(headers.includes(label), label) }
         await selectWarehouseView(page, '库存变动记录')
         await page.locator(rowSelector).first().waitFor()
         const transactions = await grid(page)

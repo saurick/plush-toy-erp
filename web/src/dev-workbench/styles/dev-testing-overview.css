@@ -1,5 +1,8 @@
-.erp-dev-testing-overview__receipt {
-  margin-block-end: var(--dev-workbench-section-gap);
+.erp-dev-testing-overview__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 0 var(--dev-workbench-panel-padding-inline) 10px;
 }
 
 .erp-dev-testing-scenario-summary {
@@ -158,18 +161,52 @@
 }
 
 .erp-dev-testing-overview__results small {
+  font-size: var(--erp-font-caption);
   color: var(--erp-text-muted);
 }
 
 @media (width <= 767px) {
-  .erp-dev-testing-overview__results :is(th, td) {
-    padding-inline: var(--dev-workbench-section-gap);
+  .erp-dev-tool-table.erp-dev-testing-overview__results {
+    display: block;
+    min-width: 0;
+  }
+
+  .erp-dev-testing-overview__results thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .erp-dev-testing-overview__results tbody {
+    display: grid;
+  }
+
+  .erp-dev-testing-overview__results tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    padding-block: 5px;
+    border-block-end: 1px solid var(--erp-border);
+  }
+
+  .erp-dev-testing-overview__results tbody :is(th, td) {
+    width: auto;
+    min-width: 0;
+    padding: 3px var(--dev-workbench-section-gap);
+    border-block-end: 0;
+  }
+
+  .erp-dev-testing-overview__results tbody td:nth-child(n + 3) {
+    grid-column: 1 / -1;
+    color: var(--erp-text-muted);
   }
 }
 
-.erp-dev-testing-chain__lanes,
 .erp-dev-testing-chain__steps {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -180,7 +217,6 @@
   min-width: 0;
 }
 
-.erp-dev-testing-chain__lane .ant-btn,
 .erp-dev-testing-chain__steps .ant-btn {
   justify-content: flex-start;
   width: 100%;
@@ -190,11 +226,6 @@
   padding: 5px 8px;
   text-align: start;
   white-space: normal;
-}
-
-.erp-dev-testing-chain__lane .ant-btn[aria-expanded='true'] {
-  border-color: var(--erp-primary);
-  background: var(--erp-primary-softer);
 }
 
 .erp-dev-testing-chain__batch,
@@ -223,23 +254,134 @@
   color: var(--erp-text-muted);
 }
 
-.erp-dev-testing-chain__batch-status > strong {
+.erp-dev-testing-chain__batch-status > strong[role='alert'] {
   color: var(--erp-visual-danger-text);
 }
 
-.erp-dev-testing-chain__lanes {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 216px), 1fr));
+.erp-dev-testing-chain {
+  container: testing-chains / inline-size;
 }
 
-.erp-dev-testing-chain__lane {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  min-width: 0;
-  padding: 8px;
+.erp-dev-testing-chain__lanes {
   border: 1px solid var(--erp-border);
   border-radius: 8px;
+}
+
+.erp-dev-testing-chain__columns,
+.erp-dev-testing-chain__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(292px, 1.5fr) minmax(110px, .74fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  padding: 7px 10px;
+}
+
+.erp-dev-testing-chain__columns,
+.erp-dev-testing-chain__lane h3 {
   background: var(--erp-surface-bg-soft);
+}
+
+.erp-dev-testing-chain__columns {
+  color: var(--erp-text-muted);
+  font-weight: 600;
+}
+
+.erp-dev-testing-chain__lane h3 {
+  padding: 4px 10px;
+  border-block: 1px solid var(--erp-border);
+}
+
+.erp-dev-testing-chain__row {
+  width: 100%;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  background: transparent;
+}
+
+.erp-dev-testing-chain__lane li + li {
+  border-block-start: 1px solid var(--erp-border);
+}
+
+.erp-dev-testing-chain__row:is(:hover, :focus-visible, [aria-expanded='true']) {
+  background: var(--erp-primary-softer);
+  box-shadow: inset 0 0 0 1px var(--erp-primary);
+}
+
+.erp-dev-testing-chain__row[aria-expanded='true'] > strong {
+  color: var(--erp-primary-strong);
+}
+
+.erp-dev-test-result,
+.erp-dev-test-reason {
+  display: grid;
+  color: var(--erp-text-muted);
+}
+
+.erp-dev-test-legend,
+.erp-dev-test-legend > span,
+.erp-dev-test-track,
+.erp-dev-test-track__marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  min-width: 0;
+}
+
+.erp-dev-test-legend {
+  color: var(--erp-text-muted);
+}
+
+.erp-dev-test-legend > span {
+  gap: 4px;
+}
+
+.erp-dev-test-track__marks {
+  gap: 2px;
+  flex: 1;
+}
+
+.erp-dev-test-track {
+  font-variant-numeric: tabular-nums;
+  max-width: 395px;
+}
+
+.erp-dev-test-track__marks > span {
+  display: flex;
+}
+
+.erp-dev-test-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 17px;
+  border: 1px solid currentcolor;
+  border-radius: 3px;
+  background: color-mix(in srgb, currentcolor 8%, var(--erp-surface-bg));
+  color: var(--erp-text-subtle);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.erp-dev-test-mark[data-state='omitted'] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.erp-dev-test-mark[data-state='passed'] {
+  color: var(--erp-visual-success-text);
+}
+
+.erp-dev-test-mark:is([data-state='changed'], [data-state='drift']),
+.erp-dev-test-reason > span {
+  color: var(--erp-warning-text);
+}
+
+.erp-dev-test-mark:is([data-state='failed'], [data-state='blocked']) {
+  color: var(--erp-visual-danger-text);
 }
 
 .erp-dev-testing-chain__lane h3,
@@ -249,14 +391,11 @@
 }
 
 .erp-dev-testing-chain__lane ul {
-  display: grid;
-  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.erp-dev-testing-chain__node,
 .erp-dev-testing-chain__step-label {
   display: grid;
   flex: 1;
@@ -318,9 +457,6 @@
   white-space: normal;
 }
 
-.erp-dev-testing-chain__steps {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-}
 
 .erp-dev-testing-chain__step-feedback {
   display: flex;
@@ -363,11 +499,30 @@
   overflow-x: auto;
 }
 
-@media (width <= 767px) {
-  .erp-dev-testing-chain__lanes {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 147px), 1fr));
+@container testing-chains (width < 730px) {
+  .erp-dev-testing-chain__columns {
+    display: none;
   }
 
+  .erp-dev-testing-chain__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .erp-dev-test-track,
+  .erp-dev-test-reason {
+    grid-column: 1 / -1;
+  }
+
+  .erp-dev-test-result {
+    grid-area: 1 / 2;
+  }
+
+  .erp-dev-test-reason:empty {
+    display: none;
+  }
+}
+
+@media (width <= 767px) {
   .erp-dev-testing-chain__report {
     min-height: 44px;
   }

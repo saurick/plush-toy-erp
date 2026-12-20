@@ -1,9 +1,10 @@
 import React from 'react'
 import { Remarkable } from 'remarkable'
 import RemarkableReactRenderer from 'remarkable-react'
-import { MermaidDiagram } from '../diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '../diagram/DiagramViewer.jsx'
 import {
   extractMarkdownHeadings,
+  MARKDOWN_GUIDE_MARKER,
   MARKDOWN_OVERVIEW_MARKER,
   readMarkdownAnchorPrefix,
   stripMarkdownReaderDirectives,
@@ -13,7 +14,7 @@ export { extractMarkdownHeadings }
 
 const CARD_LIST_MARKER = '<!-- dev-docs:cards -->'
 
-function markReaderBlocks({ tokens }, { cardLists, documentOverviews }) {
+function markReaderBlocks({ tokens }, { cardLists, documentOverviews, renderGuide }) {
   for (let index = tokens.length - 4; index >= 0; index -= 1) {
     const open = tokens[index]
     const text = tokens[index + 1]
@@ -22,12 +23,19 @@ function markReaderBlocks({ tokens }, { cardLists, documentOverviews }) {
     if (open.type !== 'paragraph_open' || open.level !== 0 ||
         text.type !== 'inline' || close.type !== 'paragraph_close' || next.level !== 0) continue
 
-    if (cardLists && text.content === CARD_LIST_MARKER && next.type === 'bullet_list_open') {
+    const guide = renderGuide && MARKDOWN_GUIDE_MARKER.exec(text.content)?.[1]
+    if (guide && next.type === (guide === 'steps' ? 'ordered_list_open' : 'bullet_list_open')) {
+      next.readerGuide = guide
+      tokens.splice(index, 3)
+    } else if (cardLists && text.content === CARD_LIST_MARKER && next.type === 'bullet_list_open') {
       next.cardList = true
       tokens.splice(index, 3)
     } else if (documentOverviews && text.content === MARKDOWN_OVERVIEW_MARKER) {
       if (next.type === 'table_open') next.docOverview = 'table'
-      if (next.type === 'ordered_list_open') next.docOverview = 'steps'
+      if (next.type === 'ordered_list_open') {
+        next.docOverview = 'steps'
+        if (renderGuide) next.readerGuide = 'steps'
+      }
       if (next.type === 'bullet_list_open' && next.cardList) next.docOverview = 'cards'
       const language = next.type === 'fence' ? fenceLanguage(next.params) : ''
       if (['mermaid', 'erp-diagram'].includes(language)) next.docOverview = language
@@ -64,9 +72,10 @@ function fenceLanguage(params) {
 }
 
 function MarkdownPre({ type, params, content, children, renderFence, docOverview }) {
-  if (type !== 'fence') return <pre>{children}</pre>
-  const language = fenceLanguage(params)
-  const rendered = language === 'mermaid' ? <MermaidDiagram chart={content} /> : renderFence?.(language, content)
+  const language = type === 'fence' ? fenceLanguage(params) : ''
+  const custom = renderFence?.(language, content)
+  if (custom === null) return null
+  const rendered = custom ?? (language === 'mermaid' ? <DiagramViewer chart={content} /> : undefined)
   if (!rendered) return <pre>{children}</pre>
   return docOverview ? <div data-docs-overview={docOverview}>{rendered}</div> : rendered
 }
@@ -83,8 +92,14 @@ const renderMarkdownNode = (node, headingQueue, options) => {
   const children = React.Children.map(node.props.children, (child) =>
     renderMarkdownNode(child, headingQueue, options)
   )
+  if (renderLink && children?.length === 0 && (['ul', 'ol', 'li'].includes(elementType) || node.type === MarkdownList)) return null
 
   if (!nextHeading) {
+    const guide = node.props['data-reader-guide']
+    if (guide && options.renderGuide) {
+      const result = options.renderGuide(guide, children, node.props['data-docs-overview'])
+      if (result) return result
+    }
     if (node.type === MarkdownPre && renderFence) {
       return React.cloneElement(node, { renderFence }, children)
     }
@@ -113,11 +128,18 @@ const renderMarkdownNode = (node, headingQueue, options) => {
 }
 
 // Markdown md展示
-export const Markdown = ({ source, headings, renderHeading, resolveLinkHref, renderLink, renderFence, cardLists = false, documentOverviews = false, hideSkillManifest = false }) => {
+export const Markdown = ({ source, headings, renderHeading, resolveLinkHref, renderLink, renderFence, renderGuide, renderBlocks, cardLists = false, documentOverviews = false, hideSkillManifest = false }) => {
   const md = new Remarkable()
   md.core.ruler.after('inline', 'table_anchors', markTableAnchors)
-  if (cardLists || documentOverviews) {
-    md.core.ruler.after('inline', 'reader_blocks', (state) => markReaderBlocks(state, { cardLists, documentOverviews }))
+  if (renderFence) {
+    md.core.ruler.after('inline', 'reader_code_blocks', ({ tokens }) => {
+      for (const token of tokens) {
+        if (token.type === 'code') token.type = 'fence'
+      }
+    })
+  }
+  if (cardLists || documentOverviews || renderGuide) {
+    md.core.ruler.after('inline', 'reader_blocks', (state) => markReaderBlocks(state, { cardLists, documentOverviews, renderGuide }))
   }
   const ReactRenderer =
     RemarkableReactRenderer.default || RemarkableReactRenderer
@@ -126,6 +148,7 @@ export const Markdown = ({ source, headings, renderHeading, resolveLinkHref, ren
       docOverview: (value, type) => ['table', 'ol'].includes(type) ? { key: 'data-docs-overview', value } : undefined,
       readerAnchorId: 'id',
       readerAnchorType: 'data-markdown-anchor',
+      readerGuide: 'data-reader-guide',
     },
     components: {
       pre: MarkdownPre,
@@ -133,11 +156,12 @@ export const Markdown = ({ source, headings, renderHeading, resolveLinkHref, ren
     },
   })
   const headingQueue = [...(headings ?? extractMarkdownHeadings(source, [1, 2, 3, 4, 5, 6]))]
-  const renderSource = stripMarkdownReaderDirectives(source, { keepOverview: documentOverviews, hideSkillManifest })
-  const renderOptions = { renderHeading, resolveLinkHref, renderLink, renderFence }
-  const nodes = React.Children.map(md.render(renderSource), (node) =>
+  const renderSource = stripMarkdownReaderDirectives(source, { keepOverview: documentOverviews, keepGuides: Boolean(renderGuide), hideSkillManifest })
+  const renderOptions = { renderHeading, resolveLinkHref, renderLink, renderFence, renderGuide }
+  const rendered = React.Children.map(md.render(renderSource), (node) =>
     renderMarkdownNode(node, headingQueue, renderOptions)
   ) || []
+  const nodes = renderBlocks ? renderBlocks(rendered) : rendered
   // React refresh traverses sibling fibers recursively. Bound each group so
   // long references remain refreshable without changing DOM or anchor order.
   const groups = []

@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo } from 'react'
 import { Form, Input } from 'antd'
+import TemplateDraftImport from '../business-list/TemplateDraftImport.jsx'
+import { countDraft, countHeaders, countTemplate } from '../../utils/draftWorkbooks.mjs'
 import BusinessGroupedLineItems from '../business-list/BusinessGroupedLineItems.jsx'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import { inventoryOperationRequiresApproval } from '../../utils/inventoryOperationTransition.mjs'
@@ -117,6 +119,9 @@ export default function InventoryOperationModal({
     })
   }, [effectiveType, form, isEdit, open, operation, sourceRows])
 
+  const countRows = open && !isEdit && effectiveType === 'CYCLE_COUNT'
+    ? countTemplate(sourceRows, (row, i) => selectedInventoryText(row, resolveSourceLabels?.(row, i) || sourceLabels || {}))
+    : []
   const submit = async () => {
     try {
       await onSubmit?.(await form.validateFields())
@@ -141,6 +146,20 @@ export default function InventoryOperationModal({
       {inventoryOperationRequiresApproval(effectiveType) && !isEdit ? (
         <ProcessSubmissionRoute processKey="inventory_adjustment_approval" customerKey={customerKey} open={open} />
       ) : null}
+      {countRows.length > 0 && (
+        <TemplateDraftImport
+          key={countRows.map(([key]) => key).join('|')}
+          title="库存盘点"
+          label="导入实盘数"
+          action="填入实盘数量"
+          headers={countHeaders}
+          templateRows={countRows}
+          disabled={loading || !quantityUnitOptions.length}
+          guide="先下载本次选定库存，仅填写实盘数量。导入会替换本次表单的实盘数，仍须提交他人复核。"
+          prepare={(rows) => countDraft(rows, sourceRows, countRows, quantityUnitOptions)}
+          apply={({ values }) => form.setFields(values.map((value, i) => ({ name: ['items', i, 'counted_quantity'], value })))}
+        />
+      )}
       <BusinessForm
         name="inventory-operation"
         form={form}

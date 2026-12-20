@@ -522,6 +522,9 @@ func (r *productionOrderRepo) closeProductionOrder(ctx context.Context, in *biz.
 	if current.Version != in.ExpectedVersion {
 		return nil, biz.ErrProductionOrderConflict
 	}
+	if current.PlanReview != nil && current.PlanReview.Decision == "" {
+		return nil, biz.ErrProductionReviewPending
+	}
 	if current.Status != biz.ProductionOrderStatusReleased {
 		return nil, biz.ErrProductionOrderInvalidState
 	}
@@ -791,6 +794,9 @@ func (r *productionOrderRepo) cancelProductionOrder(ctx context.Context, in *biz
 	}
 	if current.Version != in.ExpectedVersion {
 		return nil, biz.ErrProductionOrderConflict
+	}
+	if current.PlanReview != nil && current.PlanReview.Decision == "" {
+		return nil, biz.ErrProductionReviewPending
 	}
 	if current.Status != biz.ProductionOrderStatusDraft && current.Status != biz.ProductionOrderStatusReleased {
 		return nil, biz.ErrProductionOrderInvalidState
@@ -1532,7 +1538,8 @@ func entProductionOrderToBiz(row *ent.ProductionOrder) *biz.ProductionOrder {
 		return nil
 	}
 	return &biz.ProductionOrder{
-		ID: row.ID, OrderNo: row.OrderNo, Status: row.Status, Version: row.Version,
+		PlanReview: row.PlanReview,
+		ID:         row.ID, OrderNo: row.OrderNo, Status: row.Status, Version: row.Version,
 		PlannedStartAt: row.PlannedStartAt, PlannedEndAt: row.PlannedEndAt, Note: row.Note,
 		CloseReason: row.CloseReason, CancelReason: row.CancelReason, CreatedBy: row.CreatedBy,
 		ReleasedBy: row.ReleasedBy, ClosedBy: row.ClosedBy, CancelledBy: row.CancelledBy,

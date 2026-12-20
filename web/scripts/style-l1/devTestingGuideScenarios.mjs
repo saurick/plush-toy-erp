@@ -1,11 +1,18 @@
+import { verifyReadingDivider } from './splitDividerAssertions.mjs'
 export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverflow }) {
   const writes = new WeakMap()
+  const coverageReads = new WeakMap()
   return [{
     name: 'dev-testing-guide-minimal-desktop-light',
     path: '/__dev/testing?view=guide&customer=yoyoosun',
     viewport: { width: 1280, height: 720 },
     beforeNavigate: async (page) => {
       writes.set(page, [])
+      coverageReads.set(page, [])
+      await page.route('**/__dev/api/qa/coverage{,/snapshot}', (route) => {
+        coverageReads.get(page).push(new URL(route.request().url()).pathname)
+        return route.fulfill({ json: { status: 'missing' } })
+      })
       await page.route('**/__dev/api/**', (route) => {
         if (route.request().method() === 'GET') return route.fallback()
         writes.get(page).push(route.request().url())
@@ -25,11 +32,28 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       await directory.waitFor()
       assert.deepEqual(await directory.getByRole('tab').allTextContents(), ['全项目测试流程', '链路覆盖与待复验', '测试方式', '工具与框架', '真机回归', '增长验证'])
       assert.equal(await body.getByRole('tablist').count(), 1)
-      assert.equal(await header.getByRole('link', { name: '返回验证总览', exact: true }).getAttribute('href'), '/__dev/quality')
+      assert.equal(await header.getByRole('tab', { name: '本次验证', exact: true }).getAttribute('href'), '/__dev/quality')
       await search.waitFor()
       await flow.and(page.locator('[aria-busy="false"]')).waitFor()
       assert.equal(await directory.getByRole('tab', { name: '全项目测试流程' }).getAttribute('aria-selected'), 'true')
       assert.equal(await flow.getByRole('heading', { name: '全项目测试流程', exact: true }).count(), 0)
+      const mainPath = flow.getByRole('group', { name: '提交与推送主线' })
+      const localPath = flow.getByRole('group', { name: '可选本地诊断' })
+      await mainPath.getByRole('button', { name: /^按改动选测/u, pressed: true }).waitFor()
+      await verifyReadingDivider(page, '调整验证分类宽度')
+      assert.equal(await mainPath.getByRole('button').count(), 6)
+      assert.equal(await localPath.getByRole('button').count(), 2)
+      await localPath.getByRole('button', { name: /^工作区回执/u }).press('Enter')
+      await flow.getByText('只证明对应本地范围。', { exact: true }).waitFor()
+      assert.deepEqual(coverageReads.get(page), [], '读门禁地图无需加载覆盖报告')
+      await Promise.all([
+        page.waitForResponse((response) => response.url().endsWith('/__dev/api/qa/coverage')),
+        page.waitForResponse((response) => response.url().endsWith('/__dev/api/qa/coverage/snapshot')),
+        flow.getByRole('button', { name: '关键规则与用例', exact: true }).click(),
+      ])
+      assert.deepEqual([...new Set(coverageReads.get(page))].sort(), ['/__dev/api/qa/coverage', '/__dev/api/qa/coverage/snapshot'])
+      await flow.getByRole('button', { name: '测试流程总览', exact: true }).click()
+      await mainPath.getByRole('button', { name: /^按改动选测/u, pressed: true }).waitFor()
       for (const width of [1280, 1024]) {
         await page.setViewportSize({ width, height: 720 })
         const [headerBox, toolbarBox, docsBox, projectBox, searchBox] = await Promise.all([
@@ -41,7 +65,41 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
         assert(searchBox.y - projectBox.y <= 16, `${width}px 下流程搜索直接出现在内容面顶部`)
         await assertNoHorizontalOverflow(page, `测试指引首屏 ${width}px`)
       }
+      await flow.locator('.ant-segmented-item-label').filter({ hasText: '按改动选测' }).click()
+      const pick = flow.getByRole('combobox', { name: '本次改动' })
+      await pick.press('Enter')
+      await page.locator('.ant-select-item-option-content').filter({ hasText: '移动端输入与附件' }).click()
+      await flow.getByRole('button', { name: '手机真机', exact: true }).click()
+      const matrix = page.getByRole('table', { name: '改动与测试方式匹配矩阵' })
+      await matrix.getByRole('button', { name: '手机真机', exact: true, pressed: true }).waitFor()
+      assert.equal(await matrix.locator('tbody tr').count(), 10)
+      assert.equal(await matrix.locator('thead button').count(), 8)
+      for (const [method, tool] of [['手机真机', 'UiAutomator2'], ['真实数据库', 'PostgreSQL'], ['浏览器与模拟接口', 'Playwright']]) {
+        await matrix.getByRole('button', { name: method, exact: true }).click()
+        await matrix.getByRole('button', { name: method, exact: true, pressed: true }).waitFor()
+        await body.getByRole('button', { name: '查看工具与证据', exact: true }).click()
+        await body.getByRole('group', { name: '用途、工具与证据路径' }).getByRole('button', { pressed: true }).filter({ hasText: tool }).waitFor()
+        await page.goBack()
+        await matrix.getByRole('button', { name: method, exact: true, pressed: true }).waitFor()
+      }
+      await matrix.getByRole('button', { name: '移动端输入与附件 · 手机真机，建议匹配' }).click()
+      await matrix.getByRole('button', { name: '手机真机', exact: true, pressed: true }).waitFor()
+      await directory.getByRole('tab', { name: '真机回归' }).click()
+      const phone = body.getByRole('group', { name: '手机操作示意' })
+      await phone.getByRole('button', { name: '模拟提交' }).click()
+      await phone.getByText('提交结果未知').waitFor()
+      await phone.getByRole('button', { name: '恢复会话' }).click()
+      await phone.getByRole('button', { name: '模拟显式重试' }).click()
+      await phone.getByText('核对是否重复').waitFor()
+      await body.getByRole('button', { name: '系统输入与布局', exact: true }).click()
+      await phone.getByRole('button', { name: '输入中文' }).click()
+      await phone.getByLabel('中文键盘示意').waitFor()
+      await phone.getByRole('button', { name: '收起键盘' }).click()
+      await phone.getByRole('button', { name: '核对布局' }).waitFor()
+      assert.equal(await phone.getByLabel('中文键盘示意').count(), 0)
       await directory.getByRole('tab', { name: '测试方式', exact: true }).click()
+      const disclosure = body.locator('.erp-dev-test-source summary')
+      await disclosure.click()
       const methods = page.getByRole('table', { name: '自动化测试方式', exact: true })
       await methods.waitFor()
       assert.equal(await directory.getByRole('tab', { name: '测试方式' }).getAttribute('aria-selected'), 'true')
@@ -55,6 +113,7 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       await directory.waitFor()
       assert.equal(await directory.getByRole('tab').count(), 6, '原位查看后目录仍可直接选择')
       await directory.getByRole('tab', { name: '工具与框架', exact: true }).click()
+      await disclosure.click()
       const tools = page.getByRole('table', { name: '工具与证据对照', exact: true })
       await tools.getByRole('cell', { name: 'Playwright、项目 Style L1' }).waitFor()
       assert.deepEqual(await tools.getByRole('columnheader').allTextContents(), ['验证用途', '工具与框架', '对应证据'])
@@ -113,10 +172,10 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
 
       const retiredURL = new URL('/__dev/testing?view=test-sources&kind=go&q=TestPurchaseReceipt&sourcePage=2', page.url())
       await page.goto(retiredURL.href)
-      await page.getByRole('heading', { name: '验证总览', exact: true, level: 1 }).waitFor()
-      await page.getByRole('table', { name: '最近验证结果', exact: true }).waitFor()
+      await page.getByRole('heading', { name: '改动核对', exact: true, level: 1 }).waitFor()
+      await page.getByRole('group', { name: '验证路径', exact: true }).waitFor()
       assert.equal(await page.getByRole('region', { name: '全项目测试源码', exact: true }).count(), 0)
-      await assertNoHorizontalOverflow(page, '旧测试源码地址回到测试总览')
+      await assertNoHorizontalOverflow(page, '旧测试源码地址回到验证概览')
       assert.deepEqual(writes.get(page), [], '查看、返回、恢复和复制不能运行检查')
     },
   }]

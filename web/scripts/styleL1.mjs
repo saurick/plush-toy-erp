@@ -6,6 +6,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium, webkit } from 'playwright'
+import { assertVisibleDiagrams } from './style-l1/diagramGeometryScenario.mjs'
 import { createBusinessActionAssertions } from './style-l1/businessActionAssertions.mjs'
 import { createBusinessListAssertions } from './style-l1/businessListAssertions.mjs'
 import { createDashboardAssertions } from './style-l1/dashboardAssertions.mjs'
@@ -1097,6 +1098,7 @@ async function runScenarioOnce(browser, scenario) {
     }
 
     await scenario.verify(page)
+    await assertVisibleDiagrams(page, scenario.name)
     if (page.viewportSize()?.width <= 600) {
       await assertMobileEditableInputSize(page, scenario.name)
     }

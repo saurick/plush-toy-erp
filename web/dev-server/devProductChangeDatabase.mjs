@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import pg from 'pg'
 import {
+  appendChangeEvidence,
   applyProductChange,
   normalizeLegacyProductChange,
   ProductChangeError,
@@ -90,38 +91,47 @@ export function createProductChangeStore({ readDsn = readConnection } = {}) {
     }
   }
 
+  function persist(body, apply) {
+    const { requestId, ...command } = body
+    const digest = DIGEST(command)
+    return withDatabase(async (client) => {
+      const receipt = await client.query(
+        'INSERT INTO workbench_changes.write_receipts (request_id, digest) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        [requestId, digest]
+      )
+      if (!receipt.rowCount) {
+        const { rows: [previous] } = await client.query(
+          'SELECT digest, record_id FROM workbench_changes.write_receipts WHERE request_id = $1',
+          [requestId]
+        )
+        if (previous.digest !== digest) throw new ProductChangeError('requestConflict')
+        return getRecord(client, previous.record_id)
+      }
+      const previous = command.action === 'create' ? null : await getRecord(client, command.id, true)
+      const { id, ...next } = apply(previous, command, new Date().toISOString())
+      const { rows: [saved] } = previous
+        ? await client.query('UPDATE workbench_changes.records SET content = $1 WHERE id = $2 RETURNING id, content', [next, id])
+        : await client.query('INSERT INTO workbench_changes.records (content) VALUES ($1) RETURNING id, content', [next])
+      await client.query(
+        'UPDATE workbench_changes.write_receipts SET record_id = $1 WHERE request_id = $2',
+        [saved.id, requestId]
+      )
+      return recordRow(saved)
+    }, true)
+  }
+
   return {
     list: () => withDatabase(async (client) => {
       const { rows } = await client.query('SELECT id, content FROM workbench_changes.records ORDER BY id DESC')
       return rows.map(recordRow)
     }),
-    save(body) {
-      const { requestId, ...command } = checkedWrite(body)
-      const digest = DIGEST(command)
-      return withDatabase(async (client) => {
-        const receipt = await client.query(
-          'INSERT INTO workbench_changes.write_receipts (request_id, digest) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-          [requestId, digest]
-        )
-        if (!receipt.rowCount) {
-          const { rows: [previous] } = await client.query(
-            'SELECT digest, record_id FROM workbench_changes.write_receipts WHERE request_id = $1',
-            [requestId]
-          )
-          if (previous.digest !== digest) throw new ProductChangeError('requestConflict')
-          return getRecord(client, previous.record_id)
-        }
-        const previous = command.action === 'create' ? null : await getRecord(client, command.id, true)
-        const { id, ...next } = applyProductChange(previous, command, new Date().toISOString())
-        const { rows: [saved] } = previous
-          ? await client.query('UPDATE workbench_changes.records SET content = $1 WHERE id = $2 RETURNING id, content', [next, id])
-          : await client.query('INSERT INTO workbench_changes.records (content) VALUES ($1) RETURNING id, content', [next])
-        await client.query(
-          'UPDATE workbench_changes.write_receipts SET record_id = $1 WHERE request_id = $2',
-          [saved.id, requestId]
-        )
-        return recordRow(saved)
-      }, true)
+    get: (id) => withDatabase((client) => getRecord(client, id)),
+    save: (body) => persist(checkedWrite(body), applyProductChange),
+    // 验证与验收由本机受控入口提供。浏览器的保存协议只允许需求编辑。
+    appendEvidence(body) {
+      if (!['verify', 'accept'].includes(body.action)) throw new ProductChangeError('invalid')
+      checkedWrite({ ...body, action: 'correct' })
+      return persist(body, appendChangeEvidence)
     },
     importLegacy(records) {
       if (!Array.isArray(records) || !records.length) throw new ProductChangeError('legacyImport')

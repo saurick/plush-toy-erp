@@ -139,6 +139,7 @@ test('permission menu projection: 页内操作自动补齐唯一明确的页面�
   assert.deepEqual(result.autoAdded, [
     {
       permissionKey: 'finance.receivable.read',
+      triggerKey: 'finance.receivable.confirm',
       menuKey: 'receivables',
     },
   ])
@@ -167,6 +168,7 @@ test('permission menu projection: 跨页面操作只补主办理页面，不连�
   assert.deepEqual(result.autoAdded, [
     {
       permissionKey: 'finance.payable.read',
+      triggerKey: 'finance.payable.confirm',
       menuKey: 'payables',
     },
   ])
@@ -185,6 +187,7 @@ test('permission menu projection: 关闭单一页面入口时移除仅在该页�
   assert.deepEqual(result.autoRemoved, [
     {
       permissionKey: 'finance.receivable.confirm',
+      triggerKey: 'finance.receivable.read',
       menuKey: 'receivables',
     },
   ])

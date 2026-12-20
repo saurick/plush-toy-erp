@@ -74,6 +74,9 @@ type RuntimeAuditEventCreate struct {
 }
 
 type RuntimeAuditEventListFilter struct {
+	RiskLevel   string
+	DocumentID  int
+	Access      DocumentAuditAccess
 	Source      string
 	EventType   string
 	EventKey    string
@@ -499,6 +502,12 @@ func EnrichRuntimeAuditEvent(event RuntimeAuditEvent) RuntimeAuditEvent {
 	event.ActorKey = auditPayloadActorKey(event.Payload)
 	event.TargetType = auditPayloadTargetValue(event.Payload, "type")
 	event.TargetKey = auditPayloadTargetValue(event.Payload, "key")
+	if event.Source == BusinessAuditSource {
+		action := documentAuditAction(event.EventType, event.EventKey)
+		event.ActionLabel, event.RiskLevel = action.label, action.risk
+		event.Summary = DocumentAuditLabel(event.EventType) + " " + event.TargetKey + " · " + event.ActionLabel
+		return event
+	}
 	event.ActionLabel, event.RiskLevel = runtimeAuditActionLabelAndRisk(event.EventKey)
 	event.Summary = runtimeAuditSummary(event)
 	return event
@@ -524,57 +533,43 @@ func runtimeAuditActionLabelAndRisk(eventKey string) (string, string) {
 	if strings.HasPrefix(strings.TrimSpace(eventKey), legalNoticeReceiptEventPrefix) {
 		return "隐私与使用规则知悉", "normal"
 	}
-	switch strings.TrimSpace(eventKey) {
-	case "payment_method.create":
-		return "新增付款方式", "normal"
-	case "payment_method.update":
-		return "修改付款方式", "normal"
-	case "payment_method.delete":
-		return "删除未使用付款方式", "warning"
-	case "payment_method.recommendation.set":
-		return "付款方式推荐变更", "normal"
-	case "admin_user.create":
-		return "新建管理员", "warning"
-	case "admin_user.roles.set":
-		return "账号角色变更", "warning"
-	case "admin_user.profile.set":
-		return "员工资料变更", "normal"
-	case "admin_user.disabled.set":
-		return "账号启停变更", "high"
-	case "admin_user.revoked":
-		return "账号正式注销", "high"
-	case "admin_user.password.reset":
-		return "密码重置", "high"
-	case "admin_user.password.change":
-		return "自行修改密码", "normal"
-	case "role.permissions.set":
-		return "角色权限变更", "high"
-	case "role.settings.set":
-		return "岗位设置变更", "high"
-	case "role.navigation.set":
-		return "岗位菜单布局变更", "warning"
-	case "customer_config.publish":
-		return "客户配置发布", "high"
-	case "customer_config.activate":
-		return "客户配置激活", "high"
-	case ApprovalSettingsApplyAuditAction:
-		return "审批责任保存并生效", "high"
-	case "customer_config.rollback":
-		return "客户配置回滚", "high"
-	case workflowBreakGlassEventKey:
-		return "Workflow break-glass 请求", "high"
-	case workflowTaskAssignmentAuditEventKey:
-		return "协同任务转交", "warning"
-	case "admin_bootstrap.completed":
-		return "初始化完成", "normal"
-	case "admin_bootstrap.blocked":
-		return "初始化阻止", "high"
-	default:
-		if strings.TrimSpace(eventKey) == "" {
-			return "未知动作", "normal"
-		}
-		return strings.TrimSpace(eventKey), "normal"
+	key := strings.TrimSpace(eventKey)
+	if action, ok := auditActions[key]; ok {
+		return action.label, action.risk
 	}
+	if key == "" {
+		return "未知动作", "normal"
+	}
+	return key, "normal"
+}
+
+type auditAction struct{ label, risk string }
+
+var auditActions = map[string]auditAction{
+	"payment_method.create":             {"新增付款方式", "normal"},
+	"payment_method.update":             {"修改付款方式", "normal"},
+	"payment_method.delete":             {"删除未使用付款方式", "warning"},
+	"payment_method.recommendation.set": {"付款方式推荐变更", "normal"},
+	"admin_user.create":                 {"新建管理员", "warning"},
+	"admin_user.roles.set":              {"账号角色变更", "warning"},
+	"admin_user.profile.set":            {"员工资料变更", "normal"},
+	"admin_user.disabled.set":           {"账号启停变更", "high"},
+	"admin_user.revoked":                {"账号正式注销", "high"},
+	"admin_user.password.reset":         {"密码重置", "high"},
+	"admin_user.password.change":        {"自行修改密码", "normal"},
+	"role.permissions.set":              {"角色权限变更", "high"},
+	"role.settings.set":                 {"岗位设置变更", "high"},
+	"role.navigation.set":               {"岗位菜单布局变更", "warning"},
+	"customer_config.publish":           {"客户配置发布", "high"},
+	"customer_config.activate":          {"客户配置激活", "high"},
+	ApprovalSettingsApplyAuditAction:    {"审批责任保存并生效", "high"},
+	"customer_config.rollback":          {"客户配置回滚", "high"},
+	workflowBreakGlassEventKey:          {"Workflow break-glass 请求", "high"},
+	workflowTaskAssignmentAuditEventKey: {"协同任务转交", "warning"},
+	"admin_bootstrap.completed":         {"初始化完成", "normal"},
+	"admin_bootstrap.blocked":           {"初始化阻止", "high"},
+	AuditAttachmentDownload:             {"读取附件原件", "warning"},
+	AuditSalesExport:                    {"导出销售订单", "high"},
 }
 
 func runtimeAuditSummary(event RuntimeAuditEvent) string {
@@ -692,6 +687,12 @@ func (uc *AdminManageUsecase) ListRuntimeAuditEvents(
 	}
 	for i := range result.Events {
 		result.Events[i] = EnrichRuntimeAuditEvent(result.Events[i])
+		event := &result.Events[i]
+		if event.Source == BusinessAuditSource {
+			if label := filter.Access.restrictedReferenceLabel(event.EventType, event.EventKey); label != "" {
+				event.Payload["references"] = []any{map[string]any{"label": label, "value": "无权查看"}}
+			}
+		}
 	}
 	return result, nil
 }

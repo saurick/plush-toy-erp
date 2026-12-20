@@ -2,10 +2,10 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Space, Typography } from 'antd'
 import { Link } from 'react-router-dom'
 import Table from '@/common/components/table/AppTable'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import DevTaskNav from '../DevTaskNav.jsx'
 import { DevDocumentReferenceLink } from '../DevReadingNavigation.jsx'
-import { WorkbenchSection } from '../WorkbenchPattern.jsx'
+import { WorkbenchSection, WorkbenchSurface, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
 import {
   QUALITY_GATE_FLOWS,
   QUALITY_GATE_HOOK_GROUPS,
@@ -62,7 +62,7 @@ function FlowReader({ flowKey, selectedNode, onFlow, onNode }) {
           {charts.map(({ label, chart }) => (
             <div key={label} className="erp-dev-quality-guide__diagram">
               {charts.length > 1 ? <Text type="secondary">{label}</Text> : null}
-              <MermaidDiagram
+              <DiagramViewer
                 chart={chart}
                 label={label}
                 flowchartHtmlLabels={false}
@@ -126,7 +126,7 @@ function HookIndex({ selectedFile, onFile, onFlow }) {
       aria-pressed={selectedFile === file}
       onClick={() => onFile(file)}
     >
-      <code>{file}</code>
+      {QUALITY_GATE_HOOK_FILES[file].label}
     </Button>
   )
   const helpers = Object.keys(QUALITY_GATE_HOOK_FILES).filter(
@@ -136,7 +136,7 @@ function HookIndex({ selectedFile, onFile, onFlow }) {
   return (
     <WorkbenchSection
       title="Hook 入口与调用关系"
-      description="按文件查职责，按完整过程读流程；这里不表示本机已经启用 Hook 或检查已通过。"
+      description="先核对 Git 何时触发和检查什么，再进入对应流程。启用状态和检查结果以实际回执为准。"
       flat
     >
       <Table
@@ -158,7 +158,7 @@ function HookIndex({ selectedFile, onFile, onFlow }) {
             ),
           },
           {
-            title: '入口 → 执行文件',
+            title: '入口与检查',
             key: 'files',
             width: 300,
             render: (_, row) => (
@@ -195,13 +195,11 @@ function HookIndex({ selectedFile, onFile, onFlow }) {
       />
       <section
         className="erp-dev-quality-guide__detail"
-        aria-label="Hook 文件说明"
+        aria-label="Hook 检查说明"
         aria-live="polite"
       >
         <div className="erp-dev-quality-guide__detail-heading">
-          <Text strong>
-            <code>{selectedFile}</code>
-          </Text>
+          <Text strong>{entry.label}</Text>
           {entry.flow ? (
             <Button onClick={() => onFlow(selectedFile)}>进入对应流程</Button>
           ) : null}
@@ -238,7 +236,7 @@ function HookIndex({ selectedFile, onFile, onFlow }) {
         className="erp-dev-reading-section"
         open={helpers.includes(selectedFile) || undefined}
       >
-        <h3>相关准备、范围核验与安装脚本</h3>
+        <h3>提交和推送准备</h3>
         <Table
           rowKey="file"
           size="small"
@@ -248,7 +246,7 @@ function HookIndex({ selectedFile, onFile, onFlow }) {
             ...QUALITY_GATE_HOOK_FILES[file],
           }))}
           columns={[
-            { title: '文件', dataIndex: 'file', render: renderFile },
+            { title: '事项', dataIndex: 'file', render: renderFile },
             { title: '职责', dataIndex: 'purpose' },
           ]}
         />
@@ -262,6 +260,7 @@ export default function QualityGateRulesView({
   guide = 'catalog',
   onGuide,
   sectionOnly = false,
+  tools,
   children,
 }) {
   const [selectedFile, setSelectedFile] = useState(DEFAULT_HOOK)
@@ -296,15 +295,17 @@ export default function QualityGateRulesView({
   )
   return (
     <div ref={root} hidden={!active} className="erp-dev-quality-guide">
-      <DevTaskNav
-        compact
-        ariaLabel="门禁规则内容"
-        items={sectionOnly ? GUIDE_ONLY_VIEWS : QUALITY_GATE_RULE_VIEWS}
-        value={guide}
-        onChange={selectGuide}
-        idPrefix="quality-rules"
-      />
-      <div
+      <WorkbenchToolbar surface tools={tools}>
+        <DevTaskNav
+          compact
+          ariaLabel="门禁规则内容"
+          items={sectionOnly ? GUIDE_ONLY_VIEWS : QUALITY_GATE_RULE_VIEWS}
+          value={guide}
+          onChange={selectGuide}
+          idPrefix="quality-rules"
+        />
+      </WorkbenchToolbar>
+      <WorkbenchSurface
         role="tabpanel"
         id={`quality-rules-panel-${guide}`}
         aria-labelledby={`quality-rules-tab-${guide}`}
@@ -349,7 +350,7 @@ export default function QualityGateRulesView({
           <WorkbenchSection flat title="证据与结论">
             <ul>
               <li>按改动和风险选择检查。核对受影响的合同、异常恢复和浏览器行为。</li>
-              <li>核对证据对应的源码、执行范围和环境。失败、未执行、缺证或意外跳过都要保留。</li>
+              <li>核对证据对应的版本、执行范围和环境。失败、未执行、缺证或意外跳过都要保留。</li>
               <li>本地结论以本次检查回执为据。服务器 CI 对照精确提交，交付另查目标读回与验收签收。</li>
             </ul>
             <Space wrap>
@@ -359,7 +360,7 @@ export default function QualityGateRulesView({
             </Space>
           </WorkbenchSection>
         ) : null}
-      </div>
+      </WorkbenchSurface>
     </div>
   )
 }

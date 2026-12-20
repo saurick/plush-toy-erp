@@ -24,8 +24,6 @@ import { effectiveSessionAllowsPage } from '../utils/adminProfileSync.mjs'
 import { openWorkflowTaskRow } from '../utils/workflowTaskEntry.mjs'
 import {
   progressQueryFromURL,
-  progressQuantity,
-  progressDeliveryDetails,
   progressExtraFilters,
   progressFilterCount,
   progressFilterReset,
@@ -38,7 +36,6 @@ import BusinessProgressFilterFields, {
   ProgressDeliveryFilters,
   ProgressDeliverySwitch,
 } from '../components/business-visualizations/BusinessProgressFilters.jsx'
-import ProgressMetricHint from '../components/business-visualizations/ProgressMetricHint.jsx'
 import ProgressDeliveryLines from '../components/business-visualizations/ProgressDeliveryLines.jsx'
 import ProgressSortHeader from '../components/business-visualizations/ProgressSortHeader.jsx'
 import { BusinessProgressSort } from '@/common/consts/statuses.generated.mjs'
@@ -49,10 +46,10 @@ import SalesDeliveryWorkspace from '../components/sales-orders/SalesDeliveryWork
 import { useSalesDeliveryWorkspace } from '../components/sales-orders/useSalesDeliveryWorkspace.js'
 import {
   ProgressIdentity,
-  ProgressOpenButton,
   ProgressDocumentStatus,
   ProgressDue,
   ProgressOrderDelivery,
+  ProgressDelivery,
   ProgressAttention,
 } from '../components/business-visualizations/ProgressCompactContent.jsx'
 import { VisualizationPagination } from '../components/business-visualizations/BusinessVisualizationFrame.jsx'
@@ -233,19 +230,18 @@ export default function BusinessDashboardPage() {
   }, [adminProfile])
   const openDetail = useCallback(
     (row, section = null) => {
-      setParams(
-        (previous) => {
-          const next = new URLSearchParams(previous)
-          next.set('selected', `${row.line ? 'line' : row.view}:${row.id}`)
-          return next
-        },
-        { replace: true }
-      )
+      // A filter click can update the URL before the row renders with the new query.
+      const next = new URLSearchParams(window.location.search)
+      next.set('selected', `${row.line ? 'line' : row.view}:${row.id}`)
+      setParams(next, { replace: true })
       if (boardAccess.scopedDelivery && row.view === 'orders') {
         openDeliveryProgress(row.line?.sales_order_id || row.id)
         return
       }
-      setSelection({
+      // 展开后列表可能由表格改排为卡片，只有首次进入时的滚动值对应全宽列表。
+      const listScrollTop = listRef.current?.scrollTop
+      setSelection((current) => ({
+        listScrollTop: current ? undefined : listScrollTop,
         id: row.line?.sales_order_id || row.id,
         lineID: row.line ? row.id : undefined,
         view: row.view,
@@ -254,7 +250,7 @@ export default function BusinessDashboardPage() {
         fromPendingTasks: section === 'tasks',
         taskQuery: section === 'tasks' ? { status: 'open' } : undefined,
         profile: adminProfile,
-      })
+      }))
     },
     [adminProfile, boardAccess.scopedDelivery, openDeliveryProgress, setParams]
   )
@@ -336,7 +332,15 @@ export default function BusinessDashboardPage() {
     }
   }, [selectedKey, selectedID, lines, data, adminProfile])
   const closeDetail = () => {
+    const list = listRef.current
+    const top = selection?.listScrollTop
     setSelection((current) => current?.parent ? { ...current.parent, profile: current.profile } : null)
+    if (list && top != null) {
+      // 右栏在收起时先恢复入口焦点；卡片底部的按钮可能把原先查看的交期滚出视口。
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (list === listRef.current) list.scrollTop = top
+      }))
+    }
     if (!selection?.parent && location.state?.progressReturn?.detail) {
       setParams((previous) => previous, { replace: true })
     }
@@ -560,16 +564,15 @@ export default function BusinessDashboardPage() {
                         ) : (
                           <>
                             <th scope="col">当前工序</th>
-                            <th scope="col" className="erp-progress-quantity-cell">计划数量</th>
-                            <ProgressSortHeader className="erp-progress-quantity-cell" field={BusinessProgressSort.COMPLETED} query={query} onSort={update}>有效完工</ProgressSortHeader>
+                            <ProgressSortHeader className="erp-progress-quantity-cell" field={BusinessProgressSort.COMPLETED} query={query} onSort={update}>有效完工 / 计划</ProgressSortHeader>
                           </>
                         )}
                         <th scope="col" className="erp-progress-attention-cell">当前关注 / 处理人</th>
-                        <th scope="col" className="erp-progress-action-cell">操作</th>
                       </tr>
                     </thead>
                     <tbody>
                       {data?.rows.map((row) => {
+                        const openProgress = () => openDetail(row)
                         const selected =
                           selectedRow?.id === row.id &&
                           selectedRow?.view === row.view
@@ -579,12 +582,10 @@ export default function BusinessDashboardPage() {
                             className={`erp-progress-row${selected ? ' is-selected' : ''}`}
                             data-progress-order-id={row.id}
                             data-row-action
-                            onClick={(event) =>
-                              openWorkflowTaskRow(event, () => openDetail(row))
-                            }
+                            onClick={(event) => openWorkflowTaskRow(event, openProgress)}
                           >
                             <td className="erp-progress-identity-cell">
-                              <ProgressIdentity row={row} showStatus={false} loadGalleryProducts={loadDocumentGalleryProducts} />
+                              <ProgressIdentity row={row} showStatus={false} loadGalleryProducts={loadDocumentGalleryProducts} onOpen={openProgress} />
                             </td>
                             <td className="erp-progress-status-cell" data-label={statusLabel}>
                               <ProgressDocumentStatus status={row.status} />
@@ -602,13 +603,8 @@ export default function BusinessDashboardPage() {
                             ) : (
                               <>
                                 <td data-label="当前工序">{row.current_operation || '—'}</td>
-                                <td data-label="计划数量" className="erp-progress-quantity-cell">
-                                  {row.ordered_quantity == null ? <Button size="small" type="link" onClick={() => openDetail(row, 'lines')}>按明细查看</Button> : `${progressQuantity(row.ordered_quantity)} ${row.unit}`}
-                                </td>
-                                <td data-label="有效完工" className="erp-progress-quantity-cell">
-                                  <ProgressMetricHint row={row} metric={progressDeliveryDetails(row)}>
-                                    {progressQuantity(row.completed_quantity)} {row.unit}
-                                  </ProgressMetricHint>
+                                <td data-label="有效完工 / 计划" className="erp-progress-quantity-cell">
+                                  <ProgressDelivery row={row} showLabel={false} showProgress onOpenDetails={() => openDetail(row, 'lines')} />
                                 </td>
                               </>
                             )}
@@ -625,9 +621,6 @@ export default function BusinessDashboardPage() {
                                   }
                                 } : undefined}
                               />
-                            </td>
-                            <td className="erp-progress-action-cell">
-                              <ProgressOpenButton row={row} onOpen={() => openDetail(row)} />
                             </td>
                           </tr>
                         )

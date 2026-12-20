@@ -27,5 +27,8 @@ test('all task kinds keep task-owned attachments independently from BOM attachme
   await act(async () => node.querySelector('button').click())
   assert.match(document.body.textContent, /任务附件/u)
   assert.equal(document.querySelector('input[type="file"]'), null, 'read-only task attachments cannot queue an upload')
+  const panel = document.querySelector('.business-attachment-panel')
+  assert.equal(panel.querySelectorAll('[aria-label="附件分类"] button').length, 3)
+  assert.doesNotMatch(panel.textContent, /刷新|重新核对|重试加载/u)
   assert.ok(reads.every((read) => read.owner_type === 'workflow_task'))
 })

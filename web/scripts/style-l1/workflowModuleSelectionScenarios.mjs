@@ -77,7 +77,7 @@ async function assertSelectedGeometry(page, assert, name) {
     return { height: rect.height, left: rect.left, right: rect.right, actions }
   })
   assert.ok(
-    geometry.height <= 100,
+    geometry.height <= 76,
     `${name}: long identity must stay within two compact rows: ${JSON.stringify(geometry)}`
   )
   assert.equal(
@@ -247,11 +247,12 @@ export function createWorkflowModuleSelectionScenarios(deps) {
               .getByRole('radio')
               .check()
             assert.equal(
-              await taskAction(page, 'complete').count(),
-              0,
+              await taskAction(page, 'complete').isDisabled(),
+              true,
               'blocked tasks cannot complete'
             )
-            await taskAction(page, 'resume').click()
+            if (!(await taskAction(page, 'resume').count())) await more.click()
+            await availableActions(page).locator('[data-business-action-key="workflow-task-resume"]:visible').click()
             const resumeDialog = page.getByRole('dialog')
             await resumeDialog
               .getByRole('textbox')
@@ -275,9 +276,9 @@ export function createWorkflowModuleSelectionScenarios(deps) {
                 'urge',
               ]) {
                 assert.equal(
-                  await taskAction(page, action).count(),
-                  0,
-                  'ended tasks expose no status mutations'
+                  await page.locator(`[data-business-action-key="workflow-task-${action}"]`).isDisabled(),
+                  true,
+                  'ended tasks retain disabled status actions'
                 )
               }
             }
@@ -327,7 +328,7 @@ export function createWorkflowModuleSelectionScenarios(deps) {
             await taskRow(page, readyID)
               .getByText('已完成', { exact: true })
               .waitFor({ state: 'visible' })
-            assert.equal(await taskAction(page, 'complete').count(), 0)
+            assert.equal(await taskAction(page, 'complete').isDisabled(), true)
             assert.deepEqual(
               factWrites,
               [],
@@ -456,16 +457,19 @@ export function createWorkflowModuleSelectionScenarios(deps) {
         .getByRole('button', { name: '清空已选', exact: true })
         .click()
       await active.getByText('BOM-STYLE-L1', { exact: true }).click()
+      await actionBar(page)
+        .locator('[data-business-action-key="revise-bom"]:enabled[aria-busy="false"]')
+        .waitFor({ state: 'visible', timeout: 10_000 })
       assert.equal(
         await actionBar(page)
           .locator('[data-business-action-key="edit"]:visible')
-          .count(),
-        0,
+          .isDisabled(),
+        true,
         'active versions are revised through a draft'
       )
       assert.equal(
         await actionBar(page)
-          .getByRole('button', { name: /查看草稿/u })
+          .getByRole('button', { name: /修订草稿/u })
           .isEnabled(),
         true
       )
@@ -579,7 +583,7 @@ export function createWorkflowModuleSelectionScenarios(deps) {
               'query controls have no duplicate guidance'
             )
             assert.equal(await actionBar(page).count(), 1)
-            const commands = hint.locator('button:not(.erp-business-selection-action-bar__compact-more):visible')
+            const commands = hint.locator('.erp-business-selection-action-bar__record-actions button:not(.erp-business-selection-action-bar__compact-more):visible')
             assert(await commands.count() > 0, '未选择时保留已有动作')
             assert.equal(await commands.evaluateAll((buttons) => buttons.every((button) => button.disabled)), true)
             assert.equal(geometry.clipped, false)

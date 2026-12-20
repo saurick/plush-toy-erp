@@ -19,9 +19,6 @@
 .erp-contact-editor__primary-column {
   width: 76px;
 }
-.erp-contact-editor__actions-column {
-  width: 120px;
-}
 
 
 .erp-contact-editor__table td {
@@ -51,8 +48,7 @@
   display: none;
 }
 
-.erp-contact-editor__primary,
-.erp-contact-editor__actions {
+.erp-contact-editor__primary {
   text-align: center;
 }
 
@@ -62,8 +58,7 @@
   text-align: center;
 }
 
-.erp-contact-editor__primary .ant-radio-wrapper,
-.erp-contact-editor__actions .ant-space {
+.erp-contact-editor__primary .ant-radio-wrapper {
   min-height: var(--erp-control-height, 36px);
   margin: 0;
   align-items: center;
@@ -114,8 +109,7 @@
     white-space: normal;
   }
 
-  .erp-contact-editor__email,
-  .erp-contact-editor__actions {
+  .erp-contact-editor__email {
     grid-column: 1 / -1;
   }
   .erp-contact-editor__fields > td.erp-contact-editor__sequence {
@@ -127,9 +121,6 @@
     padding-top: 12px;
     justify-items: center;
     align-items: start;
-  }
-  .erp-contact-editor__actions {
-    text-align: right;
   }
   .erp-contact-editor__primary {
     display: flex;

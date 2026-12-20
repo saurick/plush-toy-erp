@@ -37,11 +37,11 @@ go run ./cmd/schema-doc --write
 | 项目 | 数量 |
 | --- | ---: |
 | 应用表 | 82 |
-| 字段 | 1352 |
+| 字段 | 1355 |
 | 外键 | 164 |
 | 显式索引 | 358 |
 | 其中 partial index | 35 |
-| 命名 / 表级 CHECK | 333 |
+| 命名 / 表级 CHECK | 334 |
 
 ## 全表索引
 
@@ -126,12 +126,12 @@ go run ./cmd/schema-doc --write
 | [`outsourcing_orders`](生产与委外.md#table-outsourcing-orders) | 委外加工合同 | Source Document / 源单据 | 保存供应商或加工厂承担加工任务的合同承诺。 |
 | [`outsourcing_return_dispositions`](生产与委外.md#table-outsourcing-return-dispositions) | 委外回货不合格处置 | Source Document / 源单据 | 保存委外回货质检不合格后的退回供应商或返工处置。 |
 | [`production_exception_decisions`](生产与委外.md#table-production-exception-decisions) | 生产异常申请与决策 | Source Document / 源单据 | 保存报废、超领或 WIP 让步的申请、审批决定及后续执行状态。 |
-| [`production_facts`](生产与委外.md#table-production-facts) | 生产事实 | Fact / 事实 | 保存生产领料、余料退仓、完工入库和返工的实际记录。 |
+| [`production_facts`](生产与委外.md#table-production-facts) | 生产事实 | Fact / 事实 | 保存生产领料、余料退仓、完工入库和返工记录。返工保存仓库实物核对人及时间，生产确认过账才扣减库存。 |
 | [`production_order_events`](生产与委外.md#table-production-order-events) | 生产订单命令回执 | Fact / 事实 | 保存生产订单创建、保存、发布、调整计划、关闭和取消的版本及幂等回执。 |
 | [`production_order_items`](生产与委外.md#table-production-order-items) | 生产订单明细 | Source Document / 源单据 | 保存生产订单的产品、SKU、数量、销售来源、BOM 和路线选择。 |
 | [`production_order_material_requirements`](生产与委外.md#table-production-order-material-requirements) | 生产订单物料需求快照 | Derived / 派生投影 | 保存生产订单发布时的原 BOM 需求及当前的改量和换料结果。 |
 | [`production_order_operations`](生产与委外.md#table-production-order-operations) | 生产订单工艺路线快照 | Derived / 派生投影 | 保存生产订单发布时冻结的路线、步骤、工序快照和质量门禁。 |
-| [`production_orders`](生产与委外.md#table-production-orders) | 生产订单 | Source Document / 源单据 | 保存生产承诺、计划日期、产品行及来源销售订单或 BOM 引用。 |
+| [`production_orders`](生产与委外.md#table-production-orders) | 生产订单 | Source Document / 源单据 | 保存生产承诺、计划日期、产品行及来源销售订单或 BOM 引用。在制变更保留最近申请和审批依据，历次操作留存于调整回执。 |
 | [`production_packaging_confirmations`](生产与委外.md#table-production-packaging-confirmations) | 包材版本业务确认 | Fact / 事实 | 保存生产订单行在包装工序使用的包材图稿或版本确认。 |
 | [`production_wip_batches`](生产与委外.md#table-production-wip-batches) | 生产在制品批次 | Fact / 事实 | 保存生产订单行在显式工艺路线中的数量批次、当前工序和执行状态。 |
 | [`production_wip_events`](生产与委外.md#table-production-wip-events) | 在制品事件回执 | Fact / 事实 | 保存 WIP 拆批、安排、开始、完成、移交、回货、返工和异常执行的命令回执。 |
@@ -155,7 +155,7 @@ go run ./cmd/schema-doc --write
 | [`business_attachments`](流程运行时.md#table-business-attachments) | 业务附件证据 | Fact / 事实 | 保存挂接到业务对象的文件元数据、私有对象 key、哈希、上传审计和撤销审计；文件内容存入 RAID5 上的 S3 对象存储。 |
 | [`process_instances`](流程运行时.md#table-process-instances) | 流程实例 | Workflow / 流程运行时 | 保存一次业务来源流程的版本、客户配置快照、整体状态和幂等锚点。 |
 | [`process_node_instances`](流程运行时.md#table-process-node-instances) | 流程节点实例 | Workflow / 流程运行时 | 保存流程节点 attempt、状态、责任池、动作合同以及领域命令的持久结果和恢复证据。 |
-| [`runtime_audit_events`](流程运行时.md#table-runtime-audit-events) | 运行时审计事件 | Fact / 事实 | 保存账号管理、客户配置、Workflow break-glass 和运行控制面的审计事件。 |
+| [`runtime_audit_events`](流程运行时.md#table-runtime-audit-events) | 运行时审计事件 | Fact / 事实 | 保存管理操作、敏感访问和缺少领域回执的关键单据状态变化。 |
 | [`runtime_markers`](流程运行时.md#table-runtime-markers) | 运行时一次性标记 | Fact / 事实 | 记录受控初始化或一次性运行动作已经执行的稳定 marker。 |
 | [`workflow_business_states`](流程运行时.md#table-workflow-business-states) | 业务协同进度投影 | Derived / 派生投影 | 保存业务来源对象当前对岗位展示的协同阶段。 |
 | [`workflow_task_events`](流程运行时.md#table-workflow-task-events) | 协同任务事件 | Workflow / 流程运行时 | 保存任务创建、状态动作、催办、升级、转交、版本和幂等 replay receipt。 |

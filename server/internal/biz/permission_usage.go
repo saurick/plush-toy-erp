@@ -357,6 +357,7 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	addMenu(PermissionSalesOrderClose, "sales-orders", "sales-order-actions", "订单动作", "close-sales-order", "关闭销售订单", permissionControlButton, "显示并允许关闭", permissionMethods("sales_order", "close_sales_order"), businessUsageConditions)
 	addMenu(PermissionSalesOrderCancel, "sales-orders", "sales-order-actions", "订单动作", "cancel-sales-order", "取消销售订单", permissionControlButton, "显示并允许取消", permissionMethods("sales_order", "cancel_sales_order"), businessUsageConditions)
 	add(PermissionSalesOrderItemRead,
+		menuPermissionSurface("sales-orders", "sales-order-items", "订单明细", "sales-order-export-lines", "订单明细与交付对账", permissionControlButton, "允许导出订单行", permissionMethods("sales_order", "export_sales_orders"), businessUsageConditions),
 		salesDeliverySurface,
 		salesDeliveryChangeHistory,
 		menuPermissionSurface("global-dashboard", "workbench-summary", "工作台汇总", "sales-order-summary-items", "销售订单产品明细汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options"), businessUsageConditions),
@@ -478,6 +479,7 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	shipmentReadMethods := append(permissionMethods("operational_fact", "get_shipment", "list_shipments"), permissionMethods("customer_config", "start_finished_goods_delivery_process")...)
 	shipmentCreateMethods := append(permissionMethods("operational_fact", "list_shipment_source_candidates", "create_shipment_with_items"), permissionMethods("customer_config", "start_finished_goods_delivery_process")...)
 	add(PermissionShipmentRead,
+		menuPermissionSurface("sales-orders", "sales-order-items", "订单明细", "sales-order-export-delivery", "交付对账表", permissionControlButton, "允许核对实际出货批次", permissionMethods("sales_order", "export_sales_orders"), businessUsageConditions),
 		menuPermissionSurface("shipments", "shipments", "出货单", "shipment-list", "出货单列表", permissionControlPage, "允许进入并查看", shipmentReadMethods, businessUsageConditions),
 		menuPermissionSurface("outbound", "shipment", "销售出货", "shipment-list", "出货单列表", permissionControlSection, "允许查看", shipmentReadMethods, businessUsageConditions),
 	)
@@ -591,6 +593,9 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	inboundConfirm := out[PermissionWarehouseInboundConfirm]
 	inboundConfirm.Surfaces = append(inboundConfirm.Surfaces, menuPermissionSurface("production-progress", "production-fact-actions", "生产记录动作", "post-production-material-return", "确认余料入库", permissionControlButton, "确认或冲正原仓原批次余料入库", permissionMethods("operational_fact", "post_production_fact", "cancel_production_fact"), businessUsageConditions))
 	out[PermissionWarehouseInboundConfirm] = inboundConfirm
+	addMenu(PermissionProductionReplanSubmit, "production-orders", "production-order-actions", "生产动作", "replan-submit", "提交在制变更", permissionControlButton, "显示并允许处理", permissionMethods("production_order", "adjust_production_order_plan"), businessUsageConditions)
+	addMenu(PermissionProductionReplanApprove, "production-orders", "production-order-actions", "生产动作", "replan-approve", "审批在制变更", permissionControlButton, "显示并允许处理", permissionMethods("production_order", "adjust_production_order_plan"), businessUsageConditions)
+	addMenu(PermissionProductionReworkHandover, "production-progress", "production-fact-actions", "生产记录动作", "rework-handover", "核对返工退库实物", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "confirm_production_rework_handover"), businessUsageConditions)
 	addMenu(PermissionProductionReworkCreate, "production-progress", "production-fact-actions", "生产记录动作", "create-production-rework", "发起返工", permissionControlButton, "显示并允许发起", permissionMethods("operational_fact", "create_production_rework_from_completion", "save_production_rework_from_completion_draft"), businessUsageConditions)
 	addMenu(PermissionProductionFactPost, "production-progress", "production-fact-actions", "生产记录动作", "post-production-fact", "确认返工记录", permissionControlButton, "显示并允许确认", permissionMethods("operational_fact", "post_production_fact"), businessUsageConditions)
 	addMenu(PermissionProductionFactCancel, "production-progress", "production-fact-actions", "生产记录动作", "cancel-production-fact", "取消返工或待入库完工报告", permissionControlButton, "显示并允许取消", permissionMethods("operational_fact", "cancel_production_fact"), businessUsageConditions)
@@ -633,6 +638,17 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 			Conditions:     []string{"按批准用料申请查询，收货与质检量要求全仓读取范围，可领量按可见仓库统计"},
 		})
 		out[permission] = usage
+	}
+	for _, doc := range auditDocuments {
+		for _, permission := range doc.permissions {
+			usage := out[permission]
+			usage.Surfaces = append(usage.Surfaces, PermissionUsageSurface{
+				ControlKey: "document-history-" + doc.key, ControlLabel: doc.label + "状态记录", ControlType: permissionControlBackend,
+				Effect: "按单据读取权限查看这一张单据的关键变化", BackendMethods: permissionMethods("admin", "list_document_history"),
+				Conditions: []string{"限单据类型和内部编号，另校验模块、来源、仓库范围和敏感字段权限"},
+			})
+			out[permission] = usage
+		}
 	}
 	applySourceActionReadPermissionUsages(out)
 	return out

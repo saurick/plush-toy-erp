@@ -556,7 +556,7 @@ test('devDocs: 支持刷新后恢复当前文档路径', () => {
 test('devDocs: workbench name changes preserve bookmarked section anchors', () => {
   const workbenchBookmarks = [
     ['产品工程入口-__devproduct-engineering', '产品与业务入口'],
-    ['产品内核-__devproduct-core', '产品能力'],
+    ['产品内核-__devproduct-core', '需求变更'],
     ['工程规范与-skill-__devproject-skills', '项目 Skill'],
     ['开发文档-__devdocs', '项目文档'],
     ['ui-交互设计-__devui-design', '交互设计'],

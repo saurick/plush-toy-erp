@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { expect } from 'playwright/test'
 import {
   assertContentTabAffordance,
   assertSegmentAffordance,
@@ -11,6 +12,7 @@ import {
 
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { chooseUIDesignReading } from './devUIDesignNavigation.mjs'
 import { erpPreviewExpectedConsoleErrors } from './devERPDesignPreviewScenarios.mjs'
 
 const fixturePath = '/__tab-motion-fixture'
@@ -315,6 +317,126 @@ async function verifyStandardModal(page, controls, outputDir) {
   assert(await trigger.evaluate((el) => el === document.activeElement), '标准弹窗关闭后恢复触发焦点')
 }
 
+async function verifyLongActionMenus(page, outputDir, mode, paneName) {
+  const pane = paneName && page.locator(`[data-erp-split-pane="${paneName}"]`)
+  const scope = pane || page
+  const trigger = scope.getByRole('button', { name: '更多操作，共 30 项' })
+  const list = page.getByRole('toolbar', { name: '更多操作', exact: true })
+  const first = list.getByRole('button', { name: '相关单据' })
+  const last = list.getByRole('button', { name: '操作 30', exact: true })
+  const result = scope.locator('[data-last-command]')
+  const readScroll = () => page.evaluate(() => [
+    window.scrollY,
+    ...Array.from(document.querySelectorAll('[data-erp-split-pane], .erp-admin-content'), (node) => node.scrollTop),
+  ])
+  const menuTop = () => list.evaluate((node) => node.scrollTop)
+  const snapshot = (state) => page.screenshot({
+    path: path.join(outputDir, `selection-action-menu-${paneName || mode}-${state}.png`),
+  })
+  const checkBounds = async (panel) => {
+    await waitForFiniteAnimations(page)
+    const { x, y, width, height } = await panel.boundingBox()
+    const bounds = pane ? await pane.boundingBox() : { x: 0, y: 0, ...page.viewportSize() }
+    assert(x >= bounds.x && y >= bounds.y + 7 && x + width <= bounds.x + bounds.width &&
+      y + height <= bounds.y + bounds.height - 7, `菜单应留在所属区域内 ${JSON.stringify({ x, y, width, height, bounds })}`)
+    assert(await panel.evaluate((node) => node.scrollHeight > node.clientHeight && node.scrollWidth <= node.clientWidth + 1),
+      '长文字换行，超长菜单仅在内部纵向滚动')
+  }
+  const checkReachable = async (action) => {
+    await expect(action).toBeInViewport({ ratio: 0.95 })
+    assert(await action.evaluate((node) => {
+      const box = node.getBoundingClientRect()
+      return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+    }), '当前项可直接点按')
+  }
+  const rail = mode === 'rail' && page.locator('[data-erp-list-operation-rail]')
+  if (rail) {
+    await expect(rail).toBeVisible()
+    await page.locator('.erp-admin-content').evaluate((node) => { node.scrollTop = 240 })
+    await waitForFiniteAnimations(page)
+    assert((await readScroll())[1] > 100, '侧栏所在列表已向下滚动')
+  }
+  for (const block of rail ? ['start'] : ['end', 'start']) {
+    if (!rail) await trigger.evaluate((button, position) => button.scrollIntoView({ block: position }), block)
+    const before = await readScroll()
+    await trigger.press('Enter')
+    await expect(first).toBeFocused()
+    await checkBounds(list)
+    const anchor = await trigger.boundingBox()
+    const popup = await list.boundingBox()
+    if (rail) {
+      const side = await rail.boundingBox()
+      assert(popup.x >= side.x + side.width, '长菜单靠侧栏右侧展开')
+    } else {
+      assert(block === 'end' ? popup.y + popup.height <= anchor.y : popup.y >= anchor.y + anchor.height,
+        '普通工具栏选择空间较大的一侧并避开入口')
+    }
+    await expect(list.getByRole('button')).toHaveCount(30)
+    await expect.poll(menuTop).toBe(0)
+    await checkReachable(first)
+    if (rail || block === 'end') await snapshot('start')
+    await list.hover()
+    await page.mouse.wheel(0, 3000)
+    await checkReachable(last)
+    await page.mouse.wheel(0, 500)
+    await waitForFiniteAnimations(page)
+    assert.deepEqual(await readScroll(), before, '菜单滚到底后继续滚轮不会带动页面或其他栏')
+    await page.keyboard.press('Home')
+    await expect.poll(menuTop).toBe(0)
+    await page.keyboard.press('End')
+    await expect(last).toBeFocused()
+    await expect(last).toBeInViewport({ ratio: 0.95 })
+    if (block === 'start' && mode === 'growth') {
+      await page.setViewportSize({ width: 820, height: 320 })
+      await checkBounds(list)
+      await expect(last).toBeFocused()
+      await expect(last).toBeInViewport({ ratio: 0.95 })
+    }
+    if (block === 'start') await snapshot('end')
+    await page.keyboard.press('Escape')
+    await expect(list).toBeHidden()
+    await expect(trigger).toBeFocused()
+    assert.deepEqual(await readScroll(), before)
+  }
+  if (mode === 'growth') await page.setViewportSize({ width: 820, height: 440 })
+  const submenu = page.getByRole('menu')
+  const lastRecord = submenu.getByRole('menuitem', { name: '关联记录 30' })
+  const reachLastRecord = async () => {
+    await trigger.click()
+    await expect(first).toBeFocused()
+    await expect.poll(menuTop).toBe(0)
+    await checkBounds(list)
+    await first.click()
+    await expect(submenu.getByRole('menuitem')).toHaveCount(30)
+    await checkBounds(submenu)
+    await checkReachable(submenu.getByRole('menuitem', { name: '关联记录 1', exact: true }))
+    const before = await readScroll()
+    await submenu.hover()
+    await page.mouse.wheel(0, 3000)
+    await checkReachable(lastRecord)
+    assert.deepEqual(await readScroll(), before)
+    assert.equal(await menuTop(), 0)
+  }
+  await reachLastRecord()
+  await snapshot('submenu')
+  await page.keyboard.press('Escape')
+  await expect(submenu).toBeHidden()
+  await expect(list).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await reachLastRecord()
+  await lastRecord.click()
+  await expect(result).toHaveAttribute('data-last-command', '关联记录 30')
+  await expect(submenu).toBeHidden()
+  await expect(list).toBeHidden()
+  await trigger.press('Enter')
+  await expect(first).toBeFocused()
+  await page.keyboard.press('End')
+  await checkReachable(last)
+  await last.click()
+  await expect(result).toHaveAttribute('data-last-command', '操作 30')
+  await expect(list).toBeHidden()
+}
+
 export function createTabMotionScenarios({ outputDir }) {
   return ['light', 'dark']
     .map((mode) => ({
@@ -539,6 +661,29 @@ export function createTabMotionScenarios({ outputDir }) {
       },
     }))
     .concat([
+      ...[
+        { mode: 'growth', width: 820, height: 440 },
+        { mode: 'narrow', width: 360, height: 660 },
+        { mode: 'split', width: 1056, height: 490 },
+        { mode: 'rail', width: 1440, height: 720 },
+      ].map(({ mode, width, height }) => ({
+        name: `selection-action-menu-${mode}`,
+        path: `${fixturePath}?actions=${mode}`,
+        viewport: { width, height },
+        isMobile: false,
+        hasTouch: false,
+        deviceScaleFactor: 2,
+        beforeNavigate: async (page) => {
+          await page.route(`**${fixturePath}?actions=${mode}`, (route) =>
+            route.fulfill({ contentType: 'text/html', body: fixtureHTML })
+          )
+        },
+        verify: async (page) => {
+          if (mode === 'split') {
+            for (const pane of ['left', 'right']) await verifyLongActionMenus(page, outputDir, mode, pane)
+          } else await verifyLongActionMenus(page, outputDir, mode)
+        },
+      })),
       {
         name: 'shared-disabled-cursor-surfaces',
         path: `${fixturePath}?cursors`,
@@ -723,7 +868,7 @@ export function createTabMotionScenarios({ outputDir }) {
           await device.getByText('手机', { exact: true }).click()
           const mobileFilters = controls.locator('.erp-control-filter-preview--mobile')
           await mobileFilters.waitFor()
-          await assertFilterAffordance(mobileFilters.locator('.erp-filter-chip'), 44)
+          await assertFilterAffordance(mobileFilters.locator('.erp-filter-chip'), 44, { mobileVisualHeight: 36 })
           const mobileQuick = mobileFilters.getByRole('group', { name: '演示风险筛选', exact: true })
           const [quickBox, filterBox, searchBox] = await Promise.all([
             mobileQuick.boundingBox(),
@@ -738,14 +883,14 @@ export function createTabMotionScenarios({ outputDir }) {
             '手机快捷筛选、漏斗和搜索按顺序同排显示'
           )
           await mobileQuick.getByRole('button', { name: '已逾期 1', exact: true }).click({ position: { x: 10, y: 2 } })
-          assert.equal(await overdue.getAttribute('aria-pressed'), 'true', '可见边框上方的透明触区仍可选择')
+          assert.equal(await overdue.getAttribute('aria-pressed'), 'true', '快捷项上沿可以点选')
           assert.equal(await sampleRows.count(), 1)
           await mobileQuick.getByRole('button').first().click()
           assert.equal(await sampleRows.count(), 3)
           await page.mouse.move(0, 0)
           await page.screenshot({ path: path.join(outputDir, 'control-filters-mobile-dark.png') })
           await chooseTheme('浅色')
-          await assertFilterAffordance(mobileFilters.locator('.erp-filter-chip'), 44)
+          await assertFilterAffordance(mobileFilters.locator('.erp-filter-chip'), 44, { mobileVisualHeight: 36 })
           await page.screenshot({ path: path.join(outputDir, 'control-filters-mobile-light.png') })
           await device.getByText('电脑', { exact: true }).click()
           await page.screenshot({ path: path.join(outputDir, 'control-filters-light.png') })
@@ -788,7 +933,7 @@ export function createTabMotionScenarios({ outputDir }) {
           await assertContentTabAffordance(segment)
           await choose('页签与视图', '组合样例')
           assert.equal(await controls.getByRole('link', { name: '查看图解说明' }).count(), 0)
-          await page.getByRole('tab', { name: '设计说明', exact: true }).click()
+          await chooseUIDesignReading(page, '设计说明')
           await page.waitForURL((url) => url.searchParams.get('view') === 'specification')
           assert.equal(new URL(page.url()).searchParams.get('view'), 'specification')
           await page.getByRole('tab', { name: '组件样例', exact: true }).click()

@@ -1,11 +1,14 @@
+import { styleRpcResult } from './rpcMockResult.mjs'
+import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 export function createProcessRuntimeClosureScenarios({
   assert,
   customerRuntimeEffectiveSession,
+  outputDir,
 }) {
-  return [
+  const closures = [
     ['desktop', 'succeeded', 'light'],
     ['desktop', 'rejected', 'light'],
     ['desktop', 'cancelled', 'light'],
@@ -159,7 +162,7 @@ export function createProcessRuntimeClosureScenarios({
             .getByRole('button', { name: `查看${taskName}详情`, exact: true })
             .click()
         }
-        const stage = page.getByTestId('workflow-process-stage')
+        const stage = page.locator('.workflow-task-progress__content:has(.workflow-task-steps)')
         await stage.waitFor({ state: 'visible' })
         await waitForFiniteAnimations(page)
         if (surface === 'mobile') await stage.scrollIntoViewIfNeeded()
@@ -176,76 +179,31 @@ export function createProcessRuntimeClosureScenarios({
         assert.equal(await stage.locator('[aria-current="step"]').count(), 0)
         assert.equal(
           await stage
-            .locator('.workflow-process-stage__item--withdrawn')
+            .locator('[data-tone="withdrawn"]')
             .count(),
           withdrawn ? 1 : 0
         )
         assert.equal(
           await stage
-            .locator('.workflow-process-stage__item--completed')
+            .locator('[data-tone="completed"]')
             .count(),
           withdrawn || kind === 'rejected' ? 1 : 2
         )
         if (withdrawn) {
           assert.match(await stage.innerText(), /已撤回/u)
-          assert.equal(
-            await stage
-              .locator(
-                '.workflow-process-stage__item--withdrawn .workflow-process-stage__marker'
-              )
-              .innerText(),
-            '2',
-            '撤回状态由文字说明，节点序号继续表达阅读顺序'
-          )
+          assert.ok(await stage.locator('[data-tone="withdrawn"] strong').count() > 0)
         }
-        const history = stage.locator('.workflow-process-stage__history')
-        if (await history.count() && await history.getAttribute('open') === null) await history.locator(':scope > summary').click()
         const geometry = await stage.evaluate((root) => {
-          const handoff = root.querySelector('.workflow-process-stage__handoff')
-          const history = root.querySelector('.workflow-process-stage__history')
-          const list = root.querySelector('.workflow-process-stage__list')
-          const marker = root.querySelector('.workflow-process-stage__marker')
+          const markers = [...root.querySelectorAll('li > span')].map((node) => node.getBoundingClientRect())
           return {
-            forward: [...root.querySelectorAll('ol')].every((group) => {
-              const items = [...group.children]
-              const markers = items.map((item) => item.querySelector('.workflow-process-stage__marker').getBoundingClientRect())
-              return items.every((item, index) => {
-                const line = getComputedStyle(item, '::after')
-                if (getComputedStyle(item, '::before').content !== 'none') return false
-                if (index === items.length - 1) return line.display === 'none'
-                const rect = item.getBoundingClientRect()
-                return markers[index + 1].top > markers[index].bottom && Math.abs(markers[index + 1].x - markers[index].x) <= 1 && parseFloat(line.width) === 1 && Math.abs(rect.x + parseFloat(line.left) + 0.5 - markers[index].x - markers[index].width / 2) <= 1
-              })
-            }),
-            documentOverflow:
-              document.documentElement.scrollWidth -
-              document.documentElement.clientWidth,
-            handoffOverflow: handoff.scrollWidth - handoff.clientWidth,
-            stageRight: root.getBoundingClientRect().right,
-            viewportWidth: window.innerWidth,
-            historyAfterLinked:
-              !history || history.getBoundingClientRect().top >= list.getBoundingClientRect().bottom - 1,
-            handoffAfterList:
-              handoff.getBoundingClientRect().top >=
-              list.getBoundingClientRect().bottom - 1,
-            markerWidth: marker.getBoundingClientRect().width,
-            markerHeight: marker.getBoundingClientRect().height,
+            steps: markers.length,
+            aligned: markers.every((marker, index) => marker.width > 0 && marker.height > 0 &&
+              Math.abs(marker.top - markers[0].top) <= 1 && (!index || marker.left > markers[index - 1].right)),
+            overflow: Math.max(root.scrollWidth - root.clientWidth, document.documentElement.scrollWidth - innerWidth),
+            handoffBelow: root.querySelector('p').getBoundingClientRect().top >= root.querySelector('ol').getBoundingClientRect().bottom - 1,
           }
         })
-        assert(
-          geometry.documentOverflow <= 1 &&
-            geometry.handoffOverflow <= 1 &&
-            geometry.stageRight <= geometry.viewportWidth + 1,
-          JSON.stringify(geometry)
-        )
-        assert(
-          geometry.historyAfterLinked && geometry.handoffAfterList && geometry.forward,
-          JSON.stringify(geometry)
-        )
-        assert(
-          geometry.markerWidth > 0 && geometry.markerHeight > 0,
-          JSON.stringify(geometry)
-        )
+        assert.ok(geometry.steps >= 2 && geometry.aligned && geometry.handoffBelow && geometry.overflow <= 1, JSON.stringify(geometry))
         assert.equal(
           await parent
             .getByRole('button', { name: '选择处理方式', exact: true })
@@ -255,4 +213,187 @@ export function createProcessRuntimeClosureScenarios({
       },
     }
   })
+  const finance = closures.filter((scenario) => scenario.name.endsWith('-compensated'))
+  return [...closures, ...finance.flatMap((base) => ['payment', 'shipment'].map((flow) =>
+    completedFinanceProgress(base, flow, assert, outputDir)
+  ))]
+}
+
+function completedFinanceProgress(base, flow, assert, outputDir) {
+  const mobile = base.path.startsWith('/m/')
+  const payment = flow === 'payment'
+  const name = `task-progress-${flow}-${mobile ? 'mobile' : 'desktop'}`
+  const original = base.workflowProcessContextFixtures[0].processContext
+  const source = { ...original.source, type: payment ? 'finance_payment' : 'shipment', no: payment ? 'PAY-601' : 'SH-601' }
+  const process = { ...original.process_instance, process_key: payment ? 'finance_payment_approval' : 'finished_goods_delivery', resolution_kind: 'succeeded', resolution_reason: null }
+  const nodes = (payment ? [
+    ['finance_payment_approval', 'approval'], ['approve_finance_payment', 'domain_command'],
+    ['finance_payment_execution', 'human_task'], ['post_finance_payment', 'domain_command'], ['end', 'end'],
+  ] : [
+    ['shipment_finance_approval', 'approval'], ['shipment_finance_release', 'domain_command'], ['end', 'end'],
+  ]).map(([node_key, node_type], index) => ({
+    id: 9660 + index,
+    node_key,
+    node_type,
+    process_instance_id: process.id,
+    version: 2,
+    attempt: 1,
+    status: 'completed',
+    started_at: index ? process.completed_at : process.started_at,
+    completed_at: process.completed_at,
+    completed_by_name: node_type === 'end' ? '' : payment && index < 2 ? '演示老板' : '演示财务',
+  }))
+  const linked = nodes[payment ? 2 : 0]
+  const task = {
+    ...base.workflowTaskFixtures[0],
+    task_group: linked.node_key,
+    task_name: payment ? '收付款执行交接' : '出货财务审批',
+    task_status_key: 'done',
+    source_type: source.type,
+    source_no: source.no,
+    process_node_instance_id: linked.id,
+  }
+  const context = { ...original, source, process_instance: process, nodes, completed_nodes: nodes, linked_node: linked }
+  const related = { id: 9600, task_name: '采购到货点数', task_status_key: 'ready', owner_role_key: 'warehouse', source_type: 'purchase_order', source_no: 'PO-601' }
+  const summary = {
+    ...process,
+    kind: 'process',
+    title: '',
+    source_type: source.type,
+    source_id: source.id,
+    source_no: source.no,
+    display_context: null,
+    updated_at: process.completed_at,
+    initiator_name: '演示财务',
+    initiator_role_key: 'finance',
+    current_tasks: [],
+  }
+  const detail = {
+    summary,
+    nodes,
+    current_task_access: [],
+    events_truncated: false,
+    next_event_id: 0,
+    tasks: [{ task_id: task.id, task_name: task.task_name, node_instance_id: linked.id, owner_role_key: 'finance', assignee_name: '演示财务', status: 'done', created_at: task.created_at, completed_at: process.completed_at, due_at: null }],
+    events: [{ id: 71, task_id: task.id, event_type: 'status_changed', actor_role_key: 'finance', actor_display_name: '演示财务', from_status_key: 'ready', to_status_key: 'done', reason: '已核对本次申请', created_at: process.completed_at }],
+  }
+  let trackingReads = 0
+  let failTracking = false
+  return {
+    ...base,
+    name,
+    themeMode: mobile ? 'dark' : 'light',
+    viewport: mobile ? { width: 320, height: 820 } : { width: 1920, height: 1080 },
+    deviceScaleFactor: 2,
+    workflowTaskFixtures: [task],
+    workflowProcessContextFixtures: [{ taskID: task.id, processContext: context }],
+    beforeNavigate: async (page) => {
+      trackingReads = 0
+      failTracking = false
+      await page.route('**/rpc/workflow', async (route) => {
+        const { method, params, id } = route.request().postDataJSON()
+        const reply = (data) => route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
+        if (method === 'get_tracking') {
+          assert.deepEqual(params, { kind: 'process', id: process.id })
+          trackingReads++
+          if (failTracking) return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 500, message: '模拟读取流程失败' } } })
+          return reply({ tracking: detail })
+        }
+        if (method === 'list_exceptions' && params.tracking_id === process.id) {
+          return reply({ items: [], tasks: [], orders: [], total: 0, view_total: 0, open: 0, closed: 0, pending_plan: 0, executing: 0, pending_tasks: 0, affected_orders: 0 })
+        }
+        if (method === 'get_task_handling_chain') {
+          assert.equal(payment, false)
+          return reply({ items: [task, related], truncated: false, ...(params.view === 'order' ? workflowOrderScopeFixture('SO-601') : {}) })
+        }
+        return route.fallback()
+      })
+    },
+    verify: async (page) => {
+      if (mobile) {
+        await page.getByText('已办', { exact: true }).click()
+        const card = page.locator('.erp-mobile-list-item').filter({ hasText: task.task_name })
+        await clickTaskCardContent(card, card.getByText(task.task_name, { exact: true }))
+      } else {
+        await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
+      }
+      const info = page.locator('.workflow-task-information:visible')
+      const progress = info.locator('.workflow-task-progress')
+      const track = progress.locator('.workflow-task-steps')
+      await track.waitFor()
+      const labels = payment ? ['收付款审批', '确认收付款申请', '收付款执行交接', '收付款入账与核销'] : ['出货财务审批', '财务放行']
+      assert.deepEqual(await track.locator('strong').allTextContents(), labels)
+      const peers = progress.getByRole('region', { name: '相关工作', exact: true })
+      if (payment) await peers.getByText('此类任务无相关工作', { exact: true }).waitFor()
+      else {
+        await peers.getByRole('button', { name: '展开相关工作' }).click()
+        await peers.getByText('当前账号可见', { exact: true }).waitFor()
+        await peers.getByRole('tab', { name: '待办 1', selected: true }).waitFor()
+        await peers.locator('[data-task-row="9600"] button').click()
+      }
+      const check = async () => {
+        assert.equal((await progress.innerText()).match(/正常结束/gu)?.length, 1)
+        assert.deepEqual(await track.locator('strong').allTextContents(), labels)
+        assert.equal(await progress.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true)
+        if (!payment) assert.equal(await peers.locator('[data-task-row="9600"] button').getAttribute('aria-expanded'), 'true')
+      }
+      await waitForFiniteAnimations(page)
+      await check()
+      await progress.screenshot({ path: `${outputDir}/${name}-summary.png`, animations: 'disabled' })
+      await progress.getByRole('button', { name: '查看流程详情' }).click()
+      const steps = progress.getByRole('list', { name: '本次流程步骤' })
+      await steps.getByText('流程结束', { exact: true }).waitFor()
+      assert.equal(await steps.locator(':scope > li').count(), nodes.length)
+      await steps.getByText('已核对本次申请', { exact: true }).waitFor()
+      const empty = progress.getByText('本流程暂无可见异常', { exact: true })
+      await empty.waitFor()
+      assert.ok(await empty.evaluate((node) => node.closest('[aria-label="异常跟踪"]').getBoundingClientRect().height <= 54))
+      const detail = progress.getByRole('region', { name: '流程详情', exact: true })
+      const trackingFooter = detail.locator('.erp-workflow-tracking-pane-footer')
+      assert.equal(await trackingFooter.count(), 0)
+      assert.equal(await detail.getByRole('button', { name: '刷新进度', exact: true }).count(), 0)
+      const groups = await detail.locator('.erp-task-flow-detail > *').evaluateAll((items) =>
+        items.map((item) => item.tagName === 'DETAILS' ? item.querySelector('summary strong').textContent : item.getAttribute('aria-label'))
+      )
+      assert.deepEqual(groups, ['流转步骤', '发起信息', '异常跟踪', '全部节点处理记录'])
+      await detail.getByText('当前账号可见 1 条', { exact: true }).waitFor()
+      const history = detail.locator('details[aria-label="整条流程处理记录"]')
+      assert.equal(await history.locator('.erp-task-flow-detail__history-open .anticon').evaluate((node) => getComputedStyle(node).transform), 'none')
+      await history.getByText('展开记录', { exact: true }).click()
+      await history.getByText('已核对本次申请', { exact: true }).waitFor()
+      await history.getByText('收起记录', { exact: true }).click()
+      await check()
+      await progress.screenshot({ path: `${outputDir}/${name}-detail.png`, animations: 'disabled' })
+      if (!mobile) {
+        await progress.getByRole('heading', { name: '任务进度', exact: true }).evaluate((node) => node.scrollIntoView({ block: 'start' }))
+        await page.screenshot({ path: `${outputDir}/${name}-workspace.png`, animations: 'disabled' })
+      } else {
+        await progress.getByRole('heading', { name: '任务进度', exact: true }).evaluate((node) => node.scrollIntoView({ block: 'start' }))
+        await page.screenshot({ path: `${outputDir}/${name}-workspace.png`, animations: 'disabled' })
+        await peers.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+        await page.screenshot({ path: `${outputDir}/${name}-related.png`, animations: 'disabled' })
+      }
+      await progress.getByRole('button', { name: '收起流程详情' }).click()
+      assert.equal(await steps.count(), 0)
+      await check()
+      const beforeReopen = trackingReads
+      failTracking = true
+      await progress.getByRole('button', { name: '查看流程详情' }).click()
+      const recovery = detail.getByRole('alert').filter({ hasText: '暂时无法读取任务进度' })
+      await recovery.waitFor()
+      assert.equal(trackingReads, beforeReopen + 1)
+      assert.equal(await trackingFooter.count(), 0)
+      const retry = recovery.getByRole('button', { name: '重新读取', exact: true })
+      assert.equal(await detail.getByRole('button', { name: '重新读取', exact: true }).count(), 1)
+      await check()
+      await progress.screenshot({ path: `${outputDir}/${name}-retry.png`, animations: 'disabled' })
+      failTracking = false
+      await retry.click()
+      await steps.getByText('流程结束', { exact: true }).waitFor()
+      assert.equal(trackingReads, beforeReopen + 2)
+      assert.equal(await trackingFooter.count(), 0)
+      assert.equal(await recovery.count(), 0)
+      await check()
+    },
+  }
 }

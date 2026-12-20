@@ -4,7 +4,7 @@ import { lstat, readFile, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
-import { createDevWorkbenchServePlugins } from './devWorkbenchPlugins.mjs'
+import { createDevWorkbenchServePlugins, EVIDENCE_READ_PLUGIN, restrictEvidenceWrites } from './devWorkbenchPlugins.mjs'
 import { DEV_DATABASE_MIGRATION_RECOVERY_PLUGIN_NAME } from './devDatabaseMigrationRecoveryPlugin.mjs'
 import { createDevHttpsProxyMiddleware, isSameOriginRequest, normalizeDevHttpsOrigin } from './devServerSecurity.mjs'
 import { createWorkbenchSessionMiddleware } from './workbenchSession.mjs'
@@ -28,7 +28,7 @@ export function createStandaloneWorkbenchPlugins(projectRoot, apiOrigin, writeEv
   // lifecycle. The standalone host has its own readiness and session boundary.
   const excluded = new Set([
     'plush-dev-operator-auth', 'plush-dev-web-instance',
-    'plush-dev-permission-relationships',
+    'plush-dev-permission-relationships', EVIDENCE_READ_PLUGIN,
     DEV_DATABASE_MIGRATION_RECOVERY_PLUGIN_NAME,
   ])
   return [...createDevWorkbenchServePlugins({
@@ -84,16 +84,7 @@ export async function createStandaloneWorkbenchServer({
     }
     return next()
   })
-  // Generic CI is owned by GitLab. Keep reads, cancellation and project actions.
-  middlewares.push((request, response, next) => {
-    const { pathname } = new URL(request.url, origin)
-    if (request.method === 'POST' && ['/__dev/api/qa/quality-gates/actions', '/__dev/api/qa/coverage/actions'].includes(pathname)) {
-      response.writeHead(403, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-      response.end(JSON.stringify({ status: 'blocked', message: '完整测试与代码覆盖由 GitLab CI 执行；本地诊断请使用开发机工作台。' }))
-      return
-    }
-    return next()
-  })
+  middlewares.push(restrictEvidenceWrites)
   const bridge = { middlewares: { use: (middleware) => middlewares.push(middleware) } }
   for (const plugin of plugins ?? createStandaloneWorkbenchPlugins(projectRoot, apiOrigin, writeEvent)) {
     plugin.configureServer(bridge)

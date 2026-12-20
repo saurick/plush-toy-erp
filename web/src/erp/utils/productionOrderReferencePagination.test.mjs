@@ -4,10 +4,26 @@ import test from 'node:test'
 import {
   PRODUCTION_ORDER_REFERENCE_PAGE_SIZE,
   createProductionOrderReferenceRequestGate,
+  loadSelectedProductionOptions,
   mergeProductionOrderReferenceOptions,
   nextProductionOrderReferencePage,
   selectedProductionOrderReferenceOptions,
 } from './productionOrderReferencePagination.mjs'
+
+test('生产导入按每批 50 个来源回读，保持顺序并拒绝丢失、串行和已取消请求', async () => {
+  const expected = options(0, 200)
+  const ids = expected.map((item) => item.value)
+  const sizes = []
+  const result = await loadSelectedProductionOptions(ids, async (batch) => {
+    sizes.push(batch.length)
+    return { options: options(batch[0] - 1, batch.length).reverse() }
+  })
+  assert.deepEqual(sizes, [50, 50, 50, 50])
+  assert.deepEqual(result, expected)
+  await assert.rejects(loadSelectedProductionOptions([1], async () => ({ options: [] })), /来源已变化/u)
+  await assert.rejects(loadSelectedProductionOptions([1], async () => ({ options: options(1, 1) })), /来源与所选/u)
+  await assert.rejects(loadSelectedProductionOptions(ids, assert.fail, AbortSignal.abort()), { name: 'AbortError' })
+})
 
 function options(offset, count) {
   return Array.from({ length: count }, (_, index) => ({

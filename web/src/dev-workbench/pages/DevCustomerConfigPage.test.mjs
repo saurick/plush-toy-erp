@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { act, createElement as h } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -16,46 +15,6 @@ import {
 } from './customer-config/navigation.mjs'
 
 registerJSXTestLoader()
-const source = (name) => readFileSync(new URL(name, import.meta.url), 'utf8')
-const applySource = source('./customer-config/useCustomerConfigTestApply.mjs')
-const validationSource = source('./customer-config/ValidationPanel.jsx')
-
-test('test apply retains canonical publish identity and transition CAS', () => {
-  for (const expression of [
-    /assertPublishedCustomerConfigIdentity\(/u,
-    /confirmCustomerConfigTransition\(\{/u,
-    /check:\s*checkCustomerConfigTransition/u,
-    /activateCustomerConfig\(\s*transition\.mutationPayload\s*\)/u,
-    /rollbackCustomerConfig\(\s*transition\.mutationPayload\s*\)/u,
-    /resolveCustomerConfigApplyTransitionAction\(/u,
-    /assertEffectiveCustomerConfigIdentity\(/u,
-    /assertLocalBackendCustomerContext\(/u,
-    /用对应客户配置重新启动后端/u,
-    /const effectiveSession = await getEffectiveSession\(\)/u,
-    /RpcErrorCode\.AUTH_REQUIRED/u,
-    /RpcErrorCode\.ADMIN_DISABLED/u,
-    /RpcErrorCode\.PERMISSION_DENIED/u,
-    /customer_config_active_revision_required/u,
-    /已登记的本地开发库/u,
-    /!overview\.importSummary\.canApplyTestConfig/u,
-    /当前配置包不可应用/u,
-  ])
-    { assert.match(applySource, expression) }
-  assert.doesNotMatch(
-    applySource,
-    /getEffectiveSession\(\{\s*customer_key:\s*manifest\.customer_key/u
-  )
-  assert.doesNotMatch(
-    applySource,
-    /error\?\.message|manifestPayload\?\.message|publishSkipped|catch \(publishError\)/u
-  )
-  assert.match(
-    validationSource,
-    /disabled=\{disabled \|\| !importSummary\.canApplyTestConfig\}/u
-  )
-  assert.match(validationSource, /unavailableReason=\{importSummary\.testApply\.note\}/u)
-})
-
 test('route defaults preserve explicit invalid customer identity and clear stale task parameters', () => {
   assert.equal(
     resolveCustomerConfigLocation('').canonicalSearch,
@@ -93,7 +52,7 @@ test('route defaults preserve explicit invalid customer identity and clear stale
   )
 })
 
-test('validation gets its own task while apply and release keep their deep links', () => {
+test('validation drops obsolete actions while release keeps its deep link', () => {
   const release = customerConfigTaskSearch(
     'customer=yoyoosun&view=preflight&section=flow&release=batch-a',
     'release'
@@ -106,11 +65,10 @@ test('validation gets its own task while apply and release keep their deep links
   assert.equal(route.requestedReleaseBatch, 'batch-a')
   const validation = resolveCustomerConfigLocation('view=import&action=test-apply')
   assert.equal(validation.activeTask, 'validation')
-  assert.equal(validation.focusTestApply, true)
+  assert.equal(new URLSearchParams(validation.canonicalSearch).has('action'), false)
   const normal = customerConfigTaskSearch('view=preflight&section=flow&detail=strategy', 'validation', 'flow')
   assert.deepEqual(Object.fromEntries(new URLSearchParams(normal)), { customer: 'yoyoosun', view: 'import' })
   assert.equal(resolveCustomerConfigLocation(normal).activeTask, 'validation')
-  assert.equal(resolveCustomerConfigLocation(normal).focusTestApply, false)
   assert.throws(() => customerConfigTaskSearch('', '__proto__'), /Unknown/u)
 })
 
@@ -195,12 +153,10 @@ test('URL restores tasks, review tabs, details, and browser history', async () =
       )
     )
     assert.equal(controls.activeTask, 'validation')
-    assert.equal(controls.focusTestApply, true)
     await act(() => controls.navigate('release'))
     assert.equal(controls.activeTask, 'release')
     await act(() => controls.history(-1))
     assert.equal(controls.activeTask, 'validation')
-    assert.equal(controls.focusTestApply, true)
     await act(() => controls.history(1))
     assert.equal(controls.activeTask, 'release')
     await act(() => controls.navigate('review'))
@@ -212,7 +168,6 @@ test('URL restores tasks, review tabs, details, and browser history', async () =
     await act(() => controls.selectDetail(''))
     await act(() => controls.navigate('validation'))
     assert.equal(controls.activeTask, 'validation')
-    assert.equal(controls.focusTestApply, false)
     await act(() => controls.navigate('release'))
     await act(() => controls.navigate('review'))
     assert.equal(controls.activeSection, 'flow')
@@ -239,90 +194,46 @@ const response = (payload) => ({
   json: async () => payload,
 })
 
-test('late operation history cannot overwrite a running dry run and unmount aborts all reads', async (t) => {
+test('重读样本回执时取消迟到读取，旧报告绝不取得新身份', async (t) => {
   const dom = installTestDOM()
-  const { useCustomerConfigOperations } =
-    await import('./customer-config/useCustomerConfigOperations.mjs')
-  const { buildCustomerConfigDevOverviewFromSearch } =
-    await import('../config/devCustomerConfig.mjs')
-  const { registerAntdAppApis } = await import('../../common/utils/antdApp.js')
-  const notices = []
-  registerAntdAppApis({
-    message: Object.fromEntries(
-      ['success', 'error', 'warning'].map((name) => [
-        name,
-        (...args) => notices.push([name, ...args]),
-      ])
-    ),
+  const { useCustomerConfigOperations } = await import('./customer-config/useCustomerConfigOperations.mjs')
+  const { buildCustomerConfigDevOverviewFromSearch } = await import('../config/devCustomerConfig.mjs')
+  const requests = []
+  t.mock.method(globalThis, 'fetch', (url, options) => {
+    const read = deferred()
+    requests.push({ read, url, options })
+    return read.promise
   })
-  const history = deferred()
-  const run = deferred()
-  const signals = []
-  let posts = 0
-  t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
-    signals.push(options.signal)
-    if (String(url).includes('/operations')) return history.promise
-    if (String(url).includes('/release-batches'))
-      { return response({ batches: ['batch-a'] }) }
-    if (String(url).endsWith('/session'))
-      { return response({
-        kind: 'plush.dev-customer-config-session',
-        csrfToken: 'x'.repeat(32),
-      }) }
-    posts += 1
-    return run.promise
-  })
-  const overview = buildCustomerConfigDevOverviewFromSearch('customer=yoyoosun')
   const root = createRoot(document.createElement('div'))
+  const overview = buildCustomerConfigDevOverviewFromSearch('customer=yoyoosun')
   let controls
-  function Probe() {
-    controls = useCustomerConfigOperations({
-      overview,
-      requestedReleaseBatch: '',
-    })
+  function Probe({ activeTask }) {
+    controls = useCustomerConfigOperations({ activeTask, overview, requestedReleaseBatch: '' })
     return null
   }
-  let request
+  const sample = (reportPath) => response({
+    operations: [
+      { customerKey: 'reference-customer', action: 'dry-run', status: 'passed', result: { reportPath: 'another' } },
+      { action: 'dry-run', status: 'passed', result: { reportPath: 'unscoped' } },
+      { customerKey: overview.customerKey, action: 'dry-run', status: 'passed', result: { reportPath } },
+    ],
+  })
   try {
-    await act(async () => {
-      root.render(h(Probe))
-      await Promise.resolve()
-    })
-    await act(async () => {
-      request = controls.handleRunDryRun()
-      await Promise.resolve()
-    })
-    assert.equal(controls.dryRunState.status, 'running')
-    await act(async () => {
-      history.resolve(
-        response({
-          operations: [
-            {
-              action: 'dry-run',
-              status: 'passed',
-              result: { reportPath: 'old-report' },
-            },
-          ],
-        })
-      )
-      await history.promise
-    })
-    assert.equal(controls.dryRunState.status, 'running')
-    await act(async () => {
-      await controls.handleRunDryRun()
-    })
-    assert.equal(posts, 1, 'busy operation must not be submitted twice')
-    await act(() => root.unmount())
-    assert(signals.filter(Boolean).every((signal) => signal.aborted))
-    run.resolve(response({ summary: {}, reportPath: 'late-report' }))
-    await request
-    assert.equal(
-      notices.length,
-      0,
-      'a completion after leaving the page must not show a toast'
-    )
+    await act(() => root.render(h(Probe, { activeTask: 'review' })))
+    assert.equal(requests.length, 0)
+    await act(() => root.render(h(Probe, { activeTask: 'validation' })))
+    assert.equal(requests.length, 1)
+    assert.equal('handleRunDryRun' in controls, false)
+    await act(() => controls.retryRead())
+    assert.equal(requests[0].options.signal.aborted, true)
+    await act(async () => requests[1].read.resolve(sample('latest')))
+    await act(async () => requests[0].read.resolve(sample('stale')))
+    assert.equal(controls.dryRunState.historical, true)
+    assert.equal(controls.dryRunState.result.reportPath, 'latest')
+    assert(requests.every(({ url, options }) => String(url).includes('/operations') && !options.body && !options.method))
   } finally {
-    registerAntdAppApis({})
+    await act(() => root.unmount())
+    assert(requests.every(({ options }) => options.signal.aborted))
     dom.restore()
   }
 })
@@ -338,37 +249,41 @@ test('readiness requires a target and preserves history without qualifying a new
   const testTarget = 'customer-test-133'
   const productionTarget = 'production-133'
   const checks = []
-  t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+  t.mock.method(globalThis, 'fetch', async (url) => {
     if (String(url).includes('/operations'))
       { return response({
         operations: [
-          {
+          ...[undefined, 'reference-customer'].map((customerKey) => ({
+            customerKey,
             action: 'release-readiness',
             status: 'passed',
-            result: { releaseBatch: 'batch-a', deploymentTarget: testTarget },
+            result: { releaseBatch: 'batch-a', deploymentTarget: productionTarget },
+          })),
+          {
+            customerKey: 'yoyoosun',
+            action: 'release-readiness',
+            status: 'passed',
+            result: { customerKey: 'reference-customer', releaseBatch: 'batch-a', deploymentTarget: productionTarget },
+          },
+          {
+            customerKey: 'yoyoosun',
+            action: 'release-readiness',
+            status: 'passed',
+            result: { customerKey: 'yoyoosun', releaseBatch: 'batch-a', deploymentTarget: testTarget },
           },
         ],
       }) }
     if (String(url).includes('/release-batches'))
       { return response({ batches: ['batch-a', 'batch-b'] }) }
-    if (String(url).endsWith('/session'))
-      { return response({
-        kind: 'plush.dev-customer-config-session',
-        csrfToken: 'x'.repeat(32),
-      }) }
-    const body = JSON.parse(options.body)
-    checks.push(body)
-    return response({
-      status: 'ready',
-      releaseBatch: body.releaseBatch,
-      deploymentTarget: body.deploymentTarget,
-    })
+    checks.push(url)
+    throw new Error('unexpected operation request')
   })
   const overview = buildCustomerConfigDevOverviewFromSearch('customer=yoyoosun')
   const root = createRoot(document.createElement('div'))
   let controls
   function Probe({ batch }) {
     controls = useCustomerConfigOperations({
+      activeTask: 'release',
       overview,
       requestedReleaseBatch: batch,
     })
@@ -381,41 +296,19 @@ test('readiness requires a target and preserves history without qualifying a new
     })
     assert.equal(controls.releaseBatch, 'batch-a')
     assert.equal(controls.releaseState.status, 'idle')
-    await act(async () => {
-      await controls.handleCheckReleaseReadiness()
-    })
+    assert.equal('handleCheckReleaseReadiness' in controls, false)
     assert.equal(checks.length, 0)
     await act(() => controls.setReleaseTarget(productionTarget))
     assert.equal(controls.releaseState.status, 'idle')
     await act(() => controls.setReleaseTarget(testTarget))
     assert.equal(controls.releaseState.status, 'historical')
-    assert.equal(controls.releaseState.result.deploymentTarget, testTarget)
-    await act(async () => {
-      await controls.handleCheckReleaseReadiness()
-    })
-    assert.equal(checks.length, 1)
-    assert.equal(checks[0].releaseBatch, 'batch-a')
-    assert.equal(checks[0].deploymentTarget, testTarget)
-    assert.equal(controls.releaseState.status, 'success')
-    await act(() => {
-      controls.resetRelease()
-      root.render(h(Probe, { batch: 'batch-b' }))
-    })
+    await act(() => root.render(h(Probe, { batch: 'batch-b' })))
     assert.equal(controls.releaseState.status, 'idle')
     await act(() => root.render(h(Probe, { batch: 'batch-a' })))
     assert.equal(controls.releaseState.status, 'historical')
-    await act(async () => {
-      await controls.handleCheckReleaseReadiness()
-    })
-    assert.equal(checks.length, 2)
-    assert.equal(controls.releaseState.status, 'success')
-    await act(() => {
-      controls.resetRelease()
-      controls.setReleaseTarget(productionTarget)
-    })
+    await act(() => controls.setReleaseTarget(productionTarget))
     assert.equal(controls.releaseState.status, 'idle')
-    await act(() => controls.setReleaseTarget(testTarget))
-    assert.equal(controls.releaseState.status, 'historical')
+    assert.deepEqual(checks, [])
     await act(() => root.render(h(Probe, { batch: '' })))
     assert.equal(controls.releaseState.status, 'idle')
   } finally {

@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Tag } from 'antd'
+import {
+  ApartmentOutlined, AuditOutlined, BookOutlined, CodeOutlined, DatabaseOutlined,
+  DesktopOutlined, FileSearchOutlined, ReloadOutlined, RightOutlined,
+} from '@ant-design/icons'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import SlidingTabs from '@/common/components/navigation/SlidingTabs'
 import AppSelect from '@/common/components/select/AppSelect'
@@ -11,27 +15,26 @@ import {
 } from '../WorkbenchPattern.jsx'
 import DevTimestamp from '../DevTimestamp.jsx'
 import { DevReadingLink } from '../DevReadingNavigation.jsx'
+import BusinessChainRuleMap from './BusinessChainRuleMap.jsx'
 import BusinessChainActionContext from './BusinessChainActionContext.jsx'
 import { describeBusinessChainActionContext } from '../../config/devBusinessChainActionContext.mjs'
 import useDevTestingOperations from '../../hooks/useDevTestingOperations.mjs'
-import { BUSINESS_RULE_STATUS } from '../../config/devBusinessRules.mjs'
+import { EvidenceBreakdown } from '../DevEvidenceRing.jsx'
+import { BUSINESS_RULE_GATE_LABELS, BUSINESS_RULE_STATUS } from '../../config/devBusinessRules.mjs'
 import {
   DEV_CHAIN_RULE_ACTION,
   isDevTestingOperationActive,
 } from '../../config/devTestingOperation.mjs'
 import { businessChainRuleBatch } from '../../../../../scripts/qa/lib/business-chain-rule-contract.mjs'
 import { CHAIN_AUDIT_BATCH_PATTERN } from '../../config/devBusinessChainAudit.mjs'
-import { DEV_STATUS_FLOWS_ROUTE } from '../../config/devRoutes.mjs'
+import FlowCheckLink from './FlowCheckLink.jsx'
 import { readPermissionRelationshipSnapshot } from '../../config/devPermissionRelationshipApi.mjs'
 import { DEV_FLOW_EXPLORER_VERIFICATION_KEYS as queryKeys } from '../../pages/devFlowExplorerNavigation.mjs'
 import { buildDevDocsLocation } from '../../pages/devDocsNavigation.mjs'
-import { describeDevBusinessChainResponsibility } from '../../config/devBusinessChainProjection.mjs'
-import { PermissionLabel } from '../../../common/consts/permissions.generated.mjs'
 import {
   chainStepAuditURL,
   chainStepEvidenceLayers,
   chainStepRuleRows,
-  chainStepSourceAccessFacts,
   chainStepVerificationBatches,
   approvalFromPermissionSnapshot,
   chainStepApprovalSetting,
@@ -40,11 +43,7 @@ import {
 } from '../../config/devBusinessChainVerification.mjs'
 import './businessChainStepVerification.css'
 
-const gateLabels = {
-  server: '后端规则',
-  web: '前端合同',
-  postgres: '真实数据库',
-}
+const layerIcons = { server: CodeOutlined, web: DesktopOutlined, postgres: DatabaseOutlined, chain: ApartmentOutlined }
 const panelTabs = [
   { key: 'rules', label: '办理规则' },
   { key: 'relations', label: '上下游与来源' },
@@ -63,6 +62,77 @@ const workflowRuleHeadings = {
   purchase_quality_disposition: '采购到货质检与入库',
   outsourcing_quality_disposition: '加工合同与回货',
   purchase_posting_corrections: '采购到货质检与入库',
+}
+
+const layerStatus = { ...BUSINESS_RULE_STATUS, unregistered: ['未登记', 'default'] }
+const layerGroups = Object.fromEntries(Object.entries(layerStatus).map(([key, [text]]) =>
+  [key, [text, key === 'blocked' ? 'attention' : key]]))
+
+function VerificationLayers({ layers, reading }) {
+  const rows = layers.map((layer) => ({
+    ...layer,
+    group: reading ? 'pending' : layer.count === 0 ? 'unregistered' : layer.status,
+  }))
+  const matrix = (visible) => (
+    <table className="erp-verification-layers" data-table-lines="appearance" aria-label="当前动作的分层验证证据">
+      <thead>
+        <tr>
+          {visible.map(({ key, label }) => {
+            const Icon = layerIcons[key]
+            return <th key={key} data-verification-layer={key} scope="col"><Icon />{label}</th>
+          })}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          {visible.map(({ key, group, count }) => (
+            <td key={key}>
+              <Tag color={layerStatus[group][1]}>
+                {reading ? '读取中' : layerStatus[group][0]}
+              </Tag>
+              {count != null && <span>{count} 项</span>}
+            </td>
+          ))}
+        </tr>
+        <tr>
+          {visible.map(({ key, count, source, time }) => (
+            <td key={key}>{reading ? null : <>{source}{count !== 0 && time && <DevTimestamp value={time} missing="" />}</>}</td>
+          ))}
+        </tr>
+      </tbody>
+    </table>
+  )
+  // 全部缺证据时不画满格色条。只有状态不同才需要筛选。
+  if (rows.every(({ group }) => group === rows[0].group)) return matrix(rows)
+  return (
+    <EvidenceBreakdown label="按验证层结果筛选" rows={rows} unit="个验证层" groups={layerGroups}>
+      {matrix}
+    </EvidenceBreakdown>
+  )
+}
+
+function VerificationCheck({ test, reading }) {
+  const [label, color] = BUSINESS_RULE_STATUS[test.status]
+  const result = test.status === 'missing' ? '缺少匹配结果' : label
+  const historicalResult = test.status === 'stale' && test.executionStatus !== 'missing'
+    ? BUSINESS_RULE_STATUS[test.executionStatus][0] : ''
+  return (
+    <li className="erp-verification-check">
+      <p>{test.purpose || '尚未登记验证说明'}</p>
+      <div className="erp-verification-check__context">
+        <span>{test.scope || BUSINESS_RULE_GATE_LABELS[test.gate]}</span>
+        <Tag color={reading ? undefined : color}>
+          {reading ? '读取中' : [result, historicalResult && `当时${historicalResult}`].filter(Boolean).join(' · ')}
+        </Tag>
+      </div>
+      {test.purpose !== test.name && (
+        <details className="erp-verification-check__reference">
+          <summary>用例标识</summary>
+          <code>{test.name}</code>
+        </details>
+      )}
+    </li>
+  )
 }
 
 function ApprovalReadback({ approvalKey }) {
@@ -85,7 +155,6 @@ function ApprovalReadback({ approvalKey }) {
   const settings = readback?.value
   return (
     <section className="erp-dev-reading-section" aria-label="当前生效审批设置">
-      <h3>登记开发库的审批设置</h3>
       {!readback ? (
         <p role="status">正在读取生效设置…</p>
       ) : !settings ? (
@@ -97,15 +166,19 @@ function ApprovalReadback({ approvalKey }) {
         />
       ) : (
         <>
-          <WorkbenchFacts
-            items={[
+          <div className="erp-verification-links">
+            <AuditOutlined /><strong>新单审批策略</strong><span>{settings.policy}</span>
+          </div>
+          {settings.noEligibleApprover ? <p role="alert">当前人工审批分支没有可用办理人。</p> : null}
+          <details>
+            <summary>当前版本与读取时间</summary>
+            <WorkbenchFacts items={[
               { label: '客户与版本', value: `${settings.customerKey} · ${settings.revision}` },
-              { label: '新单审批策略', value: settings.policy },
               { label: '最近读取', value: <DevTimestamp value={settings.readAt} /> },
             ]}
-          />
-          {settings.noEligibleApprover ? <p>当前人工审批分支没有可用办理人。</p> : null}
-          <p>已启动实例沿用启动时冻结的版本。可在实例跟踪按单号或任务查询已记录的办理节点与进度。</p>
+            />
+            <span>已启动实例沿用启动时冻结的版本。</span>
+          </details>
         </>
       )}
     </section>
@@ -159,15 +232,10 @@ export default function BusinessChainStepVerification({
     ? batchData : emptyBatch
   const visibleEvidence = { ...evidence, ruleResult: currentBatch.ruleResult }
   const actionContext = describeBusinessChainActionContext(catalog, chain, step)
-  const { description, input, output } = actionContext
   const involvesBom = [step.preconditionStateRefs, step.resultStateRefs]
     .some((refs) => refs?.some(({ machineKey }) => machineKey === 'master.bom'))
   const rules = chainStepRuleRows(step, visibleEvidence)
-  const quantityRules = rules.filter(({ id }) => step.ports.quantityRuleIds.includes(id))
   const layers = chainStepEvidenceLayers(step, visibleEvidence, currentBatch.audit)
-  const from = chain.nodes.find((node) => node.key === step.fromNodeKey)
-  const to = chain.nodes.find((node) => node.key === step.toNodeKey)
-  const access = chainStepSourceAccessFacts(step)
   const observed = layers.find((layer) => layer.key === 'chain')?.observed
   const failed = layers.some((layer) => ['failed', 'blocked'].includes(layer.status))
   const reading = loading || batchLoading
@@ -236,15 +304,6 @@ export default function BusinessChainStepVerification({
     setReload((value) => value + 1)
   }, [operation, updateSelection])
 
-  const run = async () => {
-    const result = await operations.runTestingAction(DEV_CHAIN_RULE_ACTION.key, undefined, chain.key)
-    if (result && !isDevTestingOperationActive(result)) {
-      completed.current = `${result.id}:${result.revision}`
-      updateSelection({ [queryKeys.batch]: businessChainRuleBatch(result.id) })
-      setReload((value) => value + 1)
-    }
-  }
-
   const refresh = () => {
     operations.reloadTestingSummary()
     setReload((value) => value + 1)
@@ -252,94 +311,30 @@ export default function BusinessChainStepVerification({
   const errors = [...(evidence.errors || []), batchError, currentBatch.error, operations.testingSummaryError].filter(Boolean)
 
   const content = (
-    <div className="erp-dev-chain-step-verification__body">
+    <div key={step.key} className="erp-dev-chain-step-verification__body">
       {view === 'rules' ? (
-        <>
-          <WorkbenchFacts items={[
-            { label: '办理岗位', value: describeDevBusinessChainResponsibility(step.responsibility) },
-            { label: '必需输入', value: `${input.kind} · ${input.node.label}` },
-            ...step.ports.requiredReferences
-              .filter(({ objectKey }) => step.ports.outcomeKind !== 'requires' || objectKey !== output.node.key)
-              .map(({ objectKey }) => ({ label: '还需核对', value: chain.nodes.find(({ key }) => key === objectKey).label })),
-            { label: '办理条件', value: [description.condition, ...description.preconditions].filter(Boolean).join('；') || '按来源状态和下方登记规则办理' },
-            { label: step.ports.outcomeKind === 'requires' ? '交接对象' : '业务产出', value: `${output.kind} · ${output.node.label}` },
-            { label: '状态变化', value: description.results.join('；') || '以所属领域动作的正式结果为准' },
-            ...(quantityRules.length ? [{ label: '数量或金额门禁', value: quantityRules.map(({ label }) => label).join('、') }] : []),
-            ...(!access.length && step.responsibility.capabilityKeys.length ? [{
-              label: '动作权限', value: step.responsibility.capabilityKeys.map((key) => PermissionLabel[key] || key).join('、'),
-            }] : []),
-          ]}
-          />
+        <BusinessChainRuleMap chain={chain} step={step} context={actionContext} rules={rules}>
           {approvalKey ? <ApprovalReadback key={approvalKey} approvalKey={approvalKey} /> : null}
-          {access.length ? (
-            <section className="erp-dev-reading-section">
-              <h3>来源读取与权限</h3>
-              <WorkbenchFacts items={access} />
-            </section>
-          ) : null}
-          <section className="erp-dev-reading-section">
-            <h3>通用办理规则</h3>
-            <ul className="erp-dev-chain-step-verification__rules">
-              {rules.map((rule) => <li key={rule.id}><strong>{rule.label}</strong><p>{rule.standard}</p></li>)}
-            </ul>
-          </section>
-          <section className="erp-dev-reading-section">
-            <h3>规则依据</h3>
-            <ul className="erp-dev-chain-step-verification__sources">
-              <li>
-                <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/business/workflow/业务与协同流程地图.md', headingId: workflowRuleHeadings[chain.key] || '总图' })}>
-                  查看本链业务流程与岗位规则
-                </Link>
-              </li>
-              {approvalKey ? (
-                <li>
-                  <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/architecture/配置与权限策略.md', headingId: 'customer-order-approval-policy' })}>
-                    查看审批设置与免审合同
-                  </Link>
-                </li>
-              ) : null}
-              {involvesBom ? (
-                <li>
-                  <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/design/ui-design/交互设计说明.md', headingId: 'bom-material-selection' })}>
-                    查看 BOM 材料选择规则
-                  </Link>
-                </li>
-              ) : null}
-            </ul>
-          </section>
-        </>
+        </BusinessChainRuleMap>
       ) : view === 'relations' ? (
         <BusinessChainActionContext catalog={catalog} chain={chain} step={step} context={actionContext} />
       ) : (
         <>
-          <WorkbenchToolbar tools={<Button loading={reading} onClick={refresh}>重新读取</Button>}>
-            <Button
-              type="primary"
-              loading={operations.testingActionStarting === DEV_CHAIN_RULE_ACTION.key || isDevTestingOperationActive(operation)}
-              disabled={!operations.testingSummary || Boolean(operations.testingSummaryError) || operations.testingBusy.active || operations.testingHasActive}
-              onClick={run}
-            >
-              运行本链规则检查
-            </Button>
-            {failed ? <Tag color="red">存在失败或阻断</Tag> : null}
+          <WorkbenchToolbar
+            tools={(
+              <Button aria-label="重新读取" aria-busy={reading} icon={<ReloadOutlined />} loading={reading} onClick={refresh}>
+                重新读取
+              </Button>
+            )}
+          >
+            <strong>分层验证</strong>
+            {!reading && failed ? <Tag color="red">存在失败或阻断</Tag> : null}
           </WorkbenchToolbar>
-          <p className="erp-dev-chain-step-verification__hint">各层独立核对；规则通过不代表整条链路已验收。</p>
-          {operations.testingBusy.active && !operation ? <p className="erp-dev-chain-step-verification__hint">已有其他验证正在执行，结束后可检查本链。</p> : null}
+          {operations.testingBusy.active && !operation ? <p className="erp-dev-chain-step-verification__hint">其他验证正在执行，本链仍显示已有回执。</p> : null}
           {operation ? <p className="erp-dev-chain-step-verification__operation" role="status">{operation.message}</p> : null}
           {errors.length ? <WorkbenchNotice tone="error" title={errors.join('；')} description="可重新读取，现有规则和报告保持各自的证据范围。" /> : null}
           {currentBatch.warning ? <WorkbenchNotice tone="warning" title={currentBatch.warning} /> : null}
-          <table data-table-lines="appearance" aria-label="当前动作的分层验证证据">
-            <thead><tr><th scope="col">验证范围</th><th scope="col">结果</th><th scope="col">来源与范围</th></tr></thead>
-            <tbody>
-              {layers.map((layer) => (
-                <tr key={layer.key} data-verification-layer={layer.key}>
-                  <th scope="row">{layer.label}</th>
-                  <td><Tag color={BUSINESS_RULE_STATUS[layer.status][1]}>{reading ? '读取中' : BUSINESS_RULE_STATUS[layer.status][0]}</Tag></td>
-                  <td>{layer.source}<DevTimestamp value={layer.time} missing="" /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <VerificationLayers layers={layers} reading={reading} />
           {batches.length ? (
             <AppSelect
               label="本动作证据批次"
@@ -347,7 +342,11 @@ export default function BusinessChainStepVerification({
               placeholder="选择批次"
               className="erp-dev-chain-step-verification__batch"
               value={selectedBatch || null}
-              options={batches.map((batch) => ({ value: batch.id, label: batch.title }))}
+              options={batches.map((batch) => ({
+                value: batch.id,
+                label: batches.some((other) => other !== batch && other.title === batch.title)
+                  ? `${batch.title} · ${batch.id}` : batch.title,
+              }))}
               onChange={(batch) => updateSelection({ [queryKeys.batch]: batch || null })}
             />
           ) : null}
@@ -359,6 +358,11 @@ export default function BusinessChainStepVerification({
                 ? '现有链路批次缺少动作索引，无法确认本动作的执行证据。'
                 : '本动作暂无可查的执行批次。'}
             </p>
+          ) : !loading && batches.length > 0 && !selectedBatch ? (
+            <p className="erp-dev-chain-step-verification__hint">尚未选择链路批次。下方用例仅显示已读到的独立报告结果。</p>
+          ) : null}
+          {currentBatch.ruleResult ? (
+            <p className="erp-dev-chain-step-verification__hint">所选批次的执行范围为后端规则检查。前端和 PostgreSQL 用例查各自的回执。</p>
           ) : null}
           {observed ? (
             <section className="erp-dev-reading-section">
@@ -373,24 +377,32 @@ export default function BusinessChainStepVerification({
               <p>{observed.observed}</p>
             </section>
           ) : null}
-          <section className="erp-dev-reading-section">
+          <section className="erp-verification-folds" aria-label="具名检查项与执行结果">
             <h3>具名检查项与执行结果</h3>
-            <ul className="erp-dev-chain-step-verification__checks">
-              {rules.map((rule) => (
-                <li key={rule.id} data-step-rule={rule.id}>
+            {rules.map((rule) => (
+              <details key={rule.id} data-step-rule={rule.id}>
+                <summary>
+                  <AuditOutlined />
                   <strong>{rule.label}</strong>
-                  <ul>
-                    {rule.tests.map((test) => (
-                      <li key={test.id}>
-                        <span>{gateLabels[test.gate]}</span>
-                        <Tag color={BUSINESS_RULE_STATUS[test.status][1]}>{BUSINESS_RULE_STATUS[test.status][0]}</Tag>
-                        <code>{test.name}</code>
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
+                  <span className="erp-verification-marks" aria-hidden="true">
+                    {rule.tests.map((test) => <i key={test.id} data-status={reading ? 'pending' : test.status} />)}
+                  </span>
+                  <span>{rule.tests.length} 项 · {reading ? '读取中' : BUSINESS_RULE_STATUS[rule.status][0]}</span>
+                  <RightOutlined />
+                </summary>
+                {layers.map(({ key, label }) => {
+                  const tests = rule.tests.filter((test) => test.gate === key)
+                  return tests.length ? (
+                    <section key={key} className="erp-verification-tests">
+                      <strong>{label}</strong>
+                      <ul>
+                        {tests.map((test) => <VerificationCheck key={test.id} test={test} reading={reading} />)}
+                      </ul>
+                    </section>
+                  ) : null
+                })}
+              </details>
+            ))}
           </section>
           {currentBatch.audit ? (
             <DevReadingLink to={chainStepAuditURL(chain.key, step.key, selectedBatch)} fromLabel={step.label}>查看本动作的批次报告</DevReadingLink>
@@ -407,13 +419,27 @@ export default function BusinessChainStepVerification({
       aria-label="交接规则与验证"
       aria-busy={reading}
       data-chain-step-verification={step.key}
-      title={step.label}
-      headingLevel={3}
-      description={`${from.label} → ${to.label}`}
       footer={(
-        <DevReadingLink to={`${DEV_STATUS_FLOWS_ROUTE}?${new URLSearchParams({ view: 'tracking', chain: chain.key })}`} fromLabel={step.label}>
-          按实际单号或任务查询实例
-        </DevReadingLink>
+        <nav className="erp-verification-links" aria-label="核对与依据">
+          <FlowCheckLink chainKey={chain.key} fromLabel={step.label} reference={step.label} />
+          {view === 'rules' && (
+            <>
+              <Link aria-label="查看本链业务流程与岗位规则" target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/business/workflow/业务与协同流程地图.md', headingId: workflowRuleHeadings[chain.key] || '总图' })}>
+                <BookOutlined /> 流程与岗位
+              </Link>
+              {approvalKey && (
+                <Link aria-label="查看审批设置与免审合同" target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/architecture/配置与权限策略.md', headingId: 'customer-order-approval-policy' })}>
+                  <AuditOutlined /> 审批设置
+                </Link>
+              )}
+              {involvesBom && (
+                <Link aria-label="查看 BOM 材料选择规则" target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/design/ui-design/交互设计说明.md', headingId: 'bom-material-selection' })}>
+                  <FileSearchOutlined /> BOM 选料
+                </Link>
+              )}
+            </>
+          )}
+        </nav>
       )}
     >
       <SlidingTabs

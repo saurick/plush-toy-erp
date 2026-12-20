@@ -165,6 +165,7 @@ export default function PrintWorkspaceShell({
   persistenceStatus = '',
   tools = [],
   onRetrySave,
+  onPaperBlur,
   workspaceClassName = '',
   panelActions = null,
   appendixActions = null,
@@ -595,6 +596,9 @@ export default function PrintWorkspaceShell({
               ref={stageRef}
               style={{ '--print-view-scale': scale }}
               onInputCapture={captureInput}
+              onBlur={(event) => {
+                if (event.target.isContentEditable) onPaperBlur?.()
+              }}
             >
               {children}
             </div>

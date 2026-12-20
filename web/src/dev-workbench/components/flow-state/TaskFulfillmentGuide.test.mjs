@@ -26,11 +26,11 @@ async function mount(t, url = '/__dev/status-flows?view=chain&chain=all', props 
     await harness.act(() => option.click())
     await harness.flush()
   }
-  return { harness, root, navigation, click, choose, params: () => new URLSearchParams(navigation.location.search) }
+  return { harness, root, navigation, click, choose, back: () => harness.act(() => navigation.navigate(-1)), params: () => new URLSearchParams(navigation.location.search) }
 }
 
 test('总图只展示已登记的专项分支，普通受阻说明不生成异常按钮', async (t) => {
-  const { root, click, params } = await mount(t)
+  const { root, click, params, back } = await mount(t)
   assert.equal(root.querySelectorAll('[data-chain-stage]').length, 17)
   assert.equal(root.querySelectorAll('[data-stage-exception]').length, catalog.fulfillment_flow.reduce((sum, step) => sum + step.handling.guides.length, 0))
   for (const step of catalog.fulfillment_flow) {
@@ -46,15 +46,15 @@ test('总图只展示已登记的专项分支，普通受阻说明不生成异�
   assert.equal(params().get('flow_exception_origin'), 'cutting_quality')
   assert.equal(params().has('flow_decision'), false)
   assert(root.querySelector('[data-exception-guide="production_quality"] [data-business-flow]'))
-  await click('[aria-label="返回 9 · 裁片颜色 / 尺寸检验"]')
+  await back()
   assert.equal(params().has('flow_exception'), false)
-  assert(root.querySelector('[data-stage-normal="cutting_quality"] [data-business-flow]'))
+  assert(root.querySelector('[data-stage-normal="handwork_execute"] [data-business-flow]'))
   assert(root.ownerDocument.activeElement === root.querySelector('[data-stage-exception="cutting_quality"]'))
 })
 
 test('两个独立异常均可返回原首付流程及子步骤，关联任务和单据不串入原环节', async (t) => {
   const explored = []
-  const { root, click, params } = await mount(t, '/__dev/status-flows?view=chain&chain=all&flow_stage=supplier_advance&flow_substep=actual', {
+  const { root, click, params, back } = await mount(t, '/__dev/status-flows?view=chain&chain=all&flow_stage=supplier_advance&flow_substep=actual', {
     onExploreStage: (key) => explored.push(key),
   })
   const open = (label) => click([...root.querySelectorAll('.erp-dev-chain__independent button')].find((button) => button.textContent === label))
@@ -67,7 +67,7 @@ test('两个独立异常均可返回原首付流程及子步骤，关联任务�
     assert(!root.querySelector('[aria-label="相关任务"] a[href$="stage_key=payment"]'))
     assert(!root.querySelector('.erp-dev-fulfillment-guide__detail-actions'))
     assert.deepEqual(explored, [])
-    await click('[aria-label="返回 4 · 采购 / 委外首付"]')
+    await back()
     assert(root.querySelector('[data-stage-normal="supplier_advance"] [data-business-flow]'))
     assert.equal(root.querySelector('[data-selected-substep]').dataset.selectedSubstep, 'actual')
     assert.equal(params().has('flow_exception'), false)
@@ -75,14 +75,17 @@ test('两个独立异常均可返回原首付流程及子步骤，关联任务�
   }
   await open('委外产品回货拒收')
   await open('生产超领材料')
-  await click('[aria-label="返回 4 · 采购 / 委外首付"]')
+  await back()
+  assert.equal(params().get('flow_exception'), 'outsourcing_rejection')
+  await back()
   assert.equal(root.querySelector('[data-selected-substep]').dataset.selectedSubstep, 'actual')
 })
 
-test('异常链接刷新后仍可返回，改选主环节清理旧异常与子步骤', async (t) => {
+test('直达异常链接可选择主环节，改选主环节清理旧异常与子步骤', async (t) => {
   const { root, click, params } = await mount(t, '/__dev/status-flows?view=chain&chain=all&flow_stage=supplier_advance&flow_substep=actual&flow_exception=over_issue&flow_exception_step=approval')
-  await click('[aria-label="返回 4 · 采购 / 委外首付"]')
-  assert.equal(root.querySelector('[data-selected-substep]').dataset.selectedSubstep, 'actual')
+  assert.equal(params().get('flow_substep'), 'actual')
+  await click('[data-chain-stage="supplier_advance"] [data-stage-card]')
+  assert(root.querySelector('[data-stage-normal="supplier_advance"]'))
   assert.equal(params().has('flow_exception_step'), false)
   await click('[data-stage-exception="cutting_quality"]')
   assert.equal(params().get('flow_stage'), 'cutting_quality')
@@ -111,7 +114,7 @@ test('专题内异常保留原环节与返回，同页不附加跨页操作', as
   })
   assert(!root.querySelector('.erp-dev-fulfillment-guide__detail-actions'))
   assert.deepEqual(explored, [])
-  await click('[aria-label="返回 1 · 裁片颜色 / 尺寸检验"]')
+  await click('[data-fulfillment-stage="cutting_quality"]')
   assert(root.querySelector('[data-stage-normal="cutting_quality"]'))
 })
 

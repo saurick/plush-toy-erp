@@ -37,6 +37,7 @@ export function createTaskFlowRecordScenarios({
         task_status_key: 'done',
         owner_role_key: 'quality',
       }
+      const qualityActor = themeMode === 'dark' ? '品质演示人员' : '林晓'
       const event = (id, origin, event_type, extra = {}) => ({
         id,
         task_id: origin.id,
@@ -50,11 +51,10 @@ export function createTaskFlowRecordScenarios({
           source_id: origin.source_id,
         },
         event_type,
-        actor_display_name:
-          origin.id === task.id ? '仓库演示人员' : '品质演示人员',
+        actor_display_name: origin.id === task.id ? '周明' : qualityActor,
         actor_role_key: origin.owner_role_key,
         task_version: 1,
-        created_at: 1793490000 + id,
+        created_at: task.created_at + (id - 8900) * 180,
         ...extra,
       })
       const own = [
@@ -63,21 +63,23 @@ export function createTaskFlowRecordScenarios({
           to_status_key: 'ready',
           reason: '所需资料已补齐，可以继续核对。',
         }),
-        event(8999, task, 'status_changed', {
+        event(8998, task, 'status_changed', {
           from_status_key: 'ready',
           to_status_key: 'blocked',
           reason: '等资料：请补充完整的规格与检验说明。',
         }),
-        event(8998, task, 'created'),
+        event(8996, task, 'created'),
       ]
       const flow = [
-        ...own,
-        event(8997, prior, 'status_changed', {
+        own[0],
+        event(8999, prior, 'status_changed', {
           from_status_key: 'ready',
           to_status_key: 'done',
           reason: '本次到货质量已复核，办理结果以正式检验单据为准。',
         }),
-        event(8996, prior, 'created'),
+        own[1],
+        event(8997, prior, 'created'),
+        own[2],
       ]
       if (paginated)
         for (let id = 8995; id >= 8901; id--)
@@ -100,7 +102,7 @@ export function createTaskFlowRecordScenarios({
         viewport: mobile
           ? { width: 390, height: 844 }
           : { width: 1920, height: 1080 },
-        deviceScaleFactor: mobile ? 1 : 2,
+        deviceScaleFactor: mobile ? 3 : 2,
         workflowTaskFixtures: [task],
         effectiveSession: {
           ...customerRuntimeEffectiveSession,
@@ -118,6 +120,7 @@ export function createTaskFlowRecordScenarios({
           id: 1,
           username: 'style-l1-flow-records',
           is_super_admin: false,
+          erp_preferences: { appearance: { accent: 'mauve' } },
           roles: [{ role_key: 'warehouse', name: '仓库' }],
           permissions: actions,
           menus: [
@@ -177,11 +180,12 @@ export function createTaskFlowRecordScenarios({
             ? page.getByTestId('mobile-task-detail-screen')
             : page.locator('.erp-task-action-drawer')
           const records = detail.getByTestId('workflow-task-event-trail')
+          await records.getByRole('button', { name: '展开记录', exact: true }).click()
           await records
             .getByRole('heading', { name: '本任务处理记录', exact: true })
             .waitFor()
           await records.getByRole('button', { name: '含关联任务', exact: true }).click()
-          await records.getByRole('heading', { name: '关联任务处理记录', exact: true }).waitFor()
+          await records.getByRole('heading', { name: '处理记录', exact: true }).waitFor()
           await records
             .getByRole('button', { name: '重新读取', exact: true })
             .waitFor()
@@ -191,9 +195,9 @@ export function createTaskFlowRecordScenarios({
           )
           await assertRecordHeaderLayout(records, assert, mobile)
           const checkScopeHelp = async (kind, expectedIncluded) => {
-            const label = kind === 'order' ? '订单任务进度' : '处理记录范围'
+            const label = kind === 'order' ? '相关工作' : '处理记录范围'
             const trigger = detail.getByRole('button', { name: `查看${label}说明`, exact: true })
-            await trigger.scrollIntoViewIfNeeded()
+            await trigger.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
             if (mobile) await trigger.tap()
             else await trigger.hover()
             const help = page.getByRole('region', { name: `${label}说明`, exact: true })
@@ -215,20 +219,24 @@ export function createTaskFlowRecordScenarios({
             assert.equal(await detail.isVisible(), true, '关闭说明不能关闭任务详情')
             assert.equal(await trigger.evaluate((node) => document.activeElement === node), true)
             await page.mouse.move(0, 0)
-            await trigger.click()
+            if (mobile) await trigger.tap()
+            else await trigger.click()
             await help.waitFor()
-            await help.getByRole('button', { name: `关闭${label}说明`, exact: true }).click()
+            if (mobile) await close.tap()
+            else await close.click()
             await help.waitFor({ state: 'hidden' })
             assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
             await page.mouse.move(0, 0)
-            await trigger.click()
+            if (mobile) await trigger.tap()
+            else await trigger.click()
             await help.waitFor()
             await help.getByRole('button', { name: `关闭${label}说明`, exact: true }).focus()
+            await waitForFiniteAnimations(page)
             const outside = await detail.evaluate((node) => {
               const popup = document.querySelector('.erp-supplemental-help-popover:not(.ant-popover-hidden)')
-              const box = node.getBoundingClientRect()
+              const box = node.querySelector('.workflow-task-information').getBoundingClientRect()
               for (let y = Math.max(16, box.top + 12); y < Math.min(innerHeight - 16, box.bottom); y += 32) {
-                for (const x of [Math.max(16, box.left + 12), (box.left + box.right) / 2]) {
+                for (const x of [(box.left + box.right) / 2, Math.max(16, box.left + 18)]) {
                   const hit = document.elementFromPoint(x, y)
                   if (hit && node.contains(hit) && !popup?.contains(hit) && !hit.closest('button, a, input, summary, select, textarea, [role="button"]')) return { x, y }
                 }
@@ -238,6 +246,8 @@ export function createTaskFlowRecordScenarios({
             if (mobile) await page.touchscreen.tap(outside.x, outside.y)
             else await page.mouse.click(outside.x, outside.y)
             await help.waitFor({ state: 'hidden' })
+            await waitForFiniteAnimations(page)
+            assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
             assert.equal(await detail.isVisible(), true, '点击说明外的任务内容只关闭说明')
           }
           await checkScopeHelp('order', 0)
@@ -278,13 +288,13 @@ export function createTaskFlowRecordScenarios({
             await page.setViewportSize({ width: 390, height: 844 })
           }
           await relatedRecords.click()
-          await records.getByRole('heading', { name: '关联任务处理记录', exact: true }).waitFor()
+          await records.getByRole('heading', { name: '处理记录', exact: true }).waitFor()
           assert.equal(await relatedRecords.getAttribute('aria-pressed'), 'true')
           await records
             .getByRole('button', { name: '重新读取', exact: true })
             .click()
           await records
-            .getByText('品质演示人员', { exact: true })
+            .getByText(qualityActor, { exact: true })
             .first()
             .waitFor()
           assert.equal(
@@ -295,16 +305,41 @@ export function createTaskFlowRecordScenarios({
             await records.getByText('本任务', { exact: true }).count(),
             3
           )
+          const entries = records.locator('.workflow-task-event-trail__item')
+          const count = records.locator('.workflow-task-event-trail__count')
+          const badges = entries.locator('.workflow-task-event-trail__source')
+          assert.deepEqual((await badges.allTextContents()).slice(0, 5), ['本任务', '关联任务', '本任务', '关联任务', '本任务'])
+          assert.equal(await count.innerText(), paginated ? '已加载 本任务 3 条 · 关联 97 条' : '本任务 3 条 · 关联 2 条')
+          assert.equal(await records.locator('[data-source="current"] [data-icon="link"]').count(), 0)
+          assert.equal(await records.locator('[data-source="related"] [data-icon="link"]').count(), paginated ? 97 : 2)
+          const names = await entries.locator('.workflow-task-event-trail__task-name').allTextContents()
+          assert.equal(names.length, paginated ? 97 : 2)
+          assert.ok(names.every((value) => value === prior.task_name))
+          const relatedDetail = entries.nth(1).getByRole('button', { name: `查看关联任务「${prior.task_name}」的任务已完成记录详情`, exact: true })
+          await relatedDetail.click()
+          const audit = page.locator('.workflow-task-event-trail__audit:visible')
+          await audit.getByText(prior.task_name, { exact: true }).waitFor()
+          await relatedDetail.press('Escape')
+          await audit.waitFor({ state: 'hidden' })
+          await ownRecords.click()
+          await records.getByRole('heading', { name: '本任务处理记录', exact: true }).waitFor()
+          assert.equal(await badges.count(), 0)
+          assert.equal(await count.innerText(), '3 条')
+          assert.equal(await records.getByText(prior.task_name, { exact: true }).count(), 0)
+          await relatedRecords.click()
+          await relatedDetail.waitFor()
           const details = records.getByRole('button', {
             name: '查看任务已恢复待处理记录详情',
             exact: true,
           })
           await details.click()
-          const popover = page.locator('.ant-popover:visible')
+          const popover = page.locator('.workflow-task-event-trail__audit:visible')
           await popover.getByText('所属任务', { exact: true }).waitFor()
           await popover.getByText(task.task_name, { exact: true }).waitFor()
           await details.press('Escape')
           await popover.waitFor({ state: 'hidden' })
+          await details.and(page.locator(':focus')).waitFor()
+          await records.getByRole('heading', { name: '处理记录', exact: true }).click()
           if (paginated) {
             const olderButton = records.getByRole('button', {
               name: '加载更早记录',
@@ -329,6 +364,7 @@ export function createTaskFlowRecordScenarios({
             await records
               .getByRole('button', { name: '重试加载更早记录', exact: true })
               .waitFor()
+            assert.equal(await count.innerText(), '已加载 本任务 3 条 · 关联 97 条')
             assert.equal(
               await records.locator('.workflow-task-event-trail__item').count(),
               100
@@ -341,6 +377,8 @@ export function createTaskFlowRecordScenarios({
                 document.querySelectorAll('.workflow-task-event-trail__item')
                   .length === 101
             )
+            assert.equal(await count.innerText(), '本任务 3 条 · 关联 98 条')
+            assert.equal(await badges.last().textContent(), '关联任务')
             assert.equal(
               await records
                 .getByRole('button', { name: '加载更早记录', exact: true })
@@ -350,7 +388,21 @@ export function createTaskFlowRecordScenarios({
           }
           await records
             .locator('.workflow-task-event-trail__head')
-            .evaluate((node) => node.scrollIntoView({ block: 'start' }))
+            .evaluate((node) => node.scrollIntoView({ block: 'start', behavior: 'instant' }))
+          await waitForFiniteAnimations(page)
+          if (mobile && themeMode === 'light') {
+            await records.evaluate((node) => {
+              const scroller = node.closest('main')
+              const top = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+              scroller.scrollBy({ top: top - 8, behavior: 'instant' })
+            })
+            await waitForFiniteAnimations(page)
+            const floating = page.getByTestId('mobile-back-to-top').filter({ visible: true })
+            if (await floating.count()) {
+              const last = await entries.last().getByRole('button').boundingBox()
+              assert.ok(last.y + last.height <= (await floating.boundingBox()).y, '末条详情可滚动到悬浮按钮上方')
+            }
+          }
           const geometry = await records.evaluate((node) => ({
             clientWidth: node.clientWidth,
             scrollWidth: node.scrollWidth,
@@ -366,13 +418,29 @@ export function createTaskFlowRecordScenarios({
           assert.equal(geometry.scopeCount, 1)
           geometry.headerLayout = await assertRecordHeaderLayout(records, assert, mobile)
           await waitForFiniteAnimations(page)
-          await page.mouse.move(20, 20)
+          await page.mouse.move(0, 0)
+          if (mobile && themeMode === 'dark') {
+            await page.setViewportSize({ width: 320, height: 844 })
+            await waitForFiniteAnimations(page)
+            await assertRecordHeaderLayout(records, assert, true)
+            assert.ok(await entries.evaluateAll((nodes) => nodes.every((node) => node.scrollWidth <= node.clientWidth + 1)))
+            await page.screenshot({ path: path.join(outputDir, 'records-mobile-dark-320.png') })
+            await page.setViewportSize({ width: 390, height: 844 })
+            await waitForFiniteAnimations(page)
+          }
           await page.screenshot({
             path: path.join(
               outputDir,
               `task-flow-records-${surface}-${themeMode}.png`
             ),
           })
+          if (themeMode === 'light') {
+            const box = await records.boundingBox()
+            const area = await detail.locator(mobile ? 'main' : '.ant-drawer-body').boundingBox()
+            assert.ok(box.y >= area.y - 1 && box.y + box.height <= area.y + area.height + 1, JSON.stringify({ box, area }))
+            await records.screenshot({ path: path.join(outputDir, `records-${surface}.png`), animations: 'disabled' })
+            if (!mobile) await detail.screenshot({ path: path.join(outputDir, 'records-desktop-drawer.png'), animations: 'disabled' })
+          }
           await fsWriteEvidence(
             path.join(
               outputDir,
@@ -424,7 +492,7 @@ async function assertRecordHeaderLayout(records, assert, mobile) {
   } else {
     assert.ok(scope.y - label.bottom >= 0 && scope.y - label.bottom <= 8, `窄屏换行只保留必要间距：${evidence}`)
   }
-  assert.ok(content.y - head.bottom >= 8 && content.y - head.bottom <= 12, `记录正文与标题间距应紧凑：${evidence}`)
+  assert.ok(content.y - head.bottom >= 5 && content.y - head.bottom <= 7, `记录正文与标题间距应紧凑：${evidence}`)
   assert.ok(geometry.scrollWidth <= geometry.clientWidth + 1, evidence)
   return geometry
 }

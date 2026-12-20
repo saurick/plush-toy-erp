@@ -3,6 +3,8 @@ import { Button } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import AppSelect from '@/common/components/select/AppSelect'
 import { PermissionLabel } from '../../../common/consts/permissions.generated.mjs'
+import { DevReadingLink } from '../DevReadingNavigation.jsx'
+import { devFlowExplorerLibraryURL } from '../../config/devRoutes.mjs'
 import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
 import { describeDevBusinessChainResponsibility } from '../../config/devBusinessChainProjection.mjs'
 import { buildActionRelationGraph } from '../../config/devBusinessRuleGraphs.mjs'
@@ -100,6 +102,15 @@ export default function BusinessActionRelations({
           </ul>
         </div>
       ) : null}
+      {action.step && action.stageKey && (
+        <DevReadingLink
+          fromLabel="订单履约"
+          to={devFlowExplorerLibraryURL({ node: `step:${action.step.key}` })}
+          directoryDestination={(href) => href === devFlowExplorerLibraryURL({ node: `step:${action.step.key}` })}
+        >
+          查看标准节点与连线
+        </DevReadingLink>
+      )}
       {onOpenRules && action.machineKeys.length > 0 ? (
         <Button onClick={() => onOpenRules(action)}>查看动作规则</Button>
       ) : null}

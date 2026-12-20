@@ -80,8 +80,8 @@ test("pure fingerprint includes tracked diff and stable untracked content orderi
     porcelainBytes: Buffer.from(" M tracked.txt\0?? alpha.txt\0", "utf8"),
     trackedDiffBytes: Buffer.from("diff-v1", "utf8"),
     untrackedEntries: [
-      { path: "zeta.txt", type: "file", content: "zeta" },
-      { path: "alpha.txt", type: "file", content: "alpha" },
+      { path: "zeta.txt", type: "file", mode: 0o644, content: "zeta" },
+      { path: "alpha.txt", type: "file", mode: 0o644, content: "alpha" },
     ],
   };
   const first = buildRepositoryFingerprint(base);
@@ -90,6 +90,13 @@ test("pure fingerprint includes tracked diff and stable untracked content orderi
     untrackedEntries: [...base.untrackedEntries].reverse(),
   });
   assert.equal(first, reordered);
+  assert.notEqual(first, buildRepositoryFingerprint({
+    ...base,
+    untrackedEntries: base.untrackedEntries.map((entry) => ({ ...entry, mode: 0o755 })),
+  }));
+  assert.throws(() => buildRepositoryFingerprint({
+    ...base, untrackedEntries: [{ path: "a", type: "file", content: "a" }],
+  }), /unsupported untracked entry/u);
   assert.notEqual(
     first,
     buildRepositoryFingerprint({
@@ -102,8 +109,8 @@ test("pure fingerprint includes tracked diff and stable untracked content orderi
     buildRepositoryFingerprint({
       ...base,
       untrackedEntries: [
-        { path: "zeta.txt", type: "file", content: "zeta" },
-        { path: "alpha.txt", type: "file", content: "changed" },
+        { path: "zeta.txt", type: "file", mode: 0o644, content: "zeta" },
+        { path: "alpha.txt", type: "file", mode: 0o644, content: "changed" },
       ],
     }),
   );

@@ -60,13 +60,16 @@ export async function assertMermaidDefaultView(page, diagram, assert) {
       button.dataset.diagramLayoutAction ||
       button.dataset.diagramZoomAction ||
       button.dataset.diagramExportAction ||
-      button.dataset.diagramFullscreenAction
+      button.dataset.diagramFullscreenAction ||
+      button.dataset.diagramLegendAction
     ))
   const hasLayout = Boolean(await diagram.getAttribute('data-mermaid-direction'))
   assert.deepEqual(controls, [
-    ...(hasLayout ? ['toggle'] : []),
+    'toggle',
     'fit-all', 'fit', 'zoom-out', 'zoom-in', 'reset', 'svg', 'open',
+    ...(await diagram.locator('.erp-connections__frame').count() ? ['legend'] : []),
   ], '所有页面直接显示相同的图表工具及顺序')
+  assert.equal(await diagram.locator('[data-diagram-layout-action]').isEnabled(), hasLayout)
   assert.equal(await diagram.getAttribute('data-mermaid-zoom-mode'), 'fit-all')
   await assertMermaidZoomMode(diagram, assert, 'fit-all')
   await assertMermaidFits(diagram, assert)
@@ -453,7 +456,7 @@ export async function verifyMermaidViewer(page, diagram, assert) {
   const direction = await diagram.getAttribute('data-mermaid-direction')
   const horizontal = ['LR', 'RL'].includes(direction)
   const layoutTooltip = horizontal ? '切换为纵向布局' : '切换为横向布局'
-  await verifyDiagramControlTooltips(page, controls, direction ? layoutTooltip : undefined, { exportSvg: true })
+  await verifyDiagramControlTooltips(page, controls, direction ? layoutTooltip : undefined)
   await verifyMermaidZoomModes(page, diagram, assert)
   const initialViewport = page.viewportSize()
   await page.setViewportSize({

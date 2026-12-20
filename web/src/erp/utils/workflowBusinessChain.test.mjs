@@ -65,7 +65,7 @@ test('chain responsibility distinguishes unassigned, assigned, blocked and ended
   truncated: false }, 1)
   assert.deepEqual(result.tasks.map((item) => item.responsibilityLabel), [
     '生产经理 · 未指定办理人 · 待办理', '生产经理 · 张三 · 待办理', '生产经理 · 已分配 · 待办理',
-    '生产经理 · 阻塞', '生产经理 · 已完成', '生产经理 · 已撤回',
+    '生产经理 · 受阻', '生产经理 · 已完成', '生产经理 · 已撤回',
   ])
 })
 

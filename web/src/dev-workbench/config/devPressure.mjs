@@ -24,8 +24,8 @@ export const DEV_PRESSURE_STATUS = Object.freeze({
   incomplete: { label: '证据不完整', color: 'orange' },
 })
 export const DEV_PRESSURE_FRESHNESS = Object.freeze({
-  matched: { label: '压测范围源码一致', color: 'blue' },
-  changed: { label: '历史候选 · 源码已变化', color: 'orange' },
+  matched: { label: '压测范围与当前版本一致', color: 'blue' },
+  changed: { label: '历史候选 · 工作区已变化', color: 'orange' },
   unknown: { label: '历史候选 · 身份证据不足', color: 'default' },
 })
 export const DEV_PRESSURE_FINGERPRINTS = Object.freeze({
@@ -246,7 +246,7 @@ export function comparePressureScale(report, baseline) {
     return { reason: '两次运行均须完整通过，再比较性能变化。' }
   }
   if (report.comparisonKey !== baseline.comparisonKey) {
-    return { reason: '源码、负载或运行环境不同，不能归因于数据规模。' }
+    return { reason: '受测版本、负载或运行环境不同，不能归因于数据规模。' }
   }
   if (report.id === baseline.id || report.dataset.dataScale === baseline.dataScale) {
     return { reason: '请选择另一数据规模的报告。' }

@@ -19,7 +19,7 @@ test('shared theme preserves desktop controls, phone touch targets and workbench
   assert.equal(phone.components.Button.controlHeight, 44)
   assert.equal(theme.getDesignToken(phone).fontSize, 16)
   assert.equal(theme.getDesignToken(workbench).controlHeight, 34)
-  assert.equal(theme.getDesignToken(workbench).fontSizeSM, 14)
+  assert.equal(theme.getDesignToken(workbench).fontSizeSM, theme.getDesignToken(desktop).fontSizeSM)
   assert.equal(theme.getDesignToken(desktop).fontSizeSM, 12)
 })
 

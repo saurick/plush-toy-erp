@@ -197,6 +197,13 @@ func TestEngineeringMaterialRequestApprovalAndPurchaseGeneration(t *testing.T) {
 	if err != nil || again.ID != approved.ID || client.PurchaseOrder.Query().CountX(ctx) != 2 {
 		t.Fatalf("approval replay duplicated orders: %v", err)
 	}
+	audit := &adminManageRepo{data: &Data{postgres: client, sqlDialect: "sqlite3"}}
+	for kind, count := range map[string]int{"engineering_material_request": 3, "purchase_order": 2} {
+		rows, err := audit.ListRuntimeAuditEvents(ctx, biz.RuntimeAuditEventListFilter{Source: biz.BusinessAuditSource, Access: allAuditAccess(), TargetType: kind})
+		if err != nil || rows.Total != count {
+			t.Fatalf("approval replay %s: got %d events, err=%v", kind, rows.Total, err)
+		}
+	}
 	changedNote := "不同的审核意见"
 	for _, test := range []struct {
 		name   string

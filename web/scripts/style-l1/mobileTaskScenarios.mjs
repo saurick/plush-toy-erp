@@ -1,3 +1,5 @@
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { cancelMobileListSearch, mobileListSearchToggle, mobileSearchPage, openMobileListSearch, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { assertMobileBackToTop } from './mobileBackToTopAssertions.mjs'
 import { assertFilterAffordance } from './controlAffordanceAssertions.mjs'
@@ -1065,7 +1067,7 @@ export function createMobileTaskScenarios({
             )
             assert(
               JSON.stringify(filterMetrics.labels) ===
-                JSON.stringify(['全部', '风险', '超时']) &&
+                JSON.stringify(['全部', '超时']) &&
                 filterMetrics.approvalCount === 0 &&
                 filterMetrics.mineCount === 0 &&
                 !filterMetrics.standaloneApprovalCopy &&
@@ -1079,7 +1081,7 @@ export function createMobileTaskScenarios({
                   (width) =>
                     width >= 44 && width < filterMetrics.tabsClientWidth / 2
                 ),
-              `无审批权限的 430px 岗位页应首屏显示全部 / 风险 / 超时三项服务端总数，使用内容宽度的紧凑筛选胶囊: ${JSON.stringify(
+              `无审批权限的 430px 岗位页应首屏显示全部 / 超时两项服务端总数，使用内容宽度的紧凑筛选胶囊: ${JSON.stringify(
                 filterMetrics
               )}`
             )
@@ -1351,7 +1353,7 @@ export function createMobileTaskScenarios({
         })
         await expectText(processContextCard, '销售订单受理')
         await expectText(page, 'SO-L1-601')
-        await expectText(processContextCard, '流程状态')
+        assert.equal(await processContextCard.getByRole('button', { name: '查看流程详情', exact: true }).getAttribute('aria-expanded'), 'false')
         await expectText(processContextCard, '办理中')
         const mobileTaskEventTrail = page.getByTestId(
           'workflow-task-event-trail'
@@ -1361,6 +1363,7 @@ export function createMobileTaskScenarios({
           timeout: 10_000,
         })
         await expectText(mobileTaskEventTrail, '本任务处理记录')
+        await mobileTaskEventTrail.getByRole('button', { name: '展开记录', exact: true }).click()
         await expectText(mobileTaskEventTrail, '任务已创建')
         assert.equal(
           await mobileTaskEventTrail.locator('dl').count(),
@@ -1371,10 +1374,8 @@ export function createMobileTaskScenarios({
           (await mobileTaskEventTrail.getByText('完整审批链').count()) === 0,
           '手机任务处理记录不应常驻显示完整审批链说明'
         )
-        const mobileExecutionTrail = processContextCard.getByTestId(
-          'workflow-process-stage'
-        )
-        await expectText(processContextCard, '任务处理链')
+        const mobileExecutionTrail = processContextCard.locator('.workflow-task-steps')
+        await expectText(processContextCard, '任务进度')
         await assertTextAbsent(mobileExecutionTrail, '执行轨迹')
         await expectText(mobileExecutionTrail, '提交销售订单')
         await expectText(mobileExecutionTrail, '订单审批')
@@ -1386,7 +1387,7 @@ export function createMobileTaskScenarios({
             linkedCount: element.querySelectorAll('[data-linked-task="true"]')
               .length,
             renderedItems: element.querySelectorAll(
-              '.workflow-process-stage__item'
+              ':scope > li'
             ).length,
           })
         )
@@ -1837,6 +1838,7 @@ export function createMobileTaskScenarios({
                 id: 'mobile-yoyo-boss-urge-only-create',
                 method: 'create_task',
                 params: {
+                  idempotency_key: crypto.randomUUID(),
                   task_code: 'STYLE-L1-YOYO-BOSS-URGE-ONLY',
                   task_group: 'project-orders',
                   task_name: targetTaskName,
@@ -1906,10 +1908,10 @@ export function createMobileTaskScenarios({
               { cause: error }
             )
           })
-        await page.getByTestId('mobile-role-nav-messages').click()
+        await openMobileTaskView(page, '风险')
         await page.waitForFunction(() => {
           const heading = document.querySelector('.mobile-role-tasks-page h1')
-          return heading?.textContent?.trim() === '风险'
+          return ['风险', '跨岗风险'].includes(heading?.textContent?.trim())
         })
         const taskRow = page
           .locator('.mobile-role-message-card')
@@ -1963,35 +1965,14 @@ export function createMobileTaskScenarios({
           `仅催办场景的后端允许动作必须精确为 urge: ${JSON.stringify(actionDiagnostic)}`
         )
 
-        const attachmentAction = page.getByTestId(
-          'mobile-task-attachment-action'
-        )
-        const viewTaskAttachments = attachmentAction.getByRole('button', {
-          name: '附件（1）',
-          exact: true,
-        })
-        assert.equal(
-          await viewTaskAttachments.count(),
-          1,
-          `仅催办角色应有一个只读任务附件入口: ${JSON.stringify(
-            await page.locator('button').allTextContents()
-          )}`
-        )
-        const attachmentActionMetrics = await attachmentAction.evaluate(
-          (element) => ({
-            insideHero: Boolean(element.closest('.mobile-task-detail-hero')),
-            buttonHeight:
-              element.querySelector('button')?.getBoundingClientRect().height ||
-              0,
-          })
-        )
-        assert(
-          attachmentActionMetrics.insideHero &&
-            attachmentActionMetrics.buttonHeight >= 44,
-          `仅催办角色的任务附件应保持为摘要内的可触控次要动作: ${JSON.stringify(
-            attachmentActionMetrics
-          )}`
-        )
+        const viewTaskAttachments = page.getByTestId('mobile-task-detail-screen').getByTestId('mobile-task-attachment-action')
+        await viewTaskAttachments.getByText(/任务附件\s*[（(]1[)）]/u).waitFor({ timeout: 6000 })
+        assert.equal(await viewTaskAttachments.count(), 1, '监督者只显示一个真实的附件入口')
+        const attachmentActionMetrics = await viewTaskAttachments.evaluate((element) => ({
+          inBar: Boolean(element.closest('.mobile-role-action-bar')),
+          height: element.getBoundingClientRect().height,
+        }))
+        assert.ok(attachmentActionMetrics.inBar && attachmentActionMetrics.height >= 44, JSON.stringify(attachmentActionMetrics))
         await viewTaskAttachments.click()
         const attachmentDialog = page.getByRole('dialog', {
           name: '任务附件',
@@ -2060,224 +2041,51 @@ export function createMobileTaskScenarios({
           undefined,
           { timeout: 10_000 }
         )
-        await expectText(page, '本次可执行操作')
-        await expectText(page, '催办原因')
-        await assertMobileEditableInputSize(page, '催办输入页')
-        assert.equal(
-          await actionScreen.getByLabel('现场证据').count(),
-          0,
-          '仅催办处理页不应显示现场证据输入'
-        )
-        assert.equal(
-          await actionScreen.locator('input[type="file"]').count(),
-          0,
-          '仅催办处理页不应显示附件上传入口'
-        )
-        assert.equal(
-          await actionScreen.getByLabel('催办原因').inputValue(),
-          '',
-          '旧处理方式的草稿不能残留到唯一催办动作'
-        )
-        assert.equal(
-          await actionScreen.getByText('选择处理方式', { exact: true }).count(),
-          0,
-          '仅有催办动作时不应继续提示选择处理方式'
-        )
-        assert.equal(
-          await actionScreen.getByRole('radio').count(),
-          0,
-          '仅有催办动作时不应渲染单选组'
-        )
-        assert.equal(
-          await actionScreen
-            .getByRole('button', { name: '催办', exact: true })
-            .count(),
-          0,
-          '催办摘要不能伪装成单击即执行的按钮'
-        )
-
-        const singleActionMetrics = await actionScreen.evaluate((screen) => {
-          const card = screen.querySelector(
-            '[data-testid="mobile-task-single-action"]'
-          )
-          const summary = screen.querySelector(
-            '[data-testid="mobile-task-single-action-summary"]'
-          )
-          const heading = card?.querySelector('h3')
-          const submit = screen.querySelector('button[type="submit"]')
-          const cardRect = card?.getBoundingClientRect()
-          const summaryRect = summary?.getBoundingClientRect()
-          const headingRect = heading?.getBoundingClientRect()
-          const submitRect = submit?.getBoundingClientRect()
-          const contained = (outer, inner) =>
-            Boolean(
-              outer &&
-              inner &&
-              inner.top >= outer.top - 1 &&
-              inner.bottom <= outer.bottom + 1 &&
-              inner.left >= outer.left - 1 &&
-              inner.right <= outer.right + 1
-            )
-          return {
-            actionOptionsCount: screen.querySelectorAll(
-              '[data-testid="mobile-task-action-options"]'
-            ).length,
-            cardContainsHeading: contained(cardRect, headingRect),
-            cardContainsSummary: contained(cardRect, summaryRect),
-            cardOverflowX:
-              card instanceof HTMLElement
-                ? card.scrollWidth - card.clientWidth
-                : null,
-            screenOverflowX: screen.scrollWidth - screen.clientWidth,
-            documentOverflowX:
-              document.documentElement.scrollWidth -
-              document.documentElement.clientWidth,
-            headingText:
-              heading?.textContent?.replace(/\s+/g, ' ').trim() || '',
-            summaryText:
-              summary?.textContent?.replace(/\s+/g, ' ').trim() || '',
-            submitText: submit?.textContent?.replace(/\s+/g, ' ').trim() || '',
-            submitType: submit?.getAttribute('type') || '',
-            submitDisabled: submit?.disabled ?? true,
-            submitHeight: submitRect?.height || 0,
-          }
-        })
-        assert(
-          singleActionMetrics.actionOptionsCount === 0 &&
-            singleActionMetrics.headingText === '本次可执行操作' &&
-            singleActionMetrics.summaryText.includes('催办') &&
-            singleActionMetrics.cardContainsHeading &&
-            singleActionMetrics.cardContainsSummary &&
-            singleActionMetrics.cardOverflowX <= 1 &&
-            singleActionMetrics.screenOverflowX <= 1 &&
-            singleActionMetrics.documentOverflowX <= 1 &&
-            singleActionMetrics.submitText === '确认催办' &&
-            singleActionMetrics.submitType === 'submit' &&
-            !singleActionMetrics.submitDisabled &&
-            singleActionMetrics.submitHeight >= 44,
-          `仅催办处理页的语义或布局异常: ${JSON.stringify(singleActionMetrics)}`
-        )
-        await actionScreen.screenshot({
-          path: path.join(
-            outputDir,
-            'mobile-yoyo-boss-urge-only-action-390.png'
-          ),
-        })
-
-        await page.evaluate(async () => {
-          document.documentElement.setAttribute('data-erp-theme', 'dark')
-          await document.fonts?.ready
-          await new Promise((resolve) => requestAnimationFrame(resolve))
-          await new Promise((resolve) => requestAnimationFrame(resolve))
-        })
-        await assertThemeReadable(page, {
-          scenarioName: 'mobile-yoyo-boss-urge-only-dark',
-          selector: '.mobile-task-action-form',
-        })
-        await assertDarkThemeContrast(page, {
-          scenarioName: 'mobile-yoyo-boss-urge-only-dark',
-          selector: '.mobile-task-action-form',
-          minRatio: 4.5,
-        })
-        const darkSubmitMetrics = await actionScreen
-          .getByRole('button', { name: '确认催办', exact: true })
-          .evaluate((button) => {
-            const buttonRect = button.getBoundingClientRect()
-            const screenRect = button
-              .closest('[data-testid="mobile-task-action-screen"]')
-              ?.getBoundingClientRect()
-            const textElement = button.querySelector('span:not(.anticon)')
-            const textRect = textElement?.getBoundingClientRect() || null
-            return {
-              actionScreenWidth: screenRect?.width || 0,
-              returnLabel: button.previousElementSibling?.textContent.trim(),
-              returnWidth:
-                button.previousElementSibling?.getBoundingClientRect().width || 0,
-              buttonRect: {
-                bottom: buttonRect.bottom,
-                left: buttonRect.left,
-                right: buttonRect.right,
-                top: buttonRect.top,
-                width: buttonRect.width,
-              },
-              clientHeight: button.clientHeight,
-              clientWidth: button.clientWidth,
-              scrollHeight: button.scrollHeight,
-              scrollWidth: button.scrollWidth,
-              text: button.innerText.trim(),
-              textRect: textRect
-                ? {
-                    bottom: textRect.bottom,
-                    left: textRect.left,
-                    right: textRect.right,
-                    top: textRect.top,
-                    width: textRect.width,
-                  }
-                : null,
-            }
-          })
-        assert(
-          darkSubmitMetrics.text === '确认催办' &&
-            darkSubmitMetrics.returnLabel === '返回任务' &&
-            darkSubmitMetrics.returnWidth >= 70 &&
-            darkSubmitMetrics.buttonRect.width >=
-              darkSubmitMetrics.actionScreenWidth * 0.65 &&
-            darkSubmitMetrics.scrollWidth <= darkSubmitMetrics.clientWidth &&
-            darkSubmitMetrics.scrollHeight <= darkSubmitMetrics.clientHeight &&
-            darkSubmitMetrics.textRect?.width > 0 &&
-            darkSubmitMetrics.textRect.left >=
-              darkSubmitMetrics.buttonRect.left - 1 &&
-            darkSubmitMetrics.textRect.right <=
-              darkSubmitMetrics.buttonRect.right + 1 &&
-            darkSubmitMetrics.textRect.top >=
-              darkSubmitMetrics.buttonRect.top - 1 &&
-            darkSubmitMetrics.textRect.bottom <=
-              darkSubmitMetrics.buttonRect.bottom + 1,
-          `深色模式不能截断真正的催办命令文案: ${JSON.stringify(darkSubmitMetrics)}`
-        )
-        await page.waitForTimeout(100)
-        await page.screenshot({
-          path: path.join(
-            outputDir,
-            'mobile-yoyo-boss-urge-only-action-dark-390.png'
-          ),
-        })
-        await page.evaluate(() => {
-          document.documentElement.setAttribute('data-erp-theme', 'light')
-        })
-
-        let urgeTaskCalls = 0
+        assert.equal(await actionScreen.getByRole('radio').count(), 0)
+        assert.equal(await actionScreen.locator('input[type="file"]').count(), 0)
+        assert.equal(await actionScreen.getByLabel('现场证据').count(), 0)
+        const posted = []
         page.on('request', (request) => {
-          if (!new URL(request.url()).pathname.endsWith('/rpc/workflow')) return
-          if (request.postDataJSON()?.method === 'urge_task') urgeTaskCalls += 1
+          if (!request.url().endsWith('/rpc/workflow')) return
+          const body = request.postDataJSON()
+          if (body.method === 'urge_task') posted.push(body.params)
         })
-        const confirmButton = actionScreen.getByRole('button', {
-          name: '确认催办',
-          exact: true,
-        })
-        await confirmButton.click()
-        await expectText(page, '催办原因为必填项')
-        assert.equal(urgeTaskCalls, 0, '催办原因缺失时不得发送催办请求')
-        const reasonInput = actionScreen.getByLabel('催办原因')
-        assert.equal(
-          await reasonInput.evaluate((node) => document.activeElement === node),
-          true,
-          '催办原因缺失时应聚焦对应输入框'
-        )
-        await reasonInput.fill('请在今天下班前补齐工程关键资料')
-        await confirmButton.click()
-        const receiptScreen = page.getByTestId('mobile-task-receipt-screen')
-        await receiptScreen.waitFor({ state: 'visible', timeout: 10_000 })
-        const receiptText = (await receiptScreen.innerText())
-          .replace(/\s+/g, ' ')
-          .trim()
-        assert(
-          receiptText.includes('任务办理已确认'),
-          `催办回执未确认: ${JSON.stringify({ receiptText, urgeTaskCalls })}`
-        )
-        await expectText(page, '催办')
-        assert.equal(urgeTaskCalls, 1, '确认催办只应发送一次 urge_task 请求')
-
+        await actionScreen.getByRole('button', { name: '更多', exact: true }).click()
+        const choices = page.getByRole('menuitem')
+        assert.deepEqual(await choices.allTextContents(), ['催办任务'], '跨岗监督不能替责任岗位处理任务')
+        await choices.getByText('催办任务', { exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: '催办任务', exact: true })
+        const reason = dialog.getByRole('textbox', { name: '催办说明（选填）', exact: true })
+        await reason.waitFor({ timeout: 6000 })
+        assert.equal(await reason.inputValue(), '', '旧处理方式草稿不得带入催办')
+        assert.equal(await reason.getAttribute('required'), null)
+        assert.equal(await dialog.locator('input[type="file"]').count(), 0)
+        await assertMobileEditableInputSize(page, '催办输入页')
+        const submit = dialog.getByRole('button', { name: '提交催办', exact: true })
+        assert.equal(await submit.isEnabled(), true)
+        const initialTheme = await page.evaluate(() => document.documentElement.getAttribute('data-erp-theme'))
+        for (const theme of ['light', 'dark']) {
+          await page.evaluate((mode) => document.documentElement.setAttribute('data-erp-theme', mode), theme)
+          await page.evaluate(() => document.fonts.ready)
+          await waitForFiniteAnimations(page)
+          const metrics = await submit.evaluate((button) => {
+            const box = button.getBoundingClientRect()
+            return { width: box.width, height: box.height, right: box.right, clipped: button.scrollWidth > button.clientWidth + 1 || button.scrollHeight > button.clientHeight + 1 }
+          })
+          assert.ok(metrics.width >= 44 && metrics.height >= 44 && metrics.right <= 390 && !metrics.clipped, JSON.stringify(metrics))
+          await page.screenshot({ path: path.join(outputDir, `mobile-yoyo-boss-urge-only-${theme}-390.png`), animations: 'disabled' })
+        }
+        await page.evaluate((mode) => {
+          if (mode) document.documentElement.setAttribute('data-erp-theme', mode)
+          else document.documentElement.removeAttribute('data-erp-theme')
+        }, initialTheme)
+        assert.equal(posted.length, 0, '打开或查看绝不发出催办')
+        await reason.fill('请在今天下班前补齐工程关键资料')
+        await submit.click()
+        const receipt = dialog.getByTestId('workflow-task-action-receipt')
+        await receipt.waitFor({ timeout: 8000 })
+        assert.match(await receipt.innerText(), /催办/u)
+        assert.equal(posted.length, 1, '明确提交后只催办一次')
         const taskAfterUrge = await page.evaluate(async (taskSourceID) => {
           const response = await fetch('/rpc/workflow', {
             method: 'POST',
@@ -2968,7 +2776,7 @@ export function createMobileTaskScenarios({
         }))
         assert(
           JSON.stringify(approvalFilterMetrics.labels) ===
-            JSON.stringify(['全部', '审批', '风险', '超时']) &&
+            JSON.stringify(['全部', '审批', '超时']) &&
             approvalFilterMetrics.approvalAriaLabel.includes('待审批') &&
             !approvalFilterMetrics.standaloneApprovalCopy &&
             approvalFilterMetrics.mineCount === 0,
@@ -2979,7 +2787,7 @@ export function createMobileTaskScenarios({
         assert.equal(
           await page.locator('[data-testid^="mobile-role-nav-"]').count(),
           3,
-          '无进度权限的账号保留任务、风险、我的三个入口；审批仍位于任务内'
+          '无进度权限的账号保留工作台、任务管理、我的三个入口；审批仍位于任务内'
         )
         const roleTaskViewRequests = []
         const captureRoleTaskViewRequest = (request) => {

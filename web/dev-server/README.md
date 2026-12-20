@@ -13,22 +13,23 @@
 | `devWorkbenchPlugins.mjs` | 供 ERP 和独立工作台的 Vite 开发入口按需加载，提供设计预览工厂和工作台服务插件 |
 | `devWebInstancePlugin.mjs` | 仅向 loopback GET 提供前端进程、启动配置摘要和实时恢复状态，供启动器核对重复启动；不提供停服或写操作接口 |
 | `devCustomerConfigPlugin.mjs` | 为本地客户调试提供受控配置和公开资源 |
-| `devCustomerImportDryRunPlugin.mjs` | 提供本机草稿创建、客户配置预检、Dry Run、runtime manifest 和发布准备读回 |
+| `devCustomerImportDryRunPlugin.mjs` | 配置服务负责草稿和检查，页面读取批次与记录 |
 | `devCustomerDraft.mjs` | 用标准样例生成独立草稿，以检查和预览的原有合同校验，写入并读回工作区登记 |
 
 ### 验证、数据与权限读取
 
 | 模块 | 职责 |
 | --- | --- |
-| `devQaTestingPlugin.mjs` | 执行固定检查与隔离压力测试，复用同一幂等 operation、仓库身份与 QA 互斥锁 |
+| `devFlowTrials.mjs` | 本机独立 Vite 的 `qa/testing/flow-proposals` 仅允许同源 GET 按摘要查阅本机 `output/dev-workbench/flow-proposals` 中的已有方案和试跑记录。同一路径下的 `GET production-cycle` 从最近 1000 条本机操作中筛选退出码为零的已结束整单试跑，只返回方案摘要、运行编号和结束时间。候选清单不判定通过，打开指定回执后才核对版本与证据。独立的隔离试跑入口使用固定动作、幂等键和方案摘要，读取匹配操作目录并核对报告及截图摘要。内网、代理与打包服务均不开放此功能 |
+| `devQaTestingPlugin.mjs` | 受控服务执行登记专项，浏览器只读检查与隔离压测证据 |
 | `devQaPressureReports.mjs` | 从固定报告目录读取有界、无符号链接的生命周期与业务证据，输出脱敏指标和源码匹配状态 |
 | `devQaCoveragePlugin.mjs` | 执行固定覆盖率采集并提供脱敏 operation 状态 |
-| `devQaTestingProcessMap.mjs` | 经 `devQaTestingPlugin.mjs` 读取全项目测试流程。可按分支读取步骤，搜索结果分页显示 |
+| `devQaTestingProcessMap.mjs` | 经 `devQaTestingPlugin.mjs` 只读查询全项目测试流程、专题和分页搜索。Vite 通过 `ssrLoadModule` 读取当前目录及依赖，链路定义变化后下次查询使用新登记。不可读时报告错误，不返回旧目录。独立服务读取随版本交付的模块 |
 | `devBusinessChainAuditPlugin.mjs` | 只读列举本地链路实跑批次、读取结构化报告、按证据清单校验摘要并下载文件；不执行业务写入或复跑 |
 | `devPermissionRelationshipsPlugin.mjs` | 在独立工作台访问边界内，只读查询登记开发库的账号、岗位、权限和审批关系；复用正式 Go repository、权限解释与 DTO，不使用 ERP 登录身份 |
 | `devProductChangeRecordsPlugin.mjs` | 经现有工作台访问控制读取需求台账，接收同源登记、修正、追加决定与旧记录迁入 |
 | `devProductChangeDatabase.mjs` | 使用工作台专用 PostgreSQL，事务保存记录与决定版本，按请求去重并拒绝过期修订 |
-| `devQualityGatePlugin.mjs` | 复用正式 full / strict runner 与回执，自动选择显式 loopback base 或本机托管 PostgreSQL，提供异步运行、取消、超时、清理读回和只读治理 |
+| `devQualityGatePlugin.mjs` | 本机诊断页只查询状态、回执和治理结果。开发服务保留受控的 full / strict 执行、取消、超时和清理读回，复用正式 runner |
 | `devDataPreparationPlugin.mjs` | 提供单一数据准备 operation 真源；同一 Scenario profile 显式绑定本地或 133，冻结当前数据合同、release、数据库、migration、客户配置与回滚点，长期数据与隔离验收不互相替代 |
 
 ### 迁移、发布与访问控制
@@ -38,7 +39,7 @@
 | `devDatabaseMigrationPlugin.mjs` | 提供本地共享开发库迁移的受控 operation service 和 HTTP 层，供页面与高层 CLI 复用 |
 | `devDatabaseMigrationRecoveryPlugin.mjs` | 本地预检失败或停服时在原业务地址显示等待页，保留迁移恢复页与固定 API；本机只读状态检查通过完整启动检查后解除 ERP / RPC 限制 |
 | `devDatabaseMigrationRuntime.mjs` | 执行迁移 status、plan、备份恢复、apply、读回和重启 |
-| `devDeliveryBridgePlugin.mjs` | 提供不可变版本、固定目标 promotion 和受控 rollback Bridge |
+| `devDeliveryBridgePlugin.mjs` | 浏览器只查版本、目标和操作记录，CLI 使用交付服务执行获准的操作 |
 | `devOperatorAuthPlugin.mjs` | 为开发工作台页面、会话、状态与全部执行 / 取消接口检查访问模式；默认独立运维认证，个人内网可显式启用直接访问，先于其他开发插件执行 |
 | `devServerSecurity.mjs` | 集中维护 loopback、IPv4 私有网络、监听地址绑定与 same-origin 校验 |
 
@@ -55,15 +56,47 @@
 
 `GET /__dev/api/product-change-records` 读取台账。`POST` 接收 `create`、`correct`、`decide` 或 `import`。编辑携带已读修订号，保存返回数据库读回的记录。重复的保存请求只写一次，过期修订返回冲突。旧浏览器记录按原内容去重后整批迁入，历史和确认时间随记录保存。客户端可按状态、更新日期、模块、类型及关键词查询这些记录。启动、迁移和备份见[需求变更专用数据库](../../server/deploy/workbench/README.md#workbench-change-database)。
 
+<a id="change-trace"></a>
+
+### Codex 维护需求与交付追踪 / Change Trace
+
+日常入口是[需求变更](/__dev/product-core)。Codex 在本机按下列顺序操作同一工作台专用库，无需用户重复填表。只处理本次获准的需求，避免个人信息、私密链接、原始聊天和日志。CI、普通构建和测试不依赖这个数据库。
+
+1. 从仓库根运行 `node web/dev-server/productChangeCli.mjs`，标准输入传单个 JSON 对象。先按功能、规则或标题关键词 `find`，再按 `id` 用 `show` 核对范围和历史。相同事项复用，互相独立的变更分别登记。无匹配才 `create`，返回记录号、修订号和决定版次。只读评估、普通重构和按既定规则修错不主动新建。
+2. 有明确依据才 `decide`。只做修正用 `correct`，未传字段保留原值，空串清空可选项。业务状态和决定由同一个保存入口校验。每次写入用独立且稳定的 `key`，断线先读回，禁止换键盲重试。`revision` 是事件总数，验证和验收也增加修订号。`version` 只按决定计数。
+3. 本地 Node 专项验证用 `verify` 直接运行[统一门禁](../../scripts/qa/README.md#node-test-resource-limits)，传仓库相对的具名测试文件与脱敏业务说明。保留完整输出到任务日志。按前后相同的工作区身份登记实际测试数和结果，失败返回非零。身份漂移或无执行数时不登记。其他类型的实测仍按各自正式入口查证，不能用同一条记录替代。
+4. 仅在用户另行授权提交后，按[提交入口](../../scripts/README.md#git-commit-entry)传决定引用。提交信息仅附 `Requirement-Decision` 摘要，由记录号、版次、决定时间和确认内容共同生成。工作台从 HEAD 可达历史解析尾注，不猜测标题、不改写历史。未提交时只交接引用。
+5. 打开「交付追踪」按决定版次和提交查本地记录。浏览器只读 `GET /__dev/api/product-change-records/trace?id=记录号&version=版次`，只核对关联提交和本机最近 50 条部署与回滚回执。显式 CLI `trace` 另查同一 SHA 最近 10 条流水线及最近 10 条发布中的完整制品。提交必须来自该决定，祖先关系只证明历史包含。缺证或不可读时不能推定成功。
+6. 只有负责人带回明确验收反馈时，Codex 使用 `accept`，绑定所选提交及追踪结果中已有的部署操作。记录角色、通过或未通过和受控凭证编号。演练环境的反馈仅用于演练。验收登记不修改 ERP、决定状态或交付矩阵。原始客户依据仍归[客户输入与变更](../../docs/customers/yoyoosun/README.md#客户输入与变更)。
+
+每行表示一次独立输入。示例中的记录号、修订、版本、标识、范围及依据须替换为已读回的真实值，不能直接用样例登记。未确认时只保留待确认记录。状态不明或冲突时先查同一记录。
+
+```jsonl
+{"action":"find","query":"到货检验"}
+{"action":"show","id":12}
+{"action":"create","key":"example-receipt-create","values":{"title":"到货检验交接","area":"purchase","type":"rule","summary":"按批次查收货交接","source":"负责人确认记录的脱敏引用"}}
+{"action":"correct","id":12,"revision":1,"key":"example-receipt-edit","values":{"feature":"采购订单、收货、质检、退货与调整"}}
+{"action":"decide","id":12,"revision":2,"key":"example-receipt-rule","values":{"previousRule":"原交接条件","rule":"确认实点后送检","scope":"新收货单","reason":"减少串批","boundary":"不自动入库","acceptance":"逐批查到送检记录","confirmation":"明确确认的依据"}}
+{"action":"verify","id":12,"revision":3,"version":1,"key":"example-receipt-check","label":"收货重试","suites":["web/src/erp/utils/purchaseReceiptMutation.test.mjs"]}
+{"action":"trace","id":12,"version":1}
+{"action":"accept","id":12,"revision":4,"version":1,"sha":"关联提交的完整 SHA","key":"example-receipt-feedback","values":{"operation":"同版部署回执的操作编号","result":"passed","role":"验收岗位","reference":"受控回执编号"}}
+```
+
 ### 数据准备和模拟场景
+
+工作台通过 `GET /__dev/api/data-preparation/summary` 查[样本覆盖](/__dev/testing?view=data-coverage)、[数据准备记录](/__dev/testing?view=data-records)和完整回归。重新读取只请求摘要。待确认计划不计入已执行记录。
+
+Codex 在仓库根复用 [createDevDataPreparationService](devDataPreparationPlugin.mjs) 的 `act` 和 `readOperation`。使用登记的场景和目标，通过 `prepare` 生成计划，核对操作编号、目标、影响与确认内容，取得授权后以同一计划 `execute`。执行受理后按原编号读到终态，未证明时先查原回执。服务复用 [scenario-demo-data.mjs](../../scripts/qa/scenario-demo-data.mjs)，负责执行互斥、幂等和操作记录。单独运行底层脚本的快照不等于工作台操作回执。
 
 - 数据准备摘要只输出数据集版本、安全数据库名、migration、客户配置 revision 和读回时间；不输出凭据、DSN、主机、端口、命令、路径或内部幂等键。本地与 133 的读取失败分别建模，结果未证明时不自动重试或创建 operation。
 - 本地 Core profile 固定执行当前数据合同的角色账号、8 个标准单位与 4 个仓库引用，只允许登记的长期开发库和服务端生成的精确确认；它不再从工作台调用旧 `SIM-PLUSH-CORE` 全量 seed，材料、产品、工序、BOM、Source、Task 与 Fact 由同一 Scenario 数据合同补齐并独立读回。旧批次回执只作历史追溯，不参与当前执行、恢复选择或环境结论。
 - 数据版本、批次和基础数量取自 `server/internal/manualacceptance/contract.json`；Bridge 使用已验证的合同模块，工作台浏览器校验读取同一公开模拟合同，避免前端保留旧版本常量而拒绝当前回执。流程数量按已验证的正式流程实例 ID 去重，不由岗位数或展示任务数推导。
 - 数据准备摘要的 `fullAcceptance` 只读扫描 runner 默认的 `output/qa/local-acceptance-lifecycle/<批次>/receipt.json`。同批次、同 SHA 的工作台记录引用同一份回执摘要。公开数据仅含已核验的批次身份、范围、时间、结果、清理计数和环境类别。完整回归通过状态须由干净工作区同提交的完整终态回执证明。任务信息与出货专项保留可查。 [完整回归报告设计](../../docs/engineering/研发效能工作台设计.md#确认与恢复)
-- 133 Scenario 只能在对应目标卡中准备和二次确认；执行前重新读取固定 target attestation，并创建绑定 exact release / database / migration 的新备份回滚点。备份通过 `erp_backup` 只读角色生成并校验，只向页面返回 alias、hash、大小和时间。
+- 133 Scenario 使用登记目标准备并核对同次计划的确认内容；执行前重新读取固定 target attestation，并创建绑定 exact release / database / migration 的新备份回滚点。备份通过 `erp_backup` 只读角色生成并校验，只向页面返回 alias、hash、大小和时间。
 
 ### 接口证据与问题定位
+
+- [质量门禁](/__dev/quality-gates?view=run)只读本机诊断、选测和回执。摘要不调用 GitLab，不能授予发布资格。交付摘要保留部署所需的固定版本和目标检查，不拉取流水线耗时。查 CI 统一从工作台顶栏 GitLab 按钮进入。
 
 - 历史验证记录只读打开 ignored `output/dev-workbench/verification-rounds.sqlite`。`GET /__dev/api/qa/testing/rounds` 列出旧轮次，`GET /rounds/<id>` 和 `GET /rounds/<id>/evidence` 读取原候选与相关回执。存储缺失返回空目录。
 - 接口与集成复用质量门禁的只读 `GET /__dev/api/qa/quality-gates/integration-evidence`；`devIntegrationEvidence.mjs` 只投影既有隔离数据库运行回执和 digest 绑定的 Go JSON。场景与方法关联读取正式 API 文档，源码身份不一致显示历史；缺失、失败、跳过、损坏报告分别保留边界，不接受浏览器传入路径、报告或执行参数。
@@ -77,9 +110,11 @@
 
 ### 迁移准备与失败恢复
 
+普通工作台只查摘要和操作记录。服务端只在启动恢复模式下接受本机回环请求获取迁移会话和提交操作，提交前复核模式。日常升级使用 [共享开发库升级](../../server/docs/ent.md#shared-dev-upgrade) 的命令行入口。
+
 - 迁移计划先对存量执行一次只读审计，再生成预览。审计通过后独立留证，之后的预览失败仍能查到同一次审计结果。原库执行前按停写后的状态重新检查。
 - `devDatabaseMigrationRuntime.mjs` 的 source identity 包含迁移 Bridge、高层 CLI 与安全真源；路径或内容变化后，既有迁移 plan 必须失效并重新准备，不保留旧路径兼容。execute 在 apply 前还必须重新验证 operation 绑定的备份文件身份。
-- `GET /__dev/api/database-migration/summary` 在有待确认操作时用公开操作编号返回 `readyPlan`。它通过当前候选指纹和登记目标状态判断有效、失效或待核对。候选待核对时要先刷新读取，完成的确认仍须经过执行前的服务端复核。操作记录可用公开编号定位，Codex 交接只复制白名单字段及只读查证路径。
+- `GET /__dev/api/database-migration/summary` 在有待确认操作时用公开操作编号返回 `readyPlan`。它通过当前候选指纹和登记目标状态判断有效、失效或待核对。候选待核对时要先刷新读取，完成的确认仍须经过执行前的服务端复核。操作记录可用公开编号定位。
 - 数据库迁移准备先检查能力而非绑定操作系统或桌面产品：固定需要兼容 `docker` CLI/socket 的容器运行环境、Atlas v1.3.0、PostgreSQL 18 客户端及备份恢复基础命令。Docker Engine、Docker Desktop、Colima、Rancher Desktop、OrbStack 或提供兼容入口的 Podman 均可；环境不完整时不得先停止后端。
 - 待迁移时，旧后端的健康状态只证明旧版本可用，不阻断重新准备，也不解除恢复模式。工具检查失败直接显示在升级页；核对 Vite 进程实际使用的 `atlas version`，不能以另一个终端临时修改的 PATH 代替。修改开发服务模块后须重新启动对应前端进程，再核对接口返回。
 - 执行阶段包含停写、备份与正式迁移。失败回执保存 `readback.applyStarted` 和 `readback.noWritesProven`，页面和 CLI 据此区分未写库与结果未知；不能仅凭 `applying` 状态或错误码推断原库已写入。结果未知保留阻断，不自动重试。
@@ -89,9 +124,11 @@
 
 ### 本地访问与身份校验
 
+工作台只查阅日常验证。当前 Codex 会话按授权复用项目脚本及 `createDevQaTestingService`、`createDevQaCoverageService` 等固定服务。Vite 和独立工作台共用 `restrictEvidenceWrites`，在身份核对后、业务处理前拦截 QA 与数据准备写入和操作会话，同时拦截浏览器发起的客户草稿、样本试跑、发布检查。既有执行器的互斥、幂等和源码身份约束原样保留。客户配置与版本发布仅开放证据查询，不向浏览器签发操作会话。变更台账单独校验。
+
 DEV 桥接共用 `devServerSecurity.mjs` 的 loopback / same-origin 校验和有界 JSON 请求解析。各插件显式提供请求大小上限，继续独立维护令牌、动作允许列表和状态机。
 
-草稿创建使用 `POST /__dev/api/customer-config/drafts`，仅在本机 Vite 开发服务注册，并核对本机连接、同源和客户配置会话的 CSRF。请求只接受 `customerKey`、`customerName`。每次创建从仓库读取[标准 JSON 模板](../../config/customers/reference-customer/customer-draft.template.json)，通过声明和预览校验后写入 `customerPackage.json`。生成目录和登记更新共用客户配置执行锁，发布登记保持独立。相同内容的请求可恢复登记或读回原草稿。登记完成后在开发日志记录操作编号与客户标识。ERP 的本地品牌预览从这份已登记的 JSON 生成 `/customer-config.js` 响应。
+在项目根目录由会话使用 `createDevCustomerConfigService({ projectRoot: process.cwd() })`。创建用 `createDraft`，接受 `customerKey`、`customerName` 和可选的 `runtimeProcessSelections`。草稿流程更新和候选校验分别走 `updateDraftProcesses`、`prepareProcessCandidate`，核对原选择。样本试跑和发布检查用 `act` 的 `dry-run` 与 `release-readiness`，由 `operations` 读回。每次创建从仓库读取[标准 JSON 模板](../../config/customers/reference-customer/customer-draft.template.json)，通过声明和预览校验后写入 `customerPackage.json`。生成目录和登记更新共用客户配置执行锁，发布登记保持独立。相同内容的请求可恢复登记或读回原草稿。登记完成后在开发日志记录操作编号与客户标识。ERP 的本地品牌预览从这份已登记的 JSON 生成 `/customer-config.js` 响应。
 
 工作台页面和所有高权限 API 先经过 `devOperatorAuthPlugin.mjs`。`PLUSH_DEV_WORKBENCH_ACCESS` 由 Vite 开发服务读取，未设置时使用 `local`，本机开发无需工作台登录且拒绝远程访问；值无效返回 503。
 
@@ -123,9 +160,11 @@ DEV 桥接共用 `devServerSecurity.mjs` 的 loopback / same-origin 校验和有
 
 项目 Skill 使用固定 `GET /__dev/api/project-skills`，只读取当前仓库 `.agents/skills/`，不接受查询参数、请求体或写方法。
 
-`devProjectSkillsPlugin.mjs` 复用 `skill-health.mjs` 检查目录、元数据及引用，结果在 `health`。打开页面或显式刷新时同次解析各 Skill 原文的流程专题，返回 `flowHealth` 汇总及每个专题的 `check`，包含节点数、连线数、可达数及来源错误。路径推演和完整图消费这份结果，条件选择只更新本地阅读位置，读取服务只访问登记在当前仓库的项目 Skill。
+`devProjectSkillsPlugin.mjs` 复用 `skill-health.mjs` 检查目录、元数据及引用，结果在 `health`。打开页面或显式刷新时同次解析各 Skill 原文的流程专题，返回 `flowHealth` 汇总及每个专题的 `check`，包含节点数、连线数、可达数及来源错误。图形查看器与步骤详情共用这份结果。图上条件选择只更新本地阅读位置，同一起终点的分支按条件文本区分。读取服务只访问登记在当前仓库的项目 Skill。
 
 源文件继续在仓库维护，正文阅读复用项目文档查看器。
+
+同一只读接口仅在 `plush-chat-collaboration` 条目上返回 `agentRoles`，从同一份 Skill 解析版本基准、选档规则和任务分工。表格缺失或格式错误时该字段为 `null`，分工页提示修正后重读，其他专题仍可查看。
 
 ### 内网代理和运行身份
 

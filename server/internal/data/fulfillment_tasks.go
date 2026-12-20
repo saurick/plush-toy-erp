@@ -395,8 +395,8 @@ func syncProductionHandoffs(ctx context.Context, client *ent.Client, orderID, ac
 			execute, exception = "done", "ready"
 		case "ACCEPTED":
 			execute, exception = "done", "done"
-			allocated := decimal.Zero
-			if operation.OperationCode != biz.ProductionWIPOperationPackaging {
+			if operation.OperationCode != biz.ProductionWIPOperationPackaging && operation.OperationCode != biz.ProductionWIPOperationHandwork {
+				allocated := decimal.Zero
 				for _, child := range batches {
 					if child.SourceBatchID != nil && *child.SourceBatchID == batch.ID && child.Status != "CANCELLED" && child.FlowType == biz.ProductionWIPFlowNormal && child.ProductionOrderOperationID != batch.ProductionOrderOperationID {
 						allocated = allocated.Add(child.Quantity)
@@ -421,10 +421,14 @@ func syncProductionHandoffs(ctx context.Context, client *ent.Client, orderID, ac
 			if err != nil {
 				return err
 			}
-			allocated, availableToPack := decimal.Zero, decimal.Zero
+			allocated, posted, availableToPack := decimal.Zero, decimal.Zero, decimal.Zero
 			for _, fact := range facts {
 				allocated = allocated.Add(fact.Quantity)
-				if fact.Status == "POSTED" && fact.ProductionWipBatchID != nil && *fact.ProductionWipBatchID == batch.ID {
+				if fact.Status != biz.OperationalFactStatusPosted {
+					continue
+				}
+				posted = posted.Add(fact.Quantity)
+				if fact.ProductionWipBatchID != nil && *fact.ProductionWipBatchID == batch.ID {
 					packaging, err := productionReceiptPackagingBatches(ctx, client, fact.ID)
 					if err != nil {
 						return err
@@ -433,6 +437,7 @@ func syncProductionHandoffs(ctx context.Context, client *ent.Client, orderID, ac
 					if err != nil {
 						return err
 					}
+					// 已包装后仍可能返工。单张收仓单的扣回不能抵消另一张的可移交量。
 					availableToPack = availableToPack.Add(decimal.Max(decimal.Zero, fact.Quantity.Sub(reworked).Sub(sumProductionWIPBatchQuantity(packaging))))
 				}
 			}
@@ -440,9 +445,16 @@ func syncProductionHandoffs(ctx context.Context, client *ent.Client, orderID, ac
 			if allocated.LessThan(batch.Quantity) {
 				completion = "ready"
 			}
-			if transfer == "ready" && !availableToPack.IsPositive() {
-				transfer = "blocked"
-				transferReason = "暂无可安排包装的已入库数量，请先完成成品收仓；已安排的数量请在包装批次继续办理"
+			if batch.Status == biz.ProductionWIPStatusAccepted {
+				switch {
+				case availableToPack.IsPositive():
+					transfer = "ready"
+				case posted.LessThan(batch.Quantity):
+					transfer = "blocked"
+					transferReason = "暂无可安排包装的已入库数量，请先完成成品收仓；已安排的数量请在包装批次继续办理"
+				default:
+					transfer = "done"
+				}
 			}
 		}
 

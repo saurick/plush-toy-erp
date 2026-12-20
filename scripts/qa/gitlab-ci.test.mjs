@@ -1754,6 +1754,14 @@ test("native reports upload from producing lanes even on failure and coverage ke
     assert.match(blocks.get(name), /coverage_format: cobertura/u);
 });
 
+test("MCP uses the browser environment on full main and full merge-request plans", () => {
+  const affected = yamlJobBlock("quality_affected");
+  assert.match(affected, /affected\.sh --base "\$range" --run\s+else\s+node scripts\/qa\/plush-erp-mcp\.mjs --full-plan "\$plan_file"\s+node scripts\/qa\/run-gate-with-receipt\.mjs/u);
+  const lane = readFileSync(new URL("./ci-quality-stage-lane.mjs", import.meta.url), "utf8");
+  const beforeBrowser = lane.slice(lane.indexOf("export async function runCiQualityStageLane"), lane.indexOf("const result = await runBrowserQualityLane"));
+  assert.match(beforeBrowser, /CHROME_DEVEL_SANDBOX[\s\S]+if \(shard === "browser"\)[\s\S]+plush-erp-mcp\.mjs", "--full-plan", planFile/u);
+});
+
 test("full and MR preserve migration coverage, database diagnostics and cleanup", () => {
   const plan = yamlJobBlock("plan");
   assert.ok(plan.includes('range="$(node scripts/qa/ci-plan.mjs --main-database-range)"'));

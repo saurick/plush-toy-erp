@@ -11,8 +11,6 @@ import {
 } from '../../utils/permissionModuleLabels.mjs'
 import { getPermissionMenuLinks } from '../../utils/permissionMenuProjection.mjs'
 
-const TABLE_PAGE_SIZE_OPTIONS = [8, 10, 20, 50, 100]
-
 const IS_PRODUCTION_BUILD = import.meta.env.PROD === true
 
 const READ_USER_PERMISSION = PermissionCode.SYSTEM_USER_READ
@@ -47,7 +45,6 @@ const ROLE_NAVIGATION_VIEW_KEYS = {
 }
 
 const adminStatusOptions = [
-  { label: '全部状态', value: ADMIN_STATUS_FILTERS.ALL },
   { label: '启用', value: ADMIN_STATUS_FILTERS.ACTIVE },
   { label: '临时停用', value: ADMIN_STATUS_FILTERS.SUSPENDED },
   { label: '已注销', value: ADMIN_STATUS_FILTERS.REVOKED },
@@ -157,27 +154,6 @@ function buildPermissionGroups(permissions = [], menuOptions = []) {
   }))
 }
 
-function buildPermissionDetailMap(permissions = [], menuOptions = []) {
-  const detailMap = new Map()
-  const sourcePermissions = Array.isArray(permissions) ? permissions : []
-  sourcePermissions.forEach((permission) => {
-    const permissionKey = getPermissionKey(permission)
-    if (!permissionKey) {
-      return
-    }
-    detailMap.set(permissionKey, {
-      key: permissionKey,
-      label: getPermissionVisibleName(permission),
-      module: String(permission.module || 'other').trim() || 'other',
-      action: String(permission.action || '').trim(),
-      resource: String(permission.resource || '').trim(),
-      usage: normalizePermissionUsage(permission.usage || {}),
-      menuLinks: getPermissionMenuLinks(permission, menuOptions),
-    })
-  })
-  return detailMap
-}
-
 function adminsForRole(admins = [], roleKey = '') {
   const normalizedRoleKey = String(roleKey || '').trim()
   if (!normalizedRoleKey || !Array.isArray(admins)) {
@@ -200,7 +176,6 @@ function summarizeRolePermissions(
 }
 
 export {
-  TABLE_PAGE_SIZE_OPTIONS,
   IS_PRODUCTION_BUILD,
   READ_USER_PERMISSION,
   READ_ROLE_PERMISSION,
@@ -224,8 +199,48 @@ export {
   permissionKeysForRole,
   hasPermission,
   buildPermissionGroups,
-  buildPermissionDetailMap,
   adminsForRole,
   summarizeRolePermissions,
   getPermissionVisibleName,
+}
+
+export const warehouseScopeModes = [
+  { value: 'ALL', label: '全部仓库' },
+  { value: 'ASSIGNED', label: '指定仓库' },
+  { value: 'NONE', label: '不允许查看' },
+]
+
+export function describeWarehouseScope({ mode, warehouseIds }, options) {
+  const label = warehouseScopeModes.find((option) => option.value === mode)?.label
+  if (mode !== 'ASSIGNED') return label
+  if (!warehouseIds.length) return '尚未选择仓库'
+  const names = new Map(options.map((option) => [option.value, option.label]))
+  return warehouseIds.map((id) => names.get(id) || '仓库待核对').join('、')
+}
+
+// 记录本次草稿实际发生的变化。策略未允许的请求和回到原值的联动不计入净差异。
+export function permissionEdit(previousKeys, nextKeys, result, reason) {
+  const before = new Set(previousKeys)
+  const after = new Set(nextKeys)
+  const automatic = new Map([...result.autoAdded, ...result.autoRemoved]
+    .map((event) => [event.permissionKey, event.triggerKey]))
+  return [...new Set([...before, ...after])]
+    .filter((key) => before.has(key) !== after.has(key))
+    .map((key) => ({ key, added: after.has(key), reason, triggerKey: automatic.get(key) }))
+}
+
+export function permissionDifferences(savedKeys, draftKeys, history) {
+  const edits = new Map()
+  for (const batch of history) {
+    for (const edit of batch) edits.set(edit.key, edit)
+  }
+  const saved = new Set(savedKeys)
+  const draft = new Set(draftKeys)
+  const changes = new Map()
+  for (const key of new Set([...saved, ...draft])) {
+    if (saved.has(key) === draft.has(key)) continue
+    const edit = edits.get(key)
+    changes.set(key, { ...edit, key, added: draft.has(key) })
+  }
+  return changes
 }

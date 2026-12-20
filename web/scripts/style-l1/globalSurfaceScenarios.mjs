@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises'
+import { pageLayoutScenario, checkPageLayout } from './pageLayout.mjs'
 import { openBusinessTableTool } from './businessTableTools.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
@@ -13,11 +14,13 @@ const BUSINESS_ROUTES = [
   'sales/project-orders/sales-orders',
   'purchase/accessories',
   'purchase/material-bom',
+  'engineering/processes',
   'purchase/processing-contracts',
   'production/orders',
   'production/progress',
   'production/scheduling',
   'production/exceptions',
+  'production/monthly-cost',
   'production/quality-inspections',
   'warehouse/inbound',
   'warehouse/inventory',
@@ -28,6 +31,7 @@ const BUSINESS_ROUTES = [
   'finance/payables',
   'finance/receivables',
   'finance/invoices',
+  'finance/month-end-check',
   'system/permissions',
   'system/audit-logs',
   'history',
@@ -55,6 +59,11 @@ export function createGlobalSurfaceScenarios({
         }
         await page.locator('.erp-admin-outlet').waitFor()
         await page.waitForLoadState('networkidle')
+        // 模块懒加载和表格挂载可能晚于网络空闲。先核对实际结果面，再测量两道间距。
+        const resultSurface = page.locator('.erp-admin-outlet').locator(
+          '.erp-workbench-inbox:visible, .erp-business-data-table-card:visible, .erp-progress-list-panel:visible, [data-page-area="content"]:visible'
+        ).first()
+        await resultSurface.waitFor({ state: 'visible', timeout: 12000 })
         await waitForFiniteAnimations(page)
         const result = await page.evaluate(() => {
           const root = document.querySelector('.erp-admin-outlet')
@@ -83,7 +92,7 @@ export function createGlobalSurfaceScenarios({
               overflow: css.overflow,
               paper: Boolean(
                 node.closest(
-                  '.erp-template-guide__thumbnail, .erp-print-center-paper-preview'
+                  '.erp-template-guide__thumbnail, .erp-print-center-paper-preview, .erp-template-choice > .erp-template-miniature[inert]'
                 )
               ),
               box: { x: box.x, y: box.y, width: box.width, height: box.height },
@@ -118,14 +127,14 @@ export function createGlobalSurfaceScenarios({
             ...root.querySelectorAll(
               '.erp-business-page-header-card:not(.erp-business-page-header-card--secondary),' +
                 '.erp-business-operation-panel,.erp-business-data-table-card,' +
-                '.erp-dashboard-surface,.erp-dashboard-task-board-card,.erp-permission-section,.erp-audit-command,' +
+                '.erp-dashboard-surface,[data-page-area],.erp-permission-section,.erp-audit-command,' +
                 '.erp-business-visualization,.erp-permission-tabs>.ant-tabs-nav'
             ),
           ].filter(rendered).map(paint)
           const navigationSurfaces = [
             ...root.querySelectorAll(
               '.erp-workbench-view-toolbar, .erp-progress-controls, ' +
-                '.erp-permission-toolbar, .erp-business-view-surface__toolbar, ' +
+                '.erp-business-view-surface__toolbar, ' +
                 '.erp-business-page-navigation'
             ),
           ].filter(rendered).map(paint)
@@ -152,7 +161,7 @@ export function createGlobalSurfaceScenarios({
           })
           const navigationAlignment = [
             ...root.querySelectorAll(
-              '.erp-workbench-view-toolbar, .erp-progress-toolbar, .erp-permission-toolbar'
+              '.erp-workbench-view-toolbar, .erp-progress-toolbar'
             ),
           ].filter(rendered).map((node) => {
             const box = node.getBoundingClientRect()
@@ -258,7 +267,9 @@ export function createGlobalSurfaceScenarios({
           const navigationPadding = getComputedStyle(panelSpacing).padding
           panelSpacing.remove()
           return {
+            taskContainer: root.querySelector('.erp-dashboard-task-board-card') && paint(root.querySelector('.erp-dashboard-task-board-card')),
             title: root.innerText.slice(0, 160),
+            miniaturePapers: [...root.querySelectorAll('.erp-template-choice > .erp-template-miniature[inert]')].filter(rendered).map(paint),
             strayLight,
             surfaces,
             navigationSurfaces,
@@ -276,6 +287,16 @@ export function createGlobalSurfaceScenarios({
               .map(paint),
           }
         })
+        if (route === 'print-center') {
+          assert(result.miniaturePapers.length > 0, '宽屏模板目录显示纸面缩略图')
+          for (const miniature of result.miniaturePapers) {
+            assert.equal(miniature.background, 'rgb(255, 255, 255)', '缩略图纸张在两种主题下均保持白底')
+          }
+        }
+        result.separation = await checkPageLayout(page, route, assert)
+        if (result.taskContainer) {
+          assert.equal(result.taskContainer.background, 'rgba(0, 0, 0, 0)', '任务表滚动容器应露出页底，内部操作和表格独立铺底')
+        }
         assert.equal(result.theme, themeMode, `${route} 使用指定主题`)
         assert.ok(
           result.title.length > 20 &&
@@ -506,5 +527,5 @@ export function createGlobalSurfaceScenarios({
       }
     },
   }))
-  return [...pages, ...overlays]
+  return [...pages, ...overlays, pageLayoutScenario({ assert, customerRuntimeEffectiveSession, outputDir, path })]
 }

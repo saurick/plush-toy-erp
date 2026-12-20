@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from 'antd'
 import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
 import SearchInput, { SEARCH_ICON } from '@/common/components/SearchInput'
@@ -11,18 +11,28 @@ function restoreSearchOpener(opener, opening) {
   if (opening.trigger?.isConnected) opening.trigger.focus({ preventScroll: true })
 }
 
-export default function DevWorkspaceSearch({ compact, buttonOnly = false }) {
+export default function DevWorkspaceSearch() {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const buttonRef = useRef(null)
-  const fieldRef = useRef(null)
   const drawerField = useRef(null)
   const opener = useRef(null)
-  const openSearch = (trigger, value) => {
+  const openSearch = (trigger) => {
     opener.current = { trigger, opened: false }
-    if (value !== undefined) setQuery(value.slice(0, 128))
     setOpen(true)
   }
+  useEffect(() => {
+    const shortcut = (event) => {
+      if (event.isComposing || event.defaultPrevented || !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== 'k' || document.querySelector('[role="dialog"]')) return
+      const trigger = buttonRef.current
+      if (!trigger?.offsetWidth) return
+      event.preventDefault()
+      openSearch(trigger)
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [])
   useLayoutEffect(() => {
     // The Drawer can unmount before afterOpenChange when its entrance is interrupted.
     const opening = opener.current
@@ -30,7 +40,7 @@ export default function DevWorkspaceSearch({ compact, buttonOnly = false }) {
   }, [open])
 
   return (
-    <div className="erp-dev-workspace-search" data-compact={compact || buttonOnly || undefined}>
+    <div className="erp-dev-workspace-search">
       <Button
         className="erp-dev-workspace-search__trigger"
         ref={buttonRef}
@@ -38,18 +48,8 @@ export default function DevWorkspaceSearch({ compact, buttonOnly = false }) {
         icon={SEARCH_ICON}
         onClick={() => openSearch(buttonRef.current)}
       />
-      {buttonOnly ? null : (
-        <SearchInput
-          className="erp-dev-workspace-search__field"
-          ref={fieldRef}
-          aria-label="全局搜索"
-          placeholder="搜索工具或业务节点"
-          maxLength={128}
-          requireKeyword
-          onSubmitted={(value) => openSearch(fieldRef.current?.input, value)}
-        />
-      )}
       <AppDrawer
+        sidePanel={{ purpose: 'global-search' }}
         title="全局搜索"
         open={open}
         width="min(640px, 100vw)"
@@ -65,7 +65,7 @@ export default function DevWorkspaceSearch({ compact, buttonOnly = false }) {
           }
         }}
       >
-        <SearchInput ref={drawerField} value={query} onFilter={setQuery} allowClear aria-label="搜索工作台" placeholder="搜索工具、链路、节点或岗位" maxLength={128} />
+        <SearchInput ref={drawerField} value={query} onFilter={setQuery} allowClear aria-label="搜索工作台" placeholder="查找事项、图形、工具、单据或岗位" maxLength={128} />
         <Suspense fallback={<p role="status">正在读取工作台目录…</p>}>
           <SearchResults query={query} close={() => setOpen(false)} />
         </Suspense>

@@ -46,7 +46,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
         ['暂存 diff', 'git diff --cached --check；检查空白和补丁格式', '错误位置是否属于暂存版本，是否混入其他改动'],
         ['index 快照', 'checkout-index 后执行 gate-profiles 的 index-transition 校验', '必需文件是否遗漏、删除或丢失可执行位'],
         ['数据库与公共错误码', 'db-guard、error-code-sync、暂存错误码检查', 'schema / migration / atlas.sum / 生成码是否同步；静态 guard 不证明存量升级'],
-        ['敏感信息', '严格扫描暂存内容；工具缺失也阻断', '脱敏定位后修正源文件；不得用关闭扫描通过'],
+        ['敏感信息', '严格扫描暂存内容；工具缺失也阻断', '按脱敏定位结果修正后用原扫描条件复核'],
         ['按路径选中', 'Web ESLint、DEV 页面合同、shfmt、ShellCheck、go vet、golangci-lint、YAML lint', '是否命中触发路径、工具版本和实际检查范围'],
         ['提交消息', 'commit-msg 校验项目提交格式', 'type(scope): 中文摘要；提交授权与推送授权分别核对'],
       ],
@@ -66,13 +66,13 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
     points: [
       '区分未选中、选中未运行、运行失败、证据过期、仅 CI 执行和当前有效。没有记录不能显示为通过，不适用必须有触发条件依据。',
       '提交 hook、开发期 affected、prepare-push 和 CI 是不同入口。尤其不能把开发期 full 计划当作默认推送前实际执行了 full。',
-      '公共契约、权限码、生成文件或源码扫描器变化时，同时核对生产消费者与检测器消费者；同名测试通过不证明相关检查全部被选中。',
+      '公共契约、权限码、生成规则或安全扫描规则变化时，同时核对生产消费者与检测器消费者；同名测试通过不证明相关检查全部被选中。',
       '测试数量只说明本次实际执行规模。缺 summary、零执行或意外 skip 不能变成成功；计划新增检查后旧回执不能继续覆盖。',
     ],
     table: {
       headers: ['检查项', '提交 hook', '默认推送准备', 'GitLab main 完整 CI'],
       rows: [
-        ['范围 / 源码完整性', '暂存 diff、index 快照与 required 文件', 'clean HEAD/tree、remote/ref/range、gate 指纹', '可信 diff、source archive、同 SHA / plan 身份'],
+        ['范围与候选完整性', '暂存 diff、index 快照与 required 文件', 'clean HEAD/tree、remote/ref/range、gate 指纹', '可信差异、同一提交归档及对应计划'],
         ['敏感信息', '严格扫描暂存内容', '严格扫描真实推送历史；hook 再读回', 'plan 可信基线扫描 + Node 领域收口'],
         ['Shell / YAML / Go 静态', '按暂存路径选择相关检查', '短 Node 检查不等价于这些 lint', 'static、shared 与 Server 正式检查'],
         ['Web ESLint / Stylelint', 'ESLint 按路径；不含 Stylelint', '当前未包含', 'quality_web_build 在生产构建前执行'],
@@ -80,7 +80,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
         ['权限 / 跨层消费者', '错误码同步等局部合同', '取决于 affected 选测映射；需核对具体清单', 'shared / Node / Web 按正式分组检查'],
         ['schema / migration', 'db-guard 静态预检', '范围与数据库 guard；不执行真实升级', 'make data 零漂移、合成存量升级与关键 PostgreSQL'],
         ['生产构建 / DEV 隔离', '按路径的治理合同', '前端变化补 DEV 边界合同；不构建', 'Web / Server 构建与生产边界'],
-        ['真实浏览器 / PDF', '不运行', '不运行', '固定 Chromium、根入口与打印等正式场景；DEV 页面按开发期影响验证'],
+        ['真实浏览器 / PDF', '不运行', '不运行', '固定入口与打印等场景，按改动实测分区、内外边距和控件尺寸。共享布局变更追加 ERP 与工作台表格密度往返、弹窗、抽屉和分栏检查'],
         ['资源 / 漏洞 / 最终证据', '不构成完整证据', '不运行高成本分组；只签短期回执', '资源隔离与清理、govulncheck、七领域汇总与 CI Gate'],
       ],
     },
@@ -118,7 +118,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       '文档路径：plan → quality_docs → CI Gate。保留文档登记、链接、命名及命中的 Skill / 客户资料边界检查；不运行数据库、浏览器、构建或漏洞分片，不上传 strict 证据包。代码改名为 Markdown 仍按代码删除处理。',
       '需要发布纯文档 SHA 时，在 GitLab 新建 main 流水线并设置 QA_MODE=full；它运行完整 DAG，保留真实 web 来源。也可在第一次推送时使用 git push -o ci.variable=QA_MODE=full origin main。',
       'prepare：读 Runner 容量，核对 Chromium sandbox helper 与 sudo policy；锁定 pnpm 依赖、准备受校验 Playwright ZIP、下载 Go 依赖。它是缓存唯一写入者，不代表任何测试通过。',
-      '质量执行：各 Job 先核对 exact SHA、计划和所需制品，再执行自己的 lane；分片只读缓存。数据库、端口、浏览器沙箱和输出必须按任务隔离，成功与失败都要清理。',
+      '各作业先核对提交、计划和所需制品，按任务隔离数据库、端口、浏览器沙箱和输出，结束后清理。分片只读缓存。计划选中协作 MCP 时，主线在浏览器执行作业运行专项，合并请求在 quality_affected 运行。',
       '领域汇总核对所有必要分片；quality_aggregate 汇总七类证据、实际执行数、零 skip、构建身份和清理，不靠“某几个 Job 绿了”推断完整覆盖。',
       'CI Gate 必须读回该入口对应的成功证据。文档和合并请求检查同一流水线、SHA 和计划摘要；只有完整 CI 才固化发布证据包。',
     ],
@@ -141,29 +141,20 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
     document: { path: 'scripts/qa/README.md', headingId: '分片顺序与回执', label: '查看分片顺序与回执规则' },
     label: 'Job 并行、汇总与等待',
     description:
-      '按领域展示完整 CI 的分组机制；文档 CI 不运行这些分片。具体 Job 和依赖展开本次流水线的真实 DAG 核对。',
+      '图示完整 CI 的调度原理。各作业的上游、下游和实际等待时间在流水线中按提交核对。',
     chart: `flowchart TD
-      P["plan → prepare"] --> N["Node、静态与安全"]
-      P --> WT["Web 测试与覆盖率"]
-      P --> WB["静态检查与 Web 构建"]
-      WT --> W["Web 汇总"]
-      WB --> W
-      P --> D["Schema 与关键库检查串行<br/>存量升级（含附件恢复）可并行"]
-      D --> S["Go 测试与构建<br/>Server 汇总"]
-      WB -->|"Web 制品"| B["浏览器执行与汇总"]
-      D -->|"三项数据库检查清理完成"| B
-      W --> R["资源合同与运行检查"]
-      S --> R
-      R -->|"临时资源清理完成"| B
-      N --> A["七个领域回执总聚合"]
-      W --> A
-      S --> A
-      B --> A
-      R --> A
+      P["前置依赖满足"] --> Q{"执行资源就绪？"}
+      Q -->|"否"| W["等待空闲执行器或资源锁"]
+      W --> Q
+      Q -->|"是"| J["执行作业，可并行"]
+      J --> R{"必要回执齐全且通过？"}
+      R -->|"否"| D["核对等待或失败原因"]
+      R -->|"是"| A["汇总并核对本次证据"]
       A --> G["CI Gate"]
       class P,A,G diagramFocus`,
     points: [
       '前置依赖满足后进入就绪队列，实际启动还取决于 Runner 空槽和资源锁。领域完成即可汇总，不要求同阶段所有 Job 一起结束。',
+      'Web 检查统一核对列表操作栏、分区嵌套和主题底色。命中页面布局时，浏览器按改动选取代表页，在 1440 和 1024 像素宽度核对页头、操作区、内容区。缺少实测结果或间距异常会阻断汇总。完整菜单和明暗主题扫描按需单独运行。',
       '浏览器需要同一提交的 Web 构建制品，并等待 Schema、升级、关键 PostgreSQL 以及资源敏感作业清理结束，避免 Docker 网络拆除干扰本机请求。',
       'Schema、关键 PostgreSQL 和 Go 测试/构建共用 quality-server-heavy；升级独占 quality-server-upgrade，Server 重任务最多并行两路。Go 测试与构建等待三个数据库检查。Web 与 Server 汇总完成后运行资源敏感作业。',
       '汇总核对各分片回执、身份和清理结果。并行任务耗时不能相加成流水线总耗时。',
@@ -172,8 +163,8 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
   {
     key: 'diagnosis',
     document: { path: 'scripts/qa/README.md', headingId: '固定提交失败重试与外部服务', label: '查看 CI 失败处理规则' },
-    label: '失败排查与 AI 交接',
-    description: '先定位真实失败，再修根因和回归检查。当前页只复制已读取的结构化信息；完整日志仍从 GitLab 对应 Job 获取，缺失信息明确保留。',
+    label: '失败排查与复验',
+    description: '从 GitLab 对应 Job 的完整日志定位首个失败步骤，修复后按影响范围复验。',
     chart: `flowchart TD
       A["固定 SHA、Pipeline 与 Job"] --> B["区分未运行与执行失败"]
       B --> C["读取首个实际失败子步骤"]
@@ -199,13 +190,12 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       headers: ['现象', '核对证据', '处理与复验'],
       rows: [
         ['普通 commit / push 没有 hook 输出', 'core.hooksPath、hook 可执行位、调用参数', '启用现有 hooks 并读回；单次显式 -c 不保证下次普通命令受保护'],
-        ['本地通过、CI lint 失败', '实际暂存 / 提交 SHA、lint 命令及文件范围', '同配置执行受影响 lint；配置变化扩大范围，源码与测试文件一起核对'],
+        ['本地通过、CI lint 失败', '受检提交、检查命令及范围', '同配置执行受影响 lint；配置变化时复核受影响模块及测试'],
         ['权限 / 生成合同在 CI 才失败', 'affected 短检查清单、生成物及所有消费者', '修选测映射和检测器，新增能在推送前失败的反例'],
         ['数量 / 文案 / digest 断言不一致', '正式目录、行为、锁定版本和 expected / actual', '从真源推导清单；明确必须固定的版本与权限要求仍严格核对'],
         ['浏览器或数据库初始化失败', '同 SHA 构建、运行包、migration、端口和启动日志', '先修初始化与隔离；复验场景和成功 / 失败清理，不能拿静态测试代替'],
         ['超时 / OOM / 子进程未退出', '运行时间窗、Runner 资源、进程组与清理证据', '区分慢检查、争用和泄漏；按实测修资源边界，保留原失败日志'],
         ['汇总失败但测试看起来都绿', '缺失 / 旧 SHA 回执、plan digest、实际执行数、skip 与清理', '修产生错误证据的上游；汇总不补造通过回执，不手改 JSON'],
-        ['需要交给 Codex 或人工继续', '本机 HEAD/dirty、CI SHA、Pipeline / Job URL、attempt、来源与缺口', '复制本页排查信息，再补脱敏的完整错误上下文、已复现命令及其结果'],
       ],
     },
   },
@@ -256,69 +246,3 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
     ],
   },
 ])
-
-export function formatCiWorkflowSection(section) {
-  return [
-    section.label,
-    section.description,
-    ...(section.points || []).map((point, index) => `${index + 1}. ${point}`),
-    ...(section.table
-      ? [
-          section.table.headers.join(' | '),
-          ...section.table.rows.map((row) => row.join(' | '))
-        ]
-      : []),
-    ...(section.commands || []),
-  ].join('\n')
-}
-
-export function ciJobCommand(diagnostics) {
-  const entry = diagnostics?.entry || ''
-  return entry.startsWith('node ') ? entry : ''
-}
-
-// Only copy the normalized public projection; raw logs and credential-bearing data stay outside it.
-export function buildCiDiagnosticText({ repository, evidence, job, stale = false } = {}) {
-  const pipeline = evidence?.pipeline
-  const selectedJobs = job ? [job] : evidence?.jobs || []
-  const guides = new Map(
-    (evidence?.jobGuides || []).map((guide) => [guide.name, guide])
-  )
-  const lines = [
-    'CI 排查信息（页面已读取证据，非完整日志）',
-    ...(stale ? ['证据时效：上次读取；本次状态与覆盖范围尚未核实。'] : []),
-    `本机 HEAD：${repository?.commit || '未读取'}`,
-    `本机工作区：${typeof repository?.dirty === 'boolean' ? (repository.dirty ? '存在未提交改动' : '干净') : '未读取'}`,
-    `CI SHA：${evidence?.gitSha || '未读取'}`,
-    `CI 证据：${evidence?.status || '未读取'}；覆盖工作区：${evidence?.coversWorkingTree === true ? '是' : '否'}`,
-    `Pipeline：${pipeline ? `${pipeline.id} / ${pipeline.status} / ${pipeline.conclusion || '无终态'}` : '无可读记录'}`,
-    ...(pipeline?.url ? [`Pipeline URL：${pipeline.url}`] : []),
-    '以下命令和说明来自当前工作区；历史 CI 按对应 SHA 的配置与完整日志核对。'
-  ]
-  for (const item of selectedJobs) {
-    const diagnostics = guides.get(item.name)?.diagnostics
-    const command = ciJobCommand(diagnostics)
-    lines.push(
-      '',
-      `Job：${item.name} / ${item.id} / ${item.status} / ${item.conclusion || '无终态'}`,
-      `日志 URL：${item.url || '未读取'}`,
-      ...(diagnostics
-        ? [
-            ...(command ? [`执行命令：${command}`] : []),
-            `环境要求：${diagnostics.environment}`,
-            `证据路径：${diagnostics.evidence.join('、')}`,
-            ...diagnostics.triage.map(
-              (step, index) => `排查 ${index + 1}：${step}`
-            )
-          ]
-        : ['详细说明：尚未登记'])
-    )
-  }
-  lines.push(
-    '',
-    '待补证据：首个失败子步骤、退出码、脱敏错误上下文、所有重试 attempt、本地复现命令与结果。',
-    '当前终态和已读取的执行次数不能单独推导首次通过率；取消、未运行、缺日志和旧证据不能记为通过。',
-    '修复后核对同一候选的相关检查；提交、推送、发布与部署仍按当前任务授权分别执行。'
-  )
-  return lines.join('\n')
-}

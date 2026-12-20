@@ -10,14 +10,14 @@ const PROGRESS_HELP = {
     summary: '查看本任务所处的流程。单据跟进可查看来源单据已记录的流程和步骤。',
   },
   progress: {
-    label: '任务进度',
-    summary: '同一份清单按环节汇总本任务、关联任务和所选单据的任务。默认展开本任务所在环节。多个环节可以同时展开，查看办理人、来源和状态。',
+    label: '相关工作',
+    summary: '待办、已处理和受阻分别统计，不含当前任务。直接关联和同单任务重复时只算一次。展开任务可核对环节与岗位，排列顺序不代表办理先后。',
   },
 }
 
-export default function WorkflowTaskScopeHelp({ kind, scope = 'flow', title }) {
+export default function WorkflowTaskScopeHelp({ kind, scope = 'flow' }) {
   const progress = PROGRESS_HELP[kind]
-  const label = title || progress?.label || '处理记录范围'
+  const label = progress?.label || '处理记录范围'
 
   return (
     <BusinessHelpLabel
@@ -41,7 +41,7 @@ export default function WorkflowTaskScopeHelp({ kind, scope = 'flow', title }) {
           {progress ? (
             <>
               <p className="workflow-task-scope-help__summary">{progress.summary}</p>
-              {kind !== 'flow' ? <p className="workflow-task-scope-help__boundary">只显示当前账号有权查看的任务。</p> : null}
+              {kind !== 'flow' ? <p className="workflow-task-scope-help__boundary">只显示当前账号有权查看的任务。入库、检验和发货结果以对应单据为准。</p> : null}
             </>
           ) : <TaskRecordScopeSummary scope={scope} />}
         </section>
@@ -62,7 +62,7 @@ function TaskRecordScopeSummary({ scope }) {
         <span className="workflow-task-scope-help__secondary">例如：创建、受阻、恢复、处理意见</span>
       </figure>
       <dl className="workflow-task-scope-help__definitions">
-        <dt>含关联任务</dt><dd>把当前任务和这次相关任务的处理经过放在一起看。</dd>
+        <dt>含关联任务</dt><dd>合并查看当前任务和这次相关任务的记录。每条标明「本任务」或「关联任务」，关联记录还会显示任务名。</dd>
         <dt>只看本任务</dt><dd>只保留眼前这一个任务的处理经过，包含不同人的操作。</dd>
       </dl>
       <p className="workflow-task-scope-help__boundary">

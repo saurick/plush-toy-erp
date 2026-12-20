@@ -104,7 +104,7 @@ test('fact ledger catalog explicitly refuses unsupported runtime proof lookup', 
     availability: 'unavailable',
     label: '未提供通用跨领域凭证查询',
     reason:
-      '当前没有通用跨领域凭证查询；此页展示定义与代码依据。财务记录可在实例跟踪中按账款查询已有领域关联，不代表完整跨域历史。',
+      '当前没有通用跨领域凭证查询；此页展示定义与代码依据。可从「财务口径」进入「财务记录」，按账款查询已有领域关联，不代表完整跨域历史。',
   })
 })
 

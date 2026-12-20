@@ -114,6 +114,11 @@ function checklist(view) {
   ).props
 }
 
+function review(view) {
+  return findElement(view.state.roleTemplateTab,
+    (node) => node.type?.name === 'PermissionReviewDrawer').props
+}
+
 async function selectRole(view, name) {
   const button = findElement(
     view.state.roleTemplateTab,
@@ -244,6 +249,9 @@ test('conflict refresh preserves an actual draft until the user discards it', as
     (node) => node.props.children === '保存岗位设置'
   )
   await act(async () => save.props.onClick())
+  assert.equal(review(view).open, true)
+  await act(async () => review(view).onSave())
+  assert.equal(review(view).saveDisabled, true)
   await view.render({
     roles: roles.map((role) => ({
       ...role,
@@ -295,6 +303,8 @@ test('removing a default or adding another business function creates the exact d
   const save = findElement(view.state.roleTemplateTab, (node) => node.props.children === '保存岗位设置')
   assert.equal(save.props.disabled, false)
   await act(async () => save.props.onClick())
+  assert.equal(writes.length, 0)
+  await act(async () => review(view).onSave())
   assert.deepEqual(writes[0].permission_keys, ['sales_order.read'])
   assert.equal(writes[0].expected_version, 1)
   await view.render({ roles: [{ ...roles[0], permissions: ['sales_order.read'], version: 2 }, roles[1]] })
@@ -304,6 +314,69 @@ test('removing a default or adding another business function creates the exact d
   const clearSave = findElement(view.state.roleTemplateTab, (node) => node.props.children === '保存岗位设置')
   assert.equal(clearSave.props.disabled, false)
   await act(async () => clearSave.props.onClick())
+  assert.equal(writes.length, 1)
+  await act(async () => review(view).onSave())
   assert.deepEqual(writes[1].permission_keys, [])
   assert.equal(writes[1].expected_version, 2)
+})
+
+test('review separates automatic entry changes from net grants and never exposes unreadable account counts', async (t) => {
+  const menu = { key: 'orders', path: '/orders', label: '销售订单', required_any: ['sales_order.read'] }
+  const codes = ['sales_order.read', 'sales_order.update']
+  const options = codes.map((key) => ({
+    ...permissions[1],
+permission_key: key,
+name: key.endsWith('read') ? '查看订单' : '更新订单',
+    action: key.split('.')[1],
+usage: { pages: [{ key: menu.key, control_type: 'page' }] },
+  }))
+  const role = {
+    ...roles[0],
+permissions: [codes[0]],
+    permission_policy: { ...roles[0].permission_policy, assignable_permissions: codes },
+  }
+  const view = await mountSettings(t, {
+    permissions: options,
+roles: [role],
+permissionMenuOptions: [menu],
+    admins: [{ roles: [role] }],
+    currentAdmin: { permissions: ['system.role.permission.manage'] },
+  })
+  const { message } = await import('../../../common/utils/antdApp.js')
+  t.mock.method(message, 'info', () => {})
+  await act(async () => checklist(view).onChange([]))
+  await act(async () => checklist(view).onChange([codes[1]]))
+  const state = review(view)
+  assert.equal(state.accountCount, null)
+  assert.deepEqual([...state.changes.keys()], [codes[1]])
+  assert.equal(state.history.at(-1).find((item) => item.key === codes[0]).triggerKey, codes[1])
+  await act(async () => state.onRevert(state.changes.get(codes[1])))
+  assert.deepEqual(checklist(view).value, [codes[0]])
+  assert.equal(review(view).history.length, 0)
+  assert.equal(view.state.roleConfigurationDirty, false)
+  await view.render({ currentAdmin: { permissions: [] } })
+  assert.equal(review(view).disabled, true)
+  assert.equal(review(view).saveDisabled, true)
+})
+
+test('scope and permission changes can be reverted independently without submitting', async (t) => {
+  const view = await mountSettings(t, { roles, permissions })
+  await act(async () => checklist(view).onChange(['customer.read']))
+  const trigger = findElement(view.state.roleTemplateTab, (node) => node.props.children === '配置数据范围')
+  await act(async () => trigger.props.onClick())
+  const scope = () => findElement(view.state.roleTemplateTab, (node) => node.type?.name === 'DataScopeOverview').props
+  await act(async () => scope().onModeChange('ASSIGNED'))
+  assert.equal(review(view).saveDisabled, true)
+  await act(async () => scope().onWarehouseIdsChange([7]))
+  await act(async () => scope().onModeChange('NONE'))
+  assert.equal(review(view).draftScope.mode, 'NONE')
+  assert.deepEqual(review(view).draftScope.warehouseIds, [])
+  assert.equal(review(view).scopeDirty, true)
+  assert.equal(review(view).saveDisabled, false)
+  await act(async () => review(view).onRevertScope())
+  assert.equal(review(view).scopeDirty, false)
+  assert.equal(review(view).changes.size, 1)
+  await act(async () => review(view).onReset())
+  await act(async () => view.confirmations.at(-1).onOk())
+  assert.equal(view.state.roleConfigurationDirty, false)
 })

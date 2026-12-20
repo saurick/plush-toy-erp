@@ -1,3 +1,27 @@
+.erp-state-view {
+  container: state-view / inline-size;
+  min-width: 0;
+}
+
+.erp-state-command__context {
+  display: flex;
+  align-items: center;
+  gap: var(--erp-page-gap);
+  flex: 1 1 25em;
+  min-width: 0;
+}
+
+.erp-state-command > .erp-workbench-toolbar__controls > .erp-workbench-toolbar__actions {
+  margin-inline-start: auto;
+}
+
+@container state-view (max-width: 1320px) {
+  .erp-state-command__context {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 .erp-dev-rule-heading {
   display: flex;
   flex-wrap: wrap;
@@ -6,15 +30,23 @@
   margin-bottom: 8px;
 }
 
+.erp-workbench-object__bar .erp-dev-rule-heading {
+  margin-bottom: 0;
+}
+
 .erp-dev-rule-heading h2 {
   margin: 0;
   font-size: var(--erp-font-emphasis);
   font-weight: 600;
 }
 
-.erp-dev-flow-state-rule .erp-dev-rule-description {
-  margin: 0;
+.erp-state-boundary {
   color: var(--erp-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-rule-heading .erp-state-boundary {
+  flex: 1 1 28em;
 }
 
 .erp-dev-flow-state-rule .erp-dev-rule-layout {
@@ -24,35 +56,117 @@
   gap: 12px;
 }
 
-.erp-dev-flow-transition-table .ant-table-cell {
+.erp-state-position,
+.erp-dev-flow-selected-state,
+.erp-dev-flow-selected-state > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.erp-dev-flow-selected-state {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: var(--erp-text-muted);
+}
+
+.erp-dev-flow-selected-state strong,
+.erp-state-meanings tr[data-selected] > td {
+  background: var(--erp-primary-softer);
+  color: var(--erp-primary-strong);
+}
+
+.erp-dev-flow-selected-state strong {
+  padding: 2px 8px;
+  border-radius: 5px;
+}
+
+.erp-dev-flow-transition-table .ant-table-cell,
+.erp-state-meanings .ant-table-cell {
   vertical-align: top;
   overflow-wrap: anywhere;
 }
 
 .erp-dev-flow-transition-cell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: 2px;
 }
 
-.erp-dev-flow-transition-table .erp-dev-flow-transition-link {
+.erp-dev-flow-state-rule .erp-dev-flow-transition-link {
   height: auto;
+  max-width: 100%;
   padding: 0;
   text-align: start;
   white-space: normal;
 }
 
+.erp-state-meanings code,
 .erp-dev-flow-transition-cell code {
-  display: block;
   color: var(--erp-text-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.erp-dev-flow-state-rule .erp-dev-rule-layout > .erp-dev-flow-selected-state {
-  align-items: start;
-  grid-template-columns: minmax(145px, 0.3fr) minmax(0, 1fr) auto;
+.erp-dev-flow-transition-cell code {
+  display: block;
+}
+
+.erp-dev-flow-rule-table .erp-state-action-select {
+  width: min(100%, 260px);
+  flex: none;
+}
+
+.erp-dev-flow-rule-detail {
+  display: grid;
+  gap: 6px;
+  container-type: inline-size;
+}
+
+.erp-dev-flow-rule-detail > section {
+  --path-tone: var(--erp-primary-strong);
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr) auto 5em minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--path-tone) 5%, var(--erp-surface-bg));
+  border: 1px solid color-mix(in srgb, var(--path-tone) 24%, var(--erp-border));
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-flow-rule-detail > section[data-blocked] {
+  --path-tone: var(--erp-warning-text);
+  border-style: dashed;
+}
+
+.erp-dev-flow-rule-detail h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--path-tone);
+}
+
+.erp-dev-flow-rule-detail > section > .anticon {
+  color: var(--path-tone);
+}
+
+@container (max-width: 720px) {
+  .erp-dev-flow-rule-detail > section {
+    grid-template-columns: 6em minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .erp-dev-flow-rule-detail > section > .anticon {
+    display: none;
+  }
 }
 
 .erp-dev-rule-reference {
+  min-width: 0;
   padding-block: 10px;
   border-top: 1px solid var(--erp-border);
   overflow-wrap: anywhere;
@@ -67,9 +181,12 @@
   margin-bottom: 10px;
 }
 
-@media (max-width: 720px) {
-  .erp-dev-flow-state-rule .erp-dev-rule-layout > .erp-dev-flow-selected-state {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: start;
-  }
+.erp-state-categories {
+  margin-inline-start: 12px;
+  font-weight: 400;
+  line-height: 2;
+}
+
+.erp-dev-rule-reference[open] .erp-state-categories {
+  display: none;
 }

@@ -32,11 +32,7 @@ Product Core 提供中性正文与最小默认值，不硬编码真实客户名�
 
 ### 永绅本地联调
 
-- 永绅本地联调只有一条受控例外：`pnpm start:yoyoosun` 只执行预检并启动 Vite，不自动写库；登录后由管理员在 `/__dev/customer-config?customer=yoyoosun` 显式确认，才能生成并应用内容寻址、长度不超过 64 的 `local_test_apply` revision。
-
-  该入口同时要求 `start:yoyoosun` 的客户上下文、loopback `API_ORIGIN`，以及由本地 `make run / make dev_restart` 显式开放的后端 local-test gate；后端按 pgx 最终连接配置把 DSN 固定到共享开发 PostgreSQL `192.168.0.133:5432` 的 `plush_erp` / `plush_erp_*_dev` 数据库，其他共享库使用者也会看到 active revision 切换。
-
-  正式 validator / executor 和默认后端均拒绝 local-test marker，production 配置还会拒绝携带本地 gate 开关，不能把这条路径用于正式 publish / activate。
+`pnpm start:yoyoosun` 只执行预检并启动 Vite。工作台可核对配置和已有报告，不写库或切换配置版本。本地联调与正式发布的边界见[本地配置核对](../web/scripts/README.md#本地配置核对)。
 
 ### 页面和岗位能力
 
@@ -102,4 +98,4 @@ node scripts/qa/customer-config-runtime-manifest.mjs --all --mode preview
 
 `customer-package-lint` 只做 raw 客户包结构、边界和 preview 检查，输出目录在 `output/` 下，不纳入 git；当前登记包均为 draft，因此 `customer-config-runtime-manifest` CLI 显式使用 `--mode preview` 生成不可发布的受控 manifest 形状，不上传文件、不调用后端、不 activate、不 rollback、不导入业务数据。
 
-当前 raw 包 `activate` / `rollback` 模式会被脚本拒绝；本地测试应用不是 CLI 模式，只能从上述 Vite 开发入口显式触发。正式发布、目标环境部署和客户签收仍按正式 release evidence 路径执行。
+当前 raw 包 `activate` / `rollback` 模式会被脚本拒绝。正式发布、目标环境部署和客户签收仍按正式 release evidence 路径执行。

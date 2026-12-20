@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises'
-import { openBusinessTableTool } from './businessTableTools.mjs'
+import { openBusinessTableTool, readListWorkbook } from './businessTableTools.mjs'
 
 export function createBusinessColumnSettingsScenarios({
   assert,
@@ -229,10 +229,9 @@ export function createBusinessColumnSettingsScenarios({
 
         const download = page.waitForEvent('download')
         await openBusinessTableTool(page, '导出筛选结果')
-        const csv = await download
-        const csvText = await fs.readFile(await csv.path(), 'utf8')
+        const [exportHeaders] = await readListWorkbook(await download)
         assert(
-          csvText.split('\n')[0].includes('颜色'),
+          exportHeaders.includes('颜色'),
           '隐藏列仍须保留在导出中'
         )
 

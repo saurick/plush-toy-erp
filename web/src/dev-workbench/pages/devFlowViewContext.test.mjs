@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../config/devFlowStateCatalog.mjs'
 import {
+  flowCheckReference,
   resolveDevFlowViewContext,
   getDevTaskReadingSelection,
   restoreDevFlowPrimaryContext,
@@ -41,6 +42,29 @@ test('main-tab restoration shares current stage and facets but keeps the instanc
   assert.equal(restored.get('task_filter'), 'pending')
   assert.equal(restored.get('task_id'), '21')
   assert.equal(restored.has('flow'), false)
+})
+
+test('核对参考保留场景动作、工序和异常来源，切换链路后不沿用旧动作', () => {
+  const purchase = catalog.businessChains.find((chain) => chain.key === 'purchase_to_inventory')
+  const snapshot = { chainKey: purchase.key, reference: '合格行待入库 / 仓库确认本次合格行入库' }
+  const empty = new URLSearchParams()
+  assert.equal(flowCheckReference(empty, purchase, [], snapshot), `${purchase.label} / ${snapshot.reference}`)
+  assert.equal(flowCheckReference(empty, null, [], snapshot), '')
+  const other = catalog.businessChains.find((chain) => chain.key !== purchase.key)
+  assert.equal(flowCheckReference(empty, other, [], snapshot), other.label)
+  const receipt = purchase.nodes.find((item) => item.key === 'purchase_receipt')
+  assert.equal(flowCheckReference(new URLSearchParams('node=purchase_receipt'), purchase, [], snapshot), `${purchase.label} / ${receipt.label}`)
+  const params = new URLSearchParams('flow_stage=incoming_quality&flow_substep=inbound')
+  const group = { stage: { stage: 'incoming_quality', label: '来料检验与材料入库', subflow: { nodes: [{ key: 'inbound', label: '仓库确认材料入库' }] } }, actions: [] }
+  assert.equal(flowCheckReference(params, null, [group]), '来料检验与材料入库 / 仓库确认材料入库')
+  params.set('flow_role', 'warehouse')
+  assert.match(flowCheckReference(params, null, [group]), /仓库确认材料入库 \/ 仓库$/u)
+  params.set('flow_exception', 'purchase_rejection')
+  params.set('flow_exception_origin', 'incoming_quality')
+  params.set('flow_decision', 'return_to_vendor')
+  const branch = flowCheckReference(params, null, [group])
+  assert.match(branch, /来料检验与材料入库.*首次来料不合格.*退厂/u)
+  assert.doesNotMatch(branch, /仓库确认材料入库/u)
 })
 
 const resolve = (query, task, taskScoped = false) =>

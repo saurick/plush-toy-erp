@@ -6,22 +6,8 @@
   gap: 6px 10px;
 }
 
-.erp-business-page-help-trigger.ant-btn {
-  width: max(28px, var(--erp-touch-target, 0px));
-  height: max(28px, var(--erp-touch-target, 0px));
-  min-height: max(28px, var(--erp-touch-target, 0px));
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  color: var(--erp-text-subtle);
-  background: transparent;
-}
-
-.erp-business-page-help-trigger.ant-btn:hover,
-.erp-business-page-help-trigger.ant-btn:focus-visible {
-  border-color: var(--erp-interactive-border-hover, #84b68e);
-  color: var(--erp-primary-strong, #237234);
-  background: var(--erp-interactive-bg-hover, #e8f4eb);
+.erp-business-page-help-preview p {
+  margin: 0 0 6px;
 }
 
 .erp-business-page-help-modal .ant-modal-content {
@@ -75,6 +61,39 @@
 .erp-business-page-help__explanations {
   display: grid;
   gap: 12px;
+}
+
+.erp-business-page-help__table {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.erp-business-page-help__table table {
+  width: 100%;
+  border-collapse: collapse;
+  line-height: 1.55;
+}
+
+.erp-business-page-help__table :is(th, td) {
+  padding: 5px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--erp-border);
+  overflow-wrap: anywhere;
+}
+
+.erp-business-page-help__table thead {
+  background: var(--erp-surface-bg-soft);
+  color: var(--erp-text-muted);
+}
+
+.erp-business-page-help__table th {
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.erp-business-page-help__table [scope='row'] {
+  width: 30%;
 }
 
 .erp-business-page-help__flow ol {

@@ -19,6 +19,7 @@ import { createQualitySourceActionScenarios } from './qualitySourceActionScenari
 
 import { createSalesOrderSkuGrainScenarios } from './salesOrderSkuGrainScenarios.mjs'
 import { createSalesOrderDemandEntryScenarios } from './salesOrderDemandEntryScenarios.mjs'
+import { createWorkbookScenarios } from './workbookScenarios.mjs'
 import { createSourceDocumentReadRecoveryScenarios } from './sourceDocumentReadRecoveryScenarios.mjs'
 import {
   createShipmentWeightScenarios,
@@ -48,6 +49,7 @@ export function createBusinessFormalScenarios(deps) {
   return [
     ...createCompactPageScenarios(deps),
     ...createSalesOrderDemandEntryScenarios(deps),
+    ...createWorkbookScenarios(deps),
     ...createSalesOrderSkuGrainScenarios(deps),
     ...createSalesOrderSubmissionScenarios(deps),
     ...createBOMMaterialGroupsScenarios(deps),

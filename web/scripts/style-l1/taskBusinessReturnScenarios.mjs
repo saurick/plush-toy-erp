@@ -1,6 +1,7 @@
-import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
+import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { WORKFLOW_TASK_BOARD_LANE_KEYS } from '../../src/erp/utils/workflowTaskBoardContract.mjs'
+import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 
 export function createTaskBusinessReturnScenarios({ assert, path, outputDir, customerRuntimeEffectiveSession, assertNoHorizontalOverflow }) {
   const returnScenarios = [{ mobile: false }, { mobile: true }, { mobile: false, scopedOrder: true }, { mobile: true, scopedOrder: true }].map(({ mobile, scopedOrder }) => {
@@ -25,9 +26,7 @@ priority: 0,
     const permissions = ['workflow.task.read', 'production.wip.read', 'production.packaging_material.confirm', 'mobile.sales.access']
     let saved = false
     let detailReads = 0
-    let orderReads = 0
     let failFocusedRead = false
-    let orderRefreshGate = null
     const secondOrder = { key: 'orders:2', kind: 'sales_order', no: 'SO-STYLE-L1-SECOND' }
     return {
       name: scopedOrder ? 'task-order-progress-return-'+(mobile?'mobile':'desktop') : `task-business-return-${mobile ? 'mobile' : 'desktop'}`,
@@ -48,9 +47,7 @@ menus: [
       beforeNavigate: async (page) => {
         saved = false
         detailReads = 0
-        orderReads = 0
         failFocusedRead = false
-        orderRefreshGate = null
         await page.route('**/rpc/production_wip', async (route) => {
           const { method, params } = route.request().postDataJSON()
           if (method === 'execute_production_wip_action' && params.action === 'CONFIRM_PACKAGING_MATERIAL') {
@@ -65,7 +62,6 @@ menus: [
           const { id, method, params = {} } = route.request().postDataJSON()
           let data
           if (method === 'get_task_handling_chain' && params.task_id === task.id) {
-            if (params.view === 'order') orderReads++
             if (params.view === 'task' && failFocusedRead) {
               return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 500, message: '读取失败' } } })
             }
@@ -85,10 +81,6 @@ items: [
               data.source_key = params.source_key || ''
               if (!data.source_key) data.items = []
               else if (data.source_key === secondOrder.key) data.items = data.items.filter((item) => [task.id, 98001, 98002, 98100].includes(item.id))
-            }
-            if (params.view === 'order' && orderRefreshGate) {
-              await orderRefreshGate
-              data.items = data.items.map((item) => item.id === task.id ? { ...item, task_name: '包装进度已更新' } : item)
             }
           } else if (method === 'explain_action_access' && params.task_id === task.id) {
             data = {
@@ -128,7 +120,7 @@ items: [
         failFocusedRead = !scopedOrder
         if (mobile) await page.getByTestId('mobile-role-nav-tasks').click()
         await page.getByRole('button', { name: `查看${taskName}详情`, exact: true }).click()
-        const chain = page.getByRole('region', { name: '任务进度', exact: true })
+        const chain = page.getByRole('region', { name: '相关工作', exact: true })
         if (scopedOrder) {
           const handling = mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
           const orderPicker = chain.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: '选择进度单据' }) })
@@ -136,65 +128,40 @@ items: [
             await orderPicker.locator('.ant-select-selector').click()
             await page.locator('.ant-select-dropdown:visible').getByText(number, { exact: true }).click()
           }
-          const header = (key) => chain.locator(`[data-group-key="${key}"] > .workflow-task-progress-tree__group-heading`)
-          const currentGroup = chain.locator('[data-group-key][data-current]')
-          const openGroups = chain.locator('[data-group-key] > button[aria-expanded="true"]')
+          const pendingTab = chain.getByRole('tab', { name: /^待办/u })
+          const blockedTab = chain.getByRole('tab', { name: '受阻 1', exact: true })
           await selectOrder(workflowOrderScopeFixture().sources[0].no)
-          const firstPeers = currentGroup.getByRole('button', { name: '其他任务 5 项', exact: true })
-          await firstPeers.click()
+          await chain.getByRole('tab', { name: '待办 5', exact: true }).click()
           await chain.locator('[data-task-row="98104"]').waitFor()
           await selectOrder(secondOrder.no)
-          await firstPeers.waitFor({ state: 'hidden' })
-          await chain.locator('[data-task-row="98104"]').waitFor({ state: 'hidden' })
-          const peers = currentGroup.getByRole('button', { name: '其他任务 1 项', exact: true })
-          await peers.waitFor()
-          assert.equal(await peers.getAttribute('aria-expanded'), 'false')
-          assert.equal(await openGroups.count(), 1)
-          assert.deepEqual(await chain.locator('[data-task-row]').evaluateAll((rows) => rows.map((row) => Number(row.dataset.taskRow))), [task.id])
-
-          const stage = header('shipping')
-          await stage.getByText('受阻 1', { exact: true }).waitFor()
-          assert.equal(await stage.getAttribute('aria-expanded'), 'false')
-          assert.equal(await stage.getByText(/待办/u).count(), 0)
-          await peers.click()
-          const inbound = chain.locator('[data-group-key="inbound"]')
-          await header('inbound').click()
-          const history = inbound.getByRole('button', { name: '已处理任务 1 项', exact: true })
-          assert.equal(await history.getAttribute('aria-expanded'), 'false')
-          await history.click()
-          await inbound.getByText('成品正式入库', { exact: true }).waitFor()
-          if (mobile) await stage.tap()
-          else await stage.press('Enter')
-          const linkedTask = chain.locator('[data-progress-task-id="98002"]')
-          const readPosition = () => linkedTask.evaluate((node) => {
-            const scroller = node.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main')
-            return { scrollTop: scroller.scrollTop, triggerTop: node.getBoundingClientRect().top - scroller.getBoundingClientRect().top }
-          })
-          const checkReturn = async (input, open) => {
-            const before = await readPosition()
-            await open()
-            await handling.getByRole('heading', { name: '业务发货', exact: true }).waitFor()
-            await (mobile ? page : handling).getByRole('button', { name: '返回原任务进度', exact: true }).click()
+          await chain.getByRole('tab', { name: '待办 1', exact: true }).click()
+          assert.equal(await chain.locator('[data-task-row="98104"]').count(), 0)
+          assert.equal(await pendingTab.getAttribute('aria-selected'), 'true')
+          assert.deepEqual(await chain.locator('[data-task-row]').evaluateAll((rows) => rows.map((row) => Number(row.dataset.taskRow))), [98100])
+          await chain.getByRole('tab', { name: '已处理 1', exact: true }).click()
+          await chain.getByText('成品正式入库', { exact: true }).waitFor()
+          if (mobile) await blockedTab.tap()
+          else await blockedTab.press('Enter')
+          const linkedTask = chain.locator('[data-task-row="98002"] button')
+          const url = page.url()
+          const depth = await page.evaluate(() => history.length)
+          for (const input of mobile ? ['touch'] : ['pointer', 'keyboard']) {
+            if (input === 'touch') await linkedTask.tap()
+            else if (input === 'keyboard') await linkedTask.press('Enter')
+            else await linkedTask.click()
+            assert.equal(await linkedTask.getAttribute('aria-expanded'), 'true')
+            assert.match(await linkedTask.innerText(), /同单任务/u)
+            assert.equal(await blockedTab.getAttribute('aria-selected'), 'true')
+            assert.equal(await chain.locator('[data-task-row]').count(), 1)
+            assert.equal(await page.evaluate(() => history.length), depth)
+            assert.equal(page.url(), url)
             await handling.getByRole('heading', { name: taskName, exact: true }).waitFor()
-            await linkedTask.waitFor()
-            await page.waitForFunction(() => document.activeElement?.dataset.progressTaskId === '98002')
-            for (const control of [stage, header('inbound'), history, peers]) {
-              assert.equal(await control.getAttribute('aria-expanded'), 'true')
-            }
             await orderPicker.locator('.ant-select-selection-item').filter({ hasText: secondOrder.no }).waitFor()
-            const after = await readPosition()
-            const evidence = JSON.stringify({ before, after })
-            console.log(`[style:l1:task-progress-return] ${mobile ? 'mobile' : 'desktop'} ${input} ${evidence}`)
-            assert.ok(Math.abs(after.scrollTop - before.scrollTop) <= 1, evidence)
-            assert.ok(Math.abs(after.triggerTop - before.triggerTop) <= 1, evidence)
+            await linkedTask.click()
+            assert.equal(await linkedTask.getAttribute('aria-expanded'), 'false')
           }
-          await linkedTask.scrollIntoViewIfNeeded()
-          await checkReturn('pointer', () => mobile ? linkedTask.tap() : linkedTask.click())
-          if (!mobile) await checkReturn('keyboard', () => page.keyboard.press('Enter'))
-          await currentGroup.locator('.workflow-task-progress-tree__group-heading').click()
-          await chain.getByRole('button', { name: '定位本任务', exact: true }).click()
-          await page.waitForFunction((id) => Number(document.activeElement?.dataset.progressCurrent) === id, task.id)
-          assert.equal(await peers.getAttribute('aria-expanded'), 'true')
+          await pendingTab.click()
+          assert.equal(await pendingTab.getAttribute('aria-selected'), 'true')
           await assertNoHorizontalOverflow(page, `task-order-progress-return-${mobile ? 'mobile' : 'desktop'}`)
           return
         }
@@ -202,13 +169,16 @@ items: [
         await retry.waitFor()
         failFocusedRead=false
         await retry.click()
-        await chain.getByRole('button',{name:'定位本任务',exact:true}).waitFor()
-        await chain.locator('[data-progress-current="'+task.id+'"]').first().waitFor()
-        const flowSection=page.getByRole('region',{name:'本次流程',exact:true})
-        await flowSection.getByText('未关联正式流程', { exact: true }).waitFor()
-        assert.equal(await flowSection.getByRole('button',{name:'查看流程详情',exact:true}).count(),0)
-        const groups = chain.locator('[data-group-key] > .workflow-task-progress-tree__group-heading')
-        assert.ok(await groups.count() >= 2)
+        await chain.getByRole('button', { name: '展开相关工作' }).click()
+        await chain.getByRole('tab', { name: '受阻 2', selected: true }).waitFor()
+        assert.equal(await page.getByRole('region', { name: '本次流程', exact: true }).count(), 0)
+        await openTaskData(page)
+        await page.getByText('未关联正式流程', { exact: true }).waitFor()
+        await returnFromTaskData(page)
+        const other = chain.locator('[data-task-row="98004"] button')
+        await other.click()
+        assert.match(await other.innerText(), /尺寸颜色规格核对/u)
+        await other.click()
         const renderedIDs=await chain.locator('[data-task-row]').evaluateAll(nodes=>nodes.map(n=>n.dataset.taskRow))
         assert.equal(new Set(renderedIDs).size,renderedIDs.length)
         await chain.screenshot({path:path.join(outputDir,`order-flow-compact-${mobile?'mobile':'desktop'}.png`),animations:'disabled'})
@@ -443,14 +413,15 @@ function createFocusedExceptionScenarios({
       verify: async (page) => {
         if (mobile) await page.getByTestId('mobile-role-nav-tasks').click()
         await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
-        const chain = page.getByRole('region', { name: '任务进度', exact: true })
-        const locate = chain.getByRole('button', { name: '定位本任务', exact: true })
-        await locate.waitFor()
-        const parallel = chain.locator('[data-group-key="purchase"]')
-        const parallelHeader = parallel.locator('.workflow-task-progress-tree__group-heading')
-        await parallelHeader.getByText('受阻 65', { exact: true }).waitFor()
-        assert.equal(await parallelHeader.getAttribute('aria-expanded'), 'false')
-        assert.equal(await chain.locator('[data-task-row]').count(), 1)
+        const chain = page.getByRole('region', { name: '相关工作', exact: true })
+        const expand = chain.getByRole('button', { name: '展开相关工作' })
+        await expand.waitFor()
+        await chain.locator('.workflow-task-progress-tree__counts [data-blocked]').filter({ hasText: /受阻\s*66/u }).waitFor()
+        assert.equal(await chain.locator('[data-task-row]').count(), 0)
+        await expand.click()
+        await chain.getByRole('tab', { name: '受阻 66', exact: true, selected: true }).waitFor()
+        assert.equal(await chain.locator('[data-task-row]').count(), 66)
+        assert.equal(await chain.locator('[data-related="false"][data-in-order="true"]').count(), 65)
         if (checkContinuation) {
           const continuation = chain.getByRole('region', { name: '单据任务续读', exact: true })
           const more = continuation.getByRole('button', { name: '再显示更多', exact: true })
@@ -458,21 +429,19 @@ function createFocusedExceptionScenarios({
           assert.deepEqual(orderOffsets, [0])
           await more.click()
           await continuation.getByRole('alert').getByText('继续加载失败', { exact: true }).waitFor()
-          assert.equal(await chain.locator('[data-task-row]').count(), 1)
+          assert.equal(await chain.locator('[data-task-row]').count(), 66)
           assert.deepEqual(orderOffsets, [0, 100])
           await continuation.getByRole('button', { name: '重试', exact: true }).click()
-          await continuation.waitFor({ state: 'hidden' })
+          await chain.getByRole('tab', { name: '受阻 67', exact: true, selected: true }).waitFor()
+          await chain.getByText('追加的受阻任务', { exact: true }).waitFor()
           assert.deepEqual(orderOffsets, [0, 100, 100])
         }
-        await locate.click()
-        await page.waitForFunction((id) => Number(document.activeElement?.dataset.progressCurrent) === id, task.id)
-        const branch = chain.locator('[data-group-key^="exception-"][data-current]')
-        await branch.waitFor()
-        assert.equal(await branch.locator('[data-task-row]').count(), 1)
-        assert.equal(await branch.locator('.workflow-task-progress-tree__group-heading').getAttribute('aria-expanded'), 'true')
-        const reinspection = chain.locator('[data-group-key^="exception-"]:not([data-current])').filter({ hasText: '受阻 1' })
-        await reinspection.locator('.workflow-task-progress-tree__group-heading').click()
-        await reinspection.getByText(/尺寸颜色规格核对/u).waitFor()
+        const exception = chain.locator('[data-task-row="98943"] button')
+        await exception.click()
+        assert.match(await exception.innerText(), /尺寸颜色规格核对/u)
+        assert.equal(await chain.locator('[data-task-row="98941"]').count(), 0)
+        await chain.getByRole('tab', { name: `已处理 ${checkContinuation ? 33 : 1}`, exact: true }).click()
+        await chain.getByText('安排本次返工', { exact: true }).waitFor()
         assert.deepEqual([...new Set(views)].sort(), ['order', 'task'])
         const ids = await chain.locator('[data-task-row]').evaluateAll((rows) => rows.map((row) => row.dataset.taskRow))
         assert.equal(new Set(ids).size, ids.length)

@@ -46,13 +46,13 @@ pnpm install
 pnpm start
 ```
 
-默认访问 `http://localhost:5175`。数据库或后端预检失败时，启动器保留[迁移恢复页](http://127.0.0.1:5175/__dev/database-migration)；启动不会自动迁移。成功后核对启动输出的实际地址与业务入口。
+日常开发使用同一个 [永绅 ERP 入口](http://127.0.0.1:15200/erp)。电脑和手机共用前端，重复启动可复用同配置实例。数据库或后端预检失败时，启动器保留[迁移恢复页](http://127.0.0.1:15200/__dev/database-migration)，不会自动迁移。
 
-端口以 [config/dev-ports.env](config/dev-ports.env) 为准，主前端为 `5175`、后端 HTTP 为 `8300`。隔离验收、客户入口、本机覆盖与故障处理见 [Web README](web/README.md)。
+默认端口见 [config/dev-ports.env](config/dev-ports.env)。ERP 使用 `15200`，独立效能工作台使用 `15202`，后端 HTTP 使用 `8300`。隔离验证、本机覆盖与故障处理见 [Web README](web/README.md#启动命令)。
 
 ### 岗位任务端
 
-手机与电脑共用前端服务，不另起 Vite。岗位入口为 `/m/<role>/tasks`，例如 `http://localhost:5175/m/engineering/tasks`。登录后仅进入账号已获准的岗位，角色映射与切换规则见 [Web README](web/README.md)。
+手机与电脑共用前端服务，不另起 Vite。岗位入口为 `/m/<role>/tasks`，例如 `http://127.0.0.1:15200/m/engineering/tasks`。登录后仅进入账号已获准的岗位，角色映射与切换规则见 [Web README](web/README.md)。
 
 ### 后端
 

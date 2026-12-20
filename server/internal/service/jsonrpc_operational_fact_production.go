@@ -142,6 +142,30 @@ func (d *jsonrpcDispatcher) handleOperationalFactProduction(
 		}
 		item, err := save(ctx, in)
 		return id, operationalFactProductionFactResult(ctx, d, item, err), nil
+	case "confirm_production_rework_handover":
+		if !jsonRPCParamsAllowed(pm, "customer_key", "id", "expected_version", "warehouse_id", "lot_id", "counted_quantity") {
+			return id, invalidParamResult(), nil
+		}
+		if res := d.RequireAdminPermission(ctx, biz.PermissionProductionReworkHandover); res != nil {
+			return id, res, nil
+		}
+		if res := d.RequireAdminPermission(ctx, biz.PermissionProductionFactRead); res != nil {
+			return id, res, nil
+		}
+		if res := d.requireCustomerConfigModulesEnabled(ctx, getString(pm, "customer_key"), "production", "inventory"); res != nil {
+			return id, res, nil
+		}
+		mutation, ok := operationalFactStatusMutationFromParams(pm, actorID, false)
+		qty, qOK := getRequiredJSONRPCNumeric20Scale6(pm, "counted_quantity")
+		wid, wOK := getRequiredJSONRPCPositiveInt(pm, "warehouse_id")
+		lot, lOK := getRequiredJSONRPCPositiveInt(pm, "lot_id")
+		if !ok || !qOK || !wOK || !lOK {
+			return id, invalidParamResult(), nil
+		}
+		item, err := d.productionFactUC.ConfirmProductionReworkHandover(ctx, &biz.ProductionReworkHandover{
+			OperationalFactStatusMutation: *mutation, WarehouseID: wid, LotID: lot, CountedQuantity: qty,
+		})
+		return id, operationalFactProductionFactResult(ctx, d, item, err), nil
 	case "post_production_fact":
 		if !jsonRPCParamsAllowed(pm, "customer_key", "id", "expected_version") {
 			return id, invalidParamResult(), nil
@@ -451,5 +475,5 @@ func productionFactToAny(item *biz.ProductionFact) map[string]any {
 	if item == nil {
 		return map[string]any{}
 	}
-	return map[string]any{"id": item.ID, "fact_no": item.FactNo, "fact_type": item.FactType, "status": item.Status, "version": item.Version, "subject_type": item.SubjectType, "subject_id": item.SubjectID, "subject_name": item.SubjectName, "subject_code": item.SubjectCode, "sku_code_snapshot": item.SKUCodeSnapshot, "warehouse_name": item.WarehouseName, "warehouse_code": item.WarehouseCode, "unit_name": item.UnitName, "lot_no": item.LotNo, "product_sku_id": optionalIntToAny(item.ProductSkuID), "warehouse_id": item.WarehouseID, "unit_id": item.UnitID, "lot_id": optionalIntToAny(item.LotID), "quantity": item.Quantity.String(), "source_type": optionalStringToAny(item.SourceType), "source_id": optionalIntToAny(item.SourceID), "source_no": optionalStringToAny(item.SourceNo), "source_line_id": optionalIntToAny(item.SourceLineID), "production_wip_batch_id": optionalIntToAny(item.ProductionWIPBatchID), "production_order_id": optionalIntToAny(item.ProductionOrderID), "production_order_item_id": optionalIntToAny(item.ProductionOrderItemID), "idempotency_key": item.IdempotencyKey, "occurred_at": item.OccurredAt.Unix(), "posted_at": optionalTimeUnix(item.PostedAt), "posted_by": optionalIntToAny(item.PostedBy), "posted_by_name": optionalStringToAny(item.PostedByName), "cancelled_at": optionalTimeUnix(item.CancelledAt), "cancelled_by": optionalIntToAny(item.CancelledBy), "cancelled_by_name": optionalStringToAny(item.CancelledByName), "cancel_reason": optionalStringToAny(item.CancelReason), "note": optionalStringToAny(item.Note), "created_at": item.CreatedAt.Unix(), "updated_at": item.UpdatedAt.Unix()}
+	return map[string]any{"id": item.ID, "fact_no": item.FactNo, "handover_by": optionalIntToAny(item.HandoverBy), "handover_at": optionalTimeUnix(item.HandoverAt), "fact_type": item.FactType, "status": item.Status, "version": item.Version, "subject_type": item.SubjectType, "subject_id": item.SubjectID, "subject_name": item.SubjectName, "subject_code": item.SubjectCode, "sku_code_snapshot": item.SKUCodeSnapshot, "warehouse_name": item.WarehouseName, "warehouse_code": item.WarehouseCode, "unit_name": item.UnitName, "lot_no": item.LotNo, "product_sku_id": optionalIntToAny(item.ProductSkuID), "warehouse_id": item.WarehouseID, "unit_id": item.UnitID, "lot_id": optionalIntToAny(item.LotID), "quantity": item.Quantity.String(), "source_type": optionalStringToAny(item.SourceType), "source_id": optionalIntToAny(item.SourceID), "source_no": optionalStringToAny(item.SourceNo), "source_line_id": optionalIntToAny(item.SourceLineID), "production_wip_batch_id": optionalIntToAny(item.ProductionWIPBatchID), "production_order_id": optionalIntToAny(item.ProductionOrderID), "production_order_item_id": optionalIntToAny(item.ProductionOrderItemID), "idempotency_key": item.IdempotencyKey, "occurred_at": item.OccurredAt.Unix(), "posted_at": optionalTimeUnix(item.PostedAt), "posted_by": optionalIntToAny(item.PostedBy), "posted_by_name": optionalStringToAny(item.PostedByName), "cancelled_at": optionalTimeUnix(item.CancelledAt), "cancelled_by": optionalIntToAny(item.CancelledBy), "cancelled_by_name": optionalStringToAny(item.CancelledByName), "cancel_reason": optionalStringToAny(item.CancelReason), "note": optionalStringToAny(item.Note), "created_at": item.CreatedAt.Unix(), "updated_at": item.UpdatedAt.Unix()}
 }

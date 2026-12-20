@@ -20,7 +20,7 @@ export function usePermissionFullscreen({ enabled, dismissPopup }) {
 
   const enterFullscreen = () => {
     const workspace = workspaceRef.current
-    const table = workspace?.querySelector('.erp-role-policy, .erp-permission-checklist')
+    const table = workspace?.querySelector('.erp-role-policy')
     if (!table) return
     const positions = [[table, table.scrollTop, table.scrollLeft]]
     for (let node = workspace; node; node = node.parentElement) {
@@ -43,7 +43,7 @@ export function usePermissionFullscreen({ enabled, dismissPopup }) {
     if (!fullscreen || overlay?.visible === false) return undefined
     const workspace = workspaceRef.current
     if (!workspace) return undefined
-    const table = workspace.querySelector('.erp-role-policy, .erp-permission-checklist')
+    const table = workspace.querySelector('.erp-role-policy')
     const scrollPositions = scrollPositionsRef.current
     const boundary = overlay?.enabled ? overlay.containerRef.current : document.body
     const isolationBoundary = overlay?.enabled ? boundary : document.getElementById('root')
@@ -65,7 +65,7 @@ export function usePermissionFullscreen({ enabled, dismissPopup }) {
       if (event.defaultPrevented || event.isComposing) return
       if (overlay?.enabled && !workspace.contains(event.target) && !overlay.host.contains(event.target)) return
       // Nested Ant Design dialogs own their keyboard handling and focus trap.
-      if (event.target.closest?.('.ant-modal-wrap')) return
+      if (event.target.closest?.('.ant-modal-wrap, .ant-drawer')) return
       // Help clears its hover and pinned state when it handles Escape itself.
       if (event.key === 'Escape' && workspace.querySelector('.erp-supplemental-help-trigger[aria-expanded="true"]')) return
       if (event.key === 'Escape') {

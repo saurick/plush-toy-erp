@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { Button, Checkbox } from 'antd'
+import { Button } from 'antd'
 import { CheckOutlined, MenuFoldOutlined } from '@ant-design/icons'
 import AnchoredControlPopover, { FilterPopoverButton } from '@/common/components/overlay/AnchoredControlPopover.jsx'
 import FilterPopoverPanel from '@/common/components/overlay/FilterPopoverPanel.jsx'
@@ -11,10 +11,8 @@ import { diagramDomainStyle } from '@/common/components/diagram/diagramSemantics
 import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
 import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import {
-  CHAIN_CONNECTION_LABELS,
   CHAIN_DESIGN_DOMAINS,
   CHAIN_DESIGN_TYPES,
-  assessBusinessChainConnection,
 } from '../../config/devBusinessChainDesign.mjs'
 import {
   CHAIN_NODE_VIEWS,
@@ -34,15 +32,10 @@ const emptyFacets = { domain: '', type: '', role: '', chain: '' }
 export default function BusinessChainNodeLibrary({
   id: libraryId,
   hidden = false,
-  editingView = false,
-  viewKey = editingView ? 'edit' : 'browse',
   searchRef,
   searchDraft,
   library,
-  present,
   selectedNodeId,
-  connecting,
-  onAdd,
   onInspect,
   onOpenChain,
   onToggle,
@@ -56,33 +49,21 @@ export default function BusinessChainNodeLibrary({
   listRef,
 }) {
   const [searchReset, setSearchReset] = useState(0)
-  const [nextOnly, setNextOnly] = useState(true)
+  const [limit, setLimit] = useState(60)
+  useEffect(() => setLimit(60), [filters, nodeScope])
   const [open, setOpen] = useState(false)
   const trigger = useRef(null)
   const panel = useRef(null)
   const id = useId()
-  useEffect(() => { setOpen(false) }, [viewKey])
   const change = (value, nextScope) => {
     if (nextScope) setNodeScope(nextScope)
     setFilters((previous) => ({ ...previous, ...value }))
     onShowResults()
   }
   const effectiveFilters = filtersWithinScope(filters, nodeScope, chainKey)
-  const allowed =
-    connecting && nextOnly
-      ? new Set(
-          library.nodes
-            .filter(
-              (node) =>
-                assessBusinessChainConnection(library, connecting, node.id)
-                  .status === 'known'
-            )
-            .map((node) => node.representedBy || node.id)
-        )
-      : null
-  const entries = filterBusinessChainEntries(library, effectiveFilters, allowed)
+  const entries = filterBusinessChainEntries(library, effectiveFilters)
   const term = filters.search.trim()
-  const matchingChains = term && !connecting ? library.chains.filter(({ label }) => label.includes(term)) : []
+  const matchingChains = term ? library.chains.filter(({ label }) => label.includes(term)) : []
   const fields = [
     {
       key: 'domain',
@@ -101,9 +82,8 @@ export default function BusinessChainNodeLibrary({
       `${label}：${fieldOptions.find(({ value }) => value === filters[key])?.label}`
     ),
   ].join(' · ')
-  const quickViews = CHAIN_NODE_VIEWS.filter(({ value }) => ['steps', 'tasks', 'exceptions'].includes(value))
   const expandedScope = nodeScope === 'all' && chainKey !== 'all'
-  const customView = editingView ? !quickViews.some(({ value }) => value === filters.view) : filters.view !== 'all'
+  const customView = filters.view !== 'all'
   const count = activeFields.length + Number(expandedScope) + Number(customView)
   const close = () => {
     setOpen(false)
@@ -116,13 +96,9 @@ export default function BusinessChainNodeLibrary({
     close()
   }
   const card = (node, variant = false) => {
-    const status = connecting
-      ? assessBusinessChainConnection(library, connecting, node.id).status
-      : null
     const title = variant ? node.variantLabel || node.chainLabel : node.label
     const actionLabel = variant ? `${node.label}（${title}）` : title
     const descriptionId = `${id}-node-${node.id}`
-    const canAdd = Boolean(onAdd) && !present.has(node.id)
     return (
       <div
         key={node.id}
@@ -133,12 +109,6 @@ export default function BusinessChainNodeLibrary({
         }
         data-domain={node.domain}
         style={diagramDomainStyle(node.domain)}
-        data-candidate={status}
-        draggable={canAdd}
-        onDragStart={canAdd ? (event) => {
-          event.dataTransfer.setData('application/x-plush-chain-node', node.id)
-          event.dataTransfer.effectAllowed = 'copy'
-        } : undefined}
       >
         <DirectoryItem
           id={`${descriptionId}-entry`}
@@ -154,23 +124,18 @@ export default function BusinessChainNodeLibrary({
               <span>{CHAIN_DESIGN_DOMAINS[node.domain]} · {CHAIN_DESIGN_TYPES[node.type]}</span>
               {!variant && (chainKey === 'all' || nodeScope === 'all') && <span>{node.chainLabel}</span>}
               {node.catalogKind === 'group' && <span>含独立步骤</span>}
-              {status && <span>{CHAIN_CONNECTION_LABELS[status]}</span>}
             </small>
           </span>
         </DirectoryItem>
-        {canAdd && (
-          <Button size="small" aria-label={`加入：${actionLabel}`} onClick={() => onAdd(node.id)}>加入</Button>
-        )}
       </div>
     )
   }
   const search = (
-    <div className="erp-chain-design__search-tools" role="group" aria-label={editingView ? '查找可加入节点' : '查找节点'}>
+    <div className="erp-chain-design__search-tools" role="group" aria-label="查找节点">
       <SearchInput
-        key={viewKey}
         ref={searchRef}
-        aria-label={editingView ? '搜索节点库' : '搜索链路或业务节点'}
-        placeholder={editingView ? '查找可加入的节点' : '链路/步骤/单据/岗位'}
+        aria-label="搜索链路或业务节点"
+        placeholder="链路/步骤/单据/岗位"
         resetKey={`${chainKey}:${searchReset}`}
         value={filters.search}
         initialDraft={searchDraft}
@@ -269,7 +234,6 @@ export default function BusinessChainNodeLibrary({
                     effectiveFilters,
                     field.key,
                     [{ value: '', label: '全部' }, ...field.options],
-                    allowed,
                   )}
                   onChange={(value) => change({ [field.key]: value })}
                 />
@@ -296,28 +260,19 @@ export default function BusinessChainNodeLibrary({
       id={libraryId}
       hidden={hidden}
       className="erp-chain-design__library"
-      aria-label={editingView ? '业务节点库' : '业务节点查找结果'}
+      aria-label="业务节点查找结果"
       headerClassName="erp-chain-design__library-heading"
       title={(
         <>
-          <h2>{editingView ? '节点库' : '查找结果'}</h2>
+          <h2>查找结果</h2>
           <span role="status" aria-label="节点筛选结果" title={`全库 ${library.chains.length} 条链路`}>
             <strong>{entries.length} 项匹配</strong> / 全库 {library.entries.length} 项
           </span>
         </>
       )}
-      actions={editingView ? null : <Button type="text" icon={<MenuFoldOutlined />} aria-label="收起查找结果" title="收起查找结果" onClick={onToggle} />}
+      actions={<Button type="text" icon={<MenuFoldOutlined />} aria-label="收起查找结果" title="收起查找结果" onClick={onToggle} />}
     >
-      {editingView ? search : null}
       <div className="erp-chain-design__search-tools">
-        {editingView ? (
-          <FilterChipGroup
-            aria-label="节点快捷筛选"
-            value={filters.view}
-            options={quickViews}
-            onChange={(view) => change({ view, type: '' })}
-          />
-        ) : null}
         {filter}
       </div>
       <small className="erp-chain-design__library-summary">{chainKey === 'all' || nodeScope === 'all' ? '全库' : '当前链'} · {filterSummary}{filters.search ? ` · “${filters.search}”` : ''}</small>
@@ -327,19 +282,8 @@ export default function BusinessChainNodeLibrary({
           {matchingChains.map(({ value, label }) => <Button key={value} size="small" onClick={() => onOpenChain(value)}>{label}</Button>)}
         </div>
       )}
-      {connecting && (
-        <div>
-          <Checkbox
-            checked={nextOnly}
-            onChange={(event) => setNextOnly(event.target.checked)}
-          >
-            只看已登记衔接规则的下一步
-          </Checkbox>
-          {allowed?.size > 1 ? <p>有多个已登记去向，请核对条件后选择。</p> : null}
-        </div>
-      )}
-      <div ref={listRef} className="erp-chain-design__library-list erp-directory-list" aria-label={editingView ? '可加入的节点' : '匹配节点'}>
-        {entries.map((entry) => {
+      <div ref={listRef} className="erp-chain-design__library-list erp-directory-list" aria-label="匹配节点">
+        {entries.slice(0, limit).map((entry) => {
           if (entry.nodes.length === 1) return card(entry.nodes[0])
           return (
             <DirectoryGroup
@@ -362,6 +306,7 @@ export default function BusinessChainNodeLibrary({
             </DirectoryGroup>
           )
         })}
+        {entries.length > limit && <Button onClick={() => setLimit((value) => value + 60)}>显示更多（剩余 {entries.length - limit} 项）</Button>}
         {!entries.length && !matchingChains.length && (
           <AppEmpty variant="compact" description="没有匹配节点。">
             <Button
@@ -378,5 +323,5 @@ export default function BusinessChainNodeLibrary({
       </div>
     </Directory>
   )
-  return children(editingView ? null : search, resultsPanel)
+  return children(search, resultsPanel)
 }

@@ -13,7 +13,8 @@
 .mobile-filter-control {
   display: inline-flex;
   flex-shrink: 0;
-  height: 46px;
+  align-items: center;
+  height: var(--erp-mobile-row-control-height, 46px);
 }
 .mobile-filter-trigger,
 .mobile-filter-clear {
@@ -42,8 +43,15 @@
 .mobile-filter-clear {
   flex: 0 0 44px;
   width: 44px;
-  border-inline-start: 1px solid var(--erp-control-border);
+  position: relative;
   border-radius: 0 var(--erp-control-radius) var(--erp-control-radius) 0;
+}
+.mobile-filter-clear::before {
+  content: '';
+  position: absolute;
+  inset-block: calc((46px - var(--erp-mobile-row-control-height, 46px)) / 2);
+  inset-inline-start: 0;
+  border-inline-start: 1px solid var(--erp-control-border);
 }
 .mobile-filter-trigger:focus-visible,
 .mobile-filter-clear:focus-visible {
@@ -64,7 +72,7 @@
 }
 .mobile-filter-control[data-compact='true'] .erp-control-count {
   position: absolute;
-  inset-block-start: 1px;
+  inset-block-start: calc(1px + var(--erp-mobile-filter-chip-inset-block, 0px));
   inset-inline-end: 1px;
 }
 .mobile-filter-popover {

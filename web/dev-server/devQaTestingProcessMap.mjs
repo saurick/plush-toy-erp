@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { BUSINESS_RULES } from '../../scripts/qa/lib/business-rule-catalog.mjs'
-import { CI_JOB_GUIDES } from '../../scripts/qa/ci-job-guide.mjs'
 import { GATE_PROFILES } from '../../scripts/qa/gate-profiles.mjs'
 import { consistencyCommands } from '../../scripts/qa/business-data-consistency.mjs'
 import { buildManualAcceptanceCatalog } from '../../scripts/qa/manual-acceptance-catalog.mjs'
@@ -33,7 +32,6 @@ import { parseDevTestingStrategyGuide } from '../src/dev-workbench/config/devTes
 import {
   DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
   DEV_DATABASE_MIGRATION_ROUTE,
-  DEV_DATA_PREPARATION_ROUTE,
   DEV_DOCS_ROUTE,
   DEV_DRILL_RECOVERY_ROUTE,
   DEV_QUALITY_GATES_ROUTE,
@@ -79,9 +77,8 @@ function reference(label, route, params, mode = 'reading') {
 const report = (label, view, params) => reference(label, DEV_TESTING_ROUTE, { view, ...params })
 const quality = { ...reference('查质量门禁流程', DEV_QUALITY_GATES_ROUTE, { view: 'governance', guide: 'flows' }), basis: true }
 const hooks = { ...reference('查 Hook 登记', DEV_QUALITY_GATES_ROUTE, { view: 'governance', guide: 'hooks' }), basis: true }
-const data = reference('查测试数据回执', DEV_DATA_PREPARATION_ROUTE, { view: 'receipts' })
+const data = report('查测试数据回执', 'data-records')
 const coverage = (label, item) => report(label, 'coverage', { coverage: 'acceptance', acceptanceItem: item })
-const ciReport = (job, label = '查当前版本 CI 结果') => report(label, 'server', job === 'browser' ? { section: 'browser' } : job ? { job } : {})
 const pressure = report('查压力报告', 'pressure')
 const fullAcceptance = report('查隔离完整回归', 'full-acceptance')
 const server = report('查目标环境运行回执', 'server', { section: 'targets' })
@@ -121,7 +118,7 @@ function flowProcess(key) {
   const flow = QUALITY_GATE_FLOWS[key]
   const source = flow.document?.path || QA_GUIDE
   const path = document('查执行依据', source, flow.document?.headingId)
-  const evidence = key === 'ci' ? ciReport() : key === 'recovery' ? server
+  const evidence = key === 'ci' ? quality : key === 'recovery' ? server
     : key === 'full' || key === 'strict'
       ? reference(`查 ${key} 诊断回执`, DEV_QUALITY_GATES_ROUTE, { view: 'run', profile: key }, 'link')
       : archive
@@ -171,14 +168,6 @@ function receiptStages(profile, ids) {
         ...context, actions: [label], note: '子步骤的实际结果看本次诊断回执，说明中的预期属于所属阶段。',
       }))]
   }), { order: 'flow', description: '按 runner 登记查阶段和子步骤，带并行标记的阶段以实际回执核对。' })
-}
-
-function ciProcesses() {
-  return CI_JOB_GUIDES.map((job) => process(job.name, `${job.label} · ${job.name}`, job.diagnostics.steps.map((action, index) => step(String(index + 1), action, {
-    before: [job.diagnostics.environment], actions: [action], expected: [job.outcome],
-    receipts: [ciReport(job.name, `查 ${job.name} 作业`)], sources: job.diagnostics.sources,
-    note: '这里的判定属于整个 Job。',
-  })), { order: 'sequence', description: job.summary }))
 }
 
 function purchaseStepReceipts() {
@@ -270,7 +259,7 @@ function pressureProcesses() {
   ]
   return [commands, ...modes.flatMap(([key, label, profiles, origin]) => Object.entries(profiles).map(([profile, levels]) =>
     process(`pressure-${key}-${profile}`, `${label} · ${profile}`, levels.map((level, index) => step(String(index + 1), SUPPORTING_STAGE_LABELS[level.key] || level.key, {
-      before: ['对照该档记录的源码、隔离运行身份和实际数据规模。'],
+      before: ['对照该档的受测版本、隔离运行身份和实际数据规模。'],
       actions: [
         `并发 ${level.concurrency}，${level.requests !== undefined ? `请求 ${level.requests} 次` : `持续 ${level.durationMs / 1000} 秒`}`,
         ...(level.cooldownBeforeMs ? [`本段前降载等待 ${level.cooldownBeforeMs / 1000} 秒`] : []),
@@ -308,12 +297,12 @@ function namedRuleProcesses() {
     before: [NAMED_TEST_ENVIRONMENTS[test.gate]].filter(Boolean),
     actions: [`执行登记的 ${test.gate === 'postgres' ? '隔离 PostgreSQL' : test.gate === 'web' ? 'Web' : 'Go'} 用例。`],
     expected: [entry.standard], receipts: [ruleReport(entry, '查该用例的执行证据', test.name)],
-    sources: [test.file], note: '预期列引用业务规则，单测内部断言在源码中核对。',
+    sources: [test.file], note: '预期列说明用例对应的业务规则。',
   }))))
 }
 
 function specialistProcesses(strategy) {
-  const browserResults = ciReport('browser', '查浏览器回归结果')
+  const browserResults = coverage('查浏览器验收范围', 'browser')
   const postgres = coverage('查隔离数据库证据', 'postgres')
   const migration = reference('查迁移与读回回执', DEV_DATABASE_MIGRATION_ROUTE, undefined, 'link')
   const methods = process('methods', '专项验证方式', strategy.methods.rows.map(([label, condition, action, expected], index) => {
@@ -335,9 +324,9 @@ function specialistProcesses(strategy) {
 
 function targetProcesses(strategy) {
   const evidenceLinks = {
-    '静态与内存测试': [report('查代码覆盖报告', 'coverage'), ciReport()],
+    静态与内存测试: [report('查代码覆盖报告', 'coverage')],
     '隔离数据库': [coverage('查隔离数据库报告', 'postgres')],
-    '浏览器与模拟接口': [ciReport('browser', '查浏览器回归结果')],
+    浏览器与模拟接口: [coverage('查浏览器验收范围', 'browser')],
     '浏览器与真实后端': [chainReport('all')],
     '目标环境与恢复': [server, reference('查安全与恢复回执', DEV_DRILL_RECOVERY_ROUTE, undefined, 'link')],
     '客户验收': [coverage('查客户验收证据', 'uat')],
@@ -398,7 +387,6 @@ export function buildDevQaTestingProcessMap(strategySource, catalog = DEV_FLOW_S
         hookProcesses(), ...Object.entries(GATE_PROFILES).map(([key, gates]) => gateProfile(key, gates)),
         ...Object.entries(RECEIPT_GATE_STAGE_IDS).map(([key, ids]) => receiptStages(key, ids)),
       ]),
-      group('ci', 'GitLab CI 作业', ciProcesses()),
       group('data', '数据准备与隔离', [dataProcesses()]),
       group('business', '业务链与场景', chainProcesses(catalog)),
       group('rules', '关键规则与用例', namedRuleProcesses()),

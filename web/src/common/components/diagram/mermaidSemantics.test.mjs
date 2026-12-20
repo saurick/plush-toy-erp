@@ -106,7 +106,7 @@ for (const [mode, palette] of Object.entries({ light: ERP_LIGHT_PALETTE, dark: E
     assert.match(graph.chart, /E1@-->/u)
     const source = prepareMermaidSource(graph.chart, { mode })
     assert(source.includes(`stroke:${palette.warning},stroke-width:2px,stroke-dasharray:0`))
-    assert(source.includes(`classDef diagramWarningWire stroke:${palette.warning},stroke-dasharray:4 4`))
+    assert(source.includes(`classDef diagramWarningWire stroke:${palette.danger},stroke-dasharray:8 3 3 3`))
     assert.doesNotMatch(source, /classDef diagramBranch /u)
   })
 }

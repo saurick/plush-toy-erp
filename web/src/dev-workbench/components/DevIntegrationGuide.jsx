@@ -11,7 +11,7 @@ const steps = [
   { key: 'input', title: '声明输入和错误', summary: '核对必填、可空、精度、权限和业务错误。', scope: '字段路径、类型及业务约束', materials: '正式请求字段、返回字段和错误码登记', done: '已明确必填、可空、权限及错误恢复。', heading: 'rpc-协议与调用合同' },
   { key: 'submit', title: '提交与幂等', summary: '按协议提交，确认超时、重复和未知结果的处理方式。', scope: '请求标识关联回执，业务对象和意图用于核对重复操作', materials: '逐方法的提交、重试与读回约定', done: '结果未知时可定位原操作，并按该方法合同重试。', heading: '系统接入边界--integration-boundary' },
   { key: 'readback', title: '读回业务事实', summary: '根据回执定位所属单据或事实，核对实际结果。', scope: '回执中的对象标识和已授权的数据范围', materials: '原单据状态、过账事实或独立业务读回', done: '可查到实际状态和产出的业务事实。', heading: '接入方式选择--integration-selection' },
-  { key: 'evidence', title: '绑定验证证据', summary: '按源码身份核对用例、运行回执和清理结果。', scope: '适用方法、场景和比较范围', materials: '用例、源码指纹、执行结果和清理回执', done: '结论能回查到对应版本的运行来源。', heading: '接口差异与执行证据--rpc-review' },
+  { key: 'evidence', title: '绑定验证证据', summary: '按受测版本核对用例、运行回执和清理结果。', scope: '适用方法、场景和比较范围', materials: '用例、受测指纹、执行结果和清理回执', done: '结论能回查到对应版本的运行来源。', heading: '接口差异与执行证据--rpc-review' },
   { key: 'docs', title: '更新文档与入口', summary: '同步接口、流程、权限、页面说明及验证入口。', scope: '领域真源和对应消费者', materials: '生成合同、权限登记、流程说明和页面入口', done: '文档与代码一致，相关实际路径已核对。', heading: '修改步骤--maintenance' },
 ]
 

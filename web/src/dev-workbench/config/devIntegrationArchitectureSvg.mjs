@@ -1,3 +1,5 @@
+import { centerDiagramSvg } from '../../common/components/diagram/diagramBounds.mjs'
+import { positionWireLabels } from '../../common/components/diagram/diagramRouting.mjs'
 import { DIAGRAM_NODE_FILLS } from '../../common/components/diagram/diagramSemantics.mjs'
 
 const escape = (value) => String(value).replace(/[&<>"']/gu, (character) => ({
@@ -62,6 +64,8 @@ function arrow(points, marker, className = '') {
   return `<path d="${path}" class="ia-edge-hit"/><path d="${path}" marker-end="url(#${marker})" class="ia-line ia-selectable ${className}"/>`
 }
 
+const arrowInset = 7.5 * 7 / 8
+
 function sequence(diagram, marker) {
   const life = diagram.lanes.map(({ x, label }) => (
     `<g class="ia-lane"><path d="M${x} 65 V 529" class="ia-life"/>${rect(x - 82, 23, 164, 40, 'ia-rect', 6)}${text(x, 48, label, '', 'middle')}</g>`
@@ -75,7 +79,7 @@ function sequence(diagram, marker) {
     const start = Math.min(x1, x2)
     const contents = rect(start + 6, message.y - 24, Math.abs(x1 - x2) - 12, 20, 'ia-hit ia-selectable', 3) +
       arrow([[x1, message.y], [x2, message.y]], marker, message.returned ? 'ia-dashed' : '') +
-      text(start + 16, message.y - 8, `${message.number} ${message.label}`)
+      text((x1 + x2) / 2, message.y - 8, `${message.number} ${message.label}`, '', 'middle')
     return target(message, `${message.number} ${message.label}`, contents)
   }).join('')
   const outcomes = diagram.outcomes.map(({ title, copy, y }) => (
@@ -84,21 +88,27 @@ function sequence(diagram, marker) {
   return life + activation + actions + outcomes
 }
 
-function relation(diagram, item, marker) {
+function labelWidth(item) {
+  return [...item.label].reduce((width, c) => width + (/\p{Script=Han}/u.test(c) ? 12 : 7), 14)
+}
+
+function relation(diagram, item, marker, caption) {
   const from = diagram.nodes.find(({ key }) => key === item.from)
   const to = diagram.nodes.find(({ key }) => key === item.to)
-  const [x, y] = item.route.at(-1)
+  const [x, y] = caption?.label || item.route.at(-1)
+  const lead = caption?.leader
+  const leader = lead ? `<line class="ia-leader ia-line" x1="${lead[0]}" y1="${lead[1]}" x2="${lead[2]}" y2="${lead[3]}"/>` : ''
   const points = item.route.slice(0, -1)
   const physical = diagram.key === 'entities'
-  const label = `${from.label} → ${to.label} · ${item.label}`
-  const badgeWidth = [...item.label].reduce((width, c) => width + (/\p{Script=Han}/u.test(c) ? 12 : 7), 14)
-  const badge = item.quiet ? '' : rect(x - badgeWidth / 2, y - 12, badgeWidth, 23, 'ia-badge ia-selectable', 6) + text(x, y + 4, item.label, 'ia-minor', 'middle')
+  const label = `${from.label} → ${to.label} · ${item.fullLabel || item.label}`
+  const badgeWidth = labelWidth(item)
+  const badge = rect(x - badgeWidth / 2, y - 11.5, badgeWidth, 23, 'ia-badge ia-selectable', 6) + text(x, y + 4, item.label, 'ia-minor', 'middle')
   const sockets = physical && !item.dashed ? [points[0], points.at(-1)]
     .map(([px, py]) => `<circle cx="${px}" cy="${py}" r="4" class="ia-port"/>`).join('') : ''
   const line = item.path
     ? `<path d="${escape(item.path)}" class="ia-edge-hit"/><path d="${escape(item.path)}" marker-end="url(#${marker})" class="ia-line ia-selectable${item.dashed ? ' ia-dashed' : ''}"/>`
     : arrow(points, marker, item.dashed ? 'ia-dashed' : '')
-  return target(item, label, line + sockets + badge, `ia-edge-${item.tone}`, true)
+  return target(item, label, line + sockets + leader + badge, `ia-edge-${item.tone}`, true)
 }
 
 function entityCard(item) {
@@ -134,13 +144,33 @@ function systemCard(item) {
   return target(item, `${item.label}，查看详情`, shape + text(x + width / 2, y + height / 2 + 5, item.label, 'ia-label', 'middle'), `ia-${item.tone}`)
 }
 
+export function centeredIntegrationSvg(markup) {
+  const svg = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement
+  centerDiagramSvg(svg, { content: svg.querySelector('[data-architecture-content]') })
+  return svg.outerHTML
+}
+
 export function renderIntegrationArchitectureSvg(diagram) {
   const marker = `integration-${diagram.key}-arrow`
-  const definitions = `<defs><marker id="${marker}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L8 4 L0 8 Z" class="ia-arrow"/></marker></defs>`
+  const definitions = `<defs><marker id="${marker}" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0 0 L8 4 L0 8 Z" class="ia-arrow"/></marker></defs>`
   const groups = (diagram.groups || []).map((group) => `<g class="ia-${group.tone}" data-architecture-group="${escape(group.label)}">${rect(group.x, group.y, group.width, group.height, 'ia-rect', 3)}${text(group.x + 12, group.y + 22, group.label, 'ia-group-title')}</g>`).join('')
-  const edges = (diagram.relations || []).map((item) => relation(diagram, item, marker)).join('')
+  const items = (diagram.relations || []).map((item) => ({
+    key: item.key,
+    preferred: item.route.at(-1),
+    width: labelWidth(item),
+    height: 23,
+    d: item.path || `M${item.route.slice(0, -1).map((pair) => pair.join(' ')).join(' L')}`,
+    arrow: arrowInset,
+  }))
+  const cards = (diagram.nodes || []).map(({ x, y, width, height }) => [x, y, x + width, y + height])
+  for (const { x, y, label } of diagram.groups || []) {
+    cards.push([x + 8, y + 4, x + 18 + label.length * 14, y + 28])
+  }
+  const inset = diagram.offset || 0
+  const captions = positionWireLabels(items, cards, diagram.width - inset, diagram.height - inset)
+  const edges = (diagram.relations || []).map((item) => relation(diagram, item, marker, captions.get(item.key))).join('')
   const card = diagram.kind === 'system' ? systemCard : diagram.key === 'entities' ? entityCard : lineageCard
   const shapes = diagram.messages ? sequence(diagram, marker) : diagram.nodes.map(card).join('')
   const contents = diagram.offset ? `<g transform="translate(${diagram.offset} ${diagram.offset})">${groups}${edges}${shapes}</g>` : groups + edges + shapes
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="ia-svg" role="group" aria-label="${escape(diagram.title)}图" viewBox="0 0 ${diagram.width} ${diagram.height}" width="${diagram.width}" height="${diagram.height}"><title>${escape(diagram.title)}</title><desc>${escape(diagram.legend)}</desc>${definitions}<style>${svgStyle}</style>${contents}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="ia-svg" role="group" aria-label="${escape(diagram.title)}图" viewBox="0 0 ${diagram.width} ${diagram.height}" width="${diagram.width}" height="${diagram.height}"><title>${escape(diagram.title)}</title><desc>${escape(diagram.legend)}</desc>${definitions}<style>${svgStyle}</style><g data-architecture-content="">${contents}</g></svg>`
 }

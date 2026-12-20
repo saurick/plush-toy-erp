@@ -3,6 +3,7 @@ import {
   slugifyMarkdownHeading,
 } from '../../common/components/markdown/anchors.mjs'
 import { isCoreWorkbenchDocumentPath } from '../../../../scripts/docs/workbench-documents.mjs'
+import { isWorkbenchImplementationLink } from '../pages/devDocsNavigation.mjs'
 
 export { DEV_DOCS_ROUTE } from './devRoutes.mjs'
 
@@ -434,7 +435,7 @@ export function buildDevDocsDirectoryGraph(tree, folder, matchingDocumentKeys) {
           type: node.type,
           label: getDevDocsDisplayTitle(node.item.title),
           accessibleLabel: `打开文档 ${node.item.title}`,
-          summary: node.path,
+          summary: node.item.group,
         })
       }
       edges.push({ from: parentKey, to: node.key })
@@ -457,6 +458,7 @@ export function filterDevDocsItems(
   if (!query) {
     return items
   }
+  if (isWorkbenchImplementationLink(query)) return []
 
   const aliasQuery = slugifyMarkdownHeading(query)
   return items.filter((item) => {

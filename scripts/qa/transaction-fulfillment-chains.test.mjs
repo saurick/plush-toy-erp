@@ -94,7 +94,7 @@ test('the previous branch scope remains readable with its acquired observations 
   const badPath = structuredClone(x.browser); badPath.branchFlows[0].browserReadback[0].screenshot = '../../private.png';
   assert.throws(() => assertFulfillmentChainEvidence(badPath));
   const report = buildFulfillmentChainReport(x);
-  assert.equal(report.metrics.stepStates.passed, 68); assert.equal(report.metrics.stepStates.not_run, 6);
+  assert.equal(report.metrics.stepStates.passed, 70); assert.equal(report.metrics.stepStates.not_run, 14);
   assert.equal(report.chains.find(({ key }) => key === 'production_to_inventory').status, 'not_run');
   const text = fulfillmentBusinessReport({ ...x, report });
   assert.match(text, /部分核销/u); assert.doesNotMatch(text, /原未执行交接.*未执行，来源/u);
@@ -129,9 +129,9 @@ test('one project batch binds every current registered step to its owning execut
   assert.doesNotThrow(() => assertFulfillmentChainEvidence(x.browser));
   const report = buildFulfillmentChainReport(x);
   assert.equal(report.chains.length, 11);
-  assert.equal(report.metrics.stepStates.passed, 97);
+  assert.equal(report.metrics.stepStates.passed, 107);
   assert.equal(report.metrics.stepStates.not_run, 0);
-  assert.match(fulfillmentBusinessReport({ ...x, report }), /97 个环节/u);
+  assert.match(fulfillmentBusinessReport({ ...x, report }), /107 个环节/u);
   for (const mutate of [
     b => { b.steps.pop(); },
     b => { b.steps.at(-1).caseKey = 'order_to_settlement'; },
@@ -155,7 +155,7 @@ test('failed project batches keep the failed and unexecuted steps visible withou
   bindFixture(x);
   const report = buildFulfillmentChainReport(x);
   assert.equal(report.chains.length, 11);
-  assert.deepEqual([report.metrics.stepStates.passed, report.metrics.stepStates.failed, report.metrics.stepStates.not_run], [95, 1, 1]);
+  assert.deepEqual([report.metrics.stepStates.passed, report.metrics.stepStates.failed, report.metrics.stepStates.not_run], [105, 1, 1]);
   const steps = report.chains.find(({ key }) => key === failed.chainKey).steps;
   assert.equal(steps.find(({ key }) => key === failed.key).status, 'failed');
   assert.equal(steps.find(({ key }) => key === omitted.key).status, 'not_run');

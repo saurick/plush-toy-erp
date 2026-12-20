@@ -1,11 +1,10 @@
 import { selectWarehouseView } from './warehouseNavigationActions.mjs'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { openBusinessRecordDetails } from './businessDetailsScenarios.mjs'
 import { assertVisibleBusinessFormControlHeight } from './inputControlAssertions.mjs'
 import { stylePaginatedRpcData } from './rpcMockResult.mjs'
-import { openBusinessTableTool } from './businessTableTools.mjs'
+import { openBusinessTableTool, readListWorkbook } from './businessTableTools.mjs'
 import { clickERPThemeOption } from './themeAssertions.mjs'
 import { assertSingleSelectValues } from './singleSelectAssertions.mjs'
 import { assertProductFieldLayout } from './productFieldLayoutAssertions.mjs'
@@ -154,8 +153,9 @@ function createBOMProductListScenarios({ customerRuntimeEffectiveSession, output
       assert.equal(await first.getByText(name).count(), 0, '刷新不能残留旧名称')
       const download = page.waitForEvent('download')
       await openBusinessTableTool(page, '导出筛选结果')
-      const csv = await readFile(await (await download).path(), 'utf8')
-      assert.ok(csv.includes('模拟刷新后的长耳兔') && csv.includes('模拟第二页产品') && csv.includes('模拟停用产品'), '完整筛选导出包含未访问页与停用产品的真实名称')
+      const workbookRows = await readListWorkbook(await download)
+      const workbookText = workbookRows.flat().join('\n')
+      assert.ok(workbookText.includes('模拟刷新后的长耳兔') && workbookText.includes('模拟第二页产品') && workbookText.includes('模拟停用产品'), '完整筛选导出包含未访问页与停用产品的真实名称')
       assert.deepEqual(page.bomProductProbe.requests.at(-1).ids, [1, 2, 3, 4])
       await page.setViewportSize({ width: 1440, height: 900 })
       await clickERPThemeOption(page, '暗色')
@@ -313,7 +313,7 @@ function operationalPhotoReviewScenarios(effectiveSession) {
         await posted.waitFor()
         assert.equal(await posted.locator('.erp-product-identity').count(), 0, '历史生产记录把照片留在详情')
         await openBusinessRecordDetails(page, 'PROD-FG-POSTED-L1')
-        await picture(page.getByRole('dialog').filter({ hasText: '生产记录详情' })).waitFor()
+        await picture(page.getByRole('complementary', { name: '生产记录详情' })).waitFor()
       },
     },
     {

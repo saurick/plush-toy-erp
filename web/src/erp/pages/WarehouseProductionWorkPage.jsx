@@ -6,6 +6,7 @@ import React, {
   useState,
 } from 'react'
 import { Alert, Button, Checkbox, Descriptions, Form, Input, Tag } from 'antd'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import {
   WarehouseProductionKind as Kind,
@@ -81,6 +82,12 @@ function ReceiptReviewInitialization({ receipt }) {
     form.setFieldsValue({ quantity: receipt.quantity, checked: false })
   }, [form, receipt])
   return null
+}
+
+const stageIcons = {
+  [Stage.RETURN]: recordActionIcons.handover,
+  [Stage.INBOUND]: recordActionIcons.receive,
+  [Stage.PACKAGING]: recordActionIcons.package,
 }
 
 export default function WarehouseProductionWorkPage({ kind }) {
@@ -387,6 +394,7 @@ export default function WarehouseProductionWorkPage({ kind }) {
         <SelectionActionBar
           embedded
           selectedCount={selected ? 1 : 0}
+          nodeHint={selected && warehouseProductionNextStep(selected)}
           selectedLabel={selected?.fact_no || selected?.order_no || ''}
         >
           <SelectionClearAction
@@ -394,40 +402,50 @@ export default function WarehouseProductionWorkPage({ kind }) {
             selectionLabel="仓库办理记录"
             onClear={() => setSelectionID(null)}
           />
-          <BusinessActionTooltip
-            disabled={Boolean(actionDisabledReason)}
-            disabledReason={actionDisabledReason}
+          {[
+            kind === Kind.RETURN && canReadWip && canReceive && Stage.RETURN,
+            kind === Kind.RECEIPT && canPostReceipt && Stage.INBOUND,
+            canReadWip && canPack && Stage.PACKAGING,
+          ].filter(Boolean).map((stage) => {
+            const reason = selected && selected.stage !== stage
+              ? `当前为“${warehouseProductionNextStep(selected)}”，只有${warehouseProductionActionLabel({ stage })}环节可办理`
+              : actionDisabledReason
+            return (
+              <BusinessActionTooltip key={stage} disabled={Boolean(reason)} disabledReason={reason}>
+                <Button
+                  icon={stageIcons[stage]}
+                  type="primary"
+                  data-business-action-key={`warehouse-handle-${stage}`}
+                  data-business-action-role="primary"
+                  disabled={Boolean(reason)}
+                  onClick={openAction}
+                >
+                  {warehouseProductionActionLabel({ stage })}
+                </Button>
+              </BusinessActionTooltip>
+            )
+          })}
+          <Button
+            icon={recordActionIcons.progress}
+            data-business-action-key="view-details"
+            data-business-action-role="view"
+            disabled={!selected}
+            onClick={() => setDetailsOpen(true)}
           >
-            <Button
-              type={hasWorkAction ? 'primary' : 'default'}
-              data-business-action-key="warehouse-handle"
-              data-business-action-role="primary"
-              disabled={Boolean(actionDisabledReason)}
-              onClick={openAction}
-            >
-              {warehouseProductionActionLabel(selected)}
-            </Button>
-          </BusinessActionTooltip>
-          {hasWorkAction ? (
-            <Button
-              data-business-action-key="view-details"
-              data-business-action-role="view"
-              disabled={!selected}
-              onClick={() => setDetailsOpen(true)}
-            >
-              查看处理进度
-            </Button>
-          ) : null}
-          {canEditReceipt ? (
-            <Button
-              data-business-action-key="edit"
-              data-business-action-role="edit"
-              onClick={() =>
-                drafts.openProductionDraftEditor(factFor(selected))
-              }
-            >
-              编辑收仓草稿
-            </Button>
+            查看处理进度
+          </Button>
+          {kind === Kind.RECEIPT && (canPostReceipt || allowed(PermissionCode.PRODUCTION_COMPLETION_CREATE)) ? (
+            <BusinessActionTooltip disabled={!canEditReceipt || saving} disabledReason={saving ? '请等待当前操作完成' : '仅有来源工单的待入库收仓草稿可编辑'}>
+              <Button
+                icon={recordActionIcons.edit}
+                disabled={!canEditReceipt || saving}
+                data-business-action-key="edit"
+                data-business-action-role="edit"
+                onClick={() => drafts.openProductionDraftEditor(factFor(selected))}
+              >
+                编辑收仓草稿
+              </Button>
+            </BusinessActionTooltip>
           ) : null}
         </SelectionActionBar>
       </BusinessOperationPanel>
@@ -457,71 +475,30 @@ export default function WarehouseProductionWorkPage({ kind }) {
       />
       <BusinessDetailsModal
         title={`${title}处理进度`}
-        open={detailsOpen}
-        onCancel={() => setDetailsOpen(false)}
-        footer={null}
-      >
-        {selected ? (
-          <Descriptions
-            column={1}
-            size="small"
-            items={[
-              {
-                key: 'source',
-                label: '来源',
-                children: [
-                  selected.fact_no,
-                  selected.order_no,
-                  selected.batch_no,
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
-              },
-              {
-                key: 'product',
-                label: '产品 / 规格',
-                children: warehouseWorkProduct(selected),
-              },
-              {
-                key: 'status',
-                label: '当前状态',
-                children: warehouseProductionStageLabels[selected.stage],
-              },
-              {
-                key: 'quantity',
-                label: '本次数量',
-                children: `${selected.quantity} ${selected.unit_name}`,
-              },
-              ...(kind === Kind.RECEIPT
-                ? [
-                    {
-                      key: 'quality',
-                      label: '待检数量',
-                      children: `${selected.pending_inspection_quantity} ${selected.unit_name}`,
-                    },
-                    {
-                      key: 'packaging',
-                      label: '待包装数量',
-                      children: `${selected.pending_packaging_quantity} ${selected.unit_name}`,
-                    },
-                    {
-                      key: 'confirmation',
-                      label: '包装资料',
-                      children: selected.packaging_confirmed
-                        ? '业务已确认'
-                        : '等待业务确认',
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        ) : null}
-        <p className="erp-business-inline-note">
-          {kind === Kind.RETURN
-            ? '工序回货先核对实点，再交品质检验，不增加成品库存。'
-            : '成品正式入库后增加账面库存；检验与查货包装完成后才能发货。包装不重复入库。'}
-        </p>
-      </BusinessDetailsModal>
+        summaryTitle="办理信息"
+        open={detailsOpen && Boolean(selected)}
+        record={selected}
+        onClose={() => setDetailsOpen(false)}
+        columns={[
+          {
+            title: '来源',
+            detailValue: (row) => [row.fact_no, row.order_no, row.batch_no].filter(Boolean).join(' · '),
+          },
+          { title: '产品 / 规格', detailValue: warehouseWorkProduct },
+          { title: '当前状态', detailValue: (row) => warehouseProductionStageLabels[row.stage] },
+          { title: '本次数量', detailValue: (row) => `${row.quantity} ${row.unit_name}` },
+          ...(kind === Kind.RECEIPT
+            ? [
+                { title: '待检数量', detailValue: (row) => `${row.pending_inspection_quantity} ${row.unit_name}` },
+                { title: '待包装数量', detailValue: (row) => `${row.pending_packaging_quantity} ${row.unit_name}` },
+                { title: '包装资料', detailValue: (row) => row.packaging_confirmed ? '业务已确认' : '等待业务确认' },
+              ]
+            : []),
+        ]}
+        description={kind === Kind.RETURN
+          ? '工序回货先核对实点，再交品质检验，不增加成品库存。'
+          : '成品正式入库后增加账面库存；检验与查货包装完成后才能发货。包装不重复入库。'}
+      />
       <BusinessFormModal
         title={RECEIPT_ACTION.label}
         open={Boolean(receiptReview)}

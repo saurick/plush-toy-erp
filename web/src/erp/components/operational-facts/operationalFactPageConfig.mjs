@@ -334,7 +334,7 @@ function counterpartyColumnText(record = {}, { emptyText = '-' } = {}) {
   return label === '往来方' ? fallback : `${label}已关联`
 }
 
-function factTypeLabel(value, { emptyText = '-' } = {}) {
+export function factTypeLabel(value, { emptyText = '-' } = {}) {
   return FACT_TYPE_LABELS[value] || (value ? '业务记录' : emptyText)
 }
 

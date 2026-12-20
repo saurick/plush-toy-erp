@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   resolveBusinessActionAvailability,
-  resolveContextualBusinessActionAvailability,
   resolveBusinessLifecycleActions,
   selectStableBusinessActionIndexes,
 } from './businessActionAvailability.mjs'
@@ -19,7 +18,7 @@ test('low-frequency actions stay in more and reserve the trigger width', () => {
   assert.deepEqual(selectStableBusinessActionIndexes(descriptors.slice(0, 2), { availableWidth: 210, moreWidth: 50 }), [0, 1])
 })
 
-test('业务动作可用性：无权限、不适用和完成后隐藏，前置条件不足和忙碌保留原因', () => {
+test('业务动作可用性：无权限隐藏，不适用和完成后置灰，前置条件不足和忙碌保留原因', () => {
   assert.deepEqual(
     resolveBusinessActionAvailability({
       authorized: false,
@@ -47,9 +46,9 @@ test('业务动作可用性：无权限、不适用和完成后隐藏，前置�
       unavailableReason: '当前记录没有可打开的关联单据',
     }),
     {
-      visible: false,
+      visible: true,
       disabled: true,
-      disabledReason: '',
+      disabledReason: '当前记录没有可打开的关联单据',
     }
   )
   assert.deepEqual(
@@ -59,9 +58,9 @@ test('业务动作可用性：无权限、不适用和完成后隐藏，前置�
       completed: true,
     }),
     {
-      visible: false,
+      visible: true,
       disabled: true,
-      disabledReason: '',
+      disabledReason: '当前记录状态暂不支持此操作',
     }
   )
   assert.deepEqual(
@@ -101,21 +100,21 @@ test('业务动作可用性：无权限、不适用和完成后隐藏，前置�
   )
 })
 
-test('上下文动作：没有选中或记录不相关时不占操作位，相关记录的临时忙碌仍保留说明', () => {
+test('上下文动作：没有选中或记录不相关时保留授权入口，相关记录的临时忙碌仍保留说明', () => {
   for (const input of [
     { authorized: false, selected: true, relevant: true },
     { authorized: true, selected: false, relevant: true },
     { authorized: true, selected: true, relevant: false },
   ]) {
-    assert.deepEqual(resolveContextualBusinessActionAvailability(input), {
-      visible: false,
+    assert.deepEqual(resolveBusinessActionAvailability(input), {
+      visible: input.authorized,
       disabled: true,
-      disabledReason: '',
+      disabledReason: !input.authorized ? '' : !input.selected ? '请先选择一条记录' : '当前记录状态暂不支持此操作',
     })
   }
 
   assert.deepEqual(
-    resolveContextualBusinessActionAvailability({
+    resolveBusinessActionAvailability({
       authorized: true,
       selected: true,
       relevant: true,
@@ -148,7 +147,7 @@ test('业务动作可用性：状态不适用原因优先于保存中，避免�
   )
 })
 
-test('生命周期动作槽：未选择展示有权限的禁用入口，选中后随合法阶段变化', () => {
+test('生命周期动作槽：未选择展示有权限的禁用入口，选中后仅改变各操作的可用性', () => {
   const actions = [
     { key: 'submit', label: '提交', permission: 'order.submit' },
     { key: 'close', label: '关闭', permission: 'order.close' },
@@ -184,24 +183,24 @@ test('生命周期动作槽：未选择展示有权限的禁用入口，选中�
   assert.equal(empty.hasCapability, true)
   assert.equal(draft.showPrimarySlot, true)
   assert.equal(active.showPrimarySlot, true)
-  assert.equal(closed.showPrimarySlot, false)
+  assert.equal(closed.showPrimarySlot, true)
   assert.equal(empty.showPrimarySlot, true)
   assert.equal(draft.primaryAction.key, 'submit')
-  assert.equal(active.primaryAction.key, 'close')
-  assert.equal(closed.primaryAction, null)
+  assert.equal(active.primaryAction.key, 'submit')
+  assert.equal(closed.primaryAction.key, 'submit')
   assert.equal(empty.primaryAction.key, 'submit')
   assert.deepEqual(empty.availableActions, [])
   assert.deepEqual(
     draft.secondaryActions.map((action) => action.key),
-    ['cancel']
+    ['close', 'cancel']
   )
   assert.deepEqual(
     active.secondaryActions.map((action) => action.key),
-    ['cancel']
+    ['close', 'cancel']
   )
   assert.deepEqual(
     closed.secondaryActions.map((action) => action.key),
-    []
+    ['close', 'cancel']
   )
   assert.deepEqual(
     empty.secondaryActions.map((action) => action.key),
@@ -358,8 +357,8 @@ test('九个岗位未选择时展示已授权的禁用动作，选中后仅展�
     )
     assert.equal(available.primaryAction?.key, authorizedKeys[0])
     assert.equal(empty.primaryAction?.key, authorizedKeys[0])
-    assert.equal(terminal.primaryAction, null)
-    assert.deepEqual(terminal.secondaryActions, [])
+    assert.deepEqual(terminal.primaryAction, empty.primaryAction)
+    assert.deepEqual(terminal.secondaryActions, empty.secondaryActions)
     assert.deepEqual(
       empty.secondaryActions.map((action) => action.key),
       authorizedKeys.slice(1)
@@ -406,7 +405,7 @@ test('空间不足时按固定优先级收纳，状态和 loading 不改变直�
   )
 })
 
-test('所有动作放得下时直接显示，辅助、例外和危险动作不固定折叠', () => {
+test('限额内的动作放得下时直接显示，不因颜色或忙碌额外收纳', () => {
   const actions = [
     { index: 0, actionable: true, enabled: true, score: 20, width: 80 },
     { index: 1, actionable: true, enabled: false, score: 10, width: 88 },
@@ -440,4 +439,39 @@ test('分组原子性、隐藏空组和更多入口宽度共同参与空间计�
   assert.deepEqual(selectStableBusinessActionIndexes(groups, { availableWidth: 328, moreWidth: 96 }), [0, 1, 2])
   assert.deepEqual(selectStableBusinessActionIndexes(groups, { availableWidth: 327, moreWidth: 96 }), [0])
   assert.deepEqual(selectStableBusinessActionIndexes(groups, { availableWidth: 184, moreWidth: 96 }), [1])
+})
+
+test('每组在宽屏也按岗位优先级限量，其他操作全部进菜单', () => {
+  for (const [group, limit] of Object.entries({
+    collaboration: 1, business: 4, query: 3, output: 2, lifecycle: 2, other: 0,
+  })) {
+    const items = Array.from({ length: limit + 2 }, (_, index) => ({
+      index, group, width: 60, actionable: true, score: index, enabled: index === 0,
+    }))
+    const expected = items.slice(2).reverse().map((item) => item.index)
+    assert.deepEqual(selectStableBusinessActionIndexes(items), expected, group)
+    assert.deepEqual(selectStableBusinessActionIndexes(items.map((item) => ({ ...item, enabled: !item.enabled }))), expected)
+  }
+})
+
+test('整栏十项不含更多按钮，固定入口优先，不消耗隐藏、空节点和指定收纳项的名额', () => {
+  const items = ['business', 'business', 'business', 'business', 'query', 'query', 'query', 'output', 'output', 'lifecycle', 'lifecycle', 'collaboration']
+    .map((group, index) => ({ index, group, width: 50, score: 100 - index, actionable: true, pinned: group === 'collaboration' }))
+  items.unshift({ index: 15, group: 'collaboration', width: 50, actionable: true, score: 999 })
+  items.unshift({ index: 16, group: 'business', width: 50, actionable: true, moreOnly: true, score: 999 })
+  items.unshift({ index: 17, group: 'business', width: 0, actionable: true, score: 999 })
+  assert.deepEqual(selectStableBusinessActionIndexes(items), [11, 0, 1, 2, 3, 4, 5, 6, 7, 8])
+})
+
+test('成对判定按两个按钮占额，宽度不足也不能从原已收纳动作中补位', () => {
+  const items = [160, 72, 72, 20].map((width, index) => ({
+    index, width, group: 'business', actionable: true, score: 100 - index,
+  }))
+  const space = { buttonCounts: { 0: 2 }, moreWidth: 80, gap: 8 }
+  assert.deepEqual(selectStableBusinessActionIndexes(items, space), [0, 1, 2])
+  assert.deepEqual(selectStableBusinessActionIndexes(items, { ...space, availableWidth: 408 }), [0, 1, 2])
+  assert.deepEqual(selectStableBusinessActionIndexes(items, { ...space, availableWidth: 407 }), [0, 1])
+  assert.deepEqual(selectStableBusinessActionIndexes(items, { ...space, availableWidth: 247 }), [1, 2])
+  const lastPair = [0, 1, 2, 3].map((index) => ({ ...items[1], index }))
+  assert.deepEqual(selectStableBusinessActionIndexes(lastPair, { buttonCounts: { 3: 2 } }), [0, 1, 2])
 })

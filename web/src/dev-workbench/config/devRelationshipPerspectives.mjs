@@ -53,13 +53,13 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     directed: true,
     direction: 'LR',
     caption: '实线表示职责与约束，虚线表示验证、证据关联；这是项目关系的定向投影。',
-    destinations: [{ label: '产品能力', route: DEV_PRODUCT_CORE_ROUTE }, { label: '项目 Skill', route: DEV_PROJECT_SKILLS_ROUTE }],
+    destinations: [{ label: '需求变更', route: DEV_PRODUCT_CORE_ROUTE }, { label: '项目 Skill', route: DEV_PROJECT_SKILLS_ROUTE }],
     nodes: [
       { id: 'p', label: '产品结构与治理', description: '组织能力范围与正式依据；目录归属、规则引用和能力状态分别核对。', role: '能力与规则', relatedExample: 'tree' },
       { id: 'a', label: '权限与责任', description: '约束访问、业务动作和办理责任；图示不代替实际账号的有效权限。', role: '访问与办理', relatedExample: 'access' },
       { id: 's', label: '状态与流程', description: '说明允许推进、退回和恢复的路径；完成协同不能直接替代事实过账。', role: '推进与退回', relatedExample: 'workflow' },
       { id: 'b', label: '业务与事实', description: '来源单据、受控领域动作和事实结果分别由正式业务真源确认。', role: '单据与领域写入', relatedExample: 'business' },
-      { id: 'q', label: '质量与 CI', description: '按代码与业务影响选择验证；每项结果保留各自源码身份和证据。', role: '版本与检查', relatedExample: 'ci' },
+      { id: 'q', label: '质量与 CI', description: '按代码与业务影响选择验证；每项结果保留各自受测版本和证据。', role: '版本与检查', relatedExample: 'ci' },
       { id: 'd', label: '交付与证据', description: '固定版本、目标读回、恢复证据和客户验收分别确认。', role: '交付与验收', relatedExample: 'delivery' },
     ],
     edges: [
@@ -76,10 +76,11 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
   [DEV_SYSTEM_ARCHITECTURE_KEY]: DEV_SYSTEM_ARCHITECTURE_SUMMARY,
   ci: {
     name: 'CI 依赖与汇合',
+    flowDiagram: true,
     directed: true,
     direction: 'LR',
     caption: '只表达依赖与汇合机制；具体 Job 和 needs 以当前流水线为准，不显示模拟通过状态。',
-    destinations: [{ label: '质量门禁与 CI', route: `${DEV_QUALITY_GATES_ROUTE}?view=server` }],
+    destinations: [{ label: '门禁规则', route: `${DEV_QUALITY_GATES_ROUTE}?view=governance` }],
     nodes: [
       { id: 'plan', label: '确定范围', description: '确定检查范围与提交身份，作为后续执行的前提。' },
       { id: 'prepare', label: '准备依赖', description: '准备工具与依赖，只表示执行前置，不等于检查通过。' },
@@ -112,7 +113,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
       { id: 'usecase', label: '领域业务入口', description: '适配入口调用既有领域 UseCase，沿用业务状态、来源归属与受控命令；不旁路写业务表。' },
       { id: 'fact', label: '领域事务与回执', description: '各领域在自己的事务中维护业务事实、CAS、幂等与回执；重试保留同一业务意图与键，追踪 request_id 不作为幂等凭据。Workflow 完成不能替代 Fact 过账。' },
       { id: 'external', label: '外部接入（待建设）', description: '真实接入前确定系统或合作方身份、对象授权、交换字段和兼容边界；当前没有开放协作账号、Webhook 或通用同步服务。', proposed: true },
-      { id: 'checks', label: '契约与行为验证', description: '现有 QA 检查生成漂移、直接接口授权和并发回放；结果必须回到对应源码身份与实际回执核对，缺证据保持未验证。' },
+      { id: 'checks', label: '契约与行为验证', description: '现有 QA 检查生成漂移、直接接口授权和并发回放；结果必须回到对应受测版本与实际回执核对，缺证据保持未验证。' },
     ],
     edges: [
       { from: 'rpc', to: 'access' },
@@ -148,6 +149,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
   },
   delivery: {
     name: '版本交付依赖',
+    flowDiagram: true,
     directed: true,
     direction: 'LR',
     caption: '版本与证据的依赖关系；图示不表示某个目标已经部署或验收。',
@@ -168,6 +170,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
   },
   business: {
     name: '业务主链投影',
+    flowDiagram: true,
     directed: true,
     direction: 'LR',
     caption: '只看正向主链；退回、返工和恢复放在含回路的专题中解释。',
@@ -187,23 +190,24 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
   },
   workflow: {
     name: '状态流转与退回',
+    flowDiagram: true,
     directed: true,
     direction: 'LR',
     caption: '状态机制示意；不同业务对象有各自正式状态，不新增统一业务状态。',
-    destinations: [{ label: '状态流转', route: `${DEV_BUSINESS_RULES_ROUTE}?view=states` }, { label: '实例跟踪', route: `${DEV_STATUS_FLOWS_ROUTE}?view=tracking` }],
+    destinations: [{ label: '状态流转', route: `${DEV_BUSINESS_RULES_ROUTE}?view=states` }, { label: '按单核对', route: `${DEV_STATUS_FLOWS_ROUTE}?view=tracking` }],
     nodes: [
       { id: 'todo', label: '待办理', description: '进入当前责任环节，等待具备资格的办理人处理。' },
       { id: 'work', label: '办理中', description: '补齐条件后可以再次办理，因此可能被回路重新到达。' },
       { id: 'review', label: '复核', description: '根据本对象规则通过或退回；两条分支结果不同。' },
-      { id: 'done', label: '完成', description: '当前环节的完成条件满足；其他事实结果独立确认。' },
-      { id: 'fix', label: '退回补充', description: '记录退回原因，补齐后回到办理环节。' },
+      { id: 'done', label: '完成', shape: 'terminal', description: '当前环节的完成条件满足；其他事实结果独立确认。' },
+      { id: 'fix', label: '退回补充', flowRole: 'condition', description: '记录退回原因，补齐后回到办理环节。' },
     ],
     edges: [
       { from: 'todo', to: 'work' },
       { from: 'work', to: 'review', label: '复核' },
       { from: 'review', to: 'done', label: '通过' },
-      { from: 'review', to: 'fix', label: '退回', kind: 'return' },
-      { from: 'fix', to: 'work', label: '重试', kind: 'return' },
+      { from: 'review', to: 'fix', label: '退回', kind: 'return', flowRole: 'condition' },
+      { from: 'fix', to: 'work', label: '重试', kind: 'return', flowRole: 'return' },
     ],
   },
   association: {
@@ -234,10 +238,10 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     directed: true,
     direction: 'TD',
     caption: '只展示层级归属；叠加跨目录引用后，整体可能成为有汇合关系的 DAG。',
-    destinations: [{ label: '产品能力', route: DEV_PRODUCT_CORE_ROUTE }, { label: '项目 Skill', route: DEV_PROJECT_SKILLS_ROUTE }],
+    destinations: [{ label: '需求变更', route: DEV_PRODUCT_CORE_ROUTE }, { label: '项目 Skill', route: DEV_PROJECT_SKILLS_ROUTE }],
     nodes: [
       { id: 'project', label: '项目', description: '目录总入口；本图用于定位，不推断产品能力完成状态。' },
-      { id: 'core', label: '产品能力', description: '产品能力与领域边界归入内核目录。' },
+      { id: 'core', label: '产品能力', description: '产品能力与领域边界查产品能力进度台账。' },
       { id: 'customer', label: '客户配置', description: '客户差异以配置、模板和扩展等受控方式承载。' },
       { id: 'engineering', label: '工程交付', description: '汇集质量与交付职责，具体执行仍由正式工具负责。' },
       { id: 'master', label: '主数据', description: '主数据是独立业务真源，在此仅展示目录归属。' },

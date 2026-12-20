@@ -103,7 +103,6 @@ export async function activateProfile(
   // development entry to be stopped before changing its connection identity.
   for (const port of [
     ports.http,
-    ports.web,
     ...Array.from({ length: 100 }, (_, index) => ports.auxStart + index),
   ]) {
     if (!(await portAvailable(port)))

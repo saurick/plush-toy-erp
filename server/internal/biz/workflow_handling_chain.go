@@ -1,6 +1,9 @@
 package biz
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 type WorkflowHandlingChainView string
 
@@ -16,6 +19,7 @@ const (
 // relationships. It owns no workflow state and exposes no source payloads.
 type WorkflowHandlingChainItem struct {
 	Discovery                                    *WorkflowTaskDiscovery
+	CompletedAt                                  *time.Time
 	AssigneeID                                   int
 	ID, ProcessInstanceID, ExceptionID           int
 	Name, Group, Status, OwnerRoleKey            string

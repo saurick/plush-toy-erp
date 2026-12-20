@@ -1,11 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  CheckCircleOutlined,
-  CloseCircleOutlined,
   DownOutlined,
-  EditOutlined,
-  EyeOutlined,
-  LinkOutlined,
   PlusOutlined,
 } from '@ant-design/icons'
 import {
@@ -17,6 +12,9 @@ import {
   Tag,
   Typography,
 } from 'antd'
+import { shipmentExport } from '../components/business-list/recordWorkbookActions.mjs'
+import { isEffectiveFieldVisible } from '../utils/adminProfileSync.mjs'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import { applyBusinessFormReadback } from '../utils/businessFormReadback.mjs'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
@@ -1357,7 +1355,7 @@ export default function ShipmentsPage() {
   const { exporting, exportRows } = useBusinessListExport({
     requestKey: 'shipments-export',
     loadRows: loadExportRows,
-    filename: `出货单-${currentBusinessDate()}.csv`,
+    filename: `出货单-${currentBusinessDate()}`,
     columns: exportColumns,
     recordLabel: '出货单',
   })
@@ -1402,6 +1400,10 @@ export default function ShipmentsPage() {
     record: selectedRow,
     itemCount: relatedMenuItems.length,
   })
+  const editBlocked = !selectedRow ? '请先选择一张出货单'
+    : selectedRow.status !== ShipmentStatus.DRAFT ? '只有尚未确认出货的草稿可以编辑'
+      : !canEditShipmentDraft(selectedRow) ? '已进入财务放行流程或缺少初始版本，不能编辑草稿'
+        : saving ? '请等待当前操作完成' : ''
   const shipmentActionAvailability = {
     quality: resolveShipmentActionAvailability({
       action: 'quality',
@@ -1566,6 +1568,11 @@ export default function ShipmentsPage() {
         actions={
           <BusinessListToolbarActions
             moduleTitle="出货单"
+            exportItems={canRead && !taskBusiness ? [shipmentExport(
+              loadExportRows,
+              canReadReference(adminProfile, 'products'),
+              canOpenSalesOrders && canViewSalesOrderItems && isEffectiveFieldVisible(adminProfile, 'sales_orders.default', 'order_no')
+            )] : []}
             onExport={exportRows}
             exportDisabled={loading || exporting || total === 0}
             exportDisabledReason={
@@ -1611,7 +1618,7 @@ export default function ShipmentsPage() {
           >
             <Button
               size="small"
-              icon={<EyeOutlined />}
+              icon={recordActionIcons.view}
               data-business-action-key="shipment-details"
               data-business-action-role="view"
               disabled={!selectedRow || saving}
@@ -1621,33 +1628,13 @@ export default function ShipmentsPage() {
             </Button>
           </BusinessActionTooltip>
           {canUpdate ? (
-            <BusinessActionTooltip
-              visible={!selectedRow || canEditShipmentDraft(selectedRow)}
-              disabled={
-                !selectedRow ||
-                saving ||
-                selectedRow?.status !== ShipmentStatus.DRAFT
-              }
-              disabledReason={
-                saving
-                  ? '当前操作完成后可编辑'
-                  : !selectedRow
-                    ? '请先选择一张出货单'
-                    : selectedRow?.status !== ShipmentStatus.DRAFT
-                      ? '只有尚未确认出货的草稿可以编辑'
-                      : ''
-              }
-            >
+            <BusinessActionTooltip disabled={Boolean(editBlocked)} disabledReason={editBlocked}>
               <Button
                 size="small"
-                icon={<EditOutlined />}
+                icon={recordActionIcons.edit}
                 data-business-action-key="shipment-edit"
                 data-business-action-role="edit"
-                disabled={
-                  !selectedRow ||
-                  saving ||
-                  selectedRow?.status !== ShipmentStatus.DRAFT
-                }
+                disabled={Boolean(editBlocked)}
                 onClick={() => openEdit(selectedRow)}
               >
                 编辑草稿
@@ -1671,12 +1658,12 @@ export default function ShipmentsPage() {
               >
                 <Button
                   size="small"
-                  icon={<LinkOutlined />}
+                  icon={recordActionIcons.related}
                   data-business-action-key="related-records"
                   data-business-action-role="related"
                   disabled={relatedActionAvailability.disabled}
                 >
-                  相关单据 <DownOutlined />
+                  相关单据 <DownOutlined aria-hidden="true" />
                 </Button>
               </Dropdown>
             </BusinessActionTooltip>
@@ -1687,6 +1674,7 @@ export default function ShipmentsPage() {
               disabledReason={shipmentActionAvailability.quality.disabledReason}
             >
               <Button
+                icon={recordActionIcons.inspect}
                 size="small"
                 loading={qualitySourceLoading && !qualitySourceContext}
                 data-business-action-key="shipment-quality"
@@ -1723,6 +1711,7 @@ export default function ShipmentsPage() {
                 cancelText="取消"
               >
                 <Button
+                  icon={recordActionIcons.submit}
                   size="small"
                   className="erp-business-module-status-action"
                   data-business-action-key="shipment-release"
@@ -1736,8 +1725,9 @@ export default function ShipmentsPage() {
             </BusinessActionTooltip>
           ) : null}
           {hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ) ? (
-            <BusinessActionTooltip disabled={!selectedRow || saving} disabledReason="请先选择一张出货单">
+            <BusinessActionTooltip disabled={!selectedRow || saving} disabledReason={selectedRow ? '当前操作完成后可查看审批' : '请先选择一张出货单'}>
               <Button
+                icon={recordActionIcons.approve}
                 size="small"
                 data-business-action-key="shipment-approval"
                 data-business-action-role="related"
@@ -1765,7 +1755,7 @@ export default function ShipmentsPage() {
                   size="small"
                   type="primary"
                   className="erp-business-module-status-action"
-                  icon={<CheckCircleOutlined />}
+                  icon={recordActionIcons.confirm}
                   data-business-action-key="shipment-ship"
                   data-business-action-role="primary"
                   disabled={shipmentActionAvailability.ship.disabled}
@@ -1775,45 +1765,39 @@ export default function ShipmentsPage() {
               </Popconfirm>
             </BusinessActionTooltip>
           ) : null}
-          {shipmentActionAvailability.cancel.visible ? (
-            <BusinessActionTooltip
-              disabled={shipmentActionAvailability.cancel.disabled}
-              disabledReason={shipmentActionAvailability.cancel.disabledReason}
-            >
-              <Popconfirm
-                title={
-                  selectedRow?.status === ShipmentStatus.DRAFT
-                    ? '确认作废这张出货草稿？草稿作废不会扣减或恢复库存；如已提交放行，需先完成或退回放行待办。'
-                    : '确认撤销已出货并恢复相应库存？'
-                }
-                onConfirm={() =>
-                  runShipmentAction(
-                    selectedRow,
-                    cancelShipment,
-                    selectedRow?.status === ShipmentStatus.DRAFT
-                      ? '作废出货草稿'
-                      : '撤销已出货'
-                  )
-                }
-                okText="确认"
-                cancelText="取消"
+          {shipmentActionAvailability.cancel.visible && [ShipmentStatus.DRAFT, ShipmentStatus.SHIPPED].map((status) => {
+            const draft = status === ShipmentStatus.DRAFT
+            const state = shipmentActionAvailability.cancel
+            const disabled = state.disabled || selectedRow?.status !== status
+            return (
+              <BusinessActionTooltip
+                key={status}
+                disabled={disabled}
+                disabledReason={state.disabledReason ||
+                (draft ? '仅未出货的草稿可以作废' : '仅已出货的单据可以撤销出货')}
               >
-                <Button
-                  size="small"
-                  danger
-                  className="erp-business-module-status-action"
-                  icon={<CloseCircleOutlined />}
-                  data-business-action-key="shipment-cancel"
-                  data-business-action-role="danger"
-                  disabled={shipmentActionAvailability.cancel.disabled}
+                <Popconfirm
+                  disabled={disabled}
+                  title={draft ? '确认作废这张出货草稿？草稿作废不会扣减或恢复库存；如已提交放行，需先完成或退回放行待办。' : '确认撤销已出货并恢复相应库存？'}
+                  onConfirm={() => runShipmentAction(selectedRow, cancelShipment, draft ? '作废出货草稿' : '撤销已出货')}
+                  okText="确认"
+                  cancelText="取消"
                 >
-                  {selectedRow?.status === ShipmentStatus.DRAFT
-                    ? '作废草稿'
-                    : '撤销已出货'}
-                </Button>
-              </Popconfirm>
-            </BusinessActionTooltip>
-          ) : null}
+                  <Button
+                    size="small"
+                    danger
+                    className="erp-business-module-status-action"
+                    icon={draft ? recordActionIcons.cancel : recordActionIcons.reverse}
+                    data-business-action-key={draft ? 'shipment-cancel' : 'shipment-reverse'}
+                    data-business-action-role="danger"
+                    disabled={disabled}
+                  >
+                    {draft ? '作废草稿' : '撤销已出货'}
+                  </Button>
+                </Popconfirm>
+              </BusinessActionTooltip>
+            )
+          })}
           {shipmentActionAvailability.receivable.visible ? (
             <BusinessActionTooltip
               disabled={shipmentActionAvailability.receivable.disabled}
@@ -1822,6 +1806,7 @@ export default function ShipmentsPage() {
               }
             >
               <Button
+                icon={recordActionIcons.createBill}
                 size="small"
                 data-business-action-key="shipment-receivable"
                 data-business-action-role="secondary"
@@ -1839,6 +1824,7 @@ export default function ShipmentsPage() {
               disabledReason={shipmentActionAvailability.invoice.disabledReason}
             >
               <Button
+                icon={recordActionIcons.invoice}
                 size="small"
                 data-business-action-key="shipment-invoice"
                 data-business-action-role="secondary"
@@ -1887,7 +1873,7 @@ export default function ShipmentsPage() {
         onOpenRecord={openShipmentRecord}
         taskSourceDetails={mobileTaskExecution && selectedRow ? <ShipmentTaskItems title="出货明细" shipment={selectedRow} productOptions={productOptions} skuOptions={productSKUOptions} warehouseOptions={warehouseOptions} lotOptions={inventoryLotOptions} unitOptions={unitOptions} showImages={false} /> : null}
       />
-      {mobileTaskExecution && selectedRow && !taskBusiness.readOnly && shipmentActionAvailability.ship.visible && selectedRow.finance_release_status === ShipmentFinanceReleaseStatus.APPROVED ? <ShipmentTaskItems shipment={selectedRow} productOptions={productOptions} skuOptions={productSKUOptions} warehouseOptions={warehouseOptions} lotOptions={inventoryLotOptions} unitOptions={unitOptions} /> : null}
+      {mobileTaskExecution && selectedRow && !taskBusiness.readOnly && shipmentActionAvailability.ship.visible && selectedRow.status === ShipmentStatus.DRAFT && selectedRow.finance_release_status === ShipmentFinanceReleaseStatus.APPROVED ? <ShipmentTaskItems shipment={selectedRow} productOptions={productOptions} skuOptions={productSKUOptions} warehouseOptions={warehouseOptions} lotOptions={inventoryLotOptions} unitOptions={unitOptions} /> : null}
       {columnOrderModal}
 
       <ShipmentEditor

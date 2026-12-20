@@ -498,8 +498,8 @@ export function createLineItemUnitAssertions({ assert }) {
     const metrics = await modal.evaluate((node, args) => {
       const list = node.querySelector(args.listSelector)
       const footer = node.querySelector('.erp-line-items-form__footer')
-      const addButton = footer?.querySelector(
-        '.erp-line-items-form__add-button'
+      const addButton = node.querySelector(
+        '.erp-sales-order-lines-form__head .erp-line-items-form__add-button'
       )
       const modalBody =
         node.querySelector('.erp-business-form-page__body, .ant-modal-body') ||
@@ -569,7 +569,7 @@ export function createLineItemUnitAssertions({ assert }) {
         buttonWidth: buttonAfterRect?.width || 0,
         naturalButtonWidth,
         buttonInsetLeft: (buttonAfterRect?.left || 0) - (sectionRect?.left || 0),
-        buttonInsetBottom: (sectionRect?.bottom || 0) - (buttonAfterRect?.bottom || 0),
+        buttonInsetRight: (sectionRect?.right || 0) - (buttonAfterRect?.right || 0),
         statsInsetRight: statsRect ? (sectionRect?.right || 0) - statsRect.right : null,
         footerInModalBody: Boolean(modalBody?.contains(footer)),
         footerInsideHorizontalList: Boolean(list?.contains(footer)),
@@ -598,15 +598,15 @@ export function createLineItemUnitAssertions({ assert }) {
         metrics
       )}`
     )
-    assert.equal(metrics.headerAddButtonCount, 0, `${scenarioName} 顶部不重复添加入口`)
-    assert.equal(metrics.footerAddButtonCount, 1, `${scenarioName} 底部保留一个添加入口`)
+    assert.equal(metrics.headerAddButtonCount, 1, `${scenarioName} 顶部唯一添加入口`)
+    assert.equal(metrics.footerAddButtonCount, 0, `${scenarioName} 底部只保留统计`)
     assert(
       Math.abs(metrics.buttonWidth - metrics.naturalButtonWidth) <= 2,
       `${scenarioName} 添加按钮宽度应由图标、文字与正常留白决定: ${JSON.stringify(metrics)}`
     )
     assert(
-      metrics.buttonInsetLeft >= 12 && metrics.buttonInsetBottom >= 10,
-      `${scenarioName} 添加按钮与分区边框应保留左右12px、底部10px留白: ${JSON.stringify(metrics)}`
+      metrics.buttonInsetLeft >= 12 && metrics.buttonInsetRight >= 12,
+      `${scenarioName} 添加按钮与分区边框应保留左右12px留白: ${JSON.stringify(metrics)}`
     )
     if (metrics.statsInsetRight !== null) {
       assert(
@@ -617,27 +617,27 @@ export function createLineItemUnitAssertions({ assert }) {
     assert.equal(
       metrics.footerInModalBody,
       true,
-      `${scenarioName} 添加条目 footer 应随表单内容纵向滚动: ${JSON.stringify(
+      `${scenarioName} 统计底栏 应随表单内容纵向滚动: ${JSON.stringify(
         metrics
       )}`
     )
     assert.equal(
       metrics.footerInsideHorizontalList,
       false,
-      `${scenarioName} 添加条目 footer 不应放在明细横向滚动容器内: ${JSON.stringify(
+      `${scenarioName} 统计底栏 不应放在明细横向滚动容器内: ${JSON.stringify(
         metrics
       )}`
     )
     assert.equal(
       metrics.addButtonInsideFooter,
-      true,
-      `${scenarioName} 添加条目按钮应归属 footer 操作区: ${JSON.stringify(
+      false,
+      `${scenarioName} 添加条目按钮应归属顶部操作区: ${JSON.stringify(
         metrics
       )}`
     )
     assert(
       metrics.footerPosition !== 'fixed' && metrics.footerPosition !== 'sticky',
-      `${scenarioName} 添加条目 footer 不应固定或吸附，应随表单滚动: ${JSON.stringify(
+      `${scenarioName} 统计底栏 不应固定或吸附，应随表单滚动: ${JSON.stringify(
         metrics
       )}`
     )
@@ -687,13 +687,13 @@ export function createLineItemUnitAssertions({ assert }) {
       exact: true,
     })
     await addButton.waitFor({ state: 'visible', timeout: 5_000 })
-    assert.equal(await headerAddButton.count(), 0, `${scenarioName} 空明细与已有明细均只保留底部添加入口`)
+    assert.equal(await headerAddButton.count(), 0, `${scenarioName} 空明细与已有明细均使用统一入口`)
     assert.equal(
       await addButton.evaluate((button) =>
-        Boolean(button.closest('.erp-line-items-form__footer'))
+        Boolean(button.closest('.erp-sales-order-lines-form__head'))
       ),
       true,
-      `${scenarioName} 连续新增入口应位于明细底部`
+      `${scenarioName} 连续新增入口应位于明细顶部`
     )
     const addDurations = []
     let rowCount = await modal.locator(rowSelector).count()

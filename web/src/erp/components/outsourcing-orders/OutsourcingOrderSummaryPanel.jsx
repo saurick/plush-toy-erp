@@ -270,7 +270,7 @@ export default forwardRef((
     requestKey: `outsourcing-summary:${requestKey}`,
     loadRows: async (options) =>
       (await listAllOutsourcingOrderSummary(filters, options)).items,
-    filename: () => `委外加工明细-${currentBusinessDate()}.csv`,
+    filename: () => `委外加工明细-${currentBusinessDate()}`,
     columns: exportColumns,
     recordLabel: '加工明细',
   })

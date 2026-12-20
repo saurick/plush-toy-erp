@@ -229,7 +229,8 @@ export async function selectRow(page, id) {
 }
 export async function pageAction(page, label) {
   const browserPage = typeof page.page === 'function' ? page.page() : page;
-  const direct = page.locator("button:visible").filter({ hasText: label });
+  // 操作说明会预览可用动作的名称，本身只打开说明。
+  const direct = page.locator("button:visible:not(.erp-record-action-summary)").filter({ hasText: label });
   const more = page.getByRole("button", { name: /^更多操作，共 \d+ 项$/u });
   const otherActions = page.locator('details.mobile-task-business-other-actions:not([open])')
     .filter({ has: browserPage.locator('button').filter({ hasText: label }) });
@@ -467,6 +468,14 @@ export async function login(browser, options, role, report) {
     await page.waitForLoadState("networkidle");
     await expect.poll(() => page.pendingRPC.size).toBe(0);
     await Promise.all([...page.rpcResponses]);
+  }
+  // Wait for the lazy landing route to mount before navigating away. An
+  // earlier networkidle can belong to the login document, before its first reads.
+  if (!options.mobile && new URL(page.url()).pathname === "/erp/dashboard") {
+    const home = page.getByRole("region", { name: "工作台", exact: true });
+    // Roles without a dashboard are redirected to their task board.
+    await expect.poll(async () => new URL(page.url()).pathname !== "/erp/dashboard" || await home.isVisible()).toBe(true);
+    if (await home.isVisible()) await expect(home.locator(".ant-spin-spinning:visible")).toHaveCount(0);
   }
   await settleRPCPage(page);
   return { page, context };

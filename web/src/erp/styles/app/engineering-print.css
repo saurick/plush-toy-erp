@@ -655,6 +655,33 @@
   word-break: break-word;
 }
 
+/* 数量按原列宽使用等宽数字，先按词排版。超长自定义值仍可在格内换行。 */
+.erp-material-detail-table__number .erp-material-detail-table__editable,
+.erp-material-detail-table__subtotal {
+  font-family: Arial, "Liberation Sans", "Noto Sans SC Variable", sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-break: auto;
+  word-break: normal;
+}
+
+.erp-material-detail-table__number .erp-material-detail-table__editable {
+  justify-content: flex-end;
+  padding-inline: 0.1mm;
+  text-align: right;
+}
+
+.erp-material-detail-table__editable--with-total {
+  height: auto;
+}
+
+.erp-material-detail-table__subtotal {
+  display: block;
+  padding: 0 0.45mm 0.7mm;
+  font-size: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .erp-material-detail-table__header {
   display: block;
   min-height: 8.7mm;

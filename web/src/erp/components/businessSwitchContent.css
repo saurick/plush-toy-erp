@@ -8,16 +8,17 @@
   min-height: 0;
 }
 
-.erp-business-switch-content > [data-switch-pending] {
-  visibility: hidden;
+/* 面板和工具栏挂载点使用 display: contents。在实际布局盒上整体隐藏，
+   保留原占位，避免子控件对继承的 visibility 分别执行过渡。 */
+.erp-business-switch-content > [data-switch-pending] > *,
+.erp-business-operation-panel [data-business-switch-paused],
+.erp-business-operation-panel__command-host[data-business-switch-paused] > *,
+.erp-business-operation-panel__selection-host[data-business-switch-paused] > * {
+  opacity: 0;
 }
 
 .erp-business-switch-content__feedback {
   position: absolute;
   inset: 0;
   z-index: 1;
-}
-
-.erp-business-operation-panel [data-business-switch-paused] {
-  visibility: hidden;
 }

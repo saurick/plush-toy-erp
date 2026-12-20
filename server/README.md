@@ -86,7 +86,8 @@ flowchart TD
   class keep,restore,recovery diagramBranch
 ```
 
-- **超时或取消。** 终端显示未完成的阶段，原后端和恢复页保留。数据库规则违规才显示 `db-guard` 的具体诊断。超时与取消都不跳过检查、自动重试或执行迁移。
+- **超时或取消。** 终端显示未完成的阶段，原后端和恢复页保留。超时与取消都不跳过检查、自动重试或执行迁移。
+- **工作区数据库检查失败。** 查看终端中的 `db-guard` 诊断。若报 `kernel-version-revalidation-required`，按 [Node 原生保护的安装与核对流程](../scripts/qa/native/README.md#安装核对与回滚)重新验证当前 macOS 内核并更新保护器。
 - **Atlas 读取失败。** 在故障终端运行 `make migrate_status`，按回显核对端口、域名解析、数据库认证或缺少的命令。macOS 报网络不可达时也检查该终端的本地网络权限。
 - **构建期间源码变化。** 启动器有界重读后端输入，持续写入时退出并说明当前代码尚未生效。
 

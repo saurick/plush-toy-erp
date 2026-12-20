@@ -3,15 +3,15 @@ import { Button } from 'antd'
 import { CloseOutlined } from '@ant-design/icons'
 import DiagramNodeIcon from '@/common/components/diagram/DiagramNodeIcon.jsx'
 import { diagramDomainStyle } from '@/common/components/diagram/diagramSemantics.mjs'
-import { CHAIN_CONNECTION_HINT } from '../../config/devBusinessChainDesign.mjs'
-import { CHAIN_OUTLET_LEGEND } from '../../config/devBusinessChainDesignView.mjs'
+import { CHAIN_CONTINUATION_LEGEND, CHAIN_OUTLET_LEGEND } from '../../config/devBusinessChainDesignView.mjs'
 import { CHAIN_CANVAS_OPERATIONS } from '../../config/devBusinessChainExport.mjs'
 import { businessChainLegend, readBusinessChainDiagram } from '../../config/devBusinessChainLegend.mjs'
 import { BusinessChainSystemOutline } from './BusinessChainDesignCanvas.jsx'
+import { BusinessConnectionRuleList } from './BusinessConnectionRules.jsx'
 
 const emptyLegend = businessChainLegend({ nodes: [], edges: [] })
 const completeLegend = businessChainLegend()
-const diagramAttributes = ['d', 'data-domain', 'data-type', 'data-terminal', 'data-exception-node',
+const diagramAttributes = ['d', 'data-continuation', 'data-domain', 'data-type', 'data-terminal', 'data-exception-node',
   'data-design-edge', 'data-edge-tone', 'data-relation-kind']
 
 function NodeSample({ outline, type, terminalRecord }) {
@@ -77,6 +77,7 @@ function LegendSymbols({ legend }) {
               {label}
             </span>
           ))}
+          {legend.continuation && <span className="erp-chain-design__legend-item">{CHAIN_CONTINUATION_LEGEND}</span>}
           {legend.caption && (
             <span className="erp-chain-design__legend-item" data-legend-caption>
               <span className="erp-chain-design__legend-outlet" aria-hidden="true">条件</span>
@@ -89,7 +90,7 @@ function LegendSymbols({ legend }) {
   )
 }
 
-export default function BusinessChainLegend({ open, workspaceRef, panelRef, onClose, editing }) {
+export default function BusinessChainLegend({ open, workspaceRef, panelRef, onClose }) {
   const [legend, setLegend] = useState(emptyLegend)
   const [expanded, setExpanded] = useState(false)
   useLayoutEffect(() => {
@@ -143,9 +144,10 @@ export default function BusinessChainLegend({ open, workspaceRef, panelRef, onCl
         <summary>查看完整图例</summary>
         {expanded && <div className="erp-chain-design__legend-symbols" data-complete-legend><LegendSymbols legend={completeLegend} /></div>}
       </details>
+      <BusinessConnectionRuleList />
       <footer>
         <p>{CHAIN_CANVAS_OPERATIONS}</p>
-        {editing && <p>{CHAIN_CONNECTION_HINT}</p>}
+        <p>「突出分支与回接」会加粗已显示的异常、回接和纠正连线，淡化无关内容。再次点击恢复。要查看隐藏的关系，请先展开相应图层。</p>
       </footer>
     </div>
   )

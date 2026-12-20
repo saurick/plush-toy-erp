@@ -1,4 +1,5 @@
 import { businessChainBaseLayer } from '../config/devBusinessChainReading.mjs'
+import { modelAction } from '../config/devBusinessModeling.mjs'
 import {
   addBusinessChainMapNode,
   expandBusinessChainMap,
@@ -13,11 +14,35 @@ export const DEV_FLOW_EXPLORER_VERIFICATION_KEYS = Object.freeze({
   batch: 'batch',
 })
 
+export const NODE_DIRECTORY_PAGE_SIZES = [12, 24, 48]
+
 export function resolveDevFlowExplorerEntry(params, catalog, library) {
   const { step, panel, batch } = DEV_FLOW_EXPLORER_VERIFICATION_KEYS
-  if (params.size === 1 && params.get('new') === 'blank') return { entry: null, startBlank: true }
+  if (params.has('model')) {
+    const chain = catalog.businessChains.find(({ key }) => key === params.get('model'))
+    const ref = params.get('ref')
+    if (!chain || (params.has('ref') && !modelAction(library, ref)) ||
+      [...params.keys()].some((key) => !['model', 'ref'].includes(key) || params.getAll(key).length !== 1)) {
+      return { error: '组合入口已失效，请重新选择链路或动作。' }
+    }
+    return { modeling: { chain, ref } }
+  }
+  if (params.has('scene')) {
+    if (
+      (params.has('plan') && !/^[a-f0-9]{64}$/u.test(params.get('plan'))) ||
+      (params.has('run') &&
+        (!params.has('plan') || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u.test(params.get('run')))) ||
+      [...params.keys()].some((key) =>
+        !['scene', 'stage', 'at', 'display', 'plan', 'run'].includes(key) || params.getAll(key).length !== 1)
+    ) {
+      return { error: '场景入口无效，请重新选择。' }
+    }
+    return { entry: null, scene: true }
+  }
   if (params.get('library') === 'all') {
-    if ([...params.keys()].some((key) => !['library', 'chain', 'node', 'q', 'page'].includes(key) || params.getAll(key).length !== 1)) {
+    if ((params.has('list') && params.get('list') !== 'table') ||
+      (params.has('pageSize') && !NODE_DIRECTORY_PAGE_SIZES.some((size) => String(size) === params.get('pageSize'))) ||
+      [...params.keys()].some((key) => !['library', 'chain', 'node', 'q', 'page', 'pageSize', 'type', 'role', 'list'].includes(key) || params.getAll(key).length !== 1)) {
       return { error: '节点库入口无效，请重新选择。' }
     }
     return { entry: null, nodeDirectory: true }
@@ -28,10 +53,9 @@ export function resolveDevFlowExplorerEntry(params, catalog, library) {
     return node ? { entry: { chainKey: node.chainKey, nodeId: node.id } } : { error: '找不到这个业务节点，请从标准节点库重新选择。' }
   }
   if (params.size === 1 && params.get('chain') === 'all') return { entry: { chainKey: 'all' } }
-  if (params.size === 1 && params.get('view') === 'design') return { entry: null, startDesign: true }
   for (const key of params.keys()) {
     if (!['chain', 'node', step, panel, batch].includes(key) || params.getAll(key).length !== 1) {
-      return { error: '探索入口无效，请从「业务链路」重新选择。' }
+      return { error: '此链接无法打开，请重新选择业务场景。' }
     }
   }
   if (!params.size) return { entry: null }

@@ -155,6 +155,7 @@ export default function ProcessingContractPrintWorkspacePage() {
     flushContractDraft,
     contractRef,
     persistenceStatus,
+    syncDraftView,
   ] = usePersistentPrintWorkspaceDraft(
     () =>
       loadDraft({
@@ -678,6 +679,7 @@ export default function ProcessingContractPrintWorkspacePage() {
       onClearFeedback={clearFeedback}
       tools={template.runtime.tools}
       persistenceStatus={persistenceStatus}
+      onPaperBlur={syncDraftView}
       onRetrySave={flushContractDraft}
       selectionMode={
         cellSelectionMode ? '选择单元格' : rowSelectionMode ? '选择明细行' : ''

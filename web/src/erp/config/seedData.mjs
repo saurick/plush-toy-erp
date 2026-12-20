@@ -82,7 +82,7 @@ const navItemRegistry = {
     label: '系统操作记录',
     path: '/erp/system/audit-logs',
     shortLabel: '审计',
-    description: '只读查看系统管理操作记录。',
+    description: '按权限核对管理操作、业务单据变化和敏感访问。',
   },
   'history-records': {
     key: 'history-records',

@@ -214,7 +214,7 @@ assert.equal(process.env.STYLE_L1_BASE_URL, '')
 assert.equal(process.env.STYLE_L1_START_AT, '')
 assert.equal(process.env.STYLE_L1_BROWSER, 'chromium')
 assert.equal(process.env.STYLE_L1_PORT, '19269')
-assert.equal(process.env.STYLE_L1_SCENARIOS, 'mobile-progress-boss-continuation,mobile-progress-pmc-continuation,mobile-progress-top-search,mobile-delivery-board,unified-role-progress-mobile,mobile-management-statistics-continuation')
+assert.equal(process.env.STYLE_L1_SCENARIOS, 'mobile-progress-boss-continuation,mobile-progress-pmc-continuation,mobile-progress-top-search,mobile-management-progress-views,mobile-delivery-board,unified-role-progress-mobile')
 const content = readFileSync('src/erp/mobile/mobileProgress.css', 'utf8')
 console.log('fixture browser candidate: ' + content.trim())
 if (content.includes('regression')) process.exitCode = 42

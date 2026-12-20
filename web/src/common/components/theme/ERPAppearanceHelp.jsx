@@ -14,8 +14,8 @@ const helpText = {
     comparison: <><TableExample caption="简洁" /><TableExample caption="网格" grid /></>,
   },
   display: {
-    label: '编辑页显示',
-    note: '适用于长编辑页：目录整页展示并定位分区；页签按分区切换。',
+    label: '单据分区导航',
+    note: '适用于有分区导航的编辑页、编辑弹窗和查看详情。目录连续显示各分区，宽窗在左侧，窄窗在顶部跳转。页签一次显示一个分区。简短的表单直接显示正文。',
     comparison: <><FormExample /><FormExample tabs /></>,
   },
   listOperationLayout: {

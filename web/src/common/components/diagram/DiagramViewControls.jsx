@@ -46,6 +46,7 @@ export default function DiagramViewControls({
   maxZoom,
   onFit,
   nextLayoutDirection,
+  fixedLayoutReason,
   onSwitchLayout,
   onZoom,
   proportionalZoom = false,
@@ -59,13 +60,16 @@ export default function DiagramViewControls({
   disabled = false,
   fitDisabled = false,
 }) {
+  if (!exportAction?.onClick || !(fixedLayoutReason || (nextLayoutDirection && onSwitchLayout))) {
+    throw new Error('图形工具栏需要导出操作，以及方向切换操作或固定方向说明。')
+  }
   const nextLayout = ['LR', 'RL'].includes(nextLayoutDirection) ? '横向' : '纵向'
   const changeZoom = (direction) => onZoom(stepDiagramZoom(zoom, direction, {
     min: minZoom,
     max: maxZoom,
     proportional: proportionalZoom,
   }))
-  const exportLabel = exportAction?.label || '导出 SVG'
+  const exportLabel = exportAction.label || '导出 SVG'
   return (
     <div
       className="erp-diagram-view-controls"
@@ -73,17 +77,15 @@ export default function DiagramViewControls({
       aria-label={`${label}视图操作`}
       data-fullscreen={fullscreen ? 'true' : 'false'}
     >
-      {nextLayoutDirection ? (
-        <DiagramControlButton
-          tooltip={`切换为${nextLayout}布局`}
-          data-diagram-layout-action="toggle"
-          aria-label={`切换${label}为${nextLayout}布局`}
-          disabled={disabled || fitDisabled}
-          onClick={onSwitchLayout}
-        >
-          <SwapOutlined aria-hidden="true" />
-        </DiagramControlButton>
-      ) : null}
+      <DiagramControlButton
+        tooltip={fixedLayoutReason || `切换为${nextLayout}布局`}
+        data-diagram-layout-action="toggle"
+        aria-label={fixedLayoutReason ? `${label}：${fixedLayoutReason}` : `切换${label}为${nextLayout}布局`}
+        disabled={disabled || fitDisabled || Boolean(fixedLayoutReason)}
+        onClick={onSwitchLayout}
+      >
+        <SwapOutlined aria-hidden="true" />
+      </DiagramControlButton>
       <DiagramControlButton
         tooltip="适应全图"
         data-diagram-zoom-action="fit-all"
@@ -135,19 +137,17 @@ export default function DiagramViewControls({
       >
         <OneToOneOutlined aria-hidden="true" />
       </DiagramControlButton>
-      {exportAction ? (
-        <DiagramControlButton
-          tooltip={exportLabel}
-          buttonRef={exportAction.buttonRef}
-          data-diagram-export-action={exportAction.opensDialog ? 'options' : 'svg'}
-          aria-label={exportLabel}
-          aria-haspopup={exportAction.opensDialog ? 'dialog' : undefined}
-          disabled={disabled || exportAction.disabled}
-          onClick={exportAction.onClick}
-        >
-          <DownloadOutlined aria-hidden="true" />
-        </DiagramControlButton>
-      ) : null}
+      <DiagramControlButton
+        tooltip={exportLabel}
+        buttonRef={exportAction.buttonRef}
+        data-diagram-export-action={exportAction.opensDialog ? 'options' : 'svg'}
+        aria-label={exportLabel}
+        aria-haspopup={exportAction.opensDialog ? 'dialog' : undefined}
+        disabled={disabled || exportAction.disabled}
+        onClick={exportAction.onClick}
+      >
+        <DownloadOutlined aria-hidden="true" />
+      </DiagramControlButton>
       <DiagramControlButton
         buttonRef={fullscreenButtonRef}
         tooltip={fullscreen ? '退出全屏' : '进入全屏'}

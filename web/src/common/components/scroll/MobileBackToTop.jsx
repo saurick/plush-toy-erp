@@ -20,11 +20,13 @@ function backToTopPosition(scroller, rect, viewportTop, viewportBottom, scale) {
   const field = editing ? active.closest('.ant-input-affix-wrapper, .ant-input-number, .ant-select, .ant-picker') ?? active : null
   const focusedBounds = field?.getBoundingClientRect()
   const avoidingFocus = Boolean(focusedBounds && overlapsButton(focusedBounds))
-  const bounds = avoidingFocus ? focusedBounds : Array.from(scroller.querySelectorAll('.erp-mobile-list-continuation__more'))
-    .map((button) => button.getBoundingClientRect())
-    .find(overlapsButton)
+  const more = avoidingFocus ? null : Array.from(scroller.querySelectorAll('.erp-mobile-list-continuation__more'))
+    .find((button) => overlapsButton(button.getBoundingClientRect()))
+  const bounds = avoidingFocus ? focusedBounds : more?.getBoundingClientRect()
   if (!bounds) return baseline
-  const above = bounds.top - inset - size
+  // 续读计数与回顶共用一行，随实际行高对齐，避免浮钮上移遮住末卡。
+  const count = more?.parentElement.querySelector('[role="status"]')?.getBoundingClientRect()
+  const above = count ? count.top + (count.height - size) / 2 : bounds.top - inset - size
   const below = bounds.bottom + inset
   const top = above >= firstTop ? above : below <= lastTop ? below : lastTop
   return { left, top, avoidingFocus: avoidingFocus && top !== lastTop }

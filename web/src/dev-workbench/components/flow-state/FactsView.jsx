@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { Button } from 'antd'
-import AppTable from '@/common/components/table/AppTable.jsx'
+import WorkbenchRecordList from '../WorkbenchRecordList.jsx'
 import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
 import { buildFactDefinitionSelectOptions } from '../../pages/devFlowDefinitionSelectOptions.mjs'
 import { buildFactRuleGraph } from '../../config/devBusinessRuleGraphs.mjs'
@@ -26,24 +26,29 @@ function FactsView({
     () => buildFactDefinitionSelectOptions(scopedCatalog),
     [scopedCatalog]
   )
+  const selector = (
+    <WorkbenchToolbar
+      surface={Boolean(fact)}
+      className="erp-dev-flow-definition-selector"
+      tools={!fact && <strong>业务事实目录 · {definitions.length} 项</strong>}
+    >
+      <DefinitionSelect
+        id="dev-flow-fact-select"
+        label="选择事实定义"
+        value={fact?.factKey}
+        selectedLabel={fact?.label}
+        groups={options}
+        onChange={onSelectFact}
+      />
+      {ruleTools}
+      {fact ? <Button onClick={() => onOpenState(fact.machineKey)}>查看状态规则</Button> : null}
+    </WorkbenchToolbar>
+  )
   return (
     <div className="erp-dev-flow-view-stack">
-      <WorkbenchToolbar className="erp-dev-flow-definition-selector">
-        <DefinitionSelect
-          id="dev-flow-fact-select"
-          label="选择事实定义"
-          value={fact?.factKey}
-          selectedLabel={fact?.label}
-          groups={options}
-          onChange={onSelectFact}
-        />
-        {ruleTools}
-        {fact ? <Button onClick={() => onOpenState(fact.machineKey)}>查看状态规则</Button> : null}
-        {fact ? <Button onClick={() => onSelectFact(null)}>返回事实目录</Button> : null}
-      </WorkbenchToolbar>
+      {fact && selector}
       {fact ? (
         <WorkbenchSection
-          flat
           className="erp-dev-flow-fact-detail"
           data-selected-fact={fact.factKey}
           aria-label={fact.label}
@@ -56,7 +61,7 @@ function FactsView({
             title="来源与纠正规则图"
             flow={buildFactRuleGraph(fact)}
             label={`${fact.label}来源与纠正规则图`}
-            legend="连线说明来源、生效条件与结果，橙色虚线标出纠正路径。实际结果与纠正按所属事实记录查阅。"
+            connectionScope={fact.factKey}
           />
           <WorkbenchFacts items={[
             { label: '何时生效', value: fact.occurrenceCondition },
@@ -70,21 +75,23 @@ function FactsView({
 
         </WorkbenchSection>
       ) : (
-        <WorkbenchSection flat title={`业务事实目录 · ${definitions.length} 项`} aria-label="业务事实目录">
-          <AppTable
+        <WorkbenchSection flat aria-label="业务事实目录">
+          <WorkbenchRecordList
+            filters={selector}
+            onOpen={(row) => onSelectFact(row.factKey)}
+            actionLabel="查看事实规则"
+            recordLabel={(row) => row.label}
             aria-label="业务事实目录"
             rowKey="factKey"
             dataSource={definitions}
-            size="small"
             pagination={false}
             tableLayout="fixed"
-            scroll={{ x: 750 }}
+            scroll={{ x: '100%' }}
             columns={[
-              { title: '事实', dataIndex: 'label', width: '18%' },
+              { title: '事实', dataIndex: 'label', width: '21%', render: (label, item) => <Button type="link" size="small" aria-label={`查看${item.label}规则`} onClick={() => onSelectFact(item.factKey)}>{label}</Button> },
               { title: '何时成立', dataIndex: 'occurrenceCondition' },
               { title: '影响', dataIndex: 'businessImpact' },
               { title: '幂等与纠正', key: 'correction', render: (_, item) => <>{item.idempotencyRule}<br />{item.correction}</> },
-              { title: '操作', key: 'open', width: 92, render: (_, item) => <Button type="link" size="small" aria-label={`查看${item.label}规则`} onClick={() => onSelectFact(item.factKey)}>查看规则</Button> },
             ]}
           />
         </WorkbenchSection>

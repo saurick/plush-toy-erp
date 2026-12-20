@@ -777,6 +777,18 @@ export function createFilterConflictScenarios(deps) {
       const trigger = panel.locator('.erp-task-board-filters').getByRole('button', { name: /^筛选/ })
       const filters = page.getByRole('dialog', { name: '筛选条件', exact: true })
       const dates = page.getByRole('dialog', { name: '选择日期范围', exact: true })
+      const readListChange = async (change) => {
+        const [request] = await Promise.all([
+          page.waitForRequest((candidate) => {
+            if (!candidate.url().endsWith('/rpc/workflow') || candidate.method() !== 'POST') return false
+            const { method, params } = candidate.postDataJSON()
+            // The quick filters also request counts with a one-row limit.
+            return method === 'get_task_board' && params.limit > 1
+          }),
+          change(),
+        ])
+        return request.postDataJSON().params
+      }
       await trigger.click()
       await waitForFilters(page, filters)
       await assertDesktopFilterLayout(assert, filters)
@@ -802,7 +814,9 @@ export function createFilterConflictScenarios(deps) {
       await openDateFilter(page, filters)
       await day.click()
       await day.click()
-      await dateFilterButton(dates, '应用日期').click()
+      const dated = await readListChange(() => dateFilterButton(dates, '应用日期').click())
+      assert.deepEqual([dated.lane_key, dated.period, dated.date_from, dated.date_to],
+        ['finished', 'custom', selectedDate, selectedDate])
       await page.waitForURL((url) => url.searchParams.get('period') === 'custom' && url.searchParams.get('date_from') === selectedDate && url.searchParams.get('date_to') === selectedDate)
       await filters.getByRole('button', { name: `处理时间：${selectedDate}`, exact: true }).waitFor()
       await openDateFilter(page, filters)
@@ -817,13 +831,29 @@ export function createFilterConflictScenarios(deps) {
       await page.waitForURL((url) => url.searchParams.get('q') === '保留搜索条件')
       await trigger.click()
       await waitForFilters(page, filters)
-      await filters.getByRole('button', { name: /清空筛选/ }).click()
-      await page.waitForURL((url) => !url.searchParams.has('period') && !url.searchParams.has('date_from') && url.searchParams.get('q') === '保留搜索条件')
+      const cleared = await readListChange(() => filters.getByRole('button', { name: /清空筛选/ }).click())
+      assert.equal(cleared.lane_key, 'finished')
+      assert.equal(cleared.keyword, '保留搜索条件')
+      assert(!['period', 'date_from', 'date_to'].some((key) => Object.hasOwn(cleared, key)))
+      await page.waitForURL(({ searchParams }) =>
+        !['period', 'date_from', 'date_to'].some((key) => searchParams.has(key)) &&
+        searchParams.get('lane') === 'finished' && searchParams.get('q') === '保留搜索条件')
       await filters.getByRole('button', { name: '收起', exact: true }).click()
+      await filters.waitFor({ state: 'hidden' })
       const finished = panel.getByRole('button', { name: /已结束/, pressed: true })
-      assert.equal(await finished.locator('.erp-filter-chip__clear').count(), 1)
-      await finished.click()
-      await page.waitForURL((url) => !url.searchParams.has('lane') || url.searchParams.get('lane') === 'all')
+      const clear = finished.locator('.erp-filter-chip__clear')
+      assert.equal(await clear.count(), 1)
+      assert(await clear.isVisible(), '已结束分类应提示可以取消')
+      await page.screenshot({ path: path.join(outputDir, 'task-filter-finished.png') })
+      const restored = await readListChange(() => clear.click())
+      assert.equal(restored.lane_key, 'all')
+      assert.equal(restored.keyword, '保留搜索条件')
+      await page.waitForURL(({ searchParams }) =>
+        (!searchParams.has('lane') || searchParams.get('lane') === 'all') && searchParams.get('q') === '保留搜索条件')
+      const all = panel.getByRole('button', { name: /^全部可见，/u, pressed: true })
+      await all.waitFor()
+      assert.equal(await all.locator('.erp-filter-chip__clear').count(), 0)
+      assert.equal(await search.inputValue(), '保留搜索条件')
       await assertNoHorizontalOverflow(page, '桌面任务日期筛选')
     },
   }

@@ -35,10 +35,6 @@
   border-radius: var(--erp-business-card-radius);
 }
 
-.mobile-role-tasks-page .erp-document-tasks {
-  padding: 0 8px 8px;
-}
-
 .erp-document-summary,
 .erp-document-summary-source,
 .erp-document-summary-task,

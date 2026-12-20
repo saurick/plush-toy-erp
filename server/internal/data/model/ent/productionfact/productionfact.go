@@ -51,6 +51,10 @@ const (
 	FieldOccurredAt = "occurred_at"
 	// FieldOccurredAtSpecified holds the string denoting the occurred_at_specified field in the database.
 	FieldOccurredAtSpecified = "occurred_at_specified"
+	// FieldHandoverAt holds the string denoting the handover_at field in the database.
+	FieldHandoverAt = "handover_at"
+	// FieldHandoverBy holds the string denoting the handover_by field in the database.
+	FieldHandoverBy = "handover_by"
 	// FieldPostedAt holds the string denoting the posted_at field in the database.
 	FieldPostedAt = "posted_at"
 	// FieldPostedBy holds the string denoting the posted_by field in the database.
@@ -173,6 +177,8 @@ var Columns = []string{
 	FieldIdempotencyKey,
 	FieldOccurredAt,
 	FieldOccurredAtSpecified,
+	FieldHandoverAt,
+	FieldHandoverBy,
 	FieldPostedAt,
 	FieldPostedBy,
 	FieldCancelledAt,
@@ -238,6 +244,8 @@ var (
 	DefaultOccurredAt func() time.Time
 	// DefaultOccurredAtSpecified holds the default value on creation for the "occurred_at_specified" field.
 	DefaultOccurredAtSpecified bool
+	// HandoverByValidator is a validator for the "handover_by" field. It is called by the builders before save.
+	HandoverByValidator func(int) error
 	// PostedByValidator is a validator for the "posted_by" field. It is called by the builders before save.
 	PostedByValidator func(int) error
 	// CancelledByValidator is a validator for the "cancelled_by" field. It is called by the builders before save.
@@ -350,6 +358,16 @@ func ByOccurredAt(opts ...sql.OrderTermOption) OrderOption {
 // ByOccurredAtSpecified orders the results by the occurred_at_specified field.
 func ByOccurredAtSpecified(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldOccurredAtSpecified, opts...).ToFunc()
+}
+
+// ByHandoverAt orders the results by the handover_at field.
+func ByHandoverAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldHandoverAt, opts...).ToFunc()
+}
+
+// ByHandoverBy orders the results by the handover_by field.
+func ByHandoverBy(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldHandoverBy, opts...).ToFunc()
 }
 
 // ByPostedAt orders the results by the posted_at field.

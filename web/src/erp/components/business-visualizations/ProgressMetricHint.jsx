@@ -4,11 +4,13 @@ import './businessProgressSummary.css'
 
 export function ProgressHint({ label, content, children, className = '' }) {
   const [open, setOpen] = useState(false)
+  // 触屏轻点可能先合成鼠标悬停，再派发点击，同一手势只能切换一次。
+  const touchOnly = globalThis.matchMedia?.('(hover: none)').matches
   return (
     <Popover
       open={open}
       onOpenChange={setOpen}
-      trigger={['hover', 'focus', 'click']}
+      trigger={touchOnly ? 'click' : ['hover', 'click']}
       placement="top"
       content={content}
     >
@@ -17,12 +19,13 @@ export function ProgressHint({ label, content, children, className = '' }) {
         className={className}
         aria-label={label}
         aria-expanded={open}
-        onClick={(event) => {
-          event.stopPropagation()
-          // 触屏会依次触发 focus 和 click，保持首次点按的提示打开。
-          setOpen(true)
+        onFocus={(event) => {
+          // 触屏轻点由 click 处理，键盘聚焦时直接显示口径。
+          if (event.currentTarget.matches(':focus-visible')) setOpen(true)
         }}
-        onKeyDown={(event) => {
+        onBlur={() => setOpen(false)}
+        onClick={(event) => event.stopPropagation()}
+        onKeyDownCapture={(event) => {
           if (event.key === 'Escape' && open) {
             event.preventDefault()
             event.stopPropagation()

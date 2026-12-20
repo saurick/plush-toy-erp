@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useVersionCenterRoute } from './useVersionCenterRoute.jsx'
-import { deliveryActionErrorMessage, deliveryReadErrorMessage } from '../readError.mjs'
+import { deliveryReadErrorMessage } from '../readError.mjs'
 import { OPERATION_DETAIL_FOCUS_RESTORE_FALLBACK_MS } from './shared.jsx'
-import { message } from '@/common/utils/antdApp'
 
 import { createDevDeliveryClient } from '../../../config/devDelivery.mjs'
 import {
@@ -50,19 +49,13 @@ export function useVersionCenterState() {
   const [refreshing, setRefreshing] = useState(false)
   const [storedSummaryFresh, setStoredSummaryFresh] = useState(false)
   const [checkedAt, setCheckedAt] = useState(initialSnapshot?.checkedAt || '')
-  const [actionKey, setActionKey] = useState('')
   const [loadError, setLoadError] = useState('')
-  const [releaseModalOpen, setReleaseModalOpen] = useState(false)
-  const [confirmOperation, setConfirmOperation] = useState(null)
-  const [confirmationText, setConfirmationText] = useState('')
   const [operationDetail, setOperationDetail] = useState(null)
   const [operationDetailLoading, setOperationDetailLoading] = useState(false)
   const [operationPollError, setOperationPollError] = useState('')
   const [versionPage, setVersionPage] = useState(1)
   const [qualityGateSummary, setQualityGateSummary] = useState(null)
   const [qualityGateError, setQualityGateError] = useState('')
-  const [qualityGateChecking, setQualityGateChecking] = useState(false)
-  const mutationInFlightRef = useRef(false)
   const refreshRequestRef = useRef(0)
   const refreshAbortRef = useRef(null)
   const qualityGateRequestRef = useRef(0)
@@ -82,9 +75,10 @@ export function useVersionCenterState() {
 
   const restoreOperationDetailTriggerFocus = useCallback(() => {
     const originalTrigger = operationDetailTriggerRef.current
-    const trigger = originalTrigger?.isConnected
+    if (!originalTrigger) return false
+    const trigger = originalTrigger.isConnected && !originalTrigger.disabled && originalTrigger.getClientRects().length
       ? originalTrigger
-      : originalTrigger && workspaceRef.current?.querySelector('[role="tab"][aria-selected="true"]')
+      : workspaceRef.current?.querySelector('.erp-dev-page-header [role="tab"][aria-selected="true"]')
     const { activeElement } = document
     if (
       !trigger?.isConnected ||
@@ -113,11 +107,10 @@ export function useVersionCenterState() {
     operationDetailAbortRef.current?.abort()
     setOperationDetail(null)
     clearOperationDetailFocusRestoreTimer()
-    // 快速关闭可能打断 Drawer 动画回调，仍在关闭截止后恢复原触发点。
+    // 快速关闭可能中断动画回调。若计时器先于关闭动画结束，保留触发点供 afterOpenChange 恢复。
     operationDetailFocusRestoreTimerRef.current = window.setTimeout(() => {
       operationDetailFocusRestoreTimerRef.current = null
       restoreOperationDetailTriggerFocus()
-      operationDetailTriggerRef.current = null
     }, OPERATION_DETAIL_FOCUS_RESTORE_FALLBACK_MS)
   }, [
     clearOperationDetailFocusRestoreTimer,
@@ -163,13 +156,6 @@ export function useVersionCenterState() {
     [deliverySnapshotKey]
   )
 
-  const validUntil = qualityGateSummary?.serverEvidence?.releaseValidUntil
-  useEffect(() => {
-    if (!validUntil) return undefined
-    const timer = setTimeout(() => setQualityGateError('发布证据已过期'), Math.max(0, validUntil - Date.now()))
-    return () => clearTimeout(timer)
-  }, [validUntil])
-
   const refreshQualityGate = useCallback(
     async (requestedSnapshotKey) => {
       if (
@@ -180,7 +166,6 @@ export function useVersionCenterState() {
       }
       const requestId = qualityGateRequestRef.current + 1
       qualityGateRequestRef.current = requestId
-      setQualityGateChecking(true)
       try {
         const next = await qualityGateClient.summary()
         if (
@@ -201,8 +186,6 @@ export function useVersionCenterState() {
         }
         setQualityGateError('严格门禁摘要暂时不可用')
         return false
-      } finally {
-        if (qualityGateRequestRef.current === requestId) setQualityGateChecking(false)
       }
     },
     [qualityGateClient]
@@ -247,10 +230,6 @@ export function useVersionCenterState() {
       summaryRef.current = snapshot.summary
       setSummarySnapshotKey(requestedSnapshotKey)
       setStoredSummary(snapshot.summary)
-      setConfirmOperation((current) => {
-        const next = snapshot.summary.operations.find((operation) => operation.id === current?.id)
-        return next?.status === 'ready' ? next : null
-      })
       setOperationDetail((current) => {
         const next = snapshot.summary.operations.find((operation) => operation.id === current?.id)
         return current && next ? { ...current, ...next, evidence: next.evidence ?? current.evidence } : current
@@ -298,9 +277,6 @@ export function useVersionCenterState() {
     setOperationPollError('')
     setOperationDetail(null)
     setOperationDetailLoading(false)
-    setReleaseModalOpen(false)
-    setConfirmOperation(null)
-    setConfirmationText('')
 
     if (!customerReady) {
       setInitialLoading(false)
@@ -316,74 +292,7 @@ export function useVersionCenterState() {
     }
   }, [customerReady, deliverySnapshotKey, refresh])
 
-  const performAction = useCallback(
-    async (key, action, payload) => {
-      const requestedSnapshotKey = deliverySnapshotKey
-      if (
-        !customerReady ||
-        !requestedSnapshotKey ||
-        activeDeliverySnapshotKeyRef.current !== requestedSnapshotKey ||
-        !summaryFresh ||
-        mutationInFlightRef.current
-      ) {
-        return false
-      }
-      mutationInFlightRef.current = true
-      setStoredSummaryFresh(false)
-      setActionKey(key)
-      operationDetailRequestRef.current += 1
-      operationDetailAbortRef.current?.abort()
-      setOperationDetailLoading(false)
-      try {
-        const result = await client.action(action, payload)
-        if (activeDeliverySnapshotKeyRef.current !== requestedSnapshotKey) {
-          return false
-        }
-        setOperationDetail((current) => current?.id === result.operation?.id ? result.operation : current)
-        message.success(
-          action === 'sync-gitlab-record'
-            ? 'GitLab 记录已补齐，未执行部署'
-            : action === 'dispatch-release'
-            ? `${deliveryProviderName}发布任务已登记`
-            : action === 'abandon-plan'
-              ? '已放弃待确认计划，未写入目标环境'
-            : action === 'retry-operation'
-              ? '已创建关联的新尝试'
-              : action === 'prepare-promotion'
-                ? '部署准备结果已登记'
-                : action === 'prepare-database-rebuild'
-                  ? '测试数据清空重建资格结果已登记'
-                  : action === 'prepare-rollback'
-                    ? '回滚资格结果已登记'
-                    : action === 'execute-database-rebuild'
-                      ? '测试数据清空重建执行器已启动，请按操作记录跟踪'
-                      : '部署执行器已启动，请按操作记录跟踪'
-        )
-        await refresh()
-        return true
-      } catch (error) {
-        if (activeDeliverySnapshotKeyRef.current !== requestedSnapshotKey) {
-          return false
-        }
-        message.error(deliveryActionErrorMessage(error))
-        await refresh()
-        return false
-      } finally {
-        mutationInFlightRef.current = false
-        setActionKey('')
-      }
-    },
-    [
-      client,
-      customerReady,
-      deliveryProviderName,
-      deliverySnapshotKey,
-      refresh,
-      summaryFresh,
-    ]
-  )
   return {
-    actionKey,
     activeDeliverySnapshotKeyRef,
     activeOperationScopeRef,
     activeView,
@@ -392,8 +301,6 @@ export function useVersionCenterState() {
     clearOperationHistoryFilters,
     client,
     closeOperationDetail,
-    confirmOperation,
-    confirmationText,
     customerReady,
     customerScope,
     deliveryProviderName,
@@ -409,23 +316,17 @@ export function useVersionCenterState() {
     operationDetailTriggerRef,
     operationHistoryFilters,
     operationPollError,
-    performAction,
     qualityGateError,
-    qualityGateChecking,
     qualityGateSummary,
     refresh,
     refreshing,
-    releaseModalOpen,
     restoreOperationDetailTriggerFocus,
     selectView,
     selectedTargetKey,
-    setConfirmOperation,
-    setConfirmationText,
     setHistoryPage,
     setOperationDetail,
     setOperationDetailLoading,
     setOperationPollError,
-    setReleaseModalOpen,
     setSelectedTargetKey,
     setVersionPage,
     summary,

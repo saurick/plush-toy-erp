@@ -6,7 +6,8 @@ import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import { getRoleDisplayName } from '@/erp/utils/roleKeys.mjs'
 import DevTaskNav from '../DevTaskNav.jsx'
 import FinanceRulesView from './FinanceRulesView.jsx'
-import FinanceTraceView from './FinanceTraceView.jsx'
+import { DevReadingLink } from '../DevReadingNavigation.jsx'
+import { DEV_BUSINESS_RULES_ROUTE } from '../../config/devRoutes.mjs'
 import {
   buildFinanceRelationships,
   FINANCE_TOPIC_KEYS,
@@ -44,7 +45,6 @@ const TERM_RELATIONSHIPS = [
 const READING_TABS = [
   { value: 'detail', label: '办理说明' },
   { value: 'rules', label: '财务口径' },
-  { value: 'records', label: '真实记录' },
 ]
 
 function FinanceSteps({
@@ -237,7 +237,6 @@ export default function FinanceRelationshipsView({ catalog }) {
   const [activeNode, setActiveNode] = useState(null)
   const [panel, setPanel] = useState('detail')
   const [ruleKey, setRuleKey] = useState(null)
-  const [factID, setFactID] = useState(null)
   const model = buildFinanceRelationships(catalog)
   const selected = model.groups.find((item) => item.key === topic)
   const lanes = showOverview
@@ -288,7 +287,6 @@ export default function FinanceRelationshipsView({ catalog }) {
     setActiveNode(null)
     setPanel('detail')
     setRuleKey(null)
-    setFactID(null)
     update({
       [keys.financeTopic]: key === 'overview' ? null : key,
       [keys.financeStep]: null,
@@ -297,7 +295,6 @@ export default function FinanceRelationshipsView({ catalog }) {
   const openReading = (key, initialStep = 0, trigger = null) => {
     if (!readingOpen || topic !== key) {
       pendingFocus.current = trigger ? key : null
-      setFactID(null)
     } else if (trigger) {
       getTopicDetails(root.current, key)?.focus()
     }
@@ -484,13 +481,6 @@ export default function FinanceRelationshipsView({ catalog }) {
                     <FinanceRulesView
                       ruleKey={ruleKey ?? defaultRule}
                       onSelectRule={setRuleKey}
-                      onOpenRecords={() => setPanel('records')}
-                    />
-                  ) : panel === 'records' ? (
-                    <FinanceTraceView
-                      factID={factID}
-                      onSelectFact={setFactID}
-                      onOpenRules={() => setPanel('rules')}
                     />
                   ) : (
                     <>
@@ -510,6 +500,9 @@ export default function FinanceRelationshipsView({ catalog }) {
                         />
                       ) : null}
                       <div className="erp-dev-finance__detail-actions">
+                        <DevReadingLink to={`${DEV_BUSINESS_RULES_ROUTE}?view=finance_records`} fromLabel="财务关联概览">
+                          查询财务记录
+                        </DevReadingLink>
                         <Button onClick={() => openRule(defaultRule)}>
                           {isPurchase
                             ? '查看采购差额规则'

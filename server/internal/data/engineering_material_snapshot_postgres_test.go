@@ -85,7 +85,7 @@ func TestSourceDocumentPostgresEngineeringMaterialReadSnapshot(t *testing.T) {
 			// The reader has consumed the header. Commit the finance header and its
 			// real purchase-generation result together before allowing detail reads.
 			writer := newBusinessEntClient(ent.Driver(entsql.NewDriver(dialect.Postgres, entsql.Conn{ExecQuerier: writerTx})))
-			if err := f.repo.generateMaterialPurchaseOrders(ctx, writer, boss); err != nil {
+			if err := f.repo.generateMaterialPurchaseOrders(ctx, writer, boss, 33); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := writerTx.ExecContext(ctx, `UPDATE engineering_material_requests SET status='APPROVED',version=version+1,finance_reviewed_by=33,finance_reviewed_at=now() WHERE id=$1`, request.ID); err != nil {

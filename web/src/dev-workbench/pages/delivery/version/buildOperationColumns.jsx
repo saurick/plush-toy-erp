@@ -1,4 +1,4 @@
-import { Space, Typography } from 'antd'
+import { Button, Space, Typography } from 'antd'
 import {
   StatusTag,
   issueDescription,
@@ -13,9 +13,9 @@ import {
   shortGitSha,
 } from '../../../config/devDelivery.mjs'
 
-const { Text, Link } = Typography
+const { Text } = Typography
 
-export function buildOperationColumns({ renderOperationActions }) {
+export function buildOperationColumns({ openOperationDetail }) {
   return [
     {
       title: '动作',
@@ -44,7 +44,9 @@ export function buildOperationColumns({ renderOperationActions }) {
       key: 'identity',
       render: (_value, record) => (
         <Space direction="vertical" size={2}>
-          <Text>{record.version}</Text>
+          <Button type="link" aria-label="查看详情" onClick={(event) => openOperationDetail(record, event.currentTarget)}>
+            {record.version || '查看详情'}
+          </Button>
           <Text type="secondary" code>
             {shortGitSha(record.gitSha)}
           </Text>
@@ -58,9 +60,7 @@ export function buildOperationColumns({ renderOperationActions }) {
       render: (_value, record) => (
         <Space direction="vertical" size={2}>
           <StatusTag status={record.status} />
-          {record.gitlabRecord?.evidenceUrl ? (
-            <Link href={record.gitlabRecord.evidenceUrl} target="_blank" rel="noopener noreferrer">GitLab 本次回执</Link>
-          ) : null}
+          {record.gitlabRecord?.status === 'recorded' ? <Text type="secondary">已归档</Text> : null}
           {record.gitlabRecord && record.gitlabRecord.status !== 'recorded' ? <Text type="warning">GitLab 待核对</Text> : null}
           {record.issues.length > 0 ? (
             <Text type="danger">{issueDescription(record.issues)}</Text>
@@ -112,12 +112,6 @@ export function buildOperationColumns({ renderOperationActions }) {
           <Text>{formatDeliveryDuration(record.durationMs)}</Text>
         </Space>
       ),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      align: 'center',
-      render: (_value, record) => renderOperationActions(record),
     },
   ]
 }

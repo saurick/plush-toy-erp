@@ -413,7 +413,7 @@ test('devTesting: 总览、报告和旧轮次深链解析为只读视图', () =>
   for (const [search, expected] of [
     ['', 'overview'], ['view=overview', 'overview'], ['view=unknown', 'overview'],
     ['view=coverage&coverage=rules&round=existing-round', 'coverage'], ['view=pressure&report=history-baseline', 'pressure'],
-    ['view=server', 'server'], ['view=full-acceptance', 'full-acceptance'],
+    ['view=server&section=targets', 'server'], ['view=full-acceptance', 'full-acceptance'],
     ['view=round&round=existing-round', 'archive'], ['view=results', 'archive'],
     ['view=case-library', 'coverage'], ['view=tiers', 'guide'], ['view=closeout', 'closeout'],
     ['view=source-cases&section=steps', 'source-cases'], ['view=acceptance-matrix', 'acceptance-matrix'],
@@ -423,7 +423,7 @@ test('devTesting: 总览、报告和旧轮次深链解析为只读视图', () =>
 test('devTesting: 当前执行端、服务器证据与通用资料保留实际来源', () => {
   for (const standalone of [false, true]) {
     assert.equal(getDevTestingEnvironment('server', standalone).kind, 'server')
-    for (const view of ['guide', 'usability']) assert.equal(getDevTestingEnvironment(view, standalone).kind, 'reference')
+    assert.equal(getDevTestingEnvironment('guide', standalone).kind, 'reference')
     for (const view of ['coverage', 'chains']) {
       assert.equal(getDevTestingEnvironment(view, standalone).label, standalone ? '报告来源：服务器工作台' : '报告来源：本地工作台')
       assert.match(getDevTestingEnvironment(view, standalone).detail, /原始执行环境和范围按报告内证据核对/u)
@@ -431,12 +431,13 @@ test('devTesting: 当前执行端、服务器证据与通用资料保留实际�
   }
 })
 
-test('devTesting: 只读核对保留报告、Git 接线和命令来源', () => {
+test('devTesting: 只读核对保留报告和 Git 接线', () => {
   const testingPageSource = readFileSync(new URL('../pages/DevTestingPage.jsx', import.meta.url), 'utf8')
   assert.match(testingPageSource, /buildDevTestingCoverageSectionSummaries\(loading \? null : report\)/u)
   assert.match(testingPageSource, /DEV_TESTING_GIT_CLOSEOUT_STAGES\.map/u)
-  assert.match(testingPageSource, /页面只复制仓库固定命令/u)
-  assert.doesNotMatch(testingPageSource, /createDevCoverageOperationClient|startTestingAction|generateTestingPlan|VerificationRoundWorkspace/u)
+  assert.doesNotMatch(testingPageSource, /复制准备命令|复制核对命令|prepare-push\.sh/u)
+  assert.match(testingPageSource, /client\.read\(runningId, \{ signal \}\)/u)
+  assert.doesNotMatch(testingPageSource, /client\.start\(|startTestingAction|generateTestingPlan|VerificationRoundWorkspace/u)
 })
 
 test('coverage section URL parsing rejects unknown and repeated values', () => {

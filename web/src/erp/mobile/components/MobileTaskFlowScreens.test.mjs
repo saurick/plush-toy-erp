@@ -80,6 +80,52 @@ test('历史回执可返回办理资料，保留终态、提交重试和无入�
   assert.equal(retryOpens, 1)
   assert.equal(formOpens, 1, '重试入口不误跳业务表单')
 })
+
+test('手机确认回执和历史回执共用任务进度，未确认及失败回执不展示交接结果', async (t) => {
+  const { businessFormHarness } = await import('../../../../scripts/test/businessFormHarness.mjs')
+  const linked = { id: 72, process_instance_id: 71, node_key: 'finance_payment_execution', node_type: 'human_task', attempt: 1, version: 2, status: 'completed' }
+  const task = { id: 7, version: 2, task_name: '收付款执行交接', task_status_key: 'done', source_type: 'finance_payment', source_id: 2, process_instance_id: 71, process_node_instance_id: 72 }
+  const context = {
+    source: { type: task.source_type, id: task.source_id, no: 'PAY-2' },
+    process_instance: { id: 71, process_key: 'finance_payment_approval', process_version: 'v1', status: 'completed', resolution_kind: 'succeeded', started_at: 1800000000, completed_at: 1800000001 },
+    linked_node: linked,
+    nodes: [linked],
+    completed_nodes: [linked],
+    current_nodes: [],
+    current_responsibilities: [],
+  }
+  let reads = 0
+  const ui = await businessFormHarness(t, { rpc: async (method) => {
+    if (method === 'get_task_process_context') {
+      reads++
+      return { data: { process_context: context } }
+    }
+    assert.ok(['list_attachments', 'list_task_events'].includes(method))
+    return { data: { items: [], truncated: false } }
+  } })
+  const [{ MemoryRouter }, { default: Receipt }] = await Promise.all([
+    import('react-router-dom'), import('./MobileTaskReceiptScreen.jsx'),
+  ])
+  for (const outcome of ['confirmed', 'unknown', 'recorded', 'failed']) {
+    await ui.render(createElement(MemoryRouter, null, createElement(Receipt, { task, outcome })))
+    const progress = document.querySelector('[data-testid="mobile-task-receipt-handoff"]')
+    if (['confirmed', 'recorded'].includes(outcome)) {
+      assert.equal(progress.querySelector('h3').textContent, '任务进度')
+      assert.match(progress.textContent, /收付款审批 · 正常结束.*收付款执行交接/u)
+      assert.equal(progress.querySelector('[aria-label="查看流程详情"]').getAttribute('aria-expanded'), 'false')
+      assert.match(progress.querySelector('[aria-label="相关工作"]').textContent, /此类任务无相关工作/u)
+    } else {
+      assert.equal(progress, null)
+    }
+  }
+  const independent = { id: 8, version: 2, task_name: '核对账单', task_status_key: 'done' }
+  await ui.render(createElement(MemoryRouter, null, createElement(Receipt, { task: independent, outcome: 'recorded' })))
+  const progress = document.querySelector('[data-testid="mobile-task-receipt-handoff"]')
+  assert.match(progress.querySelector('[aria-label="本次流程"]').textContent, /独立任务，无跨岗位流程/u)
+  assert.match(progress.querySelector('[aria-label="相关工作"]').textContent, /此类任务无相关工作/u)
+  assert.equal(reads, 2)
+})
+
 const attachmentSource = readFileSync(new URL('./MobileTaskAttachments.jsx', import.meta.url), 'utf8')
 const detailScreenSource = readFileSync(
   new URL('./MobileTaskDetailScreen.jsx', import.meta.url),
@@ -100,18 +146,16 @@ const flowHeaderSource = readFileSync(
   new URL('./MobileTaskFlowHeader.jsx', import.meta.url),
   'utf8'
 )
-const processStageSource = readFileSync(
-  new URL(
-    '../../components/workflow/WorkflowProcessStageTrack.jsx',
-    import.meta.url
-  ),
-  'utf8'
-)
+const processReadSource = readFileSync(new URL('../../hooks/useWorkflowTaskProcessContext.js', import.meta.url), 'utf8')
 const taskEventTrailSource = readFileSync(
   new URL(
     '../../components/workflow/WorkflowTaskEventTrail.jsx',
     import.meta.url
   ),
+  'utf8'
+)
+const taskEventEntriesSource = readFileSync(
+  new URL('../../components/workflow/WorkflowTaskEventEntries.jsx', import.meta.url),
   'utf8'
 )
 const receiptScreenSource = readFileSync(
@@ -172,11 +216,11 @@ test('mobile task action screen separates a single command from multiple choices
   assert.match(actionScreenSource, /visibleActions\.length > 1/u)
   assert.match(
     actionScreenSource,
-    /const singleVisibleActionKey = singleVisibleAction\?\.key \|\| ''/u
+    /const restoredAction = accessState === MOBILE_TASK_ACTION_ACCESS_STATES\.URGE_ONLY &&\s*availableActions\.includes\('urge'\) \? 'urge' : singleVisibleAction\?\.key \|\| ''/u
   )
   assert.match(
     actionScreenSource,
-    /selectedAction === singleVisibleActionKey[\s\S]*onActionChange\(singleVisibleActionKey\)/u
+    /!accessAllowsSubmit \|\|\s*!restoredAction \|\|\s*selectedAction === restoredAction[\s\S]*onActionChange\(restoredAction\)/u
   )
   assert.match(actionScreenSource, /role="radiogroup"/u)
   assert.match(actionScreenSource, /type="radio"/u)
@@ -378,18 +422,23 @@ test('mobile detail shares current responsibility and keeps feedback in the rece
 
 test('mobile task detail loads formal process position without QA-only banners', () => {
   assert.doesNotMatch(actionScreenSource, /WorkflowTaskIdentity/u)
-  assert.match(detailScreenSource, /getWorkflowTaskProcessContext/u)
+  assert.match(detailScreenSource, /useWorkflowTaskProcessContext/u)
+  assert.match(processReadSource, /getWorkflowTaskProcessContext/u)
   assert.match(handlingChainSource, /getWorkflowTaskSourceProcess/u)
   assert.match(handlingChainSource, /mobile-task-process-context/u)
   assert.match(handlingChainSource, /<WorkflowBusinessChain/u)
-  assert.match(taskProgressSource, /aria-label="任务进度"/u)
+  assert.match(taskProgressSource, /aria-label="相关工作"/u)
+  assert.doesNotMatch(taskProgressSource, /任务进度/u)
+  assert.doesNotMatch(taskProgressSource, /onOpenTask|getWorkflowTask\(/u)
   assert.match(taskProgressSource, /view: 'task'[\s\S]*view: 'order'/u)
   assert.match(handlingChainSource, /aria-label="本次流程"/u)
-  assert.match(handlingChainSource, /aria-label="查看流程详情"/u)
+  assert.match(handlingChainSource, /aria-expanded=\{open\}/u)
+  assert.match(handlingChainSource, /收起流程详情.*查看流程详情/u)
+  assert.doesNotMatch(handlingChainSource, /createPortal|trackingHost/u)
   assert.match(informationSource, /WorkflowTaskHandlingChain/u)
-  assert.match(processStageSource, /data-testid="workflow-process-stage"/u)
-  assert.match(processStageSource, /aria-current=\{item\.current \? 'step'/u)
-  assert.match(processStageSource, /data-linked-task=/u)
+  assert.match(handlingChainSource, /workflow-task-steps/u)
+  assert.match(handlingChainSource, /aria-current=\{item\.current \? 'step'/u)
+  assert.match(handlingChainSource, /data-linked-task=/u)
   assert.doesNotMatch(detailScreenSource, /模拟任务|不计入业务流程/u)
   assert.doesNotMatch(detailScreenSource, /<dt[^>]*>来源单据<\/dt>/u)
 })
@@ -399,9 +448,10 @@ test('mobile task detail loads current-task records for every task and keeps the
   assert.match(detailScreenSource, /WorkflowTaskEventTrail/u)
   assert.match(detailScreenSource, /showResponsibility=\{false\}/u)
   assert.match(taskEventTrailSource, /处理记录/u)
-  assert.match(taskEventTrailSource, /workflow-task-event-trail__actor-name/u)
-  assert.match(taskEventTrailSource, /workflow-task-event-trail__actor-role/u)
-  assert.match(taskEventTrailSource, /workflow-task-event-trail__meta-time/u)
+  assert.match(taskEventTrailSource, /<WorkflowTaskEventEntries/u)
+  assert.match(taskEventEntriesSource, /workflow-task-event-trail__actor-name/u)
+  assert.match(taskEventEntriesSource, /workflow-task-event-trail__actor-role/u)
+  assert.match(taskEventEntriesSource, /workflow-task-event-trail__meta-time/u)
   assert.doesNotMatch(taskEventTrailSource, /完整审批链/u)
   assert.match(detailScreenSource, /taskEventsTruncated/u)
   assert.match(detailScreenSource, /truncated=\{taskEventsTruncated\}/u)
@@ -426,7 +476,8 @@ test('mobile task detail separates real attachments from historical text referen
     detailScreenSource,
     /data-testid="mobile-role-historical-evidence"/u
   )
-  assert.match(attachmentSource, /buttonText="任务附件"/u)
+  assert.match(attachmentSource, /buttonText=\{compact \? '附件' : '任务附件'\}/u)
+  assert.match(attachmentSource, /countLabel=\{compact \? '附件' : '任务附件'\}/u)
   assert.match(attachmentSource, /panelTitle="任务附件"/u)
   assert.match(attachmentSource, /showAttachmentCount/u)
   assert.match(attachmentSource, /canUpload=\{canManage\}/u)
@@ -435,10 +486,8 @@ test('mobile task detail separates real attachments from historical text referen
   assert.doesNotMatch(detailScreenSource, /附件只记录任务办理情况/u)
   assert.doesNotMatch(detailScreenSource, /不会改变库存/u)
   assert.doesNotMatch(detailScreenSource, /当前任务尚无可显示的处理证据/u)
-  assert.ok(
-    detailScreenSource.indexOf('{taskAttachments}', detailScreenSource.indexOf('className="mobile-role-action-bar"')) >
-      detailScreenSource.indexOf('<WorkflowTaskHandlingChain')
-  )
+  assert.match(detailScreenSource, /materialTools: inlineReview \? <>\{taskResources\}\{taskAttachments\}<\/> : null/u)
+  assert.match(detailScreenSource, /hidden=\{flowView.active \|\| inlineReview\}>\s*\{!inlineReview && taskAttachments\}/u)
   assert.match(
     roleTaskPageSource,
     /selectedCanOperate &&[\s\S]*hasActionPermission\(adminProfile, 'workflow\.task\.update'\)/u
@@ -462,16 +511,10 @@ test('mobile task receipt has explicit outcomes without fabricated actor or time
   assert.match(receiptScreenSource, /正在恢复可重试任务/u)
   assert.match(receiptScreenSource, /重新载入任务/u)
   assert.match(receiptScreenSource, /mobile-task-receipt-handoff/u)
-  assert.match(receiptScreenSource, /const hasProcessAnchor = Boolean/u)
-  assert.match(
-    receiptScreenSource,
-    /outcome === WORKFLOW_TASK_RECEIPT_OUTCOMES\.CONFIRMED &&[\s\S]*?hasProcessAnchor \? \(/u
-  )
-  assert.match(receiptScreenSource, /流程交接结果\s*<\/h2>/u)
-  assert.match(receiptScreenSource, /正在读取流程交接结果/u)
-  assert.match(receiptScreenSource, /WorkflowProcessStageTrack/u)
-  assert.match(receiptScreenSource, /task\?\.process_node_instance_id/u)
-  assert.match(receiptScreenSource, /task\?\.version/u)
+  assert.match(receiptScreenSource, /useWorkflowTaskProcessContext\(showProgress \? task : null, profile\)/u)
+  assert.match(receiptScreenSource, /<WorkflowTaskHandlingChain task=\{task\} profile=\{profile\} variant="mobile"/u)
+  assert.match(processReadSource, /task\?\.process_node_instance_id/u)
+  assert.match(processReadSource, /task\.version/u)
   assert.doesNotMatch(
     receiptScreenSource,
     /确认后的流程位置|本次办理已确认；这里重新读取|结果边界/u

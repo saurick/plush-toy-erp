@@ -191,13 +191,41 @@ export function buildPurchaseChainExecutionReport({
   );
   assert.ok(frozen);
   const steps = purchaseBrowserSteps(frozen, browser);
+  const branchProofs = browser.branchSteps ?? [];
+  const includeBranches = (rows) => {
+    for (const row of rows) {
+      const proof = branchProofs.find(step => step.key === row.key);
+      if (!proof) continue;
+      assert.equal(row.status, "not_run");
+      row.status = "passed";
+      row.statusLabel = CHAIN_AUDIT_STATES.passed.label;
+      row.level = "独立分支模拟单据，桌面岗位浏览器与领域结果核对";
+      row.observed = proof.observed;
+      row.evidence = [
+        { path: "browser-report.json", label: "分支原单、岗位请求与读回" },
+        { path: proof.screenshot, label: "分支办理结果" },
+      ];
+    }
+  };
+  includeBranches(steps);
   const status = aggregateChainAuditStatus(steps);
   const relatedChains = relatedSourceChains(browser);
   const allSteps = [...steps, ...relatedChains.flatMap((chain) => chain.steps)];
+  if (branchProofs.length) {
+    for (const chain of relatedChains) {
+      includeBranches(chain.steps);
+      chain.status = aggregateChainAuditStatus(chain.steps);
+      chain.statusLabel = CHAIN_AUDIT_STATES[chain.status].label;
+      chain.summary = "按独立收货行核对分支，查看各步骤的来源、实点、库存或应付读回。";
+      for (const scenario of chain.scenarios) scenario.result = "按步骤核对本批次实际执行的条件，未覆盖的组合需独立验证。";
+    }
+    for (const step of branchProofs) assert.equal(allSteps.filter(row => row.key === step.key).length, 1);
+    assert.equal(allSteps.filter(row => row.status === "passed").length, allSteps.length);
+  }
   const report = {
     title: "采购订单到应付过账 · PostgreSQL 与岗位实测",
     generatedAt: lifecycle.finishedAt,
-    verdict: `独立人工采购单的桌面主链 ${PURCHASE_CHAIN_MAIN_STEPS.length}/${PURCHASE_CHAIN_MAIN_STEPS.length} 个交接、四条关联来源权限与草稿生成、采购关联 PostgreSQL 具名用例 ${required.length}/${required.length} 通过；其余分支未执行。`,
+    verdict: `独立人工采购单的桌面主链 ${PURCHASE_CHAIN_MAIN_STEPS.length}/${PURCHASE_CHAIN_MAIN_STEPS.length} 个交接、四条关联来源权限与草稿生成、采购关联 PostgreSQL 具名用例 ${required.length}/${required.length} 通过。` + (branchProofs.length ? "本批次已核对 " + allSteps.length + " 个登记步骤，含独立分支样本。" : "其余分支未执行。"),
     scope: {
       sourceCommit: lifecycle.source.commit,
       customer: "Product Core · yoyoosun 配置的模拟岗位",
@@ -205,8 +233,7 @@ export function buildPurchaseChainExecutionReport({
       mode: "桌面采购、审批、仓库、质检、财务真实浏览器",
       terminal: "库存入账和采购应付 POSTED",
       notIncluded: [
-        "工程用料自动生成采购分支",
-        "审批拒绝分支",
+        ...(branchProofs.length ? [] : ["工程用料自动生成采购分支", "审批拒绝分支"]),
         "手机与真实设备",
         "共享业务库、生产发布及客户验收",
       ],
@@ -254,6 +281,7 @@ export function buildPurchaseChainExecutionReport({
     ],
     coverageLimits: [
       "主链绿色不代表所有条件分支已执行；未执行分支保留原状态。",
+      ...(branchProofs.length ? ["分支分别用正式接口准备原单与前置事实。相斥分支使用独立单据。补换实点和新待检共用一次请求，余额通过页面和应付来源读回。"] : []),
       browser.fixtureBoundary,
       "证据绑定隔离源码快照，当前工作区后续改动不会改写历史结论。",
     ],
@@ -431,6 +459,12 @@ export async function publishPurchaseChainExecutionEvidence({
         path.join(source, "browser/purchase-chain", step.screenshot),
       ),
     );
+  }
+  for (const step of browser.branchSteps ?? []) {
+    assert.match(step.screenshot, /^branch-[a-zA-Z]+\.png$/u);
+    const image = await fs.readFile(path.join(source, "browser/purchase-chain", step.screenshot));
+    assert.equal(createHash("sha256").update(image).digest("hex"), step.digest);
+    files.set(step.screenshot, image);
   }
   for (const proof of browser.sourcePermissions) {
     assert.match(proof.screenshot, /^source-permission-(quality|finance)\.png$/u);

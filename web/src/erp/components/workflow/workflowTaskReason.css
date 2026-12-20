@@ -11,6 +11,42 @@
   white-space: pre-wrap;
 }
 
+.erp-task-reason--compact {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.erp-task-reason__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.erp-task-reason__text[data-expanded='false'] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.erp-task-reason__toggle {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--erp-primary-strong);
+  font: inherit;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.erp-task-reason__toggle:focus-visible {
+  outline: 2px solid var(--erp-primary);
+  outline-offset: 1px;
+}
+
 .erp-task-reason__label {
   font-weight: 600;
 }
@@ -18,4 +54,10 @@
 .erp-task-reason--danger {
   background: color-mix(in srgb, var(--erp-visual-danger-text) 7%, var(--erp-surface-bg));
   color: var(--erp-visual-danger-text);
+}
+
+.erp-task-reason--waiting {
+  padding: 0;
+  color: var(--erp-warning-text);
+  background: transparent;
 }

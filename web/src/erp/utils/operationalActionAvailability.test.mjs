@@ -27,13 +27,16 @@ test('核销结果未知时保留零余额恢复入口且不绕过权限、终�
     { payment: { ...input.payment, kind: 'REFUND' } },
     { payment: { ...input.payment, status: 'REVERSED' } },
   ]) {
-    assert.deepEqual(state(resolveFinancePaymentActionAvailability({ ...input, ...overrides })), [false, true, ''])
+    const result = resolveFinancePaymentActionAvailability({ ...input, ...overrides })
+    assert.equal(result.visible, overrides.authorized !== false)
+    assert.equal(result.disabled, true)
+    assert.equal(Boolean(result.disabledReason), result.visible)
   }
   assert.deepEqual(state(resolveFinancePaymentActionAvailability({ ...input, busy: true })), [true, true, '当前操作完成后可办理核销'])
   assert.deepEqual(state(resolveFinancePaymentActionAvailability({ ...input, referenceLoading: true })), [true, true, '核销资料加载完成后可继续'])
 })
 
-test('收付款动作：前置不足保留原因，无权限和已完成动作隐藏', () => {
+test('收付款动作：前置不足保留原因，无权限隐藏，已完成置灰', () => {
   for (const action of ['allocation', 'approval', 'cancel', 'reverse']) {
     assert.deepEqual(
       state(
@@ -74,7 +77,7 @@ test('收付款动作：前置不足保留原因，无权限和已完成动作�
         payment: draft,
       })
     ),
-    [true, true, '完成核销后可冲销收付款']
+    [true, true, '仅已入账的收付款可以冲销']
   )
   assert.deepEqual(
     state(
@@ -107,7 +110,7 @@ test('收付款动作：前置不足保留原因，无权限和已完成动作�
         payment: approved,
       })
     ),
-    [false, true, '']
+    [true, true, '只有待审批收付款可以核对审批流']
   )
 
   const posted = { status: 'POSTED' }
@@ -128,14 +131,14 @@ test('收付款动作：前置不足保留原因，无权限和已完成动作�
         authorized: true,
         payment: { status },
       })
-      assert.equal(result.visible, false, `${status}/${action} 应隐藏`)
+      assert.equal(result.visible, true, `${status}/${action} 保留入口`)
       assert.equal(result.disabled, true, `${status}/${action} 应置灰`)
-      assert.equal(result.disabledReason, '')
+      assert.ok(result.disabledReason)
     }
   }
 })
 
-test('出货动作：放行前置保留原因，已完成和驳回后不再显示无效动作', () => {
+test('出货动作：放行前置保留原因，已完成和驳回后置灰', () => {
   const draftPending = {
     status: 'DRAFT',
     finance_release_status: 'PENDING',
@@ -170,7 +173,7 @@ test('出货动作：放行前置保留原因，已完成和驳回后不再显�
       authorized: true,
       shipment: draftApproved,
     }).visible,
-    false
+    true
   )
   assert.equal(
     resolveShipmentActionAvailability({
@@ -199,9 +202,9 @@ test('出货动作：放行前置保留原因，已完成和驳回后不再显�
       authorized: true,
       shipment: draftRejected,
     })
-    assert.equal(result.visible, false, `${action} 在放行驳回后应隐藏`)
+    assert.equal(result.visible, true, `${action} 在放行驳回后保留入口`)
     assert.equal(result.disabled, true, `${action} 在放行驳回后应置灰`)
-    assert.equal(result.disabledReason, '')
+    assert.ok(result.disabledReason)
   }
   assert.equal(
     resolveShipmentActionAvailability({
@@ -219,7 +222,7 @@ test('出货动作：放行前置保留原因，已完成和驳回后不再显�
       authorized: true,
       shipment: shipped,
     }).visible,
-    false
+    true
   )
   assert.equal(
     resolveShipmentActionAvailability({
@@ -255,7 +258,7 @@ test('生产异常动作：按异常类型、审批状态、执行状态和申�
       productionException: submittedScrap,
       requesterOwned: false,
     }).visible,
-    false
+    true
   )
   assert.equal(
     resolveProductionExceptionActionAvailability({
@@ -329,7 +332,7 @@ test('生产异常动作：按异常类型、审批状态、执行状态和申�
       authorized: true,
       productionException: approvedQuota,
     }).visible,
-    false
+    true
   )
   assert.equal(
     resolveProductionExceptionActionAvailability({
@@ -356,7 +359,7 @@ test('生产异常动作：按异常类型、审批状态、执行状态和申�
         execution_status: 'REVERSED',
       },
     }).visible,
-    false
+    true
   )
   assert.equal(
     resolveProductionExceptionActionAvailability({
@@ -371,7 +374,7 @@ test('生产异常动作：按异常类型、审批状态、执行状态和申�
   )
 })
 
-test('相关单据动作：无选择或无关联时不占操作位，记录相关时才显示', () => {
+test('相关单据动作：无选择或无关联时置灰，记录相关时才可用', () => {
   assert.deepEqual(
     state(
       resolveRelatedRecordActionAvailability({
@@ -386,7 +389,7 @@ test('相关单据动作：无选择或无关联时不占操作位，记录相�
         authorized: true,
       })
     ),
-    [false, true, '']
+    [true, true, '请先选择一条记录']
   )
   assert.deepEqual(
     state(
@@ -396,7 +399,7 @@ test('相关单据动作：无选择或无关联时不占操作位，记录相�
         itemCount: 0,
       })
     ),
-    [false, true, '']
+    [true, true, '当前业务记录没有可打开的关联单据']
   )
   assert.deepEqual(
     state(
@@ -442,4 +445,18 @@ test('出货草稿编辑：进入财务流程后禁止编辑，缺少版本信�
     assert.equal(canEditShipmentDraft({ ...draft, ...patch }), false)
   }
   assert.equal(canEditShipmentDraft(null), false)
+})
+
+test('取消、驳回和冲正后不再提示完成前置步骤即可办理', () => {
+  for (const [result, reason] of [
+    [resolveShipmentActionAvailability({ action: 'invoice', authorized: true, shipment: { status: 'CANCELLED' } }), /已取消/u],
+    [resolveShipmentActionAvailability({ action: 'ship', authorized: true, shipment: { status: 'DRAFT', finance_release_status: 'REJECTED' } }), /驳回/u],
+    [resolveFinancePaymentActionAvailability({ action: 'reverse', authorized: true, payment: { status: 'REVERSED' } }), /已冲销/u],
+    [resolveProductionExceptionActionAvailability({ action: 'execute', authorized: true, productionException: { status: 'CANCELLED' } }), /撤回或取消/u],
+    [resolveProductionExceptionActionAvailability({ action: 'withdraw', authorized: true, requesterOwned: true, sourceAuthorized: false, productionException: { status: 'SUBMITTED' } }), /权限/u],
+  ]) {
+    assert.equal(result.visible, true)
+    assert.equal(result.disabled, true)
+    assert.match(result.disabledReason, reason)
+  }
 })

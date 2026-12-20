@@ -29,14 +29,12 @@ test('permission-center admin dialogs keep exactly one active account action', (
     type: 'open',
     kind: PERMISSION_CENTER_ADMIN_DIALOG.EDIT_PROFILE,
     admin: secondAdmin,
-    displayName: secondAdmin.display_name,
-    phone: secondAdmin.phone,
   })
 
   assert.equal(editProfile.kind, PERMISSION_CENTER_ADMIN_DIALOG.EDIT_PROFILE)
   assert.equal(editProfile.admin, secondAdmin)
-  assert.equal(editProfile.displayName, '张三')
-  assert.equal(editProfile.phone, '13800138000')
+  assert.equal(editProfile.admin.display_name, '张三')
+  assert.equal(editProfile.admin.phone, '13800138000')
   assert.equal(editProfile.statusDisabled, false)
 })
 
@@ -58,38 +56,26 @@ test('permission-center admin dialog close clears the previous account context',
   assert.deepEqual(closed, createPermissionCenterAdminDialogState())
 })
 
-test('permission-center profile edits only update the profile dialog', () => {
-  const initial = createPermissionCenterAdminDialogState()
-  assert.equal(
-    permissionCenterAdminDialogReducer(initial, {
-      type: 'set_phone',
-      phone: '13900139000',
-    }),
-    initial
-  )
-
-  const profileDialog = permissionCenterAdminDialogReducer(initial, {
+test('permission-center switching profile targets retains only the active account, not field drafts', () => {
+  const openProfile = (state, admin) => permissionCenterAdminDialogReducer(state, {
     type: 'open',
     kind: PERMISSION_CENTER_ADMIN_DIALOG.EDIT_PROFILE,
-    admin: { id: 4 },
+    admin,
   })
-  const withName = permissionCenterAdminDialogReducer(profileDialog, {
-    type: 'set_display_name',
-    displayName: '李四',
+  const first = openProfile(undefined, { id: 4, display_name: '李四', phone: '13900139000' })
+  const second = openProfile(first, { id: 5 })
+  assert.deepEqual(second, {
+    admin: { id: 5 },
+    kind: PERMISSION_CENTER_ADMIN_DIALOG.EDIT_PROFILE,
+    statusDisabled: false,
   })
-  const edited = permissionCenterAdminDialogReducer(withName, {
-    type: 'set_phone',
-    phone: '13900139000',
-  })
-  assert.equal(edited.displayName, '李四')
-  assert.equal(edited.phone, '13900139000')
 })
 
 test('permission-center create returns to page one while row edits keep the page', () => {
-  const current = { current: 4, pageSize: 20 }
+  const current = { current: 4, pageSize: 100 }
   assert.deepEqual(nextPermissionCenterAdminPagination(current, 'create'), {
     current: 1,
-    pageSize: 20,
+    pageSize: 100,
   })
   assert.equal(nextPermissionCenterAdminPagination(current, 'edit'), current)
 })

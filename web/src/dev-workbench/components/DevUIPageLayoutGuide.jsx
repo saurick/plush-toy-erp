@@ -54,7 +54,7 @@ const AREAS = [
   {
     key: 'actions',
     title: '整页操作',
-    description: '新建采购订单属于当前页面，放在查询工具区的动作端。导出筛选结果、调整列作用于整张表，归入表格工具。',
+    description: '新建、导入放在查询工具区的动作端。表格工具先提供「导出筛选结果（Excel）」，再按权限列出明细、对账表和列设置。只查一张销售订单的出货明细时，从当前操作区进入。',
     example: sample('actions'),
     exampleLabel: '主次按钮样例',
     rule: toolbarRule,
@@ -63,7 +63,7 @@ const AREAS = [
   {
     key: 'record',
     title: '记录操作',
-    description: '选中哪张采购单，就在表格上方显示它的单号和可用动作。把「编辑」「查看」放在单号旁，点之前就知道会影响哪笔记录。',
+    description: '同一岗位切换采购单时，按钮分类和位置保持不变。单号下方显示可用数量，点「操作说明」查看每项操作的办理条件。',
     example: sample('business-toolbar'),
     exampleLabel: '选中记录操作样例',
     rule: toolbarRule,

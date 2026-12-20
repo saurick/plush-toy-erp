@@ -1,14 +1,10 @@
 import React from 'react'
 import {
   DownOutlined,
-  EditOutlined,
-  EyeOutlined,
-  FileTextOutlined,
-  ImportOutlined,
-  LinkOutlined,
   PlusOutlined,
 } from '@ant-design/icons'
-import { Button, Dropdown } from 'antd'
+import { Button, Dropdown, Space } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
 import { BusinessListToolbarActions } from '../business-list/BusinessListToolbarActions.jsx'
 import BusinessTaskActions from '../workflow/BusinessTaskActions.jsx'
@@ -54,6 +50,8 @@ export default function PurchaseOrderOperationPanel({
   exportDisabled = false,
   exporting = false,
   exportOrders,
+  exportItems,
+  importAction,
   showListTools = true,
   generatingInboundDraft = false,
   itemsLoading = false,
@@ -135,6 +133,11 @@ export default function PurchaseOrderOperationPanel({
     disabledReason: '请先选择一条采购订单',
   }
 
+  const deliveryDisabled = !hasSingleSelection || recordActionBusy || selectedLifecycleStatus !== 'approved'
+  const termsDisabled = !hasSingleSelection || recordActionBusy || !(
+    selectedLifecycleStatus === 'approved' ||
+    (selectedLifecycleStatus === 'closed' && selectedItems.some((item) => item.unit_price == null))
+  )
   return (
     <BusinessOperationPanel
       inWorkspace
@@ -218,12 +221,16 @@ export default function PurchaseOrderOperationPanel({
         </>
       }
       actions={showListTools ? (
-        <BusinessListToolbarActions
-          onExport={exportOrders}
-          exportDisabled={exportDisabled || exporting || orders.length === 0}
-          exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
-          onOpenColumnOrder={() => setColumnOrderOpen(true)}
-        />
+        <Space wrap>
+          {importAction}
+          <BusinessListToolbarActions
+            exportItems={exportItems}
+            onExport={exportOrders}
+            exportDisabled={exportDisabled || exporting || orders.length === 0}
+            exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
+            onOpenColumnOrder={() => setColumnOrderOpen(true)}
+          />
+        </Space>
       ) : null}
       primaryAction={
         canCreate ? (
@@ -246,6 +253,7 @@ export default function PurchaseOrderOperationPanel({
     >
       <SelectionActionBar
         embedded
+        nodeHint={selectedRowKeys.length > 1 ? `批量打印 ${selectedRowKeys.length} 张合同` : undefined}
         selectedCount={selectedRowKeys.length}
         selectedLabel={selectedOrderDisplayText}
         selectedItems={selectedItems}
@@ -267,35 +275,42 @@ export default function PurchaseOrderOperationPanel({
           disabledReason={
             recordActionBusy
               ? '当前订单操作完成后可查看'
-              : '请先选择一条采购订单'
+              : '请只选择一条采购订单'
           }
         >
           <Button
             data-business-action-key="purchase-details"
             data-business-action-role="view"
             size="small"
-            icon={<EyeOutlined />}
+            icon={recordActionIcons.view}
             disabled={!hasSingleSelection || recordActionBusy}
             onClick={() => openDetails(singleSelectedOrder)}
           >
             查看详情
           </Button>
         </BusinessActionTooltip>
-        {canUpdate && selectedLifecycleStatus === 'approved' ? (
-          <Button size="small" data-business-action-key="purchase-update-delivery" disabled={recordActionBusy} onClick={() => openDeliveryModal(singleSelectedOrder)}>
-            维护交期
-          </Button>
+        {canUpdate ? (
+          <BusinessActionTooltip
+            disabled={deliveryDisabled}
+            disabledReason={!hasSingleSelection ? '请选择一张采购订单' : recordActionBusy ? '请等待当前订单操作完成' : '仅已审批的采购订单可维护交期'}
+          >
+            <Button icon={recordActionIcons.delivery} size="small" data-business-action-key="purchase-update-delivery" disabled={deliveryDisabled} onClick={() => openDeliveryModal(singleSelectedOrder)}>
+              维护交期
+            </Button>
+          </BusinessActionTooltip>
         ) : null}
-        {canCompleteTerms && (selectedLifecycleStatus === 'approved' || (selectedLifecycleStatus === 'closed' && selectedItems.some((item) => item.unit_price == null))) ? (
-          <Button size="small" data-business-action-key="purchase-complete-terms" disabled={recordActionBusy} onClick={() => openTermsModal(singleSelectedOrder)}>
-            补齐价格与交期
-          </Button>
+        {canCompleteTerms ? (
+          <BusinessActionTooltip
+            disabled={termsDisabled}
+            disabledReason={!hasSingleSelection ? '请选择一张采购订单' : recordActionBusy ? '请等待当前订单操作完成' : '仅已审批或已关闭且缺价的采购订单可补齐条款'}
+          >
+            <Button icon={recordActionIcons.terms} size="small" data-business-action-key="purchase-complete-terms" disabled={termsDisabled} onClick={() => openTermsModal(singleSelectedOrder)}>
+              补齐价格与交期
+            </Button>
+          </BusinessActionTooltip>
         ) : null}
         {canUpdate ? (
           <BusinessActionTooltip
-            visible={
-              !singleSelectedOrder || selectedLifecycleStatus === 'draft'
-            }
             disabled={
               !selectedOrderCanEdit || !referenceDataReady || recordActionBusy
             }
@@ -315,7 +330,7 @@ export default function PurchaseOrderOperationPanel({
               data-business-action-key="purchase-edit"
               data-business-action-role="edit"
               size="small"
-              icon={<EditOutlined />}
+              icon={recordActionIcons.edit}
               loading={itemsLoading}
               disabled={
                 !selectedOrderCanEdit || !referenceDataReady || recordActionBusy
@@ -344,10 +359,10 @@ export default function PurchaseOrderOperationPanel({
                 data-business-action-key="related-records"
                 data-business-action-role="related"
                 size="small"
-                icon={<LinkOutlined />}
+                icon={recordActionIcons.related}
                 disabled={relatedActionAvailability.disabled}
               >
-                相关单据 <DownOutlined />
+                相关单据 <DownOutlined aria-hidden="true" />
               </Button>
             </Dropdown>
           </BusinessActionTooltip>
@@ -365,12 +380,6 @@ export default function PurchaseOrderOperationPanel({
         ) : null}
         {canCreateInboundDraftAction ? (
           <BusinessActionTooltip
-            visible={
-              !singleSelectedOrder ||
-              ['draft', 'submitted', 'approved'].includes(
-                selectedLifecycleStatus
-              )
-            }
             disabled={
               !canGenerateInboundDraft ||
               inboundReferenceDataState !== 'ready' ||
@@ -382,7 +391,7 @@ export default function PurchaseOrderOperationPanel({
               !singleSelectedOrder
                 ? '请先选择一条采购订单'
                 : selectedLifecycleStatus !== 'approved'
-                  ? '采购订单审核通过后，由仓库登记实际到货'
+                  ? '只有已批准的采购订单可登记到货'
                   : inboundReferenceDataState !== 'ready'
                     ? inboundReferenceDataState === 'loading'
                       ? '入库仓库资料加载完成后可生成'
@@ -399,7 +408,7 @@ export default function PurchaseOrderOperationPanel({
               data-business-action-role="primary"
               size="small"
               type="primary"
-              icon={<ImportOutlined />}
+              icon={recordActionIcons.receive}
               disabled={
                 !canGenerateInboundDraft ||
                 inboundReferenceDataState !== 'ready' ||
@@ -415,7 +424,7 @@ export default function PurchaseOrderOperationPanel({
           </BusinessActionTooltip>
         ) : null}
         <BusinessActionTooltip
-          selectionActionPriority={printSelectionCount > 1 ? 120 : 40}
+          selectionActionPriority={40}
           disabled={!printSelectionReady || recordActionBusy}
           disabledReason={
             recordActionBusy
@@ -429,7 +438,7 @@ export default function PurchaseOrderOperationPanel({
             data-business-action-key="print-contract"
             data-business-action-role="output"
             size="small"
-            icon={<FileTextOutlined />}
+            icon={recordActionIcons.print}
             disabled={!printSelectionReady || recordActionBusy}
             loading={printingContract}
             onClick={() => {
@@ -440,7 +449,7 @@ export default function PurchaseOrderOperationPanel({
               printPurchaseContracts(selectedPrintOrders)
             }}
           >
-            {printSelectionCount > 1 ? '批量打印合同' : '打印合同'}
+            打印合同
           </Button>
         </BusinessActionTooltip>
         {secondaryLifecycleActions.map((action) => (

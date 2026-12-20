@@ -345,6 +345,11 @@ func (r *inventoryRepo) submitInventoryOperation(
 	if affected != 1 {
 		return nil, biz.ErrInventoryOperationVersionConflict
 	}
+	if row.OperationType == biz.InventoryOperationManualAdjustment {
+		if err := recordDocumentTransition(ctx, tx.client, "inventory_operation", row.ID, "submit", row.Status, biz.InventoryOperationStatusSubmitted, in.ActorID, ""); err != nil {
+			return nil, err
+		}
+	}
 	if command != nil {
 		if err := recordProcessDomainCommandResultInInventoryTx(ctx, tx, command, commandResult, in.ActorID); err != nil {
 			return nil, err
@@ -405,6 +410,11 @@ func (r *inventoryRepo) approveInventoryOperation(
 	}
 	if affected != 1 {
 		return nil, biz.ErrInventoryOperationVersionConflict
+	}
+	if row.OperationType == biz.InventoryOperationManualAdjustment {
+		if err := recordDocumentTransition(ctx, tx.client, "inventory_operation", row.ID, "approve", row.Status, biz.InventoryOperationStatusApproved, in.ActorID, in.Reason); err != nil {
+			return nil, err
+		}
 	}
 	if command != nil {
 		if err := recordProcessDomainCommandResultInInventoryTx(ctx, tx, command, commandResult, in.ActorID); err != nil {
@@ -467,6 +477,11 @@ func (r *inventoryRepo) rejectInventoryOperation(
 	}
 	if affected != 1 {
 		return nil, biz.ErrInventoryOperationVersionConflict
+	}
+	if row.OperationType == biz.InventoryOperationManualAdjustment {
+		if err := recordDocumentTransition(ctx, tx.client, "inventory_operation", row.ID, "reject", row.Status, biz.InventoryOperationStatusRejected, in.ActorID, in.Reason); err != nil {
+			return nil, err
+		}
 	}
 	if command != nil {
 		if err := recordProcessDomainCommandResultInInventoryTx(ctx, tx, command, commandResult, in.ActorID); err != nil {
@@ -551,6 +566,11 @@ func (r *inventoryRepo) postInventoryOperation(
 	}
 	if affected != 1 {
 		return nil, biz.ErrInventoryOperationVersionConflict
+	}
+	if row.OperationType == biz.InventoryOperationManualAdjustment {
+		if err := recordDocumentTransition(ctx, tx.client, "inventory_operation", row.ID, "post", row.Status, biz.InventoryOperationStatusPosted, in.ActorID, ""); err != nil {
+			return nil, err
+		}
 	}
 	if command != nil {
 		if err := recordProcessDomainCommandResultInInventoryTx(ctx, tx, command, commandResult, in.ActorID); err != nil {
@@ -676,6 +696,11 @@ func (r *inventoryRepo) CancelInventoryOperation(ctx context.Context, in *biz.In
 	}
 	if affected != 1 {
 		return nil, biz.ErrInventoryOperationVersionConflict
+	}
+	if row.OperationType == biz.InventoryOperationManualAdjustment {
+		if err := recordDocumentTransition(ctx, tx.client, "inventory_operation", row.ID, "cancel", row.Status, biz.InventoryOperationStatusCancelled, in.ActorID, in.Reason); err != nil {
+			return nil, err
+		}
 	}
 	if biz.InventoryOperationRequiresApproval(row.OperationType) {
 		compensatedCommands := []string{}

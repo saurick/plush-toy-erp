@@ -99,6 +99,10 @@ test('instance filtering retains URL context, true statuses and registered flow 
     respond: success,
   })
   assert.equal(view.container.querySelectorAll('[data-task-record]').length, 2)
+  const overview = view.container.querySelector('[aria-label="已读取任务分布"]')
+  assert.match(overview.textContent, /生产加工 · 2.*1 项待处理/u)
+  assert.match(overview.textContent, /异常处理 · 1.*1 项受阻/u)
+  assert.doesNotMatch(overview.textContent, /成品入库|对账结清/u)
   assert(view.container.textContent.includes('最多展示 100 项'))
   assert.equal(
     view.container.querySelectorAll('time').length,
@@ -153,6 +157,7 @@ test('read failure clears records and retry uses the same task', async (t) => {
       denied ? { code: 1, message: '读取失败' } : success(rpc),
   })
   assert(view.container.textContent.includes('关联任务读取失败'))
+  assert.equal(view.container.querySelector('[aria-label="已读取任务分布"]') === null, true)
   assert.equal(view.container.querySelectorAll('[data-task-record]').length, 0)
   denied = false
   await view.click('重新读取')

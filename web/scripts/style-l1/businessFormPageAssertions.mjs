@@ -225,7 +225,7 @@ export async function assertSharedLineActions(editor) {
 
 export async function assertBusinessNoteTextAreas(root) {
   const notes = await root.locator('input, textarea').evaluateAll((nodes) => nodes
-    .filter((node) => node.getClientRects().length > 0 && node.clientWidth > 0)
+    .filter((node) => node.getClientRects().length > 0 && node.clientWidth > 0 && !node.closest('.erp-bom-search'))
     .filter((node) => /备注/u.test([
       node.getAttribute('aria-label'),
       ...[...(node.labels || [])].map((label) => label.textContent),

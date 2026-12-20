@@ -1,15 +1,23 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
-import { PlusOutlined } from '@ant-design/icons'
-import { Button, Checkbox, Form, Input, Tag, Typography } from 'antd'
-import SearchInput from '@/common/components/SearchInput'
-import AppModal from '@/common/components/modal/AppModal.jsx'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { ApartmentOutlined, ClockCircleOutlined, EditOutlined, EyeOutlined, HistoryOutlined, LayoutOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { Button, Form, Input, Tag, Typography } from 'antd'
+import { useDevReadingHistory } from '../components/useDevReadingHistory.js'
+import DevPageHeader from '../components/DevPageHeader.jsx'
+import { BusinessDataTable, ToolbarButton, BusinessOperationPanel, BusinessSearchInput, SelectFilter, SelectionActionBar, SelectionClearAction } from '@/erp/components/business-list/BusinessListLayout.jsx'
+import { BusinessListToolbarActions } from '@/erp/components/business-list/BusinessListToolbarActions.jsx'
+import { ColumnOrderModal } from '@/erp/components/business-list/ColumnOrderModal.jsx'
+import { applyModuleColumnOrder, applyModuleColumnVisibility } from '@/erp/utils/moduleTableColumns.mjs'
+import BusinessFormPage from '@/erp/components/business-list/BusinessFormPage.jsx'
+import BusinessFormSection from '@/erp/components/business-list/BusinessFormSection.jsx'
+import BusinessDetailsModal from '@/erp/components/business-list/BusinessDetailsModal.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
-import FilterChip from '@/common/components/navigation/FilterChip'
+import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
-import AppTable from '@/common/components/table/AppTable.jsx'
 import { DateInput, DateRangeFilter } from '@/erp/components/business-list/BusinessDateInputs.jsx'
-import DevProductCoreDecisionDiff, { DecisionVersionHeading, ProductChangeReference } from '../components/DevProductCoreDecisionDiff.jsx'
+import { ProductChangeReference } from '../components/DevProductCoreDecisionDiff.jsx'
+import DecisionVersions, { DECISION_FIELDS, changeContent, decisionFacts } from '../components/DevDecisionVersions.jsx'
+import DevProductCoreTrace, { ChangeEvidence } from '../components/DevProductCoreTrace.jsx'
 import DevProductChangeImpact from '../components/DevProductChangeImpact.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
 import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
@@ -33,33 +41,21 @@ import {
   readProductChangeRecords,
   saveProductChangeRecord,
 } from '../config/devProductCoreChangeApi.mjs'
-import '../styles/dev-product-core-changes.css'
 
 const { Text } = Typography
-const PAGE_SIZE = 12
+const PAGE_SIZE = 10
 const DRAFT_STORAGE = 'plush.workbench.product-change-drafts.v1'
 const EMPTY_FILTERS = { query: '', area: null, type: null, status: null, updatedFrom: '', updatedTo: '' }
 const STATUS_COLORS = { pending: 'warning', confirmed: 'success', closed: 'default' }
-const EVENT_LABELS = { created: '新增变更', corrected: '修正记录', decided: '追加决定' }
+const EVENT_LABELS = { created: '新增变更', corrected: '修正记录', decided: '追加决定', verified: '本地验证', acceptance: '验收反馈' }
 const EDIT_TITLES = { create: '新增变更', correct: '修正记录', decide: '追加决定' }
 const HISTORY_VIEWS = [
   { value: 'detail', label: '详情' },
   { value: 'impact', label: '影响范围' },
   { value: 'versions', label: '决定版本' },
+  { value: 'trace', label: '交付追踪' },
   { value: 'history', label: '修改历史' },
 ]
-const DECISION_COMPARISON_FIELDS = [
-  { key: 'rule', label: '确认规则' },
-  { key: 'scope', label: '生效范围与在途处理' },
-  { key: 'reason', label: '变更原因' },
-  { key: 'acceptance', label: PRODUCT_CHANGE_SPEC_FIELDS.acceptance },
-  { key: 'effectiveOn', label: '生效日期' },
-  { key: 'confirmation', label: '确认依据' },
-  ...['boundary', 'exceptions', 'summary', 'diagram', 'attachments']
-    .map((key) => ({ key, label: PRODUCT_CHANGE_SPEC_FIELDS[key] })),
-]
-const DECISION_FIELDS = [{ key: 'previousRule', label: '原规则或现状' }, ...DECISION_COMPARISON_FIELDS]
-
 const options = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }))
 const AREA_OPTIONS = options(PRODUCT_CHANGE_AREAS)
 const TYPE_OPTIONS = options(PRODUCT_CHANGE_TYPES)
@@ -183,24 +179,19 @@ function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConfl
   const confirm = () => { if (unresolved) save(unresolved); else form.submit() }
 
   return (
-    <AppModal
+    <BusinessFormPage
       open
+      form={form}
+      baselineKey={record?.id}
       title={isDecision ? `${EDIT_TITLES[action]} · 第 ${decisionCount(record) + 1} 版` : EDIT_TITLES[action]}
-      width={620}
-      closable={!pending}
-      keyboard={!pending}
-      maskClosable={!pending}
-      styles={{ body: { maxHeight: 'calc(100dvh - 190px)', overflowY: 'auto' } }}
-      footer={(
-        <>
-          <Button disabled={pending || Boolean(unresolved)} onClick={() => { if (!saving.current) onClose() }}>取消</Button>
-          <Button disabled={pending} onClick={park}>暂存并返回</Button>
-          <Button type="primary" loading={pending} disabled={!unresolved && conflicts.length > 0} onClick={confirm}>
-            {unresolved ? '重试保存' : isDecision ? '保存新决定' : '保存记录'}
-          </Button>
-        </>
-      )}
-      onCancel={park}
+      confirmLoading={pending}
+      onCancel={unresolved ? park : onClose}
+      onOk={confirm}
+      validateOnSave={false}
+      minimumSections={2}
+      okText={unresolved ? '重试保存' : isDecision ? '保存新决定' : '保存记录'}
+      okButtonProps={{ disabled: !unresolved && conflicts.length > 0 }}
+      secondaryAction={<Button disabled={pending} onClick={park}>暂存草稿</Button>}
     >
       {error && <WorkbenchNotice tone="error" title={error} />}
       {unresolved && <WorkbenchNotice tone="warning" title="上次保存结果待核对，请重试保存。" />}
@@ -225,9 +216,9 @@ function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConfl
           })}
         </WorkbenchSection>
       )}
-      <Form form={form} layout="vertical" initialValues={initialValues} onFinish={submit} disabled={pending || Boolean(unresolved) || conflicts.length > 0}>
+      <Form className="erp-business-action-form" form={form} layout="vertical" initialValues={initialValues} onFinish={submit} disabled={pending || Boolean(unresolved) || conflicts.length > 0}>
         {isDecision ? (
-          <>
+          <BusinessFormSection title="决定内容" layout="content">
             {previous
               ? <WorkbenchFacts items={[{ label: '当前规则', value: previous.rule }]} />
               : <ChangeField name="previousRule" label="原规则或业务现状" required multiline />}
@@ -240,10 +231,9 @@ function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConfl
               <ChangeField name="confirmation" label="确认依据" required />
             </div>
             <ChangeField name="reason" label="变更原因" required />
-            <RequirementFields confirming />
-          </>
+          </BusinessFormSection>
         ) : (
-          <>
+          <BusinessFormSection title="基本信息" layout="content">
             <ChangeField name="title" label="事项名称" required />
             <div className="erp-dev-product-changes-form-pair">
               <Form.Item name="area" label="模块" rules={[{ required: true, message: '请选择模块。' }]}>
@@ -265,34 +255,15 @@ function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConfl
               </Form.Item>
             )}
             <ChangeField name="source" label="来源引用" />
-            <RequirementFields />
-            {action === 'correct' && <ChangeField name="note" label="修正说明（可选）" />}
-          </>
+          </BusinessFormSection>
         )}
+        <BusinessFormSection title="需求与验收" layout="content">
+          <RequirementFields confirming={isDecision} />
+          {action === 'correct' && <ChangeField name="note" label="修正说明（可选）" />}
+        </BusinessFormSection>
       </Form>
-    </AppModal>
+    </BusinessFormPage>
   )
-}
-
-function changeContent(key, value) {
-  if (key !== 'diagram' && key !== 'attachments') return value || '未填写'
-  const links = [...new Set((value || '').split(/\r\n|\r|\n/u).filter(isProductChangeReference))]
-  if (!links.length) return '未填写'
-  return (
-    <ul className="erp-dev-product-changes-reference-list">
-      {links.map((link) => (
-        <li key={link}><ProductChangeReference value={link} /></li>
-      ))}
-    </ul>
-  )
-}
-
-function decisionFacts(decision, ruleLabel = '新规则') {
-  return DECISION_FIELDS.filter(({ key }) => decision[key]).map(({ key, label }) => ({
-    key,
-    label: key === 'rule' ? ruleLabel : label,
-    value: changeContent(key, decision[key]),
-  }))
 }
 
 function changeFieldValue(field, value) {
@@ -319,6 +290,7 @@ function ChangeHistory({ events, onOpenVersion }) {
               <Button type="link" size="small" onClick={() => onOpenVersion(event.decisionVersion)}>查看这一版</Button>
             </div>
           )}
+          {['verified', 'acceptance'].includes(event.type) && <ChangeEvidence event={event} />}
           {event.changes && (
             <WorkbenchFacts items={event.changes.map(({ field, before, after }) => ({
               key: field,
@@ -339,84 +311,33 @@ function ChangeHistory({ events, onOpenVersion }) {
   )
 }
 
-function DecisionVersions({ versions, selection, onSelectionChange }) {
-  const latest = versions[0]
-  if (!latest) return <Text type="secondary">暂无决定版本。追加决定后可在这里查看。</Text>
-
-  const viewed = versions.find(({ decisionVersion }) => decisionVersion === selection?.viewed) || latest
-  const compared = selection ? selection.compared : versions[1]?.decisionVersion
-  const comparison = versions.find(({ decisionVersion }) => decisionVersion === compared && decisionVersion !== viewed.decisionVersion)
-  const onlyChanges = selection?.onlyChanges ?? true
-  const current = { viewed: viewed.decisionVersion, compared: comparison?.decisionVersion ?? null, onlyChanges }
-  const versionOptions = versions.slice().reverse().map(({ decisionVersion }) => ({
-    value: decisionVersion,
-    label: `第 ${decisionVersion} 版`,
-  }))
-
-  return (
-    <div className="erp-dev-product-changes-versions">
-      {versions.length > 1 && (
-        <div className="erp-dev-product-changes-version-tools">
-          <div role="group" aria-label="查看决定版本" className="erp-dev-product-changes-viewed">
-            <Text type="secondary">查看</Text>
-            {versionOptions.map(({ value, label }) => (
-              <Button
-                key={value}
-                size="small"
-                type={value === current.viewed ? 'primary' : 'default'}
-                aria-pressed={value === current.viewed}
-                onClick={() => onSelectionChange({ ...current, viewed: value, compared: current.compared === value ? current.viewed : current.compared })}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-          <div className="erp-dev-product-changes-compare-tools">
-            <AppSelect
-              className="erp-dev-product-changes-version-select"
-              label="对比"
-              aria-label="对比版本"
-              options={[{ value: 'single', label: '单版查看' }, ...versionOptions.filter(({ value }) => value !== current.viewed)]}
-              value={current.compared ?? 'single'}
-              allowClear={false /* 不可清空：比较模式使用明确的对比版本或单版查看。 */}
-              onChange={(value) => onSelectionChange({ ...current, compared: value === 'single' ? null : value })}
-            />
-            {comparison && (
-              <Checkbox checked={onlyChanges} onChange={(event) => onSelectionChange({ ...current, onlyChanges: event.target.checked })}>只看变化</Checkbox>
-            )}
-          </div>
-        </div>
-      )}
-      {comparison ? (
-        <DevProductCoreDecisionDiff
-          comparison={comparison}
-          viewed={viewed}
-          fields={DECISION_COMPARISON_FIELDS.filter(({ key }) => comparison.decision[key] || viewed.decision[key])}
-          onlyChanges={onlyChanges}
-        />
-      ) : (
-        <>
-          <DecisionVersionHeading version={viewed} />
-          <WorkbenchFacts items={decisionFacts(viewed.decision, '当时确认的规则')} />
-        </>
-      )}
-    </div>
-  )
-}
-
-function ChangeDetail({ record, reading, onReadingChange, returnButton, onClose, onEdit, captureSourceContext }) {
+function ChangeDetail({ record, reading, onReadingChange, detailHeading, onClose, onEdit, captureSourceContext }) {
   const history = useMemo(() => productChangeHistory(record), [record])
   const versions = history.filter(({ type }) => type === 'decided')
   const latestDecision = versions[0]
   const decision = latestDecision?.decision
   const panel = useRef(null)
   const impactDecisionButton = useRef(null)
+  const navigate = useNavigate()
+  const openedFromImpact = useRef(false)
   const view = reading?.view ?? 'detail'
   const returnToImpact = view === 'versions' && reading?.returnToImpact === true
+  const rememberImpact = useDevReadingHistory(() => ({ view, returnToImpact }), (frame) => {
+    openedFromImpact.current = frame.returnToImpact
+    onReadingChange(frame)
+    requestAnimationFrame(() => {
+      const target = frame.view === 'impact' ? impactDecisionButton : detailHeading
+      target.current?.focus()
+    })
+  })
   const changeView = (value) => onReadingChange({ view: value, returnToImpact: view === 'impact' && value === 'versions' })
   const close = () => {
     if (!returnToImpact) {
       onClose()
+      return
+    }
+    if (openedFromImpact.current) {
+      navigate(-1)
       return
     }
     changeView('impact')
@@ -431,10 +352,9 @@ function ChangeDetail({ record, reading, onReadingChange, returnButton, onClose,
   return (
     <WorkbenchSection
       className="erp-dev-product-changes-detail"
-      title={<>{record.title} <ChangeStatus status={record.status} /></>}
+      title={<><span tabIndex={-1} ref={detailHeading}>{record.title}</span> <ChangeStatus status={record.status} /></>}
       aria-label="变更详情"
       description={[PRODUCT_CHANGE_AREAS[record.area], record.feature, PRODUCT_CHANGE_TYPES[record.type], latestDecision && `${latestDecision.decisionVersion} 版决定`].filter(Boolean).join(' · ')}
-      actions={<Button ref={returnButton} type="link" size="small" onClick={close}>{returnToImpact ? '返回影响关系' : '返回列表'}</Button>}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented && event.target.getAttribute('aria-expanded') !== 'true') {
           event.stopPropagation()
@@ -458,8 +378,10 @@ function ChangeDetail({ record, reading, onReadingChange, returnButton, onClose,
                 ref={impactDecisionButton}
                 size="small"
                 onClick={() => {
+                  openedFromImpact.current = true
+                  rememberImpact()
                   changeView('versions')
-                  requestAnimationFrame(() => returnButton.current?.focus())
+                  requestAnimationFrame(() => detailHeading.current?.focus())
                 }}
               >
                 查看决定版本
@@ -468,6 +390,15 @@ function ChangeDetail({ record, reading, onReadingChange, returnButton, onClose,
             <DevProductChangeImpact record={record} captureSourceContext={captureSourceContext} />
           </div>
         ) : null}
+        {view === 'trace' && (
+          <DevProductCoreTrace
+            record={record}
+            versions={versions}
+            selected={reading?.trace}
+            captureSourceContext={captureSourceContext}
+            onSelect={(trace) => onReadingChange({ trace })}
+          />
+        )}
         {view === 'history' && <ChangeHistory events={history} onOpenVersion={openVersion} />}
         {view === 'versions' && (
           <DecisionVersions versions={versions} selection={reading?.versionSelection} onSelectionChange={(versionSelection) => onReadingChange({ versionSelection })} />
@@ -488,10 +419,10 @@ function ChangeDetail({ record, reading, onReadingChange, returnButton, onClose,
   )
 }
 
-function useLedgerLayout(ref, active) {
+function useLedgerLayout(ref) {
   const [mode, setMode] = useState('inline')
   useLayoutEffect(() => {
-    if (!active || !ref.current) return undefined
+    if (!ref.current) return undefined
     const element = ref.current
     const update = () => {
       const width = element.clientWidth
@@ -501,19 +432,25 @@ function useLedgerLayout(ref, active) {
     const observer = new ResizeObserver(update)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [ref, active])
+  }, [ref])
   return mode
 }
 
-export default function DevProductCoreChanges({ active }) {
+export default function DevProductCoreChanges({ traceId }) {
   const location = useLocation()
   const previous = location.state?.flowRestoreFrame?.sourceContext?.productChange
   const [records, setRecords] = useState(null)
   const [loadIssue, setLoadIssue] = useState('')
   const [filters, setFilters] = useState(previous?.filters || EMPTY_FILTERS)
   const [page, setPage] = useState(previous?.page || 1)
-  const [selectedId, setSelectedId] = useState(previous?.selectedId || null)
-  const [reading, setReading] = useState(previous?.reading || {})
+  const [selectedId, setSelectedId] = useState(previous?.selectedId || traceId || location.state?.productChangeId || null)
+  const [checked, setChecked] = useState(selectedId ? [selectedId] : [])
+  const [split, setSplit] = useState(false)
+  const [impact, setImpact] = useState(previous?.impact || false)
+  const [sorting, setSorting] = useState(previous?.sorting || { key: 'updatedAt', order: 'descend' })
+  const [settings, setSettings] = useState({ order: [], hidden: [] })
+  const [columnsOpen, setColumnsOpen] = useState(false)
+  const [reading, setReading] = useState(previous?.reading || (traceId ? { [traceId]: { view: 'trace' } } : {}))
   const [drafts, setDrafts] = useState(readDrafts)
   const [editor, setEditor] = useState(null)
   const [feedback, setFeedback] = useState(null)
@@ -522,18 +459,34 @@ export default function DevProductCoreChanges({ active }) {
   const editOpener = useRef(null)
   const search = useRef(null)
   const layout = useRef(null)
-  const returnButton = useRef(null)
-  const mode = useLedgerLayout(layout, active)
+  const detailHeading = useRef(null)
+  const mode = useLedgerLayout(layout)
   const matching = useMemo(() => filterProductChangeRecords(records || [], { ...filters, status: null }), [records, filters])
-  const filtered = filters.status ? matching.filter(({ status }) => status === filters.status) : matching
+  const filtered = useMemo(() => {
+    const rows = filters.status ? matching.filter(({ status }) => status === filters.status) : matching.slice()
+    const value = (r) => {
+      switch (sorting.key) {
+        case 'updatedAt': return Date.parse(r.events.at(-1).at)
+        case 'version': return decisionCount(r)
+        case 'status': return PRODUCT_CHANGE_STATUSES[r.status]
+        case 'area': return PRODUCT_CHANGE_AREAS[r.area]
+        case 'type': return PRODUCT_CHANGE_TYPES[r.type]
+        default: return r[sorting.key] || ''
+      }
+    }
+    const collator = new Intl.Collator('zh-CN', { numeric: true })
+    return rows.sort((a, b) => collator.compare(value(a), value(b)) * (sorting.order === 'ascend' ? 1 : -1))
+  }, [matching, filters.status, sorting])
   const selectedIndex = filtered.findIndex(({ id }) => id === selectedId)
   const selected = filtered[selectedIndex]
   const visiblePage = selected
     ? Math.floor(selectedIndex / PAGE_SIZE) + 1
     : Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)))
-  const inline = mode !== 'split' && Boolean(selected)
+  const checkedRows = filtered.filter(({ id }) => checked.includes(id))
+  const current = checkedRows.length === 1 ? checkedRows[0] : null
+  const side = split && mode === 'split' && !impact
   const captureSourceContext = () => ({
-    productChange: { filters, page: visiblePage, selectedId, reading: selectedId ? { [selectedId]: reading[selectedId] } : {} },
+    productChange: { filters, impact, sorting, page: visiblePage, selectedId, reading: selectedId ? { [selectedId]: reading[selectedId] } : {} },
   })
 
   const load = useCallback(async () => {
@@ -551,20 +504,21 @@ export default function DevProductCoreChanges({ active }) {
   }, [])
 
   useEffect(() => {
-    if (!active) return undefined
     load()
     window.addEventListener('focus', load)
     return () => {
       request.current += 1
       window.removeEventListener('focus', load)
     }
-  }, [active, load])
+  }, [load])
 
   function changeFilters(nextFilters) {
     setFilters(nextFilters)
     setPage(1)
+    setChecked([])
+    setSelectedId(null)
+    setImpact(false)
     setFeedback(null)
-    if (selected && !filterProductChangeRecords(records, nextFilters).some(({ id }) => id === selectedId)) setSelectedId(null)
   }
 
   function filter(field, value) {
@@ -576,11 +530,27 @@ export default function DevProductCoreChanges({ active }) {
   }
 
   function focusDetail() {
-    requestAnimationFrame(() => returnButton.current?.focus())
+    requestAnimationFrame(() => detailHeading.current?.focus())
   }
 
-  function openDetail(record, event, view) {
-    opener.current = event.currentTarget
+  const rememberChange = useDevReadingHistory(() => ({ selectedId, reading, page, filters, impact, checked, split }), (frame) => {
+    setImpact(frame.impact)
+    setChecked(frame.checked)
+    setSplit(frame.split)
+    setReading(frame.reading)
+    setFilters(frame.filters)
+    setPage(frame.page)
+    if (frame.selectedId) {
+      setSelectedId(frame.selectedId)
+      focusDetail()
+    } else closeDetail()
+  })
+
+  function openDetail(record, trigger, view) {
+    rememberChange()
+    opener.current = trigger?.matches('tr') ? document.getElementById(`change-title-${record.id}`) : trigger
+    setChecked([record.id])
+    setImpact(view === 'impact')
     setSelectedId(record.id)
     updateReading(record.id, { view: view ?? reading[record.id]?.view ?? 'detail', returnToImpact: false })
     setFeedback(null)
@@ -589,10 +559,13 @@ export default function DevProductCoreChanges({ active }) {
 
   const closeDetail = () => {
     setPage(visiblePage)
+    setImpact(false)
     setSelectedId(null)
     setFeedback(null)
     requestAnimationFrame(() => {
-      if (opener.current?.isConnected) opener.current.focus()
+      // 从关系图回到列表时，原来的标题按钮可能已经重新挂载。
+      const target = opener.current?.isConnected ? opener.current : opener.current?.id && document.getElementById(opener.current.id)
+      if (target) target.focus()
       else search.current?.focus()
     })
   }
@@ -637,25 +610,39 @@ export default function DevProductCoreChanges({ active }) {
       if (value && !filterProductChangeRecords([record], { [field]: value }).length) nextFilters[field] = EMPTY_FILTERS[field]
     }
     setFilters(nextFilters)
+    setImpact(false)
+    setChecked([record.id])
     setRecords((current) => [...(current || []).filter(({ id }) => id !== record.id), record])
-    setSelectedId(record.id)
+    setSelectedId(side || action === 'decide' ? record.id : null)
+    setSorting({ key: 'updatedAt', order: 'descend' })
+    setPage(1)
     updateReading(record.id, action === 'decide' ? {
       view: 'versions', versionSelection: null, returnToImpact: selectedId === record.id && reading[record.id]?.view === 'impact',
     } : { view: action === 'correct' ? 'history' : 'detail', returnToImpact: false })
     updateDraft(editor.key)
     setEditor(null)
     setFeedback({ tone: 'success', title: action === 'decide' ? '新决定已保存。' : '记录已保存。' })
-    focusDetail()
+    requestAnimationFrame(() => {
+      if (side || action === 'decide') detailHeading.current?.focus()
+      else document.getElementById(`change-title-${record.id}`)?.focus()
+    })
+  }
+
+  function choose(ids) {
+    setChecked(ids)
+    setSelectedId(split && mode === 'split' && ids.length === 1 ? ids[0] : null)
+    setImpact(false)
+    setFeedback(null)
   }
 
   const compact = mode === 'compact'
-  const detail = selected && (
+  const detail = selected && !editor && (
     <ChangeDetail
       key={selected.id}
       record={selected}
       reading={reading[selected.id]}
       onReadingChange={(changes) => updateReading(selected.id, changes)}
-      returnButton={returnButton}
+      detailHeading={detailHeading}
       captureSourceContext={captureSourceContext}
       onClose={closeDetail}
       onEdit={(action, event) => openEditor(action, selected, event)}
@@ -665,150 +652,188 @@ export default function DevProductCoreChanges({ active }) {
   const columns = [
     {
       title: '事项',
-      dataIndex: 'title',
-      render: (title, record) => {
-        const count = decisionCount(record)
-        return (
-          <div className="erp-dev-product-changes-record-content">
-            <div className="erp-dev-product-changes-record-heading">
-              <Button type="link" size="small" className="erp-dev-product-changes-record-link" aria-current={record.id === selectedId ? 'true' : undefined} onClick={(event) => openDetail(record, event)}><strong>{title}</strong></Button>
-              <Button type="link" size="small" aria-label={`查看${title}的影响`} onClick={(event) => openDetail(record, event, 'impact')}>查看影响</Button>
-              {count > 0 && (
-                <Button type="link" size="small" aria-label={`查看${title}的决定版本`} onClick={(event) => openDetail(record, event, 'versions')}>第 {count} 版</Button>
-              )}
-            </div>
-            <Text type="secondary" className="erp-dev-product-changes-record-summary">{record.summary}</Text>
-          </div>
-        )
-      },
-    },
-    { title: '模块', dataIndex: 'area', width: compact ? 51 : 'calc(20px + 5cqw)', render: (value) => PRODUCT_CHANGE_AREAS[value] },
-    ...(compact ? [] : [
-      { title: '功能点', dataIndex: 'feature', width: 'calc(23px + 7cqw)', render: (value) => value || '—' },
-      { title: '类型', dataIndex: 'type', width: 'calc(72px + 2cqw)', render: (value) => PRODUCT_CHANGE_TYPES[value] },
-    ]),
-    { title: '处理状态', dataIndex: 'status', width: compact ? 86 : 'calc(73px + 2cqw)', render: (value) => <ChangeStatus status={value} /> },
-    ...(compact ? [] : [
-      { title: '最近更新', key: 'updatedAt', width: 'calc(45px + 8cqw)', render: (_, record) => <DevTimestamp value={record.events.at(-1).at} /> },
-    ]),
-    {
-      title: '操作',
-      key: 'actions',
-      width: compact ? 54 : 'calc(21px + 5cqw)',
-      align: 'center',
-      render: (_, record) => (
-        <Button type="link" size="small" className="erp-dev-product-changes-row-action" aria-label={`修改 ${record.title}`} onClick={(event) => openEditor('correct', record, event)}>
-          修改
-        </Button>
+dataIndex: 'title',
+      render: (title, record) => (
+        <Button type="link" size="small" id={`change-title-${record.id}`} className="erp-dev-product-changes-record-link" onClick={(event) => openDetail(record, event.currentTarget, 'detail')}>{title}</Button>
       ),
     },
+    { title: '模块', dataIndex: 'area', width: 90, render: (value) => PRODUCT_CHANGE_AREAS[value] },
+    { title: '功能点', dataIndex: 'feature', width: '17%', render: (value) => value || '—' },
+    { title: '类型', dataIndex: 'type', width: 112, render: (value) => PRODUCT_CHANGE_TYPES[value] },
+    { title: '处理状态', dataIndex: 'status', width: compact ? 96 : 116, render: (value) => <ChangeStatus status={value} /> },
+    { title: '决定版本', key: 'version', width: 110, render: (_, record) => decisionCount(record) ? `第 ${decisionCount(record)} 版` : '—' },
+    { title: '最近更新', key: 'updatedAt', width: 184, render: (_, record) => <DevTimestamp value={record.events.at(-1).at} /> },
   ]
+  const visibleColumns = applyModuleColumnVisibility(applyModuleColumnOrder(columns, settings.order), settings.hidden)
+    .filter(({ dataIndex, key }) => {
+      if (compact) return ['title', 'status'].includes(dataIndex)
+      if (side) return ['title', 'area', 'feature', 'status'].includes(dataIndex)
+      if (mode === 'inline') return dataIndex !== 'type' && key !== 'version'
+      return true
+    })
   const hasFilters = Object.values(filters).some(Boolean)
+  const filterCount = [filters.type, filters.area, filters.updatedFrom || filters.updatedTo].filter(Boolean).length
+  const selectedTitle = current && (compact ? '已选 1 条' : current.title)
+  const statuses = [
+    { value: 'all', label: '不限状态', count: matching.length },
+    ...STATUS_OPTIONS.map((option) => ({ ...option, count: matching.filter(({ status }) => status === option.value).length })),
+  ]
+  const changeStatus = (value) => filter('status', value && value !== 'all' ? value : null)
+  const create = <ToolbarButton type="primary" icon={<PlusOutlined aria-hidden />} disabled={!records || Boolean(loadIssue)} onClick={(event) => openEditor('create', undefined, event)}>新增变更</ToolbarButton>
+  const tools = !impact && <BusinessListToolbarActions showExport={false} onOpenColumnOrder={() => setColumnsOpen(true)} />
+  const locked = !current || Boolean(loadIssue)
+  const open = (view) => (event) => openDetail(current, event.currentTarget, view)
+  const resetList = () => { setImpact(false); setSelectedId(split && current ? current.id : null) }
 
   return (
     <>
-      <WorkbenchToolbar
-        className="erp-dev-product-changes-toolbar"
-        aria-label="变更记录筛选"
-        tools={
-          <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} disabled={records === null || Boolean(loadIssue)} onClick={(event) => openEditor('create', undefined, event)}>
-            新增变更
-          </Button>
-        }
-      >
-        <SearchInput
-          ref={search}
-          value={filters.query}
-          onSearch={(value) => filter('query', value.trim())}
-          placeholder={compact ? '搜索事项、规则或来源' : '搜索事项、功能点、规则或来源'}
-          aria-label="搜索需求变更"
-          allowClear
-        />
-        <AppSelect className="erp-dev-product-changes-filter" aria-label="筛选模块" placeholder="全部模块" value={filters.area} options={AREA_OPTIONS} onChange={(value) => filter('area', value)} />
-        <AppSelect className="erp-dev-product-changes-filter" aria-label="筛选类型" placeholder="全部类型" value={filters.type} options={TYPE_OPTIONS} onChange={(value) => filter('type', value)} />
-        <Text type="secondary" className="erp-dev-product-changes-count" aria-live="polite">{filtered.length} 项</Text>
-        <Button disabled={!hasFilters} onClick={() => changeFilters(EMPTY_FILTERS)}>清除筛选</Button>
-      </WorkbenchToolbar>
-      <WorkbenchToolbar aria-label="按状态和更新日期筛选">
-        <div className="erp-dev-product-changes-filter-group">
-          <FilterChip selected={!filters.status} count={matching.length} onClick={() => filter('status', null)}>全部</FilterChip>
-          {STATUS_OPTIONS.map(({ value, label }) => (
-            <FilterChip key={value} selected={filters.status === value} count={matching.filter(({ status }) => status === value).length} onClick={() => filter('status', value)}>
-              {label}
-            </FilterChip>
-          ))}
-        </div>
-        <DateRangeFilter
-          options={UPDATED_DATE_OPTIONS}
-          startValue={filters.updatedFrom}
-          endValue={filters.updatedTo}
-          today={productChangeLocalDate()}
-          labelPlacement="inline"
-          onRangeChange={(updatedFrom, updatedTo) => changeFilters({ ...filters, updatedFrom, updatedTo })}
-        />
-      </WorkbenchToolbar>
-      {Object.keys(drafts).length > 0 && (
-        <WorkbenchToolbar aria-label="继续填写草稿">
-          {Object.entries(drafts).map(([key, draft]) => {
-            if (!Object.hasOwn(EDIT_TITLES, draft?.action)) return null
-            const record = records?.find(({ id }) => id === draft.id)
-            if (!record && draft.action !== 'create') return null
-            const title = record?.title || draft.values?.title
-            return (
-              <Button type="link" className="erp-dev-product-changes-record-link" key={key} onClick={(event) => openEditor(draft.action, record, event)}>
-                继续{EDIT_TITLES[draft.action]}{title ? ` · ${title}` : ''}
-              </Button>
-            )
-          })}
-        </WorkbenchToolbar>
-      )}
-      {feedback && <WorkbenchNotice {...feedback} />}
-      {loadIssue && (
-        <WorkbenchNotice
-          tone="error"
-          title="暂时无法读取变更记录"
-          description={loadIssue}
-          action={<Button onClick={load}>重试</Button>}
+      {!editor && (
+        <DevPageHeader
+          title={<Typography.Title level={1}>需求变更</Typography.Title>}
+          tools={(
+            <>
+              <Button icon={<ReloadOutlined aria-hidden />} onClick={load}>刷新</Button>
+              {mode === 'split' && !impact && (
+                <Button
+                  icon={<LayoutOutlined aria-hidden />}
+                  aria-pressed={split}
+                  onClick={() => {
+                    setSplit(!split)
+                    setSelectedId(split ? null : current?.id)
+                  }}
+                >{split ? '取消分栏' : '分栏'}
+                </Button>
+              )}
+            </>
+          )}
         />
       )}
-      <div ref={layout} className="erp-dev-product-changes-layout" data-layout={mode} data-detail-open={Boolean(selected)}>
-        <WorkbenchSection flat aria-label="变更记录列表" className="erp-dev-product-changes-results">
-          <AppTable
-            rowKey="id"
-            size="small"
-            columns={columns}
-            dataSource={filtered}
-            loading={records === null && !loadIssue}
-            locale={{ emptyText: loadIssue ? '记录读取失败' : hasFilters ? '没有匹配的变更' : '暂无变更，可从「新增变更」登记。' }}
-            rowClassName={(record) => record.id === selectedId ? 'erp-dev-product-changes-selected' : ''}
-            tableLayout="fixed"
-            scroll={compact ? undefined : { x: 560 }}
-            pagination={filtered.length > PAGE_SIZE ? {
-              current: visiblePage,
-              pageSize: PAGE_SIZE,
-              showSizeChanger: false,
-              onChange: (value) => {
-                setPage(value)
-                setSelectedId(null)
-              },
-            } : false}
+      <main ref={layout} className="erp-dev-product-core-shell">
+        {editor ? (
+          <ChangeEditor
+            action={editor.action}
+            record={editor.record}
+            draft={editor.draft}
+            onClose={closeEditor}
+            onPark={closeEditor}
+            onSaved={saved}
+            onConflict={load}
           />
-          <Text type="secondary">记录保存在工作台专用数据库。</Text>
-          {inline ? detail : null}
-        </WorkbenchSection>
-        {!inline && detail}
-      </div>
-      {editor && (
-        <ChangeEditor
-          action={editor.action}
-          record={editor.record}
-          draft={editor.draft}
-          onClose={closeEditor}
-          onPark={closeEditor}
-          onSaved={saved}
-          onConflict={load}
-        />
-      )}
+        ) : (
+          <>
+            <BusinessOperationPanel
+              compact
+              contentSwitch={(
+                <SlidingTabList
+                  aria-label="变更视图"
+                  value={impact && selected ? 'impact' : 'list'}
+                  options={[{ value: 'list', label: '变更列表' }, { value: 'impact', label: '影响关系', disabled: !current }]}
+                  onChange={(view) => {
+                    if (view === 'list') resetList()
+                    else openDetail(current, document.activeElement, 'impact')
+                  }}
+                />
+              )}
+              commandSummary={compact ? (
+                <AppSelect
+                  aria-label="处理状态"
+                  placeholder="不限状态"
+                  value={filters.status || 'all'}
+                  options={statuses.map(({ value, label, count }) => ({ value, label: `${label} ${count}` }))}
+                  onChange={changeStatus}
+                />
+              ) : (
+                <FilterChipGroup aria-label="处理状态" value={filters.status || 'all'} options={statuses} onChange={changeStatus} />
+              )}
+              filters={(
+                <>
+                  <BusinessSearchInput inputRef={search} value={filters.query} onSearch={(value) => filter('query', value.trim())} placeholder="搜事项、规则或来源" aria-label="搜索需求变更" />
+                  <SelectFilter label="模块" aria-label="筛选模块" placeholder="全部模块" value={filters.area} options={AREA_OPTIONS} onChange={(value) => filter('area', value)} />
+                  <SelectFilter label="类型" aria-label="筛选类型" placeholder="全部类型" value={filters.type} options={TYPE_OPTIONS} onChange={(value) => filter('type', value)} />
+                  <DateRangeFilter options={UPDATED_DATE_OPTIONS} startValue={filters.updatedFrom} endValue={filters.updatedTo} today={productChangeLocalDate()} labelPlacement="inline" onRangeChange={(updatedFrom, updatedTo) => changeFilters({ ...filters, updatedFrom, updatedTo })} />
+                </>
+              )}
+              activeFilterCount={filterCount}
+              onClearFilters={() => changeFilters({ ...EMPTY_FILTERS, query: filters.query, status: filters.status })}
+              actions={compact ? <>{tools}{create}</> : tools}
+              primaryAction={!compact && create}
+            >
+              <SelectionActionBar embedded selectedCount={checkedRows.length} selectedLabel={selectedTitle || (checkedRows.length > 1 ? `已选 ${checkedRows.length} 条，请单选办理` : undefined)} selectedItems={checkedRows}>
+                <SelectionClearAction selectedCount={checkedRows.length} onClear={() => choose([])} />
+                <Button icon={<EditOutlined aria-hidden />} data-business-action-role="edit" disabled={locked} onClick={(event) => openEditor('correct', current, event)}>修正记录</Button>
+                <Button icon={<PlusOutlined aria-hidden />} data-business-action-role="primary" disabled={locked} onClick={(event) => openEditor('decide', current, event)}>追加决定</Button>
+                <Button icon={<EyeOutlined aria-hidden />} data-business-action-role="view" disabled={!current} onClick={open('detail')}>查看详情</Button>
+                <Button icon={<ApartmentOutlined aria-hidden />} data-business-action-role="related" disabled={!current} onClick={open('impact')}>影响范围</Button>
+                <Button icon={<ClockCircleOutlined aria-hidden />} data-business-action-role="related" disabled={!current} onClick={open('trace')}>交付追踪</Button>
+                <Button icon={<HistoryOutlined aria-hidden />} data-business-action-role="related" disabled={!current} onClick={open('history')}>修改历史</Button>
+              </SelectionActionBar>
+            </BusinessOperationPanel>
+            {Object.keys(drafts).length > 0 && (
+              <WorkbenchToolbar aria-label="继续填写草稿">
+                {Object.entries(drafts).map(([key, draft]) => {
+                  if (!Object.hasOwn(EDIT_TITLES, draft?.action)) return null
+                  const record = records?.find(({ id }) => id === draft.id)
+                  if (!record && draft.action !== 'create') return null
+                  const title = record?.title || draft.values?.title
+                  return (
+                    <Button type="link" className="erp-dev-product-changes-record-link" key={key} onClick={(event) => openEditor(draft.action, record, event)}>
+                      继续{EDIT_TITLES[draft.action]}{title ? ` · ${title}` : ''}
+                    </Button>
+                  )
+                })}
+              </WorkbenchToolbar>
+            )}
+            {feedback && <WorkbenchNotice {...feedback} />}
+            {traceId && records && !records.some((row) => row.id === traceId) && <WorkbenchNotice tone="warning" title="未找到链接指定的需求，请核对工作台与记录编号。" />}
+            {loadIssue && (
+              <WorkbenchNotice
+                tone="error"
+                title="暂时无法读取变更记录"
+                description={loadIssue}
+                action={<Button onClick={load}>重试</Button>}
+              />
+            )}
+            <div className="erp-dev-product-changes-layout" data-layout={mode} data-detail-open={Boolean(side && detail)}>
+              {impact && detail ? detail : (
+                <WorkbenchSection flat aria-label="变更记录列表" className="erp-dev-product-changes-results">
+                  <BusinessDataTable
+                    rowKey="id"
+                    onOpenRecord={(row, event) => openDetail(row, event.currentTarget, 'detail')}
+                    columns={(visibleColumns.length ? visibleColumns : columns.slice(0, 1)).map((column) => ({
+                      ...column,
+                      sorter: true,
+                      sortDirections: ['ascend', 'descend', 'ascend'],
+                      sortOrder: sorting.key === (column.key || column.dataIndex) ? sorting.order : null,
+                    }))}
+                    rowSelection={{ selectedRowKeys: checkedRows.map(({ id }) => id), onChange: choose, columnWidth: 42 }}
+                    onRow={(r) => ({ onClick: (event) => {
+                      if (!event.target.closest('a,button,input,label')) choose([r.id])
+                    } })}
+                    dataSource={filtered}
+                    loading={records === null && !loadIssue}
+                    emptyDescription={loadIssue ? '记录读取失败' : hasFilters ? '没有匹配的变更' : '暂无变更，可从「新增变更」登记。'}
+                    tableLayout="fixed"
+                    scroll={{ x: compact || side || mode === 'inline' ? '100%' : 940 }}
+                    pagination={{ current: visiblePage, pageSize: PAGE_SIZE, showSizeChanger: false, showTotal: (total) => `共 ${total} 条` }}
+                    onChange={(pagination, _, sorter, { action }) => {
+                      if (action === 'sort') setSorting({ key: sorter.columnKey, order: sorter.order })
+                      choose([])
+                      setPage(action === 'sort' ? 1 : pagination.current)
+                    }}
+                  />
+                </WorkbenchSection>
+              )}
+              {side && detail}
+            </div>
+            {!impact && !side && detail && (
+              <BusinessDetailsModal open title="需求变更详情" onClose={closeDetail}>
+                {detail}
+              </BusinessDetailsModal>
+            )}
+            <ColumnOrderModal open={columnsOpen} moduleTitle="需求变更" order={settings.order} hiddenColumns={settings.hidden} columns={columns} onChange={(order, hidden) => setSettings({ order, hidden })} onClose={() => setColumnsOpen(false)} />
+          </>
+        )}
+      </main>
     </>
   )
 }

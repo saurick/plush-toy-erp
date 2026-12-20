@@ -4,9 +4,9 @@ import { Button } from 'antd'
 import { showCopyFailure, showCopySuccess } from './copyFeedback.jsx'
 import { copyTextToClipboard } from '../../utils/clipboard.mjs'
 
-export async function copyWithFeedback(text, label, trigger, { failureMessage, releaseFocus = false, messageApi } = {}) {
+export async function copyWithFeedback(text, label, trigger, { failureMessage, preserveWhitespace, releaseFocus = false, messageApi } = {}) {
   try {
-    await copyTextToClipboard(text)
+    await copyTextToClipboard(text, { preserveWhitespace })
     showCopySuccess(label, trigger, messageApi)
   } catch {
     showCopyFailure(failureMessage, messageApi)
@@ -16,7 +16,7 @@ export async function copyWithFeedback(text, label, trigger, { failureMessage, r
   }
 }
 
-export default function ClipboardCopyButton({ text, label, showLabel, className, failureMessage, releasePointerFocus, messageApi, ...props }) {
+export default function ClipboardCopyButton({ text, label, showLabel, className, failureMessage, preserveWhitespace, releasePointerFocus, messageApi, ...props }) {
   if (!text) return null
   const actionLabel = `复制${label}`
   return (
@@ -32,6 +32,7 @@ export default function ClipboardCopyButton({ text, label, showLabel, className,
         event.stopPropagation()
         copyWithFeedback(text, label, event.currentTarget, {
           failureMessage,
+          preserveWhitespace,
           messageApi,
           releaseFocus: releasePointerFocus && event.detail > 0,
         })

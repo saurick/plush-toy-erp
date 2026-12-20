@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FolderOpenOutlined } from '@ant-design/icons'
 import { Alert, AutoComplete, Button, Form, Input, InputNumber, Space, Tag, Typography } from 'antd'
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
+import DocumentStatusHistoryButton from '../business-list/DocumentStatusHistoryButton.jsx'
 import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
@@ -38,6 +40,7 @@ import {
 } from '../../utils/shipmentApproval.mjs'
 import BusinessFormPage from '../business-list/BusinessFormPage.jsx'
 import BusinessLineItemsFooter, {
+  BusinessLineItemsAddButton,
   BusinessLineItemsHeader,
 } from '../business-list/BusinessLineItemsFooter.jsx'
 import FieldWithUnitSuffix from '../business-list/FieldWithUnitSuffix.jsx'
@@ -1302,6 +1305,7 @@ export default function ShipmentEditor({
             : '查看出货明细'
       }
       open={Boolean(isWritableModal || isViewModal)}
+      headerActions={isViewModal && <DocumentStatusHistoryButton type="shipment" id={modalSelectedShipment?.id} number={modalSelectedShipment?.shipment_no} />}
       onCancel={onCancel}
       onOk={isWritableModal ? onSubmitApproval || onOk : undefined}
       okText={onSubmitApproval ? '保存并提交审批' : taskFocused ? '保存草稿' : '保存'}
@@ -1313,9 +1317,9 @@ export default function ShipmentEditor({
       {isViewModal && modalSelectedShipment ? (
         <BusinessFormSection title="财务审批">
           <Space wrap>
-            <Tag color={shipmentApprovalState(modalSelectedShipment).color}>
+            <BusinessStatusTag color={shipmentApprovalState(modalSelectedShipment).color}>
               {shipmentApprovalState(modalSelectedShipment).label}
-            </Tag>
+            </BusinessStatusTag>
             {modalSelectedShipment.finance_release_note ? (
               <span>{modalSelectedShipment.finance_release_note}</span>
             ) : null}
@@ -1501,6 +1505,7 @@ export default function ShipmentEditor({
                                     从销售订单导入
                                   </Button>
                                 </BusinessImportActions>
+                                <BusinessLineItemsAddButton addDisabled={Boolean(selectedSalesOrder)} addLabel="添加出货明细" onAdd={() => appendShipmentItem(add, fields.length)} />
                               </>
                             ) : null}
                             fields={fields}
@@ -1523,9 +1528,6 @@ export default function ShipmentEditor({
                           />
                           <BusinessLineItemsFooter
                             summary={estimate}
-                            addDisabled={Boolean(selectedSalesOrder)}
-                            addLabel="添加出货明细"
-                            onAdd={taskFocused ? undefined : () => appendShipmentItem(add, fields.length)}
                             stats={[
                               {
                                 key: 'count',

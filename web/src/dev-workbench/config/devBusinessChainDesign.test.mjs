@@ -4,7 +4,6 @@ import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import {
   buildBusinessChainDesignLibrary,
   assessBusinessChainConnection,
-  addBusinessChainDraftEdge,
   parseBusinessChainDraft,
   emptyBusinessChainDraft,
 } from './devBusinessChainDesign.mjs'
@@ -37,7 +36,6 @@ test('不能绕过采购批准或收付款执行，重开画布保留其余已�
   }
   for (const [from, to] of pairs) {
     assert.equal(assessBusinessChainConnection(library, from, to).code, 'incompatible-action-states')
-    assert.equal(addBusinessChainDraftEdge(draft, library, from, to), draft)
   }
   const stored = { ...draft, edges: [...draft.edges, ...pairs.map(([from, to]) => ({ from, to, kind: 'unknown' }))] }
   assert.deepEqual(parseBusinessChainDraft(JSON.stringify(stored), library), draft)
@@ -167,7 +165,7 @@ test('只以已登记方向推荐；省略动作与终止结果被阻断，跨�
   )
 })
 
-test('全部流程整体视图可恢复，草稿加线阻断非法与重复关系，保持目录无变更', () => {
+test('全部流程整体视图可恢复，保持目录无变更', () => {
   const before = JSON.stringify(catalog)
   for (const chain of library.chains) {
     const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, chain.value)
@@ -181,43 +179,10 @@ test('全部流程整体视图可恢复，草稿加线阻断非法与重复关�
       )
     )
   }
-  const draft = {
-    ...emptyBusinessChainDraft(),
-    nodes: ['node:sales_order', 'node:purchase_order'].map((id, i) => ({
-      id,
-      x: i * 228,
-      y: 12,
-    })),
-  }
-  const added = addBusinessChainDraftEdge(
-    draft,
-    library,
-    draft.nodes[0].id,
-    draft.nodes[1].id
-  )
-  assert.equal(added.edges[0].kind, 'unknown')
-  assert.equal(
-    addBusinessChainDraftEdge(
-      added,
-      library,
-      draft.nodes[1].id,
-      draft.nodes[0].id
-    ),
-    added
-  )
-  assert.equal(
-    addBusinessChainDraftEdge(
-      draft,
-      library,
-      draft.nodes[0].id,
-      draft.nodes[0].id
-    ),
-    draft
-  )
   assert.equal(JSON.stringify(catalog), before)
 })
 
-test('损坏或过时草稿拒绝读取；只持久化节点身份、位置和讨论线', () => {
+test('损坏或过时的阅读位置拒绝读取，只使用已登记节点与关联', () => {
   assert.throws(() => parseBusinessChainDraft('{', library))
   const template = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'sales_to_production')
   for (const change of [

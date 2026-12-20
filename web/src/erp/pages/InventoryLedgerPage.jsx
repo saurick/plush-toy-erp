@@ -4,11 +4,7 @@ import {
   AuditOutlined,
   DownOutlined,
   EditOutlined,
-  EyeOutlined,
-  LinkOutlined,
-  ReconciliationOutlined,
   SendOutlined,
-  SwapOutlined,
 } from '@ant-design/icons'
 import {
   Alert,
@@ -21,6 +17,7 @@ import {
   Space,
   Tag,
 } from 'antd'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
@@ -106,6 +103,7 @@ import {
   SelectionClearAction,
   normalizeBusinessTableColumns,
   useBusinessTableRecordOpen,
+  useBusinessSelectionAvailability,
 } from '../components/business-list/BusinessListLayout.jsx'
 import { DateRangeFilter } from '../components/business-list/BusinessDateInputs.jsx'
 import {
@@ -200,11 +198,17 @@ const INVENTORY_OPERATION_STATUS_LABELS = Object.freeze({
   [InventoryOperationStatus.CANCELLED]: '已取消',
 })
 
+// Inventory owns the outer card and sticky header across its list and distribution views.
+function InventoryListTable(props) {
+  useBusinessSelectionAvailability(props)
+  return <Table {...props} />
+}
+
 export default function InventoryLedgerPage() {
   const reportBusinessResult = useWorkflowTaskBusinessResult()
   const showProcessSubmissionReceipt = useProcessSubmissionReceipt()
   const outletContext = useBusinessPageContext()
-  const InventoryTable = outletContext?.taskBusiness ? BusinessDataTable : Table
+  const InventoryTable = outletContext?.taskBusiness ? BusinessDataTable : InventoryListTable
   const tableCardRef = useRef(null)
   const { sticky, railToggle } = useBusinessListStickyHeader(tableCardRef, !outletContext?.taskBusiness)
   const taskStock = outletContext?.taskCommand?.kind === 'inventory' ? outletContext.taskCommand.selected : null
@@ -1182,7 +1186,7 @@ export default function InventoryLedgerPage() {
   const { exporting, exportRows } = useBusinessListExport({
     requestKey: `inventory-export:${activeView}`,
     loadRows: loadExportRows,
-    filename: `库存明细-${currentBusinessDate()}.csv`,
+    filename: `库存明细-${currentBusinessDate()}`,
     columns: exportColumns,
     recordLabel: `${activeLabel}记录`,
   })
@@ -1736,12 +1740,12 @@ export default function InventoryLedgerPage() {
                   >
                     <Button
                       size="small"
-                      icon={<LinkOutlined />}
+                      icon={recordActionIcons.related}
                       data-business-action-key="related-records"
                       data-business-action-role="related"
                       disabled={relatedActionAvailability.disabled}
                     >
-                      相关单据 <DownOutlined />
+                      相关单据 <DownOutlined aria-hidden="true" />
                     </Button>
                   </Dropdown>
                 </BusinessActionTooltip>
@@ -1752,7 +1756,7 @@ export default function InventoryLedgerPage() {
               >
                 <Button
                   size="small"
-                  icon={<EyeOutlined />}
+                  icon={recordActionIcons.view}
                   disabled={!selectedRow}
                   onClick={() => openInventoryDetails(selectedRow)}
                   data-business-action-key="inventory-details"
@@ -1764,10 +1768,10 @@ export default function InventoryLedgerPage() {
               {canCreateInventoryOperation && activeView === VIEW_BALANCES ? (
                 <>
                   {[
-                ['CYCLE_COUNT', '盘点', true, ReconciliationOutlined],
-                ['TRANSFER', '调拨', false, SwapOutlined],
-                ['MANUAL_ADJUSTMENT', '人工调整', false, EditOutlined],
-              ].map(([type, label, primary, Icon]) => (
+                ['CYCLE_COUNT', '盘点', true, recordActionIcons.reconcile],
+                ['TRANSFER', '调拨', false, recordActionIcons.transfer],
+                ['MANUAL_ADJUSTMENT', '人工调整', false, recordActionIcons.adjust],
+              ].map(([type, label, primary, icon]) => (
                 <BusinessActionTooltip
                   key={type}
                   disabled={!(type === 'CYCLE_COUNT' ? selectedRecords.length : selectedRow) || operationLoading}
@@ -1778,7 +1782,7 @@ export default function InventoryLedgerPage() {
                   }
                 >
                   <Button
-                    icon={<Icon aria-hidden="true" />}
+                    icon={icon}
                     className="erp-action-button"
                     data-business-action-key={`inventory-${type.toLowerCase()}`}
                     data-business-action-role="action"
@@ -1860,9 +1864,10 @@ export default function InventoryLedgerPage() {
         title={`${activeLabel}详情`}
         onClose={() => setDetailRecord(null)}
       />
-      <BusinessModal title={`库存作业明细 · ${currentOperation?.operation_no || ''}`} open={operationDetailsOpen} onCancel={() => setOperationDetailsOpen(false)} footer={null} size="lineItems" destroyOnHidden>
-        <InventoryOperationDetails operation={currentOperation} />
-      </BusinessModal>
+      <InventoryOperationDetails
+        operation={currentOperation}
+        dialog={{ open: operationDetailsOpen, onClose: () => setOperationDetailsOpen(false) }}
+      />
       <InventoryOperationModal
         customerKey={customerKey}
         open={Boolean(operationType || editingOperation)}

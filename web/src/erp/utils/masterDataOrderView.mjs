@@ -1,3 +1,4 @@
+import { statusTagColors } from './businessStatusTone.mjs'
 import {
   OutsourcingOrderItemStatus,
   OutsourcingOrderStatus,
@@ -27,13 +28,7 @@ export const SALES_ORDER_STATUS_LABELS = Object.freeze({
   [SalesOrderStatus.CANCELED]: '已取消',
 })
 
-export const SALES_ORDER_STATUS_COLORS = Object.freeze({
-  [SalesOrderStatus.DRAFT]: 'default',
-  [SalesOrderStatus.SUBMITTED]: 'blue',
-  [SalesOrderStatus.ACTIVE]: 'green',
-  [SalesOrderStatus.CLOSED]: 'purple',
-  [SalesOrderStatus.CANCELED]: 'red',
-})
+export const SALES_ORDER_STATUS_COLORS = statusTagColors('sales_order')
 
 export const SALES_ORDER_ITEM_STATUS_LABELS = Object.freeze({
   [SalesOrderItemStatus.OPEN]: '未关闭',
@@ -127,13 +122,7 @@ export const PURCHASE_ORDER_STATUS_LABELS = Object.freeze({
   [PurchaseOrderStatus.CANCELED]: '已取消',
 })
 
-export const PURCHASE_ORDER_STATUS_COLORS = Object.freeze({
-  [PurchaseOrderStatus.DRAFT]: 'default',
-  [PurchaseOrderStatus.SUBMITTED]: 'blue',
-  [PurchaseOrderStatus.APPROVED]: 'green',
-  [PurchaseOrderStatus.CLOSED]: 'purple',
-  [PurchaseOrderStatus.CANCELED]: 'red',
-})
+export const PURCHASE_ORDER_STATUS_COLORS = statusTagColors('purchase_order')
 
 export const PURCHASE_ORDER_ITEM_STATUS_LABELS = Object.freeze({
   [PurchaseOrderItemStatus.OPEN]: '未关闭',
@@ -149,13 +138,7 @@ export const OUTSOURCING_ORDER_STATUS_LABELS = Object.freeze({
   [OutsourcingOrderStatus.CANCELED]: '已取消',
 })
 
-export const OUTSOURCING_ORDER_STATUS_COLORS = Object.freeze({
-  [OutsourcingOrderStatus.DRAFT]: 'default',
-  [OutsourcingOrderStatus.SUBMITTED]: 'blue',
-  [OutsourcingOrderStatus.CONFIRMED]: 'green',
-  [OutsourcingOrderStatus.CLOSED]: 'purple',
-  [OutsourcingOrderStatus.CANCELED]: 'red',
-})
+export const OUTSOURCING_ORDER_STATUS_COLORS = statusTagColors('outsourcing_order')
 
 export const OUTSOURCING_ORDER_ITEM_STATUS_LABELS = Object.freeze({
   [OutsourcingOrderItemStatus.OPEN]: '未关闭',

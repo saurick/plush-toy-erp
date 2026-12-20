@@ -40,7 +40,7 @@ export default function ProductionMaterialReturnModal({ source, customerKey, att
 
   return (
     <BusinessModal open title="登记余料退仓" form={form} okText="登记退仓" onOk={submit} onCancel={onCancel}>
-      <BusinessForm form={form} layout="vertical">
+      <BusinessForm name="production-material-return" form={form} layout="vertical">
         <Form.Item label="原领料">
           <span>{source.fact_no}</span><BusinessCopyButton value={source.fact_no} label="原领料单号" />
         </Form.Item>
@@ -49,7 +49,7 @@ export default function ProductionMaterialReturnModal({ source, customerKey, att
           <div>原领数量 {source.quantity} {source.unit_name || ''}</div>
         </Form.Item>
         <Form.Item name="quantity" label="实际退回数量" rules={[{ required: true }, { pattern: /^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/u, message: '请填写有效的数量' }]}>
-          <Input inputMode="decimal" suffix={source.unit_name} />
+          <Input aria-label="实际退回数量" inputMode="decimal" suffix={source.unit_name} />
         </Form.Item>
         <Form.Item name="reason" label="退仓原因" rules={[{ required: true, whitespace: true }]}>
           <Input.TextArea maxLength={255} rows={2} />

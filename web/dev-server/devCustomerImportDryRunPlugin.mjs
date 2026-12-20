@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import {
   mkdir,
   readFile,
@@ -9,14 +9,12 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 
 import {
   getCustomerPackage,
   listCustomerPackageKeys,
 } from '../../config/customers/index.mjs'
-import { isLoopbackAPIOrigin } from '../../scripts/local-runtime-preflight-core.mjs'
 import { SUPPORTED_DEPLOYMENT_TARGET_KEYS } from '../../scripts/deploy/deployment-targets.mjs'
 import {
   acquireDevCustomerConfigExecutionLock,
@@ -43,7 +41,6 @@ const CUSTOMER_CONFIG_API_PREFIX = '/__dev/api/customer-config'
 const SESSION_API_PATH = `${CUSTOMER_CONFIG_API_PREFIX}/session`
 const DRAFTS_API_PATH = `${CUSTOMER_CONFIG_API_PREFIX}/drafts`
 const OPERATIONS_API_PATH = `${CUSTOMER_CONFIG_API_PREFIX}/operations`
-const RUNTIME_MANIFEST_API_PATH = '/__dev/api/customer-config/runtime-manifest'
 const RELEASE_BATCHES_API_PATH = '/__dev/api/customer-config/release-batches'
 const RELEASE_READINESS_API_PATH =
   '/__dev/api/customer-config/release-readiness'
@@ -151,21 +148,6 @@ function summarizeValidation(summary = {}) {
   }
 }
 
-async function writeJsonAtomically(file, value) {
-  await mkdir(path.dirname(file), { recursive: true })
-  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`
-  try {
-    await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, {
-      mode: 0o600,
-      flag: 'wx',
-    })
-    await rename(temporary, file)
-  } catch (error) {
-    await rm(temporary, { force: true }).catch(() => {})
-    throw error
-  }
-}
-
 async function runDryRun(projectRoot, customerKey, operationId) {
   const paths = buildDryRunPaths(projectRoot, customerKey, operationId)
   const args = [
@@ -194,49 +176,6 @@ async function runDryRun(projectRoot, customerKey, operationId) {
     reportPath: paths.reportPath,
     generatedAt: new Date().toISOString(),
     summary: summarizeValidation(validationSummary),
-  }
-}
-
-async function compileRuntimeManifest(projectRoot, customerKey) {
-  const outPath = path.join(
-    'output',
-    'customers',
-    customerKey,
-    'customer-config-runtime-manifest.ui-local-test.json'
-  )
-  const absoluteOutPath = path.join(projectRoot, outPath)
-  const config = getCustomerPackage(customerKey)
-  if (!config) {
-    throw new Error(`Unknown customer package: ${customerKey}`)
-  }
-  const compilerModuleURL = pathToFileURL(
-    path.join(
-      projectRoot,
-      'scripts',
-      'qa',
-      'customer-config-runtime-manifest.mjs'
-    )
-  ).href
-  const { buildLocalTestApplyRuntimeManifest } = await import(compilerModuleURL)
-  const manifest = buildLocalTestApplyRuntimeManifest(config)
-  await writeJsonAtomically(absoluteOutPath, manifest)
-  return {
-    customerKey,
-    status: 'success',
-    manifest,
-    manifestPath: outPath,
-    generatedAt: new Date().toISOString(),
-    summary: {
-      revision: manifest.revision,
-      productVersion: manifest.product_version,
-      applyPurpose: manifest.compiled_snapshot.applyPurpose,
-      moduleStateCount: manifest.module_states.length,
-      roleProfileCount: manifest.role_profiles.length,
-      entitlementCount: manifest.access_entitlements.length,
-      workPoolCount: manifest.work_pools.length,
-      membershipCount: manifest.work_pool_memberships.length,
-      pageCount: manifest.compiled_snapshot.pages.length,
-    },
   }
 }
 
@@ -410,55 +349,10 @@ function publicOperation(operation) {
   }
 }
 
-function publicStoredResult(action, payload) {
-  if (action === 'runtime-manifest') {
-    return {
-      status: payload.status,
-      customerKey: payload.customerKey,
-      manifestPath: payload.manifestPath,
-      manifestSha256: payload.manifestSha256,
-      generatedAt: payload.generatedAt,
-      summary: payload.summary,
-    }
-  }
-  return payload
-}
-
-function operationManifestPath(customerKey, operationID) {
-  return path.join('output', 'customers', customerKey, 'runtime-manifests', `${operationID}.json`)
-}
-
-function manifestFingerprint(manifest) {
-  return createHash('sha256').update(JSON.stringify(manifest)).digest('hex')
-}
-
-async function restoredPayload(projectRoot, operation) {
-  if (operation.action !== 'runtime-manifest' || !operation.result) {
-    return operation.result
-  }
-  const expectedPath = operationManifestPath(operation.customerKey, operation.id)
-  if (operation.result.manifestPath !== expectedPath) {
-    throw new Error('runtime manifest has no operation-bound artifact')
-  }
-  const manifest = JSON.parse(
-    await readFile(
-      path.join(projectRoot, operation.result.manifestPath),
-      'utf8'
-    )
-  )
-  if (manifestFingerprint(manifest) !== operation.result.manifestSha256) {
-    throw new Error('runtime manifest does not match its operation receipt')
-  }
-  return { ...operation.result, manifest }
-}
-
 export function createDevCustomerConfigService({
   projectRoot = path.resolve(process.cwd(), '..'),
-  apiOrigin = process.env.API_ORIGIN || 'http://127.0.0.1:8300',
-  devCustomerKey = process.env.ERP_DEV_CUSTOMER_KEY || '',
   operationStore,
   dryRunRunner = runDryRun,
-  runtimeManifestCompiler = compileRuntimeManifest,
   releaseBatchLister = listReleaseBatches,
   releaseReadinessRunner = runReleaseReadiness,
   onDraftRegistered,
@@ -471,6 +365,7 @@ export function createDevCustomerConfigService({
   recoverInterruptedDevCustomerConfigOperations(store, now())
 
   function normalizeRequest(action, body) {
+    if (!['dry-run', 'release-readiness'].includes(action)) throw new Error('unsupported customer config action')
     const expectedKeys =
       action === 'release-readiness'
         ? ['customerKey', 'idempotencyKey', 'releaseBatch', 'deploymentTarget']
@@ -493,15 +388,6 @@ export function createDevCustomerConfigService({
       action,
       body
     )
-    if (
-      action === 'runtime-manifest' &&
-      (!isLoopbackAPIOrigin(apiOrigin) ||
-        normalizeCustomerKey(devCustomerKey) !== customerKey)
-    ) {
-      const error = new Error('local customer context is not available')
-      error.statusCode = 403
-      throw error
-    }
     if (action === 'release-readiness') {
       if (!SUPPORTED_DEPLOYMENT_TARGET_KEYS.includes(input.deploymentTarget)) {
         throw new Error('release deployment target is invalid')
@@ -526,7 +412,7 @@ export function createDevCustomerConfigService({
       return {
         statusCode: created.operation.status === 'running' ? 202 : 200,
         payload: {
-          ...(await restoredPayload(root, created.operation)),
+          ...created.operation.result,
           reused: true,
           operation: publicOperation(created.operation),
         },
@@ -554,24 +440,16 @@ export function createDevCustomerConfigService({
     }
 
     try {
-      let payload =
+      const payload =
         action === 'dry-run'
           ? await dryRunRunner(root, customerKey, created.operation.id)
-          : action === 'runtime-manifest'
-            ? await runtimeManifestCompiler(root, customerKey)
-            : await releaseReadinessRunner(
-                root,
-                customerKey,
-                input.releaseBatch,
-                input.deploymentTarget,
-                created.operation.id
-              )
-      if (action === 'runtime-manifest') {
-        const manifestPath = operationManifestPath(customerKey, created.operation.id)
-        const manifestSha256 = manifestFingerprint(payload.manifest)
-        await writeJsonAtomically(path.join(root, manifestPath), payload.manifest)
-        payload = { ...payload, manifestPath, manifestSha256 }
-      }
+          : await releaseReadinessRunner(
+              root,
+              customerKey,
+              input.releaseBatch,
+              input.deploymentTarget,
+              created.operation.id
+            )
       const terminalStatus = payload.status === 'blocked' ? 'blocked' : 'passed'
       const operation = transitionDevCustomerConfigOperation(
         store,
@@ -582,7 +460,7 @@ export function createDevCustomerConfigService({
             terminalStatus === 'passed'
               ? '受控本地操作已完成并读回'
               : '发布门禁未通过，未执行正式发布',
-          result: publicStoredResult(action, payload),
+          result: payload,
           now: now(),
         }
       )
@@ -665,7 +543,6 @@ export function createDevCustomerConfigMiddleware({
     API_PATH,
     SESSION_API_PATH,
     OPERATIONS_API_PATH,
-    RUNTIME_MANIFEST_API_PATH,
     RELEASE_BATCHES_API_PATH,
     RELEASE_READINESS_API_PATH,
   ])
@@ -735,11 +612,9 @@ export function createDevCustomerConfigMiddleware({
       const action =
         requestURL.pathname === API_PATH
           ? 'dry-run'
-          : requestURL.pathname === RUNTIME_MANIFEST_API_PATH
-            ? 'runtime-manifest'
-            : requestURL.pathname === RELEASE_READINESS_API_PATH
-              ? 'release-readiness'
-              : ''
+          : requestURL.pathname === RELEASE_READINESS_API_PATH
+            ? 'release-readiness'
+            : ''
       const isCreateDraft = requestURL.pathname === DRAFTS_API_PATH
       if (request.method === 'POST' && (action || isCreateDraft)) {
         if (

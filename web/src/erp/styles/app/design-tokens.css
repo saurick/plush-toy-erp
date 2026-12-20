@@ -21,6 +21,8 @@
   --erp-surface-raised: #fff;
   --erp-border: #dce4df;
   --erp-border-strong: #bccbc2;
+  --erp-field-bg: var(--erp-surface-bg);
+  --erp-field-border: #788980;
   --erp-text: #1f2a24;
   --erp-text-muted: #4d5d53;
   --erp-text-subtle: #65756b;
@@ -43,7 +45,10 @@
   --erp-interactive-text-hover: var(--erp-primary-strong);
   --erp-focus-ring: color-mix(in srgb, var(--erp-accent) 16%, transparent);
   --erp-warning-text: #996015;
+  --erp-warning-bg: #fff7e8;
+  --erp-warning-border: #d5a66b;
   --erp-visual-success-text: #28734d;
+  --erp-visual-closed-text: #68479e;
   --erp-visual-info-text: #326b9e;
   --erp-visual-danger-text: #bf3535;
   --erp-surface-shadow: 0 3px 14px rgb(35 65 45 / 3.5%);

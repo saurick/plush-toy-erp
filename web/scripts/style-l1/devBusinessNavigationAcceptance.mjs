@@ -1,10 +1,9 @@
-import fs from 'node:fs/promises'
+import { strictEqual } from 'node:assert/strict'
 import path from 'node:path'
 import { expect } from 'playwright/test'
-import { applyProductChange, PRODUCT_CHANGE_API } from '../../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
-import { parseProductCoreCapabilities } from '../../src/dev-workbench/config/devProductCore.mjs'
+import { chooseSelectOption } from './selectControlActions.mjs'
+import { applyProductChange, PRODUCT_CHANGE_API, PRODUCT_CHANGE_TRACE_API } from '../../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
 import { TASK_HANDLING_ROWS } from '../../src/dev-workbench/config/devTaskHandling.mjs'
-import { chooseProductCoreOption } from './devProductCoreAssertions.mjs'
 import { chooseChainScope, chooseGranularity, chooseLayout, layoutTrigger } from './devFlowExplorerControls.mjs'
 import { expectCanvasFits } from './devBusinessChainDesignViewportScenarios.mjs'
 
@@ -79,6 +78,63 @@ async function verifySalesReading(page, assert, { chooseWidth = true } = {}) {
   return canvas
 }
 
+export async function installChangeList(page) {
+  await page.route(`**${PRODUCT_CHANGE_API}`, (route) => {
+    strictEqual(route.request().method(), 'GET')
+    return route.fulfill({ json: { records: [record] } })
+  })
+}
+
+async function verifyChangeTrace(page, assert, capture) {
+  const sha = 'a'.repeat(40)
+  const other = 'b'.repeat(40)
+  const versions = applyProductChange(record, {
+    action: 'decide',
+    revision: record.events.length,
+    values: { rule: '明确新批次的送检条件', scope: '新批次', reason: '区分批次', confirmation: '模拟决定' },
+  }, '2026-12-02T08:00:00.000Z')
+  await page.route(`**${PRODUCT_CHANGE_API}`, (route) => route.fulfill({ json: { records: [versions] } }))
+  let fail = false
+  await page.route(`**${PRODUCT_CHANGE_TRACE_API}?*`, (route) => {
+    const params = new URL(route.request().url()).searchParams
+    assert.equal(route.request().method(), 'GET')
+    assert.equal(params.get('id'), '1')
+    const version = Number(params.get('version'))
+    const data = { id: 1, version, git: 'read', commits: [] }
+    if (fail) return route.fulfill({ json: { ...data, id: 2 } })
+    if (version === 1) return route.fulfill({ json: data })
+    const commit = params.get('sha') || sha
+    return route.fulfill({ json: {
+      ...data,
+      commits: [{ sha, at }, { sha: other, at }],
+      sha: commit,
+      deployments: { status: 'read', items: [] },
+    } })
+  })
+  await page.goto(new URL('/__dev/product-core?trace=1', page.url()).href)
+  const track = page.getByRole('list', { name: '决定与交付证据' })
+  await expect(track).toContainText(sha)
+  await expect(track).not.toContainText('GitLab CI')
+  await expect(track).toContainText('未登记')
+  await expect(track).not.toContainText('验收通过')
+  await capture('07-change-trace')
+  const choose = (name, label) => chooseSelectOption(page.getByRole('combobox', { name, exact: true }), { label })
+  await choose('核对实现提交', other.slice(0, 10))
+  await expect(track).toContainText(other)
+  await expect(track).not.toContainText('完整检查通过')
+  await choose('追踪决定版本', '第 1 版')
+  await expect(track).toContainText('待关联提交')
+  await expect(track).not.toContainText(other)
+  fail = true
+  const refresh = page.getByRole('button', { name: '刷新交付证据' })
+  await refresh.click()
+  await expect(page.getByRole('alert')).toContainText('交付证据读取失败')
+  await expect(track).not.toContainText('待关联提交')
+  fail = false
+  await refresh.click()
+  await expect(track).toContainText('待关联提交')
+}
+
 export function createBusinessNavigationAcceptance({ assert, assertNoHorizontalOverflow, outputDir }) {
   return {
     name: 'dev-business-navigation-v42-desktop',
@@ -86,10 +142,7 @@ export function createBusinessNavigationAcceptance({ assert, assertNoHorizontalO
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 2,
     beforeNavigate: async (page) => {
-      await page.route(`**${PRODUCT_CHANGE_API}`, (route) => {
-        assert.equal(route.request().method(), 'GET')
-        return route.fulfill({ json: { records: [record] } })
-      })
+      await installChangeList(page)
       await page.route('**/__dev/api/qa/business-chain-audit**', (route) => route.fulfill({ json: { batches: [] } }))
     },
     verify: async (page) => {
@@ -111,32 +164,46 @@ export function createBusinessNavigationAcceptance({ assert, assertNoHorizontalO
       const header = page.locator('.erp-dev-page-header[data-business-tool-header]')
       const verifyHeader = async (title) => {
         await header.getByRole('heading', { name: title, exact: true }).waitFor({ timeout: 20000 })
-        await expect(header.getByRole('textbox', { name: '全局搜索', exact: true })).toBeVisible()
+        await expect(header.getByRole('button', { name: '打开全局搜索', exact: true })).toBeVisible()
+        if (title === '需求变更') {
+          await expect(header.getByRole('tablist')).toHaveCount(0)
+          await expect(input('搜索需求变更')).toBeVisible()
+          await assertNoHorizontalOverflow(page, title)
+          return
+        }
+        if (title === '建模工作台') {
+          await expect(header.getByText('按单核对')).toHaveCount(0)
+          const tool = page.getByRole('group', { name: '链路探索工具', exact: true })
+          await expect(tool.getByRole('link', { name: '按单核对', exact: true })).toHaveAttribute('href', /view=tracking&chain=sales_to_production/u)
+          const views = header.getByLabel('业务地图视图', { exact: true })
+          await expect(views.getByRole('radio', { checked: true })).toHaveAccessibleName('链路图')
+          await assertNoHorizontalOverflow(page, title)
+          return
+        }
         const tabs = header.locator('.erp-dev-workspace-tool-views')
         await expect(tabs.getByRole('tab', { selected: true })).toBeVisible()
         await expect.poll(() => tabs.evaluate((node) => getComputedStyle(node, '::before').backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
         await assertNoHorizontalOverflow(page, title)
       }
 
-      await verifyHeader('能力与变更')
-      await expect(header.getByRole('tab')).toHaveText(['能力目录', '需求变更'])
-      await expect(page.locator('main').getByRole('tab')).toHaveCount(0)
-      const table = page.getByRole('region', { name: '产品能力清单', exact: true }).getByRole('table')
-      const ledger = parseProductCoreCapabilities(await fs.readFile(new URL('../../../docs/product/产品能力进度台账.md', import.meta.url), 'utf8'))
-      await expect(table.getByRole('columnheader')).toHaveText(['产品能力', '台账状态', '内核归属', '当前可用范围'])
-      await expect(table.locator('tr[data-membership]')).toHaveCount(ledger.length)
-      await capture('01-capability-catalog')
+      await verifyHeader('需求变更')
+      await expect(page.getByRole('button', { name: CHANGE_TITLE, exact: true })).toBeVisible()
+      await capture('01-changes')
 
       const directory = page.getByRole('region', { name: '标准节点库', exact: true })
       const nodeRows = directory.locator('tbody tr[data-node-directory-row]')
       const verifyNodeFirstPage = async () => {
-        await expect(directory.getByRole('columnheader')).toHaveText(['节点', '业务链', '类型', '岗位', '链路'])
+        await expect(directory.locator('[data-node-directory-card]')).toHaveCount(12)
+        await expect(directory.getByRole('region', { name: '组合核对' })).toBeVisible()
+        await assertNoHorizontalOverflow(page, '标准节点卡片首屏')
+        await directory.getByText('对照清单', { exact: true }).click()
+        await expect(directory.getByRole('columnheader')).toHaveText(['', '节点', '业务链', '类型', '岗位', '链路'])
         await expect(nodeRows).toHaveCount(12)
         const visible = await nodeRows.evaluateAll((items) => items.filter((item) => {
           const box = item.getBoundingClientRect()
           return box.top >= 0 && box.bottom <= window.innerHeight
         }).length)
-        assert(visible >= 8, '标准节点目录首屏须完整显示多行，实际为 ' + visible)
+        assert(visible >= 8, `标准节点目录首屏须完整显示多行，实际为 ${visible}`)
         await assertNoHorizontalOverflow(page, '标准节点库首屏')
       }
       await goto('/__dev/flow-explorer?library=all')
@@ -156,28 +223,33 @@ export function createBusinessNavigationAcceptance({ assert, assertNoHorizontalO
       await expect(inspectionDetail.getByRole('region', { name: '输入与输出', exact: true })).toBeVisible()
       await inspectionDetail.getByRole('button', { name: '关闭', exact: true }).click()
       await goto('/__dev/flow-explorer?library=all')
-      await chooseProductCoreOption(page, '筛选节点业务范围', '采购下单到入库应付')
+      await directory.getByText('对照清单', { exact: true }).click()
+      await chooseSelectOption(page.getByRole('combobox', { name: '筛选节点业务范围', exact: true }), { label: '采购下单到入库应付' })
       await expect(page).toHaveURL((url) => url.searchParams.get('chain') === 'purchase_to_inventory')
       await expect(nodeRows).toHaveCount(12)
-      await expect.poll(() => nodeRows.evaluateAll((rows) => rows.every((row) => row.cells[1].textContent.includes('采购下单到入库应付')))).toBe(true)
+      await expect.poll(() => nodeRows.evaluateAll((rows) => rows.every((row) => row.cells[2].textContent.includes('采购下单到入库应付')))).toBe(true)
       const nodeSearch = input('搜索标准节点')
       await nodeSearch.fill('采购')
       await nodeSearch.press('Enter')
       await expect(page).toHaveURL((url) => url.searchParams.get('q') === '采购')
       await expect(directory.getByRole('status')).toHaveText('28 项节点')
+      await directory.getByRole('button', { name: /^查看 登记采购到货实点/u }).click()
+      const countDialog = page.getByRole('dialog', { name: '登记采购到货实点', exact: true })
+      await expect(countDialog.getByRole('region', { name: '输入与输出', exact: true })).toBeVisible()
+      await countDialog.getByRole('button', { name: '关闭', exact: true }).click()
       await directory.locator('.ant-pagination-item[title="2"]').click()
       const scopeAndPage = (url) => url.searchParams.get('chain') === 'purchase_to_inventory' &&
         url.searchParams.get('q') === '采购' && url.searchParams.get('page') === '2'
       await expect(page).toHaveURL(scopeAndPage)
-      const receipt = directory.getByRole('button', { name: /^查看 登记采购到货实点/u })
+      const receipt = directory.getByRole('button', { name: /^查看 仓库确认本次合格行入库/u })
       await receipt.click()
-      const receiptDetail = page.getByRole('dialog', { name: '登记采购到货实点', exact: true })
+      const receiptDetail = page.getByRole('dialog', { name: '仓库确认本次合格行入库', exact: true })
       await expect(receiptDetail.getByRole('region', { name: '输入与输出', exact: true })).toBeVisible()
-      const locate = receiptDetail.getByRole('link', { name: /^在图中定位 登记采购到货实点/u })
+      const locate = receiptDetail.getByRole('link', { name: /^在图中定位 仓库确认本次合格行入库/u })
       await locate.click()
       await expect(page.getByRole('region', { name: '流程探索画布', exact: true })).toHaveAttribute('data-map-scope', 'local')
-      await expect(page.getByRole('dialog', { name: '登记采购到货实点', exact: true })).toBeVisible()
-      await page.getByRole('button', { name: '返回 标准节点库', exact: true }).click()
+      await expect(page.getByRole('dialog', { name: '仓库确认本次合格行入库', exact: true })).toBeVisible()
+      await page.goBack()
       await expect(page).toHaveURL(scopeAndPage)
       await expect(locate).toBeFocused()
       await receiptDetail.getByRole('button', { name: '关闭', exact: true }).click()
@@ -202,7 +274,7 @@ export function createBusinessNavigationAcceptance({ assert, assertNoHorizontalO
       const example = page.getByRole('dialog', { name: '任务办理示例', exact: true })
       await expect(example).toBeVisible()
       await expect(page.getByRole('dialog')).toHaveCount(1)
-      await example.getByRole('button', { name: '返回办理示例目录', exact: true }).click()
+      await page.goBack()
       await expect(start).toBeFocused()
       await gallery.getByRole('button', { name: '关闭', exact: true }).click()
       await expect(examples).toBeFocused()
@@ -210,13 +282,12 @@ export function createBusinessNavigationAcceptance({ assert, assertNoHorizontalO
       await page.getByRole('button', { name: /筛选全部办理合同/u }).click()
       await expect(input('搜索办理事项')).toBeFocused()
       await goto('/__dev/product-core')
-      await tab('需求变更').click()
-      await expect(header.getByRole('tab')).toHaveText(['能力目录', '需求变更'])
-      await expect(page.locator('main').getByRole('tab')).toHaveCount(0)
+      await verifyHeader('需求变更')
       const changeSearch = input('搜索需求变更')
       await changeSearch.fill('到货质检')
       await changeSearch.press('Enter')
-      const listImpact = page.getByRole('button', { name: `查看${CHANGE_TITLE}的影响`, exact: true })
+      await page.getByRole('row').filter({ hasText: CHANGE_TITLE }).getByRole('checkbox').check()
+      const listImpact = page.getByRole('group', { name: '当前记录操作' }).getByRole('button', { name: '影响范围', exact: true })
       await listImpact.click()
       await expect(page.getByRole('link', { name: '流程与动作合同', exact: true })).toHaveAttribute('href', '/__dev/flow-explorer?chain=purchase_to_inventory')
       const impactCanvas = page.getByRole('region', { name: '能力与业务链路依赖画布', exact: true })
@@ -230,27 +301,30 @@ export function createBusinessNavigationAcceptance({ assert, assertNoHorizontalO
       await impactDecision.click()
       await expect(tab('决定版本')).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByText('先按收货行核对实点数量，再将登记批次送检。', { exact: true })).toBeVisible()
-      const backToImpact = page.getByRole('button', { name: '返回影响关系', exact: true })
-      await expect(backToImpact).toBeFocused()
-      await backToImpact.click()
+      const detailHeading = page.getByRole('region', { name: '变更详情' }).locator('span[tabindex="-1"]').first()
+      await expect(detailHeading).toBeFocused()
+      await page.goBack()
       await expect(tab('影响范围')).toHaveAttribute('aria-selected', 'true')
       await expect(impactDecision).toBeFocused()
       await expect(changeSearch).toHaveValue('到货质检')
       await expect(page.getByRole('region', { name: '变更详情', exact: true })).toContainText(CHANGE_TITLE)
       await expect(relatedFlow).toHaveAttribute('href', '/__dev/flow-explorer?chain=production_to_inventory')
       await impactDecision.press('Enter')
-      await backToImpact.press('Escape')
+      await expect(detailHeading).toBeFocused()
+      await detailHeading.press('Escape')
       await expect(impactDecision).toBeFocused()
-      await page.getByRole('button', { name: '返回列表', exact: true }).click()
+      await page.goBack()
       await expect(listImpact).toBeFocused()
-      const listDecision = page.getByRole('button', { name: `查看${CHANGE_TITLE}的决定版本`, exact: true })
+      const listDecision = page.getByRole('button', { name: CHANGE_TITLE, exact: true })
       await listDecision.click()
-      await page.getByRole('button', { name: '返回列表', exact: true }).click()
+      await tab('决定版本').click()
+      await expect(tab('决定版本')).toHaveAttribute('aria-selected', 'true')
+      await page.goBack()
       await expect(listDecision).toBeFocused()
       await expect(page.getByRole('region', { name: '变更详情', exact: true })).toHaveCount(0)
 
       await goto('/__dev/flow-explorer?chain=sales_to_production')
-      await verifyHeader('流程探索')
+      await verifyHeader('建模工作台')
       await expectCanvasFits(page.getByRole('region', { name: '流程探索', exact: true }))
       await expect(layoutTrigger(page)).toContainText('业务泳道')
       await expect(page.locator('.erp-chain-design__lane')).toHaveCount(6)
@@ -294,13 +368,14 @@ export function createBusinessNavigationAcceptance({ assert, assertNoHorizontalO
       await expect(contractTable).toBeVisible()
       await expect.poll(camera).toBe(beforeVerification)
 
-      const returnMap = page.getByRole('button', { name: /流程探索.*返回业务全流程地图/u })
+      await expect(page.getByRole('button', { name: /返回业务全流程地图/u })).toHaveCount(0)
       const enterSales = canvas.getByRole('button', { name: '查看步骤：销售受理到生产准备', exact: true })
-      await returnMap.click()
+      await chooseChainScope(page, '业务全流程地图')
       await expect(canvas).toHaveAttribute('data-view-mode', 'overview')
       await enterSales.click()
       await verifySalesReading(page, assert)
-      await returnMap.click()
+      await page.goBack()
+      await expect(canvas).toHaveAttribute('data-view-mode', 'overview')
       await chooseChainScope(page, '销售受理到生产准备')
       await verifySalesReading(page, assert)
       await chooseLayout(page, '业务泳道')
@@ -309,8 +384,12 @@ export function createBusinessNavigationAcceptance({ assert, assertNoHorizontalO
       const fullFit = page.getByRole('button', { name: '适应画布全图', exact: true })
       await fullFit.click()
       await expect(fullFit).toHaveAttribute('aria-pressed', 'true')
-      await returnMap.click()
-      await enterSales.click()
+      const mode = await canvas.getAttribute('data-view-mode')
+      await page.goBack()
+      await expect(canvas).toHaveAttribute('data-view-mode', 'overview')
+      await expect(enterSales).toBeVisible()
+      await page.goForward()
+      await expect(canvas).toHaveAttribute('data-view-mode', mode)
       await expect(layoutTrigger(page)).toContainText('业务泳道')
       await expect(canvas).toHaveAttribute('data-direction', 'TB')
       await expect(fullFit).toHaveAttribute('aria-pressed', 'true')
@@ -328,32 +407,26 @@ export function createBusinessNavigationAcceptance({ assert, assertNoHorizontalO
       const lastRow = transitions.locator('tbody tr[data-transition-key]').last()
       assert(await lastRow.evaluate((row) => row.getBoundingClientRect().bottom <= window.innerHeight), '出货财务放行两条转换均位于矮屏首屏')
       await tab('业务事实').click()
-      await expect(page.getByRole('table', { name: '业务事实目录', exact: true }).getByRole('columnheader')).toHaveText(['事实', '何时成立', '影响', '幂等与纠正', '操作'])
+      await expect(page.getByRole('table', { name: '业务事实目录', exact: true }).getByRole('columnheader')).toHaveText(['', '事实', '何时成立', '影响', '幂等与纠正'])
       await tab('审批流程').click()
       await page.locator('summary').filter({ hasText: '节点合同' }).click()
       await expect(page.getByRole('table', { name: '审批流程节点合同', exact: true })).toBeVisible()
       await page.setViewportSize({ width: 1920, height: 1080 })
 
-      await goto('/__dev/product-core')
-      await chooseProductCoreOption(page, '台账状态', '可试用')
-      await expect(page).toHaveURL((url) => url.searchParams.get('ledger_status') === '可试用')
-      await chooseProductCoreOption(page, '内核归属', '已进入内核')
-      await expect(page).toHaveURL((url) => url.searchParams.get('status') === 'entered')
-      await input('搜索产品能力').fill('采购订单')
-      await input('搜索产品能力').press('Enter')
-      await expect(page).toHaveURL((url) => url.searchParams.get('q') === '采购订单')
-      const ability = table.getByRole('button', { name: PURCHASE_ABILITY, exact: true })
-      await ability.press('Enter')
-      await expect(page).toHaveURL((url) => url.searchParams.get('status') === 'entered' && url.searchParams.get('q') === '采购订单' && url.searchParams.get('capability') === PURCHASE_ABILITY)
-      const detail = page.getByRole('region', { name: '当前能力详情', exact: true })
-      const inspection = detail.getByRole('link', { name: 'IQC 逐项验收', exact: true })
-      await expect(inspection).toHaveAttribute('href', '/__dev/flow-explorer?chain=purchase_to_inventory&node=purchase_quality')
-      await inspection.click()
-      await expect(page.getByRole('button', { name: '流程范围：采购下单到入库应付', exact: true })).toBeVisible()
-      await page.getByRole('button', { name: '返回 产品能力', exact: true }).click()
-      await expect(inspection).toBeFocused()
-      await expect(page).toHaveURL((url) => url.searchParams.get('ledger_status') === '可试用' && url.searchParams.get('status') === 'entered' && url.searchParams.get('q') === '采购订单')
+      await goto('/__dev/product-core?view=changes')
+      await verifyHeader('需求变更')
+      await page.getByRole('row').filter({ hasText: CHANGE_TITLE }).getByRole('checkbox').check()
+      await listImpact.click()
+      const ledger = page.getByRole('link', { name: '打开能力台账' })
+      await ledger.click()
+      await expect(page).toHaveURL((url) => url.pathname === '/__dev/docs' && url.searchParams.get('path') === 'docs/product/产品能力进度台账.md')
+      await page.goBack()
+      await expect(ledger).toBeFocused()
+      await expect(impactCanvas).toBeVisible()
+      await goto('/__dev/product-core?catalog=list')
+      await expect(page).toHaveURL((url) => url.pathname === '/__dev/docs' && decodeURIComponent(url.hash) === '#能力状态')
 
+      await verifyChangeTrace(page, assert, capture)
       assert.deepEqual(writes, [], '查阅和回退均为只读')
     },
   }

@@ -1,20 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowLeftOutlined, CopyOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Space, Tag } from 'antd'
-import { useLocation, useSearchParams } from 'react-router-dom'
 import AppSelect from '@/common/components/select/AppSelect'
 import SearchInput from '@/common/components/SearchInput'
 import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import WorkbenchRecordList from './WorkbenchRecordList.jsx'
 import Table from '@/common/components/table/AppTable'
-import { message } from '@/common/utils/antdApp'
 
-import DevSourceReferences from './DevSourceReferences.jsx'
-import { WorkbenchSection, useWorkbenchDrawerFocus } from './WorkbenchPattern.jsx'
+import { EvidenceBreakdown } from './DevEvidenceRing.jsx'
+import { WorkbenchFacts, WorkbenchSection, useWorkbenchDrawerFocus } from './WorkbenchPattern.jsx'
 import {
   getRPCExecutionPresentation,
   parseRPCReviewSearch,
   readRPCContractReview,
-  RPC_EXAMPLE_VERIFY_COMMAND,
   RPC_REVIEW_STATUS,
 } from '../config/devRPCContractReview.mjs'
 import { isDevTestingOperationActive } from '../config/devTestingOperation.mjs'
@@ -91,19 +89,7 @@ function ExampleResult({ report, execution }) {
   const evidence = report.execution
   const result = getRPCExecutionPresentation(report)
   const operation = execution.testingOperations['rpc-examples']
-  const running = execution.testingActionStarting === 'rpc-examples' ||
-    isDevTestingOperationActive(operation)
-  const disabled = !execution.testingSummary || Boolean(execution.testingSummaryError) ||
-    execution.testingBusy.active || execution.testingHasActive ||
-    Boolean(execution.testingActionStarting) || report.range === 'staged' || !report.current
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(RPC_EXAMPLE_VERIFY_COMMAND)
-      message.success('样例核对命令已复制')
-    } catch {
-      message.error('复制失败，请从下方命令手动复制')
-    }
-  }
+  const running = isDevTestingOperationActive(operation)
   return (
     <section className="erp-dev-rpc-review__examples" aria-label="样例执行核对">
       <div className="erp-dev-rpc-review__section-head">
@@ -112,19 +98,6 @@ function ExampleResult({ report, execution }) {
           {running ? <Tag color="blue">运行中</Tag> : (
             <Status status={result.status} label={result.label} />
           )}
-        </Space>
-        <Space wrap>
-          <Button
-            type="primary"
-            loading={running}
-            disabled={disabled}
-            onClick={() => execution.runTestingAction('rpc-examples')}
-          >
-            运行样例核对
-          </Button>
-          <Button icon={<CopyOutlined aria-hidden="true" />} onClick={copy}>
-            复制核对命令
-          </Button>
         </Space>
       </div>
       <p role={evidence.message ? 'alert' : undefined}>
@@ -140,33 +113,27 @@ function ExampleResult({ report, execution }) {
         />
       ) : null}
       {execution.testingBusy.active && !running ? (
-        <p role="status">其他验证正在占用执行通道，结束后可重新读取状态。</p>
+        <p role="status">其他验证进行中，以下为已有样例证据。</p>
       ) : null}
       {report.range === 'staged' ? (
-        <p>切回工作区后运行样例；工作区执行回执不代替暂存快照验证。</p>
+        <p>当前为暂存快照。样例回执只覆盖工作区。</p>
       ) : null}
       <section className="erp-dev-reading-section erp-dev-rpc-review__evidence">
-        <h3>{result.historical ? '历史回执与来源' : '命令与证据来源'}</h3>
+        <h3>{result.historical ? '历史回执' : '验证范围'}</h3>
         {result.historical ? (
           <p><Status status={evidence.status} historical />未覆盖当前比较对象。</p>
         ) : null}
-        <code>{RPC_EXAMPLE_VERIFY_COMMAND}</code>
-        {evidence.receipt ? <code>{evidence.receipt}</code> : null}
         {evidence.finishedAt ? <DevTimestamp value={evidence.finishedAt} action="执行完成于" /> : null}
-        <span>仅运行登记的 Go 服务夹具，不连接业务数据库；其余接口、业务事务和第三方接入分别验证。</span>
+        <span>样例使用隔离数据。实际业务事务和第三方接入需单独验证。</span>
       </section>
     </section>
   )
 }
 
-export default function DevRPCContractReview({ availableMethods, onOpenMethod, onBack }) {
-  const [params, setParams] = useSearchParams()
-  const location = useLocation()
+export default function DevRPCContractReview({ params, availableMethods, onFilter, onOpenChange, onCloseChange, onOpenMethod }) {
   const focus = useWorkbenchDrawerFocus()
   const keyword = params.get('contractQuery') || ''
   const query = parseRPCReviewSearch(params)
-  const pendingParams = useRef(params)
-  const observedParams = useRef(params.toString())
   const requestSequence = useRef(0)
   const [state, setState] = useState({ loading: true, data: null, error: false })
   const [reload, setReload] = useState(0)
@@ -183,19 +150,6 @@ export default function DevRPCContractReview({ availableMethods, onOpenMethod, o
     }
     lastCompletion.current = finishedAt
   }, [executionReady, finishedAt])
-  if (observedParams.current !== params.toString()) {
-    observedParams.current = params.toString()
-    pendingParams.current = params
-  }
-  const update = (values, replace = true) => {
-    const next = new URLSearchParams(pendingParams.current)
-    for (const [key, value] of Object.entries(values)) {
-      if (value) next.set(key, value)
-      else next.delete(key)
-    }
-    pendingParams.current = next
-    setParams(next, { replace, state: location.state, preventScrollReset: true })
-  }
   useEffect(() => {
     const controller = new AbortController()
     const sequence = ++requestSequence.current
@@ -216,10 +170,10 @@ export default function DevRPCContractReview({ availableMethods, onOpenMethod, o
   const report = state.data
   const selected = report?.changes.find((row) => row.key === query.method) || null
   const failed = report?.checks.filter((check) => check.status === 'failed') || []
-  const stagedEmpty = report?.range === 'staged' && !report.files.some((file) => file.staged)
+  const stagedFileCount = report?.files.filter((file) => file.staged).length ?? 0
+  const stagedEmpty = report?.range === 'staged' && stagedFileCount === 0
   const search = keyword.trim().toLowerCase()
   const rows = report?.changes.filter((row) => !search || `${row.label} ${row.key} ${KIND_LABELS[row.kind]} ${row.fields.map(({ path }) => path).join(' ')}`.toLowerCase().includes(search)) || []
-  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const selectedIndex = rows.findIndex((row) => row.key === query.method)
   useEffect(() => {
     if (selectedIndex >= 0) setPage(Math.floor(selectedIndex / PAGE_SIZE) + 1)
@@ -231,39 +185,34 @@ export default function DevRPCContractReview({ availableMethods, onOpenMethod, o
   const columns = [
     {
       title: '对象',
-key: 'method',
-width: '27%',
-      render: (_, row) => <div className="erp-dev-integration__identity"><strong>{row.label}</strong><code>{row.key}</code></div>,
+      key: 'method',
+      width: '33%',
+      render: (_, row) => (
+        <div className="erp-dev-integration__identity">
+          <Button type="link" id={`rpc-change-${row.key}`} aria-label="查看差异" onClick={(event) => { focus.remember(event.currentTarget); onOpenChange(row.key) }} aria-haspopup="dialog">{row.label || row.key}</Button>
+          {availableMethods.has(row.key) ? (
+            <Button type="link" id={`rpc-contract-${row.key}`} aria-label="查看合同" aria-haspopup="dialog" onClick={(event) => onOpenMethod(row.key, event.currentTarget)}><code>{row.key}</code></Button>
+          ) : <code>{row.key}</code>}
+        </div>
+      ),
     },
-    { title: '差异', key: 'change', width: '19%', render: (_, row) => `${KIND_LABELS[row.kind]}${row.fields.length ? ` · ${row.fields.length} 处字段差异` : ''}` },
-    { title: '兼容策略', key: 'compatibility', width: '19%', render: () => '待按合同和调用方核对' },
+    { title: '差异', key: 'change', width: '26%', render: (_, row) => `${KIND_LABELS[row.kind]}${row.fields.length ? ` · ${row.fields.length} 处字段差异` : ''}` },
+    { title: '兼容策略', key: 'compatibility', width: '23%', render: () => '待按合同和调用方核对' },
     {
       title: '核验点',
-key: 'checks',
-width: '18%',
-render: (_, row) => {
+      key: 'checks',
+      width: '18%',
+      render: (_, row) => {
         const evidence = report?.execution.methods.find((method) => method.key === row.key)
         if (!evidence) return '尚无逐方法运行结果'
         const status = getRPCExecutionPresentation(report)
         return <Status status={evidence.status} historical={status.historical} label={!status.current && !status.historical ? status.label : undefined} />
       },
     },
-    {
-      title: '入口',
-key: 'actions',
-width: '17%',
-      render: (_, row) => (
-        <Space wrap>
-          <Button size="small" type="link" onClick={(event) => { focus.remember(event.currentTarget); update({ change: row.key }, false) }} aria-haspopup="dialog">查看差异</Button>
-          {availableMethods.has(row.key) ? <Button size="small" type="link" aria-haspopup="dialog" onClick={(event) => onOpenMethod(row.key, event.currentTarget)}>查看合同</Button> : null}
-        </Space>
-      ),
-    },
   ]
   return (
     <section className="erp-dev-rpc-review" aria-label="本轮接口变更">
       <div className="erp-dev-integration__filters erp-dev-rpc-review__heading">
-        <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={onBack}>返回接口目录</Button>
         <h2>本轮接口变更</h2>
       </div>
       <div className="erp-dev-integration__filters erp-dev-rpc-review__toolbar">
@@ -273,7 +222,7 @@ width: '17%',
           placeholder="搜接口、字段或差异"
           value={keyword}
           allowClear
-          onSearch={(contractQuery) => { setPage(1); update({ contractQuery }) }}
+          onSearch={(contractQuery) => { setPage(1); onFilter({ contractQuery }) }}
         />
         <div className="erp-dev-integration__filter">
           <label htmlFor="interface-contract-range">比较范围</label>
@@ -288,7 +237,7 @@ width: '17%',
               { value: 'worktree', label: 'HEAD → 工作区' },
               { value: 'staged', label: 'HEAD → 暂存快照' },
             ]}
-            onChange={(range) => { setPage(1); update({ contractRange: range === 'worktree' ? '' : range, change: '' }) }}
+            onChange={(range) => { setPage(1); onFilter({ contractRange: range === 'worktree' ? '' : range, change: '' }) }}
           />
         </div>
         <Button icon={<ReloadOutlined aria-hidden="true" />} loading={state.loading} onClick={reloadReview}>重新读取</Button>
@@ -296,22 +245,43 @@ width: '17%',
       <WorkbenchSection className="erp-dev-integration__surface" title="合同变更与兼容性">
         {state.loading ? <p className="erp-dev-integration__surface-body" role="status">正在核对接口合同与执行回执…</p> : null}
         {state.error ? (
-          <Alert type="error" showIcon message="接口合同检查读取失败" description={<>可重试，或在仓库根目录运行 <code>node scripts/gen-public-contracts.mjs --review{query.range === 'staged' ? ' --staged' : ''}</code> 查看失败原因。</>} action={<Button onClick={reloadReview}>重试</Button>} />
+          <Alert type="error" showIcon message="接口合同检查读取失败" description="未取得当前范围的合同比较结果。" action={<Button onClick={reloadReview}>重试</Button>} />
         ) : null}
         {report ? (
           <>
             {!report.current || failed.length ? (
-              <Alert type={!report.current ? 'warning' : 'error'} showIcon message={!report.current ? '读取期间源码已变化，请重新读取' : `${failed.length} 项合同检查需要修正`} />
+              <Alert type={!report.current ? 'warning' : 'error'} showIcon message={!report.current ? '读取期间工作区版本已变化，请重新读取' : `${failed.length} 项合同检查需要修正`} />
             ) : null}
-            <Table
-              rowKey="key"
-              size="small"
-              columns={columns}
-              dataSource={rows}
-              scroll={{ x: 720 }}
-              locale={{ emptyText: report.changes.length ? '没有匹配的接口变更' : stagedEmpty ? '暂无暂存的接口改动' : '本轮无接口合同变化' }}
-              pagination={{ current: Math.min(page, pageCount), pageSize: PAGE_SIZE, showSizeChanger: false, hideOnSinglePage: true, onChange: setPage }}
-            />
+            <EvidenceBreakdown
+              key={query.range + search}
+              label="按合同变化筛选"
+              rows={rows.map((row) => ({ ...row, group: row.kind }))}
+              unit="个变更"
+              groups={{
+                removed: [KIND_LABELS.removed, 'failed'],
+                changed: [KIND_LABELS.changed, 'attention'],
+                added: [KIND_LABELS.added, 'passed'],
+                implementation: [KIND_LABELS.implementation, 'active'],
+              }}
+            >
+              {(visible) => (
+                <WorkbenchRecordList
+                  scope={JSON.stringify([query.range, search, page])}
+                  rowKey="key"
+                  actionLabel="查看变更内容"
+                  recordLabel={(row) => row.label || row.key}
+                  onOpen={(row, trigger) => { focus.remember(trigger); onOpenChange(row.key) }}
+                  renderActions={(row) => (
+                    <Button disabled={!row || !availableMethods.has(row.key)} onClick={(event) => onOpenMethod(row.key, event.currentTarget)}>打开正式合同</Button>
+                  )}
+                  columns={columns}
+                  dataSource={visible}
+                  scroll={{ x: 720 }}
+                  emptyDescription={report.changes.length ? '没有匹配的接口变更' : stagedEmpty ? '暂无暂存的接口改动' : '本轮无接口合同变化'}
+                  pagination={{ current: Math.min(page, Math.max(1, Math.ceil(visible.length / PAGE_SIZE))), pageSize: PAGE_SIZE, showSizeChanger: false, hideOnSinglePage: true, onChange: setPage }}
+                />
+              )}
+            </EvidenceBreakdown>
             <div className="erp-dev-rpc-review__summary erp-dev-integration__surface-body">
               <span>{rows.length} 个变更 · 共 {report.methodCount} 个接口</span>
               <div className="erp-dev-rpc-review__identity">
@@ -333,7 +303,7 @@ width: '17%',
                   <Status
                     status={check.status}
                     historical={!report.current}
-                    label={check.key === 'staging' && check.status === 'missing' && !report.files.some((file) => file.staged)
+                    label={check.key === 'staging' && check.status === 'missing' && stagedFileCount === 0
                     ? '暂无相关暂存' : undefined}
                   />
                   <p>{check.message}</p>
@@ -349,19 +319,13 @@ width: '17%',
             </div>
             <ExampleResult report={report} execution={execution} />
 
-            <section className="erp-dev-reading-section erp-dev-rpc-review__files">
-              <h3>合同相关改动与暂存范围 · {report.files.length} 个文件</h3>
-              <Table
-                rowKey="path"
-                size="middle"
-                bordered
-                columns={[
-              { title: '文件', dataIndex: 'path', render: (value) => <code>{value}</code> },
-              { title: '工作区', dataIndex: 'worktreeChanged', width: 110, render: (value) => value ? '有改动' : '与基线一致' },
-              { title: '暂存快照', dataIndex: 'staged', width: 110, render: (value) => <Tag color={value ? 'green' : 'default'}>{value ? '已包含' : '未暂存'}</Tag> },
-            ]}
-                dataSource={report.files}
-                pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
+            <section className="erp-dev-reading-section">
+              <h3>合同改动与暂存</h3>
+              <WorkbenchFacts items={[
+                { label: '相关文件', value: report.files.length },
+                { label: '工作区有改动', value: report.files.filter((file) => file.worktreeChanged).length },
+                { label: '已暂存', value: stagedFileCount },
+              ]}
               />
             </section>
           </div>
@@ -372,7 +336,7 @@ width: '17%',
         closable={{ placement: 'end', 'aria-label': '关闭合同差异' }}
         width="min(600px, 100vw)"
         open={Boolean(selected)}
-        onClose={() => { focus.close(); update({ change: '' }, false) }}
+        onClose={() => { focus.close(); onCloseChange() }}
         afterOpenChange={focus.afterOpenChange}
         destroyOnHidden
       >
@@ -423,16 +387,12 @@ width: '17%',
                           相关实现有变化，字段结构未变；仍需核对权限、状态、幂等、错误及业务约束。
                         </p>
                       )}
-              <div className="erp-dev-rpc-review__consumers">
-                <strong>静态识别的调用方</strong>
-                {selected.consumers.length ? (
-                  <DevSourceReferences references={selected.consumers.map((consumer) => `${consumer.path}:${consumer.line}`)} />
-                        ) : (
-                          <span>
-                            未发现可静态识别的直接引用；动态调用仍需人工核对。
-                          </span>
-                        )}
-              </div>
+              <p>
+                {selected.consumers.length
+                  ? `静态检查找到 ${selected.consumers.length} 处直接引用。`
+                  : '静态检查未发现直接引用。'}
+                动态调用仍需单独核对。
+              </p>
               <MethodExampleResult report={report} selected={selected} />
             </div>
           </div>

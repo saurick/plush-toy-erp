@@ -30,7 +30,6 @@ function getProcessOwnerPoolLabel(ownerPool) {
 
 function BusinessChainProjectionContext({
   projection,
-  onBackToChain,
   onClearChainContext,
 }) {
   if (!projection) return null
@@ -48,7 +47,6 @@ function BusinessChainProjectionContext({
         </strong>
       </div>
       <Space wrap>
-        {onBackToChain ? <Button size="small" onClick={onBackToChain}>回到链路步骤</Button> : null}
         <Button size="small" onClick={onClearChainContext}>
           查看全部定义
         </Button>
@@ -197,6 +195,8 @@ function TaskFinder({
       inputRef.current?.focus()
       return
     }
+    // A replacement query drops the old result, while the submitted keyword stays editable.
+    if (taskId) onClearTask(keyword)
     const controller = new AbortController()
     controllerRef.current = controller
     setLookup({
@@ -215,7 +215,6 @@ function TaskFinder({
         selectTask(resolved.autoSelectedTask)
         return
       }
-      onClearTask()
       setLookup({ status: 'ready', error: '', ...resolved })
     } catch (error) {
       if (controller.signal.aborted || isRpcAbortError(error)) return
@@ -251,7 +250,8 @@ function TaskFinder({
             if (keyword) return submit(keyword)
             controllerRef.current?.abort()
             requestedKeywordRef.current = null
-            onDraftChange('')
+            if (taskId) onClearTask()
+            else onDraftChange('')
             setLookup({ status: 'idle', candidates: [], complete: true, loadedCount: 0, serverMatchCount: 0, error: '' })
           }}
           onSubmitted={(keyword) => {
@@ -262,7 +262,7 @@ function TaskFinder({
             if (lookup.status === 'invalid') setLookup((current) => ({ ...current, status: 'idle', error: '' }))
           }}
         />
-        {taskId ? <Button onClick={onClearTask}>清除当前任务</Button> : null}
+        {taskId ? <Button onClick={() => onClearTask()}>清除当前任务</Button> : null}
         {lookup.status === 'invalid' ? (
           <Text
             type="danger"

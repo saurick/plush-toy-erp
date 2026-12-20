@@ -8,6 +8,8 @@ import (
 )
 
 type ProductionFact struct {
+	HandoverAt  *time.Time
+	HandoverBy  *int
 	ID          int
 	FactNo      string
 	FactType    string
@@ -321,6 +323,29 @@ func (uc *ProductionFactUsecase) CreateProductionFactDraft(ctx context.Context, 
 		return nil, err
 	}
 	return uc.repo.CreateProductionFactDraft(ctx, normalized)
+}
+
+type ProductionReworkHandover struct {
+	OperationalFactStatusMutation
+	CountedQuantity    decimal.Decimal
+	WarehouseID, LotID int
+}
+
+type ProductionReworkHandoverRepo interface {
+	ConfirmProductionReworkHandover(context.Context, *ProductionReworkHandover) (*ProductionFact, error)
+}
+
+func (uc *ProductionFactUsecase) ConfirmProductionReworkHandover(ctx context.Context, in *ProductionReworkHandover) (_ *ProductionFact, err error) {
+	ctx, finish := startBusinessTrace(ctx, "production.confirm_rework_handover")
+	defer func() { finish(err) }()
+	if uc == nil || in == nil || in.ID <= 0 || in.ExpectedVersion <= 0 || in.ActorID <= 0 || in.WarehouseID <= 0 || in.LotID <= 0 || !in.CountedQuantity.IsPositive() {
+		return nil, ErrBadParam
+	}
+	repo, ok := uc.repo.(ProductionReworkHandoverRepo)
+	if !ok {
+		return nil, ErrBadParam
+	}
+	return repo.ConfirmProductionReworkHandover(ctx, in)
 }
 
 func (uc *ProductionFactUsecase) PostProductionFact(ctx context.Context, in *OperationalFactStatusMutation) (_ *ProductionFact, err error) {

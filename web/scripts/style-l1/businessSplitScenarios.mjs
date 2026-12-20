@@ -1,4 +1,5 @@
 import { expect } from 'playwright/test'
+import { openBusinessPageGuide } from './businessPageHelpScenarios.mjs'
 import { businessSplitLayoutButton, collapseBusinessSplit } from './businessSplitActions.mjs'
 import { installBOMMaterialMatchingMocks } from './bomMaterialMatchingScenarios.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
@@ -24,7 +25,7 @@ inputStyle = getComputedStyle(input)
       range.selectNodeContents(text)
       const label = range.getBoundingClientRect()
       const icon = arrow.getBoundingClientRect()
-      const help = root.closest('h1').parentElement.querySelector('.erp-business-page-help-trigger')?.getBoundingClientRect()
+      const help = root.closest('h1').parentElement.querySelector('.erp-supplemental-help-trigger')?.getBoundingClientRect()
       return {
         title: text.textContent,
         outlined: root.classList.contains('ant-select-outlined'),
@@ -317,12 +318,13 @@ inputStyle = getComputedStyle(input)
           const titleRow = await left.locator('.erp-business-page-header-card__title-row').boundingBox()
           await page.screenshot({ path: `${outputDir}/${definition.name}-header.png`, clip: { x: titleRow.x - 8, y: titleRow.y - 8, width: titleRow.width + 16, height: titleRow.height + 16 } })
           const helpTrigger = left.getByRole('button', { name: '查看委外订单页面说明', exact: true })
-          await helpTrigger.click()
+          await openBusinessPageGuide(page, helpTrigger)
           const help = page.getByRole('dialog', { name: '委外订单怎么用', exact: true })
           await expect(help).toBeVisible()
           await help.getByRole('button', { name: '我知道了', exact: true }).click()
           await expect(help).toBeHidden()
           await expect(helpTrigger).toBeFocused()
+          await expect(helpTrigger).toHaveAttribute('aria-expanded', 'false')
           await assertNoHorizontalOverflow(page, definition.name)
           await page.screenshot({ path: `${outputDir}/${definition.name}.png`, fullPage: true })
           return
@@ -544,7 +546,9 @@ e = editor.getBoundingClientRect()
           await pageChoices.screenshot({ path: `${outputDir}/business-split-page-groups-detail.png` })
         }
         await pageChoices.getByText('基础资料', { exact: true }).waitFor()
-        assert.equal(await pageChoices.getByText('工作中心', { exact: true }).count(), 0, '搜索过滤不匹配的分组')
+        assert.equal(await pagePicker.isEditable(), false, '分组页面选择器直接点选')
+        await expect(pageChoices.getByText('工作中心', { exact: true })).toHaveCount(1)
+        await expect(pageChoices.getByText('材料档案', { exact: true })).toHaveCount(1)
         await page.locator('.ant-select-dropdown:visible').getByText('材料档案', { exact: true }).click()
         await right.getByRole('button', { name: '新建材料' }).waitFor()
         assert.equal(new URL(page.url()).pathname, definition.path, '右栏切页必须保留左栏路由')
@@ -584,20 +588,35 @@ e = editor.getBoundingClientRect()
           const resize = async (direction) => {
             const box = await panels.locator(':scope > .ant-splitter-bar .ant-splitter-bar-dragger').boundingBox()
             const total = await panels.boundingBox()
-            const before = await right.boundingBox()
             await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
             await page.mouse.down()
             await page.mouse.move(direction < 0 ? total.x + 5 : total.x + total.width - 5, box.y + box.height / 2, { steps: 8 })
-            assert.ok(Math.abs((await right.boundingBox()).width - before.width) < 2, '互换后拖动期间不重排长表')
-            await expect.poll(async () => {
-              const preview = await panels.locator(':scope > .ant-splitter-bar .ant-splitter-bar-preview').boundingBox()
-              return (preview.x + preview.width / 2 - total.x) / total.width
-            }).toBeCloseTo(direction < 0 ? 0.32 : 0.68, 2)
+            const limit = direction < 0 ? 0.32 : 0.68
+            await expect.poll(async () => (await right.boundingBox()).width / total.width).toBeCloseTo(limit, 2)
+            const grip = await panels.locator(':scope > .ant-splitter-bar .ant-splitter-bar-dragger').boundingBox()
+            assert.ok(Math.abs(grip.x + grip.width / 2 - total.x - total.width * limit) <= 1)
             await page.mouse.up()
             return (await right.boundingBox()).width / total.width
           }
           assert.ok(Math.abs(await resize(-1) - 0.32) < 0.01, '互换后向左拖到 32% 下限')
           assert.ok(Math.abs(await resize(1) - 0.68) < 0.01, '互换后可以从下限向右拖到 68% 上限')
+          const divider = panels.getByRole('separator', { name: '调整工作区左栏宽度' })
+          const grip = divider.locator('.ant-splitter-bar-dragger')
+          const ratio = async () => (await right.boundingBox()).width / (await panels.boundingBox()).width
+          await divider.press('ArrowLeft')
+          await expect.poll(ratio).toBeCloseTo(0.67, 2)
+          await grip.dblclick()
+          await expect.poll(ratio).toBeCloseTo(0.5, 2)
+          const middle = await grip.boundingBox()
+          await page.mouse.move(middle.x + middle.width / 2, middle.y + 80)
+          await page.mouse.down()
+          await page.mouse.move(middle.x + 100, middle.y + 80, { steps: 4 })
+          await expect.poll(ratio).toBeGreaterThan(0.54)
+          await page.keyboard.press('Escape')
+          await page.mouse.up()
+          await expect.poll(ratio).toBeCloseTo(0.5, 2)
+          await divider.press('End')
+          await expect.poll(ratio).toBeCloseTo(0.68, 2)
           await businessSplitLayoutButton(page).click()
           const widthInput = page.getByRole('spinbutton', { name: '左栏宽度百分比' })
           await expect(widthInput).toHaveValue('68')
@@ -689,9 +708,10 @@ e = editor.getBoundingClientRect()
           await page.mouse.move(separator.x + separator.width / 2, separator.y + separator.height / 2)
           await page.mouse.down()
           await page.mouse.move(separator.x + 100, separator.y + separator.height / 2, { steps: 5 })
-          assert.ok(Math.abs((await left.boundingBox()).width - beforeResize.width) < 2, '两种排列均由预览线跟手，放手后更新页面')
-          await page.mouse.up()
           await expect.poll(async () => (await left.boundingBox()).width - beforeResize.width).toBeGreaterThan(80)
+          const liveWidth = (await left.boundingBox()).width
+          await page.mouse.up()
+          assert.ok(Math.abs((await left.boundingBox()).width - liveWidth) <= 1, '松手后没有二次跳变')
           await businessSplitLayoutButton(page).click()
           await page.getByRole('spinbutton', { name: '左栏宽度百分比' }).fill('50')
           await businessSplitLayoutButton(page).click()

@@ -104,12 +104,13 @@ test('structured diagrams validate both known types and reject unsupported decla
   reject(missingOutput, /node.entries\[1\].path.output 是必填字段/u)
 })
 
-test('only the workbench renderer enables semantic diagrams and keeps a safe source fallback', async (t) => {
+test('workbench reading renders diagrams and formal examples without exposing implementation files', async (t) => {
   const dom = installTestDOM()
-  const [{ createRoot }, { Markdown }, { DevDocsDiagram, renderDevDocsFence }] = await Promise.all([
+  const [{ createRoot }, { Markdown }, { DevDocsDiagram }, { default: WorkbenchMarkdown }] = await Promise.all([
     import('react-dom/client'),
     import('../../common/components/markdown/index.jsx'),
     import('./DevDocsDiagram.jsx'),
+    import('./WorkbenchMarkdown.jsx'),
   ])
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -128,14 +129,30 @@ test('only the workbench renderer enables semantic diagrams and keeps a safe sou
     textFence('erp-diagram', JSON.stringify(entryPaths)),
     textFence('erp-diagram', malformed),
     textFence('json', '{ "normal": true }'),
+    textFence('go', 'func internalExample() {}'),
+    '    hiddenImplementation()',
+    '[核对接口约束](../../server/internal/service/implementation.go#L42) · [查看规则](rules.md#conditions)',
+    '[查看详情](/__dev/docs?path=server%2Finternal%2Fservice%2Fimplementation%2Ego#L42)',
+    '[查看原始详情](https://git.example.com/p/-/%72aw/main/docs/README.md?inline=false)',
+    '- [源码：`implementation.go`](../../server/internal/service/implementation.go)',
     '## 下文',
   ].join('\n\n')
 
   await act(async () => root.render(createElement(Markdown, { source })))
   assert.equal(container.querySelectorAll('figure').length, 0)
-  assert.equal(container.querySelectorAll('pre').length, 6)
+  assert.equal(container.querySelectorAll('pre').length, 7)
+  assert.match(container.textContent, /hiddenImplementation/u)
 
-  await act(async () => root.render(createElement(Markdown, { source, renderFence: renderDevDocsFence })))
+  await act(async () => root.render(createElement(WorkbenchMarkdown, { source })))
+  assert.equal(container.querySelectorAll('.erp-diagram-view-controls').length, 4)
+  for (const drawing of container.querySelectorAll('figure[data-doc-diagram]')) {
+    const canvas = drawing.closest('[data-layout="inline"]')
+    assert.equal(canvas.querySelectorAll('.erp-diagram-view-controls').length, 1)
+    assert.equal(canvas.querySelectorAll('.erp-diagram-view-controls button').length, 8)
+    assert.equal(canvas.querySelector('[data-diagram-layout-action]').disabled, false)
+    assert.ok(canvas.querySelector('[data-diagram-export-action]'))
+    assert.equal(canvas.querySelector('[role="region"]').getAttribute('aria-label'), `${drawing.querySelector('figcaption').textContent}画布`)
+  }
   const [flat, grouped] = container.querySelectorAll('figure[data-doc-diagram="architecture"]')
   assert.equal(flat.querySelectorAll('[data-emphasis="true"]').length, 1)
   assert.equal(flat.querySelectorAll('[data-layer-group]').length, 0)
@@ -181,9 +198,11 @@ test('only the workbench renderer enables semantic diagrams and keeps a safe sou
   assert.equal(human.lastElementChild.querySelector('dd')?.textContent, '本行库存流水')
   assert.equal(system.lastElementChild.querySelector('dd')?.textContent, '整单命令回执')
   assert.equal(container.querySelectorAll('img, script').length, 0)
-  assert.match(container.querySelector('.erp-doc-diagram--invalid').textContent, /kind/u)
-  assert.equal(container.querySelector('.erp-doc-diagram--invalid code').textContent.trim(), malformed)
-  assert.equal(container.querySelectorAll('pre').length, 2)
+  assert.equal(container.querySelector('.erp-doc-diagram--invalid').textContent, '图示无法显示，请查阅本节说明。')
+  assert.deepEqual([...container.querySelectorAll('pre code')].map(({ textContent }) => textContent.trim()), ['{ "normal": true }'])
+  assert.deepEqual([...container.querySelectorAll('a')].map((item) => item.getAttribute('href')), ['rules.md#conditions'])
+  assert.match(container.textContent, /核对接口约束/u)
+  assert.doesNotMatch(container.textContent, /internalExample|hiddenImplementation|implementation\.go/u)
   assert.equal(container.querySelector('h2').id, '下文')
 
   let changedPath

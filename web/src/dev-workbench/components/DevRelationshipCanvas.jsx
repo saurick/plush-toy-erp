@@ -1,11 +1,16 @@
 import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import DiagramViewControls from '@/common/components/diagram/DiagramViewControls.jsx'
+import { ConnectionSurface } from '@/common/components/diagram/DiagramConnections.jsx'
+import { diagramCenterOffset } from '@/common/components/diagram/diagramBounds.mjs'
+import { bindFlowCrossingGaps } from '@/common/components/diagram/mermaidFlowLayout.mjs'
 import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom } from '@/common/components/diagram/mermaidViewport.mjs'
+import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagramCanvas.js'
 import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
+import { deferSplitMeasure } from '@/common/components/layout/splitMeasure.mjs'
 import AppModal from '@/common/components/modal/AppModal.jsx'
 import { layoutProjectGraph, projectGraphPreviewHeight } from '../config/devProjectGraphLayout.mjs'
 import {
   projectGraphEdgeKey,
+  projectGraphFlowLineKind,
   projectGraphLineKind,
 } from '../config/devProjectGraph.mjs'
 
@@ -13,7 +18,7 @@ const MIN_ZOOM = 0.16
 const MAX_ZOOM = 4
 const INITIAL_VIEW = { mode: DEFAULT_DIAGRAM_ZOOM_MODE }
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
-const arrowKinds = ['base', 'active', 'reference', 'return']
+const arrowKinds = ['base', 'active', 'reference', 'return', 'resume']
 
 function RelationshipPlot({
   graph,
@@ -25,22 +30,40 @@ function RelationshipPlot({
   onInspect,
 }) {
   const markerId = useId()
+  const drawing = useRef(null)
   const localSelection = graph.nodes.some(({ id }) => id === selectedId)
   const activeEdges = graph.edges.filter(
     ({ from, to }) => from === selectedId || to === selectedId
   )
   const neighbors = new Set(activeEdges.flatMap(({ from, to }) => [from, to]))
   const { width, height, nodes, edges } = geometry
+  useLayoutEffect(() => {
+    const svg = drawing.current
+    const layer = svg.parentElement
+    const boxes = Object.values(nodes).map(({ x, y, width, height }) => ({
+      left: x - width / 2, top: y - height / 2, right: x + width / 2, bottom: y + height / 2,
+    }))
+    if (graph.edges.length) {
+      const { x, y, width, height } = svg.getBBox()
+      boxes.push({ left: x, top: y, right: x + width, bottom: y + height })
+    }
+    const offset = diagramCenterOffset(boxes, width, height)
+    layer.style.setProperty('--plot-x', `${offset.x * zoom}px`)
+    layer.style.setProperty('--plot-y', `${offset.y * zoom}px`)
+    svg.setAttribute('viewBox', `${-offset.x} ${-offset.y} ${width} ${height}`)
+    return graph.flowDiagram ? bindFlowCrossingGaps(svg, [...svg.querySelectorAll('path[data-graph-edge]')]) : undefined
+  }, [nodes, height, width, zoom, graph, highlightReturns])
   return (
     <div
       className="erp-dev-relations-plot__content"
+      data-workbench-flow={graph.flowDiagram || undefined}
       style={{
         width: width * zoom,
         height: height * zoom,
         '--erp-relations-node-zoom': zoom,
       }}
     >
-      <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+      <svg ref={drawing} viewBox={`0 0 ${width} ${height}`} aria-hidden={graph.directed || undefined}>
         {graph.directed ? (
           <defs>
             {arrowKinds.map((kind) => (
@@ -65,14 +88,20 @@ function RelationshipPlot({
           const key = projectGraphEdgeKey(edge)
           const active = activeEdges.includes(edge)
           const kind = projectGraphLineKind(edge, highlightReturns)
-          const arrow = kind === 'base' && active ? 'active' : kind
+          const tone = projectGraphFlowLineKind(edge, highlightReturns)
+          const arrow = tone === 'base' && active ? 'active' : tone
           const { path } = edges[key]
           return (
             <path
               key={key}
+              id={`${markerId}-wire-${edge.from}-${edge.to}`}
               data-graph-edge={key}
+              role={!graph.directed ? 'button' : undefined}
+              tabIndex={!graph.directed ? 0 : undefined}
+              aria-label={!graph.directed ? [edge.from, edge.to].map((id) => graph.nodes.find((node) => node.id === id).label).join(' 与 ') : undefined}
               data-graph-edge-kind={kind}
-              className={`erp-dev-relations-line erp-dev-relations-line--${kind}`}
+              data-flow-wire-role={kind === 'return' ? edge.flowRole : kind === 'reference' ? kind : undefined}
+              className={`erp-dev-relations-line erp-dev-relations-line--${tone}`}
               data-active={active}
               data-muted={localSelection && !active}
               d={path}
@@ -84,21 +113,26 @@ function RelationshipPlot({
         })}
         {graph.edges.map((edge) => {
           const key = projectGraphEdgeKey(edge)
-          const { label } = edges[key]
+          const { label, labelWidth, leader } = edges[key]
           return label && edge.label ? (
-            <text
+            <g
               key={key}
-              className={`erp-dev-relations-line-label erp-dev-relations-line--${projectGraphLineKind(edge, highlightReturns)}`}
-              x={label[0]}
-              y={label[1]}
+              className={`erp-dev-relations-line--${projectGraphFlowLineKind(edge, highlightReturns)}`}
+              transform={`translate(${label[0]} ${label[1]})`}
             >
-              {edge.label}
-            </text>
+              {leader && (
+                <line x1={leader[0] - label[0]} y1={leader[1] - label[1]} x2={leader[2] - label[0]} y2={leader[3] - label[1]} stroke="currentColor" />
+              )}
+              {labelWidth > 0 ? (
+                <rect className="erp-dev-relations-line-label-bg" x={-labelWidth / 2} y={-11} width={labelWidth} height={22} rx={5} />
+              ) : null}
+              <text className="erp-dev-relations-line-label">{edge.label}</text>
+            </g>
           ) : null
         })}
       </svg>
       {graph.nodes.map((node) => {
-        const { id, label, description, role, shape, proposed } = node
+        const { id, label, description, role, shape, proposed, flowRole } = node
         const position = nodes[id]
         return (
           <button
@@ -108,13 +142,14 @@ function RelationshipPlot({
             data-graph-node={id}
             data-neighbor={neighbors.has(id) && id !== selectedId}
             data-storage={shape === 'cylinder'}
+            data-flow-node={flowRole || (shape === 'terminal' ? 'terminal' : undefined)}
             data-proposed={proposed || undefined}
             aria-label={label}
             aria-describedby={`${markerId}-${id}-description`}
             aria-pressed={id === selectedId}
             style={{
-              left: position.x * zoom,
-              top: position.y * zoom,
+              left: `calc(${position.x * zoom}px + var(--plot-x))`,
+              top: `calc(${position.y * zoom}px + var(--plot-y))`,
               width: position.width,
               height: position.height,
             }}
@@ -188,6 +223,7 @@ function placeInspection(tooltip, viewport, anchor) {
 }
 
 function RelationshipViewport({
+  ViewControls,
   graph,
   exampleKey,
   selectedId,
@@ -207,6 +243,7 @@ function RelationshipViewport({
   const tooltip = useRef(null)
   const [size, setSize] = useState(null)
   const [inspection, setInspection] = useState(null)
+  const [exportFailed, setExportFailed] = useState(false)
   const { panning, pointerHandlers } = useDiagramPan()
   const layoutWidth = size?.layoutWidth ?? 640
   const viewportWidth = size?.width ?? layoutWidth
@@ -237,8 +274,7 @@ function RelationshipViewport({
   const readViewport = useCallback(() => {
     const element = viewport.current
     if (!element || !stage.current) return
-    const { clientWidth: width, clientHeight: height, offsetWidth: layoutWidth } =
-      element
+    const { clientWidth: width, clientHeight: height, offsetWidth } = element
     if (!width || !height) return
     const padding = window.getComputedStyle(stage.current)
     const insetWidth =
@@ -250,7 +286,10 @@ function RelationshipViewport({
       ? Math.ceil(element.getBoundingClientRect().top + window.scrollY)
       : undefined
     const screenHeight = inlineOverview ? window.innerHeight : undefined
+    // 取景随图例宽度变化，节点与连线路由只在调宽结束时重新布局。
+    const resizing = deferSplitMeasure(element, readViewport)
     setSize((previous) => {
+      const layoutWidth = resizing && previous ? previous.layoutWidth : offsetWidth
       if (
         previous?.width === width &&
         previous.height === height &&
@@ -321,6 +360,14 @@ function RelationshipViewport({
     setView({ direction: view.direction, ...values })
     viewport.current?.scrollTo(0, 0)
   }
+  const exportGraph = () => {
+    try {
+      downloadDiagramCanvas(stage.current.firstElementChild, graph.name)
+      setExportFailed(false)
+    } catch {
+      setExportFailed(true)
+    }
+  }
   const direction = geometry.direction === 'TB' ? '纵向' : '横向'
   return (
     <div
@@ -331,7 +378,7 @@ function RelationshipViewport({
         {inlineLegend || (
           <span className="erp-dev-relations__count">{direction}布局</span>
         )}
-        <DiagramViewControls
+        <ViewControls
           label={graph.name}
           zoom={zoom}
           zoomMode={view.mode}
@@ -346,6 +393,7 @@ function RelationshipViewport({
           }
           onFit={(mode) => changeView({ mode })}
           onZoom={(scale) => changeView({ mode: 'manual', scale })}
+          exportAction={{ onClick: exportGraph }}
           proportionalZoom
           onReset={() => changeView({ mode: 'reset' })}
           fullscreen={fullscreen}
@@ -355,38 +403,41 @@ function RelationshipViewport({
           onFullscreen={onFullscreen}
         />
       </div>
-      {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- 让有溢出的画布能通过键盘滚动。 */}
-      <div
-        ref={viewport}
-        className="erp-dev-relations-plot__viewport"
-        role="region"
-        tabIndex={0}
-        data-panning={panning}
-        data-pannable={overflows}
-        aria-label={`${graph.name}画布`}
-        style={{ height }}
-        {...pointerHandlers}
-        onScroll={(event) => {
-          if (inspection) setInspection(null)
-          if (position && !fullscreen) {
-            position.left = event.currentTarget.scrollLeft
-            position.top = event.currentTarget.scrollTop
-          }
-        }}
-      >
-        <div ref={stage} className="erp-dev-relations-plot__stage erp-diagram-canvas">
-          <RelationshipPlot
-            graph={graph}
-            geometry={geometry}
-            zoom={zoom}
-            highlightReturns={highlightReturns}
-            selectedId={selectedId}
-            onSelect={onSelect}
-            onInspect={setInspection}
-          />
+      {exportFailed && <p role="alert">SVG 导出失败，请重试。</p>}
+      <ConnectionSurface>
+        {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- 让有溢出的画布能通过键盘滚动。 */}
+        <div
+          ref={viewport}
+          className="erp-dev-relations-plot__viewport"
+          role="region"
+          tabIndex={0}
+          data-panning={panning}
+          data-pannable={overflows}
+          aria-label={`${graph.name}画布`}
+          style={{ height }}
+          {...pointerHandlers}
+          onScroll={(event) => {
+            if (inspection) setInspection(null)
+            if (position && !fullscreen) {
+              position.left = event.currentTarget.scrollLeft
+              position.top = event.currentTarget.scrollTop
+            }
+          }}
+        >
+          <div ref={stage} className="erp-dev-relations-plot__stage erp-diagram-canvas">
+            <RelationshipPlot
+              graph={graph}
+              geometry={geometry}
+              zoom={zoom}
+              highlightReturns={highlightReturns}
+              selectedId={selectedId}
+              onSelect={onSelect}
+              onInspect={setInspection}
+            />
+          </div>
         </div>
-      </div>
-      {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
+        {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
+      </ConnectionSurface>
       {inspection ? (
         <div
           ref={tooltip}

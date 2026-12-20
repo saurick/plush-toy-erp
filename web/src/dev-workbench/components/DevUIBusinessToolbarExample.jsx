@@ -1,11 +1,13 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Calendar, Checkbox, List, Tag } from 'antd'
-import { EyeOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
+import { recordActionIcons } from '@/erp/components/business-list/recordActionIcons.jsx'
 import AppSelect from '@/common/components/select/AppSelect'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import { canRestoreOverlayFocus, useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import {
+  BusinessActionTooltip,
   BusinessDataTable,
   BusinessOperationPanel,
   BusinessPageLayout,
@@ -21,7 +23,7 @@ import BusinessStatusFilter from '@/erp/components/business-list/BusinessStatusF
 import { BusinessViewSwitch } from '@/erp/components/business-visualizations/BusinessVisualizationFrame.jsx'
 import {
   BusinessListToolbarActions,
-  downloadBusinessListCSV,
+  downloadBusinessList,
 } from '@/erp/components/business-list/BusinessListToolbarActions.jsx'
 import { ColumnOrderModal } from '@/erp/components/business-list/ColumnOrderModal.jsx'
 import BusinessDetailsModal from '@/erp/components/business-list/BusinessDetailsModal.jsx'
@@ -371,6 +373,19 @@ function ExamplePage({ business, scenario, annotations, active, usageExample, on
   }
   const visibleSelection =
     filtered.find(({ id }) => id === selected?.id) || null
+  const exportExample = async () => {
+    try {
+      const saved = await downloadBusinessList({
+        filename: `演示-${example.label}`,
+        columns,
+        rows: filtered,
+        current: () => Boolean(pageRef.current?.isConnected && !pageRef.current.hidden),
+      })
+      if (saved) setFeedback(`已导出本地演示结果，共 ${filtered.length} 条。`)
+    } catch {
+      setFeedback('导出演示结果失败，请重新选择后再试。')
+    }
+  }
   const totals = scopes
     .map(({ value, label }) => ({
       name: label,
@@ -473,16 +488,7 @@ function ExamplePage({ business, scenario, annotations, active, usageExample, on
                             ? '仓库分布不使用表格列，切换余额明细后可调整列'
                             : ''
                         }
-                        onExport={() => {
-                          downloadBusinessListCSV({
-                            filename: `演示-${example.label}.csv`,
-                            columns,
-                            rows: filtered,
-                          })
-                          setFeedback(
-                            `已导出本地演示结果，共 ${filtered.length} 条。`
-                          )
-                        }}
+                        onExport={exportExample}
                         onOpenColumnOrder={() => {
                           setColumnsOpenedFromUsage(false)
                           setColumnsOpen(true)
@@ -514,16 +520,18 @@ function ExamplePage({ business, scenario, annotations, active, usageExample, on
                     selectedCount={visibleSelection ? 1 : 0}
                     selectedLabel={visibleSelection?.number}
                   >
-                    <ToolbarButton
-                      aria-label="查看明细"
-                      data-toolbar-part="record"
-                      data-highlighted={activePart === 'record'}
-                      icon={<EyeOutlined />}
-                      disabled={!visibleSelection}
-                      onClick={() => setDetails(visibleSelection)}
-                    >
-                      查看明细
-                    </ToolbarButton>
+                    <BusinessActionTooltip disabled={!visibleSelection} disabledReason="请先选择一条记录">
+                      <ToolbarButton
+                        aria-label="查看明细"
+                        data-toolbar-part="record"
+                        data-highlighted={activePart === 'record'}
+                        icon={recordActionIcons.view}
+                        disabled={!visibleSelection}
+                        onClick={() => setDetails(visibleSelection)}
+                      >
+                        查看明细
+                      </ToolbarButton>
+                    </BusinessActionTooltip>
                     <SelectionClearAction
                       selectedCount={visibleSelection ? 1 : 0}
                       onClear={() => setSelected(null)}

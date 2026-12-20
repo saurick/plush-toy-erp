@@ -1,3 +1,184 @@
+.erp-dev-rule-chart,
+.erp-dev-rule-checks {
+  --case-passed: var(--erp-visual-success-text);
+  --case-issue: var(--erp-visual-danger-text);
+  --case-history: var(--erp-warning-text);
+  --case-missing: color-mix(in srgb, var(--erp-text-subtle) 70%, var(--erp-surface-bg));
+  --case-pending: var(--erp-visual-info-text);
+  --case-unavailable: var(--erp-visual-closed-text);
+}
+
+.erp-dev-rule-chart {
+  display: grid;
+  grid-template-columns: minmax(248px, 30%) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  padding: 16px 10px;
+  border-top: 1px solid var(--erp-border);
+}
+
+.erp-dev-rule-chart__groups button {
+  display: grid;
+  grid-template-columns: 152px minmax(110px, 1fr) 66px auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 12px;
+  color: var(--erp-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.erp-dev-rule-chart__groups {
+  padding-inline-start: 20px;
+  border-inline-start: 1px solid var(--erp-border);
+}
+
+.erp-dev-rule-chart__groups button + button {
+  border-block-start: 1px solid var(--erp-border);
+}
+
+.erp-dev-rule-chart__groups button:focus-visible {
+  outline: 2px solid var(--erp-primary);
+}
+
+.erp-dev-rule-chart__groups button:enabled:is(:hover, :focus-visible) {
+  background: var(--erp-surface-bg-soft);
+  border-radius: var(--erp-business-card-radius);
+}
+
+.erp-dev-rule-chart__groups button strong {
+  text-align: end;
+}
+
+.erp-dev-rule-chart__name {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  font-weight: 600;
+}
+
+.erp-dev-rule-chart__groups .anticon {
+  color: var(--erp-primary);
+}
+
+.erp-dev-rule-chart__measure {
+  display: grid;
+  gap: 4px;
+  color: var(--erp-text-muted);
+}
+
+.erp-dev-rule-chart__track,
+.erp-dev-rule-checks__cells {
+  display: flex;
+  height: 9px;
+  overflow: hidden;
+  background: var(--erp-surface-bg-soft);
+  border-radius: 4px;
+}
+
+.erp-dev-rule-checks__row {
+  display: grid;
+  grid-template-columns: minmax(84px, 20%) minmax(84px, 1fr) minmax(120px, 34%);
+  gap: 16px;
+  align-items: center;
+  padding-block: 10px;
+  border-block-end: 1px solid var(--erp-border);
+}
+
+.erp-dev-rule-checks__cells {
+  gap: 4px;
+}
+
+.erp-dev-rule-checks__cells i {
+  flex: 1;
+  border-radius: 2px;
+}
+
+.erp-dev-case-inspector {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  background: var(--erp-surface-bg-soft);
+  border-radius: var(--erp-business-card-radius);
+}
+
+.erp-dev-case-inspector p {
+  margin: 0;
+}
+
+.erp-dev-case-inspector__title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.erp-dev-case-group,
+.erp-dev-case-group li {
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+  border-block-start: 1px solid var(--erp-border);
+}
+
+.erp-dev-case-group li {
+  display: grid;
+  gap: 6px;
+}
+
+.erp-dev-case-group ul {
+  padding: 0;
+}
+
+.erp-dev-case-group summary,
+.erp-dev-business-rules__tests summary {
+  color: var(--erp-primary);
+  cursor: pointer;
+}
+
+.erp-dev-case-group .erp-dev-case-inspector__title {
+  padding-block: 8px;
+}
+
+@media (max-width: 1060px) {
+  .erp-dev-rule-chart {
+    grid-template-columns: 175px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .erp-dev-rule-chart__groups {
+    padding-inline-start: 8px;
+  }
+}
+
+@media (max-width: 760px) {
+  .erp-dev-rule-chart {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .erp-dev-rule-chart__groups {
+    padding: 0;
+    border: 0;
+  }
+
+  .erp-dev-rule-chart__groups button,
+  .erp-dev-rule-checks__row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding-inline: 4px;
+  }
+
+  .erp-dev-rule-chart__measure {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
 .erp-dev-business-rules {
   display: grid;
   min-width: 0;
@@ -9,7 +190,8 @@
 }
 
 .erp-dev-business-rules__toolbar .erp-search-input {
-  width: min(100%, 280px);
+  flex: 1 1 218px;
+  max-width: min(100%, 280px);
 }
 
 .erp-dev-business-rules__category {
@@ -59,11 +241,5 @@
 }
 
 .erp-dev-business-rules__tests code {
-  overflow-wrap: anywhere;
-}
-
-.erp-dev-business-rules__tests small {
-  display: block;
-  margin-top: 6px;
   overflow-wrap: anywhere;
 }

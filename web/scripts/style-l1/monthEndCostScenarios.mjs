@@ -82,9 +82,15 @@ export function createMonthEndCostScenarios({ customerRuntimeEffectiveSession, a
             data = {
               production_order: order,
               production_order_items: [{
-                id: order.id + 100, production_order_id: order.id, line_no: 1, product_id: order.id + 200,
-                unit_id: 1, planned_quantity: '100', product_name_snapshot: order.product,
-                route_code: PRODUCTION_WIP_ROUTE_CODE, customer_inspection_required: false,
+                id: order.id + 100,
+                production_order_id: order.id,
+                line_no: 1,
+                product_id: order.id + 200,
+                unit_id: 1,
+                planned_quantity: '100',
+                product_name_snapshot: order.product,
+                route_code: PRODUCTION_WIP_ROUTE_CODE,
+                customer_inspection_required: false,
               }],
               production_material_requirements: [],
               material_requirements_state: 'NOT_REQUIRED',
@@ -107,7 +113,15 @@ export function createMonthEndCostScenarios({ customerRuntimeEffectiveSession, a
         await waitForFiniteAnimations(page)
         await page.screenshot({ path: path.join(outputDir, 'month-cost-two-orders.png') })
 
-        await page.getByRole('button', { name: '查看 MO-SIM-001 成本明细' }).click()
+        const actionBar = page.locator('.erp-business-selection-action-bar:visible')
+        const viewCost = actionBar.getByRole('button', { name: '查看成本明细', exact: true })
+        await expect(viewCost).toBeDisabled()
+        for (const order of ['MO-SIM-002', 'MO-SIM-001']) {
+          await page.getByRole('row').filter({ hasText: order }).getByRole('radio').check()
+          await expect(viewCost).toBeEnabled()
+          await expect(actionBar).toContainText(order)
+        }
+        await viewCost.click()
         await expect(a.getByRole('textbox', { name: '委外加工费来源', exact: true })).toHaveValue('SIM-701-3')
         await a.getByRole('textbox', { name: '期末在制', exact: true }).fill('480')
         await expect(a.getByText('1,200.00 = 在制 480.00 + 完工 720.00', { exact: true })).toBeVisible()

@@ -21,7 +21,7 @@ import {
 } from './vite.shared.mjs'
 
 const ports = Object.freeze({
-  web: 5175,
+  web: 15200,
   style: 6175,
   auxStart: 15200,
 })
@@ -198,7 +198,8 @@ test(
 )
 
 test('ERP Vite runtime ports stay on canonical or project auxiliary ports', () => {
-  assert.equal(resolveERPDevServerPort('', ports), 5175)
+  assert.equal(resolveERPDevServerPort('', ports), 15200)
+  assert.throws(() => resolveERPDevServerPort('5175', ports), /auxiliary range/u)
   assert.equal(resolveERPDevServerPort('6175', ports), 6175)
   assert.equal(resolveERPDevServerPort('15299', ports), 15299)
   assert.throws(
@@ -215,7 +216,7 @@ test('ERP HMR client port follows the actual Vite listener', () => {
   assert.equal(resolveERPHMRClientPort('', 15230), 15230)
   assert.equal(resolveERPHMRClientPort('15230', 15230), 15230)
   assert.throws(
-    () => resolveERPHMRClientPort('5175', 15230),
+    () => resolveERPHMRClientPort('15200', 15230),
     /must match ERP_VITE_PORT=15230/u
   )
 })
@@ -231,7 +232,7 @@ test('resolved Vite CLI overrides cannot desynchronize HMR and listener ports', 
     () =>
       assertERPResolvedVitePorts({
         serverPort: 15240,
-        hmrClientPort: 5175,
+        hmrClientPort: 15200,
       }),
     /must match; set ERP_VITE_PORT and ERP_VITE_HMR_CLIENT_PORT/u
   )

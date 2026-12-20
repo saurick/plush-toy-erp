@@ -211,8 +211,8 @@ test('released and closed production orders create a source-bound completion dra
     completionFlow,
     /try \{[\s\S]*attemptsRef\.current\.prepare\(scope, payload\)[\s\S]*sourceBusinessActionNo\([\s\S]*\} catch \(error\) \{[\s\S]*准备成品收仓草稿/u
   )
-  assert.match(page, /返工成品收仓/u)
-  assert.match(page, /登记返工成品收仓/u)
+  assert.match(page, /nodeHint=\{selected\?\.status === PRODUCTION_ORDER_STATUS\.CLOSED \? '已关闭 · 仅限返工'/u)
+  assert.match(page, />\s*登记成品收仓\s*</u)
   assert.doesNotMatch(`${page}\n${completionFlow}`, /postProductionFact/u)
 })
 
@@ -237,7 +237,7 @@ test('released and closed production orders expose route execution through separ
   )
   assert.match(
     page,
-    /productionRouteReadOnly[\s\S]*?'查看工序'[\s\S]*?'返工工序办理'[\s\S]*?'工序办理'/u
+    /productionRouteReadOnly\s*\? '查看工序'\s*: '工序办理'/u
   )
 })
 
@@ -260,7 +260,11 @@ test('WIP readers can open production orders without receiving PMC write permiss
   )
   assert.match(
     page,
-    /if \(options\.mode === 'view'\) \{\s*setOptionsByType\(snapshotOptions\)\s*return\s*\}/u
+    /if \(options\.mode === 'view'\) \{\s*return snapshotOptions\s*\}\s*const definitions =/u
+  )
+  assert.match(
+    page,
+    /const references = await loadHistoricalOptions\(nextAggregate\.items,[\s\S]*?setOptionsByType\(references\)\s*setAggregate\(nextAggregate\)/u
   )
   assert.match(
     page,

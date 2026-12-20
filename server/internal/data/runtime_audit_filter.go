@@ -6,6 +6,7 @@ import (
 	"server/internal/data/model/ent/predicate"
 	"server/internal/data/model/ent/runtimeauditevent"
 	"strings"
+	"time"
 )
 
 func runtimeAuditPayloadText(b *sql.Builder, column string, path []string) {
@@ -32,13 +33,45 @@ func runtimeAuditPayloadFieldEquals(value string, paths ...[]string) predicate.R
 
 // Older control-plane events recorded only the immutable actor ID. Resolve
 // account searches through that ID without rewriting the original audit.
-func runtimeAuditActorKeyword(keyword string) predicate.RuntimeAuditEvent {
-	pattern := "%" + strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(strings.ToLower(keyword)) + "%"
+func runtimeAuditActorMatch(keyword string, exact bool) predicate.RuntimeAuditEvent {
+	pattern := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(strings.ToLower(keyword))
+	if !exact {
+		pattern = "%" + pattern + "%"
+	}
 	return func(s *sql.Selector) {
 		s.Where(sql.P(func(b *sql.Builder) {
 			runtimeAuditPayloadText(b, s.C(runtimeauditevent.FieldPayload), []string{"actor", "id"})
 			b.WriteString(" IN (SELECT CAST(id AS TEXT) FROM admin_users WHERE LOWER(username) LIKE ").Arg(pattern).WriteString(" ESCAPE '\\'")
 			b.WriteString(" OR LOWER(display_name) LIKE ").Arg(pattern).WriteString(" ESCAPE '\\'").WriteString(")")
+		}))
+	}
+}
+
+func auditTimestamp(driver, expr string) string {
+	if driver == dialect.SQLite {
+		return "julianday(" + expr + ")"
+	}
+	return expr
+}
+
+func auditTimeBound(value time.Time, lower bool) predicate.RuntimeAuditEvent {
+	return func(s *sql.Selector) {
+		if s.Dialect() != dialect.SQLite {
+			if lower {
+				runtimeauditevent.CreatedAtGTE(value)(s)
+			} else {
+				runtimeauditevent.CreatedAtLTE(value)(s)
+			}
+			return
+		}
+		s.Where(sql.P(func(b *sql.Builder) {
+			b.WriteString("julianday(").Ident(s.C(runtimeauditevent.FieldCreatedAt)).WriteString(")")
+			if lower {
+				b.WriteString(">=")
+			} else {
+				b.WriteString("<=")
+			}
+			b.WriteString("julianday(").Arg(value).WriteString(")")
 		}))
 	}
 }

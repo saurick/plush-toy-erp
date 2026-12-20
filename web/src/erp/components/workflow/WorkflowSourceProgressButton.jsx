@@ -1,5 +1,7 @@
 import React, { useContext, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin, Tag } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import BusinessActionTooltip from '../business-list/BusinessActionTooltip.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 
@@ -63,19 +65,23 @@ export default function WorkflowSourceProgressButton({ sourceType, sourceID, sou
   const current = result?.key === key ? result : null
   const data = current?.data
   const selected = selection?.key === key ? selection.item : data?.total === 1 ? data.items[0] : null
+  const missingSource = !sourceType || !Number.isSafeInteger(sourceID) || sourceID <= 0
   if (!canRead) return null
   return (
     <>
-      <Button
-        ref={trigger}
-        size="small"
-        disabled={disabled || !sourceType || !Number.isSafeInteger(sourceID) || sourceID <= 0}
-        data-business-action-key="workflow-progress"
-        aria-haspopup="dialog"
-        onClick={() => { setPage(1); setSelection(null); setResult(null); setReload((value) => value + 1); changeOpen(true) }}
-      >
-        流程跟踪
-      </Button>
+      <BusinessActionTooltip disabled={disabled || missingSource} disabledReason={missingSource ? '请选择一张有流程来源的单据' : '请等待当前操作完成'}>
+        <Button
+          icon={recordActionIcons.workflow}
+          ref={trigger}
+          size="small"
+          disabled={disabled || missingSource}
+          data-business-action-key="workflow-progress"
+          aria-haspopup="dialog"
+          onClick={() => { setPage(1); setSelection(null); setResult(null); setReload((value) => value + 1); changeOpen(true) }}
+        >
+          流程跟踪
+        </Button>
+      </BusinessActionTooltip>
       <WorkflowTrackingDrawer
         open={open}
         trackingRef={open && selected ? { kind: selected.kind, id: selected.id } : null}

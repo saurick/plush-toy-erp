@@ -118,7 +118,7 @@ test("frontend error message boundary: PDF server errors do not expose response 
 
 test("frontend error message boundary: shared Mermaid errors do not expose parser messages", () => {
   const source = readFileSync(
-    path.join(repoRoot, "web/src/common/components/diagram/MermaidDiagram.jsx"),
+    path.join(repoRoot, "web/src/common/components/diagram/MermaidRenderer.jsx"),
     "utf8",
   );
 

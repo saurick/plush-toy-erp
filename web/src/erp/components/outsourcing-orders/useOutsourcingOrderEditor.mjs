@@ -13,6 +13,7 @@ import {
 } from '../../utils/masterDataOrderView.mjs'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
+import { applyBusinessFormReadback } from '../../utils/businessFormReadback.mjs'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
 import {
   listAllOutsourcingOrderItems,
@@ -233,10 +234,11 @@ export function useOutsourcingOrderEditor({
     [adminProfile]
   )
 
-  const openCreate = () => {
+  const openCreate = (draft) => {
     sourceDocumentOpenEditController.invalidate()
     orderAttachmentRef.current?.clearPendingAttachments()
     setEditingRow(null)
+    form.resetFields()
     form.setFieldsValue({
       outsourcing_order_no: buildSequentialDraftCode(rows, {
         prefix: 'OUT',
@@ -254,9 +256,11 @@ export function useOutsourcingOrderEditor({
         PROCESSING_CONTRACT_TEMPLATE_KEY
       ),
       note: '',
-      items: [createBlankOutsourcingLine(1)],
+      ...draft?.values,
+      items: draft ? draft.values.items.map((item) => ({ ...createBlankOutsourcingLine(item.line_no), ...item })) : [createBlankOutsourcingLine(1)],
     })
     setSupplierContacts([])
+    if (draft) handleSupplierChange(draft.partner.id)
     setModalOpen(true)
   }
 
@@ -475,21 +479,20 @@ export function useOutsourcingOrderEditor({
     const supplier = suppliers.find((item) => item.id === supplierID)
     const initialSnapshot = buildSupplierSnapshot(supplier)
     const initialSnapshotKey = JSON.stringify(initialSnapshot)
-    form.setFieldValue('supplier_snapshot', initialSnapshot)
     {
       const termDays = supplier?.default_payment_term_days
       const normalizedTermDays = Number(termDays)
-      form.setFieldValue(
-        'payment_term_days',
-        termDays !== undefined &&
+      applyBusinessFormReadback(form, {
+        supplier_snapshot: initialSnapshot,
+        payment_term_days: termDays !== undefined &&
           termDays !== null &&
           termDays !== '' &&
           Number.isFinite(normalizedTermDays) &&
           Number.isInteger(normalizedTermDays) &&
           normalizedTermDays >= 0
           ? normalizedTermDays
-          : undefined
-      )
+          : undefined,
+      })
     }
     setSupplierContacts([])
     loadSupplierContacts(supplierID).then((contacts) => {
@@ -501,10 +504,9 @@ export function useOutsourcingOrderEditor({
       ) {
         return
       }
-      form.setFieldValue(
-        'supplier_snapshot',
-        buildSupplierSnapshotWithContacts(supplier, contacts)
-      )
+      applyBusinessFormReadback(form, {
+        supplier_snapshot: buildSupplierSnapshotWithContacts(supplier, contacts),
+      })
     })
   }
 
@@ -670,6 +672,7 @@ export function useOutsourcingOrderEditor({
     canUpdate,
     processingPrintTemplateDefaults,
     openCreate,
+    importReferences: { suppliers, materials, products, processes, units, skus: productSKUs },
     openEdit,
     openOutsourcingOrderDetails,
     openOutsourcingOrderRecord,

@@ -181,7 +181,7 @@ export default function DevPressureDataset({ report, reports }) {
       {!comparison || comparison.reason ? (
         <p className="erp-dev-pressure-note">
           {comparison?.reason ||
-            '同一源码、负载和环境下，选择另一规模的已通过报告，查看吞吐及各 API 延迟变化。'}
+            '同一候选版本、负载和环境下，选择另一规模的已通过报告，查看吞吐及各 API 延迟变化。'}
         </p>
       ) : (
         <>

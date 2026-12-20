@@ -187,7 +187,33 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         await expect(switcher('待办')).toBeChecked()
         const mainControl = await nav.locator('.ant-segmented').boundingBox()
         const firstCard = await todo.locator('.erp-task-card').first().boundingBox()
-        assert.ok(mainControl.y + mainControl.height <= firstCard.y && mainControl.height >= 44)
+        assert.ok(mainControl.y + mainControl.height <= firstCard.y && mainControl.height === 36)
+        for (const label of await nav.locator('.ant-segmented-item-label').all()) {
+          assert.ok((await label.boundingBox()).height >= 44, '视图切换保留 44px 点按范围')
+        }
+        const shortcuts = todo.getByRole('group', { name: '工作台快捷入口' })
+        assert.ok(await shortcuts.evaluate((row) => [...row.querySelectorAll('button')].every((button) => {
+          const label = button.querySelector('span').getBoundingClientRect()
+          const count = button.querySelector('strong').getBoundingClientRect()
+          return button.offsetHeight === 36 && label.right <= count.left && Math.abs(label.top - count.top) <= 1
+        })), '快捷入口名称和数量同行')
+        const scrollable = await shortcuts.evaluate((row) => {
+          const counts = [...row.querySelectorAll('strong')]
+          const original = counts.map((el) => el.textContent)
+          const left = row.scrollLeft
+          try {
+            // 没有审批权限时只有两个入口，也要让测试数据超过整行宽度。
+            counts.forEach((el) => { el.textContent = '123456789012345678' })
+            row.scrollLeft = row.scrollWidth
+            const last = counts.at(-1).getBoundingClientRect()
+            return row.scrollLeft > 0 && last.right <= row.getBoundingClientRect().right + 1 &&
+              row.closest('.mobile-task-workbench').scrollWidth <= document.documentElement.clientWidth
+          } finally {
+            counts.forEach((el, i) => { el.textContent = original[i] })
+            row.scrollLeft = left
+          }
+        })
+        assert.ok(scrollable, '大数量只横向滚动工作台快捷入口，最后一个数量可完整查看')
         await capture('todo')
         await show('业务汇总')
         if (rights === materialsAccess) {

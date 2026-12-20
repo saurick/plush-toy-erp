@@ -1,6 +1,6 @@
-import { chooseUIDesignReading } from './devUIDesignNavigation.mjs'
 import { writeFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
+import { chooseUIDesignReading } from './devUIDesignNavigation.mjs'
 import { assertAntdModalCentered } from './modalAssertions.mjs'
 
 export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflow, outputDir }) {
@@ -54,21 +54,27 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
       name: 'dev-customer-config-modal-centering',
       path: '/__dev/customer-config?customer=yoyoosun&view=import',
       viewport: { width: 1440, height: 900 },
+      beforeNavigate: async (page) => {
+        await page.route('**/__dev/api/customer-config/operations*', (route) => route.fulfill({ json: {
+          operations: [{
+            customerKey: 'yoyoosun', action: 'dry-run', status: 'passed',
+            result: { summary: { totalSources: 3 }, reportPath: 'output/customer-import/browser-fixture/report.json' },
+          }],
+        } }))
+      },
       verify: async (page) => {
-        const createDraft = page.getByRole('button', { name: '从模板新建草稿', exact: true })
-        await createDraft.click()
-        const draft = page.getByRole('dialog', { name: '从模板新建草稿', exact: true })
-        await assertAntdModalCentered(page, draft, '模板草稿弹窗')
-        await expect(draft.getByRole('textbox', { name: '客户标识' })).toBeFocused()
-        await page.setViewportSize({ width: 430, height: 420 })
-        await draft.getByText('选择登记流程', { exact: true }).click()
-        await assertAntdModalCentered(page, draft, '窄矮窗口展开模板草稿弹窗')
-        const body = draft.locator('.ant-modal-body')
-        assert(await body.evaluate((node) => node.scrollHeight > node.clientHeight), '长表单在正文内滚动')
-        await expect(draft.getByRole('button', { name: '创建并检查', exact: true })).toBeInViewport()
+        const trigger = page.getByRole('button', { name: '查看上次报告', exact: true })
+        await trigger.click()
+        const report = page.getByRole('dialog', { name: '上次样本试跑报告', exact: true })
+        await assertAntdModalCentered(page, report, '样本报告弹窗')
+        await page.setViewportSize({ width: 430, height: 320 })
+        await assertAntdModalCentered(page, report, '窄矮窗口样本报告弹窗')
+        const body = report.locator('.ant-modal-body')
+        assert(await body.evaluate((node) => node.scrollHeight > node.clientHeight), '长报告在正文内滚动')
+        await expect(report.locator('.ant-modal-close')).toBeInViewport()
         await page.keyboard.press('Escape')
-        await expect(draft).toBeHidden()
-        await expect(createDraft).toBeFocused()
+        await expect(report).toBeHidden()
+        await expect(trigger).toBeFocused()
       },
     },
     {
@@ -85,6 +91,11 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
       verify: async (page) => {
         const size = page.locator('.erp-feedback-guide-tools .ant-select')
         const defaultWidth = await page.locator('.erp-feedback-guide-tools code').textContent()
+        for (const [label, key] of [['单分区详情', 'recordDetails'], ['多分区详情与宽明细', 'lineItems']]) {
+          await size.getByRole('combobox', { name: '弹窗宽度' }).press('ArrowDown')
+          await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText(label, { exact: true }).click()
+          await expect(page.locator('.erp-feedback-anatomy')).toHaveAttribute('data-size', key)
+        }
         await size.getByRole('combobox', { name: '弹窗宽度' }).press('ArrowDown')
         await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText('单步确认', { exact: true }).click()
         await size.locator('.ant-select-clear').click()
@@ -231,13 +242,13 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
           await directory.getByText(title, { exact: true }).click()
           await controls.getByRole('heading', { name: title, exact: true }).waitFor()
         }
-        const examples = directory.getByRole('button', { name: '组合样例', exact: true })
-        if (await examples.getAttribute('aria-expanded') === 'false') await examples.click()
+        await directory.getByRole('region', { name: '组合样例', exact: true })
+          .getByRole('button', { name: '分栏内查看附件', exact: true }).waitFor()
         await choose('危险操作确认')
         await verifyDangerConfirm(page, stage)
 
-        await choose('抽屉内查看附件')
-        await stage.getByRole('button', { name: '打开上下文抽屉', exact: true }).click()
+        await choose('分栏内查看附件')
+        await stage.getByRole('button', { name: '打开上下文面板', exact: true }).click()
         const drawer = page.getByRole('dialog', { name: '采购单上下文摘要' })
         const attachmentTrigger = drawer.getByRole('button', { name: '打开附件预览', exact: true })
         await attachmentTrigger.click()
@@ -258,8 +269,8 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
         assert.equal(await drawer.isVisible(), true)
         await page.keyboard.press('Escape')
         await drawer.waitFor({ state: 'hidden' })
-        const feedbackGroup = directory.getByRole('button', { name: '操作与反馈', exact: true })
-        if (await feedbackGroup.getAttribute('aria-expanded') === 'false') await feedbackGroup.click()
+        await directory.getByRole('region', { name: '操作与反馈', exact: true })
+          .getByRole('button', { name: '会话提示', exact: true }).waitFor()
         await choose('会话提示')
         await controls.getByRole('cell', { name: /按 Esc 或点击遮罩可关闭/u }).waitFor()
         const sessionTrigger = stage.getByRole('button', { name: '打开会话提示', exact: true })
@@ -398,10 +409,16 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
           const bounds = selected.closest('nav').getBoundingClientRect()
           return item.top >= bounds.top - 1 && item.bottom <= bounds.bottom + 1
         })
-        await page.getByRole('button', { name: '收起目录', exact: true }).click()
-        assert.equal(await directory.isVisible(), false)
-        await page.getByRole('button', { name: '展开目录', exact: true }).click()
-        await directory.waitFor()
+        const toc = directory.locator('.erp-design-document-toc')
+        await expect(toc).toBeVisible()
+        await page.setViewportSize({ width: 390, height: 844 })
+        await expect(toc).toBeHidden()
+        await directory.getByRole('button', { name: '展开目录', exact: true }).click()
+        await expect(toc).toBeVisible()
+        await directory.getByRole('button', { name: '收起目录', exact: true }).click()
+        await expect(toc).toBeHidden()
+        await page.setViewportSize({ width: 1280, height: 720 })
+        await expect(toc).toBeVisible()
         await chooseUIDesignReading(page, '设计依据')
         for (const [title, chapter] of [
           ['Toast 与反馈选择', '反馈持续时间的取舍'],

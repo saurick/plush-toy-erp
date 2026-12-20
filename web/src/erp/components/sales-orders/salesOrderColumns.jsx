@@ -1,5 +1,6 @@
 import React from 'react'
 import { Tag } from 'antd'
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import BusinessCellStack from '../business-list/BusinessCellStack.jsx'
 import BusinessCopyButton from '../business-list/BusinessCopyButton.jsx'
 import {
@@ -90,9 +91,9 @@ function quotedFreightText(record = {}, fallback = '-') {
 function salesOrderStatusTag(status) {
   const key = String(status || '').trim()
   return (
-    <Tag color={SALES_ORDER_STATUS_COLORS[key] || 'default'}>
+    <BusinessStatusTag color={SALES_ORDER_STATUS_COLORS[key] || 'default'}>
       {statusText(key, SALES_ORDER_STATUS_LABELS)}
-    </Tag>
+    </BusinessStatusTag>
   )
 }
 

@@ -1,7 +1,6 @@
 import { expect } from 'playwright/test'
 import { createFlowExplorerApprovalScenario } from './devFlowExplorerApprovalScenario.mjs'
-import { grainControl, chooseChainScope, chooseGranularity, chooseLayout, chooseExplorerAction, searchWholeLibrary } from './devFlowExplorerControls.mjs'
-import { chooseChainNodeView } from './devBusinessChainNodeFilterAssertions.mjs'
+import { grainControl, chooseChainScope, chooseGranularity, chooseLayout } from './devFlowExplorerControls.mjs'
 import { expectDiagramControlTooltip } from './diagramViewControlsAssertions.mjs'
 
 export async function expectCanvasFits(editor) {
@@ -28,7 +27,7 @@ export function createDevBusinessChainDesignViewportScenarios({
     createFlowExplorerApprovalScenario({ assert }),
     {
       name: 'dev-business-chain-map-fit-width-desktop',
-      path: '/__dev/flow-explorer',
+      path: '/__dev/flow-explorer?chain=all',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       beforeNavigate: (page) => startNoWriteAudit(page, writes),
@@ -39,7 +38,7 @@ export function createDevBusinessChainDesignViewportScenarios({
     },
     {
       name: 'dev-business-chain-design-viewport-desktop',
-      path: '/__dev/flow-explorer?new=blank',
+      path: '/__dev/flow-explorer?chain=all',
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 2,
       beforeNavigate: (page) => startNoWriteAudit(page, writes),
@@ -48,26 +47,10 @@ export function createDevBusinessChainDesignViewportScenarios({
           name: '流程探索',
           exact: true,
         })
-        await searchWholeLibrary(editor)
-        // Object-level gestures remain available through the complete node library.
-        await chooseChainNodeView(page, editor, '全部')
-        await chooseGranularity(editor, '节点明细')
         const controls = editor.getByRole('group', { name: '画布视图操作', exact: true })
-        const fitAll = controls.getByRole('button', { name: '适应画布全图', exact: true })
-        await expect(controls.getByRole('button', { name: '切换画布为纵向布局' })).toBeDisabled()
-        await expect(fitAll).toBeDisabled()
-        await fitAll.locator('..').hover()
-        await expectDiagramControlTooltip(controls, '适应全图')
-        for (const name of ['销售订单', '提交后启动受理', '销售订单受理流程']) {
-          await editor
-            .getByRole('button', { name: `加入：${name}`, exact: true })
-            .click()
-          await editor
-            .getByRole('button', { name: '关闭画布说明', exact: true })
-            .click()
-        }
-        await assertConnectionToolbarGeometry(page, editor, assert)
+        await expectCanvasFits(editor)
         await assertChainDesignNavigation(page, editor, assert)
+        await chooseChainScope(page, '业务全流程地图')
         await assertChainDesignPageHeight(page, editor, assert)
         const normalBounds = await editor.boundingBox()
         await editor
@@ -185,7 +168,7 @@ async function assertChainFitWidth(page, assert) {
   await fitWidth.click()
   await assertReadable(outsourceIds, '委外链路')
   await fitAll.click()
-  await action('返回来处').click()
+  await page.goBack()
   await action('查看步骤：采购下单到入库应付').click()
   await expect(canvas).toHaveAttribute('data-view-mode', 'all')
   await expect(canvas).toHaveAttribute('data-reading-layers', 'mainline')
@@ -200,7 +183,7 @@ async function assertChainFitWidth(page, assert) {
   await expect(fitWidth).toHaveAttribute('aria-pressed', 'false')
   await fitWidth.click()
   await assertReadable(mainlinePurchaseIds, '手动放大后重新适配仍对准正在查看的链路')
-  await action('返回来处').click()
+  await page.goBack()
   await fitAll.click()
   const bounds = await canvas.boundingBox()
   assert(await editor.locator('[data-design-node], [data-design-edge]').evaluateAll((items, bounds) => items.every((item) => {
@@ -220,6 +203,7 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
   await editor.getByRole('button', { name: '图例与操作说明', exact: true }).click()
   const legendPanel = editor.getByRole('dialog', { name: '画布图例', exact: true })
   await expect(legendPanel).toBeVisible()
+  await expect(legendPanel).toBeFocused()
   const currentLegend = legendPanel.locator('[data-current-legend]')
   await expect(currentLegend.locator('[data-legend-edge="exception"]')).toBeVisible()
   await expect(currentLegend.locator('[data-legend-edge="unknown"]')).toHaveCount(0)
@@ -349,48 +333,10 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
   }
 }
 
-async function assertConnectionToolbarGeometry(page, editor, assert) {
-  const canvas = editor.getByRole('region', { name: '流程探索画布', exact: true })
-  const start = editor.getByRole('button', { name: '从销售订单受理流程拖出连线', exact: true })
-  const status = editor.locator('.erp-chain-design__canvas-status')
-  await editor.getByRole('tab', { name: '业务地图', exact: true }).click()
-  await expect(start).toHaveCount(0)
-  await editor.getByRole('tab', { name: '设计草稿', exact: true }).click()
-  await expect(start).toBeVisible()
-  await expect(status).toContainText('从节点圆点拖到目标')
-  for (const fullscreen of [false, true]) {
-    if (fullscreen) await editor.getByRole('button', { name: '全屏探索', exact: true }).click()
-    for (const width of [1920, 1600, 1440, 1280, 1024]) {
-      await page.setViewportSize({ width, height: 1080 })
-      await editor.getByRole('button', { name: '适应画布全图', exact: true }).click()
-      const before = await canvas.boundingBox()
-      await start.click()
-      await expect(editor.getByRole('button', { name: '取消连线', exact: true })).toBeVisible()
-      assert.deepEqual(await canvas.boundingBox(), before, `${fullscreen ? '全屏' : '普通页'} ${width}px 开始连线不移动或缩小画布`)
-      await editor.getByRole('button', { name: '取消连线', exact: true }).click()
-      assert.deepEqual(await canvas.boundingBox(), before, '取消连线不改变画布几何')
-    }
-    if (fullscreen) await editor.getByRole('button', { name: '退出全屏', exact: true }).click()
-  }
-  await page.setViewportSize({ width: 1010, height: 770 })
-  await editor.getByRole('button', { name: '查看节点：销售订单受理流程', exact: true }).click()
-  const startFromDetail = editor.getByRole('button', { name: '从此节点连线', exact: true })
-  await startFromDetail.click()
-  await expect(editor.getByRole('button', { name: '取消连线', exact: true })).toBeVisible()
-  await editor.getByRole('tab', { name: '业务地图', exact: true }).click()
-  await expect(start).toHaveCount(0)
-  await expect(editor.getByRole('button', { name: '取消连线', exact: true })).toHaveCount(0)
-  await expect(status).toBeHidden()
-  await editor.getByRole('tab', { name: '设计草稿', exact: true }).click()
-  await expect(editor.getByRole('button', { name: '取消连线', exact: true })).toHaveCount(0)
-  await editor.getByRole('button', { name: '关闭画布说明', exact: true }).click()
-  await page.setViewportSize({ width: 1440, height: 900 })
-}
-
 async function assertChainDesignPageHeight(page, editor, assert) {
   const readDrafts = () => page.evaluate(() => ({
-    saved: localStorage.getItem('plush-workbench:business-chain-design:working'),
-    working: sessionStorage.getItem('plush-workbench:business-chain-design:working'),
+    saved: localStorage.getItem('plush-workbench:business-chain-design:reading'),
+    working: sessionStorage.getItem('plush-workbench:business-chain-design:reading'),
   }))
   const before = await readDrafts()
   const heights = []
@@ -470,7 +416,7 @@ async function assertChainDesignNavigation(page, editor, assert) {
     await controls
       .locator('button')
       .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
-    ['切换画布为纵向布局', '适应画布全图', '适配画布宽度', '缩小画布', '放大画布', '重置画布为 100%', '全屏探索'],
+    ['切换画布为纵向布局', '适应画布全图', '适配画布宽度', '缩小画布', '放大画布', '重置画布为 100%', '导出当前范围', '全屏探索'],
     '画布沿用 Mermaid 的工具顺序，比例为独立显示'
   )
   const controlSize = await controls.locator('button').first().boundingBox()
@@ -482,7 +428,7 @@ async function assertChainDesignNavigation(page, editor, assert) {
     )
   const original = await positions()
   const stored = await page.evaluate(() =>
-    sessionStorage.getItem('plush-workbench:business-chain-design:working')
+    sessionStorage.getItem('plush-workbench:business-chain-design:reading')
   )
   await fit.click()
   const fittedZoom = parseFloat(await zoom.textContent())
@@ -535,61 +481,11 @@ async function assertChainDesignNavigation(page, editor, assert) {
   )
   assert.deepEqual(
     await page.evaluate(() =>
-      sessionStorage.getItem('plush-workbench:business-chain-design:working')
+      sessionStorage.getItem('plush-workbench:business-chain-design:reading')
     ),
     stored,
-    '缩放和平移不写入草稿'
+    '缩放和平移不改业务范围'
   )
-
-  const from = await editor
-    .getByRole('button', { name: '从销售订单拖出连线', exact: true })
-    .boundingBox()
-  const to = await editor
-    .getByRole('button', { name: '查看节点：提交后启动受理', exact: true })
-    .boundingBox()
-  const beforeConnectionCanvas = await canvas.boundingBox()
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
-  await page.mouse.down()
-  await expect(editor.getByRole('button', { name: '取消连线', exact: true })).toBeVisible()
-  assert.deepEqual(await canvas.boundingBox(), beforeConnectionCanvas, '开始拖线时工具栏不推移画布')
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 })
-  await page.mouse.up()
-  await expect(editor.locator('[data-connection-status]')).toHaveAttribute(
-    'data-connection-status',
-    'known'
-  )
-  const card = await editor.locator('.erp-chain-design__card').boundingBox()
-  assert(
-    card.y >= area.y && card.y + card.height <= area.y + area.height + 1,
-    '缩放后的接入条件卡片保持在画布内'
-  )
-  await editor.getByRole('button', { name: '取消连线', exact: true }).click()
-  await searchWholeLibrary(editor)
-  const source = editor
-    .locator('.erp-chain-design__library-item')
-    .filter({
-      has: page.getByRole('button', { name: '加入：采购订单', exact: true }),
-    })
-  const dropArea = await canvas.boundingBox()
-  await canvas.evaluate((element) => {
-    element.addEventListener('drop', (event) => {
-      const surface = element.querySelector('.erp-chain-design__surface')
-      const rect = surface.getBoundingClientRect()
-      const scale = new DOMMatrix(getComputedStyle(surface).transform).a
-      element.dataset.dropPoint = JSON.stringify([(event.clientX - rect.left) / scale, (event.clientY - rect.top) / scale])
-    }, { capture: true, once: true })
-  })
-  await source.dragTo(canvas, {
-    targetPosition: { x: dropArea.width - 80, y: dropArea.height - 50 },
-  })
-  await expect(nodes).toHaveCount(4)
-  await expectCanvasFits(editor)
-  const dropped = await editor.locator('[data-design-node]').filter({
-    has: editor.page().getByRole('button', { name: '查看节点：采购订单', exact: true }),
-  }).evaluate((node) => [node.offsetLeft + node.offsetWidth / 2, node.offsetTop + node.offsetHeight / 2])
-  const [dropX, dropY] = JSON.parse(await canvas.getAttribute('data-drop-point'))
-  assert(Math.abs(dropped[0] - dropX) < 2 && Math.abs(dropped[1] - dropY) < 2, '拖入的节点保留鼠标落点对应的画布坐标')
-  await chooseExplorerAction(editor, '撤销')
 
   await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2)
   await page.keyboard.down('Control')
@@ -608,7 +504,7 @@ async function assertChainDesignNavigation(page, editor, assert) {
   ).toBeDisabled()
   await reset.click()
   await expect(zoom).toHaveText('100%')
-  await editor.getByRole('button', { name: '回到整体', exact: true }).click()
+  await chooseChainScope(page, '销售受理到生产准备')
   await chooseGranularity(editor, '节点明细')
   await expect(grainControl(editor).getByRole('radio', { name: '节点明细' })).toBeChecked()
   assert((await nodes.count()) > 10, '使用完整业务链路验证多个节点的总览')
@@ -731,8 +627,9 @@ async function assertWheelPanBatch(canvas, assert) {
     await afterFrame()
     observer.disconnect()
     const moved = readView()
-    const gridMoved = Math.abs(parseFloat(area.style.backgroundPositionX) - moved.e) < 0.05 &&
-      Math.abs(parseFloat(area.style.backgroundPositionY) - moved.f) < 0.05
+    const grid = getComputedStyle(area)
+    const gridMoved = Math.abs(parseFloat(grid.backgroundPositionX) - moved.e) < 0.05 &&
+      Math.abs(parseFloat(grid.backgroundPositionY) - moved.f) < 0.05
     scroll(-1)
     await afterFrame()
     return {

@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { progressFixtureData, progressFixtureRow } from './businessProgressFixtures.mjs'
 import { unixSecondsToBusinessDate } from '../../src/erp/utils/businessDate.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
@@ -39,6 +40,7 @@ blocked_reason: '',
     task(104, 'ready', { payload: { business_status_reason: longNote, rejected_reason: '不可回显的旧退回原因' } }),
     task(105, 'ready', { handling_note: ' \n ', blocked_reason: '不可回显的旧受阻原因', rejected_reason: '不可回显的旧退回原因' }),
     task(106, 'blocked', {}),
+    task(114, 'blocked', { priority: 1, due_at: null, blocked_reason: '等待其余收货行检验或拒收处置' }),
     task(107, 'rejected', { rejected_reason: rejectedReason, blocked_reason: '不可回显的旧受阻原因' }),
     task(108, 'rejected', { payload: { rejected_reason: longRejectedReason } }),
     task(109, 'done', { handling_note: shortNote, blocked_reason: '不可回显的旧受阻原因' }),
@@ -50,7 +52,7 @@ blocked_reason: '',
   const expectedNotes = new Map([
     [100, ['受阻原因', shortReason, true]], [103, ['受阻原因', longReason, true]],
     [101, ['处理说明', shortNote, false]], [104, ['处理说明', longNote, false]],
-    [105, null], [106, null], [107, ['退回原因', rejectedReason, true]],
+    [105, null], [106, null], [114, ['受阻原因', '等待其余收货行检验或拒收处置', true]], [107, ['退回原因', rejectedReason, true]],
     [108, ['退回原因', longRejectedReason, true]], [109, ['处理说明', shortNote, false]],
     [110, ['处理说明', longNote, false]], [111, ['撤回原因', withdrawnReason, false]],
     [112, ['撤回原因', longNote, false]], [113, null],
@@ -119,7 +121,7 @@ attention_owner: index === 1 ? longOwner : '',
         const range = document.createRange()
         range.selectNodeContents(node)
         return {
-          text: node.textContent,
+          text: (node.querySelector('.erp-task-reason__text') || node).textContent,
 height: rect.height,
 width: rect.width,
           color: style.color,
@@ -130,6 +132,8 @@ fontSize: style.fontSize,
           lineHeight: style.lineHeight,
 padding: style.padding,
           danger: node.classList.contains('erp-task-reason--danger'),
+          waiting: node.classList.contains('erp-task-reason--waiting'),
+          surface: getComputedStyle(node.closest('.mobile-progress-card, .mobile-task-card-list, .erp-task-card') || node.parentElement).backgroundColor,
           overflow: node.scrollWidth - node.clientWidth,
           clipped: node.scrollHeight > node.clientHeight + 1,
           textOutside: [...range.getClientRects()].some((r) => r.left < rect.left - 1 || r.right > rect.right + 1 || r.bottom > rect.bottom + 1),
@@ -150,12 +154,22 @@ padding: style.padding,
         const [label, value, danger] = expected
         const reason = await readReason(locator)
         assert.equal(reason.text, `${showLabel ? `${label}：` : ''}${value}`)
-        assert.equal(reason.danger, danger, `${view}/${id} 颜色由原因种类决定`)
+        const waiting = view.startsWith('progress-') ? id === 1 : id === 114 && view !== 'calendar'
+        assert.equal(reason.waiting, waiting, `${view}/${id} 普通等待和逾期分别强调`)
+        assert.equal(reason.danger, danger && !waiting, `${view}/${id} 紧急原因保留警示`)
         if (showLabel) assert(reason.labelWeight >= 600, `${view}/${id} 标签清晰强调`)
         assert(reason.overflow <= 1 && !reason.clipped && !reason.textOutside, JSON.stringify(reason))
         assert(reason.lastInContent && reason.afterSummary && reason.footerBeforeReason, `${view}/${id} 说明固定在责任时间之后、卡片末尾`)
         const style = Object.fromEntries(['color', 'background', 'fontSize', 'lineHeight', 'padding'].map((key) => [key, reason[key]]))
-        if (danger) {
+        if (waiting && view.startsWith('progress-')) {
+          assert.notEqual(reason.background, 'rgba(0, 0, 0, 0)')
+          assert.notEqual(reason.color, dangerStyle?.color)
+          assert.equal(reason.padding, '5px 8px')
+        } else if (waiting) {
+          assert.equal(reason.background, 'rgba(0, 0, 0, 0)')
+          assert.equal(reason.padding, '0px')
+          assert.notEqual(reason.color, dangerStyle?.color)
+        } else if (danger) {
           dangerStyle ??= style
           assert.deepEqual(style, dangerStyle, `${view}/${id} 警示说明共用样式`)
         } else {
@@ -165,7 +179,7 @@ padding: style.padding,
           assert.notEqual(reason.background, dangerStyle.background, '普通说明不套警示底色')
           assert(getContrastRatio(parseRgb(reason.background), parseRgb(reason.cardBackground)) >= 1.1, `${view}/${id} 中性说明底色与卡片可区分`)
         }
-        assert(getContrastRatio(parseRgb(reason.color), parseRgb(reason.background)) >= 4.5, `${view}/${id} 当前主题说明文字可阅读`)
+        assert(getContrastRatio(parseRgb(reason.color), parseRgb(reason.background === 'rgba(0, 0, 0, 0)' ? reason.surface : reason.background)) >= 4.5, `${view}/${id} 当前主题说明文字可阅读`)
         const box = await root.boundingBox()
         assert(box.height >= 44, `${view}/${id} 保留触控高度`)
         measurements.push({ view, themeMode, viewportWidth: width, id, ...reason })
@@ -174,7 +188,39 @@ padding: style.padding,
         for (const item of tasks) {
           const card = root.locator(`[data-${calendar ? 'task' : 'mobile-task'}-id="${item.id}"]`)
           await card.waitFor()
-          await verifyReason(card, expectedNotes.get(item.id), view, width, item.id)
+          const expected = item.id === 106 && !calendar ? ['受阻原因', '暂无可见说明', true] : expectedNotes.get(item.id)
+          const toggle = card.locator('.erp-task-reason__toggle')
+          const expandable = !calendar && [104, 110].includes(item.id)
+          const note = card.locator('.erp-task-reason__text')
+          const saveNote = async (state) => {
+            if (view !== 'risk' || item.id !== 104 || ![393, 320].includes(width)) return
+            await card.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
+            await page.screenshot({ path: path.join(outputDir, `risk-note-${themeMode}-${width}-${state}.png`), animations: 'disabled' })
+          }
+          if (expandable) {
+            await toggle.waitFor({ timeout: 4000 })
+            assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+            assert.equal(await toggle.innerText(), '展开全文')
+            const button = await toggle.boundingBox()
+            assert(button.width >= 44 && button.height >= 44)
+            assert(await note.evaluate((node) => node.clientHeight <= 2 * parseFloat(getComputedStyle(node).lineHeight) + 1 && node.scrollHeight > node.clientHeight + 1))
+            await saveNote('initial')
+            await toggle.click()
+            assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+            assert.equal(await toggle.innerText(), '收起')
+            assert(await note.evaluate((node) => node.scrollHeight <= node.clientHeight + 1))
+            await saveNote('expanded')
+          } else {
+            assert.equal(await toggle.count(), 0, '受阻、退回、撤回原因与短说明直接显示')
+          }
+          await verifyReason(card, expected, view, width, item.id, calendar || item.task_status_key !== 'blocked')
+          if (expandable) {
+            await toggle.click()
+            assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+            assert(await note.evaluate((node) => node.clientHeight <= 2 * parseFloat(getComputedStyle(node).lineHeight) + 1 && node.scrollHeight > node.clientHeight + 1))
+            assert.equal(await detail.count(), 0, '展开和收起不会打开任务')
+            await saveNote('collapsed')
+          }
           if (themeMode === 'light' && [393, 320].includes(width) && ((view === 'risk' && item.id === 101) || (view === 'history' && item.id === 107))) {
             await card.screenshot({ path: path.join(outputDir, `notes-${view}-card-${width}.png`) })
           }
@@ -199,7 +245,12 @@ padding: style.padding,
             await verifyReason(entry, index < 2 ? expectedNotes.get(fixtures[index].id) : null, `progress-${view}`, width, index, false)
           }
           const shortBox = await entries.nth(0).boundingBox()
-          assert(shortBox.height <= 70, '短受阻说明在窄屏仍保留紧凑的两行结构')
+          const bands = await entries.nth(0).evaluate((entry) => {
+            const height = (selector) => entry.querySelector(selector).getBoundingClientRect().height
+            return [height('.erp-progress-attention-title'), height('.erp-progress-attention-owner'), height('.erp-task-reason')]
+          })
+          assert(bands.every((height) => height <= 28) && shortBox.height <= bands.reduce((a, b) => a + b) + 21,
+            `事项、办理人和短原因各占一行，间距不重复：${JSON.stringify(bands)}`)
           assert((await entries.nth(1).innerText()).includes(longOwner), '长办理人保留完整内容')
           await assertNoHorizontalOverflow(page, `notes-progress-${view}-${width}`)
         }
@@ -209,7 +260,7 @@ padding: style.padding,
         await page.keyboard.press('Enter')
         await detail.getByRole('heading', { name: '订单审批', exact: true }).waitFor()
         assert((await detail.innerText()).includes(shortReason))
-        await detail.getByRole('button', { name: '返回进度', exact: true }).click()
+        await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回进度', exact: true }).click()
         await entries.nth(0).waitFor()
 
         await page.getByTestId('mobile-role-nav-tasks').click()
@@ -221,7 +272,7 @@ padding: style.padding,
         await list.locator('[data-mobile-task-id="103"] .erp-task-card__open').click()
         await detail.getByRole('heading', { name: fixtures[1].task_name, exact: true }).waitFor()
         assert((await detail.textContent()).includes(longReason))
-        await detail.getByRole('button', { name: '返回任务列表', exact: true }).click()
+        await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务列表', exact: true }).click()
 
         await page.getByRole('button', { name: '切换到日历', exact: true }).click()
         const calendar = page.getByRole('region', { name: '待办日历', exact: true })
@@ -233,16 +284,17 @@ padding: style.padding,
         await verifyCards(history, historyTasks, 'history', width)
         await screenshot('history', width)
 
-        await page.getByTestId('mobile-role-nav-messages').click()
+        await openMobileTaskView(page, '风险')
         await page.getByTestId('mobile-role-risk-filter-warning').click()
         const risk = page.getByRole('region', { name: /^(跨岗风险任务|风险任务)$/ })
         await verifyCards(risk, activeTasks, 'risk', width)
         assert.equal(await risk.locator('[data-mobile-task-id="101"] .mobile-task-list-status').innerText(), '预警', '预警任务的普通说明仍用中性样式')
+        await page.getByTestId('mobile-role-scroll').evaluate((node) => { node.scrollTop = 0 })
         await screenshot('risk', width)
         await risk.locator('[data-mobile-task-id="101"] .erp-task-card__open').click()
         await detail.getByRole('heading', { name: '处理返工异常', exact: true }).waitFor()
         assert((await detail.innerText()).includes(shortNote), '普通风险说明在详情仍可查看')
-        await detail.getByRole('button', { name: '返回任务列表', exact: true }).click()
+        await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务列表', exact: true }).click()
         await risk.waitFor()
         await page.getByTestId('mobile-role-risk-filter-notice').click()
         const overdue = page.getByRole('region', { name: '超时任务', exact: true })

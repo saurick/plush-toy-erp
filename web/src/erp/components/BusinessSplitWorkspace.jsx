@@ -2,6 +2,8 @@ import React, { forwardRef, Suspense, useCallback, useContext, useEffect, useId,
 import { Alert, Button, ConfigProvider, Grid, Splitter } from 'antd'
 import { createPath, resolvePath, UNSAFE_NavigationContext as RouterNavigationContext, UNSAFE_RouteContext as RouterRouteContext, useBlocker } from 'react-router-dom'
 import useConfirmBlockedNavigation from '../hooks/useConfirmBlockedNavigation.js'
+import SidePanelLayout from '@/common/components/layout/SidePanelLayout.jsx'
+import { useWorkspaceWidth, WorkspaceSplitter } from '@/common/components/layout/SplitDivider.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import { Loading } from '@/common/components/loading'
@@ -19,7 +21,6 @@ import { TaskBusinessWorkspaceContext } from '../hooks/useBusinessPageContext.js
 import './businessSplitWorkspace.css'
 
 export const SPLIT_PAGE_DRAG_TYPE = 'application/x-erp-business-page'
-const DEFAULT_LEFT_WIDTH = 50
 const emptyRouteContext = { outlet: null, matches: [], isDataRoute: false }
 
 function SplitPaneHeader({ title }) {
@@ -101,7 +102,8 @@ function BusinessSplitWorkspace({
   const [pending, setPending] = useState({ left: false, right: false })
   const [errors, setErrors] = useState({ left: null, right: null })
   const [refreshing, setRefreshing] = useState({ left: false, right: false })
-  const [sizes, setSizes] = useState([DEFAULT_LEFT_WIDTH, 100 - DEFAULT_LEFT_WIDTH])
+  const workspaceRef = useRef(null)
+  const leftWidth = useWorkspaceWidth('plush_erp_workspace_left_percent')
   const [relatedCreates, setRelatedCreates] = useState({ left: null, right: null })
   const relatedCreatesRef = useRef(relatedCreates)
   relatedCreatesRef.current = relatedCreates
@@ -110,10 +112,12 @@ function BusinessSplitWorkspace({
   const splitterDirection = swapped ? 'rtl' : 'ltr'
   const swapPanes = useCallback(() => {
     setSwapped((value) => !value)
-    setSizes((value) => [value[1], value[0]])
   }, [])
   const screens = Grid.useBreakpoint()
   const narrow = screens.lg === false
+  // 偏好属于屏幕左侧，互换只改变业务页与物理位置的映射。
+  const { value: leftPercent, commit: commitLeft, reset: resetWidth, initial: defaultWidth, min, max } = leftWidth
+  const sizes = swapped ? [100 - leftPercent, leftPercent] : [leftPercent, 100 - leftPercent]
   const history = useRef({ entries: [], index: -1 })
   const timers = useRef({})
   const reads = useRef({})
@@ -410,14 +414,25 @@ rightAllowed: rightAccess?.allowed,
   const selectLeftPage = useCallback((path) => { if (path) navigatePane('left', path) }, [navigatePane])
   const selectRightPage = useCallback((path) => { if (path) navigatePane('right', path) }, [navigatePane])
   const changeLeftWidth = useCallback((value) => {
-    if (typeof value === 'number' && value >= 32 && value <= 68) setSizes(swapped ? [100 - value, value] : [value, 100 - value])
-  }, [swapped])
+    if (typeof value === 'number' && value >= min && value <= max) commitLeft(value)
+  }, [commitLeft, min, max])
   const collapseSplit = useCallback(() => {
     for (const capture of beforeCollapse.current) capture()
     onOpenChange(false)
     focusPane('left')
   }, [onOpenChange, focusPane])
-  const sharedHeader = useMemo(() => ({ open, width: Math.round(sizes[swapped ? 1 : 0]), defaultWidth: DEFAULT_LEFT_WIDTH, isDefaultWidth: Math.abs(sizes[swapped ? 1 : 0] - DEFAULT_LEFT_WIDTH) < 0.001, onWidthChange: changeLeftWidth, canSwap: Boolean(rightLocation && rightAccess?.allowed), onSwap: swapPanes }), [open, sizes, swapped, changeLeftWidth, rightLocation, rightAccess?.allowed, swapPanes])
+  const sharedHeader = useMemo(() => ({
+    open,
+    width: Math.round(leftPercent),
+    minWidth: min,
+    maxWidth: max,
+    defaultWidth,
+    isDefaultWidth: Math.abs(leftPercent - defaultWidth) < 0.001,
+    onWidthChange: changeLeftWidth,
+    onResetWidth: resetWidth,
+    canSwap: Boolean(rightLocation && rightAccess?.allowed),
+    onSwap: swapPanes,
+  }), [open, leftPercent, min, max, defaultWidth, changeLeftWidth, resetWidth, rightLocation, rightAccess?.allowed, swapPanes])
   const leftHeader = useMemo(() => ({ ...sharedHeader, label: paneLabel('left'), visible: leftVisible, path: leftAccess.entry?.path || location.pathname, options: choices, onNavigate: selectLeftPage, onClose: narrow ? collapseSplit : null, showLayout: true }), [sharedHeader, paneLabel, leftVisible, leftAccess, location.pathname, choices, selectLeftPage, narrow, collapseSplit])
   const rightHeader = useMemo(() => ({ ...sharedHeader, label: paneLabel('right'), visible: rightVisible, path: rightLocation ? rightAccess?.allowed ? rightAccess.entry.path : rightLocation.pathname : undefined, options: availableChoices, onNavigate: selectRightPage, onClear: rightLocation ? clearRightPage : null, onClose: collapseSplit, showLayout: narrow || !leftAccess.allowed || Boolean(leftAccess.guarded) }), [sharedHeader, paneLabel, rightVisible, rightLocation, rightAccess, availableChoices, selectRightPage, clearRightPage, collapseSplit, narrow, leftAccess])
   const rightTitle = rightLocation ? rightAccess?.entry?.label || '关联页面' : '选择页面'
@@ -464,13 +479,6 @@ rightAllowed: rightAccess?.allowed,
     ) : <Alert type="warning" message="当前账号不能查看这个页面" />
   }, [rightLocation, rightAccess, rightActions, rightNavigation, rightUIState, rightWorkspace, rightContext, renderPage, navigatePane, rightTitle, menuDragAvailable])
   const visibleSizes = !open ? [100, 0] : narrow ? activeSide === 'left' ? [100, 0] : [0, 100] : sizes
-  const resizePanes = (values) => {
-    const total = values[0] + values[1]
-    if (open && !narrow && total > 0) {
-      const next = values.map((value) => value / total * 100)
-      setSizes((previous) => Math.abs(previous[0] - next[0]) < 0.001 ? previous : next)
-    }
-  }
   const paneEvents = (side) => ({
     onPointerDownCapture: () => focusPane(side),
     onFocusCapture: () => { if (!open || !narrow || focus.current === side) focusPane(side) },
@@ -489,44 +497,49 @@ rightAllowed: rightAccess?.allowed,
       <BusinessSplitContext.Provider value={paneContext}>
         {/* 离开检查属于工作区；弹窗卸载时仍须完成正在处理的浏览器后退。 */}
         <SplitNavigationGuard current={current} />
-        <div className="erp-split-workspace" data-split-open={open} data-active-pane={activeSide}>
+        <div ref={workspaceRef} className="erp-split-workspace" data-split-open={open} data-active-pane={activeSide}>
           {open ? (
             <div className="erp-split-switcher">
               <SlidingSegmented block aria-label="选择编辑栏" options={swapped ? [{ value: 'right', label: '左栏' }, { value: 'left', label: '右栏' }] : [{ value: 'left', label: '左栏' }, { value: 'right', label: '右栏' }]} value={activeSide} onChange={focusPane} />
             </div>
         ) : null}
           <ConfigProvider direction={splitterDirection}>
-            <Splitter
+            <WorkspaceSplitter
+              root={workspaceRef}
+              enabled={open && !narrow}
+              size={leftWidth}
+              swapped={swapped}
               className="erp-split-panels"
               style={{ direction: splitterDirection }}
-              lazy
-              onResize={resizePanes}
-              onResizeEnd={resizePanes}
             >
-              <Splitter.Panel className="erp-split-panel--left" style={{ direction: contentDirection }} size={`${visibleSizes[0]}%`} min={open && !narrow ? '32%' : 0} max={open && !narrow ? '68%' : '100%'} resizable={open && !narrow}>
+              <Splitter.Panel className="erp-split-panel--left" style={{ direction: contentDirection }} size={`${visibleSizes[0]}%`} min={open && !narrow ? `${min}%` : 0} max={open && !narrow ? `${max}%` : '100%'} resizable={open && !narrow}>
                 <ConfigProvider direction={contentDirection}>
                   <OverlayScopeProvider enabled={open} visible={leftVisible} containerRef={leftPaneRef} layoutKey={`${swapped}:${sizes[0]}`} scopeKey={leftScope} onInteract={() => focusPane('left')} onGuardChange={registerLeftOverlayGuard}>
                     <BusinessSplitHeaderContext.Provider value={leftHeader}>
                       <ERPPageActionsContext.Provider value={leftActions}>
-                        <section ref={leftPaneRef} className="erp-split-pane erp-split-pane--left" data-erp-split-pane={open ? 'left' : undefined} aria-label={open ? `${paneLabel('left')}页面` : undefined} hidden={!leftVisible} {...paneEvents('left')}>
+                        <section ref={leftPaneRef} className="erp-split-pane erp-split-pane--left" data-erp-split-pane={open ? 'left' : undefined} data-divider-edge={open && !narrow ? (swapped ? 'left' : 'right') : undefined} aria-label={open ? `${paneLabel('left')}页面` : undefined} hidden={!leftVisible} {...paneEvents('left')}>
                           {feedback('left')}
-                          {children}
+                          <SidePanelLayout storageKey="plush_erp_side_panel_left" compactHeader={open && leftHeader.onClose && <Button onClick={collapseSplit}>收起分栏</Button>}>
+                            {children}
+                          </SidePanelLayout>
                         </section>
                       </ERPPageActionsContext.Provider>
                     </BusinessSplitHeaderContext.Provider>
                   </OverlayScopeProvider>
                 </ConfigProvider>
               </Splitter.Panel>
-              <Splitter.Panel className="erp-split-panel--right" style={{ direction: contentDirection }} size={`${visibleSizes[1]}%`} min={open && !narrow ? '32%' : 0} max={open && !narrow ? '68%' : '100%'} resizable={open && !narrow}>
+              <Splitter.Panel className="erp-split-panel--right" style={{ direction: contentDirection }} size={`${visibleSizes[1]}%`} min={open && !narrow ? `${min}%` : 0} max={open && !narrow ? `${max}%` : '100%'} resizable={open && !narrow}>
                 <ConfigProvider direction={contentDirection}>
                   <OverlayScopeProvider enabled={open} visible={rightVisible} containerRef={rightPaneRef} layoutKey={`${swapped}:${sizes[1]}`} scopeKey={rightScope} onInteract={() => focusPane('right')} onGuardChange={registerRightOverlayGuard}>
                     <BusinessSplitHeaderContext.Provider value={rightHeader}>
                       <ERPPageActionsContext.Provider value={rightActions}>
                         <BusinessSplitContext.Provider value={rightPaneContext}>
-                          <section ref={rightPaneRef} className="erp-split-pane erp-split-pane--right" data-erp-split-pane={open ? 'right' : undefined} aria-label={`${paneLabel('right')}页面`} hidden={!rightVisible} {...paneEvents('right')}>
-                            {rightNeedsHeader ? <SplitPaneHeader title={rightTitle} /> : null}
+                          <section ref={rightPaneRef} className="erp-split-pane erp-split-pane--right" data-erp-split-pane={open ? 'right' : undefined} data-divider-edge={open && !narrow ? (swapped ? 'right' : 'left') : undefined} aria-label={`${paneLabel('right')}页面`} hidden={!rightVisible} {...paneEvents('right')}>
                             {feedback('right')}
-                            {rightContent}
+                            <SidePanelLayout storageKey="plush_erp_side_panel_right" compactHeader={open && rightHeader.onClose && <Button onClick={collapseSplit}>收起分栏</Button>}>
+                              {rightNeedsHeader ? <SplitPaneHeader title={rightTitle} /> : null}
+                              {rightContent}
+                            </SidePanelLayout>
                           </section>
                         </BusinessSplitContext.Provider>
                       </ERPPageActionsContext.Provider>
@@ -534,7 +547,7 @@ rightAllowed: rightAccess?.allowed,
                   </OverlayScopeProvider>
                 </ConfigProvider>
               </Splitter.Panel>
-            </Splitter>
+            </WorkspaceSplitter>
           </ConfigProvider>
         </div>
       </BusinessSplitContext.Provider>

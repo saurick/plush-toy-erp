@@ -63,7 +63,10 @@ export function buildCIPlan({ files, mode, root = process.cwd() }) {
     changedServer ||
     affected.commands.some(({ bin, id }) => ["go", "make"].includes(bin) ||
       ["business-consistency", "critical-pg-test", "public-contracts-sync", "public-contract-examples"].includes(id));
+  const mcp = affected.commands.find(({ id }) => id === "mcp-integration");
+  const mcpViewer = mcp?.args.includes("--viewer") === true;
   const needsWeb =
+    mcpViewer ||
     full ||
     changedWeb ||
     affected.commands.some(({ id, bin, args }) =>
@@ -96,10 +99,10 @@ export function buildCIPlan({ files, mode, root = process.cwd() }) {
       full,
       makeData,
       needsAtlas,
-      needsChromium: full,
+      needsChromium: full || mcpViewer,
       needsGo,
       needsPostgres,
-      needsSystemTools: full,
+      needsSystemTools: full || Boolean(mcp),
       needsWeb,
       sourceArchive: full,
     }),

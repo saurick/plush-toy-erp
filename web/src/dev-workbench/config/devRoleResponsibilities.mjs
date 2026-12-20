@@ -1,3 +1,4 @@
+import { buildBusinessFlowMermaid } from '../../common/components/diagram/mermaidGraph.mjs'
 import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 import { buildFulfillmentRelations } from './devFulfillmentRelations.mjs'
 import { getPermissionRelationshipContext } from './devPermissionRelationshipGraph.mjs'
@@ -56,6 +57,27 @@ rows,
     roles: rows.length ? unique([...(role === 'all' ? [] : [role]), ...rows.flatMap(({ roleKeys }) => roleKeys)]) : [],
     total: duties.length,
   }
+}
+
+export function buildResponsibilityGraph(view, roleLabel = getRoleDisplayName) {
+  const nodes = view.roles.map((role) => ({
+    key: `role/${role}`, label: roleLabel(role), diagramType: 'role', diagramFillRole: 'source',
+  }))
+  const repeated = Map.groupBy(view.rows, (row) => row.label)
+  const actions = view.rows.flatMap((row) => row.roleKeys.map((role) => ({
+    key: `duty/${role}/${row.key}`,
+    label: row.label,
+    diagramType: 'business_action',
+    diagramCaption: row.group,
+    accessibleLabel: `查看 ${roleLabel(role)} ${row.label}${repeated.get(row.label).length > 1 ? `（${row.group}）` : ''} 的办理要求`,
+    data: { 'duty-action': row.key, 'duty-role': role },
+  })))
+  const graph = buildBusinessFlowMermaid({
+    direction: 'LR',
+    nodes: [...nodes, ...actions],
+    edges: actions.map(({ key, data }) => ({ from: `role/${data['duty-role']}`, to: key })),
+  }, { nodeLabelWidth: 24, detailed: true })
+  return { ...graph, nodes: graph.nodes.filter((node) => node.key.startsWith('duty/')) }
 }
 
 export function buildRoleResponsibilityModel({

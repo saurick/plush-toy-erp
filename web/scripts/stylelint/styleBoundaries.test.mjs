@@ -47,6 +47,43 @@ test('page emphasis uses subtle surfaces instead of thick side accents', async (
   }
 })
 
+test('button selection cannot paint a thick left edge in business or workbench styles', async () => {
+  for (const css of [
+    '.erp-node-row.active { box-shadow: inset 3px 0 var(--blue); }',
+    '.erp-node-row[aria-pressed="true"] { border-inline-start: 2px solid blue; }',
+    '.erp-menu button:hover { border-left-width: 2px; }',
+    '.erp-menu :is(.ant-btn, [role="button"]) { border-width: 1px 1px 1px 2px; }',
+    '.erp-menu [role="button"] { border-inline-width: 2px 1px; }',
+    '.erp-menu__button { border-left: solid medium blue; }',
+    '.erp-item.is-selected { box-shadow: inset 2px 0 0 blue; }',
+    '.erp-menu button::before { position: absolute; left: 0; width: 3px; height: 100%; background: blue; }',
+    '.erp-node-row:active::before { inset: 0 auto 0 0; width: 3px; background: blue; }',
+    '.erp-item[aria-current="page"]::after { inset-inline-start: 0; inline-size: 2px; inset-block: 0; background-color: blue; }',
+  ]) {
+    assert.ok((await warnings(css, 'src/dev-workbench/example.css')).some((text) => /粗单侧色条/u.test(text)), css)
+  }
+  for (const css of [
+    '.erp-menu button { border-left: 1px solid blue; outline: 2px solid blue; }',
+    '.erp-menu button { border-width: 2px; border-inline-width: 2px 2px; }',
+    '.erp-menu button { box-shadow: inset 0 -2px blue, inset 0 0 0 2px blue; }',
+    '.erp-menu button::before { left: 0; height: 3px; width: 3px; background: blue; }',
+    '.erp-menu button::after { inset: 0 0 0 auto; width: 2px; background: blue; }',
+    '.erp-menu button .erp-connector, .erp-flow::before { border-inline-start: 2px dashed blue; }',
+  ]) {
+    assert.deepEqual(await warnings(css), [], css)
+  }
+})
+
+test('diagram toolbars allow layout in callers but protect button appearance', async () => {
+  const css = '.erp-workspace :is(.erp-diagram-view-controls__button, .erp-other) { color: red; }'
+  assert.match((await warnings(css))[0], /图形工具栏/u)
+  for (const target of ['.erp-diagram-view-controls button', '[data-diagram-zoom-action="fit-all"]']) {
+    assert.match((await warnings(`.erp-workspace ${target}:hover { background: red; }`))[0], /图形工具栏/u)
+  }
+  assert.deepEqual(await warnings(css, 'src/common/components/diagram/diagramViewControls.css'), [])
+  assert.deepEqual(await warnings('.erp-workspace .erp-diagram-view-controls { flex-wrap: wrap; }'), [])
+})
+
 test('module scope must cover every selector and positive alternative', async () => {
   for (const selector of [
     '.ant-input',

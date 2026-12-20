@@ -82,7 +82,7 @@ test('shipment page mounts one reusable source finance modal', () => {
 })
 
 test('shipment page exposes exact upstream and downstream record routes', () => {
-  assert.match(source, />\s*相关单据\s*<DownOutlined \/>/u)
+  assert.match(source, />\s*相关单据\s*<DownOutlined aria-hidden="true" \/>/u)
   assert.match(
     source,
     /businessSourceInventoryRouteFor\(\s*'shipments',\s*selectedRow\.id,/u
@@ -268,7 +268,8 @@ test('draft shipment can generate a source-bound finished-goods inspection', () 
   assert.match(source, /buildShipmentQualityInspectionSources/u)
   assert.match(source, /buildShipmentQualityInspectionPayload/u)
   assert.match(source, /requireMatchingShipmentQualityInspectionDraft/u)
-  assert.match(source, /selectedRow\?\.status === 'DRAFT'/u)
+  assert.match(source, /selectedRow\.status !== 'DRAFT'/u)
+  assert.match(source, /shipmentActionAvailability\.quality\.disabled/u)
   assert.match(source, /canCreateFinishedGoodsQualityInspection/u)
   assert.match(source, />\s*发起出货前检验\s*</u)
   assert.match(source, /<ShipmentQualityInspectionModal/u)

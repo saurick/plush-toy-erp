@@ -11,7 +11,7 @@ import {
 } from './devWorkbenchPlugins.mjs'
 import { createERPViteConfig } from '../vite.shared.mjs'
 import workbenchConfig from '../vite.workbench.config.mjs'
-import { PRODUCT_CHANGE_API } from '../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
+import { PRODUCT_CHANGE_API, PRODUCT_CHANGE_TRACE_API } from '../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
 import {
   DEV_DATABASE_MIGRATION_RECOVERY_PLUGIN_NAME,
   createDevDatabaseMigrationRecoveryController,
@@ -117,8 +117,12 @@ test('独立工作台开发入口使用独立页面并保留专库 API，ERP 恢
 })
 
 test('development serve registry is exact with and without a customer, and absent from all builds', async (t) => {
+  const ports = loadDevPorts(path.resolve(import.meta.dirname, '../..'))
+  const previousPort = process.env.ERP_VITE_PORT
   const previousCustomerKey = process.env.ERP_DEV_CUSTOMER_KEY
   t.after(() => {
+    if (previousPort === undefined) delete process.env.ERP_VITE_PORT
+    else process.env.ERP_VITE_PORT = previousPort
     if (previousCustomerKey === undefined) {
       delete process.env.ERP_DEV_CUSTOMER_KEY
     } else {
@@ -128,6 +132,7 @@ test('development serve registry is exact with and without a customer, and absen
   assert.deepEqual(DEV_WORKBENCH_SERVE_PLUGIN_NAMES, [
     'plush-dev-operator-auth',
     'plush-dev-web-instance',
+    'plush-dev-evidence-reads',
     'plush-dev-customer-import-dry-run-api',
     'plush-dev-customer-config',
     'plush-dev-database-migration',
@@ -158,7 +163,12 @@ test('development serve registry is exact with and without a customer, and absen
     []
   )
 
-  for (const customerKey of ['', 'test-customer']) {
+  for (const [port, customerKey, inject] of [
+    [ports.web, '', true],
+    [ports.style, '', false],
+    [ports.auxStart + 1, 'test-customer', true],
+  ]) {
+    process.env.ERP_VITE_PORT = String(port)
     process.env.ERP_DEV_CUSTOMER_KEY = customerKey
     const configFactory = createERPViteConfig('desktop')
     const pluginNames = (config) => config.plugins.map((plugin) => plugin.name)
@@ -185,8 +195,9 @@ test('development serve registry is exact with and without a customer, and absen
       'plush-dev-erp-design-preview',
       'plush-dev-operator-auth',
       'plush-dev-web-instance',
+      'plush-dev-evidence-reads',
       'plush-dev-customer-import-dry-run-api',
-      ...(customerKey ? ['plush-dev-customer-config'] : []),
+      ...(inject ? ['plush-dev-customer-config'] : []),
       'plush-dev-database-migration',
       'plush-dev-data-preparation',
       'plush-dev-qa-testing',
@@ -275,6 +286,8 @@ test('database migration recovery plugin blocks ERP traffic until verified runti
     const productChanges = await runRecoveryMiddleware(middleware, { method, url: PRODUCT_CHANGE_API })
     assert.equal(productChanges.nextCalled, true)
   }
+  assert.equal((await runRecoveryMiddleware(middleware, { method: 'GET', url: PRODUCT_CHANGE_TRACE_API })).nextCalled, true)
+  assert.equal((await runRecoveryMiddleware(middleware, { method: 'POST', url: PRODUCT_CHANGE_TRACE_API })).statusCode, 503)
   const otherChangeApi = await runRecoveryMiddleware(middleware, { url: `${PRODUCT_CHANGE_API}/other` })
   assert.equal(otherChangeApi.statusCode, 503)
 
@@ -702,4 +715,31 @@ test('服务未启动时 Vite 保留业务配置且自动化不打开浏览器�
     ),
     false
   )
+})
+
+test('日常验证路径只读，历史查询和独立授权入口继续各自校验', () => {
+  const plugins = createDevWorkbenchServePlugins({ command: 'serve', mode: 'development', projectRoot: process.cwd() })
+  const index = plugins.findIndex((entry) => entry.name === 'plush-dev-evidence-reads')
+  assert(index > 0 && index < plugins.findIndex((entry) => entry.name === 'plush-dev-customer-import-dry-run-api'))
+  let gate
+  plugins[index].configureServer({ middlewares: { use(handler) { gate = handler } } })
+  const check = (path, method) => {
+    let status
+    gate({ url: `/__dev/api/${path}`, method }, {
+      writeHead(value) { status = value },
+      end(body) { assert.equal(JSON.parse(body).status, 'blocked') },
+    }, () => { status = 'next' })
+    return status
+  }
+  for (const path of ['qa/testing/actions', 'qa/coverage/actions', 'qa/quality-gates/actions', 'qa/quality-gates/operations/123/cancel',
+    'customer-import/dry-run', 'customer-config/drafts', 'customer-config/release-readiness', 'customer-config/runtime-manifest', 'delivery/actions', 'data-preparation/actions']) {
+    assert.equal(check(path, 'POST'), 403, path)
+  }
+  for (const path of ['qa/testing/session?x=1', 'customer-config/session', 'delivery/session']) assert.equal(check(path, 'GET'), 403)
+  for (const path of ['qa/testing/plan', 'qa/quality-gates', 'qa/coverage/snapshot', 'customer-config/operations', 'data-preparation/summary']) {
+    assert.equal(check(path, 'GET'), 'next', path)
+  }
+  for (const path of ['product-change-records', 'database-migration/actions']) {
+    assert.equal(check(path, 'POST'), 'next', path)
+  }
 })

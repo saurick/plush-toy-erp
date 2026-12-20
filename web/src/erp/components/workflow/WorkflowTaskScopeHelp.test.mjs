@@ -20,7 +20,7 @@ test('progress help explains each section while record help follows the selected
   })
   const render = async (props) => act(async () => root.render(createElement(ScopeHelp, props)))
   const open = async () => act(async () => container.querySelector('button').click())
-  const help = (label = '订单任务进度') => document.querySelector(`.workflow-task-scope-help[aria-label="${label}说明"]`)
+  const help = (label) => document.querySelector(`.workflow-task-scope-help[aria-label="${label}说明"]`)
 
   await render({ kind: 'flow' })
   assert.equal(container.querySelector('button').getAttribute('aria-label'), '查看本次流程说明')
@@ -31,11 +31,11 @@ test('progress help explains each section while record help follows the selected
   assert.equal(document.activeElement === container.querySelector('button'), true)
 
   await render({ kind: 'progress' })
-  assert.equal(container.querySelector('button').getAttribute('aria-label'), '查看任务进度说明')
+  assert.equal(container.querySelector('button').getAttribute('aria-label'), '查看相关工作说明')
   await open()
-  assert.match(help('任务进度').textContent, /同一份清单.*默认展开本任务所在环节.*多个环节可以同时展开/u)
-  assert.match(help('任务进度').textContent, /只显示当前账号有权查看的任务/u)
-  await act(async () => help('任务进度').querySelector('button').click())
+  assert.match(help('相关工作').textContent, /待办、已处理和受阻分别统计.*只算一次.*环节与岗位.*不代表办理先后/u)
+  assert.match(help('相关工作').textContent, /只显示当前账号有权查看的任务/u)
+  await act(async () => help('相关工作').querySelector('button').click())
   assert.equal(document.activeElement === container.querySelector('button'), true)
 
   await render({ kind: 'records', scope: 'flow' })
@@ -44,6 +44,7 @@ test('progress help explains each section while record help follows the selected
   assert.equal(Boolean(help('处理记录范围')), true)
   assert.equal(help('处理记录范围').querySelectorAll('[data-included]').length, 2)
   assert.match(help('处理记录范围').textContent, /当前任务和这次相关任务/u)
+  assert.match(help('处理记录范围').textContent, /「本任务」或「关联任务」.*任务名/u)
   await render({ kind: 'records', scope: 'task' })
   assert.equal(help('处理记录范围').querySelectorAll('[data-included]').length, 1)
   assert.equal(help('处理记录范围').querySelector('[data-included]').textContent, '当前任务的记录')

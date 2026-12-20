@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   DownOutlined,
   ExportOutlined,
-  LeftOutlined,
+  FileSearchOutlined,
 } from '@ant-design/icons'
 import {
   Alert,
   Button,
   Dropdown,
+  Grid,
   Space,
   Spin,
   Tag,
@@ -57,15 +58,23 @@ import { isRpcAbortError } from '@/common/utils/jsonRpc'
 
 import DevCustomerScopeSelector from '../components/DevCustomerScopeSelector.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
-import DevPageNav from '../components/DevPageNav.jsx'
+import DevPageNav, { useDevWorkspaceNavigation } from '../components/DevPageNav.jsx'
+import { WorkbenchNotice } from '../components/WorkbenchPattern.jsx'
+import { BUSINESS_ROUTE_PATHS } from '@/common/consts/businessRoutePaths.mjs'
+import { workflowTaskLinkPath } from '@/common/utils/workflowTaskLinkPath.mjs'
 import BusinessMapViewSwitch from '../components/flow-state/BusinessMapViewSwitch.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
-import { restoreDevReadingPosition } from '../components/DevReadingNavigation.jsx'
+import { DevReadingLink, restoreDevReadingPosition } from '../components/DevReadingNavigation.jsx'
 import {
   DEV_BUSINESS_RULES_ROUTE,
+  DEV_FLOW_EXPLORER_ROUTE,
+  DEV_PAGE_TITLE_BY_ROUTE,
+  DEV_STATUS_FLOWS_ROUTE,
+  devERPFrontendURL,
 } from '../config/devRoutes.mjs'
 import {
   FLOW_READING_CONTEXT_KEYS,
+  flowCheckReference,
   resolveDevFlowViewContext,
   restoreDevFlowPrimaryContext,
 } from './devFlowViewContext.mjs'
@@ -107,13 +116,36 @@ const KNOWN_QUERY_KEYS = new Set([
 ])
 
 const VIEW_KEYS = new Set(VIEW_ITEMS.map((item) => item.value))
-const PRIMARY_VIEWS = [
-  { value: 'chain', label: '履约与关系' },
-  { value: 'tracking', label: '实例跟踪' },
-]
-const primaryViewKey = (view) => view === 'chain' ? 'chain' : ['tracking', 'workflow', 'runtime', 'finance_records'].includes(view) ? 'tracking' : 'rules'
-const TRACKING_VIEWS = VIEW_ITEMS.filter((item) => ['tracking', 'workflow', 'runtime', 'finance_records'].includes(item.value))
-  .map(({ value, label }) => ({ value, label: value === 'tracking' ? '关联任务' : label }))
+const TRACKING_VIEWS = ['runtime', 'tracking', 'workflow'].map((value) => ({
+  value,
+  label: value === 'tracking' ? '关联任务' : VIEW_META[value].label,
+}))
+
+// The independent workbench has no ERP login. Use the registered reading
+// address across origins. Business data stays in the user's ERP session.
+function ERPReadingEntry({ finance, params }) {
+  const port = import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT
+  const erpURL = (path) => devERPFrontendURL(new URL(path, window.location.origin), port)
+  const route = finance ? DEV_BUSINESS_RULES_ROUTE : DEV_STATUS_FLOWS_ROUTE
+  const businessPage = finance ? BUSINESS_ROUTE_PATHS.receivables : BUSINESS_ROUTE_PATHS.businessDashboard
+  return (
+    <WorkbenchNotice
+      title={finance ? '请在 ERP 登录会话中查询账款' : '请在 ERP 登录会话中按单核对'}
+      description={port
+        ? '在已登录的 ERP 开发站打开对应视图。可查看的记录取决于当前账号权限。'
+        : '请在已登录的 ERP 开发站打开本页，按当前账号权限查询。'}
+      action={port ? (
+        <Space wrap>
+          <Button href={erpURL(businessPage)} target="_blank" rel="noopener noreferrer">
+            {finance ? '打开 ERP 应收' : '打开 ERP 进度看板'}
+          </Button>
+          {finance && <Button href={erpURL(BUSINESS_ROUTE_PATHS.payables)} target="_blank" rel="noopener noreferrer">打开 ERP 应付</Button>}
+          <Button href={erpURL(`${route}?${params}`)} target="_blank" rel="noopener noreferrer">在 ERP 开发站核对</Button>
+        </Space>
+      ) : null}
+    />
+  )
+}
 
 const DEFINITION_SEARCH_GUIDE_GROUPS = Object.freeze([
   {
@@ -496,10 +528,10 @@ function invalidQueryMessages(searchParams, catalog, defaultView = DEFAULT_VIEW)
   const flow = catalog.flows.find((item) => item.key === flowKey)
   const activeView = view || defaultView
   if (activeView === 'chain' && readingTab === DEV_FLOW_FINANCE_RELATIONS_TAB && chainKey && !overviewSelected) {
-    messages.push('请从业务结构打开财务关联概览')
+    messages.push('请从业务地图的订单履约打开财务关联概览')
   }
   if (activeView === 'chain' && readingTab === DEV_FLOW_PORTS_TAB && chainKey && !overviewSelected) {
-    messages.push('请从履约与关系总览打开输入输出端口')
+    messages.push('请从业务地图的订单履约打开输入输出端口')
   }
 
   if (view && !VIEW_KEYS.has(view)) messages.push(`未知视图：${view}`)
@@ -603,6 +635,7 @@ export default function DevFlowStateObservatoryPage() {
   const requestedView = cleanText(activeSearchParams.get(QUERY_KEYS.view))
   const view = requestedView || defaultView
   const viewRoute = resolveDevFlowViewRoute(view)
+  const compactMapTools = Grid.useBreakpoint().md === false && view === 'chain'
   const [customerExportOpen, setCustomerExportOpen] = useState(false)
   const [definitionSearchOpen, setDefinitionSearchOpen] = useState(false)
   const [printingCurrent, setPrintingCurrent] = useState(false)
@@ -623,6 +656,7 @@ export default function DevFlowStateObservatoryPage() {
   )
   const requestedFactKey = cleanText(activeSearchParams.get(QUERY_KEYS.fact))
   const taskId = cleanText(activeSearchParams.get(QUERY_KEYS.taskId))
+  const [finderRevision, setFinderRevision] = useState(0)
   const [taskDraft, setTaskDraft] = useState(location.state?.flowRestoreFrame?.draft ?? taskId)
   const [selectedTask, setSelectedTask] = useState(null)
   const [customerReviewPrintSnapshot, setCustomerReviewPrintSnapshot] =
@@ -630,7 +664,11 @@ export default function DevFlowStateObservatoryPage() {
   const taskSelectionRef = useRef(taskId)
   const sessionTokenRef = useRef(getToken())
   const [sessionRevision, setSessionRevision] = useState(0)
-  const primaryViewsRef = useRef({})
+  const workspace = useDevWorkspaceNavigation()
+  const checking = TRACKING_VIEWS.some((item) => item.value === view)
+  const financialRecords = view === 'finance_records'
+  const needsERP = (checking || financialRecords) && !getToken() &&
+    Boolean(import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT || import.meta.env.PLUSH_STANDALONE_WORKBENCH)
   const readingRestoreRef = useRef(location.state?.flowRestoreFrame || null)
   const ruleGraphViewportRef = useRef(null)
   const pageRef = useRef(null)
@@ -644,7 +682,6 @@ export default function DevFlowStateObservatoryPage() {
       const token = getToken()
       if (sessionTokenRef.current === token) return
       sessionTokenRef.current = token
-      primaryViewsRef.current = {}
       readingRestoreRef.current = null
       taskSelectionRef.current = ''
       setSelectedTask(null)
@@ -655,6 +692,9 @@ export default function DevFlowStateObservatoryPage() {
           const next = new URLSearchParams(current)
           next.delete(QUERY_KEYS.taskId)
           next.delete(QUERY_KEYS.financeFact)
+          next.delete(QUERY_KEYS.taskFilter)
+          next.delete(QUERY_KEYS.taskGroup)
+          if (checking) next.set(QUERY_KEYS.view, 'tracking')
           return next
         },
         { replace: true, state: { flowReturnFrames: [], flowRuleViews: {}, flowRestoreFrame: null, flowTaskContext: false } }
@@ -666,7 +706,7 @@ export default function DevFlowStateObservatoryPage() {
       window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, resetSession)
       window.removeEventListener('storage', resetSession)
     }
-  }, [setSearchParams])
+  }, [setSearchParams, checking])
 
   useEffect(() => {
     if (taskSelectionRef.current === taskId) return
@@ -702,7 +742,7 @@ export default function DevFlowStateObservatoryPage() {
   const valid = invalidMessages.length === 0
   const [taskRead, setTaskRead] = useState(null)
   const [taskReadRevision, setTaskReadRevision] = useState(0)
-  const needsTaskDetail = Boolean(valid && taskId && !['chain', 'tracking', 'processes', 'finance_records', 'finance_rules'].includes(view) && String(selectedTask?.id || '') !== taskId)
+  const needsTaskDetail = Boolean(valid && !needsERP && taskId && !['chain', 'tracking', 'processes', 'finance_records', 'finance_rules'].includes(view) && String(selectedTask?.id || '') !== taskId)
 
   useEffect(() => {
     if (!needsTaskDetail) return undefined
@@ -756,9 +796,8 @@ export default function DevFlowStateObservatoryPage() {
     ? chain.nodes.find((item) => item.key === requestedNodeKey) ||
       (!requestedNodeKey ? chain.nodes[0] : null)
     : null
-  const taskScoped = view === 'processes' ? false :
-    location.state?.flowTaskContext ??
-    (view === 'tracking' || (view !== 'chain' && Boolean(taskId)))
+  const taskScoped = checking || (!['processes', 'chain', 'finance_rules', 'finance_records'].includes(view) &&
+    (location.state?.flowTaskContext ?? Boolean(taskId)))
   const readingContext = useMemo(
     () =>
       catalog
@@ -894,15 +933,16 @@ export default function DevFlowStateObservatoryPage() {
       patch[QUERY_KEYS.transition] = null
       patch[QUERY_KEYS.ruleAction] = null
     }
+    // The map is only a reference. Runtime selection comes from the persisted task link.
     if (
-      ['runtime', 'processes'].includes(view) &&
+      view === 'processes' &&
       requestedProcessKey !== definition?.key &&
       definition
     ) {
       patch[QUERY_KEYS.process] = definition.key
       patch[QUERY_KEYS.processNode] = null
     }
-    if (['runtime', 'processes'].includes(view) && requestedProcessKey && !definition) {
+    if (view === 'processes' && requestedProcessKey && !definition) {
       patch[QUERY_KEYS.process] = null
       patch[QUERY_KEYS.processNode] = null
     }
@@ -935,21 +975,31 @@ export default function DevFlowStateObservatoryPage() {
   const selectTask = (nextTaskId, task, targetView) => {
     taskSelectionRef.current = String(nextTaskId)
     setSelectedTask(task || null)
+    setTaskDraft(cleanText(task?.task_name) || String(nextTaskId))
     updateParams({
       [QUERY_KEYS.taskId]: String(nextTaskId),
       ...(targetView
         ? {
             [QUERY_KEYS.view]: targetView,
+            [QUERY_KEYS.process]: null,
+            [QUERY_KEYS.processNode]: null,
             [QUERY_KEYS.taskFilter]: null,
             [QUERY_KEYS.taskGroup]: null,
           }
         : {}),
     })
   }
-  const clearTask = () => {
+  const clearTask = (keyword = '') => {
     taskSelectionRef.current = ''
     setSelectedTask(null)
-    updateParams({ [QUERY_KEYS.taskId]: null })
+    setTaskDraft(keyword)
+    workspace?.rememberView(null)
+    updateParams({
+      [QUERY_KEYS.view]: 'tracking',
+      [QUERY_KEYS.taskId]: null,
+      [QUERY_KEYS.taskFilter]: null,
+      [QUERY_KEYS.taskGroup]: null,
+    })
   }
   const returnFrames = location.state?.flowReturnFrames || []
   const restoreFrame = readingRestoreRef.current || location.state?.flowRestoreFrame
@@ -989,6 +1039,7 @@ export default function DevFlowStateObservatoryPage() {
     return {
       pathname: location.pathname,
       search: activeSearchParams.toString(),
+      hash: location.hash,
       label: VIEW_META[view]?.label || '上一层',
       scroll: window.scrollY,
       focus: returnFocusLabel || (active?.getAttribute('aria-label') || active?.textContent || '').trim(),
@@ -1000,11 +1051,22 @@ export default function DevFlowStateObservatoryPage() {
       } : {}),
     }
   }
+  const rememberView = workspace?.rememberView
+  const tool = workspace?.currentTool?.tool
+  const taskFilter = activeSearchParams.get(QUERY_KEYS.taskFilter)
+  const taskStage = activeSearchParams.get(QUERY_KEYS.taskGroup)
+  // 浏览器后退会直接卸载当前视图。核对成功后只记住定位条件，清空或切换账号时释放。
+  useEffect(() => {
+    if (!checking || !taskId || !valid || needsERP || String(selectedTask?.id) !== taskId || !tool) return
+    const position = new URLSearchParams({ view, task_id: taskId })
+    if (taskFilter) position.set(QUERY_KEYS.taskFilter, taskFilter)
+    if (taskStage) position.set(QUERY_KEYS.taskGroup, taskStage)
+    rememberView({ tool, position })
+  }, [checking, taskId, valid, needsERP, selectedTask?.id, tool, view, taskFilter, taskStage, rememberView])
   const backToReading = () => {
     const previous = returnFrames.at(-1)
-    if (!previous) return
     readingRestoreRef.current = previous
-    navigate({ pathname: previous.pathname, search: previous.search ? `?${previous.search}` : '' }, {
+    navigate({ pathname: previous.pathname, search: previous.search ? `?${previous.search}` : '', hash: previous.hash || '' }, {
       state: {
         ...location.state,
         flowReturnFrames: returnFrames.slice(0, -1),
@@ -1042,13 +1104,15 @@ export default function DevFlowStateObservatoryPage() {
         nextPatch[key] = null
       })
     }
-    const frame = captureReadingFrame(options.returnFocusLabel)
-    if (primaryViewKey(nextView) !== primaryViewKey(view)) {
-      primaryViewsRef.current[primaryViewKey(view)] = {
-        ...frame,
-        focus: PRIMARY_VIEWS.find((item) => item.value === primaryViewKey(view))?.label || '业务规则',
-      }
+    if (options.freshLookup) {
+      // Only the map starts a blank lookup. Definition search explicitly
+      // hands its keyword to the same task finder.
+      setTaskDraft('')
+      nextPatch[QUERY_KEYS.taskId] = null
+      nextPatch[QUERY_KEYS.taskFilter] = null
+      nextPatch[QUERY_KEYS.taskGroup] = null
     }
+    const frame = captureReadingFrame(options.returnFocusLabel)
     const frames = options.main
       ? []
       : options.replaceTool
@@ -1085,25 +1149,6 @@ export default function DevFlowStateObservatoryPage() {
       })
       navigate({ pathname: nextPathname, search: `?${patchParams(activeSearchParams, nextPatch)}` }, { state: nextState })
     } else updateParams(nextPatch, { state: nextState })
-  }
-  const openPrimaryView = (nextPrimary) => {
-    const currentPrimary = primaryViewKey(view)
-    if (nextPrimary === currentPrimary) return
-    primaryViewsRef.current[currentPrimary] = {
-      ...captureReadingFrame(),
-      focus: PRIMARY_VIEWS.find((item) => item.value === currentPrimary).label,
-    }
-    const previous = primaryViewsRef.current[nextPrimary]
-    if (!previous) {
-      openView(nextPrimary, {}, { main: true })
-      return
-    }
-    const restored = restoreDevFlowPrimaryContext(previous.search, activeSearchParams)
-    readingRestoreRef.current = restored.changed ? null : previous
-    setTaskDraft(previous.draft)
-    setSearchParams(restored.searchParams, {
-      state: { ...location.state, flowReturnFrames: [], flowTaskContext: nextPrimary === 'tracking' },
-    })
   }
   const clearChainContext = () => {
     updateParams(
@@ -1226,10 +1271,6 @@ export default function DevFlowStateObservatoryPage() {
     }
     window.print()
   }
-  const specialistSelection =
-    ['workflow', 'runtime'].includes(view) && taskId
-      ? selectedTask?.source_no || selectedTask?.task_code
-      : ''
   const ruleScopeLabel = chainProjection
     ? [chainProjection.contextLabel || chainProjection.chain?.label, chainProjection.node?.label].filter(Boolean).join(' · ')
     : ''
@@ -1258,6 +1299,8 @@ export default function DevFlowStateObservatoryPage() {
     if (!catalog) {
       return null
     }
+    if (needsERP) return <ERPReadingEntry finance={financialRecords} params={activeSearchParams} />
+    if (checking && !taskId) return null
     if (needsTaskDetail) {
       return taskRead?.taskId === taskId && taskRead.status === 'error' ? (
         <Alert showIcon type="error" message="任务读取失败" description={taskRead.error} action={<Button onClick={() => setTaskReadRevision((value) => value + 1)}>重试</Button>} />
@@ -1314,10 +1357,20 @@ export default function DevFlowStateObservatoryPage() {
       )
     }
     if (view === 'finance_records') {
-      return <FinanceTraceView key={sessionRevision} factID={Number(activeSearchParams.get(QUERY_KEYS.financeFact)) || null} onSelectFact={(id) => updateParams({ [QUERY_KEYS.financeFact]: id == null ? null : String(id) })} onOpenRules={() => openView('finance_rules')} />
+      return <FinanceTraceView key={sessionRevision} factID={Number(activeSearchParams.get(QUERY_KEYS.financeFact)) || null} onSelectFact={(id) => updateParams({ [QUERY_KEYS.financeFact]: id == null ? null : String(id) })} />
     }
     if (view === 'finance_rules') {
-      return <FinanceRulesView ruleKey={activeSearchParams.get(QUERY_KEYS.financeRule)} onSelectRule={(key) => updateParams({ [QUERY_KEYS.financeRule]: key })} onOpenRecords={() => openView('finance_records')} />
+      return (
+        <FinanceRulesView
+          ruleKey={activeSearchParams.get(QUERY_KEYS.financeRule)}
+          onSelectRule={(key) => updateParams({ [QUERY_KEYS.financeRule]: key })}
+          recordsAction={(
+            <DevReadingLink to={`${DEV_BUSINESS_RULES_ROUTE}?view=finance_records`} buttonType="default" fromLabel="财务口径">
+              查询财务记录
+            </DevReadingLink>
+          )}
+        />
+      )
     }
     if (view === 'tracking') {
       return (
@@ -1325,25 +1378,20 @@ export default function DevFlowStateObservatoryPage() {
           taskId={taskId}
           onSelectTask={selectTask}
           onTaskLoaded={setSelectedTask}
-          onOpenView={openView}
         />
       )
     }
     if (view === 'workflow') {
-      if (!taskId) return <Empty description="先查询并选择一笔任务，再查看协同记录" />
       return (
         <WorkflowView
           projection={chainProjection}
           taskId={taskId}
           selectedTask={selectedTask}
-          onBackToChain={undefined}
           onClearChainContext={clearChainContext}
-          onLocateTask={() => openView('tracking', {}, { main: true })}
         />
       )
     }
     if (view === 'runtime' || view === 'processes') {
-      if (view === 'runtime' && !taskId) return <Empty description="先查询并选择一笔任务，再查看运行轨迹" />
       return (
         <RuntimeView
           catalog={catalog}
@@ -1359,7 +1407,6 @@ export default function DevFlowStateObservatoryPage() {
           onOpenState={approvalState ? () => openView('states', { [QUERY_KEYS.flow]: approvalState.key }, { returnFocusLabel: '查看状态规则' }) : undefined}
           initialGraphViewport={restoreFrame?.graphViewport}
           graphViewportRef={ruleGraphViewportRef}
-          onBackToChain={undefined}
           onClearChainContext={clearChainContext}
           onBrowseDefinitions={() => openGlobalDefinitionView('processes')}
           ruleTools={ruleTools}
@@ -1411,7 +1458,12 @@ export default function DevFlowStateObservatoryPage() {
     )
   }
 
-  const primaryView = primaryViewKey(view)
+  const previousCheck = workspace?.previousView?.position
+  const previous = returnFrames.at(-1)
+  const referenceStage = fulfillmentRelations.find(({ stage }) => stage.stage === activeSearchParams.get(QUERY_KEYS.roleStage))?.stage
+  const reference = checking
+    ? flowCheckReference(activeSearchParams, chain, fulfillmentRelations, previous?.sourceContext?.flowCheck)
+    : chain ? [chain.label, requestedNodeKey && node?.label].filter(Boolean).join(' / ') : referenceStage?.label
   return (
     <div
       ref={pageRef}
@@ -1420,17 +1472,25 @@ export default function DevFlowStateObservatoryPage() {
       data-catalog-status={catalogState.status}
       data-flow-print-current={printingCurrent || undefined}
     >
-      <DevPageNav />
+      <DevPageNav onActiveRouteClick={checking ? () => navigate(DEV_FLOW_EXPLORER_ROUTE) : undefined} />
       <DevPageHeader
         className="erp-dev-flow-header"
-        title={<Title level={1}>{rulesPage ? '规则与事实' : '流程探索'}</Title>}
+        navigation={view === 'chain' ? <BusinessMapViewSwitch value="fulfillment" /> : null}
+        title={<Title level={1}>{rulesPage ? '规则与事实' : DEV_PAGE_TITLE_BY_ROUTE[DEV_FLOW_EXPLORER_ROUTE]}</Title>}
         tools={(
           <div
             className="erp-dev-flow-header__actions"
             role="group"
             aria-label={rulesPage ? '规则视图工具' : '流程探索工具'}
           >
-            <Button onClick={() => setDefinitionSearchOpen(true)}>搜索定义</Button>
+            <Button
+              aria-label="搜索定义"
+              title={compactMapTools ? '搜索定义' : undefined}
+              icon={compactMapTools ? <FileSearchOutlined /> : undefined}
+              onClick={() => setDefinitionSearchOpen(true)}
+            >
+              {compactMapTools ? null : '搜索定义'}
+            </Button>
             <Dropdown
               disabled={!valid || !catalog || printingCustomer}
               menu={{
@@ -1444,37 +1504,51 @@ export default function DevFlowStateObservatoryPage() {
                     : setCustomerExportOpen(true),
               }}
             >
-              <Button aria-label="导出" icon={<ExportOutlined />} loading={printingCustomer}>
-                导出 <DownOutlined />
+              <Button aria-label="导出" title={compactMapTools ? '导出' : undefined} icon={<ExportOutlined />} loading={printingCustomer}>
+                {compactMapTools ? null : <>导出 <DownOutlined /></>}
               </Button>
             </Dropdown>
           </div>
         )}
         onWorkspaceViewChange={({ search, label }, active) => {
-          if (active || catalogState.status === 'loading') return true
-          const targetView = new URLSearchParams(search).get('view')
-          if (rulesPage) openView(targetView || 'states', {}, { replaceTool: true, focusLabel: label })
-          else openPrimaryView(targetView || 'chain')
+          if (catalogState.status === 'loading') return true
+          const targetView = new URLSearchParams(search).get('view') || 'states'
+          if (active && !financialRecords) return true
+          if (financialRecords && active && previous?.pathname === DEV_BUSINESS_RULES_ROUTE &&
+              new URLSearchParams(previous.search).get(QUERY_KEYS.view) === 'finance_rules') backToReading()
+          else openView(targetView, {}, { replaceTool: true, focusLabel: label })
           return true
         }}
       />
 
-      {!rulesPage && primaryView === 'chain' ? (
-        <section className="erp-dev-flow-reading-nav" aria-label="业务地图阅读方式">
-          <BusinessMapViewSwitch value="fulfillment" />
-        </section>
+      {view === 'chain' && reference ? (
+        <div className="erp-dev-flow-reading-context"><span className="erp-dev-flow-context-path">{reference}</span></div>
       ) : null}
-
-      {valid &&
-      catalog &&
-      (primaryView === 'tracking' || returnFrames.length > 0 && !returnFrames.at(-1).sharedHeader) ? (
-        <section className="erp-dev-flow-reading-nav">
-          {returnFrames.length > 0 && !returnFrames.at(-1).sharedHeader ? (
-            <Button icon={<LeftOutlined aria-hidden />} onClick={backToReading}>
-              返回 {returnFrames.at(-1).label}
-            </Button>
+      {valid && catalog && checking ? (
+        <>
+          <div className="erp-dev-flow-reading-context">
+            <strong>按单核对</strong>
+            {reference ? <span className="erp-dev-flow-context-path">参考范围 · {reference}</span> : null}
+            {selectedTask && String(selectedTask.id) === taskId ? (
+              <Button type="link" href={workflowTaskLinkPath(taskId)} target="_blank" rel="noopener noreferrer">
+                在 ERP 查看任务链
+              </Button>
+            ) : null}
+          </div>
+          {!needsERP && (
+            <TaskFinder
+              key={`finder-${sessionRevision}-${finderRevision}`}
+              draft={taskDraft}
+              onDraftChange={setTaskDraft}
+              onClearTask={clearTask}
+              onSelectTask={(id, task) => selectTask(id, task, 'runtime')}
+              taskId={taskId}
+            />
+          )}
+          {!needsERP && !taskId && previousCheck && !requestedNodeKey ? (
+            <Button onClick={() => updateParams(Object.fromEntries(previousCheck))}>继续上次核对</Button>
           ) : null}
-          {primaryView === 'tracking' ? (
+          {!needsERP && taskId ? (
             <DevTaskNav
               compact
               level="secondary"
@@ -1484,41 +1558,7 @@ export default function DevFlowStateObservatoryPage() {
               onChange={(key) => openView(key, {}, { replaceTool: true })}
             />
           ) : null}
-        </section>
-      ) : null}
-
-      {!rulesPage && primaryView !== 'rules' ? (
-        <div className="erp-dev-flow-reading-context">
-          {view === 'chain' ? (
-            <Text type="secondary">流程设计，实际进度见「实例跟踪」</Text>
-          ) : (
-            <Tag>
-              {view === 'tracking' || view === 'finance_records' || (view === 'workflow' && taskId)
-                ? '运行记录'
-                : view === 'runtime' && taskId ? '流程记录' : '设计结构'}
-            </Tag>
-          )}
-          {primaryView === 'tracking' && view !== 'tracking' ? (
-            <span>{VIEW_META[view]?.label}{specialistSelection ? ` · ${specialistSelection}` : ''}</span>
-          ) : null}
-          {chain && view !== 'finance_records' ? (
-            <span className="erp-dev-flow-context-path">
-              {chain.label}
-              {node && view !== 'chain' ? ` / ${node.label}` : ''}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-
-      {valid && catalog && primaryView === 'tracking' && view !== 'finance_records' ? (
-        <TaskFinder
-          key={`finder-${sessionRevision}`}
-          draft={taskDraft}
-          onDraftChange={setTaskDraft}
-          onClearTask={clearTask}
-          onSelectTask={(id, task) => selectTask(id, task, 'tracking')}
-          taskId={taskId}
-        />
+        </>
       ) : null}
       <Drawer
         title="搜索定义"
@@ -1531,9 +1571,14 @@ export default function DevFlowStateObservatoryPage() {
           <DefinitionSearch
             catalog={catalog}
             onOpenTaskLookup={(keyword) => {
-              setTaskDraft(cleanText(keyword))
               setDefinitionSearchOpen(false)
-              openView('tracking')
+              if (checking) {
+                setFinderRevision((value) => value + 1)
+                clearTask(cleanText(keyword))
+              } else {
+                setTaskDraft(cleanText(keyword))
+                openView('tracking')
+              }
             }}
             onOpen={(item) => {
               setDefinitionSearchOpen(false)
@@ -1611,6 +1656,7 @@ export default function DevFlowStateObservatoryPage() {
         key={`view-${sessionRevision}`}
         className="erp-dev-flow-main"
         data-flow-state-view={view}
+        hidden={Boolean(checking && !taskId && !needsERP && valid && catalog)}
       >
         <CatalogState state={catalogState} onRetry={catalogState.reload} />
         {catalogState.status === 'ready' &&

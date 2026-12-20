@@ -2,7 +2,6 @@ import React from 'react'
 import { Alert, Space, Tag, Typography } from 'antd'
 import Table from '@/common/components/table/AppTable'
 import { DEV_PAGINATION } from '../config/devPagination.mjs'
-import DevSourceReferences from './DevSourceReferences.jsx'
 import {
   chainAuditArtifactURL,
   CHAIN_AUDIT_STATES,
@@ -21,12 +20,12 @@ export function ChainAuditState({ status, label }) {
   return <Tag color={state.color}>{label || state.label}</Tag>
 }
 
-export function ChainAuditEvidenceLink({ data, file, label }) {
+export function ChainAuditEvidenceLink({ data, file, label = '下载证据' }) {
   const entry = data.files.find((item) => item.path === file)
-  if (!entry) return <Text type="secondary">{label || file}（未登记证据）</Text>
+  if (!entry) return <Text type="secondary">{label}（未登记证据）</Text>
   return (
     <a href={chainAuditArtifactURL(data.batch, entry.path)} download>
-      {label || entry.path}
+      {label}
     </a>
   )
 }
@@ -101,12 +100,6 @@ export function ChainAuditFindings({ data }) {
               ) : null}
             </dl>
             <ChainAuditEvidenceLinks data={data} items={finding.evidence} />
-            {Array.isArray(finding.source) ? (
-              <section className="erp-dev-reading-section">
-                <h3>报告对应的源码位置</h3>
-                <DevSourceReferences references={finding.source.map((item) => `${text(item.path)}:${text(item.line)}`)} />
-              </section>
-            ) : null}
           </section>
         ))
       ) : (
@@ -276,13 +269,13 @@ export default function DevChainAuditEvidence({ data }) {
             rowKey="file"
             columns={[
               {
-                title: '文件',
+                title: '打印证据',
                 dataIndex: 'file',
                 render: (file) => (
                   <ChainAuditEvidenceLink
                     data={data}
                     file={pdfFile(file) || file}
-                    label={text(file)}
+                    label="下载 PDF"
                   />
                 ),
               },
@@ -307,12 +300,16 @@ export default function DevChainAuditEvidence({ data }) {
   return (
     <div className="erp-dev-chain-audit__stack">
       <Space wrap>
-        {['report.html', 'report.md', 'report.json'].map((file) => (
+        {[
+          ['report.html', '下载网页版报告'],
+          ['report.md', '下载 Markdown 报告'],
+          ['report.json', '下载 JSON 回执'],
+        ].map(([file, label]) => (
           <ChainAuditEvidenceLink
             key={file}
             data={data}
             file={file}
-            label={`下载 ${file}`}
+            label={label}
           />
         ))}
         {data.files
@@ -338,33 +335,6 @@ export default function DevChainAuditEvidence({ data }) {
       <section className="erp-dev-chain-audit__section">
         <h2>主要执行回执</h2>
         <ChainAuditEvidenceLinks data={data} items={report.evidence} />
-      </section>
-      <section className="erp-dev-reading-section">
-        <h3>可下载证据清单 · {data.files.length} 个文件</h3>
-        <ReportTable
-          rows={data.files}
-          rowKey="path"
-          columns={[
-            {
-              title: '文件',
-              dataIndex: 'path',
-              render: (file) => (
-                <ChainAuditEvidenceLink data={data} file={file} />
-              ),
-            },
-            {
-              title: '大小',
-              dataIndex: 'bytes',
-              width: 100,
-              render: (bytes) => `${(bytes / 1024).toFixed(1)} KB`,
-            },
-            {
-              title: 'SHA-256',
-              dataIndex: 'sha256',
-              render: (hash) => <code>{hash}</code>,
-            },
-          ]}
-        />
       </section>
     </div>
   )

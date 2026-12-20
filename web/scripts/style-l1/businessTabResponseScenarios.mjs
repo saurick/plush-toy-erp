@@ -16,7 +16,8 @@ export function createBusinessTabResponseScenarios({ customerRuntimeEffectiveSes
         await note.fill('本次页签保护测试的未保存输入')
         await page.waitForFunction(() => document.querySelector('.erp-business-form-page[data-unsaved="true"]'))
         const strip = page.locator('.erp-business-module-tabs')
-        const target = strip.getByRole('tab', { name: '生产记录', exact: true })
+        // 焦点返回时页签会附加位置播报，继续操作首次按名称定位的同一节点。
+        const target = await strip.getByRole('tab', { name: '生产记录', exact: true }).elementHandle()
         await target.click()
         const confirm = page.getByRole('dialog', { name: '放弃未保存的修改？', exact: true })
         await confirm.waitFor()
@@ -26,6 +27,7 @@ export function createBusinessTabResponseScenarios({ customerRuntimeEffectiveSes
         await confirm.getByRole('button', { name: '继续编辑', exact: true }).click()
         await confirm.waitFor({ state: 'hidden' })
         assert.equal(await note.inputValue(), '本次页签保护测试的未保存输入')
+        assert.equal(await target.evaluate((tab) => tab.isConnected), true, '继续编辑后保留原页签')
         await target.click()
         await confirm.getByRole('button', { name: '放弃修改', exact: true }).click()
         await page.waitForURL('**/erp/production/progress')
@@ -34,6 +36,7 @@ export function createBusinessTabResponseScenarios({ customerRuntimeEffectiveSes
       },
     },
     ...[
+      { key: 'finance', path: '/erp/finance/invoices', strip: '.erp-business-module-tabs', from: '发票', to: '应收' },
       { key: 'production', path: '/erp/production/progress', strip: '.erp-business-module-tabs', from: '生产记录', to: '生产执行' },
       { key: 'purchase', path: '/erp/purchase/accessories', strip: '.erp-business-visual-switch', from: '订单列表', to: '采购跟进' },
       { key: 'inventory', path: '/erp/warehouse/inventory', strip: '.erp-business-module-view-tabs', from: '库存余额', to: '库存批次' },
@@ -42,7 +45,9 @@ export function createBusinessTabResponseScenarios({ customerRuntimeEffectiveSes
       verify: async (page) => {
         const strip = page.locator(entry.strip)
         await strip.getByRole('tab', { name: entry.from, exact: true }).waitFor()
-        await page.locator('tr[data-row-key]').first().waitFor()
+        const firstRow = page.locator('tr[data-row-key]').first()
+        await firstRow.waitFor()
+        if (entry.key === 'finance') await firstRow.getByRole('radio').check()
         const samples = []
         for (const label of [entry.to, entry.from]) {
           const sample = await strip.evaluate(async (node, label) => {
@@ -52,7 +57,19 @@ export function createBusinessTabResponseScenarios({ customerRuntimeEffectiveSes
             target.click()
             return new Promise((resolve) => requestAnimationFrame(() => {
               const after = node.getBoundingClientRect().toJSON()
-              resolve({ label, source, url: location.pathname + location.search, before, after, connected: node.isConnected, selected: target.getAttribute('aria-selected'), busy: Boolean(document.querySelector('.erp-business-switch-content[aria-busy="true"]')), inert: Boolean(document.querySelector('[data-switch-pending][inert]')) })
+              const visible = (el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+              const pending = document.querySelector('.erp-business-switch-content[aria-busy="true"]')
+              const feedback = pending?.querySelector(':scope > .erp-business-switch-content__feedback .loading-page__title')
+              // 等待容器本身可能没有布局盒，逐个核对仍在过渡的表头、标签和操作。
+              const oldContent = document.querySelectorAll(':is([data-switch-pending], [data-business-switch-paused]) *')
+              const remnant = [...oldContent].find(visible)
+              resolve({
+                label, source, url: location.pathname + location.search, before, after, connected: node.isConnected,
+                selected: target.getAttribute('aria-selected'), busy: Boolean(pending),
+                inert: Boolean(pending?.querySelector(':scope > [data-switch-pending][inert]')),
+                feedback: Boolean(feedback && visible(feedback)),
+                remnant: remnant ? [remnant.tagName, remnant.classList[0]] : null,
+              })
             }))
           }, label)
           samples.push(sample)
@@ -61,10 +78,12 @@ export function createBusinessTabResponseScenarios({ customerRuntimeEffectiveSes
           assert.equal(sample.connected, true)
           assert.equal(sample.busy, true, '重内容提交前已有等待反馈')
           assert.equal(sample.inert, true, '等待时旧内容不能继续办理')
+          assert.equal(sample.feedback, true, '切换首帧显示等待提示')
+          assert.equal(sample.remnant, null, '切换首帧不残留旧内容或旧操作')
           for (const key of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(sample.before[key] - sample.after[key]) <= 1, '页签条保持原位')
           await page.locator('.erp-business-switch-content[aria-busy="true"]').waitFor({ state: 'hidden' })
         }
-        // All three clicks happen before a content frame; the final active entry cancels the queued trip.
+        // 同帧切回当前项，取消排队中的切换。
         await strip.evaluate((node, entry) => {
           const click = (label) => [...node.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent.trim() === label).click()
           click(entry.to); click(entry.from)
@@ -72,6 +91,8 @@ export function createBusinessTabResponseScenarios({ customerRuntimeEffectiveSes
         await page.waitForFunction(({ selector, label }) => document.querySelector(`${selector} [aria-selected="true"]`)?.textContent.trim() === label, { selector: entry.strip, label: entry.from })
         await page.locator('.erp-business-switch-content[aria-busy="true"]').waitFor({ state: 'hidden' })
         assert.equal(await strip.getByRole('tab', { name: entry.from, exact: true }).getAttribute('aria-selected'), 'true')
+        await firstRow.waitFor()
+        assert.equal(await firstRow.evaluate((row) => row.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })), true, '快速切回后原列表恢复可见')
         await writeFile(path.join(outputDir, `business-tab-response-${entry.key}.json`), JSON.stringify(samples, null, 2))
       },
     })),

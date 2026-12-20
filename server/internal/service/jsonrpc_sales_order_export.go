@@ -17,13 +17,31 @@ func (d *jsonrpcDispatcher) exportSalesOrders(ctx context.Context, pm map[string
 	if res := d.requireCustomerConfigModulesReadable(ctx, "sales_orders"); res != nil {
 		return res
 	}
-	if !jsonRPCParamsAllowed(pm, "id", "keyword", "customer_id", "bom_id", "lifecycle_status", "lifecycle_scope", "date_field", "date_from", "date_to", "sort_by", "sort_direction") {
+	if !jsonRPCParamsAllowed(pm, "id", "workbook", "keyword", "customer_id", "bom_id", "lifecycle_status", "lifecycle_scope", "date_field", "date_from", "date_to", "sort_by", "sort_direction") {
 		return invalidParamResult()
 	}
 	query := biz.SalesOrderExportQuery{}
+	if raw, present := pm["workbook"]; present {
+		mode, ok := raw.(string)
+		if !ok || (mode != biz.SalesWorkbookLines && mode != biz.SalesWorkbookDelivery) {
+			return invalidParamResult()
+		}
+		if res := d.RequireAdminPermission(ctx, biz.PermissionSalesOrderItemRead); res != nil {
+			return res
+		}
+		if mode == biz.SalesWorkbookDelivery {
+			if res := d.RequireAdminPermission(ctx, biz.PermissionShipmentRead); res != nil {
+				return res
+			}
+			if res := d.requireCustomerConfigModulesReadable(ctx, "shipments"); res != nil {
+				return res
+			}
+		}
+		query.Workbook = mode
+	}
 	if _, present := pm["id"]; present {
 		id, valid := getRequiredJSONRPCPositiveInt(pm, "id")
-		if !valid || !jsonRPCParamsAllowed(pm, "id") {
+		if !valid || !jsonRPCParamsAllowed(pm, "id", "workbook") {
 			return invalidParamResult()
 		}
 		query.ID = id
@@ -49,11 +67,21 @@ func (d *jsonrpcDispatcher) exportSalesOrders(ctx context.Context, pm map[string
 		return d.salesOrderExportError(ctx, err)
 	}
 	defer release()
-	orders, err := d.salesOrderUC.ExportSalesOrders(ctx, query)
+	snapshot, err := d.salesOrderUC.ExportSalesOrders(ctx, query)
 	if err != nil {
 		return d.salesOrderExportError(ctx, err)
 	}
-	data := map[string]any{"sales_orders": salesOrdersToAny(orders, includeItemCount), "total": len(orders)}
+	orders := snapshot.Orders
+	data := map[string]any{"total": len(orders)}
+	if query.Workbook == "" {
+		data["sales_orders"] = salesOrdersToAny(orders, includeItemCount)
+	} else {
+		data["sales_orders"] = salesWorkbookHeaders(orders)
+		data["sales_order_items"] = salesWorkbookItems(snapshot.Items, query.Workbook == biz.SalesWorkbookDelivery)
+		if query.Workbook == biz.SalesWorkbookDelivery {
+			data["shipments"] = salesWorkbookShipments(snapshot.Shipments)
+		}
+	}
 	payload, err := json.Marshal(data)
 	if err != nil {
 		return d.mapSalesOrderError(ctx, err)
@@ -64,6 +92,9 @@ func (d *jsonrpcDispatcher) exportSalesOrders(ctx context.Context, pm map[string
 	result := &v1.JsonrpcResult{Code: errcode.OK.Code, Message: errcode.OK.Message, Data: newDataStruct(data)}
 	if err := ctx.Err(); err != nil {
 		return d.salesOrderExportError(ctx, err)
+	}
+	if res := d.auditSensitiveRead(ctx, biz.AuditSalesExport, query.ID, len(orders)); res != nil {
+		return res
 	}
 	return result
 }
@@ -112,4 +143,47 @@ func salesOrderListFilterFromParams(pm map[string]any) (biz.SalesOrderFilter, bo
 		SortBy: getString(pm, "sort_by"), SortDirection: getString(pm, "sort_direction"),
 		Limit: getInt(pm, "limit", 50), Offset: getInt(pm, "offset", 0),
 	}, true
+}
+
+// 对账文件只需要关联键、数量和交期，避免序列化联系人、单价、附件与导入原文。
+func salesWorkbookHeaders(orders []*biz.SalesOrder) []any {
+	rows := make([]any, 0, len(orders))
+	for _, order := range orders {
+		rows = append(rows, map[string]any{
+			"id": order.ID, "version": order.Version, "order_no": order.OrderNo, "lifecycle_status": order.LifecycleStatus,
+			"customer_snapshot": map[string]any{"name": order.CustomerSnapshot["name"]}, "customer_order_no": optionalStringValue(order.CustomerOrderNo), "item_count": optionalIntValue(order.ItemCount),
+		})
+	}
+	return rows
+}
+
+func salesWorkbookItems(items []*biz.SalesOrderItem, delivery bool) []any {
+	rows := make([]any, 0, len(items))
+	for _, item := range items {
+		row := map[string]any{
+			"id": item.ID, "sales_order_id": item.SalesOrderID, "line_no": item.LineNo, "unit_id": item.UnitID,
+			"requested_product_name": optionalStringValue(item.RequestedProductName), "product_name_snapshot": optionalStringValue(item.ProductNameSnapshot),
+			"customer_product_no": optionalStringValue(item.CustomerProductNo), "color_snapshot": optionalStringValue(item.ColorSnapshot),
+			"current_delivery_date": item.CurrentDeliveryDate, "delivery_date_requires_review": item.DeliveryDateRequiresReview,
+			"ordered_quantity": item.OrderedQuantity.String(),
+		}
+		if delivery {
+			row["shipped_quantity"] = optionalDecimalString(item.ShippedQuantity)
+			row["unshipped_quantity"] = optionalDecimalString(item.UnshippedQuantity)
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func salesWorkbookShipments(shipments []*biz.Shipment) []any {
+	rows := make([]any, 0, len(shipments))
+	for _, batch := range shipments {
+		items := make([]any, 0, len(batch.Items))
+		for _, item := range batch.Items {
+			items = append(items, map[string]any{"id": item.ID, "shipment_id": item.ShipmentID, "sales_order_item_id": optionalIntValue(item.SalesOrderItemID), "unit_id": item.UnitID, "quantity": item.Quantity.String()})
+		}
+		rows = append(rows, map[string]any{"id": batch.ID, "shipment_no": batch.ShipmentNo, "sales_order_id": optionalIntValue(batch.SalesOrderID), "status": batch.Status, "shipped_at": optionalTimeUnix(batch.ShippedAt), "items": items})
+	}
+	return rows
 }

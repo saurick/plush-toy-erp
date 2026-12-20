@@ -84,7 +84,7 @@ function TaskAssociationImage({ identity, title }) {
   )
 }
 
-function IdentityItem({ item, thumbnail, copyable = true, codeCopyable = copyable, summaryCopyable = copyable, source = null }) {
+function IdentityItem({ item, thumbnail, copyable = true, codeCopyable = copyable, summaryCopyable = copyable, source = null, count = null }) {
   return (
     <span className="erp-task-identity__row">
       {thumbnail ?? <ProductAttachmentThumbnail item={item} />}
@@ -94,6 +94,7 @@ function IdentityItem({ item, thumbnail, copyable = true, codeCopyable = copyabl
           <strong>
             <SearchMatch>{item.name || `${item.kind === 'material' ? '物料' : '产品'}名称未填写`}</SearchMatch>
           </strong>
+          {count}
           {summaryCopyable ? <TaskCopyButton
             text={formatWorkflowProductCopy([item])}
             label={item.kind === 'material' ? '物料信息' : '产品信息'}
@@ -249,7 +250,9 @@ export default function WorkflowTaskIdentity({
     return (
       <div className={`erp-task-identity${detailView ? ' erp-task-identity--detail' : ''}`} aria-label="任务关联内容">
         {source ? identity.available ? source : <WorkflowTaskSource task={task} copyable={false} showUnavailable={false} /> : null}
-        <WorkflowTaskAssociation task={task} keyword={keyword} />
+        {detailView ? (
+          <span className="erp-task-identity__unavailable">{identity.available ? '未关联产品／物料' : '关联单据已不可用'}</span>
+        ) : <WorkflowTaskAssociation task={task} keyword={keyword} />}
       </div>
     )
   }
@@ -260,8 +263,14 @@ export default function WorkflowTaskIdentity({
     return (
       <div className="erp-task-identity erp-task-identity--detail" aria-label="任务关联内容">
         <div className="erp-task-identity__summary">
-          <IdentityItem item={identity.first} thumbnail={thumbnail} copyable={false} codeCopyable={copyable} source={source} />
-          {identity.items.length > 1 ? <Button type="link" className="erp-task-identity__count" aria-haspopup="dialog" aria-expanded={openedSourceKey === sourceKey} onClick={(event) => { event.stopPropagation(); event.currentTarget.focus({ preventScroll: true }); setOpenedSourceKey(sourceKey) }}>{identity.associationCountLabel}<RightOutlined aria-hidden="true" /></Button> : null}
+          <IdentityItem
+            item={identity.first}
+            thumbnail={thumbnail}
+            copyable={false}
+            codeCopyable={copyable}
+            source={source}
+            count={identity.items.length > 1 ? <Button type="link" aria-label={identity.associationCountLabel} data-count={`${identity.associationCount} 项`} className="erp-task-identity__count" aria-haspopup="dialog" aria-expanded={openedSourceKey === sourceKey} onClick={(event) => { event.stopPropagation(); event.currentTarget.focus({ preventScroll: true }); setOpenedSourceKey(sourceKey) }}>{identity.associationCountLabel}<RightOutlined aria-hidden="true" /></Button> : null}
+          />
         </div>
         <BusinessModal key={sourceKey} title={identity.associationTitle} open={openedSourceKey === sourceKey} onCancel={() => setOpenedSourceKey(null)} footer={null} size="recordDetails" destroyOnHidden className="erp-task-linked-items-modal">
           <div className="erp-task-linked-items">

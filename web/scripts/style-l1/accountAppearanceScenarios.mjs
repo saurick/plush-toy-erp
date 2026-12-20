@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
+import { openMobileDisplaySettings, closeMobileDisplaySettings } from './mobileTaskThemeAssertions.mjs'
 import { openERPAppearance } from './themeAssertions.mjs'
 import { ERP_ACCENTS, normalizeERPAppearance, WORKBENCH_APPEARANCE_STORAGE_KEY } from '../../src/common/theme/erpAppearance.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -9,6 +10,25 @@ import { installAdminRpcMocks } from './adminRpcMocks.mjs'
 import { createMockAdminSessionToken } from '../mockAdminSessionToken.mjs'
 import { assertButtonSpacing } from './buttonSpacingAssertions.mjs'
 import { createAppearanceHelpScenarios } from './appearanceHelpScenarios.mjs'
+
+async function failFirstAppearanceSave(page) {
+  let failed = false
+  await page.route('**/rpc/admin', async (route) => {
+    const body = route.request().postDataJSON()
+    if (body.method === 'set_erp_appearance' && !failed) {
+      failed = true
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: body.id,
+          result: { code: 500, message: 'save unavailable', data: {} },
+        }),
+      })
+    } else await route.fallback()
+  })
+}
 
 async function waitForSavedAppearance(page, expected) {
   await page.waitForFunction((expected) => {
@@ -213,7 +233,13 @@ export function createAccountAppearanceScenarios({
         const logout = async () => {
           if (mobile) {
             await page.getByTestId('mobile-role-nav-mine').click()
-            await page.getByRole('button', { name: '退出登录', exact: true }).click()
+            const logoutButton = page.getByTestId('mobile-role-logout-button')
+            await logoutButton.click()
+            const confirmation = page.getByRole('dialog', { name: '退出登录？' })
+            await confirmation.getByRole('button', { name: /取\s*消/u }).click()
+            await confirmation.waitFor({ state: 'hidden' })
+            await logoutButton.click()
+            await confirmation.getByRole('button', { name: '退出登录', exact: true }).click()
           } else {
             await page.getByTestId('desktop-account-menu-trigger').click()
             await page.getByRole('menuitem', { name: /退出登录$/u }).click()
@@ -304,7 +330,7 @@ export function createAccountAppearanceScenarios({
           await openERPAppearance(page)
           const dialog = page.getByRole('dialog', { name: '外观与密度' })
           await assertButtonSpacing(dialog, `workbench-${standalone ? 'standalone' : 'local'}-initial`)
-          assert.equal(await dialog.locator('[aria-label="编辑页显示"]').count(), 0, '工作台不显示 ERP 编辑页偏好')
+          assert.equal(await dialog.locator('[aria-label="单据分区导航"]').count(), 0, '工作台不显示 ERP 编辑页偏好')
           await dialog.getByRole('button', { name: '青绿', exact: true }).click()
           await dialog.getByText('浅色', { exact: true }).click()
           await dialog.getByText('标准', { exact: true }).click()
@@ -329,9 +355,9 @@ export function createAccountAppearanceScenarios({
           await expectAppearance({ theme_mode: 'dark', accent: 'pink', density: 'standard', tableLines: 'simple' })
           await page.locator('.erp-admin-shell').waitFor({ state: 'visible' })
           await openERPAppearance(page)
-          const editorTabs = dialog.locator('[aria-label="编辑页显示"]').getByRole('radio', { name: '页签', exact: true })
+          const editorTabs = dialog.locator('[aria-label="单据分区导航"]').getByRole('radio', { name: '页签', exact: true })
           await editorTabs.locator('..').waitFor()
-          assert.equal(await editorTabs.isChecked(), true, 'ERP 保留账号原有的编辑页显示选项')
+          assert.equal(await editorTabs.isChecked(), true, 'ERP 保留账号原有的单据分区导航选项')
           await dialog.getByRole('button', { name: '橙色', exact: true }).click()
           await waitForSavedAppearance(page, { accent: 'orange' })
           assert.deepEqual(saves, [{ accent: 'orange' }], 'ERP 自身仍按账号保存外观')
@@ -435,7 +461,7 @@ export function createAccountAppearanceScenarios({
         const panel = dialog.locator('.ant-modal-content')
         const close = dialog.getByRole('button', { name: '关闭', exact: true })
         const hasListLayout = Object.hasOwn(normalizeERPAppearance({}), 'listOperationLayout')
-        const lastGroup = dialog.locator(hasListLayout ? '[aria-label="列表操作区"]' : '[aria-label="编辑页显示"]')
+        const lastGroup = dialog.locator(hasListLayout ? '[aria-label="列表操作区"]' : '[aria-label="单据分区导航"]')
         const lastOption = lastGroup.getByRole('radio', { name: hasListLayout ? '侧栏操作区' : '目录', exact: true })
         const wideViewport = page.viewportSize()
         const evidence = []
@@ -468,7 +494,7 @@ export function createAccountAppearanceScenarios({
             }
             assert.ok(lines.x > density.x && lines.y === density.y, '表格密度和线条同行')
             if (hasListLayout) {
-              assert.ok(operation.x === lines.x && operation.y === form.y, '编辑页显示和列表操作区同行')
+              assert.ok(operation.x === lines.x && operation.y === form.y, '单据分区导航和列表操作区同行')
             } else {
               assert.equal(form.width, accent.width, '最后一个设置通栏')
             }
@@ -567,7 +593,7 @@ export function createAccountAppearanceScenarios({
       beforeNavigate: mobileSave.beforeNavigate,
       verify: async (page) => {
         await page.getByTestId('mobile-role-nav-mine').click()
-        const settings = page.locator('.mobile-task-display-settings')
+        const settings = await openMobileDisplaySettings(page)
         for (const width of [320, 430]) {
           await page.setViewportSize({ width, height: 844 })
           await verifyAppearanceSaveGeometry({
@@ -704,24 +730,7 @@ export function createAccountAppearanceScenarios({
       ...desktop,
       name: 'account-appearance-save-retry',
       viewport: { width: 1440, height: 1000 },
-      beforeNavigate: async (page) => {
-        let failed = false
-        await page.route('**/rpc/admin', async (route) => {
-          const body = route.request().postDataJSON()
-          if (body.method === 'set_erp_appearance' && !failed) {
-            failed = true
-            await route.fulfill({
-              status: 200,
-              contentType: 'application/json',
-              body: JSON.stringify({
-                jsonrpc: '2.0',
-                id: body.id,
-                result: { code: 500, message: 'save unavailable', data: {} },
-              }),
-            })
-          } else await route.fallback()
-        })
-      },
+      beforeNavigate: failFirstAppearanceSave,
       verify: async (page) => {
         await openERPAppearance(page)
         const dialog = page.getByRole('dialog', { name: '外观与密度' })
@@ -780,12 +789,21 @@ export function createAccountAppearanceScenarios({
           },
         },
       },
+      beforeNavigate: failFirstAppearanceSave,
       verify: async (page) => {
         await page.getByTestId('mobile-role-nav-mine').click()
-        const settings = page.locator('.mobile-task-display-settings')
+        const settings = await openMobileDisplaySettings(page)
         await settings
           .getByRole('button', { name: ERP_ACCENTS.yellow.label, exact: true })
           .click()
+        await settings.getByText('外观设置未保存到账号，请重试。').waitFor()
+        await closeMobileDisplaySettings(page)
+        const entry = page.getByRole('button', { name: /^显示设置/u })
+        await entry.getByText('保存失败，需重试').waitFor()
+        await openMobileDisplaySettings(page)
+        await settings.getByRole('button', { name: '重试', exact: true }).click()
+        await waitForSavedAppearance(page, { accent: 'yellow' })
+        await settings.getByRole('button', { name: '重试' }).waitFor({ state: 'hidden' })
         await settings.getByText('跟系统', { exact: true }).click()
         await waitForSavedAppearance(page, {
           theme_mode: 'system',
@@ -798,7 +816,10 @@ export function createAccountAppearanceScenarios({
           0
         )
         await page.reload()
-        await page.getByTestId('mobile-role-nav-mine').click()
+        await settings.waitFor()
+        await closeMobileDisplaySettings(page)
+        await page.getByRole('button', { name: /^显示设置/u }).getByText(`跟系统 · ${ERP_ACCENTS.yellow.label}`).waitFor()
+        await openMobileDisplaySettings(page)
         await waitForSavedAppearance(page, {
           theme_mode: 'system',
           accent: 'yellow',

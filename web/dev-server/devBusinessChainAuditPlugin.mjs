@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
+import { verifyIncomingHandoff } from '../../scripts/qa/lib/incoming-handoff.mjs'
 import { readRepositoryIdentity } from '../../scripts/qa/lib/repository-identity.mjs'
 import {
   CHAIN_AUDIT_BATCH_PATTERN,
@@ -198,18 +199,31 @@ async function readBatchExecution({ directory, report, files }) {
   try {
     const bytes = await readVerifiedFile(directory, entry)
     const lifecycle = JSON.parse(bytes.toString('utf8'))
+    const handoff = lifecycle.scope === 'incoming-quality-handoff'
+    if (handoff) {
+      const raw = files.find((file) => file.path === 'handoff.json')
+      if (!raw || lifecycle.cleanup !== true || lifecycle.handoffDigest !== raw.sha256 ||
+          path.basename(directory) !== `${lifecycle.scope}-${lifecycle.runID}` ||
+          lifecycle.source?.fingerprint !== report.scope.sourceFingerprint) return { status: 'unverified' }
+      const receipt = JSON.parse(await readVerifiedFile(directory, raw))
+      if (receipt.runID !== lifecycle.runID || receipt.status !== 'passed' || lifecycle.status !== 'passed' ||
+          receipt.sourceIdentity?.fingerprint !== lifecycle.source.fingerprint ||
+          receipt.sourceIdentity?.commit !== lifecycle.source.commit ||
+          receipt.receipt.no !== report.scope.data) return { status: 'unverified' }
+      verifyIncomingHandoff(receipt)
+    }
     if (
       lifecycle.simulatedOnly === true &&
       lifecycle.source?.commit === report.scope.sourceCommit &&
       lifecycle.finishedAt === report.generatedAt &&
       ['passed', 'failed'].includes(lifecycle.status) &&
-      ISOLATED_BROWSER_SCOPES.has(lifecycle.scope)
+      (handoff || ISOLATED_BROWSER_SCOPES.has(lifecycle.scope))
     ) {
       return {
         status: 'verified',
         environment: '执行机本地 · 隔离 PostgreSQL · 模拟数据',
         finishedAt: lifecycle.finishedAt,
-        command: `node scripts/qa/transaction-browser-isolated.mjs --run --${lifecycle.scope}`,
+        command: `node scripts/qa/transaction-browser-isolated.mjs --run --${handoff ? 'quality-handoff' : lifecycle.scope}`,
         outcome: lifecycle.status,
       }
     }

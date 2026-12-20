@@ -1,4 +1,3 @@
-import { createDevOperationUUID } from './devOperationIdentity.mjs'
 import {
   getCustomerPackage,
   getCustomerPackageSourcePath,
@@ -59,14 +58,8 @@ export const DEV_CUSTOMER_CONFIG_QA_COMMAND =
   'node scripts/qa/customer-config-boundaries.mjs'
 export const DEV_CUSTOMER_IMPORT_DRY_RUN_API =
   '/__dev/api/customer-import/dry-run'
-export const DEV_CUSTOMER_CONFIG_SESSION_API =
-  '/__dev/api/customer-config/session'
-export const DEV_CUSTOMER_CONFIG_DRAFTS_API =
-  '/__dev/api/customer-config/drafts'
 export const DEV_CUSTOMER_CONFIG_OPERATIONS_API =
   '/__dev/api/customer-config/operations'
-export const DEV_CUSTOMER_CONFIG_RUNTIME_MANIFEST_API =
-  '/__dev/api/customer-config/runtime-manifest'
 export const DEV_CUSTOMER_CONFIG_RELEASE_BATCHES_API =
   '/__dev/api/customer-config/release-batches'
 export const DEV_CUSTOMER_CONFIG_RELEASE_READINESS_API =
@@ -75,27 +68,6 @@ export const DEV_CUSTOMER_CONFIG_RELEASE_EXECUTE_TEMPLATE_COMMAND =
   'node scripts/deploy/customer-config-release-execute.mjs --print-input-template'
 export const DEV_CUSTOMER_CONFIG_RELEASE_READINESS_TEMPLATE_COMMAND =
   'node scripts/deploy/customer-config-release-readiness.mjs --print-input-template'
-
-export function createDevCustomerConfigIdempotencyKey(
-  action,
-  customerKey,
-  randomUuid = () => createDevOperationUUID()
-) {
-  if (!['dry-run', 'runtime-manifest', 'release-readiness'].includes(action)) {
-    throw new Error('customer config operation action is invalid')
-  }
-  const normalizedCustomerKey = normalizeCustomerKey(customerKey)
-  const uuid = String(randomUuid())
-  if (
-    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(normalizedCustomerKey) ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
-      uuid
-    )
-  ) {
-    throw new Error('customer config operation identity is invalid')
-  }
-  return `customer-config:${action}:${normalizedCustomerKey}:${uuid}`
-}
 
 export const DEV_CUSTOMER_CONFIG_REGISTRY = Object.freeze(
   Object.fromEntries(
@@ -226,14 +198,9 @@ const WRITE_CLASS_LABELS = Object.freeze({
   no_write_preflight: '只读预检',
   no_write_diff_preview: '只读差异预览',
   no_write_evidence: '不写库，仅生成报告',
-  test_config_control_write: '写当前后端配置控制面',
   formal_config_control_write: '写正式配置控制面',
   formal_config_control_activation: '切换正式配置版本',
   business_data_import_separate_task: '真实业务数据导入专项',
-})
-
-const EXECUTION_BOUNDARY_LABELS = Object.freeze({
-  customer_config_control_plane_only: '只处理客户配置控制面',
 })
 
 const EXTENSION_RUNTIME_BLOCKERS = Object.freeze([
@@ -252,36 +219,13 @@ export function isDevCustomerConfigEnabled(env = import.meta.env) {
   return env?.DEV === true
 }
 
-export function canCreateLocalCustomerDraft(hostname, env = import.meta.env) {
-  return isDevCustomerConfigEnabled(env) && (
-    hostname === 'localhost' || hostname === '[::1]' || /^127(?:\.\d{1,3}){3}$/u.test(hostname)
-  )
-}
-
 function normalizeCustomerKey(value = '') {
   return String(value || '')
     .trim()
     .toLowerCase()
 }
 
-export function assertCustomerConfigReadbackRevision(
-  effectiveSession = {},
-  expectedRevision = ''
-) {
-  const expected = String(expectedRevision || '').trim()
-  const actual = String(effectiveSession?.configRevision || '').trim()
-  if (!expected) {
-    throw new Error('客户配置清单缺少 revision，不能确认测试应用结果。')
-  }
-  if (actual !== expected) {
-    throw new Error(
-      `客户配置读回 revision 不一致：期望 ${expected}，实际 ${actual || '未返回'}。`
-    )
-  }
-  return effectiveSession
-}
-
-function mapSourcePathLabel(sourcePath) {
+export function mapSourcePathLabel(sourcePath) {
   if (typeof sourcePath !== 'string' || sourcePath.trim() === '') {
     return SOURCE_PATH_FALLBACK_LABEL
   }
@@ -656,7 +600,7 @@ function buildFieldVisibilityReview(config, catalog) {
         sourceLabel: candidate ? '客户包覆盖' : '目录默认',
         overridden: Boolean(candidate),
         reason: typeof candidate?.reason === 'string' ? candidate.reason.trim() : '',
-        impact: protectedField ? '列表与 CSV；受保护，必须显示' : '列表与 CSV',
+        impact: protectedField ? '列表与 Excel；受保护，必须显示' : '列表与 Excel',
       }
     })
   )
@@ -847,7 +791,6 @@ candidateRole,
     publishEnabled: config.sourcePolicy?.publishEnabled === true,
     activateEnabled: config.sourcePolicy?.activateEnabled === true,
     rollbackEnabled: config.sourcePolicy?.rollbackEnabled === true,
-    localTestApplyEnabled: config.sourcePolicy?.localTestApplyEnabled === true,
     roleProfileNames: (Array.isArray(config.roleProfiles) ? config.roleProfiles : []).map((item) =>
       resolveRegistryCheckLabel(item?.displayName, '岗位名称待核对')
     ),
@@ -1129,107 +1072,10 @@ export function buildFieldNumberingDraftSummary(
   }
 }
 
-function resolveCustomerConfigTestApplyAvailability(
-  customerKey,
-  customerPackageSummary
-) {
-  const normalizedCustomerKey = normalizeCustomerKey(customerKey)
-  if (!normalizedCustomerKey) {
-    return {
-      canApply: false,
-      blockedReasons: ['customer_not_selected'],
-      note: '请先选择已登记客户配置包；当前不会发布或激活任何配置。',
-    }
-  }
-  if (
-    !customerPackageSummary ||
-    normalizeCustomerKey(customerPackageSummary.customerKey) !==
-      normalizedCustomerKey
-  ) {
-    return {
-      canApply: false,
-      blockedReasons: ['customer_package_not_loaded'],
-      note: '当前客户配置包未登记或未加载，不能应用到后端。',
-    }
-  }
-
-  const checks = [
-    {
-      code: 'local_test_apply_disabled',
-      blocked: customerPackageSummary.localTestApplyEnabled !== true,
-      message: '客户包未显式开放本地测试应用',
-    },
-    {
-      code: 'package_not_tracked_draft',
-      blocked: customerPackageSummary.status !== 'draft',
-      message: '本地测试应用只接受已跟踪的草案包',
-    },
-    {
-      code: 'draft_boundary_invalid',
-      blocked:
-        customerPackageSummary.previewOnly !== true ||
-        customerPackageSummary.runtimeEnabled !== false ||
-        customerPackageSummary.publishEnabled !== false ||
-        customerPackageSummary.activateEnabled !== false,
-      message: '草案预览边界不完整',
-    },
-    {
-      code: 'package_boundary_invalid',
-      blocked: customerPackageSummary.boundaryOk !== true,
-      message: '客户包安全边界检查未通过',
-    },
-    {
-      code: 'workflow_structure_invalid',
-      blocked:
-        Number(customerPackageSummary.missingWorkflowEndCount || 0) > 0 ||
-        Number(customerPackageSummary.missingWorkflowRoleCount || 0) > 0 ||
-        Number(customerPackageSummary.illegalStateTransitionCount || 0) > 0,
-      message: '流程结构或状态转换检查未通过',
-    },
-    {
-      code: 'registry_binding_invalid',
-      blocked:
-        Number(customerPackageSummary.unregisteredPolicyBindingCount || 0) >
-          0 ||
-        Number(customerPackageSummary.unregisteredCommandBindingCount || 0) >
-          0 ||
-        Number(customerPackageSummary.unregisteredExtensionBindingCount || 0) >
-          0 ||
-        Number(customerPackageSummary.moduleStateUnknownOverrideCount || 0) > 0,
-      message: '策略、命令、扩展点或模块登记检查未通过',
-    },
-  ]
-  const blockers = checks.filter((item) => item.blocked)
-  if (blockers.length === 0) {
-    return {
-      canApply: true,
-      blockedReasons: [],
-      note: '当前草案已满足本地测试应用门禁；操作只向当前 Vite 代理的 loopback 后端写客户配置控制面，不导入业务数据，也不改变正式发布状态。',
-    }
-  }
-  return {
-    canApply: false,
-    blockedReasons: blockers.map((item) => item.code),
-    note: `当前配置包不可用于本地测试应用：${blockers
-      .map((item) => item.message)
-      .join('；')}。`,
-  }
-}
-
 export function buildImportToolingSummary(
-  customerKey = DEFAULT_DEV_CUSTOMER_KEY,
-  customerPackageSummary = null
+  customerKey = DEFAULT_DEV_CUSTOMER_KEY
 ) {
   const normalizedCustomerKey = normalizeCustomerKey(customerKey)
-  const resolvedCustomerPackageSummary =
-    customerPackageSummary ||
-    (normalizedCustomerKey === 'yoyoosun'
-      ? buildCustomerPackagePreviewSummary()
-      : null)
-  const testApplyAvailability = resolveCustomerConfigTestApplyAvailability(
-    normalizedCustomerKey,
-    resolvedCustomerPackageSummary
-  )
   const fixtureBasePath = `scripts/import/fixtures/customers/${normalizedCustomerKey}`
   const outputBasePath = `output/customers/${normalizedCustomerKey}`
   const uiDryRunOut = `${outputBasePath}/ui-import-dry-run`
@@ -1240,25 +1086,19 @@ export function buildImportToolingSummary(
     sourceLabel: mapSourcePathLabel(DEV_CUSTOMER_IMPORT_TOOLING_SOURCE_PATH),
     qaCommand: DEV_CUSTOMER_CONFIG_QA_COMMAND,
     uiDryRunApiPath: DEV_CUSTOMER_IMPORT_DRY_RUN_API,
-    uiSessionApiPath: DEV_CUSTOMER_CONFIG_SESSION_API,
     uiOperationsApiPath: DEV_CUSTOMER_CONFIG_OPERATIONS_API,
-    uiRuntimeManifestApiPath: DEV_CUSTOMER_CONFIG_RUNTIME_MANIFEST_API,
     uiReleaseBatchesApiPath: DEV_CUSTOMER_CONFIG_RELEASE_BATCHES_API,
     uiReleaseReadinessApiPath: DEV_CUSTOMER_CONFIG_RELEASE_READINESS_API,
     canRunUiDryRun: normalizedCustomerKey === 'yoyoosun',
-    canApplyTestConfig: testApplyAvailability.canApply,
     canCheckReleaseReadiness: normalizedCustomerKey === 'yoyoosun',
     canExecuteRealImport: false,
     writesBusinessData: false,
     writesBusinessDataLabel: '不写业务数据',
-    writesConfigControl: true,
-    writesConfigControlLabel: '写客户配置控制面',
-    executionBoundary: 'customer_config_control_plane_only',
-    executionBoundaryLabel:
-      EXECUTION_BOUNDARY_LABELS.customer_config_control_plane_only,
+    writesConfigControl: false,
+    writesConfigControlLabel: '只读核对配置',
     canExecuteRealImportLabel: '不执行真实业务数据导入',
     notBusinessDataImport: true,
-    writesDatabase: true,
+    writesDatabase: false,
     executionFlagSummary: [
       {
         key: 'canExecuteRealImport',
@@ -1274,44 +1114,7 @@ export function buildImportToolingSummary(
         valueLabel: '不写业务数据',
         status: 'passed',
       },
-      {
-        key: 'writesConfigControl',
-        label: '配置控制面写入',
-        value: true,
-        valueLabel: '允许受控写入',
-        status: testApplyAvailability.canApply ? 'test_apply_ready' : 'blocked',
-      },
-      {
-        key: 'executionBoundary',
-        label: '执行边界',
-        value: 'customer_config_control_plane_only',
-        valueLabel:
-          EXECUTION_BOUNDARY_LABELS.customer_config_control_plane_only,
-        status: 'passed',
-      },
     ],
-    testApply: {
-      key: 'test-config-apply',
-      label: '本地/测试后端应用',
-      status: testApplyAvailability.canApply ? 'test_apply_ready' : 'blocked',
-      target: '当前 Vite /rpc 代理后端',
-      writes:
-        'customer_config_revisions / deployment_module_states / role_profiles / access_entitlements / work_pools / work_pool_memberships / runtime_audit_events',
-      writesLabel: '客户配置版本、模块状态、角色画像、授权、责任池和审计记录',
-      operations: [
-        'compile_runtime_manifest',
-        'validate_customer_config',
-        'publish_customer_config',
-        'check_customer_config_transition',
-        'activate_customer_config',
-        'get_effective_session',
-      ],
-      blockedReasons: testApplyAvailability.blockedReasons,
-      note: testApplyAvailability.canApply
-        ? '使用当前管理员登录态，通过 Vite /rpc 的 loopback 后端调用客户配置接口；生成的内容寻址版本只用于当前已登记的本地开发库。成功后后台和岗位任务端读取有效配置版本，正式目标环境不接受该本地测试版本。'
-        : testApplyAvailability.note,
-      noBusinessDataImport: true,
-    },
     releaseApply: {
       key: 'release-config-apply',
       label: '正式发布执行器交接',
@@ -1413,23 +1216,8 @@ export function buildImportToolingSummary(
         requiresSeparateTask: false,
       }),
       withWriteBoundaryLabels({
-        key: 'import-draft-revision',
-        step: '5',
-        title: '应用测试配置',
-        status: testApplyAvailability.canApply ? 'test_apply_ready' : 'blocked',
-        outcome: '校验并发布受控配置版本',
-        target: '当前 Vite /rpc 代理后端',
-        writesDatabase: true,
-        writesConfigControl: true,
-        writesBusinessData: false,
-        writeClass: 'test_config_control_write',
-        requiresReleaseEvidence: false,
-        requiresAdminConfirmation: true,
-        requiresSeparateTask: false,
-      }),
-      withWriteBoundaryLabels({
         key: 'formal-import',
-        step: '6',
+        step: '5',
         title: '发布',
         status: 'release_gate_required',
         outcome: '激活切换有效配置版本；失败保留旧版本',
@@ -1457,22 +1245,6 @@ export function buildImportToolingSummary(
         requiresAdminConfirmation: false,
         requiresSeparateTask: false,
         reason: '只生成评审证据，供人工确认和后续发布门禁复核。',
-      }),
-      withWriteBoundaryLabels({
-        key: 'test-config-apply',
-        label: '本地/测试后端应用',
-        status: testApplyAvailability.canApply ? 'test_apply_ready' : 'blocked',
-        target: '当前 Vite /rpc 代理后端',
-        writes:
-          'customer_config_revisions / deployment_module_states / role_profiles / access_entitlements / work_pools / work_pool_memberships / runtime_audit_events',
-        writeClass: 'test_config_control_write',
-        writesConfigControl: true,
-        writesBusinessData: false,
-        requiresReleaseEvidence: false,
-        requiresAdminConfirmation: true,
-        requiresSeparateTask: false,
-        reason:
-          '这是当前 Vite /rpc 代理后端的客户配置控制面写入；登录后的后台和岗位任务端通过客户配置接口读取有效版本。正式目标环境由统一执行器显式确认。',
       }),
       withWriteBoundaryLabels({
         key: 'customer-config-publish',
@@ -1572,14 +1344,6 @@ export function buildImportToolingSummary(
         note: '客户配置版本保存编译快照、配置指纹和版本状态。',
       },
       {
-        key: 'draft-before-active',
-        label: '草稿先行',
-        status: testApplyAvailability.canApply ? 'test_apply_ready' : 'blocked',
-        note: testApplyAvailability.canApply
-          ? '发布写入受控版本，激活单独切换有效版本；发布失败不影响旧版本。'
-          : testApplyAvailability.note,
-      },
-      {
         key: 'rollback-control',
         label: '受控回滚',
         status: 'rollback_supported',
@@ -1666,12 +1430,11 @@ export function buildCustomerPackageConsoleSummary({
     DEFAULT_DEV_CUSTOMER_KEY
   const packageQaCommand =
     customerPackageSummary?.qaCommand || 'node scripts/qa/customer-package-lint.mjs --all'
+  const canReviewRelease = boundaryOk && importSummary?.canCheckReleaseReadiness === true
+  const releaseNote = '需先通过配置包检查并登记发布核验范围。'
   const boundaryFailedCount = (customerPackageSummary?.boundaries || []).filter(
     (item) => !item.ok
   ).length
-  const canApplyTestConfig = importSummary?.canApplyTestConfig === true
-  const testApplyNote =
-    importSummary?.testApply?.note || '当前配置包不可应用到后端。'
 
   return {
     primaryStatus: boundaryOk ? 'PREVIEW_READY' : 'BLOCKED',
@@ -1680,14 +1443,10 @@ export function buildCustomerPackageConsoleSummary({
       status: boundaryOk ? 'REVIEW_READY' : 'BLOCKED',
       title: boundaryOk ? '可以继续预览评审' : '先修复配置包阻塞项',
       summary: boundaryOk
-        ? canApplyTestConfig
-          ? '结构与禁止项已通过检查；当前配置包已满足测试应用门禁，正式发布仍须通过发布证据门禁。'
-          : `结构与禁止项已通过检查，但当前配置包仍是草案且仅供预览。${testApplyNote}`
+        ? '结构与禁止项已通过检查。正式发布仍须核对同一批次的证据。'
         : `配置包存在 ${boundaryFailedCount} 个阻塞项；修复后重新运行 lint。`,
       nextAction: boundaryOk
-        ? canApplyTestConfig
-          ? '先做试跑和本地/测试后端配置应用；正式版进入发布门禁检查。'
-          : '继续核对差异和预览界面，按需要生成预览清单。'
+        ? '继续核对差异和预览界面，按需要生成预览清单。'
         : '先修复 failed boundary，再重新运行客户包 lint。',
     },
     decisionCards: [
@@ -1714,13 +1473,13 @@ export function buildCustomerPackageConsoleSummary({
       {
         key: 'publish-runtime',
         label: '发布 / 激活',
-        status: canApplyTestConfig ? 'release_gate_required' : 'blocked',
-        outcome: canApplyTestConfig ? '门禁后可执行' : '当前未开放',
-        note: canApplyTestConfig
+        status: canReviewRelease ? 'release_gate_required' : 'blocked',
+        outcome: canReviewRelease ? '需核对发布证据' : '当前未开放',
+        note: canReviewRelease
           ? '发布版必须先通过清单指纹、发布证据和管理员确认。'
-          : testApplyNote,
-        nextAction: canApplyTestConfig
-          ? '在预检与发布工作台检查发布门禁；通过后再发布到正式版。'
+          : releaseNote,
+        nextAction: canReviewRelease
+          ? '在发布交接核对当前批次的检查结果。'
           : '先完成客户配置包正式评审并开放运行时、发布与激活。',
       },
     ],
@@ -1749,8 +1508,8 @@ export function buildCustomerPackageConsoleSummary({
       {
         key: 'publish',
         label: '发布与回滚',
-        status: canApplyTestConfig ? 'release_gate_required' : 'blocked',
-        note: canApplyTestConfig ? '' : testApplyNote,
+        status: canReviewRelease ? 'release_gate_required' : 'blocked',
+        note: canReviewRelease ? '' : releaseNote,
       },
     ],
     reviewChecklist: [
@@ -1815,12 +1574,12 @@ export function buildCustomerPackageConsoleSummary({
         key: 'runtime-publish',
         label: '发布生效',
         role: '发布负责人',
-        status: canApplyTestConfig ? 'release_gate_required' : 'blocked',
+        status: canReviewRelease ? 'release_gate_required' : 'blocked',
         sourcePath: customerPackageSummary?.sourcePath,
         sourceLabel: customerPackageSummary?.sourceLabel,
-        nextAction: canApplyTestConfig
+        nextAction: canReviewRelease
           ? '先跑发布就绪门禁，通过后才可发布 / 激活。'
-          : testApplyNote,
+          : releaseNote,
       },
     ],
     qaCommands: [
@@ -1849,53 +1608,6 @@ export function buildCustomerPackageConsoleSummary({
             command: `node scripts/qa/customer-config-runtime-manifest.mjs --customer ${customerKey} --mode preview`,
             note: '编译供评审的候选清单。',
           },
-    ],
-    sourceReferences: [
-      {
-        key: 'menu',
-        label: '菜单品牌',
-        status: menuSummary?.runtimeStatus,
-        sourcePath: menuSummary?.sourcePath,
-        sourceLabel: menuSummary?.sourceLabel,
-      },
-      {
-        key: 'field-numbering',
-        label: '字段编号',
-        status: 'draft_only',
-        sourcePath: fieldNumberingSummary?.sourcePath,
-        sourceLabel: fieldNumberingSummary?.sourceLabel,
-      },
-      {
-        key: 'print-templates',
-        label: '打印模板字段',
-        status: 'source_grounded',
-        sourcePath: printTemplateSummary?.sourcePath,
-        sourceLabel: printTemplateSummary?.sourceLabel,
-      },
-      {
-        key: 'print-template-defaults',
-        label: '打印默认方信息',
-        status:
-          printTemplateDefaultCount > 0
-            ? 'effective_session_projected'
-            : 'controlled_empty',
-        sourcePath: customerPackageSummary?.sourcePath,
-        sourceLabel: customerPackageSummary?.sourceLabel,
-      },
-      {
-        key: 'package',
-        label: '流程配置包',
-        status: 'preview_only',
-        sourcePath: customerPackageSummary?.sourcePath,
-        sourceLabel: customerPackageSummary?.sourceLabel,
-      },
-      {
-        key: 'import-tools',
-        label: '导入工具边界',
-        status: 'report_gate_only',
-        sourcePath: importSummary?.sourcePath,
-        sourceLabel: importSummary?.sourceLabel,
-      },
     ],
     validationChecks: [
       {
@@ -2033,14 +1745,6 @@ export function buildCustomerPackageConsoleSummary({
         note: '客户配置版本保存编译快照、配置指纹和版本状态。',
       },
       {
-        key: 'draft-before-active',
-        label: '草稿先行',
-        status: canApplyTestConfig ? 'test_apply_ready' : 'blocked',
-        note: canApplyTestConfig
-          ? '发布先写入受控版本，激活单独切换有效版本；发布失败不影响旧版本。'
-          : testApplyNote,
-      },
-      {
         key: 'rollback-control',
         label: '受控回滚',
         status: 'rollback_supported',
@@ -2130,10 +1834,7 @@ export function buildCustomerConfigDevOverview({
     packageConfig.customerPackageSourcePath
   )
   const printTemplateSummary = buildPrintTemplateFieldSummary()
-  const importSummary = buildImportToolingSummary(
-    packageConfig.customerKey,
-    customerPackageSummary
-  )
+  const importSummary = buildImportToolingSummary(packageConfig.customerKey)
   const packageConsoleSummary = buildCustomerPackageConsoleSummary({
     menuSummary,
     fieldNumberingSummary,
@@ -2195,7 +1896,7 @@ export function buildCustomerConfigDevOverview({
         sourceLabel: importSummary.sourceLabel,
         status: '未批准',
         boundary:
-          '客户配置测试 / 发布只写控制面表；客户、供应商、订单、库存、出货、财务等历史业务数据导入必须另走专项。',
+          '客户配置发布只写控制面表；客户、供应商、订单、库存、出货、财务等历史业务数据导入必须另走专项。',
       },
     ],
   }

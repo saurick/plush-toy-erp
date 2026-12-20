@@ -366,8 +366,7 @@
   line-height: 1.35;
 }
 
-.erp-dev-testing-coverage-identity code,
-.erp-dev-testing-coverage-card__evidence code {
+.erp-dev-testing-coverage-identity code {
   max-width: 100%;
   color: var(--erp-text-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -473,12 +472,6 @@
   flex-wrap: wrap;
 }
 
-.erp-dev-testing-coverage-card__evidence {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .erp-dev-testing-coverage-card__counts span {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
@@ -494,12 +487,6 @@
   overflow-wrap: anywhere;
 }
 
-.erp-dev-testing-coverage-card__evidence code {
-  border-radius: 7px;
-  background: var(--erp-primary-softer);
-  padding: 3px 6px;
-}
-
 [data-erp-theme='dark'] .erp-dev-testing-coverage-operation,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-identity,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-section,
@@ -513,8 +500,7 @@
 }
 
 [data-erp-theme='dark'] .erp-dev-testing-coverage-actions > code,
-[data-erp-theme='dark'] :where(.erp-dev-testing-coverage-card__metrics > span),
-[data-erp-theme='dark'] .erp-dev-testing-coverage-card__evidence code {
+[data-erp-theme='dark'] :where(.erp-dev-testing-coverage-card__metrics > span) {
   background: var(--erp-interactive-bg-hover);
   color: var(--erp-primary-strong);
 }

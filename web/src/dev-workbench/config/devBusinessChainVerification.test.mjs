@@ -95,7 +95,7 @@ test('校验已有对象的三条状态相符关系只可引用，不能当成�
   const dependencies = [
     ['sales_to_production', 'sales_acceptance:requires:effective_bom', 'effective_bom:calls_domain_command:material_request'],
     ['sales_to_production', 'sales_acceptance:requires:effective_bom', 'effective_bom:creates_source:production_order'],
-    ['production_to_inventory', 'finished_quality:requires:packaging_confirmation', 'packaging_confirmation:posts_fact:packaging_execution'],
+    ['production_to_inventory', 'released_production_order:requires:packaging_confirmation', 'packaging_confirmation:posts_fact:packaging_execution'],
   ]
   for (const [chainKey, requirementKey, followerKey] of dependencies) {
     const businessChain = catalog.businessChains.find(({ key }) => key === chainKey)
@@ -195,6 +195,7 @@ chain: fixture.plan.chain,
   assert.equal(layers.find((layer) => layer.key === 'server').status, 'passed')
   assert.equal(layers.find((layer) => layer.key === 'postgres').status, 'missing')
   assert.equal(layers.find((layer) => layer.key === 'chain').status, 'missing')
+  assert.equal(layers.find((layer) => layer.key === 'chain').source, '所选批次未执行链路实测')
   assert.equal(layers.find((layer) => layer.key === 'chain').observed, null)
   const historical = await read({ ...fixture.envelope,
 currentRepository: {
@@ -377,6 +378,8 @@ test('报告只读且独立失败；普通证据失败不隐藏有效数据库�
   })
   assert.deepEqual(value.errors, ['普通测试报告读取失败'])
   assert.equal(value.reportCurrent, false)
+  assert.equal(value.reportReadStatus, 'failed')
+  assert.equal(value.databaseReadStatus, 'ready')
   assert.equal(value.evidence.current, true)
   assert.equal(requests.length, 3)
   assert(
@@ -399,6 +402,7 @@ test('报告只读且独立失败；普通证据失败不隐藏有效数据库�
     }),
   })
   assert.equal(invalid.evidence, null)
+  assert.equal(invalid.databaseReadStatus, 'failed')
   assert.deepEqual(invalid.errors, ['数据库测试证据读取失败'])
 })
 

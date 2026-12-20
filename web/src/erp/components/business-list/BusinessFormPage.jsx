@@ -14,6 +14,7 @@ import useBusinessPageContext, { TaskBusinessStepVisibleContext } from '../../ho
 import { message, useModal } from '@/common/utils/antdApp'
 import { hasVisibleOverlayPopup, useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import { businessFormSnapshot } from '../../utils/businessFormSnapshot.mjs'
+import { focusBusinessFormField } from '../../utils/businessFormSections.mjs'
 import { BusinessEditorPaneContext, BusinessFormDraftContext, BusinessFormPendingAttachmentsContext } from './BusinessFormPageContext.js'
 import { ReferenceRecordsFeedback } from '../ReferenceRecordsContext.jsx'
 import { useBusinessSplit } from './BusinessSplitContext.jsx'
@@ -104,6 +105,12 @@ export default function BusinessFormPage({
   secondaryAction = null,
   savedRecordActions,
   headerActions = null,
+  initialSection,
+  minimumSections,
+  sectionBodyRef,
+  inlineSections = false,
+  renderSavedHeaderActions,
+  footerSummary,
   footer: providedFooter,
   showCancel = true,
   onOk,
@@ -120,7 +127,8 @@ export default function BusinessFormPage({
   // 异步回填属于本次草稿；同一编辑器的显示切换保留其归属。
   const draftContext = useMemo(() => ({ open, baselineKey, identity: Symbol('business-form-draft') }), [open, baselineKey])
   const { appearance } = useERPTheme()
-  const formBodyRef = useRef(null)
+  const localBodyRef = useRef(null)
+  const formBodyRef = sectionBodyRef || localBodyRef
   const pane = React.useContext(BusinessEditorPaneContext)
   const stepVisible = React.useContext(TaskBusinessStepVisibleContext)
   const stepVisibleRef = useRef(stepVisible)
@@ -143,6 +151,7 @@ export default function BusinessFormPage({
   const { pathname } = useLocation()
   const screens = Grid.useBreakpoint()
   const canFullscreen = Boolean(screens.md && !taskFocused && !split?.open && !pathname.startsWith('/m/'))
+  const [tabHost, setTabHost] = useState(null)
   const [fullscreen, setFullscreen] = useState(false)
   const fullscreenActive = visible && canFullscreen && fullscreen
   const fullscreenLabel = fullscreenActive ? '退出全屏' : readOnly ? '全屏查看' : '全屏编辑'
@@ -451,23 +460,16 @@ export default function BusinessFormPage({
       if (!error?.errorFields) throw error
       validationErrors = error.errorFields
     } finally {
-      if (validationErrors.length > 0) {
-        formBodyRef.current?.revealValidationErrors()
-        // 页面保存器可能自行处理校验异常；仍需等待错误显示后定位。
-        await new Promise((resolve) => window.requestAnimationFrame(resolve))
-        form?.scrollToField(validationErrors[0].name, {
-          focus: true,
-          block: 'nearest',
-        })
-      }
+      if (validationErrors.length > 0) await focusBusinessFormField(form, validationErrors[0].name, formBodyRef.current)
       submittingRef.current = false
     }
   }
 
-  const recordActions = savedRecordActions?.({
+  const savedActionState = {
     disabled: dirty || busy || initializing || loading,
     disabledReason: dirty ? '请先保存本次修改' : '资料处理完成后可继续办理',
-  })
+  }
+  const recordActions = savedRecordActions?.(savedActionState)
   const defaultFooter = readOnly && taskFocused && !secondaryAction && !recordActions ? null : (
     <footer className={outletContext?.taskBusiness ? 'mobile-task-business-form-footer' : 'erp-business-form-page__footer'}>
       {!taskFocused || dirty || attachmentBusy || confirmLoading ? (
@@ -483,6 +485,7 @@ export default function BusinessFormPage({
                   : '尚未修改'}
         </span>
       ) : null}
+      {footerSummary}
       <div className="erp-business-form-page__actions">
         {showCancel && !taskFocused ? (
           <Button onClick={close} disabled={busy || initializing}>
@@ -521,6 +524,7 @@ export default function BusinessFormPage({
       data-business-form-page="true"
       data-readonly={readOnly ? 'true' : undefined}
       data-fullscreen={fullscreenActive ? 'true' : undefined}
+      data-inline-sections={inlineSections && !taskFocused && appearance.formDisplay === 'section' ? 'true' : undefined}
       data-unsaved={dirty ? 'true' : 'false'}
     >
       {form ? (
@@ -547,10 +551,11 @@ export default function BusinessFormPage({
         <header className="erp-business-form-page__header">
           <h1 tabIndex={-1} aria-label={typeof title === 'string' ? title : undefined}><BusinessSplitPageTitle title={title} /></h1>
           {headerActions}
+          {inlineSections && appearance.formDisplay === 'section' ? <div ref={setTabHost} className="erp-business-form-page__inline-tabs" /> : null}
           {open ? <ERPPageActions showRefresh={false} /> : null}
+          {renderSavedHeaderActions?.(savedActionState)}
           {canFullscreen ? (
             <Button
-              size="small"
               icon={fullscreenActive ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
               aria-label={fullscreenLabel}
               aria-pressed={fullscreenActive}
@@ -562,7 +567,7 @@ export default function BusinessFormPage({
           ) : null}
         </header>
       )}
-      <BusinessFormBody ref={formBodyRef} open={open} active={visible} loading={loading} busy={busy || initializing} formDisplay={appearance.formDisplay} readOnly={readOnly}>
+      <BusinessFormBody ref={formBodyRef} tabHost={tabHost} initialSection={initialSection} open={open} active={visible} loading={loading} busy={busy || initializing} formDisplay={appearance.formDisplay} readOnly={readOnly} minimumSections={minimumSections}>
         <Spin spinning={loading}>
           <BusinessFormPendingAttachmentsContext.Provider
             value={reportPendingAttachments}

@@ -7,7 +7,7 @@
   --erp-surface-bg-muted: var(--erp-surface-bg-soft);
   --erp-surface-raised: #2b3238;
   --erp-field-bg: #1a1f24;
-  --erp-field-border: #656f78;
+  --erp-field-border: #808c94;
   --erp-border: #30383f;
   --erp-border-strong: #414b54;
   --erp-modal-mask: rgb(7 10 13 / 62%);
@@ -20,7 +20,10 @@
   --erp-text-muted: #c2cad1;
   --erp-text-subtle: #a9b4bf;
   --erp-primary: var(--erp-accent-dark);
+  --erp-on-accent: #161a1e;
   --erp-primary-strong: var(--erp-accent-dark);
+  --erp-form-heading-mix: 16%;
+  --erp-form-heading-ink: color-mix(in srgb, var(--erp-primary-strong) 75%, white);
   --erp-primary-soft: color-mix(
     in srgb,
     var(--erp-accent) 20%,
@@ -36,6 +39,7 @@
   --erp-warning-border: #5c4d36;
   --erp-warning-text: #e6c28e;
   --erp-visual-success-text: #93d4ad;
+  --erp-visual-closed-text: #c6a8fa;
   --erp-visual-info-text: #9cc8f0;
   --erp-visual-danger-text: #f0aca6;
   --erp-theme-toggle-bg: var(--erp-surface-raised);
@@ -385,8 +389,6 @@
 
 [data-erp-theme='dark'] .erp-business-action-modal,
 [data-erp-theme='dark'] .erp-business-form-page {
-  --erp-business-action-field-bg: var(--erp-field-bg);
-  --erp-business-action-field-border: var(--erp-field-border);
   --erp-line-items-import-bg: rgb(15 23 42 / 72%);
   --erp-line-items-import-border: var(--erp-border);
   --erp-source-import-disabled-bg: rgb(15 23 42 / 58%);
@@ -512,7 +514,6 @@
 [data-erp-theme='dark'] .erp-business-column-order-modal__label,
 [data-erp-theme='dark'] .erp-business-selection-action-bar__copy,
 [data-erp-theme='dark'] .erp-business-module-select-popup .ant-select-item,
-[data-erp-theme='dark'] .erp-permission-modal__title-main,
 [data-erp-theme='dark'] .erp-business-action-modal__title span {
   color: var(--erp-text);
 }
@@ -541,33 +542,6 @@
 [data-erp-theme='dark']
   .erp-business-action-form
   :where(
-    .ant-input:not(:where(.ant-input-affix-wrapper > input)),
-    .ant-input-number,
-    .ant-picker
-  ),
-[data-erp-theme='dark']
-  .erp-business-action-form
-  :where(.ant-input-affix-wrapper),
-[data-erp-theme='dark'] :where(.erp-business-action-form) .ant-select-selector {
-  border-color: var(--erp-field-border);
-  background: var(--erp-field-bg);
-  color: var(--erp-text);
-}
-
-[data-erp-theme='dark']
-  .erp-business-action-form
-  :where(
-    .ant-input:not(:where(.ant-input-affix-wrapper > input)),
-    .ant-input-number,
-    .ant-picker,
-    .ant-input-affix-wrapper
-  ):hover {
-  border-color: color-mix(in srgb, var(--erp-field-border) 75%, var(--erp-text-muted));
-}
-
-[data-erp-theme='dark']
-  .erp-business-action-form
-  :where(
     .ant-input:not(:where(.ant-input-affix-wrapper > input))[disabled],
     .ant-input-disabled:not(:where(.ant-input-affix-wrapper > input))
   ),
@@ -586,8 +560,7 @@
 [data-erp-theme='dark'] .erp-business-filter-control.ant-input-affix-wrapper,
 [data-erp-theme='dark']
   :where(.erp-business-filter-control.ant-select)
-  .ant-select-selector,
-[data-erp-theme='dark'] .erp-business-date-input.ant-picker {
+  .ant-select-selector {
   border-color: var(--erp-field-border);
   background: var(--erp-field-bg);
   color: var(--erp-text);
@@ -603,7 +576,6 @@
 }
 
 [data-erp-theme='dark'] .erp-business-entry-form,
-[data-erp-theme='dark'] .erp-permission-modal,
 [data-erp-theme='dark'] .erp-business-status-reason-modal {
   --erp-modal-control-background: var(--erp-field-bg);
   --erp-modal-control-border: var(--erp-field-border);
@@ -611,9 +583,6 @@
   color: var(--erp-text);
 }
 
-[data-erp-theme='dark']
-  .erp-item-field-with-unit
-  .ant-input-number-affix-wrapper,
 [data-erp-theme='dark'] .erp-business-entry-form__add-item-button.ant-btn {
   border-color: var(--erp-field-border);
   background: var(--erp-field-bg);

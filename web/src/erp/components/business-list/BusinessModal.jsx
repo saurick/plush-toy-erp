@@ -7,6 +7,8 @@ import BusinessFormPage from './BusinessFormPage.jsx'
 import BusinessFormSectionScope from './BusinessFormSectionScope.jsx'
 import { useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import { message, useModal } from '@/common/utils/antdApp'
+import BusinessFormBody from './BusinessFormBody.jsx'
+import { focusBusinessFormField } from '../../utils/businessFormSections.mjs'
 
 export default function BusinessModal({
   size = 'localAction',
@@ -24,6 +26,9 @@ export default function BusinessModal({
   style,
   taskInline = false,
   hasChanges = false,
+  sectionNavigation = false,
+  sectionBodyRef,
+  initialSection,
   ...props
 }) {
   const { token } = theme.useToken()
@@ -32,6 +37,8 @@ export default function BusinessModal({
   const modal = useModal()
   const overlayOwner = React.useRef(Symbol('business-modal'))
   const pendingLeave = React.useRef(null)
+  const localBodyRef = React.useRef(null)
+  const bodyRef = sectionBodyRef || localBodyRef
   const inline = taskInline && Boolean(context?.taskBusiness)
   const readOnly = context?.taskBusiness?.readOnly === true
   const submittingRef = React.useRef(false)
@@ -76,22 +83,22 @@ export default function BusinessModal({
     if (submittingRef.current || busy || okButtonProps?.disabled || (inline && readOnly)) return
     submittingRef.current = true
     setSubmitting(true)
-    const focusErrors = (fields) => {
-      if (!fields?.length) return
-      form?.scrollToField(fields[0].name, { focus: true, block: 'nearest' })
-    }
+    let firstError
     try {
       const result = await onOk?.(event)
-      focusErrors(form?.getFieldsError().filter((field) => field.errors.length > 0))
+      if (!inline) firstError = form?.getFieldsError().find((field) => field.errors.length > 0)
       return result
     } catch (error) {
       // Ant Form has already attached validation errors to the fields.
       if (!Array.isArray(error?.errorFields)) throw error
-      focusErrors(error.errorFields)
+      if (inline) throw error
+      const [field] = error.errorFields
+      firstError = field
       return undefined
     } finally {
       submittingRef.current = false
       setSubmitting(false)
+      if (firstError) await focusBusinessFormField(form, firstError.name, bodyRef.current)
     }
   }
   if (inline) { return (
@@ -110,6 +117,9 @@ export default function BusinessModal({
       onCancel={onCancel}
       afterOpenChange={props.afterOpenChange}
       footer={props.footer}
+      initialSection={initialSection}
+      sectionBodyRef={sectionBodyRef}
+      minimumSections={sectionNavigation ? 2 : undefined}
     >
       {props.children}
     </BusinessFormPage>
@@ -142,9 +152,15 @@ export default function BusinessModal({
         ...style,
       }}
     >
-      <BusinessFormSectionScope open={props.open} loading={props.loading} disabled={busy}>
-        {props.children}
-      </BusinessFormSectionScope>
+      {sectionNavigation ? (
+        <BusinessFormBody ref={bodyRef} open={props.open} initialSection={initialSection} loading={props.loading} busy={busy} minimumSections={2} dialog>
+          {props.children}
+        </BusinessFormBody>
+      ) : (
+        <BusinessFormSectionScope open={props.open} loading={props.loading} disabled={busy}>
+          {props.children}
+        </BusinessFormSectionScope>
+      )}
     </Modal>
   )
 }

@@ -1,11 +1,15 @@
-import React, { Suspense, useState } from 'react'
-import { Alert, App, Button, Form, Input, Slider } from 'antd'
+import React, { Suspense, useRef, useState } from 'react'
+import { CheckOutlined } from '@ant-design/icons'
+import { Alert, App, Button, Form, Input, Slider, Splitter } from 'antd'
 import Select from '@/common/components/select/AppSelect'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { showCopySuccess } from '@/common/components/feedback/copyFeedback.jsx'
 import { Loading } from '@/common/components/loading'
 import { lazyWithDynamicImportRetry } from '@/common/utils/lazyImportRetry.mjs'
+import { useWorkspaceWidth, WorkspaceSplitter } from '@/common/components/layout/SplitDivider.jsx'
+import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import RecordDetailLayout, { useRecordDetailLayout } from '@/erp/components/business-list/RecordDetailLayout.jsx'
 import { ERP_MODAL_WIDTHS } from '@/erp/utils/modalSizes.mjs'
 import {
   COPY_SUCCESS_DURATION,
@@ -25,8 +29,8 @@ const SourcePickerExample = lazyWithDynamicImportRetry(
 const SIZE_LABELS = {
   confirm: '单步确认',
   localAction: '局部表单',
-  recordDetails: '记录详情',
-  lineItems: '宽明细',
+  recordDetails: '单分区详情',
+  lineItems: '多分区详情与宽明细',
   columnOrder: '列设置',
 }
 const PARTS = {
@@ -176,38 +180,187 @@ function Anatomy({ rationale, size, onSize }) {
   )
 }
 
+const exampleRecords = [
+  { number: 'CG-018', name: '短毛绒', status: '已关闭', note: '已收齐，核对收货单。' },
+  { number: 'CG-019', name: '短毛绒', status: '已取消', note: '规格调整，原单停止采购。' },
+  { number: 'CG-020', name: '填充棉', status: '已关闭', note: '剩余数量不再到货。' },
+]
+
+export function RecordPreviewExample({ active }) {
+  // 示例只列单号、材料和状态，按这三项的可读宽度预留列表空间。
+  const layout = useRecordDetailLayout(null, 300)
+  // 初次进入只在并排时预览，收起后尊重用户选择，窄屏不自动弹出抽屉。
+  const [selection, select] = useState()
+  const selected = selection === undefined ? (layout.wide ? exampleRecords[0] : null) : selection
+  const close = () => {
+    layout.root?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true })
+    select(null)
+  }
+  const detail = selected && (
+    <>
+      <strong>{selected.number} · {selected.name}</strong>
+      <p>{selected.status}</p>
+      <p>{selected.note}</p>
+    </>
+  )
+  return (
+    <>
+      <RecordDetailLayout
+        layout={layout}
+        rows={exampleRecords}
+        selected={selected}
+        rowKey={(record) => record.number}
+        onSelect={select}
+        onClose={close}
+        title="采购记录"
+        detail={detail}
+      >
+        {() => (
+          <div className="erp-feedback-record-list" aria-label="采购记录示例" role="group">
+            {exampleRecords.map((record) => (
+              <Button
+                key={record.number}
+                data-row-key={record.number}
+                icon={selected === record ? <CheckOutlined /> : undefined}
+                aria-pressed={selected === record}
+                aria-controls={layout.wide && selected === record ? layout.id : undefined}
+                type={selected === record ? 'primary' : 'default'}
+                onClick={() => select(record)}
+              >
+                {record.number} · {record.name} · {record.status}
+              </Button>
+            ))}
+          </div>
+        )}
+      </RecordDetailLayout>
+      <AppDrawer title="采购记录" width="min(420px, 100%)" open={active && !layout.wide && Boolean(selected)} onClose={close}>
+        {detail}
+      </AppDrawer>
+    </>
+  )
+}
+
+const receiptExamples = [
+  { number: 'SH-102', name: '短毛绒', status: '已收货' },
+  { number: 'SH-103', name: '填充棉', status: '待核对' },
+  { number: 'SH-104', name: '绣花线', status: '已收货' },
+]
+
+// 只演示两页互不联动的查阅行为，不打开实际业务页面或发起业务请求。
+function ExamplePane({ title, rows }) {
+  const [query, setQuery] = useState('')
+  const [current, setCurrent] = useState(rows[0])
+  const visible = rows.filter((row) =>
+    [row.number, row.name].some((text) => text.toLowerCase().includes(query.trim().toLowerCase()))
+  )
+  return (
+    <section className="erp-feedback-workspace-pane" aria-label={title}>
+      <strong>{title}</strong>
+      <Input
+        allowClear
+        aria-label={`搜索${title}`}
+        placeholder="搜索单号或材料"
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value)
+          setCurrent(null)
+        }}
+      />
+      {visible.map((record) => (
+        <Button
+          key={record.number}
+          icon={record === current ? <CheckOutlined /> : undefined}
+          aria-pressed={record === current}
+          type={record === current ? 'primary' : 'default'}
+          onClick={() => setCurrent(record)}
+        >
+          {record.number} · {record.name} · {record.status}
+        </Button>
+      ))}
+      <span role="status">
+        {current ? `当前单号 ${current.number}` : visible.length ? '请选择一条记录' : '没有匹配记录，请清除搜索条件'}
+      </span>
+    </section>
+  )
+}
+
+export function WorkspaceExample() {
+  const root = useRef(null)
+  const size = useWorkspaceWidth()
+  return (
+    <div ref={root} className="erp-feedback-workspace-example">
+      <WorkspaceSplitter root={root} enabled size={size}>
+        <Splitter.Panel size={`${size.value}%`} min={`${size.min}%`} max={`${size.max}%`}>
+          <ExamplePane title="采购订单" rows={exampleRecords} />
+        </Splitter.Panel>
+        <Splitter.Panel size={`${100 - size.value}%`} min={`${size.min}%`} max={`${size.max}%`}>
+          <ExamplePane title="收货记录" rows={receiptExamples} />
+        </Splitter.Panel>
+      </WorkspaceSplitter>
+    </div>
+  )
+}
+
 function ContainerChoice({ rationale, active }) {
   const [{ selected, visited }, setChoice] = useState({
-    selected: 'modal',
-    visited: ['modal'],
+    selected: 'split',
+    visited: ['split'],
   })
   const options = [
     {
-      key: 'page',
-      title: '整页',
-      task: '完整新建 / 编辑',
-      parts: ['单据身份', '分组字段与明细', '返回列表 · 保存'],
-      reason: '连续录入获得主内容宽度，返回时恢复列表。',
+      key: 'split',
+      title: '左右分栏',
+      task: '连续查阅',
+      parts: ['记录列表', '当前详情', '换行联动'],
+      entry: '省去重复按钮',
+      reason: '点行即可查阅，省去同义的“查看详情”。用 ↑ ↓ 连续换行。拖动分隔条，两侧内容实时调宽。双击恢复默认。聚焦分隔条用 ← → 微调，拖动中按 Esc 取消。窄栏沿用弹窗或单栏详情，保留“状态记录”等独立入口。',
+      label: '试一次连续查阅',
+      Example: RecordPreviewExample,
     },
     {
       key: 'modal',
       title: '弹窗',
-      task: '局部选择 / 确认',
-      parts: ['当前列表', '局部任务', '取消 · 确认选择'],
-      reason: '暂时聚焦一个动作，关闭后回到原对象。',
+      task: '局部选择',
+      parts: ['原单据', '完整明细', '关闭返回'],
+      entry: '保留独立入口',
+      reason: '要集中核对一张单的明细或附件，保留“查看详情”。右栏已有摘要时，写“查看完整单据”。局部选择结束后回到原单。',
+      label: '试一次局部来源选择',
+      Example: SourcePickerExample,
     },
     {
       key: 'drawer',
-      title: '抽屉',
-      task: '任务 / 上下文摘要',
-      parts: ['当前列表', '摘要与关联任务', '当前可用动作'],
-      reason: '侧边展开上下文；复杂编辑仍返回正式入口。',
+      title: '办理分栏',
+      task: '任务办理',
+      parts: ['原列表', '核对单据', '确认提交'],
+      entry: '写明办理动作',
+      reason: '用“核对生产记录”“审批订单”说明目的。办理时锁定当前对象，关闭前保护未保存的输入。空间不足时单独显示办理内容，返回后保留原列表。',
+      label: '试一次分栏内查看与返回',
+    },
+    {
+      key: 'page',
+      title: '独立整页',
+      task: '完整录入',
+      parts: ['单据身份', '分组字段与明细', '保存与返回'],
+      entry: '区分查看与编辑',
+      reason: '多分区录入或复杂编辑需要完整空间。按权限提供“查看”“编辑”或“新建”，只读入口不能直接改动单据。',
+      label: '试一次整页录入',
+      Example: DevUIBusinessExamples,
+    },
+    {
+      key: 'workspace',
+      title: '页头分栏',
+      task: '双页对照',
+      parts: ['采购订单', '收货记录', '各自查询'],
+      entry: '各页独立决定',
+      reason: '页头“分栏”打开第二个页面。试着在左边搜索“填充棉”，右边的查询和选中单号应保持不变。拖动中间分隔条，两页同步调宽。双击恢复各半。每页按本栏宽度决定如何打开详情。',
+      label: '试一次独立查询',
+      Example: WorkspaceExample,
     },
   ]
+  const current = options.find((item) => item.key === selected)
   return (
     <>
-      <p>同样从采购列表出发，容器由当前任务决定。</p>
-      <div className="erp-feedback-container-choices">
+      <div className="erp-feedback-container-choices" role="group" aria-label="按任务选择交互方式">
         {options.map((item) => (
           <button
             key={item.key}
@@ -219,30 +372,39 @@ function ContainerChoice({ rationale, active }) {
               visited: visited.includes(item.key) ? visited : [...visited, item.key],
             })}
           >
-            <strong>
-              {item.title} · {item.task}
-            </strong>
-            <span className={`erp-feedback-container-picture is-${item.key}`}>
+            <strong>{item.title} · {item.task}</strong>
+            <span className={`erp-feedback-container-picture is-${item.key}`} aria-hidden="true">
               <span>{item.parts[0]}</span>
               <b>{item.parts[1]}</b>
               <small>{item.parts[2]}</small>
             </span>
+            <span>{item.entry}</span>
           </button>
         ))}
       </div>
-      <p role="status">
-        {options.find((item) => item.key === selected).reason}
+      <p className="erp-feedback-choice-result" role="status">
+        <strong>{current.title}</strong>{current.reason}
       </p>
       {rationale ? (
         <table className="erp-feedback-comparison" data-table-lines="fixed">
           <thead>
             <tr>
               <th>同一任务</th>
-              <th>内容塞进小弹窗</th>
+              <th>选错时的代价</th>
               <th>按任务选择容器</th>
             </tr>
           </thead>
           <tbody>
+            <tr>
+              <th>逐条查历史订单</th>
+              <td>每查一条都要关闭再打开</td>
+              <td>详情随选中行变化，列表保持可用</td>
+            </tr>
+            <tr>
+              <th>对照采购和收货</th>
+              <td>左边换单，右边的对照记录也丢了</td>
+              <td>页头分栏打开两页，各自保留查询</td>
+            </tr>
             <tr>
               <th>完整采购录入</th>
               <td>频繁滚动，明细比较空间不足</td>
@@ -250,17 +412,13 @@ function ContainerChoice({ rationale, active }) {
             </tr>
             <tr>
               <th>补充一条说明</th>
-              <td>适量字段可以在当前上下文完成</td>
+              <td>离开当前页后还要重新找单</td>
               <td>局部弹窗，关闭后回到原入口</td>
             </tr>
           </tbody>
         </table>
       ) : null}
-      {[
-        { key: 'page', label: '试一次整页录入', Example: DevUIBusinessExamples },
-        { key: 'modal', label: '试一次局部来源选择', Example: SourcePickerExample },
-        { key: 'drawer', label: '试一次抽屉内查看与返回' },
-      ].map(({ key, label, Example }) => visited.includes(key) ? (
+      {options.map(({ key, label, Example }) => visited.includes(key) ? (
         <section
           className="erp-feedback-container-example"
           key={key}
@@ -439,7 +597,7 @@ function StateGuide({ topic, chapters, rationale }) {
   return (
     <>
       {chapter?.diagrams[0] ? (
-        <MermaidDiagram chart={chapter.diagrams[0]} />
+        <DiagramViewer chart={chapter.diagrams[0]} />
       ) : null}
       <div className="erp-feedback-rule-cards">
         {(closing

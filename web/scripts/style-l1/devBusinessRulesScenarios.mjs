@@ -22,6 +22,8 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
     },
     verify: async (page) => {
       const reader = page.locator('[data-master-lifecycle-rules]')
+      await expect(reader).toContainText('新引用检查启用状态，历史保留')
+      await reader.getByRole('checkbox', { name: '完整规则' }).check()
       await expect(reader).toContainText('原有单据引用与冻结快照保留')
       const guide = reader.getByRole('link', { name: 'BOM 物料选择与关联', exact: true })
       await guide.click()
@@ -33,7 +35,11 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
       await expect.poll(() => new URL(page.url()).searchParams.get('rule')).toBe('bom-material-selection')
       const tests = page.getByRole('region', { name: 'BOM 物料选择与历史关联详情', exact: true })
       await expect(tests).toBeVisible()
-      await expect(tests.getByRole('table', { name: 'BOM 物料选择与历史关联验证范围', exact: true })).toContainText('5 项')
+      await expect(tests.locator('.erp-dev-rule-checks__cells i')).toHaveCount(5)
+      await tests.getByText('技术依据 · 5 项用例', { exact: true }).click()
+      const cases = tests.getByRole('table', { name: 'BOM 物料选择与历史关联具名用例', exact: true })
+      await expect(cases.getByRole('rowheader')).toHaveCount(5)
+      await expect(cases).toContainText('历史停用关联保留名称和提示')
       await expect(tests).not.toContainText('用例通过')
       await page.goBack()
       await expect(page.locator('[id="bom-material-selection"][data-markdown-anchor]')).toBeAttached()
@@ -64,7 +70,8 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
     verify: async (page) => {
       const { origin } = new URL(page.url())
       const primary = page.getByRole('tablist', { name: '流程探索视图', exact: true })
-      await expect(primary.getByRole('tab')).toHaveText(['业务地图', '实例跟踪', '设计草稿'])
+      await expect(primary).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '按单核对', exact: true })).toBeVisible()
       await page.getByRole('link', { name: '规则与事实', exact: true }).click()
       await expect(page.getByRole('heading', { name: '规则与事实', exact: true })).toBeVisible()
       await expect(page.getByRole('link', { name: '规则与事实', exact: true })).toHaveAttribute('aria-current', 'page')
@@ -77,12 +84,11 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
       const actions = header.getByRole('group', { name: '规则视图工具', exact: true })
       const definitions = actions.getByRole('button', { name: '搜索定义', exact: true })
       const exportButton = actions.getByRole('button', { name: '导出', exact: true })
-      const globalField = header.getByRole('textbox', { name: '全局搜索', exact: true })
       const globalButton = header.getByRole('button', { name: '打开全局搜索', exact: true })
       const actionGroup = await actions.elementHandle()
       await expect(exportButton).toBeEnabled()
       for (const [width, globalSearch, folded] of [
-        [1920, globalField, false],
+        [1920, globalButton, false],
         [1280, globalButton, false],
         [640, globalButton, true],
       ]) {
@@ -147,6 +153,8 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
       await expect(graph.locator('[data-graph-wire]')).toHaveCount(6)
       await graph.locator('[data-graph-node="active"]').click()
       await expect(reader.locator('[data-action-rules]')).toContainText('正常关单或短结')
+      await expect(reader.locator('[data-action-rules]')).toContainText('足量出货或短结有原因')
+      await reader.getByRole('checkbox', { name: '完整规则' }).check()
       await expect(reader.locator('[data-action-rules]')).toContainText('不补造出货、收款或发票')
       await expect(graph.locator('[data-graph-node]')).toHaveCount(5)
       await expect(graph.locator('[data-graph-wire]')).toHaveCount(6)
@@ -235,6 +243,8 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
       await quality.locator('[data-graph-node="PASSED"]').click()
       await page.mouse.move(0, 0)
       await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0)
+      await expect(quality.locator('[data-action-rules]')).toContainText('保留原判定，另开待检单')
+      await quality.getByRole('checkbox', { name: '完整规则' }).check()
       await expect(quality.locator('[data-action-rules]')).toContainText('不把原记录改回待检')
       await expect(quality.locator('[data-action-rules]')).toContainText('生产在制批次检验不适用')
       await page.screenshot({ path: path.join(outputDir, 'business-rules-quality-correction-4k.png'), fullPage: false })
@@ -299,6 +309,8 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
       const reader = page.locator('[data-selected-flow="fact.shipment"]')
       await expect(tabs.getByRole('tab', { name: '状态流转', exact: true })).toBeFocused()
       await expect(reader).toBeVisible()
+      await expect(reader.locator('[data-action-rules]')).toContainText(cancellation.pathLabels.condition)
+      await reader.getByRole('checkbox', { name: '完整规则' }).check()
       await expect(reader.locator('[data-action-rules]')).toContainText(cancellation.condition)
       const action = page.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: '办理动作', exact: true }) })
       await expect(action.locator('.ant-select-selection-item')).toHaveText(cancellation.label)
@@ -343,7 +355,7 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
       assert.equal(new URL(page.url()).searchParams.get('flow_role'), 'warehouse')
       await page.reload()
       await expect(page.locator('[data-selected-flow]')).toHaveAttribute('data-selected-flow', 'fact.purchase_receipt')
-      await page.getByRole('button', { name: '返回 业务结构', exact: true }).click()
+      await page.goBack()
       await expect(guide.locator('[data-selected-substep]')).toHaveAttribute('data-selected-substep', 'inbound')
       assert.equal(page.url(), source, '返回恢复完整筛选及子步骤')
       await expect(entry).toBeFocused()

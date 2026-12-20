@@ -124,10 +124,7 @@ export function resolveCoverageFreshness(report, currentRepository) {
     : 'stale'
 }
 
-export async function readQaCoverageReport(
-  reportPath,
-  maxBytes = MAX_QA_COVERAGE_REPORT_BYTES
-) {
+async function readBoundedReport(reportPath, maxBytes) {
   const noFollow = constants.O_NOFOLLOW || 0
   const handle = await open(reportPath, constants.O_RDONLY + noFollow)
   try {
@@ -138,10 +135,14 @@ export async function readQaCoverageReport(
     if (content.byteLength > maxBytes) {
       throw new Error('coverage report is too large')
     }
-    return validateQaCoverageReport(JSON.parse(content.toString('utf8')))
+    return JSON.parse(content.toString('utf8'))
   } finally {
     await handle.close()
   }
+}
+
+export async function readQaCoverageReport(reportPath, maxBytes = MAX_QA_COVERAGE_REPORT_BYTES) {
+  return validateQaCoverageReport(await readBoundedReport(reportPath, maxBytes))
 }
 
 const sendJson = (response, statusCode, payload, extraHeaders = {}) => {

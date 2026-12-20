@@ -20,8 +20,10 @@ import MobileTaskFlowHeader from './MobileTaskFlowHeader.jsx'
 import MobileTaskAttachments from './MobileTaskAttachments.jsx'
 import { WorkflowTaskCopySummary } from '../../components/workflow/WorkflowTaskCopy.jsx'
 import { isWorkflowApprovalTask } from '../../utils/workflowTaskActionContract.mjs'
-import { getWorkflowTaskProcessContext, listWorkflowTaskEvents } from '../../api/workflowApi.mjs'
-import WorkflowProcessStageTrack from '../../components/workflow/WorkflowProcessStageTrack.jsx'
+import { listWorkflowTaskEvents } from '../../api/workflowApi.mjs'
+import WorkflowTaskHandlingChain from '../../components/workflow/WorkflowTaskHandlingChain.jsx'
+import useWorkflowTaskProcessContext from '../../hooks/useWorkflowTaskProcessContext.js'
+import DocumentStatusHistory from '../../components/business-list/DocumentStatusHistory.jsx'
 import WorkflowTaskEventTrail from '../../components/workflow/WorkflowTaskEventTrail.jsx'
 import useWorkflowTaskBusinessReadback from '../../hooks/useWorkflowTaskBusinessReadback.js'
 
@@ -73,6 +75,7 @@ function resolveReceiptAction({ action, outcome, task }) {
 }
 
 export default function MobileTaskReceiptScreen({
+  sourceReadable = false,
   profile,
   action = null,
   backLabel = null,
@@ -118,15 +121,12 @@ export default function MobileTaskReceiptScreen({
   const reasonText = String(reason || '').trim()
   const canOpenBusinessForm = (confirmed || recorded) && typeof onOpenTaskForm === 'function'
   const canContinueBusiness = confirmed && (!businessReceipt?.taskReadState || businessReceipt.taskReadState === 'ready') && !isTerminalWorkflowTask(task || {}) && typeof onOpenTaskForm === 'function'
-  const hasProcessAnchor = Boolean(
-    task?.id && task?.process_instance_id && task?.process_node_instance_id
-  )
   const canRetry =
     outcome !== WORKFLOW_TASK_RECEIPT_OUTCOMES.CONFIRMED && onRetryConfirm
   const retryLabel = busy ? '正在确认' : getWorkflowTaskReceiptRetryLabel(outcome)
   const canReload = Boolean(taskRecoveryError && onRetryTaskLoad)
-  const [processContext, setProcessContext] = React.useState(null)
-  const [processContextState, setProcessContextState] = React.useState('idle')
+  const showProgress = (confirmed || recorded) && Boolean(task?.id)
+  const process = useWorkflowTaskProcessContext(showProgress ? task : null, profile)
   const [history, setHistory] = React.useState({ state: 'loading', items: [], truncated: false })
   const [historyRetry, setHistoryRetry] = React.useState(0)
 
@@ -143,39 +143,6 @@ export default function MobileTaskReceiptScreen({
       })
     return () => controller.abort()
   }, [recorded, task?.id, task?.version, historyRetry])
-
-  React.useEffect(() => {
-    if (
-      outcome !== WORKFLOW_TASK_RECEIPT_OUTCOMES.CONFIRMED ||
-      !hasProcessAnchor
-    ) {
-      setProcessContext(null)
-      setProcessContextState('idle')
-      return undefined
-    }
-    const controller = new AbortController()
-    setProcessContext(null)
-    setProcessContextState('loading')
-    getWorkflowTaskProcessContext(task.id, { signal: controller.signal })
-      .then((context) => {
-        if (controller.signal.aborted) return
-        setProcessContext(context)
-        setProcessContextState('ready')
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return
-        setProcessContext(null)
-        setProcessContextState('error')
-      })
-    return () => controller.abort()
-  }, [
-    hasProcessAnchor,
-    outcome,
-    task?.id,
-    task?.process_instance_id,
-    task?.process_node_instance_id,
-    task?.version,
-  ])
 
   return (
     <div
@@ -254,8 +221,16 @@ export default function MobileTaskReceiptScreen({
         ) : null}
 
         <WorkflowTaskReceipt task={task} events={history.items} state={recorded ? history.state : 'ready'} sourceReadback={sourceReadback} receipt={!recorded ? { ...businessReceipt, actionTitle: actionLabel, recordNo, successMessage: confirmed ? message : '', statusLabel: confirmed || recorded ? taskStatus : `已知状态：${taskStatus}`, reasonLabel: approvalAction ? '审批意见' : '办理说明', reason: feedbackText || reasonText, additionalReason: reasonText } : null} />
+        {(!recorded && confirmed && sourceReadable) || (recorded && sourceReadback?.summary) ? (
+          <DocumentStatusHistory type={task?.source_type} id={task?.source_id} profile={profile} inline />
+        ) : null}
         {Array.isArray(evidenceRefs) && evidenceRefs.length > 0 ? <section className="mobile-detail-section"><h3>办理凭据</h3>{evidenceRefs.map((reference) => <p key={reference}>{reference}</p>)}</section> : null}
 
+        {showProgress ? (
+          <div data-testid="mobile-task-receipt-handoff">
+            <WorkflowTaskHandlingChain task={task} profile={profile} variant="mobile" {...process} />
+          </div>
+        ) : null}
         {recorded ? (
           <>
             <WorkflowTaskEventTrail
@@ -274,32 +249,6 @@ export default function MobileTaskReceiptScreen({
           </>
         ) : null}
 
-        {outcome === WORKFLOW_TASK_RECEIPT_OUTCOMES.CONFIRMED &&
-        hasProcessAnchor ? (
-          <section
-            className="erp-mobile-card mobile-detail-section"
-            data-testid="mobile-task-receipt-handoff"
-          >
-            <h2 className="text-sm font-semibold text-slate-950">
-              流程交接结果
-            </h2>
-            {processContextState === 'error' ? (
-              <p className="mt-3 text-sm text-red-600">
-                当前流程暂时无法显示。
-              </p>
-            ) : processContext ? (
-              <WorkflowProcessStageTrack
-                className="mt-4"
-                context={processContext}
-                variant="mobile"
-              />
-            ) : (
-              <p className="mt-3 text-sm text-slate-500">
-                正在读取流程交接结果
-              </p>
-            )}
-          </section>
-        ) : null}
         <MobileBackToTop />
       </main>
 

@@ -142,8 +142,8 @@ export const DEV_SYSTEM_ARCHITECTURE_SECTIONS = Object.freeze([
     nodes: [
       workbench,
       node('bridge', '工具 Bridge', '工作台通过受控 Node Bridge 读取 GitLab 证据，并向已确认的目标执行登记操作。', 'workbench', 'delivery'),
-      node('gitlab', 'GitLab 与 Runner', 'GitLab 管理正式源码和流水线。独立 Runner 验证固定提交并构建制品。', 'delivery'),
-      node('artifact', '固定制品', 'GitLab Release、Package 和 GHCR 镜像绑定固定源码及摘要，供登记目标加载。', 'delivery', 'version'),
+      node('gitlab', 'GitLab 与 Runner', 'GitLab 管理提交和流水线。独立 Runner 验证固定提交并构建制品。', 'delivery'),
+      node('artifact', '固定制品', 'GitLab Release、Package 和容器镜像对应固定提交并提供校验摘要，供登记目标加载。', 'delivery', 'version'),
       node('mirror', 'GitHub 审查镜像', '接收 GitLab main 单向镜像，用于只读浏览和外部评审。', 'delivery'),
       node('target', '登记部署目标', '按登记的环境与配置加载固定制品，通过正式 Compose 和迁移入口运行。', 'compose', 'version'),
       node('migration', '数据库迁移', 'Atlas 迁移绑定目标与版本，先预检，再通过登记操作应用。', 'migration', 'version'),

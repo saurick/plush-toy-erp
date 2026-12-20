@@ -189,6 +189,9 @@ func (r *operationalFactRepo) CancelFinancePayment(ctx context.Context, in *biz.
 	if affected != 1 {
 		return nil, biz.ErrIdempotencyConflict
 	}
+	if err := recordDocumentTransition(ctx, tx.client, "finance_payment", payment.ID, "cancel", payment.Status, biz.FinancePaymentStatusCancelled, actorID, in.Reason); err != nil {
+		return nil, err
+	}
 	updated, err := tx.client.FinancePayment.Get(ctx, payment.ID)
 	if err != nil {
 		if ent.IsNotFound(err) {
@@ -296,6 +299,13 @@ func (r *operationalFactRepo) decideFinancePaymentForProcessCommand(
 	if affected != 1 {
 		return nil, biz.ErrIdempotencyConflict
 	}
+	action := "approve"
+	if target == biz.FinancePaymentStatusRejected {
+		action = "reject"
+	}
+	if err := recordDocumentTransition(ctx, tx.client, "finance_payment", payment.ID, action, payment.Status, target, actorID, reason); err != nil {
+		return nil, err
+	}
 	updated, err := tx.client.FinancePayment.Get(ctx, payment.ID)
 	if err != nil {
 		if ent.IsNotFound(err) {
@@ -378,6 +388,7 @@ func (r *operationalFactRepo) postFinancePayment(
 	} else if !total.Equal(payment.Amount) {
 		return nil, biz.ErrBadParam
 	}
+	postedIDs := make([]int, 0, len(allocations))
 	for _, a := range allocations {
 		if err := lockOperationalFactRow(ctx, tx, "finance_facts", a.FinanceFactID, biz.ErrBadParam); err != nil {
 			return nil, err
@@ -397,10 +408,11 @@ func (r *operationalFactRepo) postFinancePayment(
 			return nil, biz.ErrBadParam
 		}
 		key := fmt.Sprintf("FINANCE_PAYMENT:%d:%d:POST", payment.ID, fact.ID)
-		_, err = tx.client.FinanceAllocation.Create().SetPaymentID(payment.ID).SetFinanceFactID(fact.ID).SetAmount(a.Amount).SetCurrency(payment.Currency).SetStatus(biz.FinanceAllocationStatusPosted).SetIdempotencyKey(key).SetCreatedBy(actorID).Save(ctx)
+		allocation, err := tx.client.FinanceAllocation.Create().SetPaymentID(payment.ID).SetFinanceFactID(fact.ID).SetAmount(a.Amount).SetCurrency(payment.Currency).SetStatus(biz.FinanceAllocationStatusPosted).SetIdempotencyKey(key).SetCreatedBy(actorID).Save(ctx)
 		if err != nil {
 			return nil, err
 		}
+		postedIDs = append(postedIDs, allocation.ID)
 		if a.Amount.Equal(outstanding) {
 			if err := setFinanceFactSettlement(ctx, tx, fact.ID, true, actorID); err != nil {
 				return nil, err
@@ -415,6 +427,9 @@ func (r *operationalFactRepo) postFinancePayment(
 		if _, err := tx.client.FinancePayment.Update().Where(financepayment.ID(*payment.RefundOfPaymentID)).AddVersion(1).Save(ctx); err != nil {
 			return nil, err
 		}
+	}
+	if err := recordDocumentTransition(ctx, tx.client, "finance_payment", payment.ID, "post", payment.Status, biz.FinancePaymentStatusPosted, actorID, "", postedIDs...); err != nil {
+		return nil, err
 	}
 	updated, err := tx.client.FinancePayment.Get(ctx, payment.ID)
 	if err != nil {
@@ -468,6 +483,7 @@ func (r *operationalFactRepo) ReverseFinancePayment(ctx context.Context, in *biz
 	if err != nil {
 		return nil, err
 	}
+	reversedIDs := make([]int, 0, len(rows))
 	for _, a := range rows {
 		alreadyReversed, err := tx.client.FinanceAllocation.Query().Where(financeallocation.ReversalOfAllocationID(a.ID)).Exist(ctx)
 		if err != nil {
@@ -476,6 +492,7 @@ func (r *operationalFactRepo) ReverseFinancePayment(ctx context.Context, in *biz
 		if alreadyReversed {
 			continue
 		}
+		reversedIDs = append(reversedIDs, a.ID)
 		if err := reversePaymentAllocation(ctx, tx, a, actorID, in.Reason); err != nil {
 			return nil, err
 		}
@@ -488,6 +505,9 @@ func (r *operationalFactRepo) ReverseFinancePayment(ctx context.Context, in *biz
 
 	now := time.Now()
 	if err := updateFinancePaymentStatus(ctx, tx, payment.ID, payment.Version, biz.FinancePaymentStatusReversed, now, actorID, in.Reason); err != nil {
+		return nil, err
+	}
+	if err := recordDocumentTransition(ctx, tx.client, "finance_payment", payment.ID, "reverse", payment.Status, biz.FinancePaymentStatusReversed, actorID, in.Reason, reversedIDs...); err != nil {
 		return nil, err
 	}
 	if err := markProcessDomainCommandEffectsCompensatedWithClient(

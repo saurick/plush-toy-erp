@@ -11,10 +11,11 @@
 :is(.erp-dev-task-matrix, .erp-dev-task-rules) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--erp-page-gap);
   min-width: 0;
 }
 .erp-dev-task-matrix__scope {
+  flex: 1 1 100%;
   margin: 0;
   color: var(--erp-text-muted);
 }
@@ -53,9 +54,6 @@
   text-align: start;
 }
 @media (max-width: 640px) {
-  .erp-dev-task-matrix .ant-table-cell {
-    padding: 8px 4px;
-  }
   .erp-dev-task-matrix .ant-table-cell .ant-btn-link {
     padding-inline: 0;
     white-space: normal;

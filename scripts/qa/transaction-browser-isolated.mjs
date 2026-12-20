@@ -25,22 +25,28 @@ import { findListenerPids, runProcessInspection } from '../dev-process-inspectio
 import { verifyDatabaseRuntimeIdentity } from "./browser-write-target.mjs";
 import { verifyGoTestJson } from "./verify-go-test-json.mjs";
 import { verifyTransactionRequestLogs } from "./lib/transaction-request-logs.mjs";
+import {
+  PRODUCTION_GUARDS, PRODUCTION_GUARD_FILE, PRODUCTION_GUARD_SCOPE,
+  RELEASE_REPLAY_FILE, RELEASE_REPLAY_SCOPE, verifyReleaseReplay,
+} from "./transaction-production-guards.mjs";
 export { verifyTransactionRequestLogs };
 
 const execFileAsync = promisify(execFile);
 const root = path.resolve(import.meta.dirname, "../..");
 const STORAGE_IMAGE = "chrislusf/seaweedfs:4.46";
+const productionCases = ["all", "material-readback", "order-guards", "release-replay"];
 
-export function transactionBrowserBudget({ sourceOrdersOnly = false, receivingOnly = false, desktopVariantsOnly = false, purchaseChainOnly = false, productionRecoveryOnly = false, fulfillmentChainsOnly = false, fulfillmentBranchesOnly = false } = {}) {
+export function transactionBrowserBudget({ sourceOrdersOnly = false, receivingOnly = false, desktopVariantsOnly = false, purchaseChainOnly = false, productionCycleOnly = false, productionRecoveryOnly = false, fulfillmentChainsOnly = false, fulfillmentBranchesOnly = false } = {}) {
   assert.equal(typeof sourceOrdersOnly, 'boolean');
   assert.equal(typeof receivingOnly, 'boolean');
   assert.equal(typeof purchaseChainOnly, "boolean");
+  assert.equal(typeof productionCycleOnly, "boolean");
   assert.equal(typeof productionRecoveryOnly, "boolean");
   assert.equal(typeof fulfillmentChainsOnly, "boolean");
   assert.equal(typeof fulfillmentBranchesOnly, "boolean");
   assert.equal(typeof desktopVariantsOnly, 'boolean');
-  assert.ok([sourceOrdersOnly, receivingOnly, desktopVariantsOnly, purchaseChainOnly, productionRecoveryOnly, fulfillmentChainsOnly, fulfillmentBranchesOnly].filter(Boolean).length <= 1, 'select only one browser scope');
-  const narrow = sourceOrdersOnly || receivingOnly || desktopVariantsOnly || purchaseChainOnly || productionRecoveryOnly || fulfillmentChainsOnly || fulfillmentBranchesOnly;
+  assert.ok([sourceOrdersOnly, receivingOnly, desktopVariantsOnly, purchaseChainOnly, productionCycleOnly, productionRecoveryOnly, fulfillmentChainsOnly, fulfillmentBranchesOnly].filter(Boolean).length <= 1, 'select only one browser scope');
+  const narrow = sourceOrdersOnly || receivingOnly || desktopVariantsOnly || purchaseChainOnly || productionCycleOnly || productionRecoveryOnly || fulfillmentChainsOnly || fulfillmentBranchesOnly;
   return { browserTimeoutMS: (narrow ? 8 : 12) * 60 * 1000, runTimeoutMS: (narrow ? 15 : 25) * 60 * 1000 };
 }
 
@@ -113,25 +119,34 @@ export async function runIsolatedTransactionBrowser({
   signal,
   sourceOrdersOnly = false,
   receivingOnly = false,
+  qualityHandoffOnly = false,
   desktopVariantsOnly = false,
   purchaseChainOnly = false,
+  productionCycleOnly = false,
   productionRecoveryOnly = false,
   fulfillmentChainsOnly = false,
   fulfillmentBranchesOnly = false,
   desktopCase = "all",
+  productionCase = "all",
 } = {}) {
   assert.equal(typeof sourceOrdersOnly, "boolean");
   assert.equal(typeof receivingOnly, "boolean");
   assert.equal(typeof purchaseChainOnly, "boolean");
+  assert.equal(typeof productionCycleOnly, "boolean");
   assert.equal(typeof productionRecoveryOnly, "boolean");
   assert.equal(typeof fulfillmentChainsOnly, "boolean");
   assert.equal(typeof fulfillmentBranchesOnly, "boolean");
   assert.equal(typeof desktopVariantsOnly, "boolean");
-  assert.ok([sourceOrdersOnly, receivingOnly, desktopVariantsOnly, purchaseChainOnly, productionRecoveryOnly, fulfillmentChainsOnly, fulfillmentBranchesOnly].filter(Boolean).length <= 1, "select only one browser scope");
+  assert.ok([sourceOrdersOnly, receivingOnly, desktopVariantsOnly, purchaseChainOnly, productionCycleOnly, productionRecoveryOnly, fulfillmentChainsOnly, fulfillmentBranchesOnly].filter(Boolean).length <= 1, "select only one browser scope");
   assert.ok(["all", "advance", "outsourcing", "shell"].includes(desktopCase), "unknown desktop case");
   assert.ok(desktopVariantsOnly || desktopCase === "all", "desktop case requires desktop variants scope");
-  const budget = transactionBrowserBudget({ sourceOrdersOnly, receivingOnly, desktopVariantsOnly, purchaseChainOnly, productionRecoveryOnly, fulfillmentChainsOnly, fulfillmentBranchesOnly });
+  assert.ok(productionCases.includes(productionCase), "unknown production case");
+  assert.ok(productionCycleOnly || productionCase === "all", "production case requires production cycle scope");
+  assert.ok(!qualityHandoffOnly || receivingOnly, "quality handoff requires receiving scope");
+  const budget = transactionBrowserBudget({ sourceOrdersOnly, receivingOnly, desktopVariantsOnly, purchaseChainOnly, productionCycleOnly, productionRecoveryOnly, fulfillmentChainsOnly, fulfillmentBranchesOnly });
   const fulfillmentOnly = fulfillmentChainsOnly || fulfillmentBranchesOnly;
+  const guardReadbackOnly = productionCase === "order-guards";
+  const replayOnly = productionCase === "release-replay";
   const out = path.resolve(
     outputDir ||
       path.join(root, "output/qa/transaction-browser", Date.now().toString()),
@@ -149,11 +164,16 @@ export async function runIsolatedTransactionBrowser({
     status: "running",
     steps: [],
     outputDir: out,
+    ...(productionCycleOnly && productionCase === "all" && /^[0-9a-f]{64}$/u.test(process.env.PLUSH_QA_PRODUCTION_PROPOSAL) ? { proposalId:process.env.PLUSH_QA_PRODUCTION_PROPOSAL } : {}),
     simulatedOnly: true,
     desktopCase: desktopVariantsOnly ? desktopCase : undefined,
-    scope: fulfillmentBranchesOnly ? "fulfillment-branches" : fulfillmentChainsOnly ? "fulfillment-chains" : productionRecoveryOnly ? "production-recovery" : purchaseChainOnly ? "purchase-chain" : desktopVariantsOnly ? "desktop-variants" : receivingOnly ? "receiving" : sourceOrdersOnly ? "source-orders" : "transactions-and-source-orders-and-receiving",
+    scope: fulfillmentBranchesOnly ? "fulfillment-branches" : fulfillmentChainsOnly ? "fulfillment-chains" : productionCycleOnly ? "production-cycle" : productionRecoveryOnly ? "production-recovery" : purchaseChainOnly ? "purchase-chain" : desktopVariantsOnly ? "desktop-variants" : receivingOnly ? "receiving" : sourceOrdersOnly ? "source-orders" : "transactions-and-source-orders-and-receiving",
     budget,
   };
+  if (qualityHandoffOnly) report.scope = "incoming-quality-handoff";
+  if (productionCase === "material-readback") report.scope = "production-material-readback";
+  if (guardReadbackOnly) report.scope = PRODUCTION_GUARD_SCOPE;
+  if (replayOnly) report.scope = RELEASE_REPLAY_SCOPE;
   const runID = randomBytes(6).toString("hex"),
     operationId = randomUUID();
   report.runID = runID;
@@ -272,7 +292,7 @@ export async function runIsolatedTransactionBrowser({
         requiredNode,
         "use the repository's pinned Node version",
       );
-      if (!sourceOrdersOnly && !receivingOnly && !desktopVariantsOnly && !purchaseChainOnly && !productionRecoveryOnly && !fulfillmentOnly) {
+      if (!sourceOrdersOnly && !receivingOnly && !desktopVariantsOnly && !purchaseChainOnly && !productionCycleOnly && !productionRecoveryOnly && !fulfillmentOnly) {
         await Promise.all(["pdfinfo", "pdffonts", "pdftotext"].map((tool) =>
           command(tool, ["-v"], { cwd: root, timeout: 10000 }),
         ));
@@ -531,6 +551,41 @@ export async function runIsolatedTransactionBrowser({
         );
       }
     });
+    if (guardReadbackOnly || replayOnly) {
+      await stage(replayOnly ? RELEASE_REPLAY_SCOPE : "production-guard-http-readback", async () => {
+        const environmentPath = path.join(directory, "guard-environment.json");
+        const reportPath = path.join(out, replayOnly ? RELEASE_REPLAY_FILE : PRODUCTION_GUARD_FILE);
+        await fs.writeFile(environmentPath, JSON.stringify({
+          apiOnly: true, runID, databaseName, databaseURL, backendURL,
+          adminUsername: "e2e_admin", adminPassword: secrets.admin, rolePassword: secrets.roles,
+          reportPath, productionCase,
+        }), { mode: 0o600 });
+        await command(process.execPath, [path.join(source, "scripts/qa/transaction-production-guards.mjs"), "--environment", environmentPath], {
+          timeout: budget.browserTimeoutMS,
+        });
+        const bytes = await fs.readFile(reportPath);
+        const evidence = JSON.parse(bytes);
+        assert.ok(evidence.scope === report.scope && evidence.runID === runID && evidence.simulatedOnly === true && evidence.status === "passed");
+        let fixtureRPC;
+        if (replayOnly) {
+          fixtureRPC = verifyReleaseReplay(evidence);
+        } else {
+          assert.deepEqual(evidence.guards.map(({ key, actor, domain, method, code }) => ({ key, actor, domain, method, code })), PRODUCTION_GUARDS);
+          fixtureRPC = evidence.guards.map(({ method, code, http }) => ({ method, code, requestID: http.requestID }));
+        }
+        report.requestLogs = {
+          ...verifyTransactionRequestLogs({ browserRPC: [], fixtureRPC, flows: [] }, await fs.readFile(path.join(directory, "backend.log"), "utf8"), Object.values(secrets)),
+          traceExport: "disabled; two production requests correlated in this run",
+        };
+        assert.equal(report.requestLogs.rejected, replayOnly ? 0 : PRODUCTION_GUARDS.length);
+        report[replayOnly ? "releaseReplayDigest" : "guardReadbackDigest"] = createHash("sha256").update(bytes).digest("hex");
+      });
+      assertRepositoryIdentityEqual(report.source, await readRepositoryIdentity(source));
+      report.currentSource = await readRepositoryIdentity(root);
+      report.currentSourceMatches = report.currentSource.fingerprint === report.source.fingerprint;
+      report.status = "passed";
+      return report;
+    }
     await stage("frontend", async () => {
       const endpoint = await allocateLocalAcceptanceWebEndpoint(root);
       webPort = endpoint.webPort;
@@ -574,17 +629,20 @@ export async function runIsolatedTransactionBrowser({
           outputDir: path.join(out, "browser"),
           sourceIdentity: report.source,
           desktopCase,
+          productionCase,
           includeBranches: fulfillmentBranchesOnly,
         }),
         { mode: 0o600 },
       );
       let browserCommandFailure;
       try {
-        if (receivingOnly) await runReceivingBrowser(environmentPath, budget.browserTimeoutMS);
+        if (qualityHandoffOnly) {
+          await command(process.execPath, [path.join(source, "scripts/qa/transaction-incoming-handoff.mjs"), "--environment", environmentPath], { timeout: budget.browserTimeoutMS });
+        } else if (receivingOnly) await runReceivingBrowser(environmentPath, budget.browserTimeoutMS);
         else await command(
         process.execPath,
         [
-          path.join(source, fulfillmentOnly ? "scripts/qa/transaction-fulfillment-chains.mjs" : productionRecoveryOnly ? "scripts/qa/transaction-production-recovery-browser.mjs" : purchaseChainOnly ? "scripts/qa/purchase-chain-browser.mjs" : desktopVariantsOnly ? "scripts/qa/transaction-desktop-variants-browser.mjs" : sourceOrdersOnly ? "scripts/qa/transaction-source-orders-browser.mjs" : "scripts/qa/transaction-real-backend-browser.mjs"),
+          path.join(source, fulfillmentOnly ? "scripts/qa/transaction-fulfillment-chains.mjs" : productionCycleOnly ? "scripts/qa/transaction-production-cycle-browser.mjs" : productionRecoveryOnly ? "scripts/qa/transaction-production-recovery-browser.mjs" : purchaseChainOnly ? "scripts/qa/purchase-chain-browser.mjs" : desktopVariantsOnly ? "scripts/qa/transaction-desktop-variants-browser.mjs" : sourceOrdersOnly ? "scripts/qa/transaction-source-orders-browser.mjs" : "scripts/qa/transaction-real-backend-browser.mjs"),
           "--environment",
           environmentPath,
         ],
@@ -595,9 +653,11 @@ export async function runIsolatedTransactionBrowser({
         browserCommandFailure = error;
       }
       const browser = JSON.parse(
-        await fs.readFile(path.join(out, fulfillmentOnly ? "browser/fulfillment-chains/report.json" : productionRecoveryOnly ? "browser/production-recovery/report.json" : purchaseChainOnly ? "browser/purchase-chain/report.json" : desktopVariantsOnly ? "browser/desktop-variants/report.json" : receivingOnly ? "browser/receiving/report.json" : sourceOrdersOnly ? "browser/source-orders/report.json" : "browser/report.json"), "utf8"),
+        await fs.readFile(path.join(out, fulfillmentOnly ? "browser/fulfillment-chains/report.json" : productionCycleOnly ? "browser/production-cycle/report.json" : productionRecoveryOnly ? "browser/production-recovery/report.json" : purchaseChainOnly ? "browser/purchase-chain/report.json" : desktopVariantsOnly ? "browser/desktop-variants/report.json" : receivingOnly ? "browser/receiving/report.json" : sourceOrdersOnly ? "browser/source-orders/report.json" : "browser/report.json"), "utf8"),
       );
       if (!fulfillmentBranchesOnly) assert.equal(browser.status, "passed");
+      if (qualityHandoffOnly) report.handoffDigest = createHash("sha256").update(await fs.readFile(path.join(out, "browser/receiving/report.json"))).digest("hex");
+      if (productionCycleOnly) report.cycleDigest = createHash("sha256").update(await fs.readFile(path.join(out, "browser/production-cycle/report.json"))).digest("hex");
       report.flows = browser.flows.map(({ key, passed }) => ({ key, passed }));
       if (browser.partialReceiving) report.partialReceiving = browser.partialReceiving.map(({ key, passed }) => ({ key, passed }));
       report.requestLogs = verifyTransactionRequestLogs(
@@ -605,6 +665,7 @@ export async function runIsolatedTransactionBrowser({
         await fs.readFile(path.join(directory, "backend.log"), "utf8"),
         Object.values(secrets),
       );
+      if (qualityHandoffOnly) report.requestLogs.traceExport = "disabled; RPC trace and span IDs checked in completion logs";
       if (fulfillmentOnly) {
         const records = (await fs.readFile(path.join(directory, "backend.log"), "utf8")).split("\n").flatMap(line => {
           try {
@@ -630,14 +691,14 @@ export async function runIsolatedTransactionBrowser({
       report.browserError = redact(error.stack);
       report.steps.push({ key: "browser-real-backend-postgres", passed: false });
     }
-    if (!sourceOrdersOnly && !receivingOnly && !desktopVariantsOnly && !purchaseChainOnly && !productionRecoveryOnly && !fulfillmentOnly) await stage("source-order-procurement-browser", async () => {
+    if (!sourceOrdersOnly && !receivingOnly && !desktopVariantsOnly && !purchaseChainOnly && !productionCycleOnly && !productionRecoveryOnly && !fulfillmentOnly) await stage("source-order-procurement-browser", async () => {
       await command(process.execPath, [path.join(source, "scripts/qa/transaction-source-orders-browser.mjs"), "--environment", path.join(directory, "browser-environment.json")], { timeout: 300000 });
       const orders = JSON.parse(await fs.readFile(path.join(out, "browser/source-orders/report.json"), "utf8"));
       assert.equal(orders.status, "passed");
       report.sourceOrders = orders.flows.map(({ key, passed }) => ({ key, passed }));
       report.sourceOrderRequestLogs = verifyTransactionRequestLogs(orders, await fs.readFile(path.join(directory, "backend.log"), "utf8"), Object.values(secrets));
     });
-    if (!sourceOrdersOnly && !receivingOnly && !desktopVariantsOnly && !purchaseChainOnly && !productionRecoveryOnly && !fulfillmentOnly) await stage("arrival-return-quality-browser", async () => {
+    if (!sourceOrdersOnly && !receivingOnly && !desktopVariantsOnly && !purchaseChainOnly && !productionCycleOnly && !productionRecoveryOnly && !fulfillmentOnly) await stage("arrival-return-quality-browser", async () => {
       await runReceivingBrowser(path.join(directory, "browser-environment.json"), 480000);
       const receiving = JSON.parse(await fs.readFile(path.join(out, "browser/receiving/report.json"), "utf8"));
       assert.equal(receiving.status, "passed");
@@ -645,7 +706,7 @@ export async function runIsolatedTransactionBrowser({
       report.partialReceiving = receiving.partialReceiving.map(({ key, passed }) => ({ key, passed }));
       report.receivingRequestLogs = verifyTransactionRequestLogs(receiving, await fs.readFile(path.join(directory, "backend.log"), "utf8"), Object.values(secrets));
     });
-    await stage("logging-trace-contracts", async () => {
+    if (!qualityHandoffOnly) await stage("logging-trace-contracts", async () => {
       const stdout = await command(
         "go",
         [
@@ -682,7 +743,7 @@ export async function runIsolatedTransactionBrowser({
       );
       if (fulfillmentOnly) report.fulfillmentEvidence.observabilityDigest = createHash("sha256").update(await fs.readFile(path.join(out, "observability.jsonl"))).digest("hex");
     });
-    await stage(purchaseChainOnly ? "purchase-chain-postgres" : "critical-postgres", async () => {
+    if (!qualityHandoffOnly) await stage(purchaseChainOnly ? "purchase-chain-postgres" : "critical-postgres", async () => {
       const criticalURL = baseDSN.replace(
         "/postgres?",
         `/${databaseNameForRun("ci", runID)}?`,
@@ -773,7 +834,7 @@ export async function runIsolatedTransactionBrowser({
       }
       throw sourceOrderBrowserFailure;
     }
-    if (!sourceOrdersOnly && !receivingOnly && !desktopVariantsOnly && !purchaseChainOnly && !productionRecoveryOnly && !fulfillmentOnly) await stage("shared-list-filter-print", async () => {
+    if (!sourceOrdersOnly && !receivingOnly && !desktopVariantsOnly && !purchaseChainOnly && !productionCycleOnly && !productionRecoveryOnly && !fulfillmentOnly) await stage("shared-list-filter-print", async () => {
       await command(
         process.execPath,
         [
@@ -992,18 +1053,27 @@ if (
   const args = process.argv.slice(2);
   if (!args.length || args[0] === "--help") {
     process.stdout.write(
-      "Usage: node scripts/qa/transaction-browser-isolated.mjs --run [--source-orders | --receiving | --desktop-variants | --purchase-chain | --production-recovery | --fulfillment-chains | --fulfillment-branches] [--desktop-case all|advance|outsourcing|shell] [--out output/qa/transaction-browser/<run>]\nCreates and removes an isolated source copy, PostgreSQL, storage, backend and browser. --source-orders selects sales, purchase and outsourcing browser flows with the same real PostgreSQL and logging gates; it does not attest the other browser or print flows. --receiving selects arrival counts, purchase returns and outsourcing return quality with the same PostgreSQL and logging gates; it excludes other browser and print flows. --desktop-variants selects desktop supplier advance payments and production exception variants, including mobile outsourcing task entry, with the same PostgreSQL and logging gates. --fulfillment-branches verifies the current registered business chains in one simulated batch, retaining the two continuous cases and all database, logging and cleanup gates. --fulfillment-chains verifies two continuous synthetic orders through production, shipment and AR/AP settlement, including in-house quality rework, via role APIs, PostgreSQL readback and desktop browser readback. --production-recovery checks shared material allowance and short-close supplemental planning with warehouse and PMC browser actions. --purchase-chain follows one purchase order through desktop role approval, arrival, IQC, inbound and payable posting, and publishes the existing PostgreSQL evidence. Requires pinned Node, Go, Atlas, psql, installed web dependencies, Chromium, postgres:18.6 and chrislusf/seaweedfs:4.46. The default print scope also requires pdfinfo, pdffonts and pdftotext.\n",
+      "Usage: node scripts/qa/transaction-browser-isolated.mjs --run [--source-orders | --receiving | --quality-handoff | --desktop-variants | --purchase-chain | --production-cycle | --production-recovery | --fulfillment-chains | --fulfillment-branches] [--desktop-case all|advance|outsourcing|shell] [--out output/qa/transaction-browser/<run>]\nCreates and removes an isolated source copy, PostgreSQL, storage, backend and browser. --source-orders selects sales, purchase and outsourcing browser flows with the same real PostgreSQL and logging gates; it does not attest the other browser or print flows. --quality-handoff checks only mixed incoming decisions, role tasks and lot movements, with RPC log correlation. --receiving selects arrival counts, purchase returns and outsourcing return quality with the same PostgreSQL and logging gates; it excludes other browser and print flows. --desktop-variants selects desktop supplier advance payments and production exception variants, including mobile outsourcing task entry, with the same PostgreSQL and logging gates. --fulfillment-branches verifies the current registered business chains in one simulated batch, retaining the two continuous cases and all database, logging and cleanup gates. --fulfillment-chains verifies two continuous synthetic orders through production, shipment and AR/AP settlement, including in-house quality rework, via role APIs, PostgreSQL readback and desktop browser readback. --production-cycle verifies a single production order through purchase, issue, production, material return, finished goods rework and packaging in desktop role sessions. --production-recovery checks shared material allowance and short-close supplemental planning with warehouse and PMC browser actions. --purchase-chain follows one purchase order through desktop role approval, arrival, IQC, inbound and payable posting, and publishes the existing PostgreSQL evidence. Requires pinned Node, Go, Atlas, psql, installed web dependencies, Chromium, postgres:18.6 and chrislusf/seaweedfs:4.46. The default print scope also requires pdfinfo, pdffonts and pdftotext.\n",
     );
+    process.stdout.write("--production-cycle --production-case material-readback limits the browser case to production material preparation and the matching purchase inbound readback.\n");
+    process.stdout.write("--production-cycle --production-case order-guards only checks stale release and denied WIP read over HTTP with PostgreSQL readbacks.\n");
+    process.stdout.write("--production-cycle --production-case release-replay verifies one exact release retry with PostgreSQL batch, task and receipt readbacks.\n");
   } else {
     const caseIndex = args.indexOf("--desktop-case");
     assert.ok(args.filter(arg => arg === "--desktop-case").length <= 1, "repeat desktop case");
     const desktopCase = caseIndex < 0 ? "all" : args[caseIndex + 1];
     assert.ok(["all", "advance", "outsourcing", "shell"].includes(desktopCase), "unknown desktop case");
     assert.ok(caseIndex < 0 || args.includes("--desktop-variants"), "desktop case requires desktop variants scope");
-    const scopeArgs = args.filter((arg, index) => index !== caseIndex && index !== caseIndex + 1 || caseIndex < 0);
-    const selected = scopeArgs.filter(arg => !["--source-orders", "--receiving", "--desktop-variants", "--purchase-chain", "--production-recovery", "--fulfillment-chains", "--fulfillment-branches"].includes(arg));
+    const productionCaseIndex = args.indexOf("--production-case");
+    assert.ok(args.filter(arg => arg === "--production-case").length <= 1, "repeat production case");
+    const productionCase = productionCaseIndex < 0 ? "all" : args[productionCaseIndex + 1];
+    assert.ok(productionCases.includes(productionCase), "unknown production case");
+    assert.ok(productionCaseIndex < 0 || args.includes("--production-cycle"), "production case requires production cycle scope");
+    const caseArgs = new Set([caseIndex, productionCaseIndex].filter(index => index >= 0).flatMap(index => [index, index + 1]));
+    const scopeArgs = args.filter((_, index) => !caseArgs.has(index));
+    const selected = scopeArgs.filter(arg => !["--source-orders", "--receiving", "--quality-handoff", "--desktop-variants", "--purchase-chain", "--production-cycle", "--production-recovery", "--fulfillment-chains", "--fulfillment-branches"].includes(arg));
     assert.ok(
-      args.filter(arg => ["--source-orders", "--receiving", "--desktop-variants", "--purchase-chain", "--production-recovery", "--fulfillment-chains", "--fulfillment-branches"].includes(arg)).length <= 1 && selected[0] === "--run" &&
+      args.filter(arg => ["--source-orders", "--receiving", "--quality-handoff", "--desktop-variants", "--purchase-chain", "--production-cycle", "--production-recovery", "--fulfillment-chains", "--fulfillment-branches"].includes(arg)).length <= 1 && selected[0] === "--run" &&
         (selected.length === 1 || (selected.length === 3 && selected[1] === "--out")),
       "unknown arguments",
     );
@@ -1011,7 +1081,7 @@ if (
     const timer = setTimeout(
       () =>
         controller.abort(new Error("isolated transaction test hard timeout")),
-      transactionBrowserBudget({ sourceOrdersOnly: args.includes('--source-orders'), receivingOnly: args.includes('--receiving'), desktopVariantsOnly: args.includes('--desktop-variants'), purchaseChainOnly: args.includes('--purchase-chain'), productionRecoveryOnly: args.includes('--production-recovery'), fulfillmentChainsOnly: args.includes('--fulfillment-chains'), fulfillmentBranchesOnly: args.includes('--fulfillment-branches') }).runTimeoutMS,
+      transactionBrowserBudget({ sourceOrdersOnly: args.includes('--source-orders'), receivingOnly: args.includes('--receiving') || args.includes('--quality-handoff'), desktopVariantsOnly: args.includes('--desktop-variants'), purchaseChainOnly: args.includes('--purchase-chain'), productionCycleOnly: args.includes("--production-cycle"), productionRecoveryOnly: args.includes('--production-recovery'), fulfillmentChainsOnly: args.includes('--fulfillment-chains'), fulfillmentBranchesOnly: args.includes('--fulfillment-branches') }).runTimeoutMS,
     );
     process.once("SIGINT", () => controller.abort());
     process.once("SIGTERM", () => controller.abort());
@@ -1019,13 +1089,15 @@ if (
       const report = await runIsolatedTransactionBrowser({
         outputDir: selected[2],
         sourceOrdersOnly: args.includes("--source-orders"),
-        receivingOnly: args.includes("--receiving"),
+        receivingOnly: args.includes("--receiving") || args.includes("--quality-handoff"),
+        qualityHandoffOnly: args.includes("--quality-handoff"),
         desktopVariantsOnly: args.includes("--desktop-variants"),
         purchaseChainOnly: args.includes("--purchase-chain"),
-        productionRecoveryOnly: args.includes("--production-recovery"),
+        productionCycleOnly: args.includes("--production-cycle"), productionRecoveryOnly: args.includes("--production-recovery"),
         fulfillmentChainsOnly: args.includes("--fulfillment-chains"),
         fulfillmentBranchesOnly: args.includes("--fulfillment-branches"),
         desktopCase,
+        productionCase,
         signal: controller.signal,
       });
       if (report.status !== "passed") process.exitCode = 1;

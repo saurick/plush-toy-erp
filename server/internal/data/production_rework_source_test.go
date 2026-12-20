@@ -150,6 +150,99 @@ func acceptProductionReworkReplacementHandworkForTest(
 	return acceptedAggregate, current
 }
 
+func verifyReworkForTest(t *testing.T, ctx context.Context, uc *biz.OperationalFactUsecase, row *biz.ProductionFact, actor int) *biz.ProductionFact {
+	t.Helper()
+	req := &biz.ProductionReworkHandover{OperationalFactStatusMutation: *operationalFactStatusMutation(row.ID, row.Version, actor+1, ""), WarehouseID: row.WarehouseID, LotID: *row.LotID, CountedQuantity: row.Quantity}
+	if _, err := uc.PostProductionFact(ctx, operationalFactStatusMutation(row.ID, row.Version, actor, "")); !errors.Is(err, biz.ErrProductionReworkHandover) {
+		t.Fatalf("missing handover must block posting: %v", err)
+	}
+	wrong := *req
+	wrong.CountedQuantity = row.Quantity.Add(decimal.NewFromInt(1))
+	if _, err := uc.ConfirmProductionReworkHandover(ctx, &wrong); !errors.Is(err, biz.ErrProductionReworkHandover) {
+		t.Fatalf("wrong count accepted: %v", err)
+	}
+	checked, err := uc.ConfirmProductionReworkHandover(ctx, req)
+	if err != nil || checked.Status != biz.OperationalFactStatusDraft || checked.HandoverBy == nil || *checked.HandoverBy != actor+1 || checked.HandoverAt == nil || checked.Version != row.Version+1 {
+		t.Fatalf("warehouse handover %+v %v", checked, err)
+	}
+	if repeat, err := uc.ConfirmProductionReworkHandover(ctx, req); err != nil || repeat.Version != checked.Version {
+		t.Fatalf("repeated handover changed draft: %v", err)
+	}
+	if _, err := uc.PostProductionFact(ctx, operationalFactStatusMutation(row.ID, checked.Version, actor+1, "")); !errors.Is(err, biz.ErrProductionReworkHandover) {
+		t.Fatalf("warehouse cannot also post: %v", err)
+	}
+	return checked
+}
+
+func TestProductionReworkPackagingHandoffUsesNetHandworkQuantity(t *testing.T) {
+	ctx := t.Context()
+	f := openProductionOrderRepoTest(t, "rework_packaging_handoff")
+	createProductionWIPRouteProcesses(t, ctx, f.client)
+	flow := releaseProductionWIPRoute(t, ctx, f, "MO-NET-PACK", 10, false)
+	flow, hand := acceptProductionHandworkBatchForReworkTest(t, ctx, f.client, f.uc, f.actorID, flow, "net-pack")
+	warehouse := createTestProductWarehouse(t, ctx, f.client, "NET-PACK-WH")
+	facts := biz.NewOperationalFactUsecase(NewOperationalFactRepo(f.data, log.NewStdLogger(io.Discard)))
+	check := func(status string) {
+		t.Helper()
+		assertFulfillmentTask(t, ctx, f.client, "production_packaging_transfer", hand.ID, status, biz.WarehouseRoleKey)
+	}
+	receive := func(lot string, quantity int64) int {
+		t.Helper()
+		draft, err := facts.CreateProductionCompletionFromOrder(ctx, &biz.ProductionCompletionFromOrderCreate{
+			FactNo: "PF-" + lot, ProductionOrderID: flow.ProductionOrderID, ProductionOrderItemID: hand.ProductionOrderItemID,
+			ProductionWIPBatchID: hand.ID, WarehouseID: warehouse.ID, NewLotNo: &lot, Quantity: decimal.NewFromInt(quantity), IdempotencyKey: lot,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = facts.PostProductionFact(ctx, operationalFactStatusMutation(draft.ID, draft.Version, f.actorID, "")); err != nil {
+			t.Fatal(err)
+		}
+		return draft.ID
+	}
+	transfer := func(receiptID int, quantity int64) {
+		t.Helper()
+		current := f.client.ProductionWIPBatch.GetX(ctx, hand.ID)
+		_, err := f.uc.TransferProductionWIPToNextOperation(ctx, &biz.ProductionWIPAction{
+			ProductionOrderID: flow.ProductionOrderID, BatchID: hand.ID, TargetOperationID: productionWIPOperationForCode(t, flow, biz.ProductionWIPOperationPackaging).ID,
+			FinishedGoodsReceiptID: receiptID, ExpectedVersion: current.Version, ActorID: f.actorID, Quantity: decimal.NewFromInt(quantity), IdempotencyKey: fmt.Sprintf("pack-%d", current.Version),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	rework := func(receiptID int, quantity int64) {
+		t.Helper()
+		number := fmt.Sprintf("RW-%d", receiptID)
+		draft, err := facts.CreateProductionReworkFromCompletion(ctx, &biz.ProductionReworkFromCompletionCreate{
+			FactNo: number, SourceCompletionFactID: receiptID,
+			Quantity: decimal.NewFromInt(quantity), Reason: "返修缝线", IdempotencyKey: number,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		check("ready")
+		draft = verifyReworkForTest(t, ctx, facts, draft, f.actorID)
+		if _, err = facts.PostProductionFact(ctx, operationalFactStatusMutation(draft.ID, draft.Version, f.actorID, "")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := receive("EARLY", 4)
+	transfer(first, 4)
+	check("blocked")
+	// Already packed goods may be returned without consuming the other receipt's allowance.
+	f.client.ProductionWIPBatch.Query().Where(productionwipbatch.FinishedGoodsReceiptID(first)).OnlyX(ctx).Update().SetStatus(biz.ProductionWIPStatusAccepted).SaveX(ctx)
+	second := receive("LATER", 6)
+	check("ready")
+	rework(first, 2)
+	rework(second, 3)
+	check("ready")
+	transfer(second, 2)
+	check("ready")
+	transfer(second, 1)
+	check("done")
+}
+
 func TestProductionReworkFromCompletionOwnsSourceQuantityAndReversal(t *testing.T) {
 	ctx := context.Background()
 	f := openProductionOrderRepoTest(t, "production_rework_source")
@@ -202,6 +295,7 @@ func TestProductionReworkFromCompletionOwnsSourceQuantityAndReversal(t *testing.
 	if _, err := factUC.CreateProductionReworkFromCompletion(ctx, &changed); !errors.Is(err, biz.ErrIdempotencyConflict) {
 		t.Fatalf("changed rework intent error = %v", err)
 	}
+	rework = verifyReworkForTest(t, ctx, factUC, rework, f.actorID)
 	postedRework, err := factUC.PostProductionFact(ctx, operationalFactStatusMutation(rework.ID, rework.Version, f.actorID, ""))
 	if err != nil {
 		t.Fatalf("post rework from rejected source lot: %v", err)
@@ -349,6 +443,7 @@ func TestClosedProductionOrderReworkRequiresAcceptedReplacementPackaging(t *test
 	if err != nil {
 		t.Fatalf("create rework: %v", err)
 	}
+	rework = verifyReworkForTest(t, ctx, factUC, rework, f.actorID)
 	postedRework, err := factUC.PostProductionFact(ctx, operationalFactStatusMutation(rework.ID, rework.Version, f.actorID, ""))
 	if err != nil {
 		t.Fatalf("post rework: %v", err)

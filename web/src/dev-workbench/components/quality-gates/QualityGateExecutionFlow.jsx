@@ -1,18 +1,15 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { Button, Descriptions, Space, Tag, Typography } from 'antd'
+import Segmented from '@/common/components/navigation/SlidingSegmented'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
+import { WorkbenchStepStrip } from '../WorkbenchPattern.jsx'
 import DevTimestamp from '../DevTimestamp.jsx'
-import {
-  buildQualityGateStageDurationComposition,
-  formatQualityGateDuration,
-} from '../../config/devQualityGates.mjs'
+import { formatQualityGateDuration } from '../../config/devQualityGates.mjs'
 import {
   STAGE_STATUS,
   MANAGED_DATABASE_STEPS,
   MANAGED_DATABASE_FLOW,
-  deriveStages,
-  previewStages,
   flowStageStatus,
   flowGroups,
   longestStageId,
@@ -36,7 +33,7 @@ export function TechnicalDetails({ operation }) {
             ? {
                 key: 'evidence-source',
                 label: '证据来源',
-                children: '当前版本正式回执（无单独页面运行记录）',
+                children: '当前版本正式回执（无单独运行记录）',
               }
             : {
                 key: 'operation-id',
@@ -126,7 +123,6 @@ export function TechnicalDetails({ operation }) {
 
 function StageDetails({ stage, operation }) {
   const hasSubsteps = stage.substeps.length > 0
-  if (!hasSubsteps && !operation) return null
   return (
     <div className="erp-dev-quality-flow__details">
       {hasSubsteps ? (
@@ -141,85 +137,26 @@ function StageDetails({ stage, operation }) {
           </Text>
         </>
       ) : null}
-      {operation ? (
-        <div className="erp-dev-quality-flow__technical-detail">
-          <Text code>{stage.id}</Text>
-          <Space direction="vertical" size={2}>
-            <DevTimestamp
-              value={stage.startedAt}
-              action="开始于"
-              missing="开始时间未证明"
-            />
-            <DevTimestamp
-              value={stage.finishedAt}
-              action="完成于"
-              missing="完成时间未证明"
-            />
-          </Space>
-          <Text type="secondary">
-            来源：正式 {operation.profile} runner · 验证记录：
-            {operation.proofOnly ? '当前版本正式回执' : '页面门禁运行记录'}
-          </Text>
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-export function StageDurationComposition({ stages }) {
-  const composition = buildQualityGateStageDurationComposition(stages)
-  if (composition.items.length === 0) return null
-  return (
-    <section
-      className="erp-dev-quality-duration"
-      aria-labelledby="quality-duration-title"
-    >
-      <div className="erp-dev-quality-flow__segment-heading">
-        <div>
-          <Text id="quality-duration-title" strong>
-            已记录阶段耗时构成
-          </Text>
-          <Text type="secondary">
-            用于发现瓶颈；精确耗时和占比同时保留，不依赖悬停读取。
-          </Text>
-        </div>
-        <Tag>{formatQualityGateDuration(composition.totalDurationMs)} 合计</Tag>
-      </div>
-      <div className="erp-dev-quality-duration__bar" aria-hidden="true">
-        {composition.items.map((item) => (
-          <span
-            className="erp-dev-quality-duration__segment"
-            data-highlight={item.longest || undefined}
-            key={item.id}
-            style={{ '--quality-duration-share': `${item.sharePercent}%` }}
+      <div className="erp-dev-quality-flow__technical-detail">
+        <Text code>{stage.id}</Text>
+        <Space direction="vertical" size={2}>
+          <DevTimestamp
+            value={stage.startedAt}
+            action="开始于"
+            missing="开始时间未证明"
           />
-        ))}
+          <DevTimestamp
+            value={stage.finishedAt}
+            action="完成于"
+            missing="完成时间未证明"
+          />
+        </Space>
+        <Text type="secondary">
+          来源：正式 {operation.profile} runner · 验证记录：
+          {operation.proofOnly ? '当前版本正式回执' : '诊断运行记录'}
+        </Text>
       </div>
-      <ol className="erp-dev-quality-duration__legend">
-        {composition.items.map((item) => (
-          <li key={item.id}>
-            <span
-              className="erp-dev-quality-duration__swatch"
-              data-highlight={item.longest || undefined}
-              aria-hidden="true"
-            />
-            <span>{item.label}</span>
-            <Text
-              type="secondary"
-              className="erp-dev-quality-duration__legend-copy"
-            >
-              {formatQualityGateDuration(item.durationMs)} · {item.sharePercent}
-              %{item.longest ? ' · 本组最长' : ''}{item.parallel ? ' · 可并行' : ''}
-            </Text>
-          </li>
-        ))}
-      </ol>
-      <Text type="secondary" className="erp-dev-quality-duration__caveat">
-        {composition.hasParallel
-          ? '标为“可并行”的阶段可能互相重叠；图中比例按已记录阶段耗时之和归一化，不能相加推算墙钟时间。正式回执总耗时才是运行总时间。'
-          : '图中比例按已记录阶段耗时之和归一化；正式回执总耗时仍是运行总时间真源。'}
-      </Text>
-    </section>
+    </div>
   )
 }
 
@@ -239,7 +176,7 @@ export function ManagedDatabaseLifecycleGuide({ description }) {
             本机诊断只验证当前工作区，不自动提交、推送或发布；固定提交以服务器 CI 为准。
           </Text>
         </div>
-        <MermaidDiagram
+        <DiagramViewer
           chart={MANAGED_DATABASE_FLOW}
           label="本机托管数据库生命周期图"
           detailed
@@ -251,23 +188,55 @@ export function ManagedDatabaseLifecycleGuide({ description }) {
   )
 }
 
-export function GateExecutionFlow({ summary, operation, profile, standalone = false }) {
+export function GateExecutionFlow({ summary, operation, profile, stages, standalone = false }) {
+  const [display, setDisplay] = useState('chart')
   const [selectedStageID, setSelectedStageID] = useState('')
   const trackLabel = standalone ? '服务端诊断执行轨道' : '本机诊断执行轨道'
-  const stages = operation ? deriveStages(summary, operation) : previewStages(summary, profile)
   const groups = flowGroups(summary, profile, stages)
   const longestId = longestStageId(stages)
   const selectedStage = stages.find(({ id }) => id === selectedStageID)
 
-  if (stages.length === 0) return <Empty state="loading" description="正在读取正式门禁阶段" />
+  if (stages.length === 0) return <Empty description="这条记录没有阶段明细" />
+  const statuses = stages.map((stage) => flowStageStatus(stage, operation))
+  const failed = statuses.filter((status) => status === 'failed').length
+  const passed = statuses.filter((status) => status === 'passed').length
 
   return (
     <section className="erp-dev-quality-flow" aria-label={trackLabel}>
       <div className="erp-dev-quality-flow__heading">
-        <Text strong>执行阶段</Text>
-        <Text type="secondary">{stages.length} 个阶段</Text>
+        <Space>
+          <Text strong>执行阶段</Text>
+          <Text type="secondary">{stages.length} 个阶段</Text>
+        </Space>
+        <Segmented
+          aria-label="诊断阶段视图"
+          value={display}
+          onChange={setDisplay}
+          options={[{ label: '图表', value: 'chart' }, { label: '明细', value: 'detail' }]}
+        />
       </div>
-      <div className="erp-dev-quality-flow__table-wrap">
+      {display === 'chart' ? (
+        <WorkbenchStepStrip
+          label="按阶段查看诊断结果"
+          opensDialog
+          onChange={setSelectedStageID}
+          items={stages.map((stage, index) => {
+            const status = statuses[index]
+            const label = STAGE_STATUS[status]?.label || STAGE_STATUS.not_run.label
+            return {
+              key: stage.id,
+              number: index + 1,
+              status,
+              title: `${index + 1}. ${stage.label} · ${label} · ${formatQualityGateDuration(stage.durationMs)}`,
+            }
+          })}
+        />
+      ) : null}
+      <Text type="secondary">
+        {operation.displayContext === 'history' ? '历史记录 · ' : ''}
+        已通过 {passed} 项 · 未通过 {failed} 项 · 其他 {stages.length - passed - failed} 项
+      </Text>
+      <div className="erp-dev-quality-flow__table-wrap" hidden={display === 'chart'}>
         <table className="erp-dev-quality-flow__table" data-table-lines="appearance">
           <thead>
             <tr>
@@ -283,43 +252,39 @@ export function GateExecutionFlow({ summary, operation, profile, standalone = fa
                 <th scope="rowgroup" colSpan={4}>{group.label}</th>
               </tr>
               {group.stages.map((stage) => {
-                const displayStatus = flowStageStatus(stage, operation)
+                const index = stages.findIndex((item) => item.id === stage.id)
+                const displayStatus = statuses[index]
                 const status = STAGE_STATUS[displayStatus] || STAGE_STATUS.not_run
-                const index = stages.findIndex((item) => item.id === stage.id) + 1
-                const hasDetails = Boolean(operation || stage.substeps.length)
                 const longest = longestId === stage.id && Number.isFinite(stage.durationMs)
                 return (
-                  <React.Fragment key={stage.id}>
-                    <tr
-                      className="erp-dev-quality-flow__step"
-                      data-status={displayStatus}
-                      data-emphasis={displayStatus === 'failed' ? 'failed' : displayStatus === 'running' ? 'current' : longest ? 'longest' : 'supporting'}
-                      aria-current={displayStatus === 'running' ? 'step' : undefined}
-                    >
-                      <th scope="row">
-                        <span className="erp-dev-quality-flow__number">{index}</span>
-                        {stage.label}
-                      </th>
-                      <td><Tag color={status.color}>{status.label}</Tag></td>
-                      <td>
-                        {operation && Number.isFinite(stage.durationMs) ? formatQualityGateDuration(stage.durationMs) : '—'}
-                        {longest ? <Text type="secondary" className="erp-dev-quality-flow__longest">最长</Text> : null}
-                      </td>
-                      <td>
-                        {hasDetails ? (
-                          <Button
-                            type="link"
-                            size="small"
-                            aria-label={`查看${stage.label}详情`}
-                            aria-haspopup="dialog"
-                            onClick={() => setSelectedStageID(stage.id)}
-                          >
-                            查看详情
-                          </Button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  </React.Fragment>
+                  <tr
+                    key={stage.id}
+                    className="erp-dev-quality-flow__step"
+                    data-status={displayStatus}
+                    data-emphasis={displayStatus === 'failed' ? 'failed' : displayStatus === 'running' ? 'current' : longest ? 'longest' : 'supporting'}
+                    aria-current={displayStatus === 'running' ? 'step' : undefined}
+                  >
+                    <th scope="row">
+                      <span className="erp-dev-quality-flow__number">{index + 1}</span>
+                      {stage.label}
+                    </th>
+                    <td><Tag color={status.color}>{status.label}</Tag></td>
+                    <td>
+                      {Number.isFinite(stage.durationMs) ? formatQualityGateDuration(stage.durationMs) : '—'}
+                      {longest ? <Text type="secondary" className="erp-dev-quality-flow__longest">最长</Text> : null}
+                    </td>
+                    <td>
+                      <Button
+                        type="link"
+                        size="small"
+                        aria-label={`查看${stage.label}详情`}
+                        aria-haspopup="dialog"
+                        onClick={() => setSelectedStageID(stage.id)}
+                      >
+                        查看详情
+                      </Button>
+                    </td>
+                  </tr>
                 )
               })}
             </tbody>

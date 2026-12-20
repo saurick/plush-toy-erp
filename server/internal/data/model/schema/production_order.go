@@ -3,6 +3,7 @@ package schema
 import (
 	"time"
 
+	"server/internal/core/productionplan"
 	corevalue "server/internal/core/value"
 
 	"entgo.io/ent"
@@ -78,6 +79,7 @@ func (ProductionOrder) Fields() []ent.Field {
 		field.Int("version").
 			Positive().
 			Default(1),
+		field.JSON("plan_review", &productionplan.ProductionPlanReview{}).Optional(),
 		field.Time("planned_start_at").
 			Optional().
 			Nillable(),

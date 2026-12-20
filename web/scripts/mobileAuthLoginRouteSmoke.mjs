@@ -8,6 +8,8 @@ import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { loadDevPorts, resolveDevAuxPort } from '../../scripts/dev-ports.mjs'
 import { RpcErrorCode } from '../src/common/consts/errorCodes.generated.js'
+import { RpcMethod } from '../src/common/consts/rpcMethods.generated.mjs'
+import { buildWorkflowTaskBoardMock } from '../src/mocks/workflowTaskBoardMock.mjs'
 import { mobileRoleDefinitions } from '../src/erp/config/appRegistry.mjs'
 import { getRoleWorkbench } from '../src/erp/config/seedData.mjs'
 import { MOBILE_ROLE_TASK_PAGE_LIMIT } from '../src/erp/utils/mobileTaskQueries.mjs'
@@ -125,7 +127,7 @@ export function buildInputTemplate() {
       'node web/scripts/mobileAuthLoginRouteSmoke.mjs --preflight-report output/mobile-auth-login-route-smoke/preflight.json',
       suggestedMockSmokeCommand,
       "MOBILE_AUTH_SMOKE_ROLE_KEY='boss' pnpm --dir web smoke:mobile-auth-login-route",
-      "MOBILE_AUTH_SMOKE_ROLE_KEY='boss' MOBILE_AUTH_SMOKE_BASE_URL='http://127.0.0.1:5175' pnpm --dir web smoke:mobile-auth-login-route",
+      `MOBILE_AUTH_SMOKE_ROLE_KEY='boss' MOBILE_AUTH_SMOKE_BASE_URL='http://127.0.0.1:${devPorts.web}' pnpm --dir web smoke:mobile-auth-login-route`,
     ],
     boundary:
       'This template only prints mobile auth route smoke prerequisites. The preflight report only writes a local JSON route plan. Neither mode starts Vite, starts Playwright, calls a real backend, logs in to a real account, writes database rows, or proves real RBAC/customer-config active revision. The real smoke uses mocked auth/admin/customer-config/workflow RPC responses to verify mobile route guards, session refresh, login return paths, authoritative task counts, risk and overdue views, logout, phone/iPad layout, and production single-port /m/<role>/tasks routing.',
@@ -560,24 +562,30 @@ async function runMobileAuthScenario(
       return
     }
 
-    assert.equal(method, 'list_role_tasks')
-    assert.equal(
-      params.role_key,
-      role.roleKey,
-      `${role.roleKey} workflow 请求应携带当前角色 role_key`
-    )
-    if (params.limit === 1) {
-      assert.equal(params.view_key, 'todo')
-      assert.equal(params.keyword, undefined)
-      assert.equal(params.status_key, undefined)
+    // 筛选器另取当前岗位的经办人和来源，不能代替已登录的任务池请求。
+    const board = method === RpcMethod.workflow.GET_TASK_BOARD
+    if (board) {
+      assert.deepEqual(params, { limit: 1, offset: 0, owner_role_key: role.roleKey })
     } else {
-      assert.equal(params.limit, MOBILE_ROLE_TASK_PAGE_LIMIT)
+      assert.equal(method, 'list_role_tasks')
+      assert.equal(
+        params.role_key,
+        role.roleKey,
+        `${role.roleKey} workflow 请求应携带当前角色 role_key`
+      )
+      if (params.limit === 1) {
+        assert.equal(params.view_key, 'todo')
+        assert.equal(params.keyword, undefined)
+        assert.equal(params.status_key, undefined)
+      } else {
+        assert.equal(params.limit, MOBILE_ROLE_TASK_PAGE_LIMIT)
+      }
+      assert.equal(params.cursor, undefined)
+      assert(
+        ['todo', 'history', 'risk'].includes(params.view_key),
+        `${role.roleKey} workflow 请求应携带正式 view_key`
+      )
     }
-    assert.equal(params.cursor, undefined)
-    assert(
-      ['todo', 'history', 'risk'].includes(params.view_key),
-      `${role.roleKey} workflow 请求应携带正式 view_key`
-    )
 
     if (authorization === `Bearer ${staleToken}`) {
       await route.fulfill({
@@ -596,7 +604,7 @@ async function runMobileAuthScenario(
       return
     }
 
-    if (authorization.startsWith('Bearer ')) {
+    if (!board && authorization.startsWith('Bearer ')) {
       authedWorkflowCalls += 1
     }
 
@@ -654,6 +662,11 @@ async function runMobileAuthScenario(
         updated_at: serverTime - 900,
       },
     ]
+    if (board) {
+      const data = buildWorkflowTaskBoardMock({ tasks, params, snapshotAt: serverTime })
+      await route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, message: 'OK', data } } })
+      return
+    }
     const items =
       params.view_key === 'history'
         ? tasks.filter((task) => task.task_status_key === 'done')
@@ -673,6 +686,10 @@ async function runMobileAuthScenario(
           message: 'OK',
           data: {
             items: items.slice(0, params.limit),
+            status_counts: items.reduce((counts, task) => {
+              counts[task.task_status_key] = (counts[task.task_status_key] || 0) + 1
+              return counts
+            }, {}),
             next_cursor: items.length > params.limit ? 'navigation-counts' : '',
             has_more: items.length > params.limit,
             server_time: serverTime,
@@ -807,7 +824,7 @@ async function runMobileAuthScenario(
     '2'
   )
   assert.equal(
-    await page.getByTestId('mobile-nav-risk-count').textContent(),
+    await page.getByTestId('mobile-task-risk-count').textContent(),
     '1'
   )
   await expectText(page, 'STYLE-001')
@@ -903,7 +920,7 @@ async function runMobileAuthScenario(
   assert.equal(
     metrics.navButtonCount,
     3,
-    `没有进度读取权限的账号应显示任务、风险、我的: ${JSON.stringify(metrics)}`
+    `没有进度读取权限的账号应显示工作台、任务管理、我的: ${JSON.stringify(metrics)}`
   )
   assert(
     metrics.shell.bottom <= metrics.viewport.height + 1,
@@ -948,11 +965,12 @@ async function runMobileAuthScenario(
   await waitForPath(page, tasksPath)
   await expectNoText(page, '说明')
 
-  await clickMobileMainTab(page, 'mine', '入口与安全')
+  await clickMobileMainTab(page, 'mine', '退出登录')
   await clickAfterNavigationSettles(
     page,
     page.getByTestId('mobile-role-logout-button')
   )
+  await clickAfterNavigationSettles(page, page.getByRole('dialog', { name: '退出登录？' }).getByRole('button', { name: '退出登录' }))
   await waitForPath(page, '/admin-login')
   const storedToken = await evaluateAfterNavigationSettles(page, () =>
     localStorage.getItem('admin_access_token')
@@ -1039,11 +1057,11 @@ async function expectText(page, text) {
 }
 
 async function clickMobileMainTab(page, tabKey, expectedText) {
-  if (tabKey === 'todo' || tabKey === 'done') {
+  if (['todo', 'done', 'messages'].includes(tabKey)) {
     await page.getByTestId('mobile-role-nav-tasks').click()
     await page
-      .getByRole('radiogroup', { name: '任务状态', exact: true })
-      .getByText(tabKey === 'done' ? '已办' : '待办', { exact: true })
+      .getByRole('tablist', { name: '任务状态', exact: true })
+      .getByText({ todo: '待办', done: '已办', messages: '风险' }[tabKey], { exact: true })
       .click()
     await expectText(page, expectedText)
     return

@@ -90,6 +90,9 @@ func (r *inventoryRepo) CreateQualityInspectionCorrection(ctx context.Context, i
 	); err != nil {
 		return nil, err
 	}
+	if err := recordDocumentTransition(ctx, tx.client, "quality_inspection", row.ID, "correct", "", row.Status, actorID, in.Reason); err != nil {
+		return nil, err
+	}
 	if err := syncQualityHandoffs(ctx, tx.client, row.ID); err != nil {
 		return nil, err
 	}

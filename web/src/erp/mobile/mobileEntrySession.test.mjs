@@ -90,7 +90,7 @@ test('entry session: 手机待办和电脑端都通过入口选择页对称切�
   const screenSource = readSource(
     'mobile',
     'components',
-    'MobileTaskListScreen.jsx'
+    'MobileMinePanel.jsx'
   )
   const desktopSource = readSource('components', 'ERPLayout.jsx')
 
@@ -103,11 +103,15 @@ test('entry session: 手机待办和电脑端都通过入口选择页对称切�
   assert.match(pageSource, /canEnterDesktop=\{canEnterDesktop === true\}/u)
   assert.match(
     pageSource,
-    /handleSwitchEntry=\{\(\) => navigate\('\/entry'\)\}/u
+    /handleSwitchEntry=\{\(\) => navigate\('\/entry', \{ replace: true, state: \{ confirmedDesktopSwitch: true \} \}\)\}/u
   )
   assert.doesNotMatch(pageSource, /handleEnterDesktop/u)
   assert.match(screenSource, /data-testid="mobile-role-work-entry-switch"/u)
-  assert.match(screenSource, />\s*切换工作入口\s*</u)
+  assert.match(screenSource, /label="切换至电脑版"/u)
+  assert.match(screenSource, /canEnterDesktop && view === 'desktop'/u)
+  const entrySource = readSource('pages', 'EntrySelectionPage.jsx')
+  assert.match(entrySource, /confirmedDesktopSwitch && desktopVisible[\s\S]*?enterDesktop\(\)/u)
+  assert.match(entrySource, /hasDesktopEntryAccess\(adminProfile, entryConfig\)/u)
   assert.doesNotMatch(screenSource, /mobile-role-desktop-entry|进入电脑端/u)
   assert.match(desktopSource, /getAllowedMobileRoleKeys/u)
   assert.match(desktopSource, /const canSwitchToMobileTasks = useMemo/u)
@@ -130,7 +134,7 @@ test('mobile entry session: 多岗位账号可在手机待办内显式切换岗�
   assert.match(source, /aria-label="切换岗位任务端"/u)
   assert.match(
     source,
-    /allowedMobileRoleKeys\.map\(\(roleKey\) =>[\s\S]*?options=\{mobileRoleOptions\}[\s\S]*?onChange=\{handleSwitchMobileRole\}/u
+    /allowedMobileRoleKeys\.map\(\(roleKey\) =>[\s\S]*?options=\{mobileRoleOptions\}[\s\S]*?onChange=\{\(key\) => handleSwitchMobileRole\(key\)\}/u
   )
   assert.match(source, /resolveMobileTasksPath\(roleKey\)/u)
   assert.match(source, /value=\{activeRoleKey\}/u)

@@ -118,14 +118,19 @@ test("dev flow state observatory: the complete role flow is primary and technica
   assert.doesNotMatch(read('web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx'), /value: 'rules', label:/u);
   assert.match(read('web/src/dev-workbench/config/devRoutes.mjs'), /route: DEV_BUSINESS_RULES_ROUTE,\s+label: '业务规则'/u);
   assert.match(shared, /label: '状态流转'/u);
-  assert.match(page, /primaryView === 'tracking' \? \(\s*<DevTaskNav[^>]*items=\{TRACKING_VIEWS\}/u);
+  assert.match(page, /!needsERP && taskId \? \(\s*<DevTaskNav[^>]*items=\{TRACKING_VIEWS\}/u);
+  assert.match(page, /const TRACKING_VIEWS = \['runtime', 'tracking', 'workflow'\]/u);
+  assert.match(page, /<WorkflowTaskEventEntries items=\{model.items\}/u);
   assert.match(page, /resolveDevFlowViewRoute/u);
   const explorer = DEV_WORKSPACE_TOOLS.find(({ key }) => key === "flow-explorer");
   assert.deepEqual(explorer.views.map(({ route, search }) => route + search), [
     "/__dev/flow-explorer",
-    "/__dev/status-flows?view=tracking",
-    "/__dev/flow-explorer?view=design",
   ]);
+  const lookup = explorer.subviews.find(({ label }) => label === "按单核对");
+  assert.equal(lookup.route + lookup.search, "/__dev/status-flows?view=tracking");
+  const records = DEV_WORKSPACE_TOOLS.find(({ key }) => key === "business-rules").subviews.find(({ label }) => label === "财务记录");
+  assert.equal(records.primaryLabel, "财务口径");
+  assert.equal(records.route + records.search, "/__dev/business-rules?view=finance_records");
   assert.match(page, /<DevPageHeader\s+[\s\S]+?onWorkspaceViewChange=/u);
   assert.equal(DEV_FLOW_STATE_DEFAULT_VIEW, "chain");
   assert.equal(DEV_FLOW_STATE_CATALOG.businessChainOverview.label, "订单全流程（销售到出货）");
@@ -227,7 +232,11 @@ test("dev flow state observatory: pasted business text search is local, grouped,
     "DefinitionSearch",
   );
   assert.match(rootPage, /useState\(false\)/u);
-  assert.match(rootPage, /<Button onClick=\{\(\) => setDefinitionSearchOpen\(true\)\}>\s*搜索定义/u);
+  assert.match(
+    rootPage,
+    /<Button\s+aria-label="搜索定义"[\s\S]{0,220}?onClick=\{\(\) => setDefinitionSearchOpen\(true\)\}\s*>\s*\{compactMapTools \? null : '搜索定义'\}/u,
+  );
+  assert.match(rootPage, /icon=\{compactMapTools \? <FileSearchOutlined \/> : undefined\}/u);
   assert.match(rootPage, /<Drawer\s+title="搜索定义"[^>]*open=\{definitionSearchOpen\}/u);
 
   for (const group of [
@@ -272,7 +281,7 @@ test("dev flow state observatory: pasted business text search is local, grouped,
   assert.match(helper, /processDefinitionKeys/u);
   assert.match(helper, /flow\.states/u);
   assert.match(helper, /definition\.sourceDocument/u);
-  assert.match(page, /onOpenTaskLookup=\{\(keyword\) => \{\s*setTaskDraft\(cleanText\(keyword\)\)\s*setDefinitionSearchOpen\(false\)\s*openView\('tracking'\)/u);
+  assert.match(page, /onOpenTaskLookup=\{\(keyword\) => \{\s*setDefinitionSearchOpen\(false\)[\s\S]{0,180}clearTask\(cleanText\(keyword\)\)[\s\S]{0,100}setTaskDraft\(cleanText\(keyword\)\)\s*openView\('tracking'\)/u);
   assert.match(
     page,
     /const openGlobalDefinitionView = \(nextView, patch = \{\}\) =>[\s\S]{0,180}?\[QUERY_KEYS\.chain\]: null,[\s\S]{0,80}?\[QUERY_KEYS\.node\]: null/u,
@@ -355,7 +364,9 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
   assert.match(page, /未登记组合不生成数据/u);
   assert.match(page, /恢复到业务总图/u);
   assert.match(page, /chain: catalog\.businessChainOverview\.key/u);
-  assert.match(page, /onClick=\{backToReading\}/u);
+  assert.match(page, /onWorkspaceViewChange=[\s\S]*financialRecords && active && previous\?\.pathname === DEV_BUSINESS_RULES_ROUTE &&\s*new URLSearchParams\(previous\.search\)\.get\(QUERY_KEYS\.view\) === 'finance_rules'\) backToReading\(\)/u);
+  assert.match(page, /flowReturnFrames: returnFrames\.slice\(0, -1\)/u);
+  assert.match(page, /flowRestoreFrame: previous/u);
   assert.match(page, /erp-dev-flow-context-path/u);
   assert.match(page, /data-selected-chain-node/u);
   assert.match(page, /data-business-chain-overview/u);
@@ -411,9 +422,9 @@ test("dev flow state observatory: task selection stays in the URL and uses one s
   const runtime = readFunctionSource("web/src/dev-workbench/components/flow-state/RuntimeView.jsx", "RuntimeView");
   assert.match(page, /const taskId = cleanText\(activeSearchParams\.get\(QUERY_KEYS\.taskId\)\)/u);
   assert.match(page, /updateParams\(\{\s*\[QUERY_KEYS\.taskId\]: String\(nextTaskId\)/u);
-  assert.match(page, /updateParams\(\{ \[QUERY_KEYS\.taskId\]: null \}\)/u);
+  assert.match(page, /const clearTask =[\s\S]+?\[QUERY_KEYS\.taskId\]: null,\s*\[QUERY_KEYS\.taskFilter\]: null,\s*\[QUERY_KEYS\.taskGroup\]: null/u);
   assert.equal((page.match(/<TaskFinder\b/gu) || []).length, 1);
-  assert.match(page, /selectTask\(id, task, 'tracking'\)/u);
+  assert.match(page, /selectTask\(id, task, 'runtime'\)/u);
   assert.match(page, /<BusinessChainInstanceView\s+taskId=\{taskId\}/u);
   assert.doesNotMatch(workflow, /<TaskFinder/u);
   assert.doesNotMatch(runtime, /<TaskFinder/u);

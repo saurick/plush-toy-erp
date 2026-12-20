@@ -1,7 +1,8 @@
 import React from 'react'
 import { Alert, Form } from 'antd'
+import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import { getBOMImportDraftIssues, describeBOMImportIssues, describeBOMImportQuantity } from '../../utils/bomXlsxImport.mjs'
-import { referenceLabel } from '../../utils/referenceSelectOptions.mjs'
+import { productReferenceLabel } from '../../utils/referenceSelectOptions.mjs'
 import { BOMLossSource } from '../../../common/consts/statuses.generated.mjs'
 import { bomLossSourceLabel } from '../../utils/bomSourceValues.mjs'
 
@@ -23,6 +24,14 @@ export default function BOMImportReviewSummary({ form, review, productOptions })
       .flatMap((issue) => issue.itemIndexes)
   ).size
   const lossEvidence = review.lossEvidence || {}
+  const lossSources = Object.values(BOMLossSource)
+    .filter((kind) => Number(lossEvidence[kind]) > 0)
+    .map((kind) => `${bomLossSourceLabel(kind)} ${lossEvidence[kind]} 行`)
+  const productStatus = review.detailsOnly
+    ? '沿用草稿产品和版本'
+    : productID
+      ? `已关联：${productReferenceLabel(productOptions, productID, { overviewNumbers: new Set([review.productCode]) })}`
+      : '尚未关联'
   const issueText =
     issues.length > 0
       ? `请先${describeBOMImportIssues(issues)}${
@@ -41,36 +50,35 @@ export default function BOMImportReviewSummary({ form, review, productOptions })
       ) : (
         <span role="status">{issueText}</span>
       )}
-      {quantityNotice ? <span>{quantityNotice}</span> : null}
-      <section>
-        <h3 className="erp-bom-import-review__context">
-          <span className="erp-bom-import-review__title">导入详情</span>
-          <span>
-            已读取 {review.rowCount} 条 BOM 明细 · 原表产品：
-            {review.productCode || review.productName || '原表未填写'}
-            ；
-            {review.detailsOnly ? '产品与版本沿用当前草稿' : productID
-              ? `已关联：${referenceLabel(productOptions, productID, '产品')}`
-              : '尚未关联，请在上方选择对应产品档案'}
-          </span>
-        </h3>
-        <div className="erp-bom-import-review__details">
-          <span>
-            来源：{review.fileName} / {review.sheetName}
-          </span>
-          <span>
-            自动匹配已有档案；未匹配的物料可选择或新建，同种物料只需处理一次。
-          </span>
-          <span>
-            损耗来源：{Object.values(BOMLossSource).filter((kind) => Number(lossEvidence[kind]) > 0).map((kind) => `${bomLossSourceLabel(kind)} ${lossEvidence[kind]} 行`).join('；')}
-          </span>
-          <span>
-            {review.detailsOnly
-              ? '原文件不会自动上传，也不创建主数据。'
-              : '文件仅在当前浏览器解析；保存时只创建 BOM 草稿，并把来源文件名写入备注，不会自动上传原文件或创建主数据。'}
-          </span>
+      <div className="erp-bom-import-review__context">
+        <div className="erp-bom-import-review__facts">
+          <span>已读取 {review.rowCount} 条 BOM 明细</span>
+          <span>原表产品 {review.productCode || review.productName || '未填写'}</span>
+          <span>{productStatus}</span>
         </div>
-      </section>
+        <SupplementalHelp
+          label="导入详情"
+          aria-label="查看导入详情"
+          placement="bottom"
+          content={
+            <div className="erp-bom-import-review__details">
+              <span><strong>来源</strong> {review.fileName} / {review.sheetName}</span>
+              {lossSources.length > 0 && (
+                <span><strong>损耗来源</strong> {lossSources.join('，')}</span>
+              )}
+              <span>系统自动匹配已有档案。未匹配的物料可手动选择，有权限时也可新建。同种物料只需关联一次。</span>
+              <span>
+                {review.detailsOnly
+                  ? '此次导入不上传原文件，也不创建主数据。'
+                  : '在当前浏览器解析文件。保存时只创建 BOM 草稿，来源文件名写入备注。不会自动上传原文件或创建主数据。'}
+              </span>
+            </div>
+          }
+        >
+          导入详情
+        </SupplementalHelp>
+      </div>
+      {quantityNotice ? <span className="erp-bom-import-review__quantity">{quantityNotice}</span> : null}
     </div>
   )
 }

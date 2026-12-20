@@ -21,8 +21,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 16px;
-  min-height: 40px;
-  padding: 8px 12px;
+  padding: var(--erp-form-heading-padding-block) 12px;
   background: var(--erp-surface-bg);
   color: var(--erp-text);
 }
@@ -67,6 +66,15 @@
 
 .erp-line-editor__action-content:disabled {
   opacity: 0.45;
+}
+
+.erp-line-item-table__index[data-has-details] {
+  vertical-align: top;
+}
+
+.erp-line-editor__details-toggle {
+  display: flex;
+  margin-inline: auto;
 }
 
 .erp-line-editor__row-marker {

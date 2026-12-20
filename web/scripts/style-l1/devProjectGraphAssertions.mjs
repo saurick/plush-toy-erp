@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect } from 'playwright/test'
+import { verifyLegendDivider, verifyReadingDivider } from './splitDividerAssertions.mjs'
+import { chooseSelectOption } from './selectControlActions.mjs'
 import { assertBusinessMermaidGraph } from './mermaidGraphAssertions.mjs'
 import { assertMermaidFits, waitForMermaidFit } from './mermaidViewerAssertions.mjs'
 import { RpcMethod } from '../../src/common/consts/rpcMethods.generated.mjs'
@@ -15,6 +17,7 @@ import { getDevWorkspaceAreaTools } from '../../src/dev-workbench/config/devWork
 import { buildProjectGraph } from '../../src/dev-workbench/config/devProjectGraph.mjs'
 import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { measureDiagramFit } from './diagramFitMeasurements.mjs'
 import { verifyRPCContractReviewTable, verifyRPCContractReviewWorkspace } from './devRPCContractReviewAssertions.mjs'
 import { verifyIntegrationArchitecture } from './devIntegrationArchitectureAssertions.mjs'
 
@@ -44,8 +47,9 @@ async function verifyIntegrationFilters(page, assert, assertNoHorizontalOverflow
   const reset = filters.getByRole('button', { name: '重置筛选', exact: true })
   const inventory = page.getByRole('region', { name: '接口清单', exact: true })
   const chooseDomain = async () => {
-    await filters.locator('.ant-select-selector').click()
-    await page.getByRole('option', { name: '销售订单', exact: true }).click()
+    const control = filters.getByRole('combobox')
+    await chooseSelectOption(control, { label: '销售订单' })
+    await page.waitForURL((url) => Boolean(url.searchParams.get('domain')))
   }
   await expect(reset).toHaveCount(0)
   await chooseDomain()
@@ -99,7 +103,7 @@ export async function verifyIntegrationNavigation(page, { assert, assertNoHorizo
 
   await open(entry.href)
   await expect(page).toHaveTitle(/^接口与数据 · /u)
-  await expect(nav.getByRole('link')).toHaveText(['接口与数据', '设计与组件', '文档与规范'])
+  await expect(nav.getByRole('link')).toHaveText(['接口与数据', '网络与存储', '设计与组件', '文档与规范'])
   await expect(primary.getByRole('tab')).toHaveText(['接口目录', '架构与数据', '接入核对'])
   await expect(inventory).toHaveAttribute('aria-selected', 'true')
   await expect(secondary).toHaveCount(0)
@@ -169,11 +173,15 @@ export async function verifyIntegrationNavigation(page, { assert, assertNoHorizo
   const graphTabs = main.getByRole('tablist', { name: '链路图形', exact: true })
   await expect(graphTabs.getByRole('tab')).toHaveText(['ERD 实体关系', '数据血缘'])
   await expect(graphTabs.getByRole('tab', { name: 'ERD 实体关系', exact: true })).toHaveAttribute('aria-selected', 'true')
-  await expect(main.getByRole('button', { name: '采购入库请求时序', exact: true })).toBeVisible()
+  await expect(main.getByRole('heading', { name: '销售受理到生产准备 · ERD 实体关系', exact: true })).toBeVisible()
+  await expect(main.getByRole('button', { name: '采购入库请求时序', exact: true })).toHaveCount(0)
   await assertNoHorizontalOverflow(page, '接口与数据分层导航')
 
-  await open(new URL('?view=architecture&fromMethod=1&rpc=purchase.post_purchase_receipt&node=access', entry).href)
-  await main.getByRole('button', { name: '返回所选接口', exact: true }).click()
+  await open(new URL('?view=inventory&rpc=purchase.post_purchase_receipt&node=access', entry).href)
+  await methodDetail(page, /purchase \/ post_purchase_receipt/u).getByRole('button', { name: '查看请求时序' }).click()
+  await expect(page.locator('[data-integration-diagram="sequence"]')).toBeVisible()
+  await expect(page).toHaveURL((url) => url.searchParams.get('chain') === 'purchase_to_inventory')
+  await page.goBack()
   await expect(inventory).toHaveAttribute('aria-selected', 'true')
   await expect(methodDetail(page, /purchase \/ post_purchase_receipt/u)).toBeVisible()
   assert.equal(new URL(page.url()).searchParams.get('node'), 'access', '返回接口时保留接入指引的定位节点')
@@ -191,7 +199,7 @@ export async function verifyIntegrationContent(page, { assert, assertNoHorizonta
   const catalog = main.getByRole('region', { name: '接口清单', exact: true })
   await page.goto(entry.href)
   await catalog.getByRole('heading', { name: /^接口清单 · \d+ 项$/u }).waitFor()
-  await expect(catalog.getByRole('columnheader')).toHaveText(['业务接口 / 方法', '领域', '类别', '权限与状态', '调用用途', '合同'])
+  await expect(catalog.getByRole('columnheader')).toHaveText(['', '业务接口 / 方法', '领域', '类别', '权限与状态', '调用用途'])
   const filterBox = await main.locator('.erp-dev-integration__filter-controls').evaluate((element) => {
     const controls = [...element.children].slice(0, 2).map((child) => child.getBoundingClientRect())
     return { left: controls[0].left < controls[1].left, row: Math.abs(controls[0].top - controls[1].top) < 3 }
@@ -267,22 +275,25 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   await verifyIntegrationNavigation(page, { assert, assertNoHorizontalOverflow })
   await verifyIntegrationContent(page, { assert, assertNoHorizontalOverflow })
   const inventory = page.getByRole('region', { name: '接口清单', exact: true })
-  const permissionSource = page.getByLabel('权限来源', { exact: true })
+  const inventoryHeading = inventory.locator('.erp-business-operation-panel__command')
+  const permissionSource = inventoryHeading.getByRole('group', { name: '权限来源', exact: true })
+  const refreshPermissions = inventoryHeading.getByRole('button', { name: /刷新权限关联$/u })
   const gate = page.getByRole('region', { name: '门禁整体证据', exact: true })
   const search = page.getByRole('textbox', { name: '搜索接口名称、方法名或用途', exact: true })
   const navigation = page.locator('.erp-dev-workspace-nav')
   const links = page.getByRole('navigation', { name: '合同与验证入口' })
   const diagram = page.locator('.erp-dev-project-relationships .erp-markdown-mermaid')
   const waitRows = (count) => page.waitForFunction((expected) => document.querySelectorAll('[aria-label="接口清单"] tbody tr[data-row-key]').length === expected, count)
+  await expect(refreshPermissions).toBeInViewport()
   await inventory.getByRole('button', { name: /audit_logs/u }).waitFor()
   const initialRows = await inventory.locator('tbody tr[data-row-key]').evaluateAll((rows) => rows.map((row) => ({
     buttons: row.querySelectorAll('button').length,
     identifier: row.querySelector('.erp-dev-integration__identity code')?.textContent,
-    label: row.querySelector('.erp-dev-integration__identity > strong')?.textContent,
+    label: row.querySelector('.erp-dev-integration__identity > button')?.textContent,
   })))
   assert(initialRows.every((row) => row.buttons === 1), '每行保留一个合同入口')
   assert(initialRows.every((row) => /^\w+\.\w+$/u.test(row.identifier) && /\p{Script=Han}/u.test(row.label)), '目录保留中文业务名称和实际方法标识')
-  assert.deepEqual(await inventory.getByRole('columnheader').allTextContents(), ['业务接口 / 方法', '领域', '类别', '权限与状态', '调用用途', '合同'])
+  assert.deepEqual(await inventory.getByRole('columnheader').allTextContents(), ['', '业务接口 / 方法', '领域', '类别', '权限与状态', '调用用途'])
   const passwordButton = inventory.getByRole('button', { name: /修改本人密码.*change_password/u })
   await passwordButton.click()
   const password = methodDetail(page, /admin \/ change_password/u)
@@ -423,6 +434,8 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   await page.getByRole('button', { name: '重置筛选', exact: true }).click()
   assert.equal(new URL(page.url()).searchParams.has('q'), false)
   assert.equal(new URL(page.url()).searchParams.has('page'), false)
+  await expect(search).toHaveValue('')
+  await waitRows(20)
   await search.fill('sales_order.get_sales_order')
   await search.press('Enter')
   await waitRows(1)
@@ -431,11 +444,11 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   const invalidPermissions = permissionRelationshipFixture()
   invalidPermissions.permissions = [null]
   await page.route(`**${DEV_PERMISSION_RELATIONSHIPS_API}`, (route) => route.fulfill({ json: invalidPermissions }))
-  await permissionSource.getByRole('button', { name: /刷新权限关联$/u }).click()
+  await refreshPermissions.click()
   await permissionSource.getByRole('alert').waitFor()
   await read.getByText('读取失败', { exact: true }).waitFor()
   await installIntegrationWorkspaceMock(page)
-  await permissionSource.getByRole('button', { name: /重试权限读取$/u }).click()
+  await inventoryHeading.getByRole('button', { name: /重试权限读取$/u }).click()
   await read.getByText('未登记', { exact: true }).waitFor()
   await accessTab.click()
   await evidenceTab.click()
@@ -489,7 +502,7 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   assert.equal(await evidence.getByRole('cell', { name: '历史通过', exact: true }).count(), integrationScenarios.length)
   await page.route(`**${INTEGRATION_EVIDENCE_API}`, (route) => route.fulfill({ json: integrationEvidenceFixture(true) }))
   await evidence.getByRole('button', { name: /刷新场景证据$/u }).click()
-  await evidence.getByText(/源码身份与当前工作区一致/u).waitFor()
+  await evidence.getByText(/受测版本与当前工作区一致/u).waitFor()
   await page.waitForFunction((count) => [...document.querySelectorAll('[aria-label="模拟接入运行证据"] td')].filter((cell) => cell.textContent === '通过').length === count, integrationScenarios.length)
   assert.equal(await evidence.getByRole('cell', { name: '通过', exact: true }).count(), integrationScenarios.length)
   await inventoryTab.click()
@@ -745,6 +758,7 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   )
   await page.route(`**${DEV_PERMISSION_RELATIONSHIPS_API}`, delayPermission)
   await Promise.all([waitForPermissionRequest(), inventoryTab.click()])
+  await expect(permissionSource.getByText('正在读取登记开发库的权限关联。', { exact: true })).toBeVisible()
   await inventory.locator('tbody tr[data-row-key]').first().getByRole('button').first()
     .click()
   const loadingDetail = methodDetail(page)
@@ -793,9 +807,9 @@ async function verifyVisibleProjectGraphTools(figure, assert) {
   await controls.waitFor()
   const fullscreenAction = await controls.getAttribute('data-fullscreen') === 'true' ? 'close' : 'open'
   const actions = await controls.getByRole('button').evaluateAll((buttons) => buttons.map(({ dataset }) => (
-    dataset.diagramLayoutAction ?? dataset.diagramZoomAction ?? dataset.diagramFullscreenAction
+    dataset.diagramLayoutAction ?? dataset.diagramZoomAction ?? dataset.diagramExportAction ?? dataset.diagramFullscreenAction
   )))
-  assert.deepEqual(actions, ['toggle', 'fit-all', 'fit', 'zoom-out', 'zoom-in', 'reset', fullscreenAction])
+  assert.deepEqual(actions, ['toggle', 'fit-all', 'fit', 'zoom-out', 'zoom-in', 'reset', 'svg', fullscreenAction])
   assert.equal(await toolbar.locator('[data-diagram-zoom-label]').count(), 1)
   assert.equal(await toolbar.locator(':scope > .erp-dev-relations__count').filter({ hasText: '%' }).count(), 0)
   assert.equal(await figure.getByRole('button', { name: /图形工具$/u }).count(), 0)
@@ -837,6 +851,9 @@ async function assertProjectGraphFits(figure, assert, { firstScreen = false } = 
   assert.deepEqual(fitState.clipped, [], '节点、连线和标签均完整处于画布')
   assert.equal(fitState.overflow, false, '全图画布无需滚动')
   assert.equal(fitState.centered, true, '全图在画布内水平和垂直居中')
+  const readings = await figure.evaluate(measureDiagramFit)
+  assert(readings.some(({ layer }) => layer.endsWith('/content')), '实测项目关系图的节点、连线和标签')
+  assert.deepEqual(readings.filter((item) => item.error), [], '项目关系图可见内容完整居中')
   if (firstScreen) assert.equal(fitState.firstScreen, true, '首次打开时整张图在浏览器首屏内')
 }
 
@@ -847,7 +864,7 @@ async function verifySystemArchitecture(page, { assert, assertNoHorizontalOverfl
   await assertProjectGraphFits(summary, assert)
   await summary.locator('[data-graph-node="application"]').click()
   await inspector.getByRole('heading', { name: 'Go 业务服务', exact: true }).waitFor()
-  await inspector.locator('summary').click()
+  await inspector.getByRole('heading', { name: /^节点依据\s*\d+/u }).waitFor()
   await inspector.getByRole('link', { name: '后端分层', exact: true }).waitFor()
 
   const open = page.getByRole('button', { name: '查看完整架构图', exact: true })
@@ -868,9 +885,9 @@ async function verifySystemArchitecture(page, { assert, assertNoHorizontalOverfl
   await inspector.getByRole('heading', { name: 'PostgreSQL', exact: true }).waitFor()
   await inspector.getByRole('button', { name: /查看进度与报表/u }).click()
   await inspector.getByRole('heading', { name: '进度与报表', exact: true }).waitFor()
-  await inspector.getByRole('button', { name: '返回上一节点', exact: true }).click()
+  await page.goBack()
   await inspector.getByRole('heading', { name: 'PostgreSQL', exact: true }).waitFor()
-  await inspector.locator('summary').click()
+  await inspector.getByRole('heading', { name: /^节点依据\s*\d+/u }).waitFor()
   await inspector.getByRole('link', { name: '后端分层', exact: true }).waitFor()
   await page.locator('[aria-label="阅读方式"]').getByText('逐点追踪', { exact: true }).click()
   const nodeIndex = page.getByRole('navigation', { name: '图中节点', exact: true })
@@ -881,7 +898,14 @@ async function verifySystemArchitecture(page, { assert, assertNoHorizontalOverfl
   await inspector.getByRole('link', { name: '后端分层', exact: true }).waitFor()
   await page.locator('[aria-label="阅读方式"]').getByText('全图对照', { exact: true }).click()
   await full.first().waitFor()
-  await page.getByRole('button', { name: '返回总览', exact: true }).last().click()
+  await page.goBack()
+  await expect(nodeIndex.getByRole('button', { name: 'PostgreSQL', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.goBack()
+  await expect(dataSection.locator('[data-graph-node="postgres"]')).toHaveAttribute('aria-pressed', 'true')
+  await page.goBack()
+  await expect(full.locator('[data-graph-node][aria-pressed="true"]')).toHaveCount(0)
+  await expect(page).toHaveURL((url) => url.searchParams.get('architecture') === 'full' && !url.searchParams.has('architectureNode'))
+  await page.goBack()
   await summary.locator('[data-graph-node="application"][aria-pressed="true"]').waitFor()
   await inspector.getByRole('link', { name: '后端分层', exact: true }).waitFor()
   assert.equal(await open.evaluate((node) => document.activeElement === node), true)
@@ -890,8 +914,8 @@ async function verifySystemArchitecture(page, { assert, assertNoHorizontalOverfl
 
 export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizontalOverflow }) {
   const resourceToolCount = getDevWorkspaceAreaTools('development-resources').length
-  assert.equal(await page.getByRole('table', { name: '开发资源工具清单' }).locator('tbody tr').count(), resourceToolCount)
-  assert.equal(await page.getByRole('tablist', { name: '开发资源查看方式' }).count(), 1)
+  assert.equal(await page.getByRole('table', { name: '研发资源工具清单' }).locator('tbody tr').count(), resourceToolCount)
+  assert.equal(await page.getByRole('tablist', { name: '研发资源查看方式' }).count(), 1)
   await verifySlidingMotion(page, assert, '.erp-dev-product-view-tabs', 1)
   const panel = page.getByRole('region', { name: '项目关系图', exact: true })
   const diagram = page.getByRole('region', { name: '关系总图', exact: true }).locator('.erp-dev-relations-plot')
@@ -936,12 +960,15 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
   assert.equal(positionBeforeHover.y, positionWithHint.y, '提示出现时节点不发生位移')
   await node('p').click()
   await inspector.getByRole('heading', { name: '产品结构与治理', exact: true }).waitFor()
+  await verifyReadingDivider(page, '调整项目关系目录宽度')
+  await verifyReadingDivider(page, '调整节点关系说明宽度', { right: true })
+  await expect(inspector.getByRole('heading', { name: '产品结构与治理', exact: true })).toBeVisible()
   assert.equal(await diagram.locator('[data-graph-edge][data-active="true"]').count(), 3)
   await node('b').press('Enter')
   await inspector.getByRole('heading', { name: '业务与事实', exact: true }).waitFor()
   await inspector.getByRole('button', { name: /查看权限与责任/u }).click()
   await inspector.getByRole('heading', { name: '权限与责任', exact: true }).waitFor()
-  await inspector.getByRole('button', { name: '返回上一节点', exact: true }).click()
+  await page.goBack()
   await inspector.getByRole('heading', { name: '业务与事实', exact: true }).waitFor()
 
   const search = topics.getByRole('searchbox', { name: '搜索关系图目录', exact: true })
@@ -1029,6 +1056,16 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
   assert.equal(new URL(page.url()).searchParams.get('loops'), '0')
 
   await selectModel(/^无向关联图/u, 'association')
+  const association = diagram.locator('[data-line-kind="association"]')
+  await expect(association).toContainText('无向关联 7')
+  await association.click()
+  const previousSize = page.viewportSize()
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await verifyLegendDivider(page, diagram)
+  await page.setViewportSize(previousSize)
+  await expect(association).toHaveAttribute('aria-pressed', 'true')
+  await expect(diagram.locator('path[data-connection-focus="lit"]')).toHaveCount(7)
+  await diagram.getByRole('button', { name: '清除', exact: true }).click()
   await node('inventory').click()
   const related = inspector.getByRole('region', { name: '直接关联', exact: true })
   await related.waitFor()
@@ -1053,9 +1090,7 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
     return { aligned: Math.abs(catalogBox.top - detailBox.top) <= 1, separate: catalogBox.right <= detailBox.left }
   })
   assert(geometry.aligned && geometry.separate, '模型目录与图工作区应齐顶且互不遮挡')
-  await panel.getByRole('button', { name: '隐藏关系图目录', exact: true }).click()
-  await catalog.waitFor({ state: 'hidden' })
-  await panel.getByRole('button', { name: '目录', exact: true }).click()
+  assert.equal(await panel.getByRole('button', { name: /^(?:目录|关闭关系图目录|隐藏关系图目录)$/u }).count(), 0)
   await catalog.waitFor()
   await verifySlidingMotion(page, assert, '.erp-dev-product-view-tabs', 0, true)
   assert.equal(await diagram.count(), 0)
@@ -1071,6 +1106,10 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
     await workbenchNavigation.getByRole('link', { name: '文档与规范', exact: true }).waitFor()
     await page.getByRole('button', { name: '关闭工作台导航', exact: true }).click()
     await workbenchNavigation.waitFor({ state: 'hidden' })
+    await catalog.waitFor({ state: 'hidden' })
+    await panel.getByRole('button', { name: '目录', exact: true }).click()
+    await catalog.waitFor()
+    await catalog.getByRole('button', { name: '关闭关系图目录', exact: true }).click()
     await catalog.waitFor({ state: 'hidden' })
     await panel.getByRole('button', { name: '目录', exact: true }).click()
     await catalog.waitFor()

@@ -26,11 +26,6 @@ import {
   readDevQaExecutionLock,
   releaseDevQaExecutionLock,
 } from '../../scripts/qa/dev-qa-execution-lock.mjs'
-import { projectCiJobGuides } from '../../scripts/qa/ci-job-guide.mjs'
-import {
-  CI_STRICT_JOB_NAMES,
-  CI_STRICT_PIPELINE_SOURCES,
-} from '../../scripts/qa/ci-quality-shard.mjs'
 import { validateDevWorkbenchReceipt } from '../../scripts/qa/dev-workbench-receipt.mjs'
 import {
   readRepositoryIdentity,
@@ -42,7 +37,6 @@ import {
   isDevWorkbenchRequest,
 } from './devServerSecurity.mjs'
 import { resolveProjectNodeRuntime } from './devQaCoveragePlugin.mjs'
-import { readCiTopology } from './devCiTopology.mjs'
 
 export const DEV_QUALITY_GATE_API_PATH = '/__dev/api/qa/quality-gates'
 export const DEV_QUALITY_GATE_SESSION_API_PATH = `${DEV_QUALITY_GATE_API_PATH}/session`
@@ -75,14 +69,6 @@ const QA_RUNTIME_MODULE_URLS = Object.freeze({
       'scripts',
       'qa',
       'run-gate-with-managed-database.mjs'
-    )
-  ).href,
-  gitlabDelivery: pathToFileURL(
-    path.join(
-      QA_RUNTIME_ROOT,
-      'scripts',
-      'deploy',
-      'gitlab-delivery-provider.mjs'
     )
   ).href,
   receiptGate: pathToFileURL(
@@ -502,12 +488,7 @@ function proofProjection(profile, receipt, repository, operations) {
     profile,
     status: projected.status,
     current,
-    releaseEligible:
-      profile === 'strict' &&
-      current &&
-      projected.status === 'passed' &&
-      !repository.dirty &&
-      projected.treeState === 'clean',
+    releaseEligible: false,
     reused: current && projected.status === 'passed' && !pageOperation,
     receipt: projected,
   }
@@ -517,7 +498,6 @@ function statusProjection({
   repository,
   environment,
   currentOperation,
-  serverEvidence,
   strictProof,
 }) {
   if (currentOperation) {
@@ -532,7 +512,7 @@ function statusProjection({
           ? '正在停止测试并等待一次性数据库和进程完成清理。'
           : currentOperation.message,
       releaseEligible: false,
-      recommendation: '等待当前运行结束；如确需停止，请使用取消运行。',
+      recommendation: '进度会自动更新，结束后可查看诊断结果和资源清理记录。',
       notProven: ['目标环境发布', '客户 UAT'],
     }
   }
@@ -549,75 +529,22 @@ function statusProjection({
           : '可以验证当前改动，但结果不能作为固定版本发布证明。',
       releaseEligible: false,
       recommendation: currentPassed
-        ? '完成代码收口后，在本地开发机对干净的固定版本重新运行严格诊断。'
+        ? '提交后按对应版本核对 GitLab CI 结果。'
         : strictProof.current
-          ? '先修复当前失败，再在本地开发机运行严格诊断。'
-          : '在本地开发机运行严格诊断，先确认当前改动没有质量阻断。',
+          ? '由 Codex 排查失败原因，修复后按影响范围复验。'
+          : '由 Codex 核对当前改动和已有回执，补测缺少的项目。',
       notProven: ['干净 exact SHA', '目标环境发布', '客户 UAT'],
-    }
-  }
-  if (completeServerGate(serverEvidence) && !strictProof.releaseEligible) {
-    return {
-      tone: 'warning',
-      title: 'CI 已通过，暂不能发布',
-      description: '尚未核实当前提交的有效发布证据包。',
-      releaseEligible: false,
-      recommendation: '检查 GitLab 读取权限和证据包，过期后为同一提交运行完整 CI。',
-      notProven: ['有效的发布证据包', '目标环境发布', '客户 UAT'],
-    }
-  }
-  if (completeServerGate(serverEvidence) && strictProof.releaseEligible) {
-    return {
-      tone: 'success',
-      title: '当前版本已通过 GitLab CI 严格门禁',
-      description:
-        '完整 CI、七类检查、聚合回执和发布证据包均已核实，当前提交可以进入版本发布。',
-      releaseEligible: true,
-      recommendation: '前往版本发布，继续核对制品、目标环境和回滚证据。',
-      notProven: ['目标环境发布', '客户 UAT'],
-    }
-  }
-  if (serverEvidence?.status === 'running') {
-    return {
-      tone: 'info',
-      title: 'GitLab CI 正在验证当前版本',
-      description: '服务器普通 push CI 尚未形成终态，当前不能进入版本发布。',
-      releaseEligible: false,
-      recommendation: '等待 GitLab exact-SHA CI Gate 形成终态。',
-      notProven: ['当前版本 GitLab CI 严格门禁', '目标环境发布', '客户 UAT'],
-    }
-  }
-  if (serverEvidence?.status === 'docs_passed') {
-    return {
-      tone: 'info',
-      title: '文档检查已通过，完整发布验证未运行',
-      description: serverEvidence.message,
-      releaseEligible: false,
-      recommendation:
-        '如需发布此 SHA，在 GitLab 新建 main 流水线并设置 QA_MODE=full，等待完整 CI 通过。',
-      notProven: ['当前版本 GitLab CI 严格门禁', '目标环境发布', '客户 UAT'],
-    }
-  }
-  if (serverEvidence?.status === 'failed') {
-    return {
-      tone: 'error',
-      title: '当前版本 GitLab CI 严格门禁未通过',
-      description: '服务器普通 push CI 未形成完整通过证据，不能进入版本发布。',
-      releaseEligible: false,
-      recommendation:
-        '先修复 GitLab CI 第一失败阶段，再由新 exact SHA 重新运行。',
-      notProven: ['当前版本 GitLab CI 严格门禁', '目标环境发布', '客户 UAT'],
     }
   }
   if (strictProof.current) {
     if (strictProof.receipt?.status === 'passed') {
       return {
-        tone: 'warning',
-        title: '当前工作区严格门禁已通过，仍缺 GitLab CI 证据',
+        tone: 'success',
+        title: '当前工作区严格门禁已通过',
         description:
-          '当前执行端的回执属于当前干净版本，但不能替代 protected main 的服务器 exact-SHA CI。',
+          '诊断回执匹配当前版本，发布资格须另行核验。',
         releaseEligible: false,
-        recommendation: '等待或运行当前 SHA 的 GitLab 普通 push CI。',
+        recommendation: '发布前按固定版本核验。',
         notProven: ['当前版本 GitLab CI 严格门禁', '目标环境发布', '客户 UAT'],
       }
     }
@@ -625,9 +552,9 @@ function statusProjection({
       tone: 'error',
       title: '当前工作区严格门禁未通过',
       description:
-        '最近诊断失败结果属于当前干净版本，且没有可复用的 GitLab CI 通过证据。',
+        '最近诊断失败结果属于当前版本。',
       releaseEligible: false,
-      recommendation: '先修复第一失败阶段，再在本地开发机运行严格诊断。',
+      recommendation: '由 Codex 排查首个失败阶段，修复后按影响范围复验。',
       notProven: [
         '当前工作区严格门禁',
         '当前版本 GitLab CI 严格门禁',
@@ -643,7 +570,7 @@ function statusProjection({
       description: environment.message,
       releaseEligible: false,
       recommendation:
-        '如需本地诊断，请在开发机启动 Docker 并准备 postgres:18.6 镜像，或显式登记合规的一次性数据库环境。',
+        '本地诊断需要已登记的隔离数据库，或开发机上的 Docker 和 postgres:18.6 镜像。',
       notProven: ['当前版本严格门禁', '目标环境发布', '客户 UAT'],
     }
   }
@@ -653,7 +580,7 @@ function statusProjection({
       title: '最近严格结果属于旧版本',
       description: '该结果不能用于当前版本发布。',
       releaseEligible: false,
-      recommendation: '在本地开发机运行严格诊断，为当前版本生成新的正式验证记录。',
+      recommendation: '由 Codex 核对当前版本的验证缺口。需要完整诊断时，在会话中单独确认。',
       notProven: ['当前版本严格门禁', '目标环境发布', '客户 UAT'],
     }
   }
@@ -662,237 +589,8 @@ function statusProjection({
     title: '当前版本尚未通过严格门禁',
     description: '尚无可用于当前版本的严格验证记录。',
     releaseEligible: false,
-    recommendation: '在本地开发机运行严格诊断。',
+    recommendation: '由 Codex 按改动核对验证范围。需要完整诊断时，在会话中单独确认。',
     notProven: ['当前版本严格门禁', '目标环境发布', '客户 UAT'],
-  }
-}
-
-export const DEV_QUALITY_GATE_SERVER_EVIDENCE_KIND =
-  'plush.dev-quality-gate-server-evidence'
-
-const SERVER_CI_HISTORY_LIMIT = 20
-const SERVER_JOB_FAN_IN_GROUPS = Object.freeze({
-  'quality_browser 2/2': 'browser',
-  quality_node: 'node',
-  quality_resource: 'resource',
-  quality_server: 'server',
-  quality_web: 'web',
-})
-const SERVER_JOB_GROUP_PREFIXES = Object.freeze([
-  Object.freeze(['quality_browser 1/', 'browser']),
-  Object.freeze(['quality_node_', 'node']),
-  Object.freeze(['quality_resource_', 'resource']),
-  Object.freeze(['quality_security_', 'security']),
-  Object.freeze(['quality_server_', 'server']),
-  Object.freeze(['quality_static_', 'static']),
-  Object.freeze(['quality_web_', 'web']),
-])
-
-function serverJobClassification(name) {
-  if (['plan', 'prepare'].includes(name)) {
-    return { role: 'orchestration', group: 'pipeline' }
-  }
-  if (name === 'CI Gate') {
-    return { role: 'terminal', group: 'pipeline' }
-  }
-  if (name === 'quality_aggregate') {
-    return { role: 'aggregate', group: 'pipeline' }
-  }
-  if (Object.hasOwn(SERVER_JOB_FAN_IN_GROUPS, name)) {
-    return { role: 'aggregate', group: SERVER_JOB_FAN_IN_GROUPS[name] }
-  }
-  if (name === 'quality_static') {
-    return { role: 'execution', group: 'static' }
-  }
-  if (name === 'quality_security') {
-    return { role: 'execution', group: 'security' }
-  }
-  const matched = SERVER_JOB_GROUP_PREFIXES.find(([prefix]) =>
-    name.startsWith(prefix)
-  )
-  if (matched) return { role: 'execution', group: matched[1] }
-  return { role: 'execution', group: 'other' }
-}
-
-function projectServerJob(job, attemptCount) {
-  const { role, group } = serverJobClassification(String(job.name || ''))
-  return {
-    id: job.id,
-    name: job.name,
-    status: job.status,
-    conclusion: job.conclusion,
-    durationMs: Number.isSafeInteger(job.durationMs) ? job.durationMs : null,
-    queueMs: Number.isSafeInteger(job.queueMs) ? job.queueMs : null,
-    startedAt: job.startedAt ?? null,
-    finishedAt: job.finishedAt ?? null,
-    attemptCount,
-    role,
-    group,
-    url:
-      job.url ||
-      `https://gitlab.saurick.me/saurick/plush-toy-erp/-/jobs/${String(job.id)}`,
-  }
-}
-
-export function captureDevQualityGateServerEnvironment(env = process.env) {
-  return Object.freeze({
-    PLUSH_GITLAB_TOKEN: String(
-      env.PLUSH_GITLAB_READ_TOKEN || ''
-    ),
-  })
-}
-
-function unavailableServerEvidence(message) {
-  return {
-    kind: DEV_QUALITY_GATE_SERVER_EVIDENCE_KIND,
-    status: 'unavailable',
-    current: false,
-    coversWorkingTree: false,
-    gitSha: '',
-    pipeline: null,
-    reports: null,
-    jobs: [],
-    jobGuides: [],
-    history: [],
-    historyStatus: 'unavailable',
-    message,
-    notProven: ['当前 exact SHA 的 GitLab 普通 push CI'],
-  }
-}
-
-export function projectDevQualityGateServerEvidence(
-  timings,
-  repository,
-  pipelineHistory = timings?.runs
-) {
-  if (
-    timings?.schemaVersion !== 'plush.delivery-pipeline-timings/v1' ||
-    !Array.isArray(timings?.runs) ||
-    !/^[0-9a-f]{40}$/u.test(String(repository?.commit || '')) ||
-    typeof repository?.dirty !== 'boolean'
-  ) {
-    throw new Error('server CI timing evidence is invalid')
-  }
-  const projectRun = (run) => {
-    const jobAttempts = new Map()
-    for (const job of run.jobs || []) {
-      const attempts = jobAttempts.get(job.name) || []
-      attempts.push(job)
-      jobAttempts.set(job.name, attempts)
-    }
-    const jobs = [...jobAttempts.values()]
-      .map((attempts) => {
-        const sorted = [...attempts].sort((left, right) => left.id - right.id)
-        return projectServerJob(sorted.at(-1), sorted.length)
-      })
-      .sort((left, right) => left.id - right.id)
-    const succeeded =
-      run.status === 'completed' &&
-      run.conclusion === 'success' &&
-      jobs.length > 0 &&
-      jobs.every(
-        (job) => job.status === 'completed' && job.conclusion === 'success'
-      )
-    const names = new Set(jobs.map((job) => job.name))
-    const passed =
-      succeeded && CI_STRICT_JOB_NAMES.every((name) => names.has(name))
-    const docsPassed =
-      succeeded &&
-      jobs.length === 3 &&
-      ['plan', 'quality_docs', 'CI Gate'].every((name) => names.has(name))
-    return { run, jobs, passed, docsPassed }
-  }
-  const candidates = timings.runs
-    .filter(
-      (run) =>
-        run?.workflow === 'ci' &&
-        CI_STRICT_PIPELINE_SOURCES.includes(run?.event) &&
-        /^[0-9a-f]{40}$/u.test(String(run?.gitSha || ''))
-    )
-    .map(projectRun)
-    .sort((left, right) => right.run.id - left.run.id)
-  const history = (pipelineHistory || [])
-    .slice(0, SERVER_CI_HISTORY_LIMIT)
-    .map((run) => ({
-      id: run.id,
-      gitSha: run.gitSha,
-      url: run.url,
-      result: run.status !== 'completed'
-        ? run.status === 'in_progress' ? 'running' : 'queued'
-        : ({ success: 'success', cancelled: 'cancelled', skipped: 'skipped' }[run.conclusion] || 'failed'),
-    }))
-    .sort((left, right) => right.id - left.id)
-  const historyStatus = pipelineHistory === null ? 'unavailable' : 'available'
-  const exactRuns = candidates.filter(
-    (candidate) => candidate.run.gitSha === repository.commit
-  )
-  if (exactRuns.length === 0) {
-    return {
-      kind: DEV_QUALITY_GATE_SERVER_EVIDENCE_KIND,
-      status: 'missing',
-      current: false,
-      coversWorkingTree: false,
-      gitSha: repository.commit,
-      pipeline: null,
-      reports: null,
-      jobs: [],
-      jobGuides: [],
-
-      history,
-      historyStatus,
-      message:
-        'GitLab 凭据与 API 读取正常；GitLab CI 尚无绑定当前已提交 SHA 的 push 或手动完整 CI 记录。',
-      notProven: ['当前 exact SHA 的 GitLab CI'],
-    }
-  }
-  const selected =
-    exactRuns.find((candidate) => candidate.passed) || exactRuns[0]
-  const active = selected.run.status !== 'completed'
-  const status = selected.passed
-    ? 'passed'
-    : selected.docsPassed
-      ? 'docs_passed'
-      : active
-        ? 'running'
-        : 'failed'
-  return {
-    kind: DEV_QUALITY_GATE_SERVER_EVIDENCE_KIND,
-    status,
-    current: true,
-    coversWorkingTree: selected.passed && !repository.dirty,
-    gitSha: repository.commit,
-    pipeline: {
-      id: selected.run.id,
-      attempt: selected.run.attempt,
-      url: selected.run.url,
-      status: selected.run.status,
-      conclusion: selected.run.conclusion,
-      queueMs: selected.run.queueMs,
-      durationMs: selected.run.durationMs,
-      finishedAt: selected.run.finishedAt,
-    },
-    jobs: selected.jobs,
-    reports: null,
-    jobGuides: projectCiJobGuides(selected.jobs.map((job) => job.name)),
-
-    history,
-    historyStatus,
-    message: selected.passed
-      ? repository.dirty
-        ? 'GitLab CI 已证明当前提交 SHA；该证据不覆盖工作区未提交改动。'
-        : 'GitLab CI 已通过当前 exact SHA 的完整分片、聚合与 CI Gate。'
-      : selected.docsPassed
-        ? '当前 exact SHA 的文档检查已通过；只运行范围、敏感信息与文档检查，未产生完整 strict 或发布证据。需要发布时，在 GitLab 新建 main 流水线并设置 QA_MODE=full。'
-        : active
-          ? 'GitLab CI 正在验证当前 exact SHA。'
-          : 'GitLab 当前 exact SHA 的 CI 未形成完整通过证据。',
-    notProven: [
-      ...(repository.dirty ? ['工作区未提交改动'] : []),
-      ...(selected.passed ? [] : ['当前 exact SHA 的完整 CI 严格门禁']),
-      '不可变 Release',
-      '目标部署',
-      '客户 UAT',
-    ],
   }
 }
 
@@ -925,65 +623,6 @@ function upsertStageTiming(operation, event, now) {
   return stageTimings
 }
 
-function completeServerGate(evidence) {
-  return evidence?.status === 'passed' && evidence.current === true &&
-    evidence.coversWorkingTree === true
-}
-
-async function readEvidenceExpiry(provider, evidence, timings) {
-  if (!completeServerGate(evidence)) return null
-  const pipeline = timings.runs.find((run) => run.id === evidence.pipeline?.id)
-  const proof = await provider.readCiEvidencePackage({ sha: evidence.gitSha, pipeline })
-  return proof.validUntil
-}
-
-// A dispatch always gets a fresh observation, independent of dashboard caching.
-export async function readCurrentReleaseCI(provider, repository, project = projectDevQualityGateServerEvidence) {
-  const timings = await provider.listPipelineTimings({ limit: SERVER_CI_HISTORY_LIMIT, sha: repository.commit })
-  const evidence = project(timings, repository)
-  const validUntil = await readEvidenceExpiry(provider, evidence, timings).catch(() => null)
-  if (!Number.isSafeInteger(validUntil) || validUntil <= Date.now()) return null
-  return evidence
-}
-
-// History is a native navigation summary. Only exact-SHA jobs establish release proof.
-export async function loadDevQualityGateServerEvidence(provider, repository, root) {
-  const [exact, history] = await Promise.allSettled([
-    provider.listPipelineTimings({ limit: SERVER_CI_HISTORY_LIMIT, sha: repository.commit }),
-    provider.listPipelineHistory({ limit: SERVER_CI_HISTORY_LIMIT }),
-  ])
-  const historyRuns = history.status === 'fulfilled' ? history.value : null
-  if (exact.status !== 'fulfilled') {
-    const value = projectDevQualityGateServerEvidence(
-      { schemaVersion: 'plush.delivery-pipeline-timings/v1', runs: [] }, repository, historyRuns
-    )
-    return { ...value, status: 'unavailable', message: '当前提交的 GitLab CI 证据暂时不可读取；已读取的历史入口仍可查看。' }
-  }
-  const value = projectDevQualityGateServerEvidence(exact.value, repository, historyRuns)
-  if (value.pipeline) {
-    const [reports, topology, releaseValidUntil] = await Promise.all([
-      Promise.resolve().then(() => provider.readPipelineReports({
-        pipelineId: value.pipeline.id,
-        sha: repository.commit,
-        pipeline: exact.value.runs.find((run) => run.id === value.pipeline.id),
-      })).catch(() => ({ status: 'unavailable', gitSha: repository.commit, pipelineId: value.pipeline.id, tests: null, coverage: [], testsUrl: null })),
-      root ? readCiTopology(root, repository.commit, value.jobs.map(({ name }) => name)) : undefined,
-      readEvidenceExpiry(provider, value, exact.value).catch(() => null),
-    ])
-    if (completeServerGate(value)) {
-      if (Number.isSafeInteger(releaseValidUntil) && releaseValidUntil > Date.now()) {
-        value.releaseValidUntil = releaseValidUntil
-      } else {
-        value.message = 'CI 检查已通过，发布证据包缺失、过期或无法核验。'
-        value.notProven.push('有效的发布证据包')
-      }
-    }
-    value.reports = reports
-    if (topology) value.topology = topology
-  }
-  return value
-}
-
 export function createDevQualityGateService({
   projectRoot,
   operationStore,
@@ -997,7 +636,6 @@ export function createDevQualityGateService({
   randomOperationId = randomUUID,
   readRepositoryState = readRepositoryIdentity,
   readReceipt,
-  loadServerEvidence,
   collectChanges,
   resolveNodeRuntime = resolveProjectNodeRuntime,
   launchProcess = (spec) => startFixedQualityProcess(spec),
@@ -1009,13 +647,10 @@ export function createDevQualityGateService({
   timeoutMs = QUALITY_GATE_TIMEOUT_MS,
 } = {}) {
   const root = path.resolve(projectRoot || process.cwd())
-  const serverEvidenceEnvironment = captureDevQualityGateServerEnvironment(env)
   const store = operationStore || resolveDevQualityGateOperationStore(root)
   const active = new Map()
   const orphanStopTimers = new Map()
   let environmentReadinessCache = null
-  let serverEvidenceCache = null
-  let serverEvidencePending = null
   const loadReceipt =
     readReceipt || ((profile) => readFixedQualityGateReceipt(root, profile))
   const loadChangedFiles =
@@ -1041,62 +676,6 @@ export function createDevQualityGateService({
     })
     environmentReadinessCache = {
       expiresAt: timestamp + 8_000,
-      value,
-    }
-    return value
-  }
-
-  async function loadServerCiEvidence(repository) {
-    const timestamp = Date.now()
-    const cacheKey = `${repository.commit}:${repository.dirty ? 'dirty' : 'clean'}`
-    if (
-      serverEvidenceCache?.key === cacheKey &&
-      serverEvidenceCache.expiresAt > timestamp
-    ) {
-      return serverEvidenceCache.value
-    }
-    if (serverEvidencePending?.key === cacheKey) return serverEvidencePending.promise
-    const promise = readServerCiEvidence(repository, cacheKey)
-    serverEvidencePending = { key: cacheKey, promise }
-    try {
-      return await promise
-    } finally {
-      if (serverEvidencePending?.promise === promise) serverEvidencePending = null
-    }
-  }
-
-  async function readServerCiEvidence(repository, cacheKey) {
-    let value
-    try {
-      if (loadServerEvidence) {
-        value = await loadServerEvidence({ repository, root })
-      } else if (!serverEvidenceEnvironment.PLUSH_GITLAB_TOKEN) {
-        value = unavailableServerEvidence(
-          '未登记只读 GitLab 凭据，当前仅显示本执行端保存的回执。'
-        )
-      } else {
-        const { createGitlabDeliveryProvider } =
-          await loadQaRuntimeModule('gitlabDelivery')
-        const provider = createGitlabDeliveryProvider({
-          projectRoot: root,
-          env: serverEvidenceEnvironment,
-        })
-        value = await loadDevQualityGateServerEvidence(provider, repository, root)
-      }
-      if (value?.kind !== DEV_QUALITY_GATE_SERVER_EVIDENCE_KIND) {
-        throw new Error('server CI evidence projection is invalid')
-      }
-    } catch {
-      value = unavailableServerEvidence(
-        'GitLab CI 证据暂时不可读取，本执行端保存的回执不受影响。'
-      )
-    }
-    if (!loadServerEvidence && (!value.topology || value.topology.status === 'unavailable')) {
-      value.topology = await readCiTopology(root, repository.commit, CI_STRICT_JOB_NAMES, 'configuration')
-    }
-    serverEvidenceCache = {
-      key: cacheKey,
-      expiresAt: Date.now() + (value.status === 'unavailable' ? 3_000 : 15_000),
       value,
     }
     return value
@@ -1699,18 +1278,10 @@ export function createDevQualityGateService({
       operations.find((operation) =>
         DEV_QUALITY_GATE_ACTIVE_STATUSES.includes(operation.status)
       ) || null
-    const [environment, receiptGateModule, serverEvidence] = await Promise.all([
+    const [environment, receiptGateModule] = await Promise.all([
       loadEnvironmentReadiness(),
       loadQaRuntimeModule('receiptGate'),
-      loadServerCiEvidence(repository),
     ])
-    proofs.strict = {
-      ...proofs.strict,
-      releaseEligible:
-        completeServerGate(serverEvidence) &&
-        Number.isSafeInteger(serverEvidence.releaseValidUntil) &&
-        serverEvidence.releaseValidUntil > Date.now(),
-    }
     const parallelStageIds = new Set(
       receiptGateModule.RECEIPT_GATE_PARALLEL_STAGE_IDS
     )
@@ -1723,7 +1294,6 @@ export function createDevQualityGateService({
       generatedAt: now().toISOString(),
       repository,
       environment: publicEnvironment(environment),
-      serverEvidence,
       busy: busyProjection(readDevQaExecutionLock(store)),
       profiles: Object.fromEntries(
         DEV_QUALITY_GATE_PROFILES.map((profile) => [
@@ -1759,7 +1329,6 @@ export function createDevQualityGateService({
         repository,
         environment,
         currentOperation,
-        serverEvidence,
         strictProof: proofs.strict,
       }),
     }

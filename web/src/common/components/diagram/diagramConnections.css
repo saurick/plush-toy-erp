@@ -1,0 +1,255 @@
+.erp-connections__frame {
+  container: connection-frame / inline-size;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.erp-connections__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: end;
+  align-items: center;
+}
+.erp-connections {
+  min-height: 0;
+  flex: 1 1 auto;
+  align-items: start;
+  background: var(--erp-surface-bg);
+}
+.erp-connections__plot {
+  min-width: 0;
+  min-height: 0;
+}
+.erp-connections__legend {
+  container: diagram-legend / inline-size;
+  padding-inline-start: 8px;
+  overflow-wrap: anywhere;
+  color: var(--erp-text);
+  font-size: var(--erp-font-small);
+  min-width: 0;
+}
+.erp-connections__head,
+.erp-connections__example {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.erp-connections__head > span {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+}
+.erp-connections__legend button,
+.erp-wire-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 2px 5px;
+  font: inherit;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--erp-primary-strong);
+  cursor: pointer;
+}
+.erp-wire-toggle {
+  font-size: var(--erp-font-small);
+  min-height: 32px;
+  border-color: var(--erp-border);
+}
+.erp-connections__keys {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+.erp-connections__keys .erp-connections__key {
+  padding: 5px 10px;
+  min-height: 34px;
+  gap: 9px;
+  justify-content: start;
+  color: var(--erp-text);
+  background: var(--erp-surface-bg-soft);
+  border-color: var(--erp-border);
+}
+.erp-connections__key i {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid var(--erp-field-border);
+  font-style: normal;
+  line-height: 1;
+}
+.erp-connections__key b {
+  margin-inline-start: auto;
+  font-weight: 500;
+}
+.erp-connections__key[aria-pressed='true'] i {
+  background: var(--wire-tone);
+  color: var(--erp-surface-bg);
+  border-color: var(--wire-tone);
+}
+.erp-connections__keys
+  .erp-connections__key:is([aria-pressed='true'], :enabled:hover) {
+  color: var(--wire-tone);
+  background: color-mix(in srgb, var(--wire-tone) 10%, var(--erp-surface-bg));
+  border-color: color-mix(in srgb, var(--wire-tone) 60%, var(--erp-surface-bg));
+}
+.erp-connections__key[data-related] {
+  box-shadow: inset 0 0 0 2px var(--wire-tone);
+}
+.erp-connections__terminal {
+  width: 36px;
+  height: 16px;
+  border-radius: 10px;
+  border: 1px solid var(--erp-text-muted);
+}
+.erp-connections__more {
+  width: 100%;
+  margin-block: 5px;
+}
+.erp-connections__other {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  font-size: var(--erp-font-caption);
+  margin-bottom: 6px;
+}
+.erp-connections__other small {
+  grid-column: 1 / -1;
+  color: var(--erp-text-muted);
+  font-size: inherit;
+}
+.erp-connections__other button {
+  color: var(--erp-text);
+  justify-content: start;
+  padding-inline: 2px;
+}
+.erp-connections__head > button:first-of-type {
+  margin-inline-start: auto;
+}
+.erp-connections__legend button:disabled {
+  cursor: default;
+  color: var(--erp-text-subtle);
+}
+.erp-wire-toggle[aria-expanded='true'],
+.erp-wire-toggle:hover,
+.erp-connections__legend
+  button:enabled:where(:not(.erp-connections__key)):hover,
+.erp-connections__other button[aria-pressed='true'] {
+  background: var(--erp-primary-soft);
+}
+.erp-connections__other svg {
+  width: 26px;
+}
+.erp-connections__detail {
+  padding-top: 8px;
+  border-top: 1px solid var(--erp-border);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.erp-connections__detail p {
+  color: var(--erp-text-muted);
+  text-align: start;
+  margin-block: 5px 10px;
+}
+.erp-connections__detail small {
+  display: block;
+  margin-block: 4px;
+  font-size: var(--erp-font-caption);
+}
+.erp-connections__example {
+  justify-content: center;
+  gap: 0;
+}
+.erp-connections__example > span {
+  padding: 5px 6px;
+  border: 1px solid var(--erp-border-strong);
+  background: var(--erp-surface-bg-soft);
+  font-size: var(--erp-font-caption);
+  border-radius: 6px;
+}
+.erp-connections__example svg {
+  flex: none;
+}
+.erp-connections__plot [data-connection-focus='muted'] {
+  opacity: 0.35;
+}
+.erp-connections__plot [data-graph-node][data-connection-focus='muted'] {
+  opacity: 0.53;
+}
+.erp-connections__plot [data-graph-node][data-connection-focus='lit'] {
+  opacity: 1;
+}
+.erp-connections__plot
+  path[data-connection-focus='lit']:not(.erp-connections__hit) {
+  stroke-width: 3;
+  opacity: 1;
+}
+.erp-connections__hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+}
+.erp-connections__plot [data-graph-edge] {
+  cursor: pointer;
+}
+.erp-connections__plot [data-graph-edge]:focus-visible {
+  outline: 2px solid var(--erp-primary);
+}
+.erp-connections__plot path[data-graph-edge] {
+  pointer-events: stroke;
+}
+.erp-connections__plot g[data-graph-edge] {
+  pointer-events: visiblePainted;
+}
+.erp-markdown-mermaid--fullscreen .erp-connections,
+.erp-scene__drawing:fullscreen .erp-connections {
+  align-items: stretch;
+  height: 100%;
+}
+.erp-markdown-mermaid--fullscreen .erp-connections__plot {
+  display: flex;
+  flex-direction: column;
+}
+.erp-markdown-mermaid--fullscreen .erp-connections__legend,
+.erp-scene__drawing:fullscreen .erp-connections__legend {
+  overflow: auto;
+}
+@container diagram-legend (max-width: 220px) {
+  .erp-connections__head {
+    flex-wrap: wrap;
+  }
+  .erp-connections__keys .erp-connections__key {
+    padding-inline: 5px;
+    gap: 5px;
+  }
+  .erp-connections__other {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container connection-frame (max-width: 960px) {
+  .erp-connections[data-open='true'] {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .erp-connections__legend {
+    border-top: 1px solid var(--erp-border);
+    padding: 6px 0;
+  }
+  .erp-connections__keys {
+    grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+  }
+}
+@media print {
+  .erp-connections {
+    display: block;
+  }
+  .erp-wire-toggle,
+  .erp-connections > .app-split-divider,
+  .erp-connections__legend {
+    display: none;
+  }
+}

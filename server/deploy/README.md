@@ -40,7 +40,7 @@ Docker save 结果用 zstd level 3 预压缩但保持现有归档文件名，man
 
 GitLab `.gitlab-ci.yml` 是 main 和 MR 的 CI/CD 真源。GitHub main 的单向镜像用于代码审查。
 
-GitLab release pipeline 对 main 的 exact SHA 恢复并校验同一 protected push pipeline 的完整 `CI Gate` 证据，不重复 strict；随后只构建一次不可变候选，将镜像按 digest 发布到 GHCR，并把含同一演练回执的 七项制品登记到 GitLab Generic Package 与 Release，同时把同 SHA 的 `source.tar` 单独登记为目标内部物化输入。
+GitLab release pipeline 对 main 的 exact SHA 恢复并校验同一 protected push pipeline 的完整 `CI Gate` 证据，不重复 strict；随后只构建一次不可变候选，将镜像按 digest 发布到 GitLab 容器镜像仓库，并把含同一演练回执的七项制品登记到 GitLab Generic Package 与 Release，同时把同 SHA 的 `source.tar` 单独登记为目标内部物化输入。
 
 发布中断后只续传已校验远端子集所缺的资产，最后必须读回完整七资产和精确 source 包。
 

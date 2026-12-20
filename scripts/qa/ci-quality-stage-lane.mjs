@@ -27,6 +27,7 @@ import {
   parseGateStageTimings,
   summarizeGateCategories,
 } from "./run-gate-with-receipt.mjs";
+import { LAYOUT_SCENARIO, LAYOUT_WIDTHS, selectLayoutPlan, validDensityEvidence } from "./lib/page-layout-plan.mjs";
 import { stableSha256 } from "../lib/stable-json.mjs";
 import {
   writeCiReceiptJson,
@@ -162,6 +163,7 @@ export const CI_BROWSER_QUALITY_SCENARIOS = Object.freeze([
   "work-center-table-tasks-dark",
   "task-calendar-desktop-light",
   "task-calendar-desktop-dark",
+  "dev-diagram-geometry",
 ]);
 
 export const CI_BROWSER_QUALITY_LANES = Object.freeze({
@@ -191,6 +193,7 @@ export const CI_BROWSER_QUALITY_LANES = Object.freeze({
       "work-center-table-tasks-dark",
       "task-calendar-desktop-light",
       "task-calendar-desktop-dark",
+      "dev-diagram-geometry",
     ]),
   }),
 });
@@ -298,7 +301,7 @@ function assertGitLabIdentity(root, expectedJob, env) {
   }
 }
 
-function readPlan(root, planFile, rangeFile) {
+function readPlan(root, planFile, rangeFile, shard) {
   const absolutePlan = path.resolve(root, planFile);
   const absoluteRange = path.resolve(root, rangeFile);
   const plan = JSON.parse(readFileSync(absolutePlan, "utf8"));
@@ -312,6 +315,7 @@ function readPlan(root, planFile, rangeFile) {
   }
   return Object.freeze({
     range,
+    ...(shard === "browser" ? selectLayoutPlan(plan.changedFiles) : {}),
     planSha256: sha256File(absolutePlan),
     rangeSha256: sha256File(absoluteRange),
   });
@@ -612,7 +616,37 @@ function verifyConsumedWebBuild(root, env, plan) {
   return digest;
 }
 
+// The fixed inventory remains comparable across commits. Layout has its own
+// plan-bound evidence and shares the same Chromium process and retry policy.
+export function browserScenarioPlan(definition, layoutRoutes) {
+  return layoutRoutes.length
+    ? [...definition.browserScenarios, LAYOUT_SCENARIO]
+    : definition.browserScenarios;
+}
+
+function validLayoutEvidence(layout, routes = [], density = false) {
+  if (!routes.length) return layout == null;
+  return (
+    layout?.id === LAYOUT_SCENARIO &&
+    (density ? validDensityEvidence(layout.density) : layout.density == null) &&
+    layout.status === "passed" && layout.attempts === 1 &&
+    Number.isSafeInteger(layout.durationMs) && layout.durationMs >= 0 &&
+    Array.isArray(layout.measurements) &&
+    JSON.stringify(layout.measurements.map(({ route, width }) => [route, width])) ===
+      JSON.stringify(routes.flatMap((route) => LAYOUT_WIDTHS.map((width) => [route, width]))) &&
+    layout.measurements.every(({ expected, gaps, sharedSurface, background, fills, overflow }) =>
+      Number.isFinite(expected) && expected > 0 &&
+      Array.isArray(gaps) && gaps.length === 2 && gaps.every((gap) => Number.isFinite(gap) && Math.abs(gap - expected) <= 1) &&
+      sharedSurface === false && Boolean(background) && background !== "rgba(0, 0, 0, 0)" &&
+      Array.isArray(fills) && fills.length === 3 && fills.every((fill) => fill === background) &&
+      Number.isFinite(overflow) && overflow <= 1
+    )
+  );
+}
+
 async function runBrowserQualityLane({
+  layoutRoutes,
+  layoutDensity,
   root,
   env,
   definition,
@@ -621,12 +655,15 @@ async function runBrowserQualityLane({
   termination,
 }) {
   await assertBrowserPortAvailable(port);
+  const scenarios = browserScenarioPlan(definition, layoutRoutes);
   const childEnv = {
     ...env,
     STYLE_L1_BASE_URL: "",
     STYLE_L1_OUTPUT_DIR: runtimePaths.outputDirectory,
     STYLE_L1_PORT: String(port),
-    STYLE_L1_SCENARIOS: definition.browserScenarios.join(","),
+    STYLE_L1_SCENARIOS: scenarios.join(","),
+    STYLE_L1_LAYOUT_DENSITY: layoutDensity ? "1" : "0",
+    STYLE_L1_LAYOUT_ROUTES: layoutRoutes.length ? JSON.stringify(layoutRoutes) : "",
     STYLE_L1_SCENARIO_MAX_ATTEMPTS: "1",
     TMP: runtimePaths.temporaryDirectory,
     TEMP: runtimePaths.temporaryDirectory,
@@ -657,10 +694,18 @@ async function runBrowserQualityLane({
       termination,
     },
   );
-  const scenarioTimings = parseCiBrowserScenarioTimings(
-    style.output,
-    definition.browserScenarios,
-  );
+  const timings = parseCiBrowserScenarioTimings(style.output, scenarios);
+  const scenarioTimings = timings.filter(({ id }) => id !== LAYOUT_SCENARIO);
+  const layout = layoutRoutes.length
+    ? {
+        ...timings.find(({ id }) => id === LAYOUT_SCENARIO),
+        measurements: JSON.parse(readFileSync(path.join(runtimePaths.outputDirectory, LAYOUT_SCENARIO + ".json"), "utf8")),
+        ...(layoutDensity ? {
+          density: JSON.parse(readFileSync(path.join(runtimePaths.outputDirectory, "layout-density.json"), "utf8")),
+        } : {}),
+      }
+    : null;
+  if (!validLayoutEvidence(layout, layoutRoutes, layoutDensity)) throw new Error("页面布局实测结果与计划不符");
   await assertBrowserPortAvailable(port);
   const executed =
     scenarioTimings.length + (definition.productionBoundary ? 1 : 0);
@@ -675,6 +720,7 @@ async function runBrowserQualityLane({
     evidence: Object.freeze({
       scenarios: Object.freeze([...definition.browserScenarios]),
       scenarioTimings,
+      layout,
       productionBoundary: definition.productionBoundary,
       boundaryDurationMs,
       portOffset: definition.portOffset,
@@ -907,7 +953,8 @@ export function validateCiQualityStageLaneReceipt(
       !definition.consumesWebBuild &&
       receipt.webBuildSha256 !== null) ||
     (browserLane &&
-      (JSON.stringify(receipt.browser?.scenarios) !==
+      (!validLayoutEvidence(receipt.browser?.layout, expected.layoutRoutes, expected.layoutDensity) ||
+        JSON.stringify(receipt.browser?.scenarios) !==
         JSON.stringify(definition.browserScenarios) ||
         JSON.stringify(
           receipt.browser?.scenarioTimings?.map(({ id }) => id) || [],
@@ -1160,12 +1207,12 @@ export function aggregateCiQualityStageLanes({
   env = process.env,
 } = {}) {
   assertGitLabIdentity(root, `quality_${shard}`, env);
-  const plan = readPlan(root, planFile, rangeFile);
+  const plan = readPlan(root, planFile, rangeFile, shard);
   const aggregate = loadCiQualityStageLaneSet({
     root,
     shard,
     directory,
-    expected: expectedCiLaneIdentity(env, plan),
+    expected: { ...expectedCiLaneIdentity(env, plan), layoutRoutes: plan.layoutRoutes, layoutDensity: plan.layoutDensity },
   });
   process.stdout.write(formatCiQualityStageLaneAggregate(shard, aggregate));
   return aggregate;
@@ -1211,7 +1258,7 @@ export async function runCiQualityStageLane({
 } = {}) {
   const definition = laneDefinition(shard, lane);
   assertGitLabIdentity(root, definition.job, env);
-  const plan = readPlan(root, planFile, rangeFile);
+  const plan = readPlan(root, planFile, rangeFile, shard);
   const startedEpoch = Date.now();
   const startedAt = new Date(startedEpoch).toISOString();
   const childEnv = {
@@ -1324,7 +1371,12 @@ export async function runCiQualityStageLane({
       childEnv.DISPOSABLE_DATABASE_BASE_URL = `postgres://postgres:ci-local-password@127.0.0.1:${port}/postgres?sslmode=disable`;
     }
     if (shard === "browser") {
+      // The browser lane already owns the Chromium sandbox and the locked Web installation.
+      await runProcess(process.execPath, ["scripts/qa/plush-erp-mcp.mjs", "--full-plan", planFile],
+        { cwd: root, env: childEnv, termination });
       const result = await runBrowserQualityLane({
+        layoutRoutes: plan.layoutRoutes,
+        layoutDensity: plan.layoutDensity,
         root,
         env: childEnv,
         definition,

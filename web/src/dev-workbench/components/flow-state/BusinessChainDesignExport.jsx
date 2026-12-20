@@ -57,7 +57,15 @@ export default function BusinessChainDesignExport({ getGraph, open, onClose, tri
       closable={!busy}
       maskClosable={!busy}
       onCancel={onClose}
-      afterClose={() => { setError(''); triggerRef.current?.focus({ preventScroll: true }) }}
+      focusTriggerAfterClose={false}
+      afterClose={() => {
+        setError('')
+        // A user can already be reading another node when the close animation ends.
+        const active = document.activeElement
+        if (active === document.body || panel.current?.closest('[role="dialog"]')?.contains(active)) {
+          triggerRef.current?.focus({ preventScroll: true })
+        }
+      }}
       afterOpenChange={(visible) => { if (visible) panel.current?.querySelector('input')?.focus({ preventScroll: true }) }}
     >
       <div className="erp-chain-export" ref={panel}>

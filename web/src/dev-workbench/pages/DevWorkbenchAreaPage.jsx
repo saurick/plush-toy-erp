@@ -15,15 +15,14 @@ import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import DevCustomerScopeSelector from '../components/DevCustomerScopeSelector.jsx'
 import useDevCustomerScope from '../hooks/useDevCustomerScope.mjs'
+import DevTaskNav from '../components/DevTaskNav.jsx'
+import DevBusinessHandoffs from '../components/DevBusinessHandoffs.jsx'
 import DevToolTable from '../components/DevToolTable.jsx'
 import DevProjectRelationships from '../components/DevProjectRelationships.jsx'
 import {
   DEV_PAGE_TITLE_BY_ROUTE,
-  DEV_DELIVERY_ROUTE,
   DEV_DEVELOPMENT_RESOURCES_ROUTE,
-  DEV_INTEGRATION_TITLE,
   DEV_PRODUCT_ENGINEERING_ROUTE,
-  DEV_VERSION_GUIDE_ROUTE,
   DEV_WORKBENCH_AREA_KEYS,
 } from '../config/devRoutes.mjs'
 import { getDevWorkspaceAreaTools } from '../config/devWorkspaceTools.mjs'
@@ -41,8 +40,8 @@ const AREA_PRESENTATION = {
     icon: <CodeOutlined />,
   },
   [DEV_WORKBENCH_AREA_KEYS.delivery]: {
-    title: DEV_PAGE_TITLE_BY_ROUTE[DEV_DELIVERY_ROUTE],
-    description: '先核对版本、目标与恢复点，再准备具体计划。',
+    title: '交付核对',
+    description: '查看所选目标的配置、发布和恢复证据。',
     icon: <DeploymentUnitOutlined />,
   },
 }
@@ -81,11 +80,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
   if (!presentation) {
     throw new Error(`unknown dev workbench area: ${String(areaKey || '')}`)
   }
-  let { title } = presentation
-  if (isDelivery) title = activeView === 'prepare' ? '交付准备' : '版本与环境'
-  if (isDevelopmentResources && resourceView === 'relationships') {
-    title = DEV_INTEGRATION_TITLE
-  }
+  const { title } = presentation
   const heading = <Title level={1} className="erp-dev-hub-title">{title}</Title>
 
   return (
@@ -110,7 +105,25 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
       />
       <DevPageHeader
         className="erp-dev-hub-header"
-        tools={isDelivery && activeView === 'prepare' ? <Link className="erp-dev-reading-link" to={DEV_VERSION_GUIDE_ROUTE}>发布指引</Link> : null}
+        primaryNavigation={isDevelopmentResources}
+        navigation={isDevelopmentResources ? (
+          <DevTaskNav
+            ariaLabel={`${presentation.title}查看方式`}
+            idPrefix="dev-development-resources"
+            className="erp-dev-product-view-tabs"
+            level="primary"
+            compact
+            items={[{ value: 'tools', label: '工具清单' }, { value: 'relationships', label: '项目关系图' }]}
+            value={resourceView}
+            onChange={(value) => {
+              if (value === resourceView) return
+              const next = new URLSearchParams(searchParams)
+              if (value === 'tools') next.delete('view')
+              else next.set('view', value)
+              setSearchParams(next)
+            }}
+          />
+        ) : null}
         title={
           <div className="erp-dev-hub-header__copy">
             {isDevelopmentResources ? (
@@ -155,6 +168,8 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
       <main className={isDevelopmentResources && resourceView === 'relationships' ? 'erp-dev-relations-shell' : 'erp-dev-hub-shell'}>
         <div
           hidden={(isDelivery && activeView !== 'prepare') || (isDevelopmentResources && resourceView !== 'tools')}
+          role={isDevelopmentResources ? 'tabpanel' : undefined}
+          aria-labelledby={isDevelopmentResources ? 'dev-development-resources-tab-tools' : undefined}
           id={isDelivery ? 'dev-delivery-panel-prepare' : isDevelopmentResources ? 'dev-development-resources-panel-tools' : undefined}
         >
           {isDelivery ? (
@@ -164,6 +179,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
               className="erp-dev-area-tools"
               aria-label={`${presentation.title}工具`}
             >
+              {areaKey === DEV_WORKBENCH_AREA_KEYS.productEngineering && <DevBusinessHandoffs />}
               <DevToolTable
                 ariaLabel={`${presentation.title}工具清单`}
                 items={items}
@@ -175,9 +191,10 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
           <section
             hidden={resourceView !== 'relationships'}
             id="dev-development-resources-panel-relationships"
-            aria-label="架构与数据"
+            role="tabpanel"
+            aria-labelledby="dev-development-resources-tab-relationships"
           >
-            <Link className="erp-dev-reading-link" to="/__dev/integration?view=architecture&architecture=entities">采购表关系</Link>
+            <Link className="erp-dev-reading-link" to="/__dev/integration?view=architecture&architecture=entities&chain=purchase_to_inventory">采购表关系</Link>
             <DevProjectRelationships active={resourceView === 'relationships'} />
           </section>
         ) : null}
@@ -188,10 +205,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
             aria-label="环境证据"
           >
             {activeView === 'environments' ? (
-              <>
-                <Link className="erp-dev-reading-link" to={`/__dev/testing?${new URLSearchParams({ ...Object.fromEntries(searchParams), view: 'server', section: 'targets' })}`}>返回环境核验</Link>
-                <DevEnvironmentEvidencePanel />
-              </>
+              <DevEnvironmentEvidencePanel />
             ) : null}
           </section>
         ) : null}

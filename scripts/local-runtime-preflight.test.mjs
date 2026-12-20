@@ -362,6 +362,31 @@ for (const diagnostic of [
   });
 }
 
+test("local runtime preflight: 重启执行器保留 db-guard 启动失败的诊断", async () => {
+  const diagnostic =
+    "[qa:node-kernel] status=incomplete reason=kernel-version-revalidation-required";
+  const calls = [];
+  await assert.rejects(
+    checkLocalDatabaseMigrations({
+      writeLine: () => {},
+      execFile: async (command) => {
+        calls.push(command);
+        return executeCommand(
+          "bash",
+          ["-c", 'printf "%s\\n" "$1" >&2; exit 75', "db-guard", diagnostic],
+          { killGraceMs: 0 },
+        );
+      },
+    }),
+    (error) => {
+      assert.equal(error.code, "workspace_migration_invalid");
+      assert.match(error.diagnostic, /kernel-version-revalidation-required/u);
+      return true;
+    },
+  );
+  assert.deepEqual(calls, ["bash"]);
+});
+
 test("local runtime preflight: 数据库配置失败不回显 DSN 或密码", async () => {
   const calls = [];
   await assert.rejects(

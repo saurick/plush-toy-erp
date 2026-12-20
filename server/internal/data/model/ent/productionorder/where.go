@@ -310,6 +310,16 @@ func VersionLTE(v int) predicate.ProductionOrder {
 	return predicate.ProductionOrder(sql.FieldLTE(FieldVersion, v))
 }
 
+// PlanReviewIsNil applies the IsNil predicate on the "plan_review" field.
+func PlanReviewIsNil() predicate.ProductionOrder {
+	return predicate.ProductionOrder(sql.FieldIsNull(FieldPlanReview))
+}
+
+// PlanReviewNotNil applies the NotNil predicate on the "plan_review" field.
+func PlanReviewNotNil() predicate.ProductionOrder {
+	return predicate.ProductionOrder(sql.FieldNotNull(FieldPlanReview))
+}
+
 // PlannedStartAtEQ applies the EQ predicate on the "planned_start_at" field.
 func PlannedStartAtEQ(v time.Time) predicate.ProductionOrder {
 	return predicate.ProductionOrder(sql.FieldEQ(FieldPlannedStartAt, v))

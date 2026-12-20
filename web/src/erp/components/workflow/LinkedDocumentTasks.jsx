@@ -4,8 +4,6 @@ import ProgressRelatedTasks from '../business-visualizations/ProgressRelatedTask
 
 export default function LinkedDocumentTasks({
   source,
-  mobile,
-  active = true,
   query,
   onQuery,
   onBack,
@@ -24,8 +22,6 @@ export default function LinkedDocumentTasks({
       <div className="erp-document-tasks-results" ref={scroll}>
         <ProgressRelatedTasks
           source={source}
-          mobile={mobile}
-          active={active}
           saved={query || { status: 'open' }}
           refreshKey={refreshKey}
           onRemember={onQuery}

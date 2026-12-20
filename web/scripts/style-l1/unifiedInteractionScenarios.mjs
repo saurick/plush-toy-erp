@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readListWorkbook } from './businessTableTools.mjs'
 import { createDeliveryBoardScenarios } from './deliveryBoardScenarios.mjs'
 import { assertProductionRecordTabMotion, createProductionTabStabilityScenarios } from './productionTabStabilityScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -386,9 +386,10 @@ export function createUnifiedInteractionScenarios({
           page.waitForEvent('download', { timeout: 12000 }),
           panel.getByRole('button', { name: '导出当前结果', exact: true }).click({ timeout: 8000 }),
         ])
-        const csv = await readFile(await download.path(), 'utf8')
-        assert.equal(csv.trim().split('\n').length, 251, '导出应覆盖全部筛选结果，不受当前 25 行限制')
-        assert.ok(csv.includes('待到货面料') || csv.includes('到货模拟材料'))
+        const workbookRows = await readListWorkbook(download)
+        const workbookText = workbookRows.flat().join('\n')
+        assert.equal(workbookRows.length, 251, '导出应覆盖全部筛选结果，不受当前 25 行限制')
+        assert.ok(workbookText.includes('待到货面料') || workbookText.includes('到货模拟材料'))
         await panel.getByRole('button', { name: '重置到货筛选', exact: true }).click()
         await panel.locator('.ant-pagination-next button').click()
         await panel.getByText('PO-UI-26', { exact: true }).waitFor()
@@ -580,10 +581,10 @@ export function createUnifiedInteractionScenarios({
           page.waitForEvent('download'),
           page.getByRole('menuitem', { name: /导出筛选结果/u }).click(),
         ])
-        const csv = await readFile(await download.path(), 'utf8')
-        const [, ...exportedRows] = csv.trim().split(/\r?\n/u)
+        const workbookRows = await readListWorkbook(download)
+        const [, ...exportedRows] = workbookRows
         assert.equal(exportedRows.length, 100, '导出包含所有匹配账款')
-        assert.ok(exportedRows.every((row) => row.includes('金额待核对') && row.includes('暗色客户')))
+        assert.ok(exportedRows.every((row) => row.some((cell) => cell.includes('金额待核对')) && row.some((cell) => cell.includes('暗色客户'))))
         await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应付', exact: true }).click()
         await expectHeading(page, '财务管理')
         await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应付', exact: true, selected: true }).waitFor()

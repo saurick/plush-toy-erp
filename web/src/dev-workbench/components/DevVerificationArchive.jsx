@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react'
 import { Button, List, Tag } from 'antd'
 import Select from '@/common/components/select/AppSelect.jsx'
 import SearchInput from '@/common/components/SearchInput'
-import Table from '@/common/components/table/AppTable'
+import WorkbenchRecordList from './WorkbenchRecordList.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
-import { WorkbenchEmpty, WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
+import { WorkbenchSection } from './WorkbenchPattern.jsx'
 import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import { DEV_QA_TESTING_ROUNDS } from '../config/devVerificationRoundPaths.mjs'
 import { requestWorkbenchJson } from '../config/devWorkbenchRequest.mjs'
@@ -16,7 +16,7 @@ const outcomes = {
   missing: ['未取得回执'],
   running: ['最后记录为执行中'],
   skipped: ['跳过'],
-  stale: ['源码或范围不匹配', 'warning'],
+  stale: ['版本或范围不匹配', 'warning'],
   not_proven: ['结果待核对', 'warning'],
 }
 
@@ -124,8 +124,8 @@ function ArchiveRecord({ round, receipts, evidenceUnavailable, selectedAttempt, 
           {candidate ? (
             <>
               <Select aria-label="候选版本" value={String(candidate.number)} options={round.versions.toReversed().map(({ number }) => ({ value: String(number), label: `候选 ${number}` }))} onChange={(number) => onRead(number)} />
-              <p>候选时间 <DevTimestamp value={candidate.createdAt} /> · <code>{candidate.repository?.commit?.slice(0, 12) || '源码未记录'}</code></p>
-              {candidate.repository?.fingerprint ? <p>源码指纹 <code>{candidate.repository.fingerprint}</code></p> : null}
+              <p>候选时间 <DevTimestamp value={candidate.createdAt} /> · <code>{candidate.repository?.commit?.slice(0, 12) || '候选版本未记录'}</code></p>
+              {candidate.repository?.fingerprint ? <p>受测指纹 <code>{candidate.repository.fingerprint}</code></p> : null}
               {candidate.data?.batch ? <p>数据批次 <code>{candidate.data.batch}</code></p> : null}
               {attempts.length ? (
                 <Select aria-label="选择执行回执" placeholder="请选择执行回执" value={selected?.id} options={attempts.map((attempt) => ({ value: attempt.id, label: `${attempt.definition?.title || titleFor(attempt.caseId)} · ${attempt.id}` }))} onChange={(attemptId) => onRead(candidate.number, attemptId)} />
@@ -140,22 +140,23 @@ function ArchiveRecord({ round, receipts, evidenceUnavailable, selectedAttempt, 
   )
 }
 
-function ArchiveDirectory({ rows, query, onSearch, onSelect }) {
+function ArchiveDirectory({ navigation, rows, query, onSearch, onSelect }) {
   const keyword = query.trim().toLocaleLowerCase()
   const matching = rows.filter(({ title, customer, id }) => [title, customer, id].some((value) => value?.toLocaleLowerCase().includes(keyword)))
   return (
     <WorkbenchSection flat aria-label="历史目录">
-      <WorkbenchToolbar>
-        <SearchInput allowClear maxLength={120} aria-label="搜索历史记录" placeholder="搜记录名称、客户或编号" value={query} onSearch={onSearch} />
-      </WorkbenchToolbar>
-      <Table
+      <WorkbenchRecordList
+        scope={keyword}
         key={keyword}
-        size="small"
+        filters={<>{navigation}<SearchInput allowClear maxLength={120} aria-label="搜索历史记录" placeholder="搜记录名称、客户或编号" value={query} onSearch={onSearch} /></>}
+        recordLabel={(row) => row.title}
+        actionLabel="查看验证结论"
+        onOpen={(row) => onSelect(row.id)}
         rowKey="id"
         dataSource={matching}
-        scroll={{ x: 420 }}
+        scroll={{ x: '100%' }}
         pagination={{ pageSize: 8, showSizeChanger: false, hideOnSinglePage: true }}
-        locale={{ emptyText: <WorkbenchEmpty title={rows.length ? '没有匹配的历史验证记录' : '暂无历史验证记录'} /> }}
+        emptyDescription={rows.length ? '没有匹配的历史验证记录' : '暂无历史验证记录'}
         columns={[
           { title: '创建时间', dataIndex: 'createdAt', render: (value) => <DevTimestamp value={value} /> },
           { title: '验证记录', dataIndex: 'title', render: (title, { id }) => <Button type="link" onClick={() => onSelect(id)}>{title}</Button> },
@@ -166,7 +167,7 @@ function ArchiveDirectory({ rows, query, onSearch, onSelect }) {
   )
 }
 
-export default function DevVerificationArchive({ section }) {
+export default function DevVerificationArchive({ section, navigation }) {
   const [search, setSearch] = useDevTestingReportSearch()
   const select = (round) => {
     const next = new URLSearchParams(search)
@@ -221,12 +222,13 @@ export default function DevVerificationArchive({ section }) {
 
   return (
     <section className={section ? 'erp-dev-testing-archive' : 'erp-dev-testing-archive erp-dev-testing-archive--reading'} aria-label="历史验证记录" aria-busy={!current}>
+      {!current?.rounds && navigation}
       {!current ? <p role="status">正在读取历史记录…</p> : null}
       {current?.error ? <p role="status">{current.error} <Button type="link" onClick={() => select()}>历史记录目录</Button></p> : null}
       {current?.round ? <ArchiveRecord {...current} section={section} selectedAttempt={selectedAttempt} selectedCandidate={search.get('candidate')} onSelect={select} onRead={readAttempt} /> : null}
       {current?.rounds?.length && section === 'conclusions' ? <p>选择历史记录以查看保存结论。</p> : null}
       {current?.rounds?.length && section === 'receipts' ? <p>选择历史记录以查看执行回执。</p> : null}
-      {current?.rounds ? <ArchiveDirectory rows={current.rounds} query={search.get('archiveQuery') || ''} onSearch={searchDirectory} onSelect={select} /> : null}
+      {current?.rounds ? <ArchiveDirectory navigation={navigation} rows={current.rounds} query={search.get('archiveQuery') || ''} onSearch={searchDirectory} onSelect={select} /> : null}
     </section>
   )
 }

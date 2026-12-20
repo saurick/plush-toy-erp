@@ -17,15 +17,11 @@ const suites = [
   },
   {
     files: /^(MobileProgressPanel|ProgressRelatedTasks|OrderProcessTracking|mobileProgress|mobileProgressScenarios|progressTrackingScenario)\./u,
-    scenarios: ['mobile-progress-boss-continuation', 'mobile-progress-pmc-continuation', 'mobile-progress-top-search'],
+    scenarios: ['mobile-progress-boss-continuation', 'mobile-progress-pmc-continuation', 'mobile-progress-top-search', 'mobile-management-progress-views'],
   },
   {
     files: /^(SalesDeliveryWorkspace|useSalesDeliveryWorkspace|deliveryBoardScenarios|MobileProgressPanel|mobileProgress(?:Scenarios)?)\./u,
     scenarios: ['mobile-delivery-board', 'unified-role-progress-mobile'],
-  },
-  {
-    files: /^(useBusinessStatistics|businessStatisticsFixtures|MobileProgressPanel|mobileProgress(?:Scenarios)?)\./u,
-    scenarios: ['mobile-management-statistics-continuation'],
   },
   {
     files: /^(MobileWorkflowTrackingPanel|WorkflowTrackingDrawer|WorkflowExceptionPanel|WorkflowTaskEventTrail|mobileWorkflowTrackingScenarios|taskTrackingScenarios)\./u,

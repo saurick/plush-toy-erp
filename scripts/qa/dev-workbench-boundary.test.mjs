@@ -22,6 +22,20 @@ function listFiles(relativeDir) {
   });
 }
 
+test("效能工作台不提供来源文件清单或复制文件路径的操作", () => {
+  for (const file of listFiles("web/src/dev-workbench")) {
+    if (!/\.[jt]sx?$/u.test(file) || /\.test\./u.test(file)) continue;
+    const source = read(file);
+    assert.doesNotMatch(source, /\bDevSourceReferences?\b|data-source-reference|aria-label="来源文件"|预检来源路径|可下载证据清单|Hook 文件说明/u, file);
+    assert.doesNotMatch(source, /复制(?:完整|文档|清单|源码|文件|来源|相对|绝对)*(?:路径|文件名)/u, file);
+    assert.doesNotMatch(
+      source,
+      /(?:\bcopyText(?:ToClipboard)?\(|\bwriteText\(|\bcopyable\s*=\s*\{\{\s*text:|\bcopyable[^>]*>\s*\{)\s*[\w.]*?(?:path|filename|file)\b/iu,
+      file,
+    );
+  }
+});
+
 test("dev workbench boundary: product app keeps one DEV-only dynamic bridge", () => {
   const productFiles = [
     ...listFiles("web/src/erp"),
@@ -93,8 +107,8 @@ test("dev workbench boundary: source and styles live outside product directories
   for (const requiredPath of [
     "web/src/dev-workbench/DevWorkbenchRoutes.jsx",
     "web/src/dev-workbench/config/devRoutes.mjs",
-    "web/src/dev-workbench/pages/DevHubPage.jsx",
-    "web/src/dev-workbench/pages/DevDataPreparationPage.jsx",
+    "web/src/dev-workbench/pages/DevWorkbenchAreaPage.jsx",
+    "web/src/dev-workbench/pages/data-preparation/DataPreparationReport.jsx",
     "web/src/dev-workbench/pages/DevDatabaseMigrationPage.jsx",
     "web/src/dev-workbench/pages/DevQualityGatesPage.jsx",
     "web/src/dev-workbench/pages/DevDrillRecoveryPage.jsx",
@@ -208,11 +222,10 @@ test("dev workbench boundary: Node serve bridges are centralized outside browser
   );
 });
 
-test("dev workbench boundary: primary navigation exposes overview and four responsibility areas", () => {
+test("dev workbench boundary: primary navigation exposes four responsibility areas", () => {
   assert.deepEqual(
     DEV_WORKSPACE_NAV_ITEMS.map(({ key, route }) => ({ key, route })),
     [
-      { key: "overview", route: "/__dev" },
       {
         key: "product-engineering",
         route: "/__dev/product-engineering",
@@ -273,11 +286,15 @@ const businessDateRangeDependencies = [
     "react", "antd", "@ant-design/icons", "@/common/components/navigation/FilterChip.jsx",
     "@/common/components/navigation/FilterChipGroup.jsx", "@/common/components/overlay/OverlayScopeContext.mjs",
     "../../utils/businessDate.mjs", "../../utils/dateRange.mjs", "../../utils/filterDateRange.mjs",
-    "./BusinessFilterPopoverContent.jsx", "./filterDateRangePicker.css",
+    "./BusinessFilterPopoverContent.jsx", "./useDatePopup.js", "./filterDateRangePicker.css",
+  ])],
+  ["components/business-list/useDatePopup.js", new Set([
+    "@/common/components/overlay/OverlayScopeContext.mjs",
   ])],
   ["components/business-list/BusinessFilterPopoverContent.jsx", new Set([
     "react", "antd", "@ant-design/icons", "@/common/components/overlay/OverlayScopeContext.mjs",
     "@/common/components/overlay/FilterPopoverPanel.jsx",
+    "@/common/components/overlay/useAnchoredPopupSpace.js",
     "./BusinessFilterPanelContext.mjs",
   ])],
   ["components/business-list/BusinessFilterPanelContext.mjs", new Set(["react"])],
@@ -316,6 +333,7 @@ const selectValueSamplePresentationImports = new Set([
   "utils/referenceSelectOptions.mjs",
 ]);
 const toolbarSamplePresentationImports = new Set([
+  "components/business-list/recordActionIcons.jsx",
   "components/business-list/BusinessListLayout.jsx",
   "components/business-list/BusinessStatusFilter.jsx",
   "components/business-list/BusinessListToolbarActions.jsx",
@@ -329,6 +347,7 @@ const toolbarSamplePresentationImports = new Set([
 const commonSamplePresentationDependencies = [
   "web/src/common/components/overlay/OverlayScopeContext.mjs",
   "web/src/common/components/overlay/FilterPopoverPanel.jsx",
+  "web/src/common/components/overlay/useAnchoredPopupSpace.js",
   "web/src/common/components/overlay/filterPopoverPanel.css",
   "web/src/common/components/navigation/Directory.jsx",
   "web/src/common/components/navigation/directory.css",
@@ -363,10 +382,16 @@ const commonSamplePresentationDependencies = [
   "server/internal/unitpolicy/units.json",
 ];
 const allowedERPImportsByFile = new Map([
+  ...["ProductionMaterialReadback.jsx", "productionMaterialReadback.mjs"].map((file) => [
+    "web/src/dev-workbench/components/flow-state/" + file,
+    new Set(["utils/productionReadback.mjs"]),
+  ]),
   ["web/src/dev-workbench/config/devERPDesignPreview.mjs", new Set(["config/appRegistry.mjs"])],
   ["web/src/dev-workbench/erp-preview/entry.jsx", new Set(["styles/app.css"])],
   ["web/src/dev-workbench/erp-preview/previewAccounts.mjs", new Set(["config/appRegistry.mjs", "config/seedData.mjs"])],
+  ["web/src/dev-workbench/pages/DevFlowExplorerPage.test.mjs", new Set(["utils/productionRecordViews.mjs"])],
   ["web/src/dev-workbench/erp-preview/previewBusinessFixtures.mjs", new Set([
+    "utils/businessDate.mjs",
     "utils/masterDataOrderView.mjs",
     "utils/lifecycleScope.mjs",
     "utils/numeric20Scale6.mjs",
@@ -508,6 +533,7 @@ const allowedERPImportsByFile = new Map([
       "utils/businessProgress.mjs",
       "mobile/components/MobileFilterPopover.jsx",
       "mobile/components/MobileFilterChoices.jsx",
+      "mobile/components/MobileSubPage.jsx",
     ]),
   ],
   [
@@ -516,7 +542,7 @@ const allowedERPImportsByFile = new Map([
   ],
   [
     "web/src/dev-workbench/pages/devFlowViewContext.mjs",
-    new Set(["utils/workflowBusinessChain.mjs"]),
+    new Set(["utils/workflowBusinessChain.mjs", "utils/workflowFulfillment.mjs"]),
   ],
   [
     "web/src/dev-workbench/components/flow-state/TaskFulfillmentGuide.jsx",
@@ -564,7 +590,7 @@ const allowedERPImportsByFile = new Map([
   ],
   [
     "web/src/dev-workbench/components/DevUIFeedbackGuide.jsx",
-    new Set(["utils/modalSizes.mjs"]),
+    new Set(["utils/modalSizes.mjs", "components/business-list/RecordDetailLayout.jsx"]),
   ],
   [
     "web/src/dev-workbench/components/DevUIInputExamples.jsx",
@@ -577,9 +603,23 @@ const allowedERPImportsByFile = new Map([
       "utils/historySourceSelectOptions.mjs",
     ]),
   ],
+  ["web/src/dev-workbench/components/WorkbenchRecordList.jsx", new Set([
+    "components/business-list/BusinessListLayout.jsx",
+    "components/business-list/BusinessDetailsModal.jsx",
+  ])],
+  ["web/src/dev-workbench/components/WorkbenchObject.jsx", new Set(["components/business-list/BusinessDetailsModal.jsx"])],
   [
     "web/src/dev-workbench/pages/DevProductCoreChanges.jsx",
-    new Set(["components/business-list/BusinessDateInputs.jsx"]),
+    new Set([
+      "components/business-list/BusinessDateInputs.jsx",
+      "components/business-list/BusinessListLayout.jsx",
+      "components/business-list/BusinessListToolbarActions.jsx",
+      "components/business-list/ColumnOrderModal.jsx",
+      "components/business-list/BusinessFormPage.jsx",
+      "components/business-list/BusinessFormSection.jsx",
+      "components/business-list/BusinessDetailsModal.jsx",
+      "utils/moduleTableColumns.mjs",
+    ]),
   ],
   [
     "web/src/dev-workbench/components/flow-state/FinanceRulesView.jsx",
@@ -616,6 +656,7 @@ const allowedERPImportsByFile = new Map([
   [
     "web/src/dev-workbench/components/flow-state/WorkflowView.jsx",
     new Set([
+      "components/workflow/WorkflowTaskEventEntries.jsx",
       "utils/workflowTaskEventPresentation.mjs",
       "utils/workflowTaskBoard.mjs",
     ]),
@@ -701,12 +742,20 @@ test("finance trace imports only registered reads and presentation metadata", ()
   const presentation = read("web/src/erp/components/finance/financePaymentPresentation.jsx");
   assert.doesNotMatch(presentation, /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
   assert.deepEqual([...presentation.matchAll(/(?:from\s+|import\s*(?:\(\s*)?)["']([^"']+)["']/gu)].map((match) => match[1]), [
-    "react", "antd", "../../../common/consts/statuses.generated.mjs", "./financePaymentStatus.mjs",
+    "react", "../business-list/BusinessEventMark.jsx", "../../../common/consts/statuses.generated.mjs", "./financePaymentStatus.mjs",
   ]);
+  for (const [file, imports] of [
+    ["components/business-list/BusinessEventMark.jsx", ["react", "@ant-design/icons", "antd", "../../utils/businessStatusTone.mjs", "./businessEventMark.css"]],
+    ["utils/businessStatusTone.mjs", ["../../common/consts/statuses.generated.mjs"]],
+  ]) {
+    const source = read(`web/src/erp/${file}`);
+    assert.doesNotMatch(source, /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
+    assert.deepEqual([...source.matchAll(/(?:from\s+|import\s*(?:\(\s*)?)["']([^"']+)["']/gu)].map((match) => match[1]), imports);
+  }
   const status = read("web/src/erp/components/finance/financePaymentStatus.mjs");
   assert.doesNotMatch(status, /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
   assert.deepEqual([...status.matchAll(/(?:from\s+|import\s*(?:\(\s*)?)["']([^"']+)["']/gu)].map((match) => match[1]), [
-    "../../../common/consts/statuses.generated.mjs",
+    "../../utils/businessStatusTone.mjs", "../../../common/consts/statuses.generated.mjs",
   ]);
 });
 
@@ -768,6 +817,19 @@ test("flow explorer canvas stays independent of ERP internals", () => {
   assert.equal(isAllowedERPImport(canvas, "@/erp/components/business-list/BusinessTextArea.jsx"), false);
 });
 
+test("需求变更复用展示组件，列偏好和写入仍归工作台", () => {
+  const file = "web/src/dev-workbench/pages/DevProductCoreChanges.jsx";
+  const source = read(file);
+  for (const specifier of listERPImports(source)) {
+    assert.ok(isAllowedERPImport(file, specifier), specifier);
+    assert.match(specifier, /^@\/erp\/(?:components\/business-list\/|utils\/moduleTableColumns\.mjs$)/u);
+  }
+  assert.doesNotMatch(source, /erpPreferenceApi|setERPColumnOrder|useBusinessListToolbar/u);
+  assert.match(source, /saveProductChangeRecord\(command\)/u);
+  assert.match(source, /<BusinessOperationPanel\b/u);
+  assert.doesNotMatch(source, /title: ['"]操作['"]/u);
+});
+
 test("dev workbench boundary: ERP imports stay on explicit adapters and presentation samples", () => {
   const workbenchSources = listFiles("web/src/dev-workbench")
     .filter((file) => /\.(?:js|jsx|mjs)$/u.test(file))
@@ -781,6 +843,29 @@ test("dev workbench boundary: ERP imports stay on explicit adapters and presenta
     }
   }
   assert.deepEqual(unapproved, [], "Workbench imports must use approved ERP adapters and presentation samples");
+});
+
+test("sample layout, date and process access helpers stay scoped to their specific consumers", () => {
+  for (const [consumer, helper] of [
+    ["components/DevUIFeedbackGuide.jsx", "components/business-list/RecordDetailLayout.jsx"],
+    ["erp-preview/previewBusinessFixtures.mjs", "utils/businessDate.mjs"],
+    ["pages/DevFlowExplorerPage.test.mjs", "utils/productionRecordViews.mjs"],
+  ]) {
+    assert.equal(isAllowedERPImport("web/src/dev-workbench/" + consumer, "@/erp/" + helper), true);
+    assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevFlowExplorerPage.jsx", "@/erp/" + helper), false);
+    assert.doesNotMatch(read("web/src/erp/" + helper), /\b(?:fetch|XMLHttpRequest|WebSocket)\b|\/api\//u);
+  }
+});
+
+test("production readback is limited to the shared query and validated display model", () => {
+  const adapter = read("web/src/erp/utils/productionReadback.mjs");
+  assert.deepEqual([...adapter.matchAll(/from ['"]([^'"]+)['"]/gu)].map((entry) => entry[1]), [
+    "../../common/api/productionWipReadApi.mjs", "./productionWipModel.mjs",
+    "./productionOrderModel.mjs", "./productionWipModel.mjs",
+  ]);
+  const client = read("web/src/common/api/productionWipReadApi.mjs");
+  assert.deepEqual([...client.matchAll(/RpcMethod[.]production_wip[.](\w+)/gu)].map((entry) => entry[1]), ["GET_PRODUCTION_WIP"]);
+  assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", "@/erp/utils/productionReadback.mjs"), false);
 });
 
 test("shared API clients are independent of both application directories", () => {
@@ -959,13 +1044,18 @@ test("source samples use reference controls with local reads and no business ada
 test("toolbar sample reuses callback-driven exports within an isolated local context", () => {
   const file = "web/src/dev-workbench/components/DevUIBusinessToolbarExample.jsx";
   const source = read(file);
+  const icons = read("web/src/erp/components/business-list/recordActionIcons.jsx");
+  assert.deepEqual(listERPImports(icons), []);
+  assert.doesNotMatch(icons, /\b(?:fetch|XMLHttpRequest|WebSocket)\b|\/api\//u);
   for (const module of toolbarSamplePresentationImports) {
     assert.equal(isAllowedERPImport(file, `@/erp/${module}`), true);
     assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", `@/erp/${module}`), false);
   }
   assert.doesNotMatch(source, /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|useBusinessColumnOrder)\b|\/api\//u);
   const tools = source.match(/import\s*\{([^}]+)\}\s*from\s*['"]@\/erp\/components\/business-list\/BusinessListToolbarActions\.jsx['"]/u);
-  assert.deepEqual(tools[1].split(',').map((value) => value.trim()).filter(Boolean).sort(), ['BusinessListToolbarActions', 'downloadBusinessListCSV']);
+  assert.deepEqual(tools[1].split(',').map((value) => value.trim()).filter(Boolean).sort(), ['BusinessListToolbarActions', 'downloadBusinessList']);
+  assert.match(source, /downloadBusinessList\(\{\s*filename: `演示-[^,]+,\s*columns,\s*rows: filtered,/u);
+  assert.doesNotMatch(source, /onExportExcel|\.csv/iu);
   assert.match(source, /adminProfile: null,\s*moduleWorkspace: null/u);
   assert.match(source, /ERPPageActionsContext\.Provider value=\{null\}/u);
   for (const specifier of ['api/masterDataOrderApi.mjs', 'api/erpPreferenceApi.mjs', 'pages/InventoryLedgerPage.jsx', 'components/workflow/WorkflowTaskCalendar.jsx']) {
@@ -1043,6 +1133,8 @@ test("feedback sample modal dependencies remain presentation-only", () => {
     "react-router-dom",
     "antd",
     "../../utils/modalSizes.mjs",
+    "../../utils/businessFormSections.mjs",
+    "./BusinessFormBody.jsx",
     "./BusinessModal.jsx",
     "./BusinessFormPage.jsx",
     "./BusinessFormSectionScope.jsx",
@@ -1062,6 +1154,7 @@ test("feedback sample modal dependencies remain presentation-only", () => {
     "web/src/erp/components/business-list/BusinessFormModal.jsx",
     "web/src/erp/components/business-list/BusinessModal.jsx",
     "web/src/erp/utils/modalSizes.mjs",
+    "web/src/erp/utils/businessFormSections.mjs",
     "web/src/common/utils/feedbackConfig.mjs",
     "web/src/common/components/modal/AppModal.jsx",
     "web/src/common/components/layout/SurfacePanel.jsx",
@@ -1140,7 +1233,7 @@ test("typography samples only reuse the presentation-only cell stack", () => {
 
 test("date and mobile filters keep shared controls free of business I/O", () => {
   const mobileSample = "web/src/dev-workbench/components/DevControlStandards.jsx";
-  for (const component of ["MobileFilterPopover", "MobileFilterChoices"]) {
+  for (const component of ["MobileFilterPopover", "MobileFilterChoices", "MobileSubPage"]) {
     const specifier = `@/erp/mobile/components/${component}.jsx`;
     assert.equal(isAllowedERPImport(mobileSample, specifier), true);
     assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", specifier), false);
@@ -1154,10 +1247,17 @@ test("date and mobile filters keep shared controls free of business I/O", () => 
   const dependencies = new Map([
     ["web/src/erp/components/business-list/BusinessDateInputs.jsx", new Set([
       "react", "antd", "@ant-design/icons", "../../utils/dateRange.mjs", "./DateRangeFilter.jsx",
+      "./useDatePopup.js", "@/common/components/overlay/useAnchoredPopupSpace.js",
     ])],
     ...businessDateRangeDependencies.map(([file, imports]) => [`web/src/erp/${file}`, imports]),
     ["web/src/erp/utils/filterDateRange.mjs", new Set(["./businessDate.mjs", "./dateRange.mjs"])],
     ["web/src/erp/utils/businessDate.mjs", new Set()],
+    ["web/src/erp/mobile/components/MobileSubPage.jsx", new Set([
+      "react", "./MobileDetailHeader.jsx",
+    ])],
+    ["web/src/erp/mobile/components/MobileDetailHeader.jsx", new Set([
+      "react", "@ant-design/icons",
+    ])],
     ["web/src/erp/mobile/components/MobileFilterPopover.jsx", new Set([
       "react", "react-dom", "antd", "@ant-design/icons",
       "@/common/components/overlay/AnchoredControlPopover.jsx", "./mobileFilterPopover.css",
@@ -1181,6 +1281,7 @@ test("date and mobile filters keep shared controls free of business I/O", () => 
       "../overlay/OverlayScopeContext.mjs",
     ])],
     ["web/src/common/components/overlay/OverlayScopeContext.mjs", new Set(["react"])],
+    ["web/src/common/components/overlay/useAnchoredPopupSpace.js", new Set(["react", "./OverlayScopeContext.mjs"])],
     ["web/src/common/components/overlay/AnchoredControlPopover.jsx", new Set([
       "react", "antd", "@ant-design/icons", "./anchoredControlPopover.css",
     ])],
@@ -1224,10 +1325,14 @@ test("work-center samples keep direct business actions outside the presentation 
 
 test("business chain reading context retains a closed presentation adapter", () => {
   const file = "web/src/dev-workbench/pages/devFlowViewContext.mjs";
-  const module = "utils/workflowBusinessChain.mjs";
+  for (const projection of ["web/src/dev-workbench/config/devFulfillmentPresentation.mjs", "web/src/erp/utils/workflowFulfillment.mjs"]) {
+    assert.doesNotMatch(read(projection), /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
+  }
   for (const prefix of ["@/erp/", "../../erp/"]) {
-    assert.equal(isAllowedERPImport(file, `${prefix}${module}`), true);
-    assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", `${prefix}${module}`), false);
+    for (const module of ["utils/workflowBusinessChain.mjs", "utils/workflowFulfillment.mjs"]) {
+      assert.equal(isAllowedERPImport(file, `${prefix}${module}`), true);
+      assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", `${prefix}${module}`), false);
+    }
     for (const module of ["pages/PurchaseOrdersPage.jsx", "api/masterDataOrderApi.mjs", "config/businessModules.mjs", "config/commandCenter.mjs"]) {
       assert.equal(isAllowedERPImport(file, `${prefix}${module}`), false);
     }
@@ -1238,6 +1343,8 @@ test("business chain reading context retains a closed presentation adapter", () 
   assert.deepEqual(new Set(imports), new Set([
     "../../common/consts/workflowTaskDiscovery.generated.mjs",
     "../../erp/utils/workflowBusinessChain.mjs",
+    "../../erp/utils/workflowFulfillment.mjs",
+    "../config/devFulfillmentPresentation.mjs",
     "./devFlowStateQuery.mjs",
   ]));
 });
@@ -1277,6 +1384,10 @@ test("dev workbench boundary: resolved imports preserve module and file scope", 
   );
   const workflowFile =
     "web/src/dev-workbench/components/flow-state/WorkflowView.jsx";
+  const entries = "components/workflow/WorkflowTaskEventEntries.jsx";
+  assert.equal(isAllowedERPImport(workflowFile, `@/erp/${entries}`), true);
+  assert.equal(isAllowedERPImport(workflowFile, "@/erp/components/workflow/WorkflowTaskEventTrail.jsx"), false);
+  assert.doesNotMatch(read(`web/src/erp/${entries}`), /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|JsonRpc)\b|\/api\//u);
   for (const prefix of ["@/erp/", "../../../erp/"]) {
     assert.equal(
       isAllowedERPImport(

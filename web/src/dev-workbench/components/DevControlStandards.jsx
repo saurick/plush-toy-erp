@@ -1,18 +1,22 @@
 import React, { Suspense, cloneElement, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button, ConfigProvider, Typography } from 'antd'
-import { ReloadOutlined } from '@ant-design/icons'
+import { EyeOutlined, InfoCircleOutlined, ReloadOutlined, SkinOutlined } from '@ant-design/icons'
 import { Link, useLocation, useNavigationType, useSearchParams, useSubmit } from 'react-router-dom'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
+import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SlidingTabs from '@/common/components/navigation/SlidingTabs'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import WorkflowTaskStepNavigation, { workflowTaskStepPanelId } from '@/erp/components/workflow/WorkflowTaskStepNavigation.jsx'
-import { getWorkflowTaskActionStepAvailability, WORKFLOW_TASK_ACTION_STEPS } from '@/erp/utils/workflowTaskActionFlow.mjs'
+import { getWorkflowTaskActionStepAvailability, MOBILE_STEP_KEYS, WORKFLOW_TASK_ACTION_STEPS } from '@/erp/utils/workflowTaskActionFlow.mjs'
 import { WORKFLOW_TASK_RECEIPT_OUTCOMES } from '@/erp/utils/workflowTaskReceipt.mjs'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
+import MobileSubPage from '@/erp/mobile/components/MobileSubPage.jsx'
+import MobilePicker from '@/common/components/navigation/MobilePicker.jsx'
+import MobileMenuItem from '@/common/components/navigation/MobileMenuItem.jsx'
 import MobileListSearch, { MobileListSearchHost } from '@/common/components/navigation/MobileListSearch'
 import SearchMatch from '@/common/components/SearchMatch'
 import MobileFilterPopover from '@/erp/mobile/components/MobileFilterPopover.jsx'
@@ -27,13 +31,14 @@ import { useERPTheme } from '@/common/theme/erpTheme'
 import ERPThemeScope from '@/common/theme/ERPThemeScope'
 import OverlayScopeProvider from '@/common/components/overlay/OverlayScopeProvider.jsx'
 import { BusinessOperationPanel, BusinessSearchInput } from '@/erp/components/business-list/BusinessListLayout.jsx'
+import { WorkbenchSurface, WorkbenchToolbar, WorkbenchFacts } from './WorkbenchPattern.jsx'
 import BusinessChainDesignPicker from './flow-state/BusinessChainDesignPicker.jsx'
 import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 import { businessChainRoleHighlight } from '../config/devBusinessChainDesignView.mjs'
 import { CONTROL_USAGE_LOCATIONS } from '../config/devControlUsageLocations.mjs'
 import DevUIFeedbackExamples from './DevUIFeedbackExamples.jsx'
 import DevSharedComponentGuide, {
-  DATE_SAMPLE_KEYS, DevDateControlSelection, DevUIConsumerName, SHARED_COMPONENT_RULES,
+  ControlDeviceLabel, DATE_SAMPLE_KEYS, DEVICE_LABELS, DevDateControlSelection, DevUIConsumerName, SHARED_COMPONENT_RULES,
 } from './DevSharedComponentGuide.jsx'
 import DevControlUsageTable from './DevControlUsageTable.jsx'
 import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
@@ -75,6 +80,12 @@ const DevSupplierSelectExample = lazyWithDynamicImportRetry(
 const DevSourcePickerExample = lazyWithDynamicImportRetry(
   () => import('./DevUISourceExamples.jsx')
 )
+const SplitRecordExample = lazyWithDynamicImportRetry(
+  () => import('./DevUIFeedbackGuide.jsx').then(({ RecordPreviewExample }) => ({ default: RecordPreviewExample }))
+)
+const SplitWorkspaceExample = lazyWithDynamicImportRetry(
+  () => import('./DevUIFeedbackGuide.jsx').then(({ WorkspaceExample }) => ({ default: WorkspaceExample }))
+)
 const DevUIBusinessToolbarExample = lazyWithDynamicImportRetry(
   () => import('./DevUIBusinessToolbarExample.jsx')
 )
@@ -99,6 +110,8 @@ const COMPONENT_GUIDE = {
 
 const COLUMN_SETTINGS_KEYWORDS = ['调整表格列', '调整列', '列设置', '列顺序', '显示和隐藏列']
 const SEARCH_ALIASES = {
+  drawer: '详情抽屉 侧边面板 SidePanelLayout',
+  'split-divider': '拖动分栏 分栏拖动 拖拽分栏 分隔条 分割线 调整栏宽 双栏布局',
   'business-toolbar': COLUMN_SETTINGS_KEYWORDS.join(' '),
   'inherited-date': '行交期沿用整单 沿用整单交期',
   'source-picker': '单选供应商或批量选料',
@@ -108,30 +121,50 @@ const SEARCH_ALIASES = {
 }
 const DIRECT_COLUMN_USAGE = { example: 'toolbar-columns', anchors: [] }
 const MERMAID_SAMPLE = `flowchart LR
-  draft["填写申请"] --> review["审核资料"]
-  review -->|通过| complete(["确认完成"])
+  draft["填写申请"] submit@--> review["审核资料<br/><span class='erp-mermaid-node-caption'>审核岗</span>"]
+  review approved@-->|通过| complete(["确认完成"])
   review rejected@-.->|"退回"| revise["补充资料"]
   review stopped@-.->|"终止"| closed(["本次申请结束"])
-  revise --> review
+  revise resubmit@--> review
+  class resubmit diagramReturnWire
   class rejected,stopped diagramWarningWire
   class revise diagramBranch
   class closed diagramBranchTerminal`
 
 const MERMAID_SAMPLE_NODES = [
   { id: 'draft', label: '填写申请' },
-  { id: 'review', label: '审核资料' },
+  { id: 'review', label: '审核资料 · 审核岗' },
   { id: 'complete', label: '确认完成', terminal: true },
   { id: 'revise', label: '补充资料' },
   { id: 'closed', label: '本次申请结束', terminal: true },
 ]
 
-function MermaidSelectionSample() {
+const sampleLegend = {
+  scope: 'review',
+  rememberWidth: false,
+  nodes: MERMAID_SAMPLE_NODES.map((node) => ({ ...node, key: node.id, data: { 'graph-node': node.id } })),
+  edges: [
+    ['submit', 'draft', 'review', 'main', '送审'],
+    ['approved', 'review', 'complete', 'main', '通过'],
+    ['rejected', 'review', 'revise', 'exception', '退回'],
+    ['stopped', 'review', 'closed', 'exception', '终止'],
+    ['resubmit', 'revise', 'review', 'return', '重新提交'],
+  ].map(([id, from, to, kind, label]) => ({
+    id, key: id, from, to, kind, label, data: { 'graph-edge': id },
+  })),
+}
+
+function DiagramSelectionSample({ sampleTheme }) {
   const [selected, setSelected] = useState('complete')
   return (
-    <MermaidDiagram
+    <DiagramViewer
       chart={MERMAID_SAMPLE}
       label="示例审核流程"
-      interactiveNodes={MERMAID_SAMPLE_NODES}
+      heading={<strong>示例审核流程</strong>}
+      themeMode={sampleTheme}
+      connectionLegend={sampleLegend}
+      interactiveNodes={sampleLegend.nodes}
+      interactiveEdges={sampleLegend.edges}
       selectedNodeId={selected}
       onNodeSelect={(id) => setSelected((current) => current === id ? null : id)}
     />
@@ -141,6 +174,7 @@ function MermaidSelectionSample() {
 const TOPICS = [
   {
     key: 'business-form-modal',
+    device: 'desktop',
     directoryGroup: 'overlays',
     title: '业务编辑弹窗',
     component: 'BusinessFormModal',
@@ -164,6 +198,8 @@ const TOPICS = [
   },
   {
     key: 'app-modal',
+    device: 'shared',
+    mobileConsumer: { title: '规则阅读', task: '打开隐私与使用规则提示，核对标题、阅读链接与关闭后的焦点。' },
     directoryGroup: 'overlays',
     title: '通用弹窗',
     component: 'AppModal',
@@ -179,6 +215,8 @@ const TOPICS = [
   },
   {
     key: 'business-modal',
+    device: 'shared',
+    mobileConsumer: { title: '手机我的', task: '点切换至电脑版或退出登录，核对确认内容和取消后的返回位置。' },
     directoryGroup: 'overlays',
     title: '业务弹窗',
     component: 'BusinessModal',
@@ -194,14 +232,16 @@ const TOPICS = [
   },
   {
     key: 'drawer',
+    device: 'shared',
+    mobileConsumer: { title: '手机任务管理', task: '从关联任务进入抽屉，核对收起后的任务位置。' },
     directoryGroup: 'overlays',
-    title: '详情抽屉',
+    title: '详情分栏',
     component: 'AppDrawer',
-    description: '从侧边打开记录摘要，退出后继续查看来源。',
+    description: '电脑端可拖动中间的分隔条。查阅时可操作来源，开始办理后锁定当前对象。窄栏单独显示内容，返回后保留来源。',
     usageInSample: true,
     usageRules: [
       ['标题与上下文', 'required', '说明正在查看的对象，保留来源记录的上下文。', 'heading'],
-      ['侧边展开', 'default', '共享组件处理滚动、遮罩和焦点，按 Esc 可关闭。', 'frame'],
+      ['侧边展开', 'default', '任务信息和进度详情默认占右侧 45%，办理默认占 60%，普通记录详情默认占 35%。拖动分隔条调宽，聚焦面板后按 Esc 返回。', 'frame'],
       ['宽度与附加动作', 'optional', '按内容选择宽度，只呈现当前任务所需的动作。', 'body'],
     ],
     checks: ['打开采购摘要，核对标题和内容。', '按 Esc 关闭，核对焦点和来源状态。'],
@@ -209,6 +249,7 @@ const TOPICS = [
   },
   {
     key: 'alert-dialog',
+    device: 'desktop',
     directoryGroup: 'feedback',
     title: '会话提示',
     component: 'AlertDialog',
@@ -229,6 +270,8 @@ const TOPICS = [
   },
   {
     key: 'feedback',
+    device: 'shared',
+    mobileConsumer: { title: '手机我的', task: '调整显示设置，核对保存状态和失败后的重试入口。' },
     directoryGroup: 'patterns',
     title: '操作反馈',
     summary: '复制成功提示',
@@ -249,21 +292,23 @@ const TOPICS = [
   },
   {
     key: 'attachment-drawer',
+    device: 'desktop',
     directoryGroup: 'patterns',
-    title: '抽屉内查看附件',
+    title: '分栏内查看附件',
     summary: '附件预览和逐层返回',
-    description: '打开采购单摘要，在抽屉内预览附件，关闭后继续查看同一份摘要。',
+    description: '打开采购单摘要，在右栏预览附件，关闭后继续查看同一份摘要。',
     usageRules: [
       ['来源记录', 'required', '从当前记录详情打开附件，保留记录上下文。'],
       ['附件预览', 'conditional', '有可查看的附件且具备权限时打开预览。'],
-      ['逐层返回', 'default', '关闭预览后保留抽屉，焦点归还给预览入口。'],
+      ['逐层返回', 'default', '关闭预览后保留右栏，焦点归还给预览入口。'],
     ],
-    checks: ['打开上下文抽屉，再打开附件预览。', '关闭预览，核对原摘要仍在。', '关闭抽屉，回到来源入口。'],
+    checks: ['打开上下文面板，再打开附件预览。', '关闭预览，核对原摘要仍在。', '关闭右栏，回到来源入口。'],
     componentRefs: ['AppDrawer', 'BusinessModal'],
     consumer: { ...PURCHASE_PAGE, task: '打开记录详情及其附件，核对逐层关闭和焦点恢复。' },
   },
   {
     key: 'danger-confirm',
+    device: 'desktop',
     directoryGroup: 'patterns',
     title: '危险操作确认',
     summary: '作废草稿、默认取消和结果',
@@ -279,6 +324,7 @@ const TOPICS = [
   },
   {
     key: 'business-form',
+    device: 'desktop',
     directoryGroup: 'patterns',
     title: '业务表单与明细',
     variants: [
@@ -335,6 +381,7 @@ const TOPICS = [
   },
   {
     key: 'source-picker',
+    device: 'desktop',
     directoryGroup: 'overlays',
     title: '来源选择',
     component: 'SourceImportPickerModal',
@@ -377,6 +424,8 @@ const TOPICS = [
   },
   {
     key: 'product-image-preview',
+    device: 'shared',
+    mobileConsumer: { title: '手机工作台', task: '在业务汇总中点产品图片，关闭后继续查看当前记录。' },
     directoryGroup: 'overlays',
     title: '图片预览',
     component: 'BusinessImagePreview',
@@ -396,6 +445,8 @@ const TOPICS = [
   },
   {
     key: 'product-attachment-thumbnail',
+    device: 'shared',
+    mobileConsumer: { title: '手机工作台', task: '核对业务汇总卡片中的产品缩略图与预览。' },
     directoryGroup: 'overlays',
     title: '产品附件缩略图',
     component: 'ProductAttachmentThumbnail',
@@ -409,6 +460,8 @@ const TOPICS = [
   },
   {
     key: 'business-image-placeholder',
+    device: 'shared',
+    mobileConsumer: { title: '手机任务管理', task: '在没有产品图的任务卡片中核对占位状态。' },
     directoryGroup: 'feedback',
     title: '图片占位',
     component: 'BusinessImagePlaceholder',
@@ -420,7 +473,55 @@ const TOPICS = [
     consumer: { ...getBusinessPagePresentation('sales-orders'), task: '查看没有可用产品图片的记录，核对缩略图位置上的提示。' },
   },
   {
+    key: 'split-divider',
+    device: 'desktop',
+    directoryGroup: 'navigation',
+    title: '左右分栏',
+    component: 'SplitDivider',
+    summary: '固定并排或拖动分隔条，调整目录、详情和两个工作区的宽度',
+    description: '拖动短竖条调整栏宽，双击恢复默认，拖动中按 Esc 取消。左侧组件目录会记住宽度，样例内的调整只用于演示。固定分栏没有手柄，空间不足时自动换行。',
+    variants: [
+      { value: 'docs', label: '可拖动分栏', keywords: '目录与正文 文档阅读 项目文档 文档目录 DevDocsLayout SplitLayout useSplitWidth 流程跟踪 建模工作台 步骤详情' },
+      { value: 'fixed', label: '固定分栏', keywords: '并排阅读 固定布局 无手柄' },
+      { value: 'records', label: '列表与详情', keywords: 'RecordDetailLayout 审计 系统操作记录 历史记录中心 生产记录' },
+      { value: 'workspace', label: '页头分栏', keywords: 'WorkspaceSplitter useWorkspaceWidth BusinessSplitWorkspace 双工作区 双页对照' },
+    ],
+    usageRules: [
+      ['可拖动分栏', 'default', '目录默认占 25%，正文占 75%。用 SplitLayout 开启 resizable，按用途配置 initialRatio 和两侧最小宽度。文档阅读等有专用窄屏操作的布局可直接复用 SplitDivider。'],
+      ['固定分栏', 'conditional', '只需并排对照、无需调宽时，用默认的 SplitLayout。空间不足时上下排列。卡片内字段继续用普通网格。'],
+      ['列表与详情', 'conditional', '连续换行核对时用 RecordDetailLayout。它用 SplitDivider 调整右栏，宽度不足时沿用单条详情入口。'],
+      ['页头分栏', 'conditional', '两个独立页面用 BusinessSplitWorkspace。内部由 WorkspaceSplitter 按比例调宽，各页的查询和选中项互不影响。'],
+    ],
+    checks: [
+      '切换左侧条目，再拖动分隔条，核对选中内容保持不变。',
+      '聚焦分隔条，用左右方向键微调，按 Enter 恢复默认。',
+      '切到页头分栏，在采购订单中搜索填充棉，核对右侧收货记录保持不变。',
+    ],
+    componentRefs: ['SplitLayout', 'useSplitWidth', 'RecordDetailLayout', 'WorkspaceSplitter', 'useWorkspaceWidth'],
+    ruleHeading: '2-根据任务选择容器',
+    consumer: { title: '文档与规范、历史记录中心、系统操作记录', task: '在项目文档拖动目录右侧的分隔条。在历史或审计列表选中记录，拖动详情左缘，再从页头打开第二个页面。' },
+  },
+  {
+    key: 'workbench-layout',
+    device: 'desktop',
+    directoryGroup: 'patterns',
+    title: '工作台页面布局',
+    component: 'WorkbenchSurface',
+    summary: '标题与页签、集中操作、内容区',
+    description: '切换场景与步骤，观察操作和内容随同一选择更新。浅色使用白底，暗色随主题切换。',
+    usageRules: [
+      ['页头', 'required', '标题与一级页签同区，放页面级搜索、刷新和导出。'],
+      ['操作区', 'conditional', '把二级页签、筛选、重读和当前对象的动作集中在同一块。关联链接随操作显示，窄屏按组换行，纯阅读页不占空栏。'],
+      ['内容区', 'required', '图、表和结果说明共用一个内容区，按需分节或分栏。图例、缩放和节点详情跟随图形。'],
+    ],
+    checks: ['切换到步骤明细，对照同一步骤的输入与结果。', '前后切换步骤，核对操作按钮可用状态和标题。', '切换外观，核对三块背景和间距。'],
+    componentRefs: ['DevPageHeader', 'WorkbenchToolbar', 'WorkbenchObject', 'WorkbenchSection'],
+    ruleHeading: 'workbench-patterns',
+    consumer: { title: '建模工作台、规则与事实', task: '在场景路线中逐步试走，选择状态查看转换条件。' },
+  },
+  {
     key: 'business-toolbar',
+    device: 'desktop',
     directoryGroup: 'patterns',
     title: '业务工具栏组合',
     summary: '采购与生产对照、职责标注与增长场景',
@@ -430,6 +531,9 @@ const TOPICS = [
       ['内容分类', 'conditional', '少量稳定分类用左侧下划线页签并保持挂载，较多分类按组点选。'],
       ['同范围展示', 'optional', '按任务提供明细与分布或列表与日历切换，保留原查询范围。'],
       ['查询、工具与主动作', 'optional', '按任务和权限组合搜索、筛选、列设置及记录动作。'],
+      ['记录操作', 'required', '按权限固定分组与顺序，切换记录仅更新可用性和禁用原因。整栏最多直显 10 项，任务协作 1、业务办理 4、查看与关联 3、打印与输出 2、单据处理 2。其他操作和超限项放入更多操作。'],
+      ['动作图标', 'required', '主栏和更多操作都用左侧线性图标配文字。同一动作沿用同一图标，禁用时图文一起置灰，分类标题只显示文字。'],
+      ['宽度与计数', 'required', '放不下时继续按优先级收纳。质检判定两项一起移动。更多操作显示收纳数量，操作说明列出全部授权动作。'],
       ['分类或选项增长', 'conditional', '分类增多时核对导航位置，数据选项增多时使用可搜索筛选。'],
     ],
     checks: [
@@ -438,7 +542,8 @@ const TOPICS = [
       '往返四种业务，查看详情、翻页、调整列和导出；恢复示例后回到初始状态。',
     ],
     componentRefs: [
-      'BusinessToolbarWorkspace', 'BusinessOperationPanel', 'BusinessDataTable',
+      'BusinessToolbarWorkspace', 'BusinessOperationPanel', 'BusinessDataTable', 'SelectionActionBar',
+      'RecordActionGuide', 'BusinessActionTooltip',
       'BusinessViewSwitch', 'BusinessStatusFilter', 'ColumnOrderModal',
     ],
     ruleHeading: 'business-toolbar-composition',
@@ -446,6 +551,7 @@ const TOPICS = [
   },
   {
     key: 'table',
+    device: 'desktop',
     directoryGroup: 'tables',
     title: '数据表格',
     component: 'AppTable',
@@ -477,6 +583,7 @@ const TOPICS = [
   },
   {
     key: 'pagination',
+    device: 'desktop',
     directoryGroup: 'tables',
     title: '分页',
     component: 'AppPagination',
@@ -498,7 +605,51 @@ const TOPICS = [
     consumer: { ...MATERIAL_PAGE, task: '操作主列表的页码、每页条数和筛选，核对记录范围与读取恢复。' },
   },
   {
+    key: 'mobile-menu-item',
+    device: 'mobile',
+    directoryGroup: 'navigation',
+    title: '手机菜单行',
+    component: 'MobileMenuItem',
+    summary: '图标、名称、当前值与操作反馈',
+    description: '点整行修改示例的明暗模式，选择后在菜单右侧查看当前值。',
+    usageRules: [
+      ['菜单摘要', 'required', '名称说明操作，右侧显示当前选择。点整行和点箭头打开同一个入口。'],
+    ],
+    checks: ['选择暗色，核对菜单右侧的值。再次打开并取消，检查选择是否保留。'],
+    consumer: { title: '手机我的', task: '查看显示设置的当前模式和主题色，核对保存失败提醒。' },
+  },
+  {
+    key: 'mobile-subpage',
+    device: 'mobile',
+    directoryGroup: 'navigation',
+    title: '手机二级页面',
+    component: 'MobileSubPage',
+    summary: '从菜单进入详情，返回原入口',
+    description: '从“关于系统”进入二级页，查看版本信息，再用页头返回键或 Esc 回到菜单。',
+    usageRules: [
+      ['进入与返回', 'required', '进入后保留标题和返回键，隐藏主导航。返回时恢复原入口焦点。'],
+    ],
+    checks: ['打开关于系统，核对标题和版本。', '点左上角返回，核对菜单焦点。'],
+    consumer: { title: '手机我的', task: '打开显示设置、修改密码或关于系统，返回后核对原位置。' },
+  },
+  {
+    key: 'mobile-picker',
+    device: 'mobile',
+    directoryGroup: 'navigation',
+    title: '手机底部单选',
+    component: 'MobilePicker',
+    componentRefs: ['MobileMenuItem'],
+    summary: '菜单摘要与单选回填',
+    description: '通过菜单查看已选值。底部列表只显示可选项，选中即收起。',
+    usageRules: [
+      ['当前选择', 'required', '菜单右侧保留当前值。打开面板后勾选同一项，关闭时保留原选择。'],
+    ],
+    checks: ['选择仓库，核对菜单摘要。再次打开后按 Esc，核对岗位保持不变。'],
+    consumer: { title: '手机我的', task: '超级管理员从查看岗位切换任务范围。' },
+  },
+  {
     key: 'mobile-list-continuation',
+    device: 'mobile',
     directoryGroup: 'tables',
     title: '手机长列表续读',
     component: 'MobileListContinuation',
@@ -512,6 +663,7 @@ const TOPICS = [
   },
   {
     key: 'inputs',
+    device: 'desktop',
     directoryGroup: 'patterns',
     title: '基础输入',
     summary: '文本、备注、选择与项目主题',
@@ -531,6 +683,8 @@ const TOPICS = [
   },
   {
     key: 'input',
+    device: 'shared',
+    mobileConsumer: { title: '手机我的', task: '打开修改密码，核对输入、校验和提交中的禁用状态。' },
     directoryGroup: 'inputs',
     title: '单行输入',
     component: 'Input',
@@ -545,6 +699,8 @@ const TOPICS = [
   },
   {
     key: 'text-area',
+    device: 'shared',
+    mobileConsumer: { title: '手机任务办理', task: '填写办理说明，核对多行输入、清空和返回。' },
     directoryGroup: 'inputs',
     title: '多行文本',
     component: 'BusinessTextArea',
@@ -560,6 +716,7 @@ const TOPICS = [
   },
   {
     key: 'help',
+    device: 'desktop',
     directoryGroup: 'feedback',
     title: '补充说明',
     component: 'SupplementalHelp',
@@ -577,13 +734,16 @@ const TOPICS = [
       '悬停或 Tab 聚焦备注旁的 ⓘ，点击固定后再点一次收起。',
       '核对生产路线、库存口径和密度对照。在弹窗中打开说明，按 Esc 核对弹窗与草稿。',
       '打开页面帮助，核对完整内容；警告不随说明开关隐藏。',
+      '在可交互设计的仓储管理打开采购收货帮助，逐项展开工作台步骤并核对办理输入、岗位和结果。',
     ],
-    componentRefs: ['SupplementalHelp', 'BusinessHelpLabel', 'ERPAppearanceHelp'],
+    componentRefs: ['SupplementalHelp', 'BusinessHelpLabel', 'ERPAppearanceHelp', 'BusinessPageHelpTrigger', 'PurchaseReceiptPageGuide', 'BusinessStepFlow'],
     ruleHeading: 'input-hints',
     consumer: { ...TASK_PAGE, task: '在任务详情查看进度或处理记录的范围说明，再核对字段说明、完整页面帮助和原有警告。' },
   },
   {
     key: 'select',
+    device: 'shared',
+    mobileConsumer: { title: '手机岗位入口', task: '多岗位账号在任务区顶部搜索岗位并切换，核对当前选择。' },
     directoryGroup: 'inputs',
     title: '下拉选择',
     component: 'AppSelect',
@@ -620,6 +780,7 @@ const TOPICS = [
   },
   {
     key: 'filter-select',
+    device: 'desktop',
     directoryGroup: 'filters',
     title: '筛选下拉',
     component: 'FilterSelect',
@@ -638,6 +799,8 @@ const TOPICS = [
   },
   {
     key: 'search-input',
+    device: 'shared',
+    mobileConsumer: { title: '手机工作台', task: '在业务汇总中提交关键词，清空后核对结果范围。' },
     directoryGroup: 'filters',
     title: '搜索框',
     component: 'SearchInput',
@@ -652,13 +815,14 @@ const TOPICS = [
   },
   {
     key: 'chain-view-picker',
+    device: 'desktop',
     directoryGroup: 'inputs',
     title: '流程范围与岗位高亮',
     component: 'BusinessChainDesignPicker',
     summary: '分组选择，流程范围单选、岗位高亮多选',
     description: '流程范围点选即切换。岗位高亮可同时勾选采购和仓库，查看各自和共同参与的示例步骤。',
     usageRules: [
-      ['流程范围单选', 'required', '画布保有一个当前范围，选择后更新按钮内容并收起面板。'],
+      ['流程范围单选', 'required', '链路图的流程范围、按场景看的业务链路和窄屏链路用例共用分组面板。点选后更新按钮内容并收起面板。'],
       ['岗位多选', 'optional', '需要比较时可连续勾选岗位，共同参与步骤带「共同」标记。'],
       ['键盘操作', 'default', '单选用方向键和 Enter，多选用 Tab 和空格，Esc 关闭后回到入口。'],
     ],
@@ -673,6 +837,7 @@ const TOPICS = [
   },
   {
     key: 'date',
+    device: 'desktop',
     directoryGroup: 'inputs',
     title: '日期输入',
     component: 'DateInput',
@@ -687,6 +852,7 @@ const TOPICS = [
   },
   {
     key: 'inherited-date',
+    device: 'desktop',
     directoryGroup: 'inputs',
     title: '整单与行交期',
     component: 'InheritedDateInput',
@@ -702,6 +868,7 @@ const TOPICS = [
   },
   {
     key: 'date-time',
+    device: 'desktop',
     directoryGroup: 'inputs',
     title: '日期时间',
     component: 'DateTimeInput',
@@ -716,6 +883,7 @@ const TOPICS = [
   },
   {
     key: 'date-range',
+    device: 'desktop',
     directoryGroup: 'filters',
     title: '日期范围筛选',
     component: 'DateRangeFilter',
@@ -730,6 +898,7 @@ const TOPICS = [
   },
   {
     key: 'directory',
+    device: 'desktop',
     directoryGroup: 'navigation',
     title: '目录导航',
     component: 'Directory',
@@ -740,7 +909,7 @@ const TOPICS = [
         value: 'flat',
         label: '一级目录',
         keywords: '平级 无子项 详情目录 加工合同 回货进度',
-        consumer: { ...getBusinessPagePresentation('processing-contracts'), task: '选择加工合同并打开详情，核对目录跳转和滚动高亮。用一条明细的采购订单核对短详情的目录。' },
+        consumer: { ...getBusinessPagePresentation('processing-contracts'), task: '打开加工合同或质检详情，核对宽栏左侧目录、窄栏顶部目录及滚动高亮。应收详情仅有单据信息时，直接显示标题和正文。' },
       },
     ],
     usageRules: [
@@ -753,22 +922,25 @@ const TOPICS = [
     consumer: { title: '项目文档、版本发布', task: '在项目文档核对分支开合和章节定位。在版本发布的操作记录详情中核对一级目录跳转和滚动高亮。' },
   },
   {
-    key: 'mermaid-diagram',
+    key: 'diagram-viewer',
+    device: 'desktop',
     directoryGroup: 'navigation',
-    title: 'Mermaid 图表',
-    component: 'MermaidDiagram',
-    description: '用一张示例流程图查看办理顺序、分支和退回后的步骤。',
+    title: '图形查看器',
+    component: 'DiagramViewer',
+    description: '查看流程图、关系图和场景路线。用 Mermaid 审核流程示例核对分支和退回后的步骤。',
     usageRules: [
-      ['图表名称与方向', 'required', '提供清楚的图表名称，在流程图源码中明确初始方向。'],
-      ['默认适应全图', 'default', '首次按画布可用空间显示整张图。流程图切换布局后重新适应全图。'],
+      ['图表名称与方向', 'required', '提供清楚的图表名称，标明流程图的初始方向。'],
+      ['默认适应全图', 'default', '首次按画布大小显示全图。同一上级下的独立事项按可用宽度分列，文档正文中的结构图随栏宽换行。'],
       ['交互图与详细样式', 'conditional', '可查看节点或关系的流程图默认采用详细样式。节点名称优先，已有对象类型和岗位可作为辅助文字，关系标签随图导出。短图解和打印图采用简洁样式。'],
-      ['异常用色与线型', 'conditional', '用带动作文字的橙色虚线标记异常路径，异常终态用闭合的橙色轮廓。'],
+      ['异常用色与线型', 'conditional', '条件分支用橙色等距虚线，异常分支用红色长短虚线，恢复与回接用绿色实线。往返箭头分开，密集处用编号对应图下的完整条件。异常终态用闭合的橙色轮廓。'],
       ['选中与键盘焦点', 'conditional', '点选节点查看贴形细环。用 Tab 移动焦点，按 Enter 或空格切换选中，焦点标记仍指向当前节点。'],
-      ['查看细节', 'optional', '可适配宽度、缩放或全屏查看。退出全屏后重新适应全图，焦点回到全屏入口。'],
-      ['导出 SVG', 'optional', '以当前布局和配色导出完整 SVG。'],
+      ['连线图例', 'conditional', '有登记连线时按类型计数。点图例可多选，点单线查看起止与条件。宽屏拖动图例左缘可调宽，双击恢复默认，拖动中按 Esc 取消。图例可收起，窄屏移到图下。'],
+      ['查看细节', 'required', '工具栏固定显示方向、适应全图、适配宽度、缩小、比例、放大、重置、导出和全屏。方向固定时保留按钮并说明原因。退出全屏时焦点回到全屏入口，文档结构图恢复进入前的缩放和位置。'],
+      ['导出 SVG', 'required', '以当前布局和配色导出完整 SVG。链路图在同一位置选择导出格式。'],
     ],
     checks: [
       '首次打开核对完整流程。切换横向与纵向布局，核对节点和连线。',
+      '同时勾选异常分支和恢复与回接，拖动图例左缘，核对高亮保持。点选退回连线再恢复图例选择。展开全部图例核对无向关联。',
       '依次点「适配宽度」「放大」「重置 100%」，观察比例变化。',
       '进入全屏后按 Esc，核对适应全图和焦点恢复。',
       '导出 SVG，再打开文件核对整张图。',
@@ -780,6 +952,7 @@ const TOPICS = [
   },
   {
     key: 'tabs',
+    device: 'desktop',
     directoryGroup: 'navigation',
     title: '内容页签',
     component: 'SlidingTabs',
@@ -794,6 +967,8 @@ const TOPICS = [
   },
   {
     key: 'tab-list',
+    device: 'shared',
+    mobileConsumer: { title: '手机进度', task: '切换进度视图，核对选中指示和对应内容。' },
     directoryGroup: 'navigation',
     title: '受控页签条',
     component: 'SlidingTabList',
@@ -808,10 +983,12 @@ const TOPICS = [
   },
   {
     key: 'task-steps',
+    device: 'shared',
+    mobileConsumer: { title: '手机任务管理', task: '打开一项待办，核对任务信息、任务办理与结果回执的可用状态。' },
     directoryGroup: 'navigation',
     title: '任务处理三步',
     component: 'WorkflowTaskStepNavigation',
-    description: '桌面任务抽屉和手机任务页共用步骤、锁定提示及键盘切换。',
+    description: '桌面任务分栏和手机任务页共用步骤、锁定提示及键盘切换。',
     usageRules: [
       ['步骤与正文对应', 'required', '保持步骤条挂载，每个步骤对应自己的正文。'],
       ['回执开放条件', 'required', '只有实际提交反馈或已结束任务才能进入结果回执。'],
@@ -821,6 +998,8 @@ const TOPICS = [
   },
   {
     key: 'segmented',
+    device: 'shared',
+    mobileConsumer: { title: '手机工作台', task: '切换待办与业务汇总，核对当前视图。' },
     directoryGroup: 'navigation',
     title: '分段选择',
     component: 'SlidingSegmented',
@@ -835,6 +1014,8 @@ const TOPICS = [
   },
   {
     key: 'filter-chip',
+    device: 'shared',
+    mobileConsumer: { title: '手机任务管理', task: '点待办快捷筛选，核对选中状态、数量和任务列表。' },
     directoryGroup: 'filters',
     title: '筛选按钮',
     component: 'FilterChip',
@@ -849,6 +1030,8 @@ const TOPICS = [
   },
   {
     key: 'filter-chip-group',
+    device: 'shared',
+    mobileConsumer: { title: '手机任务管理', task: '打开筛选，切换条件并检查同组互斥选择。' },
     directoryGroup: 'filters',
     title: '筛选按钮组',
     component: 'FilterChipGroup',
@@ -863,6 +1046,8 @@ const TOPICS = [
   },
   {
     key: 'navigation',
+    device: 'shared',
+    mobileConsumer: { title: '手机任务管理', task: '切换任务状态、展示方式与筛选条件，核对各自影响的内容。' },
     directoryGroup: 'patterns',
     title: '页签与视图',
     summary: '区分页签、分段与筛选',
@@ -884,6 +1069,7 @@ const TOPICS = [
   },
   {
     key: 'filter-popover',
+    device: 'desktop',
     directoryGroup: 'patterns',
     title: '筛选浮层组合',
     description: '从筛选按钮打开条件面板，调整状态、从右上角清空并收起。',
@@ -899,6 +1085,8 @@ const TOPICS = [
   },
   {
     key: 'filters',
+    device: 'shared',
+    mobileConsumer: { title: '手机任务管理', task: '打开顶栏搜索，组合快捷项和筛选条件，返回后核对浏览位置。' },
     directoryGroup: 'patterns',
     title: '筛选与搜索',
     summary: '缩小同一份结果',
@@ -907,7 +1095,7 @@ const TOPICS = [
     usageRules: [
       ['结果范围', 'required', '搜索和筛选缩小当前查询范围，保留正在生效的条件。', 'result'],
       ['常用条件', 'optional', '用快捷按钮呈现同组常用条件，有数量时随文字显示。', 'quick'],
-      ['手机快捷项', 'conditional', '保留 32px 外观和至少 44px 可触区，窄屏同一行横向滚动。', 'mobile-quick'],
+      ['手机快捷项', 'conditional', '进度、工作台和任务管理共用操作行。按钮外框高 36px，点按范围高 44px。数量紧跟名称，窄屏横向滑动快捷项，右侧工具保持固定。', 'mobile-quick'],
       ['主搜索', 'optional', '手机点右上角放大镜进入顶栏。在同一行选择快捷筛选或打开漏斗，窄屏先露出选中项。提交后显示结果和命中词，取消或浏览器返回恢复浏览位置。', 'search'],
       ['次级条件', 'conditional', '集中在「筛选」浮层。条件即时生效，可连续调整后收起。', 'secondary'],
       ['面板清空', 'default', '清除面板里可重置的条件。关键词由搜索框单独清除。', 'clear'],
@@ -922,6 +1110,8 @@ const TOPICS = [
   },
   {
     key: 'actions',
+    device: 'shared',
+    mobileConsumer: { title: '手机任务办理', task: '检查底部主要动作及提交时的禁用反馈。' },
     directoryGroup: 'feedback',
     title: '按钮',
     component: 'Button',
@@ -943,6 +1133,8 @@ const TOPICS = [
   },
   {
     key: 'app-empty',
+    device: 'shared',
+    mobileConsumer: { title: '手机任务管理', task: '输入未命中的关键词，核对空提示并清除搜索。' },
     directoryGroup: 'feedback',
     title: '空提示',
     component: 'AppEmpty',
@@ -958,6 +1150,8 @@ const TOPICS = [
   },
   {
     key: 'empty',
+    device: 'shared',
+    mobileConsumer: { title: '手机任务管理', task: '核对任务卡片首次加载、刷新、失败重试和空结果。' },
     directoryGroup: 'patterns',
     title: '页面状态',
     summary: '空提示规格、加载与恢复',
@@ -980,6 +1174,7 @@ const TOPICS = [
   },
   {
     key: 'counts',
+    device: 'desktop',
     directoryGroup: 'feedback',
     title: '数字提醒',
     component: 'NavigationCountBadge',
@@ -1004,8 +1199,22 @@ const TOPICS = [
   componentRefs,
 }))
 
+const NAVIGATION_ENTRY_OPTIONS = [
+  { label: '电脑版', value: 'desktop' },
+  { label: '手机版', value: 'mobile' },
+]
+
+const DEVICE_OPTIONS = [
+  { label: '全部', value: 'all' },
+  ...NAVIGATION_ENTRY_OPTIONS,
+]
+
+function appliesTo(topic, device) {
+  return device === 'all' || topic.device === 'shared' || topic.device === device
+}
+
 const PRIMARY_COMPONENTS = new Map(
-  TOPICS.filter(({ component }) => component).map((topic) => [topic.component.toLowerCase(), topic])
+  TOPICS.filter(({ component }) => component).map(({ component, key }) => [component.toLowerCase(), key])
 )
 const DIRECTORY_GROUPS = [
   { key: 'inputs', label: '录入与选值' },
@@ -1017,13 +1226,13 @@ const DIRECTORY_GROUPS = [
   { key: 'patterns', label: '组合样例' },
 ]
 
-function findDirectoryEntries(query) {
+function findDirectoryEntries(query, topics) {
   const words = query.trim().toLowerCase().split(/\s+/u).filter(Boolean)
   const exact = PRIMARY_COMPONENTS.get(words.join(''))
-  if (exact) return [{ topic: exact }]
-
-  const primary = words.map((word) => PRIMARY_COMPONENTS.get(word)).find(Boolean)
-  return (primary ? [primary] : TOPICS).flatMap((topic) => {
+  const primary = exact || words.map((word) => PRIMARY_COMPONENTS.get(word)).find(Boolean)
+  const candidates = primary ? topics.filter(({ key }) => key === primary) : topics
+  if (exact) return candidates.map((topic) => ({ topic }))
+  return candidates.flatMap((topic) => {
     const related = topic.componentRefs
       .map((reference) => reference.split('/').at(-1))
       .filter((name) => !PRIMARY_COMPONENTS.has(name.toLowerCase()))
@@ -1140,19 +1349,14 @@ function CountExample({ usageExample }) {
   )
 }
 
-const NAVIGATION_ENTRY_OPTIONS = [
-  { label: '电脑版', value: 'desktop' },
-  { label: '手机版', value: 'mobile' },
-]
-
 const NAVIGATION_BATCH_FILTERS = [
   { label: '不限状态', value: 'all', count: 5 },
   { label: '可用', value: 'available', count: 3 },
   { label: '冻结', value: 'frozen', count: 2 },
 ]
 
-function NavigationExample({ only, usageExample }) {
-  const [entry, setEntry] = useState('desktop')
+function NavigationExample({ only, usageExample, sampleDevice }) {
+  const [entry, setEntry] = useState(sampleDevice === 'mobile' ? 'mobile' : 'desktop')
   const [batchFilter, setBatchFilter] = useState('all')
   const canClear = usageExample === 'batch-clear'
   useLayoutEffect(() => {
@@ -1357,6 +1561,139 @@ const PICKER_EXAMPLE_ROLE_GROUPS = [
   { key: 'absent', label: '本图暂无节点', options: [{ value: 'finance', label: '财务' }] },
 ]
 
+function MobilePickerExample({ appearance = false }) {
+  const [open, setOpen] = useState(false)
+  const title = appearance ? '明暗模式' : '查看岗位'
+  const choices = appearance ? ['跟系统', '浅色', '暗色'] : ['全部岗位', '业务', '仓库']
+  const [choice, setChoice] = useState(choices[0])
+  const Icon = appearance ? SkinOutlined : EyeOutlined
+  return (
+    <div className="erp-mobile-controls erp-control-phone-row" data-sample-part={appearance ? 'mobile-menu-item' : 'mobile-picker'}>
+      <MobileMenuItem icon={<Icon aria-hidden="true" />} label={title} summary={choice} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} />
+      <MobilePicker
+        open={open}
+        title={title}
+        options={choices.map((label) => ({ label, value: label }))}
+        value={choice}
+        onChange={(value) => { setChoice(value); setOpen(false) }}
+        onClose={() => setOpen(false)}
+      />
+    </div>
+  )
+}
+
+function MobileSubPageExample({ active }) {
+  const [open, setOpen] = useState(false)
+  const menu = useRef(null)
+  const returning = useRef(false)
+  const close = useCallback(() => {
+    returning.current = true
+    setOpen(false)
+  }, [])
+  useLayoutEffect(() => {
+    if (open || !returning.current) return
+    returning.current = false
+    menu.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [open])
+  return (
+    <div className="erp-control-phone-page erp-mobile-controls" data-sample-part="mobile-subpage">
+      <div ref={menu} className="erp-control-phone-row" hidden={open}>
+        <MobileMenuItem icon={<InfoCircleOutlined aria-hidden="true" />} label="关于系统" onClick={() => setOpen(true)} />
+      </div>
+      {open && active && (
+        <MobileSubPage title="关于系统" backLabel="返回我的" onBack={close}>
+          <div className="mobile-detail-section">
+            <h2>系统版本</h2>
+            <p>演示版本 · 仅供查看</p>
+          </div>
+        </MobileSubPage>
+      )}
+    </div>
+  )
+}
+
+const readingExamples = [
+  ['产品与路线', '当前产品形态', '从业务地图了解订单、采购、生产与交付之间的关系。'],
+  ['架构边界', '业务与系统职责', '核对一笔操作时，分别查看任务记录、业务单据和处理结果。'],
+  ['实施手册', '按岗位阅读', '选择岗位，查阅日常操作步骤和需要核对的单据。'],
+]
+
+function SplitDirectoryExample({ fixed = false }) {
+  const id = useId()
+  const [selected, select] = useState(readingExamples[0])
+  return (
+    <SplitLayout
+      className="erp-control-split-reader"
+      {...(fixed ? {} : {
+        resizable: true,
+        label: '调整文档列表宽度',
+        controls: id,
+        max: 420,
+        minOther: 228,
+      })}
+    >
+      <div className="erp-control-split-directory" id={id} role="group" aria-label="文档目录">
+        <strong>文档目录</strong>
+        {readingExamples.map((doc) => (
+          <Button key={doc[0]} type={selected === doc ? 'primary' : 'default'} aria-pressed={selected === doc} onClick={() => select(doc)}>
+            {doc[0]}
+          </Button>
+        ))}
+      </div>
+      <article aria-label="文档正文">
+        <h3>{selected[0]}</h3>
+        <strong>{selected[1]}</strong>
+        <p>{selected[2]}</p>
+      </article>
+    </SplitLayout>
+  )
+}
+
+function WorkbenchLayoutExample() {
+  const [mode, setMode] = useState('场景路线')
+  const [step, setStep] = useState(0)
+  const steps = ['创建生产订单草稿', '核对生产用料', '下达生产订单']
+  return (
+    <div className="erp-workbench-layout-example">
+      <WorkbenchSurface kind="title">
+        <WorkbenchToolbar>
+          <strong>建模工作台</strong>
+          <SlidingSegmented aria-label="样例视图" options={['场景路线', '步骤明细']} value={mode} onChange={setMode} />
+        </WorkbenchToolbar>
+      </WorkbenchSurface>
+      <WorkbenchToolbar
+        surface
+        tools={(
+          <>
+            <Button disabled={step === 0} onClick={() => setStep(step - 1)}>上一步</Button>
+            <Button type="primary" disabled={step === steps.length - 1} onClick={() => setStep(step + 1)}>下一步</Button>
+          </>
+        )}
+      >
+        <strong>当前操作</strong><span aria-live="polite">{steps[step]}</span>
+      </WorkbenchToolbar>
+      <WorkbenchSurface>
+        {mode === '场景路线' ? (
+          <ol className="erp-workbench-layout-example__steps" aria-label="生产步骤">
+            {steps.map((name, index) => (
+              <li key={name}><Button aria-pressed={index === step} type={index === step ? 'primary' : 'default'} onClick={() => setStep(index)}>{index + 1} · {name}</Button></li>
+            ))}
+          </ol>
+        ) : (
+          <WorkbenchFacts
+            layout="rows"
+            items={[
+              { label: '步骤', value: steps[step] },
+              { label: '输入', value: ['已确认的销售订单', '生产订单草稿', '已核对的用料清单'][step] },
+              { label: '结果', value: ['生产订单草稿', '已核对的用料清单', '生产任务'][step] },
+            ]}
+          />
+        )}
+      </WorkbenchSurface>
+    </div>
+  )
+}
+
 function BusinessChainPickerExample({ usageExample, onDialogClose }) {
   const [scope, setScope] = useState('outsourcing_to_inventory')
   const [highlightedRoles, setHighlightedRoles] = useState([])
@@ -1488,8 +1825,8 @@ function watchSampleUsage(roots, anchors, { reveal = true, focus } = {}) {
   }
 }
 
-function FiltersExample({ usageId, usageRules }) {
-  const [device, setDevice] = useState('desktop')
+function FiltersExample({ usageId, usageRules, sampleDevice }) {
+  const [device, setDevice] = useState(sampleDevice === 'mobile' ? 'mobile' : 'desktop')
   const [risk, setRisk] = useState('all')
   const [keyword, setKeyword] = useState('')
   const [searchDraft, setSearchDraft] = useState()
@@ -1530,11 +1867,21 @@ function FiltersExample({ usageId, usageRules }) {
       target?.focus({ preventScroll: true })
     }
   }, [open, pointsToPanel, usagePart])
-  const changeDevice = (next) => {
+  const changeDevice = useCallback((next) => {
     if (next === device) return
     if (!mobile) setSearchDraft(exampleRef.current?.querySelector('input[aria-label="演示搜索"]')?.value)
     setDevice(next)
-  }
+  }, [device, mobile])
+  const previousDevice = useRef(sampleDevice)
+  useLayoutEffect(() => {
+    if (previousDevice.current === sampleDevice) return
+    previousDevice.current = sampleDevice
+    panelRuleRef.current = null
+    setOpen(false)
+    setSearchFiltersOpen(false)
+    setUsagePart(null)
+    changeDevice(sampleDevice === 'mobile' ? 'mobile' : 'desktop')
+  }, [sampleDevice, changeDevice])
   const changeOpen = (next) => {
     setOpen(next)
     if (next && pointsToPanel) setUsagePart(null)
@@ -1639,7 +1986,7 @@ function FiltersExample({ usageId, usageRules }) {
   )
   const mobileControls = (
     <>
-      <div className="erp-control-example-search">
+      <div className="erp-control-example-search erp-mobile-action-row">
         {quickFilters}
         {mobileScopeFilter(scope, open, changeOpen, changeScope)}
         <div ref={setSearchTarget} className="erp-mobile-list-search-slot" />
@@ -1795,6 +2142,12 @@ const SOURCE_PICKER_DEMOS = {
   materials: <DevSourcePickerExample />,
   supplier: <DevSupplierSelectExample />,
 }
+const SPLIT_DEMOS = {
+  docs: <SplitDirectoryExample />,
+  fixed: <SplitDirectoryExample fixed />,
+  records: <SplitRecordExample />,
+  workspace: <SplitWorkspaceExample />,
+}
 const TABLE_DEMOS = {
   selection: <TableExample />,
   copy: <BusinessCopyExample />,
@@ -1810,14 +2163,16 @@ function SampleVariants({ variant, examples, usageExample, active, onDialogClose
   ))
 }
 
-function TaskStepsExample() {
+function TaskStepsExample({ sampleDevice }) {
+  const mobile = sampleDevice === 'mobile'
   const prefix = useId()
   const [step, setStep] = useState('context')
   const [receiptOutcome, setReceiptOutcome] = useState(null)
   return (
     <>
-      <div className="erp-task-action-drawer__guide">
+      <div className={mobile ? undefined : 'erp-task-action-drawer__guide'}>
         <WorkflowTaskStepNavigation
+          mobileStepKeys={mobile ? MOBILE_STEP_KEYS : undefined}
           value={step}
           availability={getWorkflowTaskActionStepAvailability({ receiptOutcome })}
           onChange={setStep}
@@ -1856,9 +2211,14 @@ const SAMPLE_COMPONENTS = {
   'product-image-preview': DevProductImagePreviewExample,
   'product-attachment-thumbnail': DevProductAttachmentThumbnailExample,
   'business-image-placeholder': DevBusinessImagePlaceholderExample,
+  'split-divider': (props) => <SampleVariants {...props} examples={SPLIT_DEMOS} />,
+  'workbench-layout': WorkbenchLayoutExample,
   'business-toolbar': DevUIBusinessToolbarExample,
   table: (props) => <SampleVariants {...props} examples={TABLE_DEMOS} />,
   pagination: DevUIPaginationExample,
+  'mobile-menu-item': () => <MobilePickerExample appearance />,
+  'mobile-subpage': MobileSubPageExample,
+  'mobile-picker': MobilePickerExample,
   'mobile-list-continuation': DevUIMobileListContinuationExample,
   inputs: BasicInputExample,
   input: ({ usageExample }) => <BasicInputExample field="name" usageExample={usageExample} />,
@@ -1873,12 +2233,12 @@ const SAMPLE_COMPONENTS = {
   'date-time': ({ usageExample }) => <DateInputExample field="time" usageExample={usageExample} />,
   'date-range': ({ usageExample }) => <DateInputExample field="range" usageExample={usageExample} />,
   directory: DevUIDirectoryExample,
-  'mermaid-diagram': () => <MermaidSelectionSample />,
+  'diagram-viewer': DiagramSelectionSample,
   navigation: NavigationExample,
   tabs: ({ usageExample }) => <NavigationExample only="tabs" usageExample={usageExample} />,
   'tab-list': ControlledTabListExample,
   'task-steps': TaskStepsExample,
-  segmented: ({ usageExample }) => <NavigationExample only="segmented" usageExample={usageExample} />,
+  segmented: (props) => <NavigationExample only="segmented" {...props} />,
   'filter-chip': CountedFilterExample,
   'filter-chip-group': ({ usageExample }) => <NavigationExample only="filter-chip-group" usageExample={usageExample} />,
   filters: FiltersExample,
@@ -1889,14 +2249,29 @@ const SAMPLE_COMPONENTS = {
   counts: CountExample,
 }
 
+// 规范内使用与组件样例相同的演示，完整用法和变体留在样例页。
+export function DesignRuleSample({ control, active }) {
+  const Sample = SAMPLE_COMPONENTS[control]
+  const topic = TOPICS.find((entry) => entry.key === control)
+  return (
+    <section aria-label={topic.title} className="erp-design-rule-sample">
+      <Sample active={active} variant={topic.variants?.[0]?.value} />
+    </section>
+  )
+}
+
 function DirectoryEntry({ topic, variant, active, onClick }) {
+  const label = variant ? `${topic.title} · ${variant.label}` : topic.title
   return (
     <DirectoryItem
       aria-current={active ? 'page' : undefined}
       data-control-entry={`directory:${topic.key}`}
+      aria-label={label}
+      aria-description={topic.device && DEVICE_LABELS[topic.device]}
       onClick={onClick}
     >
-      <span>{topic.title}{variant ? ` · ${variant.label}` : ''}</span>
+      <span>{label}</span>
+      {topic.device && <ControlDeviceLabel device={topic.device} />}
     </DirectoryItem>
   )
 }
@@ -1954,14 +2329,26 @@ export default function DevControlStandards({ active, revision }) {
   const { accent, appearance, effectiveTheme } = useERPTheme()
   const [mode, setMode] = useState(effectiveTheme)
   const [locatedUsage, setLocatedUsage] = useState(null)
-  const current = TOPICS.find((topic) => topic.key === params.get('control')) ?? COMPONENT_GUIDE
+  const device = DEVICE_OPTIONS.find((item) => item.value === params.get('controlDevice'))?.value ?? 'all'
+  const topics = TOPICS.filter((topic) => appliesTo(topic, device)).map((topic) =>
+    device === 'mobile' && topic.mobileConsumer ? { ...topic, consumer: topic.mobileConsumer } : topic
+  )
+  const requested = params.get('control')
+  const current = topics.find((topic) => topic.key === requested) ?? COMPONENT_GUIDE
+  const incompatible = current === COMPONENT_GUIDE && requested && requested !== COMPONENT_GUIDE.key
+  useLayoutEffect(() => {
+    if (!active || !incompatible) return
+    setParams(withControlParams(params, { control: COMPONENT_GUIDE.key, example: '', controlSection: '', controlRule: '' }), { replace: true })
+  }, [active, incompatible, params, setParams])
   const isGuide = current === COMPONENT_GUIDE
   const openUsage = !isGuide && params.get('controlSection') === 'usage'
   const variant = current.variants?.find(({ value }) => value === params.get('example')) ?? current.variants?.[0]
   const details = { ...current, ...variant }
+  const consumer = device === 'mobile' ? current.consumer : details.consumer
   const Sample = SAMPLE_COMPONENTS[current.key]
+  const deviceVariant = ['empty', 'navigation', 'segmented'].includes(current.key) ? device : ''
   const query = params.get('controlq') || ''
-  const matches = findDirectoryEntries(query)
+  const matches = findDirectoryEntries(query, topics)
   const words = query.trim().toLowerCase().split(/\s+/u).filter(Boolean)
   const guideRule = isGuide && params.get('controlRule')
   const guideMatches = words.length && !PRIMARY_COMPONENTS.has(words.join(''))
@@ -1972,6 +2359,7 @@ export default function DevControlStandards({ active, revision }) {
     ...group,
     entries: matches.filter(({ topic }) => topic.directoryGroup === group.key),
   })).filter(({ entries }) => entries.length)
+  const directoryId = useId()
   const libraryRef = useRef(null)
   const contentRef = useRef(null)
   const sampleRef = useRef(null)
@@ -2002,9 +2390,19 @@ export default function DevControlStandards({ active, revision }) {
       top: contentRef.current?.scrollTop,
       outerTop: libraryRef.current?.scrollTop,
       directoryTop: groupsRef.current?.scrollTop,
+      device,
       guideRule,
       query,
     }
+  }
+  const selectDevice = (next) => {
+    if (next === device) return
+    setLocatedUsage(null)
+    const keep = isGuide || appliesTo(current, next)
+    update({
+      controlDevice: next === 'all' ? '' : next,
+      ...(!keep ? { control: COMPONENT_GUIDE.key, example: '', controlSection: '', controlRule: '' } : {}),
+    })
   }
   const selectEntry = (topic, example, section, trigger) => {
     setLocatedUsage(null)
@@ -2028,7 +2426,7 @@ export default function DevControlStandards({ active, revision }) {
   const openDirectoryGuide = () => {
     returning.current = true
     const origin = entryOrigin.current
-    const sourceRule = !isGuide && origin?.query === query ? origin.guideRule : ''
+    const sourceRule = !isGuide && origin?.query === query && origin.device === device ? origin.guideRule : ''
     openEntry({ controlRule: sourceRule })
   }
   const activeUsage = locatedUsage?.control === current.key && locatedUsage?.revision === revision &&
@@ -2061,14 +2459,14 @@ export default function DevControlStandards({ active, revision }) {
       contentRef.current.scrollTop = 0
       libraryRef.current.scrollTop = 0
     }
-  }, [current.key, openUsage])
+  }, [current.key, openUsage, device])
   useLayoutEffect(() => {
     const groups = groupsRef.current
     if (!groups || !active) return
     const selected = groups.querySelector('[aria-current]')
     if (selected) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     else groups.scrollTop = 0
-  }, [active, current.key, query])
+  }, [active, current.key, query, device])
   useLayoutEffect(() => {
     if (!active) return
     const previousView = previousRoute.current
@@ -2080,7 +2478,7 @@ export default function DevControlStandards({ active, revision }) {
     if (previousView.control !== current.key) setLocatedUsage(null)
     if (guideRule || (!returnedToEntry && !returnedByHistory)) return
     const previous = entryOrigin.current
-    const origin = previous?.query === query ? previous : null
+    const origin = previous?.query === query && previous.device === device ? previous : null
     if (origin?.top !== undefined) contentRef.current.scrollTop = origin.top
     if (origin?.outerTop !== undefined) libraryRef.current.scrollTop = origin.outerTop
     if (origin?.directoryTop !== undefined) groupsRef.current.scrollTop = origin.directoryTop
@@ -2088,10 +2486,13 @@ export default function DevControlStandards({ active, revision }) {
       .find((entry) => entry.dataset.controlEntry === origin.key && entry.getClientRects().length)
     if (trigger) trigger.focus({ preventScroll: true })
     else searchRef.current?.focus({ preventScroll: true })
-  }, [active, current.key, guideRule, isGuide, navigationType, query, routeKey])
+  }, [active, current.key, device, guideRule, isGuide, navigationType, query, routeKey])
+  const guideTopics = device === 'mobile'
+    ? [...topics.filter((topic) => topic.device === 'mobile'), ...topics.filter((topic) => topic.device === 'shared')]
+    : topics
   const isNavigation = current.key === 'navigation'
   const isBusinessForm = current.key === 'business-form'
-  const stackedSample = isBusinessForm || current.key === 'business-toolbar'
+  const stackedSample = isBusinessForm || ['business-toolbar', 'split-divider', 'drawer', 'attachment-drawer'].includes(current.key)
   const headingDescription = isBusinessForm ? current.description : details.description
   const sampleVariant = variant && (
     <SlidingSegmented
@@ -2118,7 +2519,7 @@ export default function DevControlStandards({ active, revision }) {
         <p>
           {isNavigation ? (
             <>
-              <Link to={{ search: `?${withControlParams(params, { control: 'business-toolbar', example: '', controlSection: '', controlRule: '' })}` }}>库存工具栏样例</Link>
+              <Link to={{ search: `?${withControlParams(params, { controlDevice: device === 'mobile' ? '' : params.get('controlDevice'), control: 'business-toolbar', example: '', controlSection: '', controlRule: '' })}` }}>库存工具栏样例</Link>
               {' · '}
               <Link to="/__dev/ui-design?page=login">登录页样例</Link>
               {' · '}
@@ -2132,30 +2533,26 @@ export default function DevControlStandards({ active, revision }) {
       {DATE_SAMPLE_KEYS.has(current.key) && (
         <section key={current.key} className="erp-dev-reading-section">
           <h3>日期控件选用</h3>
-          <DevDateControlSelection topics={TOPICS} />
+          <DevDateControlSelection topics={topics} />
         </section>
       )}
     </DevControlUsageTable>
   )
 
-  return (
-    <section ref={libraryRef} className="erp-control-library" aria-label="组件设计">
-      <div className="erp-control-library-toolbar">
-        <SearchInput
-          ref={searchRef}
-          aria-label="搜索组件设计"
-          placeholder="用途、组件名或真实使用页"
-          searchHint="可搜索：组件代码名、使用任务、使用页或正式规则"
-          value={query}
-          allowClear
-          onSearch={(value) => {
-            if (value && value !== query) update({ controlq: value, control: 'components', controlRule: '', controlSection: '', example: '' })
-            else update({ controlq: value })
-            if (!value) searchRef.current?.focus({ preventScroll: true })
-          }}
-        />
-      </div>
-      <aside className="erp-control-library-directory">
+  const panes = (
+    <SplitLayout
+      className="erp-control-library-panes"
+      resizable
+      label="调整组件目录宽度"
+      controls={directoryId}
+      storageKey="plush_dev_control_directory_width"
+      initialRatio={0.25}
+      min={200}
+      max={420}
+      minOther={520}
+      stackAt={760}
+    >
+      <aside id={directoryId} className="erp-control-library-directory">
         <Directory
           aria-label="组件设计目录"
           title={<Typography.Text strong>组件目录</Typography.Text>}
@@ -2216,10 +2613,13 @@ export default function DevControlStandards({ active, revision }) {
           </div>
         </Directory>
       </aside>
-      <div className="erp-control-library-content" ref={contentRef}>
+      <div className="erp-control-library-content" data-workbench-area="content" ref={contentRef}>
         <header className="erp-control-library-heading">
           <div>
-            <h2 id={headingId}>{isGuide && query && !guideRule ? '组件搜索结果' : current.title}</h2>
+            <div className="erp-control-heading-title">
+              <h2 id={headingId}>{isGuide && query && !guideRule ? '组件搜索结果' : current.title}</h2>
+              {!isGuide && <ControlDeviceLabel device={current.device} />}
+            </div>
             {current.component && (
               <code className="erp-control-library-component-name" lang="en">{current.component}</code>
             )}
@@ -2252,7 +2652,7 @@ export default function DevControlStandards({ active, revision }) {
           </p>
         ) : (
           <DevSharedComponentGuide
-            topics={TOPICS}
+            topics={guideTopics}
             labelledBy={headingId}
             rule={guideRule || undefined}
             onNavigate={rememberEntry}
@@ -2281,14 +2681,16 @@ export default function DevControlStandards({ active, revision }) {
                   accent={accent}
                   density={appearance.density}
                   workbench
-                  className="erp-control-library-stage"
+                  className={`erp-control-library-stage${device === 'mobile' && current.device === 'shared' ? ' erp-mobile-controls erp-control-library-stage--mobile' : ''}`}
                 >
                   {!isBusinessForm ? sampleVariant : null}
                   <ControlSampleScope sampleRef={sampleRef} active={active} scopeKey={`${current.key}:${revision}`}>
                     <Suspense fallback={<Loading title="正在加载组件示例" />}>
                       <ControlSample
-                        key={`${current.key}:${revision}`}
+                        key={`${current.key}:${revision}:${deviceVariant}`}
+                        sampleDevice={device}
                         Component={Sample}
+                        sampleTheme={mode}
                         active={active}
                         variant={variant?.value}
                         usageId={usageId}
@@ -2313,8 +2715,8 @@ export default function DevControlStandards({ active, revision }) {
                   ))}
                 </ol>
                 <h3>真实页面核对</h3>
-                <DevUIConsumerName consumer={details.consumer} />
-                <p>{details.consumer.task}</p>
+                <DevUIConsumerName consumer={consumer} />
+                <p>{consumer.task}</p>
               </aside>
             </div>
             {current.key === 'business-toolbar' ? rules : null}
@@ -2340,6 +2742,34 @@ export default function DevControlStandards({ active, revision }) {
           </>
         )}
       </div>
+    </SplitLayout>
+  )
+
+  return (
+    <section ref={libraryRef} className="erp-control-library" aria-label="组件设计">
+      <WorkbenchToolbar surface className="erp-control-library-toolbar">
+        <SlidingSegmented
+          aria-label="样例适用端"
+          options={DEVICE_OPTIONS}
+          value={device}
+          onChange={selectDevice}
+        />
+        <SearchInput
+          ref={searchRef}
+          aria-label="搜索组件设计"
+          placeholder="用途、组件名或真实使用页"
+          searchHint="可搜索：组件代码名、使用任务、使用页或正式规则"
+          value={query}
+          allowClear
+          onSearch={(value) => {
+            if (value && value !== query) update({ controlq: value, control: 'components', controlRule: '', controlSection: '', example: '' })
+            else update({ controlq: value })
+            if (!value) searchRef.current?.focus({ preventScroll: true })
+          }}
+        />
+        {!query && <span className="erp-control-match-count" aria-live="polite">共 {matches.length} 个样例</span>}
+      </WorkbenchToolbar>
+      {panes}
     </section>
   )
 }

@@ -141,7 +141,7 @@ test('purchase receipt rows remain source-generated and cannot append manual lin
 test('purchase receipt drafts have a truthful no-inventory cancellation exit', () => {
   assert.match(
     source,
-    /\['DRAFT', 'POSTED'\]\.includes\(selectedRow\.status\)/u
+    /\(canPost \? \['DRAFT', 'POSTED'\] : \['DRAFT'\]\)\.includes\(\s*selectedRow\.status\s*\)/u
   )
   const cancellation = purchaseFactActionPresentation('receipt', { status: 'DRAFT' }, 'cancel')
   assert.match(cancellation.success, /草稿已作废，库存未发生变动/u)

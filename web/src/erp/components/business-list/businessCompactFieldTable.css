@@ -21,9 +21,6 @@
   white-space: nowrap;
 }
 
-.erp-compact-field-table__actions {
-  text-align: right;
-}
 
 .erp-compact-field-table :is(th, td).erp-compact-field-table__sequence {
   width: 44px;
@@ -127,9 +124,6 @@
     white-space: normal;
   }
 
-  .erp-compact-field-table__actions {
-    grid-column: 1 / -1;
-  }
 
   .erp-compact-field-table__fields
     > td.erp-compact-field-table__sequence {

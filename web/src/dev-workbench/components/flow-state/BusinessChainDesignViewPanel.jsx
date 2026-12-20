@@ -4,7 +4,7 @@ import SupplementalHelp from '@/common/components/help/SupplementalHelp.jsx'
 import { CHAIN_DISPLAY_OPTIONS, CHAIN_LAYOUT_OPTIONS } from '../../config/devBusinessChainDesignView.mjs'
 import BusinessChainDesignPopover from './BusinessChainDesignPopover.jsx'
 
-export function BusinessChainLayerFilter({ options, layers, onChange, onShowAll, onReturn }) {
+export function BusinessChainLayerFilter({ options, layers, onChange, onShowAll }) {
   const slot = useRef(null)
   const inline = useRef(null)
   const [compact, setCompact] = useState(false)
@@ -61,10 +61,10 @@ export function BusinessChainLayerFilter({ options, layers, onChange, onShowAll,
         )}
       </div>
       <Button
-        disabled={!onReturn && count === options.length}
-        onClick={onReturn || onShowAll || (() => onChange([...new Set([...layers, ...options.map(({ value }) => value)])]))}
+        disabled={count === options.length}
+        onClick={onShowAll || (() => onChange([...new Set([...layers, ...options.map(({ value }) => value)])]))}
       >
-        {onReturn ? '返回原位置' : '显示全部关系'}
+        显示全部关系
       </Button>
     </>
   )

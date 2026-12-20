@@ -1,3 +1,85 @@
+.workflow-inline-journey ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.workflow-inline-journey li {
+  position: relative;
+  padding: 4px 0 6px 22px;
+}
+
+.workflow-inline-journey li::before {
+  position: absolute;
+  left: 2px;
+  top: 9px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--erp-border-strong);
+  border-radius: 50%;
+  content: '';
+}
+
+.workflow-inline-journey ol:not([data-parallel]) li:not(:last-child)::after {
+  position: absolute;
+  top: 24px;
+  bottom: -4px;
+  left: 6px;
+  width: 1px;
+  background: var(--erp-border);
+  content: '';
+}
+
+.workflow-inline-journey li[aria-current]::before {
+  background: var(--erp-primary);
+  border-color: var(--erp-primary);
+}
+
+.workflow-inline-journey li[data-tone='completed']::before {
+  border-color: var(--erp-visual-success-text);
+}
+
+.workflow-inline-journey li[data-tone='blocked']::before,
+.workflow-inline-journey li[data-tone='rejected']::before {
+  border-color: var(--erp-visual-danger-text);
+}
+
+.workflow-inline-journey__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: baseline;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+}
+
+.workflow-inline-journey strong {
+  font-size: var(--erp-font-body);
+  color: var(--erp-text);
+}
+
+.workflow-inline-journey :where([aria-current]) strong {
+  color: var(--erp-primary-strong);
+}
+
+.workflow-inline-journey p {
+  margin: 0;
+  font-size: var(--erp-font-small);
+  overflow-wrap: anywhere;
+}
+
+.workflow-inline-journey__times {
+  gap: 0 16px;
+  font-size: var(--erp-font-caption);
+}
+
+.workflow-inline-journey time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .erp-task-management-scope {
   flex-shrink: 0;
   overflow-x: auto;
@@ -27,12 +109,11 @@
 .erp-workflow-tracking-panel[data-layout='split'] .erp-workflow-tracking-layout {
   display: grid;
   height: 100%;
-  grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.6fr);
-  gap: var(--erp-page-gap);
+  grid-template-columns: var(--app-split-width) var(--tracking-divider-width) minmax(0, 1fr);
 }
 
 .erp-workflow-tracking-list,
-.erp-workflow-tracking-pane {
+.erp-workflow-tracking-pane:where(:not([data-task-inline])) {
   display: grid;
   min-width: 0;
   min-height: 0;
@@ -384,10 +465,6 @@
   min-height: 44px;
 }
 
-.erp-workflow-tracking-history .erp-workflow-tracking-history-heading .anticon {
-  transform: rotate(90deg);
-}
-
 .erp-workflow-tracking-open-task > span {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -572,4 +649,99 @@
   border-color: var(--erp-primary, #237234);
   outline: 2px solid var(--erp-primary, #237234);
   outline-offset: 2px;
+}
+
+.erp-workflow-tracking-pane[data-task-inline] {
+  min-width: 0;
+  border-block-start: 1px solid var(--erp-border);
+  padding: 6px 12px;
+}
+
+.erp-task-flow-detail {
+  display: grid;
+  min-width: 0;
+}
+
+.erp-task-flow-detail__group {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-block: 7px;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  overflow-wrap: anywhere;
+}
+
+.erp-task-flow-detail__group[data-stack] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.erp-task-flow-detail__group + .erp-task-flow-detail__group {
+  border-block-start: 1px solid var(--erp-border);
+}
+
+.erp-task-flow-detail__group > h4 {
+  margin: 0;
+  color: var(--erp-text);
+  font: inherit;
+  font-weight: 600;
+}
+
+.erp-task-flow-detail__origin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+
+.erp-task-flow-detail__group .workflow-exceptions {
+  --erp-empty-inline-padding-block: 0;
+  --erp-empty-inline-padding-inline: 0;
+}
+
+@container (max-width: 430px) {
+  .erp-task-flow-detail__group:has(.workflow-exceptions) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.erp-workflow-tracking-exceptions:has([data-empty-variant='inline'][data-empty-state='empty']) > h3 {
+  display: none;
+}
+
+.erp-workflow-tracking-exceptions .workflow-exceptions {
+  --erp-empty-inline-padding-block: 6px;
+  --erp-empty-inline-padding-inline: 0;
+}
+
+.erp-workflow-tracking-pane[data-task-inline] .erp-workflow-tracking-history {
+  padding: 0;
+  border: 0;
+  border-block-start: 1px solid var(--erp-border);
+  border-radius: 0;
+}
+
+.erp-workflow-tracking-pane[data-task-inline] .erp-workflow-tracking-pane-footer {
+  padding: 6px 0 0;
+}
+
+.erp-workflow-tracking-pane[data-task-inline] summary {
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.erp-task-flow-detail__history-open,
+.erp-task-flow-detail__history-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+  color: var(--erp-primary-strong);
+}
+
+.erp-task-flow-detail details[open] .erp-task-flow-detail__history-open,
+.erp-task-flow-detail details:not([open]) .erp-task-flow-detail__history-close {
+  display: none;
 }

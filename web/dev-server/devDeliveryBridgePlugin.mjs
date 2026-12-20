@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import process from 'node:process'
 import { setImmediate as yieldReadRequests } from 'node:timers/promises'
-import { readCurrentReleaseCI } from './devQualityGatePlugin.mjs'
+import { readCurrentReleaseCI } from '../../scripts/deploy/gitlab-ci-evidence.mjs'
 import { readRetentionSummary } from './devRetentionSummary.mjs'
 import {
   readGitlabDeploymentRecord,
@@ -57,8 +57,6 @@ import {
 } from '../../scripts/deploy/deployment-targets.mjs'
 import { readRepositoryIdentity } from '../../scripts/qa/lib/repository-identity.mjs'
 import {
-  isSameOriginRequest,
-  readJsonBody,
   isDevWorkbenchRequest,
 } from './devServerSecurity.mjs'
 import { readLatestBackupRestoreEvidence } from './devRecoveryEvidence.mjs'
@@ -69,10 +67,7 @@ import {
 } from '../src/dev-workbench/config/devDelivery.mjs'
 
 export const DEV_DELIVERY_API_PREFIX = '/__dev/api/delivery'
-export const DEV_DELIVERY_SESSION_API_PATH = `${DEV_DELIVERY_API_PREFIX}/session`
 export const DEV_DELIVERY_SUMMARY_API_PATH = `${DEV_DELIVERY_API_PREFIX}/summary`
-export const DEV_DELIVERY_ACTION_API_PATH = `${DEV_DELIVERY_API_PREFIX}/actions`
-export const MAX_DEV_DELIVERY_REQUEST_BYTES = 32 * 1024
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/u
 const VERSION_PATTERN = /^[0-9A-Za-z](?:[0-9A-Za-z._-]{0,62}[0-9A-Za-z])?$/u
@@ -791,8 +786,6 @@ function createReadOnlyDeliveryProvider(provider) {
   const readOnlyProvider = { provider: provider.provider }
   for (const method of [
     'listVersions',
-    'listPipelineTimings',
-    'readCiEvidencePackage',
     'getReleaseStatus',
     'downloadReleaseControl',
   ]) {
@@ -823,7 +816,6 @@ export function createDevDeliveryService({
   deploymentEvidenceReader,
   now = () => new Date().toISOString(),
   preflightTtlMs = 30_000,
-  pipelineTimingTtlMs = 60_000,
   onDiagnostic = (event) => process.stderr.write(`${JSON.stringify(event)}\n`),
   env = process.env,
 } = {}) {
@@ -898,7 +890,6 @@ export function createDevDeliveryService({
   const preflightCache = new Map()
   const initializationPreflightCache = new Map()
   const summaryCache = new Map()
-  const pipelineTimingCache = new Map()
   const operationReadIndex = createDeliveryOperationReadIndex(store)
 
   function executorEnvironment({ targetFetch = false } = {}) {
@@ -1072,19 +1063,6 @@ export function createDevDeliveryService({
     )
   }
 
-  async function readPipelineTimings({ force = false } = {}) {
-    if (typeof readDeliveryProvider.listPipelineTimings !== 'function') {
-      return null
-    }
-    return readThroughCache(
-      pipelineTimingCache,
-      'timings',
-      pipelineTimingTtlMs,
-      () => readDeliveryProvider.listPipelineTimings({ limit: 8 }),
-      { force }
-    )
-  }
-
   async function readTargetInitializationPreflight(
     targetKey,
     { force = false } = {}
@@ -1117,11 +1095,10 @@ export function createDevDeliveryService({
     const retentionPromise = Promise.resolve()
       .then(() => readRetention())
       .catch(() => null)
-    const [repositoryResult, versionsResult, timingsResult, ...targetResults] =
+    const [repositoryResult, versionsResult, ...targetResults] =
       await Promise.allSettled([
         readRepositoryState(root),
         Promise.resolve(readDeliveryProvider.listVersions({ limit: 100 })),
-        readPipelineTimings(),
         ...DELIVERY_TARGET_KEYS.map((targetKey) =>
           readTargetPreflight(targetKey, { force: forcePreflight })
         ),
@@ -1159,7 +1136,7 @@ export function createDevDeliveryService({
       issues.push(
         providerIssue(
           !readCredentialConfigured
-            ? '当前服务未登记 GitLab 只读凭据，版本与流水线尚未读取'
+            ? '当前服务未登记 GitLab 只读凭据，版本尚未读取'
             : `${providerName} 版本读取失败，请检查服务端凭据和网络`,
           providerKey
         )
@@ -1228,16 +1205,6 @@ export function createDevDeliveryService({
         initializationPreflight,
       }
     })
-    if (
-      timingsResult.status === 'rejected' &&
-      versionsResult.status === 'fulfilled'
-    ) {
-      issues.push({
-        code: 'pipeline_timings_unavailable',
-        level: 'warning',
-        message: `${providerName} 流水线耗时暂不可用；发布与部署状态仍可独立核对`,
-      })
-    }
     let backupRestoreEvidence = null
     const recoveryPreflight = targetEvidence.get('demo-133')?.preflight
     if (recoveryPreflight?.target && recoveryPreflight?.customer) {
@@ -1297,8 +1264,6 @@ export function createDevDeliveryService({
       releaseVersionPolicy,
       target: targetEvidence.get('demo-133')?.preflight || null,
       targets,
-      timings:
-        timingsResult.status === 'fulfilled' ? timingsResult.value : null,
       operations: (() => {
         const requestCounts = deliveryOperationRequestCounts(store)
         return readAllDeliveryOperations(store)
@@ -1412,7 +1377,7 @@ export function createDevDeliveryService({
           throw new Error('release version catalog changed before dispatch')
         }
       }
-      if (!(await readCurrentReleaseCI(readDeliveryProvider, repository))) {
+      if (!(await readCurrentReleaseCI(readDeliveryProviderSource, repository))) {
         throw new Error('release requires verified current CI evidence')
       }
       const beforeSend = await readRepositoryState(root)
@@ -2565,7 +2530,6 @@ function sendJson(response, statusCode, payload, extraHeaders = {}) {
 export function createDevDeliveryMiddleware({
   projectRoot,
   service,
-  csrfToken = randomBytes(32).toString('base64url'),
   createService = createDevDeliveryService,
   resolveReadCredential = async (options) => {
     const { resolveDevGitlabCredential } =
@@ -2620,18 +2584,6 @@ export function createDevDeliveryMiddleware({
       const deliveryService = await getService()
       if (
         request.method === 'GET' &&
-        requestPath === DEV_DELIVERY_SESSION_API_PATH
-      ) {
-        sendJson(response, 200, {
-          kind: 'plush.dev-delivery-session',
-          csrfToken,
-          target: 'demo-133',
-          targets: DELIVERY_TARGET_KEYS,
-        })
-        return
-      }
-      if (
-        request.method === 'GET' &&
         requestPath === DEV_DELIVERY_SUMMARY_API_PATH
       ) {
         sendJson(
@@ -2681,39 +2633,11 @@ export function createDevDeliveryMiddleware({
         })
         return
       }
-      if (
-        request.method === 'POST' &&
-        requestPath === DEV_DELIVERY_ACTION_API_PATH
-      ) {
-        if (
-          !isSameOriginRequest(request) ||
-          request.headers?.['x-csrf-token'] !== csrfToken ||
-          !/^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(
-            String(request.headers?.['content-type'] || '')
-          )
-        ) {
-          sendJson(response, 403, {
-            status: 'failed',
-            message: '请求来源或会话校验失败',
-          })
-          return
-        }
-        const result = await deliveryService.act(
-          validateDevDeliveryAction(
-            await readJsonBody(request, {
-              maxBytes: MAX_DEV_DELIVERY_REQUEST_BYTES,
-              label: 'request',
-            })
-          )
-        )
-        sendJson(response, result.accepted === true ? 202 : 200, result)
-        return
-      }
       sendJson(
         response,
         405,
         { status: 'failed', message: '该版本控制接口不支持此方法或路径' },
-        { allow: 'GET, POST' }
+        { allow: 'GET' }
       )
     } catch (error) {
       if (error?.code === 'release_retry_required') {

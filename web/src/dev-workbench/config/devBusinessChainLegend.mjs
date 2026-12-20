@@ -13,10 +13,10 @@ const markers = {
 }
 const relationKinds = {
   branches_to: 'exception',
-returns_to: 'exception',
-corrects: 'correction',
+  returns_to: 'resume',
+  corrects: 'correction',
   supplies: 'supplies',
-cross_cuts: 'cross_cuts',
+  cross_cuts: 'cross_cuts',
 }
 
 // Read the diagram's rendered scope, including off-screen nodes and opened
@@ -44,6 +44,7 @@ path,
 neighbors,
       kind: relationKinds[relationKind] || edgeTone || designEdge || 'known',
       caption: Boolean(element.querySelector('text[data-route]')),
+      continuation: element.dataset.continuation,
     }]
   })
   return { nodes, edges }
@@ -75,5 +76,6 @@ export function businessChainLegend(diagram) {
     markers: Object.entries(markers).filter(([key]) => all || shownMarkers.has(key)),
     relations: Object.entries(CHAIN_CANVAS_RELATIONS).filter(([key]) => all || kinds.has(key)),
     caption: all || edges.some((edge) => edge.caption ?? Boolean(edge.labelBox)),
+    continuation: all || edges.some((edge) => edge.continuation),
   }
 }

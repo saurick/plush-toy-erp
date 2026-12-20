@@ -22,42 +22,56 @@ function findListOperationRail(page, toolbar, card) {
   return null
 }
 
-function getReadingEdge(card, container) {
-  const { top } = container.getBoundingClientRect()
-  const header = card.querySelector(HEADER_SELECTOR)?.getBoundingClientRect()
-  return header && header.bottom < top + container.clientHeight ? Math.max(top, header.bottom) : top
+function getReadingArea(card, container) {
+  // Cached list tabs can keep several tables mounted in the same card.
+  const header = [...card.querySelectorAll(HEADER_SELECTOR)].find((node) => node.offsetHeight)
+  const table = header?.closest('.ant-table-container') || card
+  // At phone widths the table wrapper takes over vertical scrolling.
+  const wrapper = table.closest('.ant-table-wrapper')
+  const scroller = wrapper && wrapper.scrollHeight > wrapper.clientHeight + 1 && getComputedStyle(wrapper).overflowY === 'auto'
+    ? wrapper : container
+  return { header, table, scroller }
+}
+
+function getReadingEdge(header, scroller) {
+  const top = scroller.getBoundingClientRect().top + scroller.clientTop
+  const bottom = header?.getBoundingClientRect().bottom ?? top
+  return bottom < top + scroller.clientHeight ? Math.max(top, bottom) : top
 }
 
 function captureReadingPosition(card, container) {
-  if (container.scrollTop <= 1) return null
-  const edge = getReadingEdge(card, container)
-  const firstRow = [...card.querySelectorAll(ROW_SELECTOR)].find((row) => row.getBoundingClientRect().bottom > edge + 1)
+  const { header, table, scroller } = getReadingArea(card, container)
+  if (scroller.scrollTop <= 1) return null
+  const edge = getReadingEdge(header, scroller)
+  const firstRow = [...table.querySelectorAll(ROW_SELECTOR)].find((row) => row.getBoundingClientRect().bottom > edge + 1)
   return {
-    scrollTop: container.scrollTop,
+    scrollTop: scroller.scrollTop,
     rowKey: firstRow?.dataset.rowKey,
     offset: firstRow ? firstRow.getBoundingClientRect().top - edge : 0,
   }
 }
 
 function restoreReadingPosition(position, card, container) {
+  const { header, table, scroller } = getReadingArea(card, container)
   // Re-enter the scrolled state before measuring the sticky header. A layout
   // reflow can reset the pane's scroll position, particularly in WebKit.
-  container.scrollTop = position.scrollTop
-  const row = position.rowKey && [...card.querySelectorAll(ROW_SELECTOR)].find((entry) => entry.dataset.rowKey === position.rowKey)
+  scroller.scrollTop = position.scrollTop
+  if (!position.rowKey) return
+  const edge = getReadingEdge(header, scroller)
+  const row = [...table.querySelectorAll(ROW_SELECTOR)].find((entry) => entry.dataset.rowKey === position.rowKey)
   if (!row) return
   const { top, height } = row.getBoundingClientRect()
   // Keep the anchor visible if expanding the pane makes a wrapped row shorter.
   const offset = Math.max(position.offset, 2 - height)
-  container.scrollTop += top - getReadingEdge(card, container) - offset
+  scroller.scrollTop += top - edge - offset
 }
 
-// The page remains the vertical scroller; Ant Table owns column alignment and
-// horizontal header/body synchronization. Dialog and bounded tables stay local.
+// Desktop lists scroll on the page or split pane. Dialog and bounded tables stay local.
 export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef) {
   const visible = useOverlayScope()?.visible !== false
   const split = useBusinessSplit()
   const splitOpen = split?.open === true
-  const registerBeforeCollapse = splitOpen && split.side === 'left' ? split.registerBeforeCollapse : undefined
+  const registerBeforeCollapse = splitOpen ? split.registerBeforeCollapse : undefined
   const preferSide = useContext(ERPThemeContext)?.appearance?.listOperationLayout === 'side'
   const preferSideRef = useRef(preferSide)
   const scheduleRef = useRef(null)
@@ -104,7 +118,6 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
     const desktop = window.matchMedia(DESKTOP_QUERY)
     const operationRail = findListOperationRail(page, toolbar, card)
     let frame = 0
-    let restoreFrame = 0
     let readingFrame = 0
     let side = false
     let mountedControl = null
@@ -116,7 +129,8 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
     const saveReadingPosition = () => {
       lastReadingPosition.current = { card, container, position: captureReadingPosition(card, container) }
     }
-    const rememberReadingPosition = () => {
+    const rememberReadingPosition = ({ target }) => {
+      if (target !== container && !(target.matches('.ant-table-wrapper') && card.contains(target))) return
       if (readingFrame) return
       readingFrame = requestAnimationFrame(() => {
         readingFrame = 0
@@ -132,21 +146,12 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
       changedContainer = false
       saveReadingPosition()
     }
-    const scheduleRestore = () => {
-      if (restoreFrame) return
-      restoreFrame = requestAnimationFrame(() => {
-        restoreFrame = 0
-        restorePosition()
-      })
-    }
     const syncRailCollapsed = (collapsed) => {
       if (mountedControl.host.parentElement !== operationRail.rail ||
         operationRail.scope.hasAttribute('data-erp-list-operation-collapsed') === collapsed) return
       if (side && !changedContainer) readingPosition ??= captureReadingPosition(card, container)
       operationRail.scope.toggleAttribute('data-erp-list-operation-collapsed', collapsed)
       if (side && readingPosition && !restoreAfterCommit.current) {
-        cancelAnimationFrame(restoreFrame)
-        restoreFrame = 0
         restorePosition()
       }
     }
@@ -167,10 +172,6 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
       if (side !== nextSide) {
         if (!changedContainer) readingPosition ??= captureReadingPosition(card, container)
         restoreAfterCommit.current = null
-        if (restoreFrame) {
-          cancelAnimationFrame(restoreFrame)
-          restoreFrame = 0
-        }
         side = nextSide
         if (side) {
           operationRail.scope.dataset.erpListOperationLayout = 'side'
@@ -207,11 +208,10 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
         const unchanged = active
           ? committed?.offsetHeader === offsetHeader && committed.getContainer === getContainer
           : !committed
-        // A split changes the scroll owner. Transfer the reading position with
-        // the new sticky offset before the browser paints that layout.
-        const restore = changedContainer ? restorePosition : scheduleRestore
-        if (unchanged) restore()
-        else restoreAfterCommit.current = restore
+        // Restore in the same layout pass as the new header so an intermediate
+        // scroll position is never painted after the layout has switched.
+        if (unchanged) restorePosition()
+        else restoreAfterCommit.current = restorePosition
       }
       setSticky((current) => {
         if (!active) return current === false ? current : false
@@ -227,7 +227,7 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
     observer.observe(toolbar)
     observer.observe(container)
     if (operationRail) observer.observe(operationRail.scope)
-    container.addEventListener('scroll', rememberReadingPosition, { passive: true })
+    container.addEventListener('scroll', rememberReadingPosition, { capture: true, passive: true })
     const unregisterBeforeCollapse = registerBeforeCollapse?.(saveReadingPosition)
     desktop.addEventListener('change', schedule)
     scheduleRef.current = schedule
@@ -235,9 +235,8 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
     return () => {
       observer.disconnect()
       cancelAnimationFrame(frame)
-      cancelAnimationFrame(restoreFrame)
       cancelAnimationFrame(readingFrame)
-      container.removeEventListener('scroll', rememberReadingPosition)
+      container.removeEventListener('scroll', rememberReadingPosition, true)
       unregisterBeforeCollapse?.()
       desktop.removeEventListener('change', schedule)
       scheduleRef.current = null

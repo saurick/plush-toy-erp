@@ -309,24 +309,32 @@ func loadShipmentSourceLineQuantities(
 	client *ent.Client,
 	sourceOrderByLine map[int]int,
 ) (map[int]shipmentSourceLineQuantity, error) {
-	result := make(map[int]shipmentSourceLineQuantity, len(sourceOrderByLine))
 	if len(sourceOrderByLine) == 0 {
-		return result, nil
+		return map[int]shipmentSourceLineQuantity{}, nil
 	}
+	rows, err := shippedSourceItems(client, sourceOrderByLine).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return shipmentSourceQuantities(rows, sourceOrderByLine)
+}
+
+// 数量核对和导出必须读取同一组实际出货行，包括单头与行来源冲突的记录。
+func shippedSourceItems(client *ent.Client, sourceOrderByLine map[int]int) *ent.ShipmentItemQuery {
 	lineIDs := make([]int, 0, len(sourceOrderByLine))
-	lineIDsByOrder := make(map[int][]int)
+
 	orderIDSet := make(map[int]struct{})
 	for lineID := range sourceOrderByLine {
 		lineIDs = append(lineIDs, lineID)
 		orderID := sourceOrderByLine[lineID]
-		lineIDsByOrder[orderID] = append(lineIDsByOrder[orderID], lineID)
+
 		orderIDSet[orderID] = struct{}{}
 	}
 	orderIDs := make([]int, 0, len(orderIDSet))
 	for orderID := range orderIDSet {
 		orderIDs = append(orderIDs, orderID)
 	}
-	rows, err := client.ShipmentItem.Query().
+	return client.ShipmentItem.Query().
 		Where(
 			shipmentitem.HasShipmentWith(
 				shipment.Status(biz.ShipmentStatusShipped),
@@ -336,11 +344,16 @@ func loadShipmentSourceLineQuantities(
 				shipmentitem.HasShipmentWith(shipment.SalesOrderIDIn(orderIDs...)),
 			),
 		).
-		WithShipment().
-		WithSalesOrderItem().
-		All(ctx)
-	if err != nil {
-		return nil, err
+		Select(shipmentitem.FieldID, shipmentitem.FieldShipmentID, shipmentitem.FieldUnitID, shipmentitem.FieldQuantity, shipmentitem.FieldSalesOrderItemID).
+		WithShipment(func(q *ent.ShipmentQuery) { q.Select(shipment.FieldID, shipment.FieldSalesOrderID) }).
+		WithSalesOrderItem(func(q *ent.SalesOrderItemQuery) { q.Select(salesorderitem.FieldID, salesorderitem.FieldSalesOrderID) })
+}
+
+func shipmentSourceQuantities(rows []*ent.ShipmentItem, sourceOrderByLine map[int]int) (map[int]shipmentSourceLineQuantity, error) {
+	result := make(map[int]shipmentSourceLineQuantity, len(sourceOrderByLine))
+	lineIDsByOrder := make(map[int][]int)
+	for lineID, orderID := range sourceOrderByLine {
+		lineIDsByOrder[orderID] = append(lineIDsByOrder[orderID], lineID)
 	}
 	markOrderMismatch := func(orderID int) {
 		for _, lineID := range lineIDsByOrder[orderID] {

@@ -91,6 +91,9 @@ func (r *operationalFactRepo) SubmitProductionException(ctx context.Context, in 
 		}
 		return nil, mapInventoryPersistenceError(err, biz.ErrProductionExceptionConflict)
 	}
+	if err := recordDocumentTransition(ctx, tx.client, "production_exception_decision", row.ID, "submit", "", row.Status, in.RequestedBy, row.Reason); err != nil {
+		return nil, err
+	}
 	return commitProductionException(ctx, tx, row.ID)
 }
 
@@ -255,6 +258,16 @@ func (r *operationalFactRepo) decideProductionException(
 			return nil, err
 		}
 	}
+	action := "approve"
+	switch target {
+	case biz.ProductionExceptionCancelled:
+		action = "cancel"
+	case biz.ProductionExceptionRejected:
+		action = "reject"
+	}
+	if err := recordDocumentTransition(ctx, tx.client, "production_exception_decision", row.ID, action, row.Status, target, in.ActorID, in.Reason); err != nil {
+		return nil, err
+	}
 	return commitProductionException(ctx, tx, row.ID)
 }
 
@@ -353,6 +366,9 @@ func (r *operationalFactRepo) executeProductionException(
 			return nil, err
 		}
 	}
+	if err := recordDocumentTransition(ctx, tx.client, "production_exception_decision", row.ID, "execute", row.ExecutionStatus, biz.ProductionExceptionExecutionApplied, in.ActorID, in.Reason); err != nil {
+		return nil, err
+	}
 	return commitProductionException(ctx, tx, row.ID)
 }
 
@@ -435,6 +451,9 @@ func (r *operationalFactRepo) ReverseProductionException(ctx context.Context, in
 		in.Reason,
 		in.ActorID,
 	); err != nil {
+		return nil, err
+	}
+	if err := recordDocumentTransition(ctx, tx.client, "production_exception_decision", row.ID, "reverse", row.ExecutionStatus, biz.ProductionExceptionExecutionReversed, in.ActorID, in.Reason); err != nil {
 		return nil, err
 	}
 	return commitProductionException(ctx, tx, row.ID)

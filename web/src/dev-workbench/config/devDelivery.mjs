@@ -1,20 +1,16 @@
 import { DELIVERY_RELEASE_ASSETS, validateDeliveryReleaseVersion } from '../../../../scripts/deploy/delivery-provider.mjs'
-import { createDevOperationUUID } from './devOperationIdentity.mjs'
 import { requestWorkbenchJson } from './devWorkbenchRequest.mjs'
 import { DEV_VERSION_CENTER_ROUTE } from './devRoutes.mjs'
 
 export { DEV_VERSION_CENTER_ROUTE }
 
-export const DEV_DELIVERY_SESSION_API_PATH = '/__dev/api/delivery/session'
 export const DEV_DELIVERY_SUMMARY_API_PATH = '/__dev/api/delivery/summary'
-export const DEV_DELIVERY_ACTION_API_PATH = '/__dev/api/delivery/actions'
 export const DEV_DELIVERY_OPERATION_API_PREFIX =
   '/__dev/api/delivery/operations'
 export const DEV_DELIVERY_SUMMARY_SNAPSHOT_KEY = 'version-center'
 export const DEV_VERSION_CENTER_VIEW_QUERY_KEY = 'view'
 export const DEV_VERSION_CENTER_VIEW_VERSIONS = 'versions'
 export const DEV_VERSION_CENTER_VIEW_OVERVIEW = 'overview'
-export const DEV_VERSION_CENTER_VIEW_PIPELINE = 'pipeline'
 export const DEV_VERSION_CENTER_VIEW_HISTORY = 'history'
 export const DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS = Object.freeze({
   action: 'history_action',
@@ -60,7 +56,6 @@ const DEV_DELIVERY_TARGET_KEYS = Object.freeze(
 const DEV_VERSION_CENTER_VIEW_VALUES = new Set([
   DEV_VERSION_CENTER_VIEW_VERSIONS,
   DEV_VERSION_CENTER_VIEW_OVERVIEW,
-  DEV_VERSION_CENTER_VIEW_PIPELINE,
   DEV_VERSION_CENTER_VIEW_HISTORY,
 ])
 const DEV_VERSION_CENTER_HISTORY_RESULT_VALUES = new Set([
@@ -113,14 +108,6 @@ const RETRYABLE_DELIVERY_OPERATION_ACTIONS = new Set([
 ])
 const OPERATION_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
-const PIPELINE_STATUSES = new Set([
-  'queued',
-  'in_progress',
-  'completed',
-  'waiting',
-  'requested',
-  'pending',
-])
 const DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/u
 const DELIVERY_VERSION_ACTION_REASONS = Object.freeze({
   current: new Set(['exact_sha_current']),
@@ -147,109 +134,6 @@ const IDEMPOTENCY_BASIS_LABELS = Object.freeze({
   version: '版本',
   delivery_inputs: '发布输入',
 })
-const PIPELINE_LABELS = Object.freeze({
-  ci: '持续集成流水线',
-  release: '正式发布流水线',
-  plan: '可信提交范围与影响计划',
-  quality_docs: '文档检查（不授予发布资格）',
-  quality: '仓库质量检查',
-  strict: 'Exact-SHA 严格质量检查',
-  publish_release: '发布不可变制品集',
-  'Trusted range and affected plan': '可信提交范围与影响计划',
-  'Repository quality': '仓库质量检查',
-  'CI Gate': '持续集成总门禁',
-  'Release trust and strict terminal': '发布可信校验与严格回执',
-  'Exact-SHA strict quality': 'Exact-SHA 严格质量检查',
-  'Publish immutable artifact set': '发布不可变制品集',
-  'Check out complete comparison history without credentials':
-    '无凭据检出完整对比历史',
-  'Restore the checksum-verified history scanner archive':
-    '恢复已校验和的历史扫描器',
-  'Resolve range and scan candidate history before repository scripts':
-    '解析提交范围并先扫描候选历史',
-  'Set up repository Node.js after the trusted scan':
-    '可信扫描后准备仓库 Node.js',
-  'Build the executable CI plan': '生成可执行 CI 计划',
-  'Persist the CI plan': '保存 CI 计划',
-  'Record superseded same-ref CI identity': '记录同分支被替代的 CI 身份',
-  'Persist the CI supersession audit': '保存 CI 替代关系审计回执',
-  'Check out the candidate without credentials': '无凭据检出候选提交',
-  'Set up Node.js': '准备 Node.js 工具链',
-  'Set up Go when selected': '按需准备 Go 工具链',
-  'Set up pinned Atlas when selected': '按需准备固定版本 Atlas',
-  'Restore pinned full-gate Go tools': '恢复固定版本的完整门禁 Go 工具',
-  'Restore the checksum-verified full-gate scanner archive':
-    '恢复已校验和的完整门禁扫描器',
-  'Restore the locked pnpm store': '恢复锁文件对应的 pnpm 缓存',
-  'Restore the pinned Playwright Chromium bundle':
-    '恢复固定版本的 Playwright Chromium',
-  'Start PostgreSQL only when selected': '按需启动 PostgreSQL',
-  'Install full-gate system and Go tools': '安装完整门禁系统与 Go 工具',
-  'Install locked Web dependencies when selected': '按需安装锁定的 Web 依赖',
-  'Audit production Web dependencies': '审计生产 Web 依赖',
-  'Audit production Web dependencies when selected': '按需审计生产 Web 依赖',
-  'Install and verify Chromium only for full':
-    '仅在完整门禁安装并校验 Chromium',
-  'Prove Ent and Atlas generation when selected':
-    '按需确认 Ent 与 Atlas 生成结果',
-  'Run the selected repository quality gate': '执行选定的仓库质量门禁',
-  'Validate committed source archive for full': '完整门禁校验已提交源码包',
-  'Persist full quality receipt': '保存完整质量回执',
-  'Persist the default-branch exact-SHA strict receipt':
-    '保存默认分支 Exact-SHA 严格回执',
-  'Remove selected PostgreSQL runtime': '清理按需启动的 PostgreSQL',
-  'Require planning and selected quality to complete':
-    '确认计划与所选质量检查全部完成',
-  'Check out the requested exact SHA without credentials':
-    '无凭据检出指定 Exact-SHA',
-  'Fail closed before any emergency release side effect':
-    '应急发布副作用前封闭失败',
-  'Validate current-main identity and complete existing release':
-    '校验当前主线身份与既有发布完整性',
-  'Recover a provenance-bound strict terminal before heavy setup':
-    '重型准备前恢复来源绑定的严格回执',
-  'Set up Go only for an expired vulnerability database receipt':
-    '仅在漏洞库回执过期时准备 Go 工具链',
-  'Refresh only the expired vulnerability database check':
-    '仅刷新已过期的漏洞数据库检查',
-  'Pass the recovered terminal to publish': '传递已恢复的严格回执给发布任务',
-  'Check out the exact SHA without credentials': '无凭据检出 Exact-SHA',
-  'Set up Go': '准备 Go 工具链',
-  'Set up pinned Atlas': '准备固定版本 Atlas',
-  'Restore pinned strict-gate Go tools': '恢复固定版本的严格门禁 Go 工具',
-  'Restore the checksum-verified strict scanner archive':
-    '恢复已校验和的严格扫描器',
-  'Install strict dependencies': '安装严格门禁依赖',
-  'Install Web dependencies and Chromium': '安装 Web 依赖与 Chromium',
-  'Reconfirm exact current-main identity': '再次确认当前主线 Exact-SHA 身份',
-  'Prove Ent and Atlas generation has zero drift':
-    '确认 Ent 与 Atlas 生成结果零漂移',
-  'Run the exact-SHA strict terminal once': '执行一次 Exact-SHA 严格质量门禁',
-  'Persist the canonical exact-SHA terminal': '保存 Exact-SHA 权威严格回执',
-  'Set up pinned Buildx for the shared release graph':
-    '为共享发布图准备固定版本 Buildx',
-  'Install the source scanner and archive compressor':
-    '安装源码扫描器与制品压缩工具',
-  'Restore the checksum-verified source scanner archive':
-    '恢复已校验和的源码扫描器',
-  'Download the recovered strict terminal': '下载已恢复的严格回执',
-  'Download the newly executed strict terminal': '下载本次执行的严格回执',
-  'Reverify exact identity and terminal integrity':
-    '复核 Exact-SHA 身份与严格回执完整性',
-  'Install the pinned source-package scanner': '安装固定版本的源码包扫描器',
-  'Build each runtime once and publish images by digest':
-    '各运行镜像只构建一次并按摘要发布',
-  'Create or resume a verified draft, then publish it':
-    '创建或恢复已校验草稿并发布',
-  'Create a verified empty draft, then publish it': '创建已校验的空草稿并发布',
-  'Publish immutable release': '发布不可变版本',
-  'Build both images': '并行构建服务端与 Web 镜像',
-  'Publish assets': '发布制品',
-  'Initialize containers': '初始化测试容器',
-  'Set up job': '准备任务运行环境',
-  'Complete job': '完成任务并收尾',
-})
-
 export function resolveDevVersionCenterView(value) {
   const normalized = String(value || '').trim()
   return DEV_VERSION_CENTER_VIEW_VALUES.has(normalized)
@@ -435,32 +319,6 @@ const OPERATION_MESSAGE_LABELS = Object.freeze({
     '进程重启时目标结果未知，重试前必须先读回',
 })
 
-const PIPELINE_RUN_MODE_LABELS = Object.freeze({
-  exact_sha_reuse: '相同 SHA 幂等复用',
-  full_release: '完整不可变发布',
-  continuous_integration: '持续集成',
-})
-
-export function deliveryPipelinePresentation(value) {
-  const original = String(value || '').trim()
-  if (!original) {
-    return { label: '未命名环节', title: '未命名环节' }
-  }
-  let label = PIPELINE_LABELS[original]
-  if (!label && original.startsWith('Post ')) {
-    const base = original.slice('Post '.length)
-    label = PIPELINE_LABELS[base]
-      ? `清理：${PIPELINE_LABELS[base]}`
-      : '清理任务运行环境'
-  }
-  if (!label && /\p{Script=Han}/u.test(original)) label = original
-  if (!label) label = '其他流水线环节'
-  return {
-    label,
-    title: label === original ? original : `${label}（CI 原名：${original}）`,
-  }
-}
-
 export function deliveryOperationMessagePresentation(value) {
   const original = String(value || '').trim()
   if (!original) return { label: '等待状态更新', title: '等待状态更新' }
@@ -473,26 +331,6 @@ export function deliveryOperationMessagePresentation(value) {
     label: '操作状态已更新',
     title: `操作状态已更新（原始回执：${original}）`,
   }
-}
-
-export function deliveryPipelineRunMode(run) {
-  if (!run) return null
-  if (run.workflow === 'ci') return 'continuous_integration'
-  const publishJob = (run.jobs || []).find(
-    (job) => job.name === 'Publish immutable artifact set'
-  )
-  const strictJob = (run.jobs || []).find(
-    (job) => job.name === 'Exact-SHA strict quality'
-  )
-  const jobWasSkipped = (job) =>
-    Boolean(job && ['skipped', 'neutral'].includes(job.conclusion))
-  return jobWasSkipped(publishJob) && jobWasSkipped(strictJob)
-    ? 'exact_sha_reuse'
-    : 'full_release'
-}
-
-export function deliveryPipelineRunModePresentation(mode) {
-  return PIPELINE_RUN_MODE_LABELS[mode] || '运行类型未识别'
 }
 
 function assertObject(value, field) {
@@ -817,14 +655,6 @@ function validateOperation(operation) {
   return operation
 }
 
-function validateDuration(value, field, { optional = false } = {}) {
-  if (value === null && optional) return value
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new Error(`${field} duration is invalid`)
-  }
-  return value
-}
-
 function validatePipelineTimestamp(value, field, { optional = false } = {}) {
   if (value === null && optional) return value
   if (
@@ -835,94 +665,6 @@ function validatePipelineTimestamp(value, field, { optional = false } = {}) {
     throw new Error(`${field} timestamp is invalid`)
   }
   return value
-}
-
-function validatePipelineStep(step) {
-  assertObject(step, 'pipeline step')
-  if (
-    !Number.isSafeInteger(step.number) ||
-    step.number < 1 ||
-    typeof step.name !== 'string' ||
-    !PIPELINE_STATUSES.has(step.status)
-  ) {
-    throw new Error('pipeline step is invalid')
-  }
-  validatePipelineTimestamp(step.startedAt, 'pipeline step start', {
-    optional: true,
-  })
-  validatePipelineTimestamp(step.finishedAt, 'pipeline step finish', {
-    optional: true,
-  })
-  validateDuration(step.durationMs, 'pipeline step', { optional: true })
-  return step
-}
-
-function validatePipelineJob(job) {
-  assertObject(job, 'pipeline job')
-  if (
-    !Number.isSafeInteger(job.id) ||
-    job.id < 1 ||
-    typeof job.name !== 'string' ||
-    !PIPELINE_STATUSES.has(job.status) ||
-    !Array.isArray(job.steps) ||
-    job.steps.length > 100
-  ) {
-    throw new Error('pipeline job is invalid')
-  }
-  validatePipelineTimestamp(job.startedAt, 'pipeline job start', {
-    optional: true,
-  })
-  validatePipelineTimestamp(job.finishedAt, 'pipeline job finish', {
-    optional: true,
-  })
-  validateDuration(job.durationMs, 'pipeline job', { optional: true })
-  job.steps.forEach(validatePipelineStep)
-  return job
-}
-
-function validatePipelineRun(run) {
-  assertObject(run, 'pipeline run')
-  if (
-    !Number.isSafeInteger(run.id) ||
-    run.id < 1 ||
-    !Number.isSafeInteger(run.attempt) ||
-    run.attempt < 1 ||
-    !['ci', 'release'].includes(run.workflow) ||
-    typeof run.event !== 'string' ||
-    !PIPELINE_STATUSES.has(run.status) ||
-    !SHA_PATTERN.test(String(run.gitSha || '')) ||
-    !Array.isArray(run.jobs) ||
-    run.jobs.length > 100 ||
-    run.url !==
-      `https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/${String(run.id)}`
-  ) {
-    throw new Error('pipeline run is invalid')
-  }
-  validatePipelineTimestamp(run.createdAt, 'pipeline run creation')
-  validatePipelineTimestamp(run.startedAt, 'pipeline run start', {
-    optional: true,
-  })
-  validatePipelineTimestamp(run.finishedAt, 'pipeline run finish', {
-    optional: true,
-  })
-  validateDuration(run.queueMs, 'pipeline queue', { optional: true })
-  validateDuration(run.durationMs, 'pipeline run', { optional: true })
-  run.jobs.forEach(validatePipelineJob)
-  return run
-}
-
-export function validatePipelineTimings(timings) {
-  assertObject(timings, 'pipeline timings')
-  if (
-    timings.schemaVersion !== 'plush.delivery-pipeline-timings/v1' ||
-    !Array.isArray(timings.runs) ||
-    timings.runs.length > 20
-  ) {
-    throw new Error('pipeline timing contract is invalid')
-  }
-  validatePipelineTimestamp(timings.generatedAt, 'pipeline timing generation')
-  timings.runs.forEach(validatePipelineRun)
-  return timings
 }
 
 function validateVersion(version) {
@@ -957,10 +699,10 @@ export function deliveryReleaseEvidenceDescription(version) {
     return `缺少发布制品：${missing.join('、')}`
   }
   if (version.promotionBlocker === 'source_package_missing') {
-    return '缺少同一提交的源码包'
+    return '缺少同一提交的归档包'
   }
   if (!version.promotionEligible) return '七项制品齐全，发布证据待核验'
-  return '七项制品、演练回执和同一提交的源码包已核验'
+  return '七项制品、演练回执和同一提交的归档包已核验'
 }
 
 function validateReleaseVersionPolicy(value) {
@@ -998,17 +740,10 @@ export function deliveryReadOnlyReleasePresentation(summary) {
         readIssue?.message || '先取得正式版本目录，再核对发布与部署资格。',
     }
   }
-  const timingsAvailable =
-    Boolean(summary.timings) &&
-    !summary.issues.some(
-      (issue) => issue.code === 'pipeline_timings_unavailable'
-    )
   return {
     color: 'blue',
     label: '只读模式',
-    title: timingsAvailable
-      ? '版本与流水线可查看，当前不能创建新发布'
-      : '版本可查看，流水线耗时尚未取得',
+    title: '版本可查看，当前不能创建新发布',
     description:
       '创建新发布需要短期 GitLab 发布凭据；已有版本的部署资格见目标预检结果。',
   }
@@ -1025,7 +760,6 @@ export function validateDevDeliverySummary(summary) {
     summary.targets.length !== DEV_DELIVERY_TARGETS.length ||
     !Array.isArray(summary.operations) ||
     !Array.isArray(summary.issues) ||
-    !Object.hasOwn(summary, 'timings') ||
     !Object.hasOwn(summary, 'releaseVersionPolicy') ||
     summary.boundaries?.provider !== 'gitlab' ||
     typeof summary.boundaries?.releaseDispatchAllowed !== 'boolean' ||
@@ -1173,7 +907,6 @@ export function validateDevDeliverySummary(summary) {
   }
   summary.versions.forEach(validateVersion)
   summary.operations.forEach(validateOperation)
-  if (summary.timings !== null) validatePipelineTimings(summary.timings)
   return summary
 }
 
@@ -1181,12 +914,10 @@ export function createDevDeliveryClient({
   fetchImpl = globalThis.fetch,
   readTimeoutMs = 8000,
   summaryTimeoutMs = 90_000,
-  actionTimeoutMs = 90_000,
 } = {}) {
   if (typeof fetchImpl !== 'function') {
     throw new Error('fetch is unavailable')
   }
-  let csrfToken = ''
 
   const readOperationJson = (url, signal) =>
     requestWorkbenchJson(fetchImpl, url, {
@@ -1197,32 +928,6 @@ export function createDevDeliveryClient({
       attempts: 2,
       signal,
     })
-
-  async function session() {
-    if (csrfToken) return csrfToken
-    const payload = await requestWorkbenchJson(
-      fetchImpl,
-      DEV_DELIVERY_SESSION_API_PATH,
-      {
-        method: 'GET',
-        timeoutMs: readTimeoutMs,
-        exposeResponseMessage: true,
-        headers: { accept: 'application/json' },
-      }
-    )
-    if (
-      payload?.kind !== 'plush.dev-delivery-session' ||
-      typeof payload.csrfToken !== 'string' ||
-      payload.csrfToken.length < 32 ||
-      payload.target !== 'demo-133' ||
-      !Array.isArray(payload.targets) ||
-      payload.targets.join(',') !== DEV_DELIVERY_TARGET_KEYS.join(',')
-    ) {
-      throw new Error('版本中心会话校验失败')
-    }
-    csrfToken = payload.csrfToken
-    return csrfToken
-  }
 
   return {
     async history({
@@ -1326,48 +1031,8 @@ export function createDevDeliveryClient({
         { throw new Error('操作记录环境不匹配') }
       return validateOperation(payload.operation)
     },
-    async action(action, payload) {
-      const token = await session()
-      return requestWorkbenchJson(fetchImpl, DEV_DELIVERY_ACTION_API_PATH, {
-        method: 'POST',
-        timeoutMs: actionTimeoutMs,
-        exposeResponseMessage: true,
-        headers: {
-          accept: 'application/json',
-          'content-type': 'application/json',
-          'x-csrf-token': token,
-        },
-        body: JSON.stringify({ action, payload }),
-      })
-    },
-    clearSession() {
-      csrfToken = ''
-    },
   }
 }
-
-export function createDeliveryIdempotencyKey(
-  action,
-  randomUuid = () => createDevOperationUUID()
-) {
-  if (
-    !['release', 'promote', 'rollback', 'retry', 'rebuild-database'].includes(
-      action
-    )
-  ) {
-    throw new Error('delivery idempotency action is invalid')
-  }
-  const uuid = String(randomUuid())
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(
-      uuid
-    )
-  ) {
-    throw new Error('delivery idempotency UUID is invalid')
-  }
-  return `version-center:${action}:${uuid}`
-}
-
 export function deliveryIdempotencyPresentation(value) {
   const basis = Array.isArray(value?.basis)
     ? value.basis.map((item) => IDEMPOTENCY_BASIS_LABELS[item]).filter(Boolean)
@@ -1541,47 +1206,6 @@ export function deliveryTargetCachePresentation(metrics) {
   })
 }
 
-export function findLatestTransferredPromotion(operations) {
-  if (!Array.isArray(operations)) return null
-  return (
-    operations.find(
-      (operation) =>
-        operation?.action === 'promote' &&
-        operation.status === 'passed' &&
-        Number.isSafeInteger(operation.metrics?.transferBytes) &&
-        operation.metrics.transferBytes > 0 &&
-        Number.isSafeInteger(operation.metrics?.transferDurationMs) &&
-        operation.metrics.transferDurationMs > 0
-    ) || null
-  )
-}
-
-export function summarizePipelineStatus(timings) {
-  const runs = timings?.runs || []
-  const latest = runs[0] || null
-  const latestJobs = new Map()
-  for (const job of latest?.jobs || []) {
-    if (!latestJobs.has(job.name) || latestJobs.get(job.name).id < job.id)
-      { latestJobs.set(job.name, job) }
-  }
-  return {
-    latest,
-    latestMode: deliveryPipelineRunMode(latest),
-    latestFullRelease:
-      runs.find(
-        (run) =>
-          run.status === 'completed' &&
-          deliveryPipelineRunMode(run) === 'full_release'
-      ) || null,
-    failureJob:
-      latest?.conclusion === 'failure'
-        ? [...latestJobs.values()].find(
-            (job) => job.conclusion === 'failure'
-          ) || null
-        : null,
-  }
-}
-
 export function deliveryStatusPresentation(status) {
   const presentations = {
     queued: ['已排队', 'default'],
@@ -1610,39 +1234,6 @@ export function deliveryStatusPresentation(status) {
   }
   const [label, color] = presentations[status] || ['未知', 'default']
   return { label, color }
-}
-
-export function deliveryVersionActionKind(version) {
-  if (!version || !SHA_PATTERN.test(String(version.gitSha || ''))) {
-    return 'blocked'
-  }
-  return ['initialize', 'promote', 'rollback', 'current'].includes(
-    version.actionClass
-  )
-    ? version.actionClass
-    : 'blocked'
-}
-
-export function isDevInitialCustomerConfigActivationReady(
-  target,
-  actionKind = 'promote'
-) {
-  const runtime = target?.remote?.runtime
-  const activeConfig = runtime?.activeCustomerConfig
-  return Boolean(
-    actionKind === 'promote' &&
-    target?.status === 'blocked' &&
-    Array.isArray(target?.blockers) &&
-    target.blockers.length === 1 &&
-    target.blockers[0] === 'target_customer_config_readback_failed' &&
-    runtime?.customerConfigState === 'absent' &&
-    runtime?.database === 'blocked' &&
-    SHA_PATTERN.test(String(runtime?.serverSha || '')) &&
-    runtime.serverSha === runtime.webSha &&
-    activeConfig?.revision === 'unknown' &&
-    activeConfig?.productVersion === 'unknown' &&
-    activeConfig?.datasetVersion === 'unknown'
-  )
 }
 
 export function deliveryVersionForTarget(version, targetKey) {

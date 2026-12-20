@@ -1,25 +1,305 @@
 .erp-role-policy {
-  display: flex;
-  flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow: auto;
+  overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  gap: 16px;
+  scroll-padding-top: 40px;
 }
-.erp-role-policy .erp-permission-checklist {
-  flex: none;
-  overflow: visible;
-  scrollbar-gutter: auto;
+
+.erp-role-center-sidebar > .erp-directory-header,
+.erp-permission-directory > .erp-directory-header {
+  min-height: calc(var(--erp-business-control-height) + 15px);
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--erp-border);
+  color: var(--erp-text-muted);
+  font-variant-numeric: tabular-nums;
 }
-.erp-role-policy .erp-permission-row .ant-checkbox-wrapper-disabled {
+
+@media (min-width: 801px) {
+  .erp-role-center-sidebar > .erp-directory-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--erp-surface-bg);
+  }
+}
+
+.erp-role-template-card__meta {
+  font-size: var(--erp-font-caption);
+}
+
+.erp-permission-directory {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 176px;
+  min-height: 0;
+  min-width: 0;
+  background: var(--erp-surface-bg);
+  border-right: 1px solid var(--erp-border);
+}
+
+.erp-permission-directory__items {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  scrollbar-width: thin;
+}
+
+.erp-permission-directory__pickers {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px;
+}
+
+.erp-permission-directory__pickers > * {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.erp-role-settings-workspace[data-view='matrix'] .erp-permission-directory__pickers,
+.erp-permission-directory__object {
+  display: none;
+}
+
+.erp-permission-index {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.erp-permission-index__dirty {
+  font-size: var(--erp-font-caption);
+  color: var(--erp-primary-strong);
+}
+
+.erp-permission-index__count {
+  grid-column: 3;
+  font-size: var(--erp-font-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-permission-index__track {
+  grid-column: 1 / -1;
+  height: 3px;
+  background: var(--erp-border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.erp-permission-index__track > span {
+  display: block;
+  height: 100%;
+  background: var(--erp-primary);
+}
+
+.erp-permission-directory__items button:disabled {
+  color: var(--erp-text-muted);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.erp-permission-object {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+
+.erp-permission-object__head,
+.erp-role-review__actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.erp-permission-relation,
+.erp-permission-object__independent {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--erp-border);
+  background: var(--erp-surface-bg-soft);
+}
+
+.erp-permission-relation__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.erp-permission-relation__card,
+.erp-permission-relation__items {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+  overflow-wrap: anywhere;
+}
+
+.erp-permission-relation__card {
+  background: var(--erp-surface-bg);
+  border: 1px solid var(--erp-border);
+  border-radius: 6px;
+  padding: 10px;
+}
+
+.erp-permission-relation__card[data-ready='true'] {
+  border-color: var(--erp-primary);
+  background: var(--erp-primary-softer);
+}
+
+.erp-permission-relation__arrow {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  color: var(--erp-primary-strong);
+  font-size: var(--erp-font-small);
+}
+
+.erp-role-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--erp-form-section-gap);
+  overflow-wrap: anywhere;
   color: var(--erp-text);
 }
+
+.erp-role-review__change,
+.erp-role-review__scope {
+  display: grid;
+  gap: 8px 12px;
+}
+
+.erp-role-review__summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--erp-surface-bg-soft);
+}
+
+.erp-role-review__summary > div {
+  flex: 1 0 auto;
+}
+
+.erp-role-review__summary > .ant-btn {
+  margin-inline-start: auto;
+}
+
+.erp-role-review__summary strong {
+  display: block;
+  font-size: var(--erp-font-emphasis);
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-role-review__change {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.erp-role-review__change + .erp-role-review__change {
+  border-top: 1px solid var(--erp-border);
+  padding-top: 8px;
+}
+
+.erp-role-review__change .ant-tag {
+  margin-inline-start: 6px;
+}
+
+.erp-role-review .erp-business-form-section__content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.erp-role-review .erp-business-form-section__content > .ant-btn {
+  justify-self: end;
+}
+
+.erp-role-review__scope {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  margin: 0;
+}
+
+.erp-role-review__scope dt {
+  color: var(--erp-text-muted);
+}
+
+.erp-role-review__scope dd {
+  margin: 0;
+}
+
+.erp-role-review summary {
+  cursor: pointer;
+  color: var(--erp-primary-strong);
+}
+
+.erp-role-review ol {
+  padding-inline-start: 20px;
+  margin-bottom: 0;
+}
+
+@container permission-role (max-width: 1023px) {
+  .erp-role-settings-workspace {
+    flex-direction: column;
+  }
+
+  .erp-permission-directory {
+    flex: none;
+    border-right: none;
+    border-bottom: 1px solid var(--erp-border);
+  }
+
+  .erp-permission-directory > .erp-directory-header,
+  .erp-permission-directory__items {
+    display: none;
+  }
+
+  .erp-role-settings-workspace[data-view='matrix'] .erp-permission-directory__pickers {
+    display: flex;
+  }
+
+  .erp-permission-directory__object {
+    display: inline-flex;
+  }
+}
+
+@container permission-role (max-width: 600px) {
+  .erp-permission-relation__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .erp-permission-relation__arrow .anticon {
+    transform: rotate(90deg);
+  }
+}
+
 @media (max-width: 800px) {
+  .erp-role-center-detail--fullscreen .erp-role-policy {
+    min-height: 160px;
+  }
+
   .erp-role-center-detail:not(.erp-role-center-detail--fullscreen) .erp-role-policy {
     flex: none;
     overflow: visible;
     scrollbar-gutter: auto;
+  }
+
+  .erp-role-center-detail--fullscreen .erp-role-policy-tab-content {
+    overflow-y: auto;
   }
 }

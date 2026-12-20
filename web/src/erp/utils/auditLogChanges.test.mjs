@@ -116,3 +116,22 @@ test('audit changes: never exposes secrets, raw payload or private technical fie
   )
   assert.equal(summarizeChange({}), '本次操作已记录')
 })
+
+test('equal-sized swaps show added and removed functions, warehouse expansion and no parallel version noise', () => {
+  const payload = {
+    before: { version: 1, permission_keys: ['warehouse.inbound.read', 'warehouse.inventory.read'], data_scopes: [{ resource_type: 'warehouse', mode: 'ASSIGNED', resource_ids: [9] }], warehouse_names: ['原料仓'] },
+    after: { version: 2, permission_keys: ['warehouse.outbound.read', 'warehouse.inventory.read'], data_scopes: [{ resource_type: 'warehouse', mode: 'ALL', resource_ids: [] }] },
+  }
+  assert.deepEqual(getAuditChanges(payload), [
+    { key: 'permission_keys', label: '可用功能', before: '移除 查看入库', after: '新增 查看出库' },
+    { key: 'data_scopes', label: '仓库范围', before: '原料仓', after: '全部仓库' },
+  ])
+  assert.doesNotMatch(summarizeChange(payload), /warehouse\.|2 项|已更新|查看库存/u)
+})
+
+test('account status has one authority and does not translate a revocation into a filled login', () => {
+  assert.deepEqual(getAuditChanges({
+    before: { disabled: false, account_status: 'ACTIVE' },
+    after: { disabled: true, account_status: 'DISABLED', session_revoke_reason: 'account_disabled' },
+  }), [{ key: 'account_status', label: '账号状态', before: '正常使用', after: '已停用' }])
+})

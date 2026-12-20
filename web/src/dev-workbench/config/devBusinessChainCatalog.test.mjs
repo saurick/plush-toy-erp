@@ -741,10 +741,18 @@ test('warehouse receipt precedes IQC and finished inventory precedes packaging',
   assert(purchase.steps.some((step) => step.fromNodeKey === 'purchase_receipt' && step.toNodeKey === 'purchase_quality'))
 
   const production = DEV_FLOW_STATE_CATALOG.businessChains.find((chain) => chain.key === 'production_to_inventory')
-  const path = ['wip_batch', 'production_completion', 'finished_goods_lot', 'finished_quality', 'packaging_confirmation', 'packaging_execution']
-  for (let index = 1; index < path.length; index += 1) {
-    assert(production.edges.some((edge) => edge.from === path[index - 1] && edge.to === path[index]), `${path[index - 1]} → ${path[index]}`)
-  }
+  for (const [from, to] of [
+    ['released_production_order', 'production_material_issue'], ['production_material_issue', 'issued_material'],
+    ['wip_batch', 'production_completion'], ['production_completion', 'finished_goods_lot'],
+    ['wip_batch', 'finished_quality'], ['released_production_order', 'packaging_confirmation'],
+    ['finished_goods_lot', 'packaging_execution'], ['finished_quality', 'packaging_execution'],
+    ['packaging_confirmation', 'packaging_execution'], ['finished_goods_lot', 'production_rework'],
+    ['production_rework', 'verified_production_rework'], ['verified_production_rework', 'wip_batch'],
+    ['released_production_order', 'production_plan_request'], ['production_plan_request', 'production_plan_adjustment'],
+  ]) assert(production.edges.some((edge) => edge.from === from && edge.to === to), `${from} → ${to}`)
+  assert(!production.edges.some((edge) => edge.from === 'production_preparation' && edge.to === 'production_material_issue'))
+  assert(!production.edges.some((edge) => edge.from === 'finished_goods_lot' && edge.to === 'finished_quality'))
+  assert(!production.edges.some((edge) => edge.from === 'finished_quality' && edge.to === 'packaging_confirmation'))
   const inbound = production.steps.find((step) => step.toNodeKey === 'production_completion')
   assert.deepEqual(inbound.responsibility.ownerPoolKeys, ['warehouse'])
   assert.equal(inbound.fromNodeKey, 'wip_batch', 'packaging must not be a prerequisite for formal finished-goods receipt')

@@ -2,8 +2,10 @@ package data
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
+	"strings"
 	"testing"
 
 	"server/internal/biz"
@@ -61,6 +63,30 @@ func testQualityInspectionCorrectionCompletedReplay(t *testing.T, data *Data, cl
 	}
 	if err != nil {
 		t.Fatal(err)
+	}
+	if outcome == biz.QualityInspectionResultConcession {
+		lotNo := client.InventoryLot.GetX(ctx, *item.LotID).LotNo
+		filter := biz.RuntimeAuditEventListFilter{Source: biz.BusinessAuditSource, Access: allAuditAccess(), TargetType: "quality_inspection", DocumentID: corrected.ID}
+		filter.Access.Warehouses = biz.WarehouseDataScope{Mode: biz.DataScopeModeAssigned, WarehouseIDs: []int{fixtures.warehouseID}}
+		for _, allowed := range []bool{true, false} {
+			filter.Access.Inventory = allowed
+			rows, err := (&adminManageRepo{data: data}).ListRuntimeAuditEvents(ctx, filter)
+			if err != nil || rows.Total != 2 || len(rows.Events) != 2 {
+				t.Fatalf("correction audit: %+v err=%v", rows, err)
+			}
+			want := map[string]string{"correct": "不合格 → 冻结", "concession": "冻结 → 可用"}
+			for _, e := range rows.Events {
+				label, ok := want[e.EventKey]
+				if !ok || (e.EventKey == "concession" && e.Payload["reason"] != *decision.DecisionNote) {
+					t.Fatalf("unexpected correction event: %+v", e)
+				}
+				refs := fmt.Sprint(e.Payload["references"])
+				if allowed && !strings.Contains(refs, lotNo+" · "+label) || !allowed && e.Payload["references"] != nil {
+					t.Fatalf("inventory access=%v, action=%s, references=%s", allowed, e.EventKey, refs)
+				}
+				delete(want, e.EventKey)
+			}
+		}
 	}
 	if outcome == "corrected_again" {
 		if _, err := uc.CorrectQualityInspectionResult(ctx, &biz.QualityInspectionCorrectionCreate{InspectionID: corrected.ID, CorrectionInspectionNo: "QC-AGAIN-" + key, Reason: "再次复核检验条件"}, actorID); err != nil {

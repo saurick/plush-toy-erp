@@ -12,8 +12,6 @@ function classNames(...values) {
 export function BusinessLineItemsAddButton({
   addLabel = '添加明细',
   addDisabled = false,
-  addLoading = false,
-  addButtonClassName,
   addButtonProps,
   onAdd,
 }) {
@@ -22,16 +20,10 @@ export function BusinessLineItemsAddButton({
   return (
     <Button
       {...addButtonProps}
-      type={addButtonProps?.type ?? 'default'}
-      icon={addButtonProps?.icon ?? <PlusOutlined aria-hidden="true" />}
+      icon={<PlusOutlined aria-hidden="true" />}
       aria-label={addLabel}
-      className={classNames(
-        'erp-line-items-form__add-button',
-        addButtonClassName,
-        addButtonProps?.className
-      )}
+      className="erp-line-items-form__add-button"
       disabled={addDisabled}
-      loading={addLoading}
       onClick={onAdd}
     >
       {addLabel}
@@ -42,10 +34,11 @@ export function BusinessLineItemsAddButton({
 export function BusinessLineItemsHeader({ title, description, notice, children, groupCount, groupActions, scrollControls = false }) {
   const editor = useBusinessLineEditor()
   const headerRef = useRef(null)
+  const hasToolbar = Boolean(groupActions || scrollControls || children)
   useTableStickyToolbar(headerRef, Boolean(groupActions || scrollControls), 'var(--erp-form-reading-top, 0px)')
   return (
     <>
-      <div ref={headerRef} className={classNames(editor && 'erp-line-editor__heading', title && 'erp-business-form-heading', 'erp-sales-order-lines-form__head')} data-line-items-title={title ? 'true' : 'false'} data-line-items-toolbar={groupActions || scrollControls ? 'true' : 'false'}>
+      <div ref={headerRef} className={classNames(editor && 'erp-line-editor__heading', title && 'erp-business-form-heading', 'erp-sales-order-lines-form__head')} data-line-items-title={title ? 'true' : 'false'} data-line-items-toolbar={hasToolbar ? 'true' : 'false'}>
         <div className="erp-line-items-form__head-identity">
           {title ? (
             <strong role="heading" aria-level={3} tabIndex={-1}>
@@ -56,7 +49,7 @@ export function BusinessLineItemsHeader({ title, description, notice, children, 
           {description ? <span className="erp-line-items-form__head-description">{description}</span> : null}
         </div>
         <BusinessLineEditorActionHost />
-        {children || groupActions || scrollControls ? (
+        {hasToolbar ? (
           <div className="erp-line-items-form__head-actions">
             {groupActions}
             {scrollControls ? <span className="erp-line-items-form__scroll-tools" data-table-scroll-toolbar /> : null}
@@ -69,40 +62,41 @@ export function BusinessLineItemsHeader({ title, description, notice, children, 
   )
 }
 
-function BusinessLineItemsFooter(
-  {
-    addLabel = '添加明细',
-    addDisabled = false,
-    addLoading = false,
-    addButtonClassName,
-    addButtonProps,
-    onAdd,
-    summary,
-    stats = [],
-    detailsLabel = '金额明细',
-  },
-  ref
-) {
-  const normalizedStats = Array.isArray(stats) ? stats.filter(Boolean) : []
-  const summaryStats = normalizedStats.filter((stat) => !stat.detail)
-  const detailStats = normalizedStats.filter((stat) => stat.detail)
+export function BusinessLineAmountDetails({ stats }) {
+  const detailsLabel = '金额明细'
+  return (
+    <Popover
+      trigger="click"
+      placement="bottomRight"
+      title={detailsLabel}
+      content={
+        <dl className="erp-line-items-form__amount-details">
+          {stats.map((stat) => (
+            <div key={stat.key}>
+              <dt>{stat.label}</dt>
+              <dd>
+                {stat.value}
+                {stat.suffix}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      }
+    >
+      <Button>
+        {detailsLabel}
+      </Button>
+    </Popover>
+  )
+}
 
+function BusinessLineItemsFooter({ summary, stats = [] }, ref) {
   return (
     <div className="erp-line-items-form__footer" ref={ref}>
       {summary ? <div className="erp-line-items-form__footer-summary">{summary}</div> : null}
-      <div className="erp-line-items-form__footer-actions">
-        <BusinessLineItemsAddButton
-          addLabel={addLabel}
-          addDisabled={addDisabled}
-          addLoading={addLoading}
-          addButtonClassName={addButtonClassName}
-          addButtonProps={addButtonProps}
-          onAdd={onAdd}
-        />
-      </div>
-      {normalizedStats.length > 0 ? (
+      {stats.length > 0 ? (
         <div className="erp-line-items-form__stats">
-          {summaryStats.map((stat) => (
+          {stats.map((stat) => (
             <span
               className={classNames(
                 'erp-line-items-form__stat',
@@ -117,30 +111,6 @@ function BusinessLineItemsFooter(
               {stat.suffix}
             </span>
           ))}
-          {detailStats.length > 0 ? (
-            <Popover
-              trigger="click"
-              placement="topRight"
-              title={detailsLabel}
-              content={
-                <dl className="erp-line-items-form__amount-details">
-                  {detailStats.map((stat) => (
-                    <div key={stat.key}>
-                      <dt>{stat.label}</dt>
-                      <dd>
-                        {stat.value}
-                        {stat.suffix}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              }
-            >
-              <Button type="link" size="small">
-                {detailsLabel}
-              </Button>
-            </Popover>
-          ) : null}
         </div>
       ) : null}
     </div>

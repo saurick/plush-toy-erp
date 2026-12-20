@@ -23,15 +23,17 @@ func salesOrderExportRPCCall(t *testing.T, d *jsonrpcDispatcher, ctx context.Con
 
 type salesOrderExportRPCRepo struct {
 	biz.SalesOrderRepo
-	query biz.SalesOrderExportQuery
-	calls int
-	rows  []*biz.SalesOrder
-	err   error
+	query     biz.SalesOrderExportQuery
+	calls     int
+	rows      []*biz.SalesOrder
+	items     []*biz.SalesOrderItem
+	shipments []*biz.Shipment
+	err       error
 }
 
-func (r *salesOrderExportRPCRepo) ExportSalesOrders(_ context.Context, query biz.SalesOrderExportQuery) ([]*biz.SalesOrder, error) {
+func (r *salesOrderExportRPCRepo) ExportSalesOrders(_ context.Context, query biz.SalesOrderExportQuery) (*biz.SalesOrderExportResult, error) {
 	r.query, r.calls = query, r.calls+1
-	return r.rows, r.err
+	return &biz.SalesOrderExportResult{Orders: r.rows, Items: r.items, Shipments: r.shipments}, r.err
 }
 
 func salesOrderExportRPCFixture(t *testing.T, permissions ...string) (*jsonrpcDispatcher, *salesOrderExportRPCRepo) {
@@ -45,6 +47,7 @@ func salesOrderExportRPCFixture(t *testing.T, permissions ...string) (*jsonrpcDi
 		ContactSnapshot: map[string]any{"name": "模拟联系人", "phone": "private-fixture"},
 	}}}
 	d.salesOrderUC = biz.NewSalesOrderUsecase(repo)
+	d.adminManageUC = newAllWarehouseScopeAdminUsecase()
 	return d, repo
 }
 
@@ -156,5 +159,58 @@ func TestSalesOrderExportServiceReleasesAdmissionAfterFailure(t *testing.T) {
 	result = salesOrderExportRPCCall(t, d, workflowJSONRPCAdminContext(), "", nil)
 	if result.Code != 0 {
 		t.Fatalf("retry after failure: %v", result)
+	}
+}
+
+func TestSalesWorkbookPermissionsAndProjection(t *testing.T) {
+	ctx := workflowJSONRPCAdminContext()
+	read, lines, ship := biz.PermissionSalesOrderRead, biz.PermissionSalesOrderItemRead, biz.PermissionShipmentRead
+	for _, tc := range []struct {
+		mode        any
+		permissions []string
+		code        int32
+	}{
+		{"lines", []string{read}, errcode.PermissionDenied.Code},
+		{"delivery", []string{read, lines}, errcode.PermissionDenied.Code},
+		{"delivery", []string{read, ship}, errcode.PermissionDenied.Code},
+		{"", []string{read}, errcode.InvalidParam.Code},
+		{true, []string{read}, errcode.InvalidParam.Code},
+		{"other", []string{read}, errcode.InvalidParam.Code},
+	} {
+		d, repo := salesOrderExportRPCFixture(t, tc.permissions...)
+		res := salesOrderExportRPCCall(t, d, ctx, "", map[string]any{"workbook": tc.mode})
+		if res.Code != tc.code || res.Data != nil || repo.calls != 0 {
+			t.Fatalf("mode %v code=%d calls=%d", tc.mode, res.Code, repo.calls)
+		}
+	}
+	for _, mode := range []string{"lines", "delivery"} {
+		permissions := []string{read, lines}
+		if mode == "delivery" {
+			permissions = append(permissions, ship)
+		}
+		d, repo := salesOrderExportRPCFixture(t, permissions...)
+		one := 1
+		price := decimal.NewFromInt(10)
+		repo.rows[0].ItemCount = &one
+		repo.items = []*biz.SalesOrderItem{{ID: 1, SalesOrderID: 1, OrderedQuantity: price, UnitPrice: &price, ShippedQuantity: &price, LineNo: 1, UnitID: 1}}
+		repo.shipments = []*biz.Shipment{{ID: 3, SalesOrderID: &one, ShipmentNo: "SH-1", Status: biz.ShipmentStatusShipped, Items: []*biz.ShipmentItem{{ID: 4, ShipmentID: 3, UnitID: 1, SalesOrderItemID: &one, Quantity: price}}}}
+		res := salesOrderExportRPCCall(t, d, ctx, "", map[string]any{"workbook": mode, "id": 1})
+		if res.Code != 0 || repo.calls != 1 || repo.query.Workbook != mode || repo.query.ID != 1 {
+			t.Fatalf("mode %v code=%d calls=%d", mode, res.Code, repo.calls)
+		}
+		data := res.Data.AsMap()
+		header := data["sales_orders"].([]any)[0].(map[string]any)
+		item := data["sales_order_items"].([]any)[0].(map[string]any)
+		if header["contact_snapshot"] != nil || header["order_total"] != nil || item["unit_price"] != nil || item["ordered_quantity"] != "10" {
+			t.Fatal("incorrect detail projection")
+		}
+		if mode == "delivery" {
+			batch := data["shipments"].([]any)[0].(map[string]any)
+			if batch["shipment_no"] != "SH-1" || batch["items"].([]any)[0].(map[string]any)["quantity"] != "10" || item["shipped_quantity"] != "10" {
+				t.Fatal("missing actual shipment")
+			}
+		} else if _, ok := data["shipments"]; ok || item["shipped_quantity"] != nil {
+			t.Fatal("lines exposed shipment data")
+		}
 	}
 }

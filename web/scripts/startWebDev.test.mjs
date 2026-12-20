@@ -3,7 +3,9 @@ import os from 'node:os'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFile, spawn } from 'node:child_process'
+import { randomInt } from 'node:crypto'
 import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import test from 'node:test'
@@ -17,13 +19,13 @@ import {
   readGitlabTokenFromFile,
   createViteChildEnvironment,
   parseStartWebDevArgs,
+  runERPDevVite,
   resolveDevGitlabCredential,
   resolveWebRuntimeStartup,
   startStoppedLocalBackend,
   stopLocalWebFrontend,
   writeWebStartupSummary,
 } from './startWebDev.mjs'
-import { parseYoyoosunDevArgs, runYoyoosunVite } from './startYoyoosunDev.mjs'
 import { resolveDevBrowserLaunchEnv } from './openDevBrowser.js'
 import {
   LOCAL_RUNTIME_RECOVERY_MODE,
@@ -61,6 +63,9 @@ test('recoverable startup failure displays bounded redacted diagnostics', async 
 
 test('start web dev: 默认启用共享 runtime preflight', () => {
   assert.deepEqual(parseStartWebDevArgs([], {}), {
+    customer: 'yoyoosun',
+    port: '',
+    printPlan: false,
     apiOrigin: 'http://127.0.0.1:8300',
     frontendOnly: false,
     isolated: false,
@@ -69,6 +74,33 @@ test('start web dev: 默认启用共享 runtime preflight', () => {
     skipLifecycle: false,
     viteArgs: [],
   })
+})
+
+test('日常启动、重启与停止共用客户入口，旧站端口在执行前拒绝', () => {
+  for (const action of [[], ['--restart'], ['--stop']]) {
+    const options = parseStartWebDevArgs(['--local', ...action], { CODEX_THREAD_ID: 'test' })
+    assert.equal(options.customer, 'yoyoosun')
+    assert.equal(options.isolated, false)
+    for (const args of [['--port', '5175'], ['--port=5175']]) {
+      assert.throws(() => parseStartWebDevArgs([...action, ...args], {}), /inside 15200-15299/u)
+    }
+    assert.throws(() => parseStartWebDevArgs(action, { ERP_VITE_PORT: '5175' }), /inside 15200-15299/u)
+  }
+  const explicit = parseStartWebDevArgs([
+    '--customer', 'reference-customer', '--api-origin', 'http://localhost:8301/',
+    '--port', '15241', '--print-plan', '--host', '127.0.0.1',
+  ], {})
+  assert.equal(explicit.apiOrigin, 'http://localhost:8301')
+  assert.equal(explicit.customer, 'reference-customer')
+  assert.equal(explicit.port, '15241')
+  assert.equal(explicit.printPlan, true)
+  assert.deepEqual(explicit.viteArgs, ['--host', '127.0.0.1'])
+  assert.throws(() => parseStartWebDevArgs(['--port'], {}), /requires a value/u)
+  assert.throws(() => parseStartWebDevArgs(['--port=1.52e4'], {}), /整数/u)
+  assert.throws(
+    () => parseStartWebDevArgs(['--print-plan', '--stop'], { API_ORIGIN: 'http://u:p@localhost' }),
+    /不得包含账号或密码/u
+  )
 })
 
 test('start web dev: pnpm lifecycle stop is explicit, local and never forwarded to Vite', () => {
@@ -92,24 +124,51 @@ test('stop skips database, runtime startup and credentials while retaining owned
   await stopLocalWebFrontend(15200, { projectRoot: '/fixture', stop: async (port, root) => stops.push({ port, root }), writeLine: (line) => lines.push(line) })
   assert.deepEqual(stops, [{ port: 15200, root: '/fixture/web' }])
   assert.match(lines[0], /后端独立管理/u)
-  assert.equal(parseYoyoosunDevArgs(['--stop', '--port', '15201']).stop, true)
-  assert.throws(() => parseYoyoosunDevArgs(['--stop', '--restart']), /不能同时/u)
+  assert.equal(parseStartWebDevArgs(['--stop', '--port', '15201']).stop, true)
+  assert.throws(() => parseStartWebDevArgs(['--stop', '--restart']), /不能同时/u)
 })
 
 test('the actual pnpm restart lifecycle performs exactly one restart operation', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plush-pnpm-restart-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const entry = pathToFileURL(path.join(import.meta.dirname, 'startWebDev.mjs')).href
-  fs.writeFileSync(path.join(root, 'trace.mjs'), `import {parseStartWebDevArgs} from ${JSON.stringify(entry)}; if(!parseStartWebDevArgs(process.argv.slice(2)).skipLifecycle) console.log('ACTUAL_ACTION='+process.env.npm_lifecycle_event);\n`)
-  const { packageManager } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'plush-restart-fixture', version: '1.0.0', packageManager, scripts: { stop: 'node trace.mjs --local --stop', restart: 'node trace.mjs --local --restart', start: 'node trace.mjs', 'start:restart': 'node trace.mjs --local --restart' } }))
+  fs.mkdirSync(path.join(root, 'scripts'))
+  fs.writeFileSync(
+    path.join(root, 'scripts/startWebDev.mjs'),
+    `import { parseStartWebDevArgs } from ${JSON.stringify(entry)}
+const options = parseStartWebDevArgs(process.argv.slice(2))
+if (!options.skipLifecycle) {
+  console.log('ACTUAL_ACTION=' + process.env.npm_lifecycle_event)
+  console.log('ACTUAL_PORT=' + options.port)
+}
+`,
+  )
+  const { packageManager, scripts } = JSON.parse(
+    fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+  )
+  const { start, stop, restart } = scripts
+  fs.writeFileSync(
+    path.join(root, 'package.json'),
+    JSON.stringify({
+      name: 'plush-restart-fixture',
+      version: '1.0.0',
+      packageManager,
+      scripts: { start, stop, restart },
+    }),
+  )
   const execute = promisify(execFile)
-  for (const command of ['restart', 'start:restart']) {
-    const { stdout } = await execute('pnpm', [command], { cwd: root, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, timeout: 30_000 })
-    assert.deepEqual(stdout.match(/ACTUAL_ACTION=\S+/gu), [`ACTUAL_ACTION=${command}`])
+  const commandOptions = {
+    cwd: root,
+    env: { ...process.env, ERP_VITE_PORT: '', PORT: '', API_ORIGIN: '', GIT_OPTIONAL_LOCKS: '0' },
+    timeout: 30_000,
   }
+  const port = String(loadDevPorts(path.resolve(import.meta.dirname, '../..')).auxStart + 1)
+  const { stdout: restartOutput } = await execute('pnpm', ['restart', '--', '--port', port], commandOptions)
+  assert.deepEqual(restartOutput.match(/ACTUAL_ACTION=\S+/gu), ['ACTUAL_ACTION=restart'])
+  assert.match(restartOutput, new RegExp(`^ACTUAL_PORT=${port}$`, 'mu'))
+
   for (const command of ['start', 'stop']) {
-    const { stdout } = await execute('pnpm', [command], { cwd: root, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, timeout: 30_000 })
+    const { stdout } = await execute('pnpm', [command], commandOptions)
     assert.deepEqual(stdout.match(/ACTUAL_ACTION=\S+/gu), [`ACTUAL_ACTION=${command}`])
   }
 })
@@ -159,6 +218,138 @@ test('real frontend stop needs no database and preserves a foreign Vite process'
   await assert.rejects(fetch(`http://127.0.0.1:${owned.port}`))
 })
 
+test('pnpm restart replaces only the selected Vite process when two ports are live', { timeout: 30_000 }, async (t) => {
+  const source = path.resolve(import.meta.dirname, '../..')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plush-dual-vite-restart-'))
+  const web = path.join(root, 'web')
+  const children = []
+  t.after(async () => {
+    for (const { child } of children) {
+      if (!child.pid || child.exitCode !== null || child.signalCode) continue
+      try {
+        process.kill(-child.pid, 'SIGTERM')
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error
+      }
+    }
+    await Promise.all(children.map(({ closed }) => closed))
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+
+  const mainPort = await findAvailableDevAuxPort({ auxStart: randomInt(21000, 31000) })
+  const auxiliaryPort = await findAvailableDevAuxPort({ web: mainPort, auxStart: mainPort })
+  for (const directory of ['config', 'web/scripts', 'web/node_modules']) {
+    fs.mkdirSync(path.join(root, directory), { recursive: true })
+  }
+  for (const dependency of ['config/customers', 'scripts', 'web/dev-server', 'web/src', 'web/node_modules/vite']) {
+    fs.symlinkSync(path.join(source, dependency), path.join(root, dependency), 'dir')
+  }
+  for (const file of [
+    'startWebDev.mjs', 'devCustomerEntry.mjs', 'devLogFile.mjs', 'devWebInstance.mjs',
+    'localPort.mjs', 'openDevBrowser.js', 'viteParentLifetime.mjs',
+  ]) {
+    const entry = path.join('web/scripts', file)
+    fs.copyFileSync(path.join(source, entry), path.join(root, entry))
+  }
+  fs.writeFileSync(path.join(root, 'config/dev-ports.env'), [
+    'DEV_PROJECT_ID=dual-vite-fixture',
+    'DEV_HTTP_PORT=8300',
+    'DEV_STYLE_PORT=6175',
+    `DEV_AUX_PORT_START=${mainPort}`,
+    '',
+  ].join('\n'))
+  const { packageManager, scripts: { start, stop, restart } } = JSON.parse(
+    fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+  )
+  fs.writeFileSync(path.join(web, 'package.json'), JSON.stringify({
+    name: 'plush-dual-vite-fixture', version: '1.0.0', type: 'module',
+    packageManager, scripts: { start, stop, restart },
+  }))
+  fs.writeFileSync(path.join(web, 'index.html'), '<!doctype html><title>Dual-port Vite fixture</title>')
+  fs.writeFileSync(path.join(web, 'vite.config.mjs'), `
+import { appendFileSync } from 'node:fs'
+
+export default {
+  server: { host: '127.0.0.1', port: Number(process.env.ERP_VITE_PORT), strictPort: true },
+  optimizeDeps: { noDiscovery: true },
+  plugins: [{
+    name: 'fixture-listening-events',
+    configureServer(server) {
+      // A successful exit lets pnpm reach the lifecycle stage after restart.
+      process.once('SIGTERM', () => process.exit(0))
+      server.httpServer.once('listening', () => {
+        const { port } = server.httpServer.address()
+        appendFileSync('listeners.jsonl', JSON.stringify({ port, pid: process.pid }) + '\\n')
+      })
+      server.middlewares.use('/fixture-pid', (_request, response) => response.end(String(process.pid)))
+    },
+  }],
+}
+`)
+
+  const launch = (args) => {
+    const child = spawn('pnpm', args, {
+      cwd: web,
+      detached: true,
+      env: {
+        ...process.env,
+        DEV_AUX_PORT_START: '', DEV_HTTP_PORT: '', DEV_STYLE_PORT: '', DEV_WEB_PORT: '',
+        ERP_VITE_PORT: '', ERP_VITE_HMR_CLIENT_PORT: '', PORT: '',
+        ERP_DEV_CUSTOMER_KEY: 'yoyoosun', API_ORIGIN: 'http://127.0.0.1:1',
+        BROWSER: 'none', PLUSH_GITLAB_READ_TOKEN: 'dual-vite-fixture',
+        PLUSH_NODE_GUARD_MEMORY_MIB: '256', GIT_OPTIONAL_LOCKS: '0',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let output = ''
+    const record = (chunk) => { output = (output + String(chunk)).slice(-8192) }
+    child.stdout.on('data', record)
+    child.stderr.on('data', record)
+    child.once('error', record)
+    const closed = new Promise((resolve) => child.once('close', (code, signal) => resolve([code, signal])))
+    const launcher = { child, closed, output: () => output }
+    children.push(launcher)
+    return launcher
+  }
+  const readPid = async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/fixture-pid`, { signal: AbortSignal.timeout(500) })
+    assert.equal(response.status, 200)
+    const pid = Number(await response.text())
+    assert.ok(Number.isInteger(pid) && pid > 0)
+    return pid
+  }
+  const waitForPid = async (port, launcher, previousPid) => {
+    const deadline = Date.now() + 8000
+    while (Date.now() < deadline && launcher.child.exitCode === null && !launcher.child.signalCode) {
+      const pid = await readPid(port).catch(() => null)
+      if (pid !== null && pid !== previousPid) return pid
+      await delay(50)
+    }
+    assert.fail(`Vite did not serve port ${port} with the expected PID\n${launcher.output()}`)
+  }
+
+  const main = launch(['start', '--local', '--frontend-only'])
+  const mainPid = await waitForPid(mainPort, main)
+  const auxiliary = launch(['start', '--local', '--frontend-only', '--port', String(auxiliaryPort)])
+  const oldAuxiliaryPid = await waitForPid(auxiliaryPort, auxiliary)
+  const restarted = launch(['restart', '--', '--port', String(auxiliaryPort), '--frontend-only'])
+  const newAuxiliaryPid = await waitForPid(auxiliaryPort, restarted, oldAuxiliaryPid)
+  await auxiliary.closed
+  assert.equal(await readPid(mainPort), mainPid)
+
+  await stopLocalWebFrontend(auxiliaryPort, { projectRoot: root, writeLine: () => {} })
+  const restartExit = await Promise.race([restarted.closed, delay(5000, null, { ref: false })])
+  assert.deepEqual(restartExit, [0, null], restarted.output())
+  assert.doesNotMatch(restarted.output(), /\[start-web\] 本工作区前端端口/u)
+  assert.equal(await readPid(mainPort), mainPid)
+  const events = fs.readFileSync(path.join(web, 'listeners.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+  assert.deepEqual(events, [
+    { port: mainPort, pid: mainPid },
+    { port: auxiliaryPort, pid: oldAuxiliaryPid },
+    { port: auxiliaryPort, pid: newAuxiliaryPid },
+  ])
+})
+
 test('start web dev: frontend-only 必须显式启用且保留 Vite 参数', () => {
   assert.deepEqual(
     parseStartWebDevArgs(['--', '--frontend-only', '--host', '127.0.0.1'], {
@@ -166,6 +357,9 @@ test('start web dev: frontend-only 必须显式启用且保留 Vite 参数', () 
     }),
     {
       apiOrigin: 'http://localhost:8300',
+      customer: 'yoyoosun',
+      port: '',
+      printPlan: false,
       frontendOnly: true,
       isolated: false,
       restart: false,
@@ -273,7 +467,7 @@ test('frontend starts and restarts retain the shared browser launcher and explic
 
 test('customer frontend starts and restarts retain the configured browser launcher', () => {
   for (const restart of [false, true]) {
-    const result = runYoyoosunVite(
+    const result = runERPDevVite(
       { customer: 'yoyoosun', port: '15200', apiOrigin: 'http://127.0.0.1:8300', restart },
       { apiOrigin: 'http://127.0.0.1:8300' },
       { source: 'missing', token: '' },

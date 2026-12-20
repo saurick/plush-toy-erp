@@ -437,12 +437,12 @@ function MobileAppContent({ legalNotice }) {
     navigate('/entry?reason=mobile-runtime-unavailable', { replace: true })
   }
 
-  const handleSwitchMobileRole = (roleKey) => {
+  const handleSwitchMobileRole = (roleKey, { replace = false } = {}) => {
     if (!allowedMobileRoleKeys.includes(roleKey)) return
     const path = resolveMobileTasksPath(roleKey)
     if (!path) return
     rememberEntryChoice(ENTRY_TARGET.MOBILE_TASKS)
-    navigate(path)
+    navigate(path, { replace })
   }
 
   const handleRetry = () =>
@@ -527,7 +527,7 @@ function MobileAppContent({ legalNotice }) {
                   aria-label="切换岗位任务端"
                   value={activeRoleKey}
                   options={mobileRoleOptions}
-                  onChange={handleSwitchMobileRole}
+                  onChange={(key) => handleSwitchMobileRole(key)}
                   showSearch
                   optionFilterProp="label"
                 />

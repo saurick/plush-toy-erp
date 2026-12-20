@@ -7,14 +7,11 @@ import React, {
   useTransition,
 } from 'react'
 import {
-  CheckCircleOutlined,
-  EditOutlined,
-  EyeOutlined,
   PlusOutlined,
-  StopOutlined,
 } from '@ant-design/icons'
 import { Alert, Button, Form, Popconfirm, Space } from 'antd'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import useBusinessPageState from '../hooks/useBusinessPageState'
@@ -104,6 +101,7 @@ import {
   needsUnitDictionary,
 } from '../components/master-data/masterDataPageConfig.mjs'
 import useBusinessListExport from '../hooks/useBusinessListExport.js'
+import MasterDataExcelImport from '../components/master-data/MasterDataExcelImport.jsx'
 import {
   LIFECYCLE_SCOPE,
   lifecycleScopeFromSearchParams,
@@ -949,7 +947,7 @@ export default function MasterDataPage({ type }) {
   const { exporting, exportRows: exportRecords } = useBusinessListExport({
     requestKey: `master-data-export:${effectiveType}`,
     loadRows: loadExportRecords,
-    filename: `${config.title}-筛选结果-${currentBusinessDate()}.csv`,
+    filename: `${config.title}-筛选结果-${currentBusinessDate()}`,
     columns: exportRecordColumns,
     recordLabel: `${entityLabel}记录`,
   })
@@ -1060,6 +1058,9 @@ export default function MasterDataPage({ type }) {
         actions={
           <Space wrap>
             {['customers', 'suppliers'].includes(effectiveType) ? <PaymentMethodEntry /> : null}
+            {canCreate && !relatedCreate && !outletContext?.taskBusiness && (
+              <MasterDataExcelImport config={config} adminProfile={adminProfile} onSaved={loadRecords} />
+            )}
             <BusinessListToolbarActions
               onExport={exportRecords}
               exportDisabled={loading || exporting || total === 0}
@@ -1105,7 +1106,7 @@ export default function MasterDataPage({ type }) {
             >
               <Button
                 size="small"
-                icon={<EditOutlined />}
+                icon={recordActionIcons.edit}
                 disabled={!selectedRecord || saving}
                 onClick={() => openEditRecord(selectedRecord)}
                 data-business-action-role="edit"
@@ -1124,7 +1125,7 @@ export default function MasterDataPage({ type }) {
             >
               <Button
                 size="small"
-                icon={<EyeOutlined />}
+                icon={recordActionIcons.view}
                 disabled={!selectedRecord || saving}
                 onClick={() => setDetailRecord(selectedRecord)}
                 data-business-action-role="view"
@@ -1133,43 +1134,30 @@ export default function MasterDataPage({ type }) {
               </Button>
             </BusinessActionTooltip>
           )}
-          {canDisable ? (
-            <BusinessActionTooltip
-              disabled={!selectedRecord || saving}
-              disabledReason={
-                !selectedRecord
-                  ? `请先选择一个${entityLabel}`
-                  : '当前操作完成后可继续'
-              }
-            >
-              <Popconfirm
-                title={
-                  selectedRecord?.is_active === false
-                    ? '确认启用？'
-                    : '确认停用？'
-                }
-                onConfirm={() => toggleRecordActive(selectedRecord)}
-                disabled={!selectedRecord || saving}
+          {canDisable && ['启用', '停用'].map((label) => {
+            const applicable = (selectedRecord?.is_active === false) === (label === '启用')
+            const disabled = !selectedRecord || !applicable || saving
+            return (
+              <BusinessActionTooltip
+                key={label}
+                disabled={disabled}
+                disabledReason={!selectedRecord ? `请先选择一个${entityLabel}` : !applicable ? `当前记录已${label}` : '当前操作完成后可继续'}
               >
-                <Button
-                  size="small"
-                  className="erp-business-module-status-action"
-                  data-business-action-role="secondary"
-                  data-business-action-group="business"
-                  disabled={!selectedRecord || saving}
-                  icon={
-                    selectedRecord?.is_active === false ? (
-                      <CheckCircleOutlined />
-                    ) : (
-                      <StopOutlined />
-                    )
-                  }
-                >
-                  {selectedRecord?.is_active === false ? '启用' : '停用'}
-                </Button>
-              </Popconfirm>
-            </BusinessActionTooltip>
-          ) : null}
+                <Popconfirm title={`确认${label}？`} onConfirm={() => toggleRecordActive(selectedRecord)} disabled={disabled}>
+                  <Button
+                    size="small"
+                    className="erp-business-module-status-action"
+                    data-business-action-role="secondary"
+                    data-business-action-group="business"
+                    disabled={disabled}
+                    icon={label === '启用' ? recordActionIcons.enable : recordActionIcons.disable}
+                  >
+                    {label}
+                  </Button>
+                </Popconfirm>
+              </BusinessActionTooltip>
+            )
+          })}
         </SelectionActionBar>
       </BusinessOperationPanel>
 

@@ -33,14 +33,8 @@
   margin: 0;
 }
 
-.erp-outsourcing-return-progress__loading,
-.erp-outsourcing-return-progress__batch-actions {
+.erp-outsourcing-return-progress__loading {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.erp-outsourcing-return-progress__batch-actions {
-  justify-content: flex-end;
-  margin-top: 8px;
 }

@@ -5,8 +5,7 @@ import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { renderBusinessHandbookMarkdown } from "../../web/src/erp/config/businessHandbook.mjs";
-import { BUSINESS_USABILITY_CATALOG } from "../../web/src/erp/config/businessUsabilityCatalog.mjs";
-import { ENGINEERING_MATERIAL_HELP } from "../../web/src/erp/config/engineeringMaterialHelp.mjs";
+import { BUSINESS_HANDBOOK_PAGES } from "../../web/src/erp/config/businessUsabilityCatalog.mjs";
 import { ROLE_HELP_GUIDES } from "../../web/src/erp/config/roleHelpContent.mjs";
 import {
   PROJECT_MANUAL_TITLES,
@@ -79,7 +78,7 @@ export async function exportProjectManuals() {
         title === manuals[0]
           ? renderBusinessHandbookHtml({
               guides: ROLE_HELP_GUIDES,
-              pages: [...BUSINESS_USABILITY_CATALOG, ENGINEERING_MATERIAL_HELP],
+              pages: BUSINESS_HANDBOOK_PAGES,
             }, directoryStyles)
           : renderProjectManualHtml({ title, markdown: source }, directoryStyles);
       await writeFile(path.join(output, `${title}.html`), html);

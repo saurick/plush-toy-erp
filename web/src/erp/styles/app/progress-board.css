@@ -35,36 +35,35 @@
   gap: 8px;
   margin-bottom: 8px;
 }
+.erp-progress-query {
+  display: flex;
+}
 .erp-progress-query,
 .erp-progress-lookup {
-  display: flex;
   flex: 1 1 min-content;
   min-width: 0;
   max-width: 100%;
   align-items: center;
   gap: inherit;
 }
-.erp-progress-lookup {
-  flex-wrap: wrap;
-}
 .erp-progress-toolbar--delivery {
   align-items: flex-start;
 }
 .erp-progress-toolbar--delivery > .erp-progress-query {
-  /* The lookup fits first, so only the whole status group moves down. */
-  flex-basis: 0%;
   flex-flow: row-reverse wrap;
 }
-.erp-progress-toolbar--delivery .erp-progress-lookup {
+.erp-progress-lookup {
   display: grid;
-  grid-template-columns: minmax(var(--erp-business-search-min-width, 268px), 1fr) auto auto;
+  grid-template-columns: minmax(var(--erp-business-search-min-width, 248px), 1fr) auto auto;
+}
+.erp-progress-toolbar--delivery .erp-progress-lookup {
+  --erp-business-search-min-width: 268px;
 }
 .erp-progress-toolbar .erp-sliding-segmented {
   flex: 0 0 auto;
 }
 .erp-progress-search {
-  flex: 1 1 220px;
-  min-width: min(220px, 100%);
+  min-width: min(248px, 100%);
 }
 .erp-progress-scope {
   flex: 0 0 116px;
@@ -89,8 +88,7 @@
   max-width: 100%;
   margin-inline-end: auto;
 }
-.erp-progress-metric-row > .erp-filter-chip,
-.mobile-progress-risks > .erp-filter-chip {
+.erp-progress-metric-row > .erp-filter-chip {
   margin-left: 4px;
 }
 .erp-progress-filter-fields {
@@ -111,17 +109,18 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-@container progress-controls (max-width: 1160px) {
-  .erp-progress-metric-row {
-    flex-basis: 100%;
-  }
-}
-@container progress-controls (max-width: 600px) {
-  .erp-progress-toolbar--delivery > .erp-progress-query {
-    flex-basis: 100%;
-  }
-  .erp-progress-toolbar--delivery .erp-progress-lookup {
+/* 搜索与筛选按整组最小宽度参与排版，仅在窄栏允许组内换行。 */
+@container progress-controls (max-width: 400px) {
+  .erp-progress-lookup {
     display: flex;
+    flex-wrap: wrap;
+  }
+
+  .erp-progress-search {
+    flex: 1 1 268px;
+  }
+
+  .erp-progress-toolbar--delivery .erp-progress-lookup {
     flex-basis: 100%;
   }
 }
@@ -160,7 +159,7 @@
   top: 0;
   z-index: 2;
   box-shadow: 0 1px 0 var(--erp-border);
-  padding: 10px 12px;
+  padding: 6px 10px;
   color: var(--erp-text-muted);
   background: var(--erp-table-header-bg, var(--erp-surface-bg-soft));
   text-align: left;
@@ -205,7 +204,6 @@
 .erp-progress-table th.erp-progress-status-cell { width: 6.5rem; }
 .erp-progress-table th.erp-progress-due-cell { width: 12%; }
 .erp-progress-table th.erp-progress-attention-cell { width: 20%; }
-.erp-progress-table th.erp-progress-action-cell { width: 7rem; }
 .erp-progress-order-delivery {
   display: flex;
   flex-wrap: wrap;
@@ -235,9 +233,6 @@
   display: block;
   color: var(--erp-text-muted);
   font-size: var(--erp-font-small);
-}
-.erp-progress-record[data-progress-line-selected] {
-  background: var(--erp-primary-softer);
 }
 .erp-progress-table td {
   min-width: 0;
@@ -298,10 +293,16 @@
   flex-wrap: wrap;
   gap: 4px 8px;
 }
-.erp-progress-customer .ant-tag {
+.erp-progress-reference-row {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.erp-progress-identity > .ant-tag {
   margin: 0;
   padding: 0 5px;
-  font-size: inherit;
+  font-size: var(--erp-font-caption);
   line-height: 1.5;
 }
 .erp-progress-due {
@@ -317,6 +318,14 @@
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
 }
+.erp-progress-delivery .erp-progress-ratio-hint {
+  --erp-progress-track-height: 5px;
+  --erp-progress-track-margin: 0;
+  display: block;
+  width: 100%;
+  min-height: 16px;
+}
+
 .erp-progress-delivery {
   display: block;
   min-width: 0;
@@ -380,9 +389,6 @@
 .erp-progress-attention-cell {
   text-align: left;
 }
-.erp-progress-table .erp-progress-action-cell {
-  text-align: center;
-}
 .erp-progress-status-cell > .ant-tag {
   margin-inline-end: 0;
 }
@@ -429,15 +435,9 @@
     grid-row: 1;
     text-align: right;
   }
-  .erp-progress-delivery-cell {
-    grid-column: 1 / -1;
-  }
+  .erp-progress-delivery-cell,
   .erp-progress-attention-cell {
-    grid-column: 1;
-  }
-  .erp-progress-action-cell {
-    grid-column: 2;
-    align-self: center;
+    grid-column: 1 / -1;
   }
   .erp-progress-table .erp-progress-line-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -451,7 +451,7 @@
     color: var(--erp-text-muted);
     font-size: var(--erp-font-caption);
   }
-  .erp-progress-table :is(.erp-progress-row-open, .erp-progress-task-entry).ant-btn {
+  .erp-progress-table .erp-progress-task-entry.ant-btn {
     min-height: 44px;
   }
 }
@@ -496,6 +496,50 @@
   padding: 16px 0;
   border-bottom: 1px solid var(--erp-border, #dfe7e2);
 }
+.erp-progress-product-record {
+  --erp-business-image-thumbnail-size: 64px;
+  padding-inline: 8px;
+  font-variant-numeric: tabular-nums;
+  color: var(--erp-text);
+}
+.erp-progress-product-record[data-progress-line-selected] {
+  background: var(--erp-primary-softer);
+  border-radius: var(--erp-control-radius);
+  box-shadow: inset 0 0 0 1px var(--erp-primary);
+}
+.erp-progress-product-record .erp-product-identity {
+  width: 100%;
+  align-items: flex-start;
+  gap: 10px;
+}
+.erp-progress-product-record .erp-product-identity__text {
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.erp-progress-product-heading,
+.erp-progress-product-quantities,
+.erp-progress-product-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+.erp-progress-product-heading {
+  justify-content: space-between;
+  font-size: var(--erp-font-body);
+}
+.erp-progress-product-heading .ant-tag {
+  margin: 0;
+}
+.erp-progress-product-quantities {
+  font-size: var(--erp-font-small);
+  font-weight: 500;
+}
+.erp-progress-product-meta {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+}
 .erp-progress-record-main > strong {
   font-size: var(--erp-font-body);
   overflow-wrap: anywhere;
@@ -516,13 +560,10 @@
 .erp-progress-error {
   margin-top: 12px;
 }
-.erp-progress-modal--order {
-  --erp-progress-detail-height: 560px;
-}
-.erp-progress-modal .ant-modal-body {
+.erp-progress-drawer--desktop .ant-drawer-body {
+  container: progress-detail / inline-size;
   display: flex;
   flex-direction: column;
-  height: min(74dvh, var(--erp-progress-detail-height, 800px));
   overflow: hidden;
 }
 .erp-progress-detail-scroll {
@@ -532,7 +573,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: 16px 28px 20px 0;
+  padding: 8px 28px 12px 0;
 }
 .erp-progress-detail-scroll:focus-visible {
   outline: 2px solid var(--erp-primary);
@@ -544,7 +585,7 @@
   gap: 4px;
   border-bottom: 1px solid var(--erp-border);
 }
-.erp-progress-modal .erp-progress-detail-tabs.erp-navigation-tabs > [role='tab'] { min-height: 44px; }
+.erp-progress-drawer--desktop .erp-progress-detail-tabs.erp-navigation-tabs > [role='tab'] { min-height: 44px; }
 .erp-progress-detail-scroll > .ant-spin-nested-loading { min-height: 80px; }
 .erp-progress-record-main { min-width: 0; overflow-wrap: anywhere; }
 .erp-progress-detail-actions {
@@ -568,12 +609,6 @@
   .erp-progress-toolbar {
     gap: 8px;
   }
-  .erp-progress-toolbar .erp-sliding-segmented {
-    width: 100%;
-  }
-  .erp-progress-search {
-    flex-basis: 100%;
-  }
   .erp-progress-drawer .ant-drawer-body {
     padding: 16px;
   }
@@ -589,8 +624,6 @@
   text-underline-offset: 3px;
 }
 
-@media (width <= 600px) {
-  .erp-progress-modal .erp-progress-detail-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
-  .erp-progress-modal .erp-progress-overview-identity { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .erp-progress-modal .erp-progress-header-meta { justify-items: start; }
+@container progress-detail (max-width: 540px) {
+  .erp-progress-drawer--desktop .erp-progress-detail-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
 }

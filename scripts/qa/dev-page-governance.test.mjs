@@ -22,14 +22,10 @@ const DEV_LAYOUT_CONTRACT_TESTS = Object.freeze([
 ]);
 const SPECIALIZED_DESKTOP_CONTRACTS = Object.freeze([
   Object.freeze({
-    route: "/__dev/business-usability",
-    scenarioFile: "web/scripts/style-l1/devBusinessUsabilityScenarios.mjs",
-    scenarioName: "dev-business-usability-desktop-light",
-  }),
-  Object.freeze({
     route: "/__dev/drill-recovery",
     scenarioFile: "web/scripts/style-l1/devDrillRecoveryScenarios.mjs",
     scenarioName: "dev-drill-recovery-desktop-light",
+    evidence: { name: "dev-drill-recovery-backup-evidence-desktop", width: 1280, height: 850 },
   }),
   Object.freeze({
     route: "/__dev/status-flows",
@@ -124,17 +120,20 @@ test("ordinary DEV routes use one generated desktop-only smoke module", () => {
   );
 });
 
-test("specialized DEV modules keep one exact desktop contract", () => {
+test("specialized DEV modules keep exact desktop scenarios and viewports", () => {
   for (const contract of SPECIALIZED_DESKTOP_CONTRACTS) {
     const source = read(contract.scenarioFile);
-    const scenarioNames = [...source.matchAll(/name:\s*'(dev-[^']+)'/gu)].map(
-      (match) => match[1],
-    );
-
-    assert.deepEqual(scenarioNames, [contract.scenarioName]);
-    assert.match(source, new RegExp(`name: '${contract.scenarioName}'`, "u"));
     const { width, height } = contract.viewport ?? { width: 1440, height: 900 };
-    assert.match(source, new RegExp(`viewport:\\s*\\{ width: ${width}, height: ${height} \\}`, "u"));
+    const expected = [{ name: contract.scenarioName, width, height }];
+    if (contract.evidence) expected.unshift(contract.evidence);
+    const scenarios = [...source.matchAll(/name:\s*'(dev-[^']+)'/gu)];
+    assert.deepEqual(scenarios.map((match) => match[1]), expected.map(({ name }) => name));
+    for (const [index, match] of scenarios.entries()) {
+      const body = source.slice(match.index, scenarios[index + 1]?.index);
+      const viewport = body.match(/viewport:\s*\{ width: (\d+), height: (\d+) \}/u);
+      assert.ok(viewport, match[1]);
+      assert.deepEqual({ name: match[1], width: Number(viewport[1]), height: Number(viewport[2]) }, expected[index]);
+    }
     assert.doesNotMatch(
       source,
       /themeMode:\s*'dark'|viewport:\s*\{ width:\s*(?:320|390|412)/u,

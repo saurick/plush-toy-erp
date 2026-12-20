@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { createTaskBusinessReturnScenarios } from './taskBusinessReturnScenarios.mjs'
 import { createProductionTaskHandlingScenarios } from './productionTaskHandlingScenarios.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
@@ -6,7 +7,6 @@ import { createTaskDetailVariantScenarios } from './taskDetailVariantScenarios.m
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { requireTrackingDetail } from '../../src/erp/utils/workflowTracking.mjs'
 import { stylePaginatedRpcData } from './rpcMockResult.mjs'
-import { writeFile } from 'node:fs/promises'
 
 export function createMobileTaskBusinessScenarios(deps) {
   const { assert, assertNoHorizontalOverflow, outputDir, path } = deps
@@ -135,11 +135,12 @@ export function createMobileTaskBusinessScenarios(deps) {
         await page.route('**/rpc/workflow', async (route) => {
           const { id, method, params } = route.request().postDataJSON()
           if (method !== 'explain_action_access' || params.task_id !== task.id) return route.fallback()
-          return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: {
+          const data = {
             task_id: task.id,
             source_access: { applicable: true, resolved: true, allowed: true },
             actions: [{ action_key: 'complete', allowed: false, owner_role_matched: true, owner_role_key: 'sales', reason_code: 'source_business_required' }],
-          } } } })
+          }
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
         })
       },
       verify: async (page) => {
@@ -286,11 +287,11 @@ function createMobileQualityScenario(deps, open) {
         }
       })
       await open(page, task.task_name)
-      const focus = page.getByRole('dialog', { name: '办理本次质检', exact: true })
-      await focus.waitFor()
-      await focus.getByRole('button', { name: '提交质检', exact: true }).click()
-      await focus.getByRole('button', { name: '判定不合格', exact: true }).click()
-      const decision = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '确认不合格', exact: true }) })
+      const action = page.getByTestId('mobile-task-action-screen')
+      await action.getByRole('region', { name: '办理本次质检', exact: true }).waitFor()
+      await action.getByRole('button', { name: '提交质检', exact: true }).click()
+      await action.getByRole('button', { name: '判定不合格', exact: true }).click()
+      const decision = action.getByRole('region', { name: '判定不合格', exact: true })
       await decision.waitFor()
       const date = decision.getByLabel('检验日期', { exact: true })
       for (const [width, height] of [[320, 568], [390, 844]]) {
@@ -318,7 +319,7 @@ function createMobileQualityScenario(deps, open) {
         await calendar.waitFor({ state: 'hidden' })
         deps.assert.equal(await date.inputValue(), selectedValue.replaceAll('-', '/'))
       }
-      await decision.getByRole('button', { name: '确认不合格', exact: true }).click()
+      await action.getByRole('button', { name: '确认不合格', exact: true }).click()
       deps.assert.equal(await decision.locator('.ant-form-item-has-error').count() > 0, true)
       deps.assert.deepEqual([...new Set(qualityReads)], ['get_quality_inspection'], '工序质检任务只读取指定质检单，不依赖来料列表权限')
       await deps.assertNoHorizontalOverflow(page, 'mobile-task-quality-invalid-decision')

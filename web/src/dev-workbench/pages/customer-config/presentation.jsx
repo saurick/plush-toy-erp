@@ -1,25 +1,10 @@
-import { CopyOutlined, ExclamationCircleOutlined } from '@ant-design/icons'
-import { Alert, Button, Space, Tag, Tooltip, Typography } from 'antd'
+import { ExclamationCircleOutlined } from '@ant-design/icons'
+import { Alert, Space, Tag, Typography } from 'antd'
 import Select from '@/common/components/select/AppSelect'
 import { message } from '@/common/utils/antdApp'
 import { copyTextToClipboard } from '@/common/utils/clipboard.mjs'
 
 const { Paragraph, Text } = Typography
-
-const DRAFT_ERRORS = Object.freeze({
-  draft_workspace_busy: '工作区正在处理客户配置操作，请稍后再试。',
-  draft_registry_changed: '客户包登记发生变化。请核对工作区后重试。',
-  draft_template_invalid: '标准 JSON 模板未通过检查。请修正模板文件后重试。',
-  draft_process_selection_invalid: '所选流程或变体未通过客户包校验，请重新选择登记选项。',
-  draft_process_modules_blocked: '所选流程依赖的模块未启用。请核对标准模板的模块设置后重试。',
-  draft_process_checker_unavailable: '正式流程校验暂不可用，草稿尚未写入。可重试本次选择。',
-  draft_process_selection_changed: '草稿的流程选择已变更。请重新读取当前草稿后再修改。',
-  draft_is_not_editable: '只有登记的工作区 JSON 草稿可以修改流程选择。',
-})
-
-export function customerDraftFailureMessage(code) {
-  return DRAFT_ERRORS[code] || '草稿保存结果未确认，可按原样重试。'
-}
 
 const STATUS_LABELS = Object.freeze({
   已接前端运行时: '已接前端运行时',
@@ -39,8 +24,6 @@ const STATUS_LABELS = Object.freeze({
   PREVIEW_READY: '预检通过',
   BLOCKED: '阻塞',
   no_write: '不写入',
-  test_apply_ready: '可应用到当前后端',
-  test_apply_done: '当前后端已应用',
   release_gate_required: '需要发布门禁',
   separate_task_required: '需单独专项',
   source_grounded: '真源已登记',
@@ -94,8 +77,6 @@ export function StatusTag({ status }) {
     PREVIEW_READY: 'cyan',
     BLOCKED: 'red',
     no_write: 'green',
-    test_apply_ready: 'blue',
-    test_apply_done: 'green',
     release_gate_required: 'purple',
     separate_task_required: 'volcano',
     source_grounded: 'green',
@@ -140,54 +121,10 @@ export function ReviewChecklistItem({ item }) {
   )
 }
 
-export function SourceReference({ item }) {
-  return (
-    <article className="erp-dev-customer-source-ref">
-      <div>
-        <Text strong>{item.label}</Text>
-        <Text type="secondary">{item.sourceLabel || '来源已登记'}</Text>
-      </div>
-      <StatusTag status={item.status} />
-    </article>
-  )
-}
-
-export function copyText(value, successMessage = '已复制命令') {
+export function copyText(value, successMessage = '已复制') {
   copyTextToClipboard(value)
     .then(() => message.success(successMessage))
-    .catch(() => message.error('复制失败，请手动选择命令'))
-}
-
-export function CommandBlock({ command }) {
-  return (
-    <div className="erp-dev-customer-command">
-      <code>{command}</code>
-      <Tooltip title="复制命令">
-        <Button
-          type="text"
-          icon={<CopyOutlined aria-hidden="true" />}
-          aria-label="复制命令"
-          onClick={() => copyText(command)}
-        />
-      </Tooltip>
-    </div>
-  )
-}
-
-export function CommandList({ commands = [] }) {
-  return (
-    <div className="erp-dev-customer-tool-list">
-      {commands.map((item) => (
-        <article className="erp-dev-customer-tool" key={item.key}>
-          <div className="erp-dev-customer-tool__head">
-            <Text strong>{item.label}</Text>
-          </div>
-          <Text type="secondary">{item.note}</Text>
-          <CommandBlock command={item.command} />
-        </article>
-      ))}
-    </div>
-  )
+    .catch(() => message.error('复制失败，仍可查阅原记录'))
 }
 
 export function FormalGateItem({ item }) {
@@ -243,7 +180,6 @@ export function CompiledCatalogItem({ item }) {
 export function CustomerPackageSelector({
   overview,
   onChange,
-  disabled = false,
 }) {
   const options = (overview.registeredCustomers || []).map((item) => ({
     value: item.customerKey,
@@ -257,21 +193,15 @@ export function CustomerPackageSelector({
         <Text strong>{options[0].label}</Text>
       ) : (
         <Select
-          allowClear={false /* 不可清空：配置检查与保存必须绑定一个已登记客户包，不能写入无归属配置。 */}
+          allowClear={false /* 不可清空：核对范围必须绑定已登记客户包。 */}
           label="客户包"
           aria-label="客户包选择"
           value={matched ? overview.customerKey : undefined}
           placeholder="选择已登记客户包"
           options={options}
           onChange={onChange}
-          disabled={disabled}
         />
       )}
-      {disabled ? (
-        <Text type="secondary" className="erp-dev-customer-selector__note">
-          配置操作进行中，客户包已锁定；离开页面不会撤销操作。
-        </Text>
-      ) : null}
     </div>
   )
 }

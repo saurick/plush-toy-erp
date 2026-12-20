@@ -38,7 +38,9 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
   const location = useLocation()
   const { device = 'mobile', task: expected, profile, roleKey, sourceOnly = false, render, onReceipt, onOpenTask, onTaskRead, onBack } = controls
   const taskCenterPath = device === 'mobile' ? `/m/${roleKey}/tasks` : `${location.pathname}${location.search}`
-  const [task, setTask] = useState(null)
+  // 指定任务入口已经按当前账号读回同一对象。只读资料首次挂载可复用它，重试与办理仍走正式读取。
+  const initialTask = sourceOnly && controls.sourceTaskRead ? expected : null
+  const [task, setTask] = useState(initialTask)
   const [failed, setFailed] = useState(false)
   const [sourceFailure, setSourceFailure] = useState(null)
   const [retry, setRetry] = useState(0)
@@ -65,7 +67,7 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
   const pending = useRef(null)
   const active = useRef(true)
   const taskReads = useMemo(createLatestRequestCoordinator, [])
-  const taskReadIdentity = useRef(null)
+  const taskReadIdentity = useRef(initialTask ? `${expected.id}:${profile.id}:0` : null)
   const taskRef = useRef(task)
   taskRef.current = task
   const taskScope = `${profile.id}:${expected.id}:${expected.source_type}:${expected.source_id}`
@@ -277,6 +279,7 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
       reportSourceReadError: sourceOnly ? reportSourceReadError : undefined,
       retrySource: readTaskAgain,
       materialDraftRef: controls.materialDraftRef,
+      materialChoice: controls.materialChoice,
       collaborationExternal: controls.collaborationExternal,
       onFormEditingChange: setFormEditing,
       onBusyChange: reportBusinessBusy,
@@ -293,7 +296,7 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
     taskSourceParams, setTaskSourceParams, sourcePath, scope, actual, expected, taskCenterPath, entry, currentResult,
     command, relatedReady, mode, inventoryReview, related.source, selected, device, contract, readOnly, readingResult,
     formEditing, information, sourceFailure, sourceReadKey, reportSourceReadError, readTaskAgain,
-    controls.materialDraftRef, controls.collaborationExternal, controls.onCollaboration, reportBusinessBusy,
+    controls.materialDraftRef, controls.materialChoice, controls.collaborationExternal, controls.onCollaboration, reportBusinessBusy,
     actionHost, onResult, openResult, navigate, confirmLeave,
   ])
   const processFailed = needsBusinessProcess && currentBusinessProcess?.failed

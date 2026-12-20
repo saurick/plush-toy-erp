@@ -139,18 +139,12 @@ function ComparisonPage({ business, entries }) {
     />
   )
   const columns = [
-    { title: entry.object, dataIndex: 'number', width: 145 },
+    { title: entry.object, dataIndex: 'number', width: 160 },
     { title: '当前内容', dataIndex: 'summary' },
-    {
-      title: '操作',
-      key: 'action',
-      width: 110,
-      render: (_value, row) => (
-        <Button type="link" onClick={() => setDetails(row)}>
-          {entry.action}
-        </Button>
-      ),
-    },
+  ]
+  const listColumns = [
+    { ...columns[0], render: (number, row) => <Button type="link" aria-label={entry.action} onClick={() => setDetails(row)}>{number}</Button> },
+    columns[1],
   ]
   return (
     <section
@@ -194,7 +188,7 @@ function ComparisonPage({ business, entries }) {
                 rowKey="number"
                 size="small"
                 tableLayout="fixed"
-                columns={columns}
+                columns={listColumns}
                 dataSource={rows}
                 pagination={false}
                 locale={{ emptyText: <Empty description="暂无匹配记录" /> }}
@@ -223,7 +217,7 @@ function ComparisonPage({ business, entries }) {
             : null
         }
         columns={[
-          ...columns.filter(({ key }) => key !== 'action'),
+          ...columns,
           ...(!production ? [{ title: '供应商', dataIndex: 'supplier' }] : []),
           { title: '办理职责', dataIndex: 'responsibility' },
           { title: '样例范围', dataIndex: 'note' },

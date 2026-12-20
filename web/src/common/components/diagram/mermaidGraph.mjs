@@ -1,3 +1,4 @@
+import { MERMAID_WIRE_CLASSES } from './diagramConnections.mjs'
 import { DIAGRAM_NODE_TYPES, DIAGRAM_DOMAINS, diagramIconLabel, diagramNodeFillClass, diagramNodeType } from './diagramSemantics.mjs'
 
 export function mermaidFlowNode(id, content, shape) {
@@ -144,7 +145,7 @@ export function buildBusinessFlowMermaid(
   const curve = flow.curve === 'basis' ? 'basis' : 'step'
   const nodeSpacing = Number.isFinite(flow.nodeSpacing) ? flow.nodeSpacing : 28
   const rankSpacing = Number.isFinite(flow.rankSpacing) ? flow.rankSpacing : 24
-  const labelWidth = nodeLabelWidth ?? (detailed ? 20 : undefined)
+  const labelWidth = nodeLabelWidth ?? flow.nodeLabelWidth ?? (detailed ? 20 : undefined)
   const edgeLabelWidth = flow.edgeLabelWidth ?? (detailed ? 20 : undefined)
   const groups = flow.groups || []
   const lines = [
@@ -171,7 +172,7 @@ export function buildBusinessFlowMermaid(
   }
   const definition = (node) => {
     const type = diagramNodeType(node)
-    const subtitle = [
+    const subtitle = node.diagramCaption || [
       ...new Set(
         [
           type ? DIAGRAM_NODE_TYPES[type] : layerLabels[node.kind || node.layer],
@@ -211,6 +212,7 @@ export function buildBusinessFlowMermaid(
   )
   const interactiveEdges = edges.map((edge, index) => {
     const branch = Boolean(
+      edge.kind === 'correction' ||
       edge.warning ||
       edge.branch ||
       edge.dasharray ||
@@ -223,10 +225,18 @@ export function buildBusinessFlowMermaid(
     lines.push(
       `  ${ids.get(edge.from)} ${id}@${branch ? '-.->' : '-->'}${edgeLabel ? `|"${formatBusinessGraphLabel(edgeLabel, edgeLabelWidth)}"|` : ''} ${ids.get(edge.to)}`
     )
-    if (edge.warning) lines.push(`  class ${id} diagramWarningWire`)
+    let connectionKind = 'main'
+    if (edge.returnPath || ['return', 'returns', 'reworks'].includes(edge.kind)) connectionKind = 'return'
+    else if (edge.kind === 'correction') connectionKind = 'correction'
+    else if (edge.warning) connectionKind = 'exception'
+    else if (edge.branch || edge.kind === 'branches_to') connectionKind = 'condition'
+    const wireClass = MERMAID_WIRE_CLASSES[connectionKind]
+    if (wireClass) lines.push(`  class ${id} ${wireClass}`)
     return {
       id,
       label: `查看条件：${edge.label || `${labelByKey.get(edge.from)} → ${labelByKey.get(edge.to)}`}`,
+      connectionKind,
+      action: edge.label,
       description: edge.condition || edge.label || '',
       key: edge.key,
       from: edge.from,
@@ -275,5 +285,13 @@ export function buildBusinessFlowMermaid(
   })
   const types = [...new Set(flow.nodes.map(diagramNodeType).filter(Boolean))]
   const domains = [...new Set(flow.nodes.filter((node) => !node.risk && !node.exception_guide && DIAGRAM_DOMAINS[node.domain]).map((node) => node.domain))]
-  return { chart: lines.join('\n'), nodes, edges: interactiveEdges, ids, types, domains }
+  // Only independent, unlabelled children can share a distribution line.
+  const root = edges[0]?.from
+  const fanOut = !groups.length && edges.length >= 2 && edges.length === nodes.length - 1 &&
+    new Set(edges.map(({ to }) => to)).size === edges.length &&
+    edges.every(({ from, to, label, condition, kind, returnPath }, i) =>
+      from === root && to !== from && !label && !condition && !kind && !returnPath && !interactiveEdges[i].branch)
+    ? { root: ids.get(root), children: interactiveEdges.map(({ id, to }) => ({ id, node: ids.get(to) })) }
+    : undefined
+  return { chart: lines.join('\n'), nodes, edges: interactiveEdges, ids, types, domains, fanOut }
 }

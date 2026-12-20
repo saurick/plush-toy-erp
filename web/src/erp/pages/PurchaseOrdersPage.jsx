@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Alert, Form } from 'antd'
+import { purchaseExports } from '../components/business-list/orderWorkbookActions.mjs'
+import SupplierDraftImport from '../components/business-list/SupplierDraftImport.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useResponsiveSwitch from '@/common/components/navigation/useResponsiveSwitch.js'
@@ -41,8 +43,9 @@ import {
 import PurchaseOrderEditor from '../components/purchase-orders/PurchaseOrderEditor.jsx'
 import PurchaseOrderTermsModal from '../components/purchase-orders/PurchaseOrderTermsModal.jsx'
 import PurchaseOrderInboundDraftModal from '../components/purchase-orders/PurchaseOrderInboundDraftModal.jsx'
+import PurchaseOrderReceiptProgressModal from '../components/purchase-orders/PurchaseOrderReceiptProgressModal.jsx'
 import PurchaseOrderOperationPanel from '../components/purchase-orders/PurchaseOrderOperationPanel.jsx'
-import { buildPurchaseOrderColumns } from '../components/purchase-orders/purchaseOrderColumns.jsx'
+import { buildPurchaseOrderColumns, buildPurchaseOrderReceiptProgressColumn } from '../components/purchase-orders/purchaseOrderColumns.jsx'
 import {
   listAllContactsByOwner,
   listAllPurchaseOrderItems,
@@ -172,6 +175,8 @@ export default function PurchaseOrdersPage() {
   const canCreate = hasActionPermission(adminProfile, PermissionCode.PURCHASE_ORDER_CREATE)
   const canUpdate = hasActionPermission(adminProfile, PermissionCode.PURCHASE_ORDER_UPDATE)
   const canReadFollowups = canReadPurchaseFollowups(adminProfile)
+  const canReadReceiptProgress = canReadFollowups && !outletContext?.taskBusiness
+  const [receiptProgressOrder, setReceiptProgressOrder] = useState(null)
   const scopedFollowup = searchParams.get('view') === 'followup' && searchParams.has('sales_order_id')
   const followupSalesID = searchParamPositiveInt(searchParams, 'sales_order_id')
   const canReadScopedFollowup = canReadFollowups && Boolean(followupSalesID) && hasActionPermission(adminProfile, PermissionCode.SALES_ORDER_READ)
@@ -449,17 +454,21 @@ export default function PurchaseOrdersPage() {
     setStatusCounts(null)
     try {
       const routeSelectedID = Number(routePurchaseOrderID || 0)
-      const [data, routeOrder] = await Promise.all([
-        sourceOnly ? null : listPurchaseOrders(
-          {
+      const hasLinkedOrder = routeSelectedID > 0
+      const listParams = hasLinkedOrder
+        ? { id: routeSelectedID, include_receipt_progress: true, limit: 1 }
+        : {
             ...orderListParams,
             include_status_counts: true,
+            include_receipt_progress: canReadReceiptProgress || undefined,
             limit: pagination.pageSize,
             offset: (pagination.current - 1) * pagination.pageSize,
-          },
-          { signal: request.signal }
-        ),
-        routeSelectedID > 0
+          }
+      const [data, routeOrder] = await Promise.all([
+        sourceOnly || (hasLinkedOrder && !canReadReceiptProgress)
+          ? null
+          : listPurchaseOrders(listParams, { signal: request.signal }),
+        hasLinkedOrder
           ? getPurchaseOrder(
               { id: routeSelectedID },
               { signal: request.signal }
@@ -471,21 +480,23 @@ export default function PurchaseOrdersPage() {
       }
       reportSourceReadError?.(null)
       const listedOrders = data?.purchase_orders || []
+      const matchingSummary = routeOrder && listedOrders.find((order) => order.id === routeOrder.id && order.version === routeOrder.version)?.receipt_progress
+      const exactOrder = matchingSummary ? { ...routeOrder, receipt_progress: matchingSummary } : routeOrder
       const exactPage = resolveExactRecordPage({
         records: listedOrders,
-        exactRecord: routeOrder,
-        hasExactContext: routeSelectedID > 0,
+        exactRecord: exactOrder,
+        hasExactContext: hasLinkedOrder,
         total: Number(data?.total || 0),
       })
       const nextOrders = exactPage.records
       setOrders(nextOrders)
       setTotal(exactPage.total)
       setStatusCounts(resolveBusinessStatusCounts(data, {
-        hasExactContext: routeSelectedID > 0, exactRecord: routeOrder, statusField: 'lifecycle_status',
+        hasExactContext: hasLinkedOrder, exactRecord: exactOrder, statusField: 'lifecycle_status',
       }))
-      if (routeSelectedID > 0) {
-        applySelectedRowKeys(routeOrder ? [routeSelectedID] : [])
-        setSelectedOrder(routeOrder)
+      if (hasLinkedOrder) {
+        applySelectedRowKeys(exactOrder ? [routeSelectedID] : [])
+        setSelectedOrder(exactOrder)
         return true
       }
       const validKeys = selectedRowKeysRef.current.filter((key) =>
@@ -514,6 +525,7 @@ export default function PurchaseOrdersPage() {
   }, [
     applySelectedRowKeys,
     beginLatestRequest,
+    canReadReceiptProgress,
     orderListParams,
     pagination,
     reportSourceReadError,
@@ -572,7 +584,7 @@ export default function PurchaseOrdersPage() {
     return outletContext?.registerPageRefresh?.(refreshPageData)
   }, [outletContext, refreshPageData])
 
-  const openCreateModal = () => {
+  const openCreateModal = (draft) => {
     if (referenceDataState !== 'ready') {
       message.warning(
         referenceDataState === 'loading'
@@ -607,7 +619,12 @@ export default function PurchaseOrdersPage() {
         MATERIAL_PURCHASE_CONTRACT_TEMPLATE_KEY
       ),
       note: '',
-      items: [createBlankPurchaseLine(1)],
+      ...(draft ? {
+        ...buildPurchaseOrderSupplierDefaults(draft.partner),
+        supplier_snapshot: buildSupplierSnapshot(draft.partner),
+        ...draft.values,
+      } : {}),
+      items: draft ? draft.values.items.map((item) => ({ ...createBlankPurchaseLine(item.line_no), ...item })) : [createBlankPurchaseLine(1)],
     })
     setModalOpen(true)
   }
@@ -1065,6 +1082,13 @@ export default function PurchaseOrdersPage() {
     () => buildPurchaseOrderColumns({ resolveSupplierName }),
     [resolveSupplierName]
   )
+  const orderListColumns = useMemo(() => canReadReceiptProgress
+    ? [...dataColumns, buildPurchaseOrderReceiptProgressColumn(setReceiptProgressOrder)]
+    : dataColumns, [canReadReceiptProgress, dataColumns])
+  const receiptProgressVisible = canReadReceiptProgress && contentView === 'list'
+  useEffect(() => {
+    if (!receiptProgressVisible) setReceiptProgressOrder(null)
+  }, [receiptProgressVisible])
 
   const {
     tableColumns: columns,
@@ -1076,7 +1100,7 @@ export default function PurchaseOrdersPage() {
     adminProfile,
     moduleKey: PURCHASE_ORDERS_MODULE_KEY,
     moduleTitle: '采购订单列表',
-    columns: dataColumns,
+    columns: orderListColumns,
   })
 
   const loadExportOrders = useCallback(
@@ -1097,7 +1121,7 @@ export default function PurchaseOrdersPage() {
   const { exporting, exportRows: exportOrders } = useBusinessListExport({
     requestKey: 'purchase-orders-export',
     loadRows: loadExportOrders,
-    filename: `采购订单-${currentBusinessDate()}.csv`,
+    filename: `采购订单-${currentBusinessDate()}`,
     columns: visibleDataColumns,
     recordLabel: '采购订单',
   })
@@ -1448,6 +1472,12 @@ export default function PurchaseOrdersPage() {
           exportDisabled={loading || exporting || total === 0}
           exporting={exporting}
           exportOrders={exportOrders}
+          exportItems={canRead && !outletContext?.taskBusiness ? purchaseExports({
+            source: loadExportOrders,
+            receipts: canReadReceiptProgress && canOpenRelatedPath(BUSINESS_ROUTE_PATHS.purchaseReceipts),
+            quality: hasActionPermission(adminProfile, PermissionCode.QUALITY_INSPECTION_READ) && canOpenRelatedPath(BUSINESS_ROUTE_PATHS.qualityInspections),
+            loadOrderItems,
+          }) : []}
           generatingInboundDraft={generatingInboundDraft}
           itemsLoading={itemsLoading}
           keyword={resolvedRouteKeyword || linkedKeyword || keyword}
@@ -1471,7 +1501,18 @@ export default function PurchaseOrdersPage() {
             setPagination((current) => ({ ...current, current: 1 }))
           }}
           showLifecyclePrimary={showLifecyclePrimary}
-          openCreateModal={openCreateModal}
+          openCreateModal={() => openCreateModal()}
+          importAction={canRead && canCreate && !outletContext?.taskBusiness && (
+            <SupplierDraftImport
+              profile={adminProfile}
+              disabled={referenceDataState !== 'ready' || saving || modalOpen}
+              apply={(draft) => {
+                mergeSuppliers([draft.partner])
+                mergeMaterials(draft.materials)
+                openCreateModal(draft)
+              }}
+            />
+          )}
           openEditModal={openEditModal}
           openDetails={openPurchaseOrderDetails}
           openInboundDraftModal={openInboundDraftModal}
@@ -1548,6 +1589,8 @@ export default function PurchaseOrdersPage() {
       </BusinessToolbarWorkspace>
 
       <BusinessDetailsModal
+        documentType="purchase_order"
+        documentNumber={detailOrder?.purchase_order_no}
         descriptionInHelp
         columns={dataColumns}
         description="查看采购订单摘要和完整明细；草稿且具备编辑权限时，双击会直接进入编辑。"
@@ -1574,6 +1617,11 @@ export default function PurchaseOrdersPage() {
       />
 
       {columnOrderModal}
+
+      <PurchaseOrderReceiptProgressModal
+        order={receiptProgressVisible ? receiptProgressOrder : null}
+        onClose={() => setReceiptProgressOrder(null)}
+      />
 
       <PurchaseOrderTermsModal key="delivery" deliveryOnly order={deliveryOrder} customerKey={activeCustomerKey} unitOptions={unitOptions} onClose={() => setDeliveryOrder(null)} onChanged={refreshPageData} />
       <PurchaseOrderTermsModal

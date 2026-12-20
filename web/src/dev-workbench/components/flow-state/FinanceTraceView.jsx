@@ -424,7 +424,6 @@ function SelectedFact({ id, onClear, focusOnOpen = true }) {
 export default function FinanceTraceView({
   factID,
   onSelectFact,
-  onOpenRules,
 }) {
   const selectedButton = useRef(null)
   const clearFact = () => {
@@ -513,7 +512,6 @@ export default function FinanceTraceView({
           key={factID}
           id={factID}
           onClear={clearFact}
-          onOpenRules={onOpenRules}
         />
       ) : !factID ? (
         <WorkbenchEmpty

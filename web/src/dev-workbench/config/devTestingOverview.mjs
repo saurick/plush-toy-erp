@@ -1,3 +1,4 @@
+import { buildBusinessFlowMermaid } from '../../common/components/diagram/mermaidGraph.mjs'
 import { buildDevTestingCoverageSectionSummaries } from './devTesting.mjs'
 import { chainAuditStepKeysWithEvidence } from './devBusinessChainAudit.mjs'
 
@@ -41,7 +42,8 @@ export function buildTestingScenarioCoverage(chains, audit, { loading = false, u
           else if (passed) status = 'partial'
           else if (scopedSteps.every((step) => step?.status === 'not_run')) status = 'notRun'
         }
-        return { ...scenario, status, statusLabel: SCENARIO_COVERAGE_LABELS[status], passed, failed, total }
+        const stepResults = Object.fromEntries(proven.map((step) => [step.key, step.status]))
+        return { ...scenario, status, statusLabel: SCENARIO_COVERAGE_LABELS[status], passed, failed, total, stepResults }
       }),
     }
   })
@@ -58,9 +60,32 @@ export function buildTestingScenarioCoverage(chains, audit, { loading = false, u
   }
 }
 
-export function mostRecentTestingBatch(batches) {
+// 按场景保留登记的起点和终点，不能把并行、回退或复验路径串成操作顺序。
+export function scenarioCaseGraph(chain, scenario) {
+  const included = new Set(scenario.stepKeys)
+  const steps = chain.steps.filter((step) => included.has(step.key))
+  const keys = new Set(steps.flatMap((step) => [step.fromNodeKey, step.toNodeKey]))
+  const relations = new Map(chain.edges.map((edge) => [edge.key, edge]))
+  const graph = buildBusinessFlowMermaid({
+    direction: 'LR',
+    edgeLabelWidth: 10,
+    nodes: chain.nodes.filter((node) => keys.has(node.key)),
+    edges: steps.map((step) => ({
+      key: step.key,
+      kind: relations.get(step.edgeKey)?.kind,
+      from: step.fromNodeKey,
+      to: step.toNodeKey,
+      label: step.label,
+      condition: step.condition,
+    })),
+  }, { nodeLabelWidth: 10 })
+  return { ...graph, steps }
+}
+
+export function mostRecentTestingBatch(batches, chainKey) {
   return batches.reduce((latest, batch) =>
-    batch.status === 'ready' && (!latest || Date.parse(batch.generatedAt) > Date.parse(latest.generatedAt)) ? batch : latest,
+    batch.status === 'ready' && (!chainKey || batch.chainKeys.includes(chainKey)) &&
+    (!latest || Date.parse(batch.generatedAt) > Date.parse(latest.generatedAt)) ? batch : latest,
   null)
 }
 
@@ -70,7 +95,7 @@ export function describeTestingCoverage(workspace, snapshot, loading) {
   const source = workspaceAvailable ? 'workspace' : snapshotAvailable ? 'snapshot' : null
   if (loading) return { source }
   if (workspaceAvailable && workspace.status === 'current') {
-    return { source, label: '覆盖报告匹配当前源码', color: 'processing', generatedAt: workspace.report.generatedAt }
+    return { source, label: '覆盖报告匹配当前工作区版本', color: 'processing', generatedAt: workspace.report.generatedAt }
   }
   if (workspace?.status === 'failed') {
     return { source, label: '工作区报告读取失败', color: 'error' }
@@ -80,4 +105,20 @@ export function describeTestingCoverage(workspace, snapshot, loading) {
   }
   if (snapshot?.status === 'failed') return { source, label: '历史覆盖报告读取失败', color: 'error' }
   return { source }
+}
+
+export function taskGapSummary(data) {
+  if (!data) return null
+  const missing = data.categories.filter(({ status }) => status !== 'covered')
+  return {
+    missing,
+    total: data.categories.length,
+    highRisk: missing.filter((item) => item.highRisk).length,
+    changed: data.changedCount,
+    label: !data.changedCount ? '无改动' : !data.matched ? '范围待核对' :
+      missing.length ? `${missing.length} 类缺证` : '匹配门禁有据',
+    detail: !data.changedCount ? '此范围没有改动文件。' : !data.matched ?
+      '改动未匹配风险规则，需另行确认验证范围。' :
+      `${data.changedCount} 个改动文件，匹配 ${data.categories.length} 类风险。`,
+  }
 }

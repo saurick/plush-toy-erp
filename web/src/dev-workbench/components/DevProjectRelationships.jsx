@@ -8,13 +8,14 @@ import React, {
 } from 'react'
 import {
   ApartmentOutlined,
-  ArrowLeftOutlined,
   BranchesOutlined,
   MenuUnfoldOutlined,
   NodeIndexOutlined,
 } from '@ant-design/icons'
 import { Button, Checkbox, Tag } from 'antd'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
 import Select from '@/common/components/select/AppSelect'
@@ -39,6 +40,7 @@ import {
 } from '../config/devRelationshipPerspectives.mjs'
 import {
   buildProjectGraph,
+  projectGraphEdgeKey,
   resolveProjectGraphSelection,
   resolveSystemArchitectureSelection,
   updateProjectGraphSearch,
@@ -173,6 +175,7 @@ export default function DevProjectRelationships({ active = true }) {
     isCatalogNarrow
   )
   const catalogId = useId()
+  const inspectorId = useId()
   const searchRef = useRef(null)
   const catalogButton = useRef(null)
   const reader = useRef(null)
@@ -182,8 +185,6 @@ export default function DevProjectRelationships({ active = true }) {
   const overviewScroll = useRef(null)
   const canvasPresentations = useRef(new Map())
   const navState = location.state?.projectRelationships ?? {}
-  const trailKey = full ? 'fullTrail' : 'trail'
-  const trail = navState[trailKey] ?? []
   const { relatedReturn } = navState
   const priorRelated = useRef(relatedReturn)
   const getCanvasPresentation = (key) => {
@@ -268,7 +269,7 @@ export default function DevProjectRelationships({ active = true }) {
       return
     }
     if (focus === 'architecture') {
-      architectureButton.current?.scrollIntoView({ block: 'nearest' })
+      reader.current?.querySelector('h2')?.focus()
       return
     }
     if (focus === 'index' || focus === 'fullscreen') return
@@ -316,8 +317,6 @@ export default function DevProjectRelationships({ active = true }) {
       setQuery('')
     }
     navigateTo(next, {
-      trail: [],
-      fullTrail: [],
       relatedReturn: returnContext && {
         ...returnContext,
       },
@@ -330,19 +329,11 @@ export default function DevProjectRelationships({ active = true }) {
       return
     }
     pendingFocus.current = origin
-    navigateTo(updateNode(params, id), {
-      [trailKey]: selectedId ? [...trail, selectedId].slice(-12) : trail,
-    })
-  }
-  const previousNode = () => {
-    pendingFocus.current = 'peer'
-    navigateTo(updateNode(params, trail.at(-1)), {
-      [trailKey]: trail.slice(0, -1),
-    })
+    navigateTo(updateNode(params, id))
   }
   const clearNode = () => {
     pendingFocus.current = 'peer'
-    navigateTo(updateNode(params, ''), { [trailKey]: [] })
+    navigateTo(updateNode(params, ''))
   }
 
   const changeReading = (nextMode) => {
@@ -369,15 +360,18 @@ export default function DevProjectRelationships({ active = true }) {
       next.set('architectureNode', DEV_SYSTEM_ARCHITECTURE_FULL.nodes[0].id)
     }
     if (!full) pendingFocus.current = 'architecture'
-    navigateTo(next, { fullTrail: [], overviewScroll: overviewScroll.current })
+    navigateTo(next, { overviewScroll: overviewScroll.current })
   }
 
   const jumpToSection = (id) => {
-    const section = reader.current?.querySelector(
-      `[data-architecture-section="${id}"]`
-    )
-    section?.scrollIntoView({ block: 'start' })
-    section?.querySelector('h3')?.focus({ preventScroll: true })
+    // 选择器在鼠标按下时排队归还焦点。分区定位排在这次回焦之后，避免滚回页首。
+    window.setTimeout(() => {
+      const section = reader.current?.querySelector(
+        `[data-architecture-section="${id}"]`
+      )
+      section?.scrollIntoView({ block: 'start' })
+      section?.querySelector('h3')?.focus({ preventScroll: true })
+    }, 0)
   }
 
   const inspector = {
@@ -386,12 +380,10 @@ export default function DevProjectRelationships({ active = true }) {
     reading,
     highlightReturns,
     onSelect: selectNode,
-    onPrevious: trail.length ? previousNode : undefined,
     onRelated: (key) =>
       selectExample(key, false, {
         search: params.toString(),
         query,
-        trail,
         scroll: window.scrollY,
       }),
     onClear: readMode === 'map' && !full ? clearNode : undefined,
@@ -401,9 +393,19 @@ export default function DevProjectRelationships({ active = true }) {
 
   return (
     <section className="erp-dev-relations" aria-label="项目关系图">
-      <div
+      <SplitLayout
         className="erp-dev-relations__workspace"
+        resizable
         data-mobile-catalog={mobileCatalogOpen}
+        active={!narrowCatalog}
+        label="调整项目关系目录宽度"
+        controls={catalogId}
+        storageKey="plush_dev_relations_catalog_width"
+        initialRatio={0.25}
+        min={165}
+        max={400}
+        minOther={435}
+        stackAt={650}
       >
         <DevRelationshipCatalog
           catalogId={catalogId}
@@ -438,21 +440,6 @@ export default function DevProjectRelationships({ active = true }) {
                   ? `${group.label} / ${graph.name}`
                   : (group?.label ?? '图模型')}
               </span>
-              {relatedReturn ? (
-                <Button
-                  type="link"
-                  size="small"
-                  icon={<ArrowLeftOutlined aria-hidden="true" />}
-                  onClick={() => {
-                    navigateTo(new URLSearchParams(relatedReturn.search), {
-                      trail: relatedReturn.trail,
-                      relatedReturn: null,
-                    })
-                  }}
-                >
-                  返回项目整体关系
-                </Button>
-              ) : null}
             </div>
             <div className="erp-dev-relations__title">
               <h2 tabIndex={-1}>
@@ -519,20 +506,14 @@ export default function DevProjectRelationships({ active = true }) {
                     标出退回回路
                   </Checkbox>
                 ) : null}
-                {architecture ? (
+                {architecture && !full ? (
                   <Button
                     ref={architectureButton}
                     size="small"
-                    icon={
-                      full ? (
-                        <ArrowLeftOutlined aria-hidden="true" />
-                      ) : (
-                        <ApartmentOutlined aria-hidden="true" />
-                      )
-                    }
+                    icon={<ApartmentOutlined aria-hidden="true" />}
                     onClick={toggleArchitecture}
                   >
-                    {full ? '返回总览' : '查看完整架构图'}
+                    查看完整架构图
                   </Button>
                 ) : null}
                 {full && readMode === 'map' ? (
@@ -556,7 +537,6 @@ export default function DevProjectRelationships({ active = true }) {
                     selectedId={selectedId}
                     reading={reading}
                     onSelect={selectNode}
-                    onBack={toggleArchitecture}
                     inspectorProps={inspector}
                     visible={readMode === 'map'}
                     getCanvasPresentation={getCanvasPresentation}
@@ -574,8 +554,26 @@ export default function DevProjectRelationships({ active = true }) {
                       />
                     }
                   >
-                    <div className="erp-dev-relations__map">
-                      <DevRelationshipCanvas
+                    <SplitLayout
+                      className="erp-dev-relations__map"
+                      resizable
+                      resizeRight
+                      label="调整节点关系说明宽度"
+                      controls={inspectorId}
+                      storageKey="plush_dev_relations_inspector_width"
+                      initial={(width) => Math.min(308, width * 0.23)}
+                      min={215}
+                      max={480}
+                      minOther={510}
+                      stackAt={813}
+                    >
+                      <DiagramViewer
+                        renderer={DevRelationshipCanvas}
+                        connectionLegend={!graph.directed ? {
+                          scope: exampleKey,
+                          nodes: graph.nodes.map((node) => ({ key: node.id, label: node.label })),
+                          edges: graph.edges.map((edge) => ({ ...edge, key: projectGraphEdgeKey(edge), kind: 'association' })),
+                        } : undefined}
                         key={exampleKey}
                         exampleKey={exampleKey}
                         graph={graph}
@@ -586,8 +584,8 @@ export default function DevProjectRelationships({ active = true }) {
                         presentation={getCanvasPresentation(exampleKey)}
                         onHiddenFullscreen={focusTrace}
                       />
-                      <RelationshipInspector {...inspector} />
-                    </div>
+                      <RelationshipInspector {...inspector} id={inspectorId} />
+                    </SplitLayout>
                   </RelationshipCard>
                 )}
               </div>
@@ -618,7 +616,7 @@ export default function DevProjectRelationships({ active = true }) {
             </div>
           )}
         </div>
-      </div>
+      </SplitLayout>
     </section>
   )
 }

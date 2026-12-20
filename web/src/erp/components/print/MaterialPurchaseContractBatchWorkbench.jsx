@@ -83,6 +83,7 @@ export default function MaterialPurchaseContractBatchWorkbench({
     flushDraft,
     batchDraftRef,
     persistenceStatus,
+    syncDraftView,
   ] = usePersistentPrintWorkspaceDraft(
     () => normalizedInitialDraft,
     draftStorageKey
@@ -381,6 +382,7 @@ export default function MaterialPurchaseContractBatchWorkbench({
       tools={[]}
       draftTitle="本次采购合同"
       persistenceStatus={persistenceStatus}
+      onPaperBlur={syncDraftView}
       onRetrySave={flushDraft}
       workspaceClassName="erp-material-contract-batch-workbench"
       prepareSignature={`${draftStorageKey}:batch:${batchIndex}`}

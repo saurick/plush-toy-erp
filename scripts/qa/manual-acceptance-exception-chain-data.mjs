@@ -851,6 +851,11 @@ async function ensureReworkFact({ rpc, plan, completion, sequence, apply }) {
     factNo,
   );
   if (rework.status === "DRAFT" && apply) {
+    if (!rework.handover_at) {
+      rework = (await call(rpc, "warehouse", "operational_fact", "confirm_production_rework_handover", {
+        id: rework.id, expected_version: rework.version, warehouse_id: rework.warehouse_id, lot_id: rework.lot_id, counted_quantity: rework.quantity,
+      })).production_fact;
+    }
     rework = (
       await call(
         rpc,

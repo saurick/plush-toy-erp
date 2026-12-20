@@ -92,105 +92,69 @@ async function mount(t, rpc) {
     container,
     render,
     click,
-    group: (key) => container.querySelector(`[data-group-key="${key}"]`),
-    trigger: (id) => container.querySelector(`[data-progress-current="${id}"]`),
+    trigger: (id) => container.querySelector(`[data-task-row="${id}"] button`),
   }
 }
 
-test('task and selected document form one stage list, with one visible row per identity and retained return focus', async (t) => {
+test('related work counts unique peers, prioritizes blockers and reveals each assignment in place', async (t) => {
   const calls = []
-  let opened
-  const { container, render, click, group, trigger } = await mount(
-    t,
-    async (method, params) => {
-      if (method === 'get_task') return { data: { task: different } }
-      calls.push(params.view)
-      return payload(
-        params,
-        params.view === 'task'
-          ? [anchor, different, closed, blockedPeer, shipping]
-          : [anchor, different, closed, blockedPeer, prep, packaging, shipping]
-      )
-    }
-  )
-  const props = {
-    onOpenTask: (task, position) => {
-      opened = { task, position }
-    },
-  }
-  await render(props)
+  const sameName = { ...different, id: 48 }
+  const { container, render, click, trigger } = await mount(t, async (method, params) => {
+    assert.equal(method, 'get_task_handling_chain')
+    calls.push(params.view)
+    return payload(params, params.view === 'task'
+      ? [anchor, different, closed, blockedPeer, shipping]
+      : [anchor, different, closed, blockedPeer, prep, packaging, shipping, sameName])
+  })
+  await render()
+  const toggle = container.querySelector('[aria-label="展开相关工作"]')
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+  assert.match(container.textContent, /待办 4.*受阻 2.*已处理 1/u)
+  assert.equal(container.querySelectorAll('[data-task-row]').length, 0)
+  await click(toggle)
+  const tab = (key) => container.querySelector(`[role="tab"][id$="-${key}"]`)
+  const rows = () => [...container.querySelectorAll('[data-task-row]')].map((item) => item.dataset.taskRow).sort()
+  assert.equal(tab('blocked').getAttribute('aria-selected'), 'true')
+  assert.deepEqual(rows(), ['46', '47'])
+  assert.match(trigger(46).textContent, /受阻原因：待补齐规格资料/u)
+  assert.ok(trigger(46).querySelector('[data-icon="exclamation"]'))
+  await click(tab('history'))
+  assert.deepEqual(rows(), ['43'])
+  assert.match(trigger(43).textContent, /已完成.*结束时间未记录/u)
+  assert.ok(trigger(43).querySelector('[data-icon="check"]'))
+  await click(tab('pending'))
+  assert.deepEqual(rows(), ['42', '44', '45', '48'])
+  assert.equal(trigger(42).querySelector('.workflow-task-progress-tree__name > span').textContent,
+    trigger(48).querySelector('.workflow-task-progress-tree__name > span').textContent)
+  assert.match(trigger(42).textContent, /小林.*直接关联/u)
+  assert.equal(trigger(42).getAttribute('aria-expanded'), 'false')
+  trigger(42).focus()
+  await click(trigger(42))
+  assert.match(trigger(42).textContent, /直接关联 · 同属所选单据/u)
+  assert.equal(trigger(42).getAttribute('aria-expanded'), 'true')
+  assert.ok(document.activeElement === trigger(42))
+  await click(trigger(44))
+  assert.match(trigger(44).textContent, /同单任务/u)
+  await click(toggle)
+  assert.equal(container.querySelectorAll('[data-task-row]').length, 0)
+  await click(toggle)
+  assert.equal(tab('pending').getAttribute('aria-selected'), 'true')
   assert.deepEqual(calls.sort(), ['order', 'task'])
-  assert.equal(
-    container.querySelectorAll('section[aria-label="任务进度"]').length,
-    1
-  )
-  assert.match(
-    group('followup').querySelector('button').textContent,
-    /同单跟进.*待办 1.*受阻 2.*已处理 1/u
-  )
-  const rows = () => [...container.querySelectorAll('[data-task-row]')].map((item) => item.dataset.taskRow)
-  const stage = (key) => group(key).querySelector('.workflow-task-progress-tree__group-heading')
-  const disclosure = (key, prefix) => [...group(key).querySelectorAll('.workflow-task-progress-tree__disclosure')]
-    .find((control) => control.textContent.startsWith(prefix))
-  assert.deepEqual(rows(), ['41'])
-  assert.equal(stage('followup').getAttribute('aria-expanded'), 'true')
-  assert.equal(stage('shipping').getAttribute('aria-expanded'), 'false')
-  assert.match(stage('shipping').textContent, /受阻 1/u)
-  assert.doesNotMatch(stage('shipping').textContent, /待办/u)
-  assert.match(disclosure('followup', '其他任务').textContent, /其他任务 2 项 · 受阻 1 项/u)
-  assert.equal(Boolean(trigger(shipping.id)), false)
-  assert.equal(Boolean(trigger(blockedPeer.id)), false)
-  assert.equal(Boolean(trigger(closed.id)), false)
-  await click(disclosure('followup', '其他任务'))
-  await click(disclosure('followup', '已处理任务'))
-  await click(stage('shipping'))
-  await click(disclosure('shipping', '本阶段环节与岗位'))
-  assert.equal(container.querySelectorAll('[data-task-row="42"]').length, 1)
-  assert.match(trigger(41).textContent, /核对产品与款号.*小周/u)
-  assert.match(trigger(42).textContent, /核对产品与款号.*小林.*待办理/u)
-  assert.match(group('followup').textContent, /待补齐规格资料/u)
-  assert.match(trigger(41).parentElement.textContent, /处理截止.*2026年/u)
-  assert.match(trigger(shipping.id).textContent, /等待放行资料.*阻塞/u)
-  assert.match(trigger(blockedPeer.id).textContent, /等待其他款号资料.*阻塞/u)
-  assert.equal(container.querySelectorAll('[data-task-row="43"]').length, 1)
-  await click(container.querySelector('[data-progress-task-id="42"]'))
-  assert.equal(opened.task.id, 42)
-  assert.equal(opened.position.sourceKey, example.source_key)
-  assert.equal(opened.position.triggerTaskID, 42)
-  await render({ ...props, task: { ...anchor, id: 51 } })
-  await render({ ...props, returnTo: opened.position })
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 35)))
-  assert.equal(
-    container.querySelector('[data-progress-task-id="42"]') ===
-      document.activeElement,
-    true
-  )
-  assert.equal(stage('shipping').getAttribute('aria-expanded'), 'true')
-  assert.equal(disclosure('shipping', '本阶段环节与岗位').getAttribute('aria-expanded'), 'true')
-  assert.equal(disclosure('followup', '已处理任务').getAttribute('aria-expanded'), 'true')
-  await click(stage('followup'))
-  assert.equal(Boolean(trigger(41)), false)
-  await click(container.querySelector('[data-locate-task]'))
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 25)))
-  assert.equal(document.activeElement === trigger(41), true)
-  assert.equal(disclosure('followup', '其他任务').getAttribute('aria-expanded'), 'true')
 })
 
-test('an already handled current task stays in the default row when it is the only visible task', async (t) => {
+test('a single completed task retains the empty related work region without an expand action', async (t) => {
   const task = { ...anchor, task_status_key: 'done', completed_at: 1795838400 }
-  const { container, render, group, trigger } = await mount(t, async (_, params) => payload(params, [task]))
+  const { container, render } = await mount(t, async (_, params) => payload(params, [task]))
   await render({ task })
-  assert.equal(group('followup').querySelector('button').getAttribute('aria-expanded'), 'true')
-  assert.match(group('followup').querySelector('button').textContent, /已处理 1/u)
-  assert.match(trigger(task.id).textContent, /本任务.*已完成/u)
-  assert.match(container.textContent, /当前暂无其他关联任务/u)
-  assert.doesNotMatch(group('followup').textContent, /其他任务|已处理任务|待补齐规格资料/u)
+  assert.match(container.querySelector('[aria-label="相关工作"]').textContent, /暂无其他可见任务/u)
+  assert.equal(container.querySelector('[aria-label="展开相关工作"]'), null)
+  assert.equal(container.querySelectorAll('[data-task-row]').length, 0)
 })
 
 test('failed continuation preserves both scopes; retry uses the same source and offset without duplicates', async (t) => {
   let fail = true
   const calls = []
-  const { container, render, click, group } = await mount(
+  const { container, render, click, trigger } = await mount(
     t,
     async (_, params) => {
       calls.push([params.view, params.offset || 0, params.source_key || ''])
@@ -206,12 +170,12 @@ test('failed continuation preserves both scopes; retry uses the same source and 
       b.textContent.includes(label)
     )
   await render()
-  assert.match(container.textContent, /以下数量仅含已加载的任务/u)
-  await click(group('order').querySelector('button'))
+  assert.match(container.textContent, /待办 2.*当前账号可见 · 仅统计已加载的任务/u)
+  await click(container.querySelector('[aria-label="展开相关工作"]'))
   await click(button('继续加载单据任务'))
   assert.match(container.textContent, /已加载的任务保留/u)
-  assert.ok(group('followup'))
-  assert.ok(group('order'))
+  assert.ok(trigger(42))
+  assert.ok(trigger(44))
   fail = false
   await click(button('重试单据任务'))
   assert.deepEqual(
@@ -222,7 +186,7 @@ test('failed continuation preserves both scopes; retry uses the same source and 
       [100, example.source_key],
     ]
   )
-  assert.ok(group('packing'))
+  assert.ok(trigger(45))
   assert.equal(container.querySelectorAll('[data-task-row="44"]').length, 1)
 })
 
@@ -254,10 +218,10 @@ test('late responses cannot populate a different task or an account that has los
   assert.match(container.textContent, /无权/u)
 })
 
-test('a denied or failing order read keeps independently visible related tasks and offers a scoped retry', async (t) => {
+test('a failing order read keeps independently visible related tasks and offers a scoped retry', async (t) => {
   let fail = true
   let taskReads = 0
-  const { container, render, click, group } = await mount(
+  const { container, render, click, trigger } = await mount(
     t,
     async (_, params) => {
       if (params.view === 'task') {
@@ -269,20 +233,74 @@ test('a denied or failing order read keeps independently visible related tasks a
     }
   )
   await render()
-  assert.ok(group('followup'))
+  await click(container.querySelector('[aria-label="展开相关工作"]'))
+  assert.ok(trigger(42))
   assert.match(
     container.querySelector('[role="alert"]').textContent,
     /单据任务/u
   )
   fail = false
   await click(container.querySelector('[role="alert"] button'))
-  assert.ok(group('order'))
+  assert.ok(trigger(44))
   assert.equal(taskReads, 1)
+})
+
+for (const deniedView of ['task', 'order']) {
+  test(`a ${deniedView} continuation denied by the common gate clears both scopes and their counts`, async (t) => {
+    const { container, render, click } = await mount(t, async (_, params) => {
+      if (params.offset) {
+        assert.equal(params.view, deniedView)
+        throw Object.assign(new Error('permission denied'), { httpStatus: 403 })
+      }
+      const items = params.view === 'task' ? [anchor, different, blockedPeer] : [anchor, prep, closed]
+      return payload(params, items, { truncated: params.view === deniedView })
+    })
+    await render()
+    assert.match(container.textContent, /待办 2.*受阻 1.*已处理 1/u)
+    await click(container.querySelector('[aria-label="展开相关工作"]'))
+    await click(container.querySelector('.workflow-task-progress-tree__loading button'))
+    assert.equal(container.querySelectorAll('[role="tab"], [data-task-row]').length, 0)
+    assert.match(container.textContent, /当前账号无权查看相关工作/u)
+    assert.doesNotMatch(container.textContent, /当前账号可见|暂无其他可见任务|重试/u)
+  })
+
+  test(`a ${deniedView} denial aborts the other route and ignores its late visible rows`, async (t) => {
+    let pending
+    const { container, render } = await mount(t, async (_, params, { signal }) => {
+      if (params.view === deniedView) throw Object.assign(new Error('permission denied'), { code: 40304 })
+      return new Promise((resolve) => { pending = { params, signal, resolve } })
+    })
+    await render()
+    assert.equal(pending.signal.aborted, true)
+    await act(async () => pending.resolve(payload(pending.params, [anchor, different, blockedPeer, closed])))
+    assert.match(container.textContent, /当前账号无权查看相关工作/u)
+    assert.doesNotMatch(container.textContent, /待办 1|受阻 1|已处理 1|当前账号可见/u)
+    assert.equal(container.querySelectorAll('[data-task-row]').length, 0)
+  })
+}
+
+test('an unavailable task anchor drops stale counts and restarts both scopes on a fresh read', async (t) => {
+  let recovered = false
+  const calls = []
+  const { container, render, click } = await mount(t, async (_, params) => {
+    calls.push([params.view, params.offset || 0])
+    if (params.offset) throw Object.assign(new Error('task not found'), { code: 40400 })
+    const items = recovered ? [anchor] : [anchor, different]
+    return payload(params, items, { truncated: !recovered && params.view === 'task' })
+  })
+  await render()
+  await click(container.querySelector('.workflow-task-progress-tree__loading button'))
+  assert.match(container.textContent, /当前任务或所选单据暂不可查看/u)
+  assert.doesNotMatch(container.textContent, /当前账号可见|暂无其他可见任务/u)
+  recovered = true
+  await click([...container.querySelectorAll('button')].find((button) => button.textContent === '重新读取相关工作'))
+  assert.deepEqual(calls.slice(-2), [['task', 0], ['order', 0]])
+  assert.match(container.textContent, /暂无其他可见任务/u)
 })
 
 test('overlapping pages use the latest read for the row without losing its two memberships', async (t) => {
   let fail = true
-  const { container, render, click, group, trigger } = await mount(t, async (_, params) => {
+  const { container, render, click, trigger } = await mount(t, async (_, params) => {
     if (params.view === 'task' && fail) throw new Error('temporary')
     return payload(params, [anchor, {
       ...different,
@@ -290,46 +308,42 @@ test('overlapping pages use the latest read for the row without losing its two m
     }])
   })
   await render()
-  const disclosure = (label) => [...group('followup').querySelectorAll('button')]
-    .find((button) => button.textContent.startsWith(label))
-  await click(disclosure('其他任务'))
+  const tab = (key) => container.querySelector(`[role="tab"][id$="-${key}"]`)
+  await click(container.querySelector('[aria-label="展开相关工作"]'))
+  await click(tab('pending'))
   assert.ok(trigger(different.id))
   fail = false
   await click(container.querySelector('[role="alert"] button'))
-  const follow = group('followup')
   assert.equal(Boolean(trigger(different.id)), false)
-  assert.match(follow.textContent, /已处理 1/u)
-  await click(disclosure('已处理任务'))
-  assert.equal(follow.querySelectorAll('[data-task-row="42"]').length, 1)
-  assert.match(follow.textContent, /所选单据/u)
+  assert.match(tab('history').textContent, /已处理 1/u)
+  await click(tab('history'))
+  assert.equal(container.querySelectorAll('[data-task-row="42"]').length, 1)
+  assert.ok(container.querySelector('[data-related="true"][data-in-order="true"]'))
   assert.doesNotMatch(trigger(different.id).textContent, /待办理/u)
 })
 
-test('return focus waits for a failed continuation retry and reopens a task moved to history', async (t) => {
+test('a failed continuation can be retried and read inline without switching task identities', async (t) => {
   let fail = true
-  let restored = 0
-  const { container, render, click } = await mount(t, async (_, params) => {
+  const { container, render, click, trigger } = await mount(t, async (_, params) => {
     if (params.view === 'task') return payload(params, [anchor])
     if (!params.offset) return payload(params, [anchor, prep], { truncated: true })
     if (fail) throw new Error('temporary')
     return payload(params, [{ ...packaging, task_status_key: 'done' }])
   })
-  const returnTo = { triggerTaskID: packaging.id, sourceKey: example.source_key, orderOffset: 100, taskOffset: 0, expansion: { packing: { stage: true }, order: { stage: true } } }
-  const props = { returnTo, onOpenTask() {}, onProgressRestored() { restored++ } }
-  await render(props)
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 25)))
-  assert.equal(restored, 0)
+  await render()
+  await click(container.querySelector('[aria-label="展开相关工作"]'))
+  await click(container.querySelector('.workflow-task-progress-tree__loading button'))
+  assert.ok(trigger(prep.id))
   fail = false
   await click(container.querySelector('[role="alert"] button'))
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 30)))
-  assert.equal(restored, 1)
-  assert.equal(document.activeElement?.dataset.progressTaskId, String(packaging.id))
-  assert.match(document.activeElement.closest('[data-task-row]').textContent, /已完成/u)
-  assert.equal(container.querySelector('[data-group-key="order"] > button').getAttribute('aria-expanded'), 'true')
-  const other = container.querySelector('[data-locate-task]')
-  other.focus()
-  await render({ ...props, returnTo: structuredClone(returnTo) })
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 30)))
-  assert.equal(document.activeElement === other, true)
-  assert.equal(restored, 1)
+  await click(container.querySelector('[role="tab"][id$="-history"]'))
+  assert.match(trigger(packaging.id).textContent, /已完成/u)
+  const row = trigger(packaging.id)
+  row.focus()
+  await click(row)
+  await render()
+  assert.ok(document.activeElement === row)
+  assert.equal(row.getAttribute('aria-expanded'), 'true')
+  await render({ task: { ...anchor, id: 48 } })
+  assert.equal(container.querySelectorAll('[data-task-row]').length, 0)
 })

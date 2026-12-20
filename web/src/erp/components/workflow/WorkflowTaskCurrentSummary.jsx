@@ -1,5 +1,5 @@
 import React from 'react'
-import { CheckCircleOutlined, ExclamationCircleOutlined, RightCircleOutlined } from '@ant-design/icons'
+import { CheckCircleOutlined, ClockCircleOutlined, ExclamationCircleOutlined, RightCircleOutlined, TeamOutlined } from '@ant-design/icons'
 import { WorkflowTaskStatus } from '../../../common/consts/statuses.generated.mjs'
 import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
 import { buildWorkflowProcessStageModel } from '../../utils/processRuntimePresentation.mjs'
@@ -23,20 +23,32 @@ export default function WorkflowTaskCurrentSummary({
   const ended = isTerminalWorkflowTask(task)
   const stage = !ended && processContext && processContext.linked_node?.id === task.process_node_instance_id
     ? buildWorkflowProcessStageModel(processContext) : null
-  const stepNumber = stage ? stage.items.findIndex((item) => item.linked && item.current) + 1 : 0
+  const stepNumber = stage?.counts.current === 1
+    ? stage.items.findIndex((item) => item.linked && item.current) + 1 : 0
   const handler = ended && !task.assignee_id
     ? getWorkflowTaskAssigneeLabel(task)
     : assigneeLabel || getWorkflowTaskAssigneeLabel(task)
   const Icon = ended ? CheckCircleOutlined : task.task_status_key === WorkflowTaskStatus.BLOCKED ? ExclamationCircleOutlined : RightCircleOutlined
   if (appearance === 'facts') {
-    const deadline = getWorkflowTaskTiming(task, { detail: true, events }).find((row) => row.key === 'due')
+    const deadline = getWorkflowTaskTiming(task, { detail: ended, events }).find((row) => row.key === 'due')
+    const responsible = !ended && !task.assignee_id ? '未指派' : handler
     return (
       <section className="workflow-task-current workflow-task-current--facts" aria-label={ended ? '本任务处理结果' : '当前任务'}>
         <dl className="workflow-task-info-facts">
-          <div><dt>负责岗位</dt><dd><strong>{roleLabel || '负责岗位待确认'}</strong>{handler ? <span> · {handler}</span> : null}{stepNumber > 0 ? <span className="workflow-task-info-step" aria-label={`当前业务流程第 ${stepNumber} 步`}>业务流程：第<span className="workflow-task-current__step-number">{stepNumber}</span>步</span> : null}</dd></div>
-          <div data-task-time="due"><dt>{deadline?.label}</dt><dd data-tone={deadline?.tone}>{deadline?.dateTime ? <time dateTime={deadline.dateTime} title={deadline.title}>{deadline.value}</time> : deadline?.value}</dd></div>
+          <div>
+            <dt><TeamOutlined aria-hidden="true" /><span className="workflow-task-info-facts__label">负责岗位</span></dt>
+            <dd>
+              <strong>{roleLabel || '负责岗位待确认'}</strong>
+              {responsible ? <span> · {responsible}</span> : null}
+              {stepNumber > 0 ? <span className="workflow-task-info-step" aria-label={`当前业务流程第 ${stepNumber} 步`}>业务流程：第<span className="workflow-task-current__step-number">{stepNumber}</span>步</span> : null}
+            </dd>
+          </div>
+          <div data-task-time="due" data-tone={deadline?.tone}>
+            <dt><ClockCircleOutlined aria-hidden="true" /><span className="workflow-task-info-facts__label">{deadline?.label}</span></dt>
+            <dd>{deadline?.dateTime ? <time dateTime={deadline.dateTime} title={deadline.title}>{deadline.value}</time> : deadline?.state === 'missing' ? '未设置' : deadline?.value}</dd>
+          </div>
         </dl>
-        {reason || contact?.text ? <div className="workflow-task-info-cause"><p><ExclamationCircleOutlined aria-hidden="true" /><strong>{task.task_status_key === WorkflowTaskStatus.BLOCKED ? '阻塞原因' : reasonLabel}：{reason || contact.text}</strong></p>{reason && contact?.text ? <p data-testid="workflow-task-exception-contact">{contact.parts.map((part, index) => part.kind === 'role' ? <strong key={`${part.kind}-${index}`}>{part.text}</strong> : <React.Fragment key={`${part.kind}-${index}`}>{part.text}</React.Fragment>)}</p> : null}</div> : null}
+        {reason || contact?.text ? <div className="workflow-task-info-cause"><p><ExclamationCircleOutlined aria-hidden="true" /><strong>{task.task_status_key === WorkflowTaskStatus.BLOCKED ? '受阻原因' : reasonLabel}：{reason || contact.text}</strong></p>{reason && contact?.text ? <p data-testid="workflow-task-exception-contact">{contact.parts.map((part, index) => part.kind === 'role' ? <strong key={`${part.kind}-${index}`}>{part.text}</strong> : <React.Fragment key={`${part.kind}-${index}`}>{part.text}</React.Fragment>)}</p> : null}</div> : null}
         {guidance ? <p className="workflow-task-current__guidance">{guidance}</p> : null}
       </section>
     )

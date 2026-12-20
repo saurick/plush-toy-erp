@@ -1,9 +1,16 @@
+import { businessTagColor, statusTagColor } from './businessStatusTone.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { hasActionPermission } from './masterDataOrderView.mjs'
 import { OperationalFactStatus, ProductionExceptionStatus, ProductionExceptionExecutionStatus } from '../../common/consts/statuses.generated.mjs'
 import { businessSubjectLabel } from './referenceSelectOptions.mjs'
 
 export function productionFactSummary(record = {}) {
+  if (record.fact_type === 'REWORK' && record.status === OperationalFactStatus.DRAFT) {
+    return record.handover_at
+      ? { title: '仓库已核对实物', next: '由生产确认扣回一次并建立补制批。如实物有误，请取消草稿后重新发起。' }
+      : { title: '待仓库核对退库实物', next: `请仓库核对来源、${record.subject_type === 'PRODUCT' ? '产品' : '业务对象'}、数量和原批号。草稿尚未影响库存，核对后仍须生产确认。` }
+  }
+
   const receipt = record.fact_type === 'FINISHED_GOODS_RECEIPT'
   if (record.fact_type === 'MATERIAL_RETURN') {
     if (record.status === OperationalFactStatus.DRAFT) return { title: '待仓库确认余料入库', next: '按原领料仓库和批次核对退回数量，确认后增加材料库存。' }
@@ -37,10 +44,19 @@ export const PRODUCTION_EXCEPTION_EXECUTION_LABELS = {
   [ProductionExceptionExecutionStatus.REVERSED]: '业务已冲正',
 }
 
+function activeOverIssueLimit(record) {
+  return record.decision_type === 'OVER_ISSUE' && record.status === ProductionExceptionStatus.APPROVED &&
+    record.execution_status === ProductionExceptionExecutionStatus.PENDING
+}
+
 export function productionExceptionExecutionLabel(record) {
-  if (record.decision_type === 'OVER_ISSUE' && record.status === ProductionExceptionStatus.APPROVED &&
-    record.execution_status === ProductionExceptionExecutionStatus.PENDING) return '超领额度生效'
+  if (activeOverIssueLimit(record)) return '超领额度生效'
   return PRODUCTION_EXCEPTION_EXECUTION_LABELS[record.execution_status] || '业务状态待核对'
+}
+
+export function productionExceptionExecutionColor(record) {
+  if (activeOverIssueLimit(record)) return businessTagColor('success')
+  return statusTagColor('execution', record.execution_status)
 }
 
 export function productionExceptionSummary(record = {}) {

@@ -11,6 +11,55 @@ import { extractMarkdownHeadings } from './anchors.mjs'
 
 registerJSXTestLoader()
 
+test('reader guides retain Markdown links, literal examples and lists outside the workbench', async (t) => {
+  const dom = installTestDOM()
+  const [{ createRoot }, { Markdown }, { renderDevDocsGuide }] = await Promise.all([
+    import('react-dom/client'),
+    import('./index.jsx'),
+    import('../../../dev-workbench/components/DevDocsGuide.jsx'),
+  ])
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  t.after(async () => {
+    await act(async () => root.unmount())
+    container.remove()
+    dom.restore()
+  })
+  const source = [
+    '# 操作说明',
+    '<!-- dev-docs:overview -->',
+    '1. **选单** 查[来源](#来源)\n2. **核对** 读回结果',
+    '## 来源',
+    '<!-- dev-docs:paths -->',
+    '- **已办理** 查 `id`\n- **结果未知** [查回执](receipt.md)',
+    '<!-- dev-docs:steps -->',
+    '1. **准备** 选择范围\n2. **查看** 参与人',
+    '<!-- dev-docs:checks -->',
+    '- **不能丢失** 正文\n  - 嵌套说明\n- 未指定标题',
+    '~~~md\n<!-- dev-docs:questions -->\n~~~',
+  ].join('\n\n')
+  const props = {
+    source,
+    cardLists: true,
+    documentOverviews: true,
+    renderGuide: renderDevDocsGuide,
+    resolveLinkHref: (href) => `/docs/${href}`,
+  }
+  await act(async () => root.render(createElement(Markdown, props)))
+  assert.deepEqual([...container.querySelectorAll('[data-guide]')].map((item) => item.dataset.guide), ['steps', 'paths', 'steps'])
+  assert.equal(container.querySelector('[data-docs-overview="steps"] a').getAttribute('href'), '/docs/#来源')
+  assert.equal(container.querySelector('[data-guide="paths"] code').textContent, 'id')
+  assert.equal(container.querySelector('[data-guide="paths"] a').getAttribute('href'), '/docs/receipt.md')
+  assert.match(container.textContent, /嵌套说明/u)
+  assert.equal(container.querySelector('h2').id, '来源')
+  await act(async () => root.render(createElement(Markdown, { source })))
+  assert.equal(container.querySelectorAll('[data-guide]').length, 0)
+  assert.equal(container.querySelectorAll('ol').length, 2)
+  assert.equal(container.querySelector('pre code').textContent.trim(), '<!-- dev-docs:questions -->')
+  assert.doesNotMatch(container.textContent, /dev-docs:(paths|steps|checks|overview)/u)
+})
+
 test('workbench overview and literal table anchors preserve normal Markdown outside the reader', async (t) => {
   const dom = installTestDOM()
   const [{ createRoot }, { Markdown }] = await Promise.all([

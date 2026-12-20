@@ -1,21 +1,59 @@
 import { expect } from 'playwright/test'
 
+// Check the rendered order, including the percentage and controls hidden by local CSS.
+export async function assertCompleteDiagramTools(page, name) {
+  const failures = await page.evaluate(() => {
+    const failures = []
+    const visible = (node) => node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+      node.offsetWidth > 0 && node.offsetHeight > 0
+    const hosts = [
+      '.erp-markdown-mermaid__toolbar', '.erp-dev-visualization__figure', '.erp-integration-diagram',
+      '.erp-dev-relations-plot__toolbar', '.erp-chain-design__canvas-actions', '.erp-scene__drawing',
+    ]
+    for (const host of document.querySelectorAll(hosts.join(','))) {
+      if (!visible(host)) continue
+      const bars = host.querySelectorAll('.erp-diagram-view-controls')
+      if (bars.length !== 1 || !visible(bars[0])) failures.push(host.className)
+    }
+    for (const graph of document.querySelectorAll('.erp-infra-graph')) {
+      if (visible(graph) && !graph.closest('.erp-dev-visualization__figure')) failures.push(graph.ariaLabel)
+    }
+    for (const bar of document.querySelectorAll('.erp-diagram-view-controls')) {
+      if (!visible(bar)) continue
+      const actual = [...bar.querySelectorAll('button, [data-diagram-zoom-label]')].map((node) => {
+        if (!visible(node)) return 'hidden'
+        const data = node.dataset
+        if (data.diagramZoomLabel !== undefined && /^\d+(?:\.\d+)?%$/u.test(node.textContent)) return 'percent'
+        if (!node.ariaLabel) return 'unnamed'
+        return data.diagramZoomAction || data.diagramLayoutAction || data.diagramExportAction || data.diagramFullscreenAction
+      })
+      const expectedExport = bar.closest('.erp-chain-design__canvas-actions') ? 'options' : 'svg'
+      const expectedFullscreen = bar.dataset.fullscreen === 'true' ? 'close' : 'open'
+      const expected = ['toggle', 'fit-all', 'fit', 'zoom-out', 'percent', 'zoom-in', 'reset', expectedExport, expectedFullscreen]
+      if (actual.join() !== expected.join()) failures.push({ label: bar.ariaLabel, actual, expected })
+    }
+    return failures
+  })
+  expect(failures, `${name} 图形工具栏缺失或顺序错误`).toEqual([])
+}
+
 export async function expectDiagramControlTooltip(controls, text) {
   const tooltip = controls.getByRole('tooltip').filter({ hasText: text })
   await expect(tooltip).toHaveText(text)
   await expect(tooltip).toBeInViewport({ ratio: 0.98 })
 }
 
-export async function verifyDiagramControlTooltips(page, controls, layoutTooltip, { exportSvg = false, exportOptions = false } = {}) {
+export async function verifyDiagramControlTooltips(page, controls, layoutTooltip, { exportOptions = false } = {}) {
   const actions = [
-    ...(layoutTooltip ? [['data-diagram-layout-action', 'toggle', layoutTooltip]] : []),
+    ['data-diagram-layout-action', 'toggle', layoutTooltip || '此图按图源固定方向阅读'],
     ['data-diagram-zoom-action', 'fit-all', '适应全图'],
     ['data-diagram-zoom-action', 'fit', '适配宽度'],
     ['data-diagram-zoom-action', 'zoom-out', '缩小'],
     ['data-diagram-zoom-action', 'zoom-in', '放大'],
     ['data-diagram-zoom-action', 'reset', '重置 100%'],
-    ...(exportSvg ? [['data-diagram-export-action', 'svg', '导出 SVG']] : []),
-    ...(exportOptions ? [['data-diagram-export-action', 'options', '导出当前范围']] : []),
+    exportOptions
+      ? ['data-diagram-export-action', 'options', '导出当前范围']
+      : ['data-diagram-export-action', 'svg', '导出 SVG'],
     ['data-diagram-fullscreen-action', 'open', '进入全屏'],
   ]
   const buttons = controls.getByRole('button')

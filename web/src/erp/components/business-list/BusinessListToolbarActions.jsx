@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { DownOutlined, DownloadOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons'
 import { Dropdown, Tooltip } from 'antd'
+import DetailWorkbookModal from './DetailWorkbookModal.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { message } from '@/common/utils/antdApp'
 import { AUTH_SCOPE, getToken } from '@/common/auth/auth'
@@ -15,7 +16,8 @@ import {
   resolveModuleHiddenColumns,
   sanitizeModuleColumnOrder,
 } from '../../utils/moduleTableColumns.mjs'
-import { downloadCSVRows } from '../../utils/csvExport.mjs'
+import { businessWorkbookBlob } from '../../utils/businessWorkbook.mjs'
+import { downloadBlob } from '@/common/utils/downloadBlob.mjs'
 import { ToolbarButton } from './BusinessListLayout.jsx'
 import {
   ColumnOrderModal,
@@ -37,15 +39,19 @@ function getColumnRawValue(row, column = {}) {
   return dataIndex ? row?.[dataIndex] : ''
 }
 
-export function downloadBusinessListCSV({ filename, columns, rows }) {
+export async function downloadBusinessList({ filename, columns, rows, current }) {
+  const owner = getToken(AUTH_SCOPE.ADMIN)
   const exportColumns = (Array.isArray(columns) ? columns : []).filter(
-    (column) => column && column.exportable !== false
+    (column) => column && column.exportable !== false && !column.hiddenByEffectiveFieldPolicy
   )
   const header = exportColumns.map((column) => getColumnLabel(column))
   const body = (Array.isArray(rows) ? rows : []).map((row) =>
     exportColumns.map((column) => getColumnRawValue(row, column))
   )
-  downloadCSVRows({ filename, rows: [header, ...body] })
+  const blob = await businessWorkbookBlob([{ name: '筛选结果', headers: header, rows: body }])
+  if (!current() || owner !== getToken(AUTH_SCOPE.ADMIN)) return false
+  downloadBlob(blob, `${filename}.xlsx`)
+  return true
 }
 
 export function useBusinessColumnOrder({
@@ -195,6 +201,7 @@ export function useBusinessColumnOrder({
 
 export function BusinessListToolbarActions({
   dialogItems = [],
+  exportItems = [],
   onExport,
   showExport = true,
   exportDisabled = false,
@@ -205,6 +212,15 @@ export function BusinessListToolbarActions({
 }) {
   const triggerRef = useRef(null)
   const [open, setOpen] = useState(false)
+  const [workbook, setWorkbook] = useState(null)
+  const profile = useBusinessPageContext()?.adminProfile
+  const activeItem = exportItems.find((item) => item.key === workbook?.key)
+  const available = Boolean(workbook && showExport && activeItem?.load &&
+    activeItem.source === workbook.source && (activeItem.scope || '当前筛选 · 全部分页') === workbook.scope &&
+    profile === workbook.profile)
+  useEffect(() => {
+    if (workbook && !available) setWorkbook(null)
+  }, [workbook, available])
   const normalizedExportReason =
     exportDisabledReason || (exportDisabled ? '当前没有可导出的列表数据' : '')
   const normalizedColumnReason =
@@ -220,11 +236,21 @@ export function BusinessListToolbarActions({
     ...(showExport ? [{
       key: 'export',
       icon: <DownloadOutlined />,
-      label: <Tooltip title={normalizedExportReason}><span>导出筛选结果</span></Tooltip>,
+      label: <Tooltip title={normalizedExportReason}><span>导出筛选结果（Excel）</span></Tooltip>,
       title: normalizedExportReason,
       disabled: exportDisabled || !onExport,
       onClick: onExport,
     }] : []),
+    ...(showExport ? exportItems.map((item) => ({
+      key: item.key,
+      label: item.label,
+      icon: <DownloadOutlined />,
+      disabled: exportDisabled || item.disabled,
+      title: normalizedExportReason,
+      onClick: () => openDialog(item.load ? () => setWorkbook({
+        ...item, profile, title: item.label, scope: item.scope || '当前筛选 · 全部分页',
+      }) : item.onClick),
+    })) : []),
     {
       key: 'columns',
       icon: <SettingOutlined />,
@@ -236,10 +262,13 @@ export function BusinessListToolbarActions({
   ]
 
   return (
-    <Dropdown trigger={['click']} open={open} onOpenChange={(next, info) => setOpen(info.source === 'menu' ? false : next)} menu={{ items }}>
-      <ToolbarButton ref={triggerRef} icon={<TableOutlined />} aria-label="表格工具" aria-haspopup="menu" aria-expanded={open}>
-        表格工具 <DownOutlined />
-      </ToolbarButton>
-    </Dropdown>
+    <>
+      <Dropdown trigger={['click']} open={open} onOpenChange={(next, info) => setOpen(info.source === 'menu' ? false : next)} menu={{ items }}>
+        <ToolbarButton ref={triggerRef} icon={<TableOutlined />} aria-label="表格工具" aria-haspopup="menu" aria-expanded={open}>
+          表格工具 <DownOutlined />
+        </ToolbarButton>
+      </Dropdown>
+      {available && <DetailWorkbookModal request={workbook} onClose={() => setWorkbook(null)} />}
+    </>
   )
 }

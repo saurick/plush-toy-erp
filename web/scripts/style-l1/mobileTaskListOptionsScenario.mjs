@@ -108,7 +108,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
         const counts = await filters.locator('.erp-filter-chip__count').allTextContents()
         for (const width of [320, 390, 430]) {
           await page.setViewportSize({ width, height: 844 })
-          await assertFilterAffordance(filters.getByRole('button'), 44, { mobileVisualHeight: 40 })
+          await assertFilterAffordance(filters.getByRole('button'), 44, { mobileVisualHeight: 36 })
           const geometry = await filters.evaluate((node) => {
             const box = node.getBoundingClientRect()
             const buttons = Array.from(node.querySelectorAll('button')).map((button) => {
@@ -122,7 +122,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
           assert(geometry.pageOverflow <= 1, JSON.stringify(geometry))
           assert(geometry.scrollWidth <= geometry.width + 1, JSON.stringify(geometry))
           assert.equal(geometry.edgesVisible, false, `${theme}/${width} 两项筛选完整显示时不得渐隐`)
-          assert(Math.abs(geometry.rowHeight - 46) <= 1, `风险操作仍在 46px 高的单行内：${JSON.stringify(geometry)}`)
+          assert(Math.abs(geometry.rowHeight - 44) <= 1, `风险操作仍在 44px 高的单行内：${JSON.stringify(geometry)}`)
           assert(geometry.buttons.every((item) => item.centerDelta <= 1 && item.box.right <= geometry.box.right + 1), JSON.stringify(geometry))
         }
         await page.setViewportSize({ width: 390, height: 844 })
@@ -135,7 +135,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
         const overdueIDs = await page.locator('.mobile-role-message-card').evaluateAll((nodes) => nodes.map((node) => Number(node.dataset.mobileTaskId)))
         assert(overdueIDs.length > 0, '超时筛选需要实际匹配的任务')
         assert(overdueIDs.every((id) => tasks.some((task) => task.id === id && task.due_at && task.due_at < Date.now() / 1000)), '超时结果只含已超过截止时间的风险任务')
-        await assertFilterAffordance(filters.getByRole('button'), 44, { mobileVisualHeight: 40 })
+        await assertFilterAffordance(filters.getByRole('button'), 44, { mobileVisualHeight: 36 })
         await warning.focus()
         await page.keyboard.press('Space')
         assert.equal(await warning.getAttribute('aria-pressed'), 'true')
@@ -264,7 +264,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
           JSON.stringify(geometry)
         )
         assert(
-          geometry.query.height === 46 && geometry.filter.height === 46,
+          geometry.query.height === 44 && geometry.filter.height === 36,
           `快捷项和统一筛选保持同一行：${JSON.stringify(geometry)}`
         )
         assert(

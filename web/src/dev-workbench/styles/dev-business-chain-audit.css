@@ -8,6 +8,10 @@
   padding: var(--dev-workbench-panel-padding);
 }
 
+.erp-dev-chain-audit__chain-picker {
+  width: 100%;
+}
+
 .erp-dev-chain-audit__batch-select {
   width: 240px;
   max-width: 100%;
@@ -38,11 +42,8 @@
   gap: 4px 12px;
 }
 
-.erp-dev-chain-audit__reading {
-  --erp-workbench-reading-columns: minmax(216px, 27%) minmax(0, 1fr);
-}
-
 .erp-dev-chain-audit__steps-content {
+  background: var(--erp-page-bg);
   display: grid;
   min-width: 0;
   gap: var(--dev-workbench-section-gap);
@@ -65,19 +66,50 @@
   gap: 4px 8px;
 }
 
+.erp-dev-chain-audit__handoff {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-chain-audit__path {
+  display: grid;
+  grid-template-columns: 1fr auto 1.4fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  color: var(--erp-primary);
+}
+
+.erp-dev-chain-audit__path > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--erp-business-card-radius);
+  color: var(--erp-text);
+  background: var(--erp-surface-bg-soft);
+}
+
+.erp-dev-chain-audit__path > div:nth-of-type(2) {
+  background: var(--erp-interactive-bg-hover);
+}
+
 .erp-dev-chain-audit__steps-heading h2 {
   margin: 0;
   font-size: var(--erp-font-emphasis);
 }
 
-.erp-dev-chain-audit__back-to-chains {
-  display: none;
-}
-
 @media (width <= 760px) {
-  .erp-dev-chain-audit__back-to-chains {
-    display: inline-flex;
+  .erp-dev-chain-audit__path {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
   }
+
+  .erp-dev-chain-audit__path > .anticon {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+
 }
 
 .erp-dev-chain-audit__stack {
@@ -109,6 +141,13 @@
 
 .erp-dev-chain-audit__diagram {
   overflow: auto;
+}
+
+.erp-dev-chain-audit__action-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
 }
 
 .erp-dev-chain-audit__details {
@@ -144,6 +183,16 @@
   padding: 0;
   white-space: normal;
   text-align: left;
+}
+
+.erp-dev-chain-audit__readback > summary {
+  cursor: pointer;
+}
+
+.erp-dev-chain-audit__readback > span {
+  display: block;
+  padding-block-start: 4px;
+  color: var(--erp-text-muted);
 }
 
 .erp-dev-chain-audit__overview > summary {

@@ -91,6 +91,7 @@ export const NODE_TEST_GROUPS = Object.freeze({
     "scripts/qa/output-retention-preview.test.mjs",
     "scripts/qa/pdf-runtime.test.mjs",
     "scripts/qa/phase-label-boundaries.test.mjs",
+    "scripts/qa/plush-erp-mcp.test.mjs",
     "scripts/qa/pnpm-audit-retry.test.mjs",
     "scripts/qa/private-deployment-boundaries.test.mjs",
     "scripts/qa/private-deployment-package-closure.test.mjs",

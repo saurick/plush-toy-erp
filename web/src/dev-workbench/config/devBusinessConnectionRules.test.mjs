@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
+import { buildBusinessChainDesignLibrary } from './devBusinessChainDesign.mjs'
+import { checkBusinessPath, inspectConnection } from './devBusinessComposition.mjs'
+import { BUSINESS_CONNECTION_RULES_PATH, checkBusinessConnectionRule, readBusinessConnectionRules } from './devBusinessConnectionRules.mjs'
+
+const markdown = readFileSync(new URL(`../../../../${BUSINESS_CONNECTION_RULES_PATH}`, import.meta.url), 'utf8')
+const rules = readBusinessConnectionRules(markdown)
+const library = buildBusinessChainDesignLibrary(DEV_FLOW_STATE_CATALOG)
+
+test('九类规则及核对项从正式文档同源读取，登记表不完整时不接受部分规则', () => {
+  assert.deepEqual([...rules.values()].map(({ label }) => label), [
+    '顺序连接', '条件分支', '并行连接', '汇合连接', '循环连接', '异常回接', '数据供给', '引用关系', '过账后纠正',
+  ])
+  assert.deepEqual(rules.get('join').fields.map(({ key }) => key), ['condition', 'inputs', 'basis'])
+  assert.equal(readBusinessConnectionRules(markdown.replace('node-connection-loop', 'node-connection-unknown')).size, 0)
+  assert.equal(readBusinessConnectionRules(markdown.replace('condition,target,exit,basis', 'condition,target,typo,basis')).size, 0)
+})
+
+test('示例从规范读取方向、分流与回路，缺少条件、错误回接或假汇合必须报缺', () => {
+  const changed = (before, after) => readBusinessConnectionRules(markdown.replace(before, after))
+  assert.equal(changed('（按实收行）→', '（按收货行）→').get('sequence').paths[0].label, '按收货行')
+  assert.equal(changed('来料检验（拒收）', '来料检验（）').size, 0)
+  assert.equal(changed('来料检验（拒收）', '来料检验（合格）').size, 0)
+  assert.equal(changed('手工完工（分别办理）→ 品质检验', '其他起点（分别办理）→ 品质检验').size, 0)
+  assert.equal(changed('收仓已过账（同批齐备）→ 移交包装', '收仓已过账（同批齐备）→ 包装开工').size, 0)
+  assert.equal(changed('补料入库（复查）→ 核对齐套', '补料入库（复查）→ 领料').size, 0)
+  assert.equal(changed('（可领）→ 领料。', '').size, 0)
+  assert.deepEqual(rules.get('reference').paths, [{ from: '到货记录', label: '追溯来源', to: '原采购订单' }])
+  assert.deepEqual(rules.get('exception-return').paths.map(({ to }) => to), ['重新检验', '原批终止'])
+  assert.deepEqual(rules.get('supply').paths.map(({ to }) => to), ['齐套核对'])
+  assert.deepEqual(rules.get('correction').paths.map(({ from }) => from), ['已过账入库'])
+  const inputs = rules.get('join').paths
+  assert.deepEqual(rules.get('parallel').paths.map(({ to }, i) => [to, inputs[i].from]), [
+    ['成品收仓', '收仓已过账'], ['品质检验', '手工批已接收'],
+  ])
+})
+
+test('采购正常接续、引用与跨链分支按定义解释，未登记的动作不生成规则通过结论', () => {
+  const arrival = 'step:purchase_approval:creates_fact_draft:purchase_receipt'
+  const inspection = 'step:purchase_receipt:creates_fact_draft:purchase_quality'
+  const accepted = 'step:purchase_quality:posts_fact:purchase_accepted'
+  const { edges } = checkBusinessPath(library, [arrival, inspection, accepted], rules)
+  assert.equal(edges[0].matched, true)
+  assert.deepEqual(edges[0].ruleCheck.missing.map(({ label }) => label), ['接续条件'])
+  assert.equal(edges[0].ruleCheck.checks.find(({ key }) => key === 'result').value, '采购到货实点记录')
+  assert.deepEqual(edges[1].ruleCheck.missing, [])
+  assert.equal(inspectConnection(library, 'node:purchase_receipt', inspection, undefined, rules).ruleCheck.rule.key, 'reference')
+  assert.equal(inspectConnection(library, arrival, 'not-registered', undefined, rules).ruleCheck, null)
+
+  for (const [kind, key] of Object.entries({ branches_to: 'branch', returns_to: 'exception-return', supplies: 'supply', corrects: 'correction' })) {
+    const overview = library.overview.relations.find((item) => item.fromChainKey.includes('purchase') && item.kind === kind)
+    const check = checkBusinessConnectionRule(rules, library, { overview })
+    assert.equal(check.rule.key, key)
+    assert(check.checks.find(({ key: field }) => field === 'basis').value)
+  }
+})
+
+test('生产并行和汇合沿已登记的两路取证，组合列出缺少引用的前置结果和循环出口', () => {
+  const join = 'step:finished_goods_lot:requires:packaging_execution'
+  const receipt = 'step:production_completion:posts_fact:finished_goods_lot'
+  const quality = 'step:wip_batch:requires:finished_quality'
+  const joinRule = inspectConnection(library, 'node:finished_goods_lot', join, undefined, rules).ruleCheck
+  assert.equal(joinRule.rule.key, 'join')
+  assert.match(joinRule.checks.find(({ key }) => key === 'condition').value, /同一手工批.*已过账/u)
+  assert.equal(joinRule.checks.find(({ key }) => key === 'inputs').value, '正式成品库存、成品检验结果')
+  assert.deepEqual(joinRule.missing, [])
+  assert.deepEqual(checkBusinessPath(library, [receipt, join], rules).unlistedJoinInputs, [{ index: 1, missing: ['成品检验结果'] }])
+  assert.deepEqual(checkBusinessPath(library, [quality, join], rules).unlistedJoinInputs, [{ index: 1, missing: ['正式成品库存'] }])
+  assert.deepEqual(checkBusinessPath(library, [receipt, quality, join], rules).unlistedJoinInputs, [])
+  const processAction = library.nodes.find((node) => node.processNode && node.source.ports?.outputs?.length)
+  assert.deepEqual(checkBusinessPath(library, [processAction.id, join], rules).unlistedJoinInputs, [{ index: 1, missing: ['正式成品库存', '成品检验结果'] }])
+  assert.equal(inspectConnection(library, 'node:wip_batch', quality, undefined, rules).ruleCheck.rule.key, 'parallel')
+
+  const returnStep = 'step:production_plan_adjustment:returns:production_preparation'
+  const loopRule = inspectConnection(library, 'node:production_plan_adjustment', returnStep, undefined, rules).ruleCheck
+  assert.equal(loopRule.rule.key, 'loop')
+  assert.match(loopRule.checks.find(({ key }) => key === 'exit').value, /登记普通领料/u)
+})

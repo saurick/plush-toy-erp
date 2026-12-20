@@ -1,22 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  CheckCircleOutlined,
-  CopyOutlined,
   DownOutlined,
-  EditOutlined,
-  InboxOutlined,
   InfoCircleOutlined,
   PlusOutlined,
-  PrinterOutlined,
   UnorderedListOutlined,
   UploadOutlined,
 } from '@ant-design/icons'
 import { Button, Dropdown, Popconfirm, Space, Typography } from 'antd'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
 import useWorkflowTaskBusinessResult from '../hooks/useWorkflowTaskBusinessResult.js'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
+import DetailWorkbookModal from '../components/business-list/DetailWorkbookModal.jsx'
+import { bomDetailSheet, collectDetails, WorkbookIssue } from '../utils/detailWorkbook.mjs'
 import { resolveBusinessStatusCounts } from '../utils/businessStatusCounts.mjs'
 import { canReadReference, loadReferenceIDs } from '../utils/remoteReferences.mjs'
 import RemoteReferenceSelect, { ReferenceRecordsProvider } from '../components/RemoteReferenceSelect.jsx'
@@ -232,6 +230,21 @@ export default function BOMVersionsPage() {
   useEffect(() => { importContextRef.current += 1; setPendingImport(null) }, [headerModalOpen, headerMode, selectedVersion?.id, adminProfile?.id])
 
   const canRead = hasActionPermission(adminProfile, PermissionCode.BOM_READ)
+  const sourceVersionID = Number(searchParams.get('source_bom'))
+  const sourceItemID = Number(searchParams.get('source_part'))
+  const sourceView = canRead && !headerModalOpen && !outletContext?.taskBusiness &&
+    Number.isSafeInteger(sourceVersionID) && sourceVersionID > 0 &&
+    Number.isSafeInteger(sourceItemID) && sourceItemID > 0
+  const closeEditor = () => {
+    if (sourceView) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('source_bom')
+      next.delete('source_part')
+      setSearchParams(next, { replace: true })
+    } else {
+      setHeaderModalOpen(false)
+    }
+  }
   const canReadTasks = hasActionPermission(
     adminProfile,
     PermissionCode.WORKFLOW_TASK_READ
@@ -429,6 +442,7 @@ export default function BOMVersionsPage() {
   const singleSelectedVersion =
     selectedRowKeys.length === 1 ? selectedVersions[0] || selectedVersion : null
   const activeActionVersion = singleSelectedVersion
+  const canRevise = selectedRowKeys.length === 1 && activeActionVersion?.status === 'ACTIVE' && !detailLoading && !saving
   const activeActionCanEdit = canEditBOM(activeActionVersion) && canUpdate
   const archivableSelectedVersions = selectedVersions.filter((record) =>
     canArchiveBOM(record)
@@ -449,16 +463,17 @@ export default function BOMVersionsPage() {
       record.status
     )}`,
   }))
-  const openEngineeringPrint = async (templateKey) => {
+  const openEngineeringPrint = async (templateKey, editorVersionID) => {
     if (!canPrint) {
       message.warning(printPermissionHint)
       return
     }
-    if (!activeActionVersion?.id || selectedRowKeys.length !== 1) return
+    const id = editorVersionID || (selectedRowKeys.length === 1 ? activeActionVersion?.id : null)
+    if (!id || printingTemplateKey) return
     setPrintingTemplateKey(templateKey)
     try {
       const { detail, ...references } = await loadBOMPrintSnapshot(
-        activeActionVersion.id,
+        id,
         { getBOMVersion, getProduct, listMaterials, listUnits }
       )
       const builder =
@@ -710,9 +725,42 @@ export default function BOMVersionsPage() {
   const { exporting, exportRows: exportVersions } = useBusinessListExport({
     requestKey: 'bom-versions-export',
     loadRows: loadExportVersions,
-    filename: `物料清单-${currentBusinessDate()}.csv`,
+    filename: `物料清单-${currentBusinessDate()}`,
     columns: orderedDataColumns,
     recordLabel: '物料清单',
+  })
+
+  const [workbook, setWorkbook] = useState(null)
+  const canExportUsage = canRead && !outletContext?.taskBusiness &&
+    canReadReference(adminProfile, 'materials') && canReadReference(adminProfile, 'products')
+  const exportScope = JSON.stringify([adminProfile.id, adminProfile.user_id, canExportUsage, bomListParams])
+  useEffect(() => {
+    if (workbook && workbook.identity !== exportScope) setWorkbook(null)
+  }, [exportScope, workbook])
+  const openUsageWorkbook = () => setWorkbook({
+    identity: exportScope,
+    title: 'BOM 用料明细',
+    scope: '当前筛选 · 全部分页',
+    load: async (signal, report) => {
+      const versions = await loadExportVersions({ signal })
+      const details = await collectDetails(versions, async (version, signal) => {
+        const detail = await getBOMVersion({ id: version.id }, { signal })
+        if (detail?.id !== version.id || detail.edit_version !== version.edit_version ||
+            detail.version !== version.version || detail.status !== version.status) {
+          throw new WorkbookIssue('物料清单已变化，请刷新后重新导出')
+        }
+        return { version, items: detail.items }
+      }, signal, report)
+      const ids = details.flatMap((detail) => detail.items.map((item) => item.material_id))
+      const [refs, dictionary] = await Promise.all([
+        loadReferenceIDs('materials', ids, { signal }),
+        listAllUnits({}, { signal }),
+      ])
+      return bomDetailSheet(details,
+        new Map(refs.materials.map((material) => [material.id, material])),
+        new Map(dictionary.units.map((unit) => [unit.id, unit.name || unit.code])),
+        bomStatusText)
+    },
   })
 
   const activeFilterCount = [
@@ -798,6 +846,11 @@ export default function BOMVersionsPage() {
         actions={
           <Space wrap>
             <BusinessListToolbarActions
+              exportItems={canExportUsage ? [{
+                key: 'bom-usage',
+                label: '导出用料明细',
+                onClick: openUsageWorkbook,
+              }] : []}
               onExport={exportVersions}
               exportDisabled={loading || exporting || total === 0}
               exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
@@ -867,7 +920,7 @@ export default function BOMVersionsPage() {
               data-business-action-key="view"
               data-business-action-role="view"
               size="small"
-              icon={<InboxOutlined />}
+              icon={recordActionIcons.view}
               disabled={selectedRowKeys.length !== 1}
               onClick={() => openView(activeActionVersion)}
             >
@@ -876,7 +929,6 @@ export default function BOMVersionsPage() {
           </BusinessActionTooltip>
           {canUpdate ? (
             <BusinessActionTooltip
-              visible={!activeActionVersion || activeActionCanEdit}
               disabled={
                 selectedRowKeys.length !== 1 ||
                 !activeActionCanEdit ||
@@ -898,7 +950,7 @@ export default function BOMVersionsPage() {
                 data-business-action-role="edit"
                 type="primary"
                 size="small"
-                icon={<EditOutlined />}
+                icon={recordActionIcons.edit}
                 disabled={
                   selectedRowKeys.length !== 1 ||
                   !activeActionCanEdit ||
@@ -911,19 +963,25 @@ export default function BOMVersionsPage() {
               </Button>
             </BusinessActionTooltip>
           ) : null}
-          {canUpdate && activeActionVersion?.status === 'ACTIVE' ? (
-            <BOMRevisionAction
-              key={`list:${adminProfile?.id}`}
-              record={activeActionVersion}
-              canCreate={canCreate}
-              disabled={selectedRowKeys.length !== 1 || detailLoading || saving}
-              onEdit={(detail) => openEdit(detail, true, true)}
-            />
+          {canUpdate ? (
+            <BusinessActionTooltip
+              disabled={!canRevise}
+              disabledReason={selectedRowKeys.length !== 1 ? '请选择一个 BOM 版本' : activeActionVersion?.status !== 'ACTIVE' ? '仅启用版本可修订' : '当前资料处理完成后可修订'}
+            >
+              <BOMRevisionAction
+                key={`list:${adminProfile?.id}`}
+                record={activeActionVersion}
+                listEntry
+                canCreate={canCreate}
+                disabled={!canRevise}
+                onEdit={(detail) => openEdit(detail, true, true)}
+              />
+            </BusinessActionTooltip>
           ) : null}
           {canReadTasks ? (
             <Button
               size="small"
-              icon={<UnorderedListOutlined />}
+              icon={recordActionIcons.collaborate}
               data-business-action-key="related-tasks"
               data-business-action-role="collaboration"
               className="erp-business-task-collaboration-entry"
@@ -937,19 +995,18 @@ export default function BOMVersionsPage() {
               任务协作
             </Button>
           ) : null}
-          {canCreate &&
-          (!canUpdate || activeActionVersion?.status !== 'ACTIVE') ? (
+          {canCreate ? (
             <BusinessActionTooltip
               disabled={
                 selectedRowKeys.length !== 1 ||
-                !canCopyBOM(activeActionVersion) ||
+                (canUpdate && activeActionVersion?.status === 'ACTIVE') || !canCopyBOM(activeActionVersion) ||
                 detailLoading ||
                 saving
               }
               disabledReason={
                 selectedRowKeys.length !== 1
                   ? '请先选择一个 BOM 版本'
-                  : !canCopyBOM(activeActionVersion)
+                  : canUpdate && activeActionVersion?.status === 'ACTIVE' ? '启用中的版本请使用修订草稿' : !canCopyBOM(activeActionVersion)
                     ? '当前 BOM 版本不能复制'
                     : detailLoading || saving
                       ? '当前资料处理完成后可复制'
@@ -961,10 +1018,10 @@ export default function BOMVersionsPage() {
                 data-business-action-role="secondary"
                 data-business-action-group="business"
                 size="small"
-                icon={<CopyOutlined />}
+                icon={recordActionIcons.copy}
                 disabled={
                   selectedRowKeys.length !== 1 ||
-                  !canCopyBOM(activeActionVersion) ||
+                  (canUpdate && activeActionVersion?.status === 'ACTIVE') || !canCopyBOM(activeActionVersion) ||
                   detailLoading ||
                   saving
                 }
@@ -999,7 +1056,7 @@ export default function BOMVersionsPage() {
                     data-business-action-key={`print-${templateKey}`}
                     data-business-action-role="output"
                     size="small"
-                    icon={<PrinterOutlined />}
+                    icon={recordActionIcons.print}
                     disabled={
                       selectedRowKeys.length !== 1 ||
                       detailLoading ||
@@ -1015,9 +1072,6 @@ export default function BOMVersionsPage() {
             : null}
           {canActivate ? (
             <BusinessActionTooltip
-              visible={
-                !activeActionVersion || canActivateBOM(activeActionVersion)
-              }
               disabled={
                 selectedRowKeys.length !== 1 ||
                 !canActivateBOM(activeActionVersion) ||
@@ -1043,7 +1097,7 @@ export default function BOMVersionsPage() {
                   data-business-action-key="activate"
                   data-business-action-role="action"
                   size="small"
-                  icon={<CheckCircleOutlined />}
+                  icon={recordActionIcons.enable}
                   disabled={
                     selectedRowKeys.length !== 1 ||
                     !canActivateBOM(activeActionVersion) ||
@@ -1057,10 +1111,6 @@ export default function BOMVersionsPage() {
           ) : null}
           {canUpdate ? (
             <BusinessActionTooltip
-              visible={
-                selectedRowKeys.length === 0 ||
-                archivableSelectedVersions.length > 0
-              }
               disabled={
                 selectedRowKeys.length === 0 ||
                 !canRequestSelectedArchive ||
@@ -1089,7 +1139,7 @@ export default function BOMVersionsPage() {
                   data-business-action-role="secondary"
                   data-business-action-group="lifecycle"
                   size="small"
-                  icon={<InboxOutlined />}
+                  icon={recordActionIcons.archive}
                   disabled={
                     selectedRowKeys.length === 0 ||
                     !canRequestSelectedArchive ||
@@ -1097,9 +1147,7 @@ export default function BOMVersionsPage() {
                     saving
                   }
                 >
-                  {selectedRowKeys.length > 1
-                    ? '所选设为历史版本'
-                    : '设为历史版本'}
+                  设为历史版本
                 </Button>
               </Popconfirm>
             </BusinessActionTooltip>
@@ -1214,12 +1262,16 @@ export default function BOMVersionsPage() {
       </BusinessModal>
 
       <BOMEditor
-        open={headerModalOpen}
-        mode={headerMode}
-        record={['edit', 'view', 'copy'].includes(headerMode) ? selectedVersion : null}
-        initialValues={editorInitialValues}
-        importDraft={editorImportDraft}
-        onClose={() => setHeaderModalOpen(false)}
+        onPrint={canPrint ? (id) => openEngineeringPrint(MATERIAL_DETAIL_TEMPLATE_KEY, id) : undefined}
+        printing={Boolean(printingTemplateKey)}
+        open={headerModalOpen || sourceView}
+        mode={sourceView ? 'view' : headerMode}
+        record={sourceView ? { id: sourceVersionID } : ['edit', 'view', 'copy'].includes(headerMode) ? selectedVersion : null}
+        sourceItemID={sourceView ? sourceItemID : undefined}
+        readOnly={sourceView}
+        initialValues={sourceView ? undefined : editorInitialValues}
+        importDraft={sourceView ? undefined : editorImportDraft}
+        onClose={closeEditor}
         onSaved={async (saved) => {
           const isCreatingVersion = headerMode !== 'edit'
           setSelectedVersion(saved)
@@ -1232,7 +1284,7 @@ export default function BOMVersionsPage() {
             await loadVersions()
           }
         }}
-        actions={headerMode === 'view' && canReadTasks ? <Button icon={<UnorderedListOutlined />} onClick={() => setTaskContext({ bomID: selectedVersion.id, page: 1 })}>任务协作</Button> : null}
+        actions={!sourceView && headerMode === 'view' && canReadTasks ? <Button icon={<UnorderedListOutlined />} onClick={() => setTaskContext({ bomID: selectedVersion.id, page: 1 })}>任务协作</Button> : null}
       />
 
       <input
@@ -1254,6 +1306,9 @@ export default function BOMVersionsPage() {
       <BOMExcelImportFormat open={importFormatOpen} onClose={() => setImportFormatOpen(false)} />
 
       {columnOrderModal}
+      {workbook?.identity === exportScope && (
+        <DetailWorkbookModal request={workbook} onClose={() => setWorkbook(null)} />
+      )}
     </ReferenceRecordsProvider>
   )
 }

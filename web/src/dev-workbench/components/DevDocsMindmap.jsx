@@ -1,6 +1,6 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, theme } from 'antd'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGraph.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { buildDevDocsDirectoryGraph, getDevDocsDisplayTitle } from '../config/devDocs.mjs'
@@ -8,7 +8,7 @@ import { WorkbenchNotice, WorkbenchSection } from './WorkbenchPattern.jsx'
 
 export default function DevDocsMindmap({
   entryKey, documents, group, tree, directory, navigation, viewControls,
-  onOpenFolder, onGroupSelect, onReturnOverview, onDocSelect, selectedKey,
+  onOpenFolder, onGroupSelect, onDocSelect, selectedKey,
   restoreKey, restorePageTop, initialViewport, viewportRef, search,
 }) {
   const { token } = theme.useToken()
@@ -47,7 +47,7 @@ export default function DevDocsMindmap({
         label: getDevDocsDisplayTitle(item.title),
         accessibleLabel: `打开文档 ${item.title}`,
         type: 'document',
-        summary: item.path,
+        summary: item.group,
       }))
     return { nodes: [root, ...children], edges: children.map(({ key }) => ({ from: root.key, to: key })) }
   }, [allGroups, documents, folder, group, search, structure, tree])
@@ -70,7 +70,7 @@ export default function DevDocsMindmap({
         `  class ${groupIds.join(',')} docCategory`,
       ] : []),
     ]
-    return { chart: [diagram.chart, ...styles].join('\n'), nodes: structure ? diagram.nodes : diagram.nodes.slice(1), ids: diagram.ids }
+    return { ...diagram, chart: [diagram.chart, ...styles].join('\n'), nodes: structure ? diagram.nodes : diagram.nodes.slice(1) }
   }, [colorBgContainer, colorPrimary, colorPrimaryBg, colorPrimaryBorder, projection, structure])
   const selectedNodeId = graph.ids.get(selectedKey) ?? (structure ? graph.ids.get(`dir:${folder}`) : undefined)
   const nodesByKey = useMemo(() => new Map(projection.nodes.map((node) => [node.key, node])), [projection.nodes])
@@ -130,7 +130,6 @@ export default function DevDocsMindmap({
       tools={(
         <>
           {viewControls}
-          {!structure && !allGroups && <Button onClick={onReturnOverview}>返回目录总览</Button>}
           {hasGraph && (
             <Button aria-expanded={detailsOpen} aria-controls={detailsId} onClick={() => setDetailsOpen((open) => !open)}>
               节点与关系
@@ -149,9 +148,9 @@ export default function DevDocsMindmap({
       ) : null}
       {hasGraph ? (
         <div ref={surface} className="erp-dev-docs-map__surface">
-          <MermaidDiagram
+          <DiagramViewer
             readingEntryKey={entryKey}
-            chart={graph.chart}
+            graph={graph}
             label="项目文档目录关系"
             showSourceOnError={false}
             nativeSize
@@ -169,7 +168,7 @@ export default function DevDocsMindmap({
       <div className="erp-dev-docs-map__relations erp-dev-tool-table-wrap" id={detailsId} hidden={!detailsOpen || !hasGraph}>
         <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="目录图节点与关系">
           <thead>
-            <tr><th scope="col">上级</th><th scope="col">所属内容</th><th scope="col">{structure ? '路径或篇数' : allGroups ? '文档数' : '文档路径'}</th></tr>
+            <tr><th scope="col">上级</th><th scope="col">所属内容</th>{structure || allGroups ? <th scope="col">资料范围</th> : null}</tr>
           </thead>
           <tbody>
             {projection.edges.map(({ from, to }) => {
@@ -179,7 +178,7 @@ export default function DevDocsMindmap({
                 <tr key={to}>
                   <td>{parent.path ? `${parent.path}/` : parent.label}</td>
                   <th scope="row">{node.label.split('\n')[0]}</th>
-                  <td>{node.summary}</td>
+                  {structure || allGroups ? <td>{node.summary || '—'}</td> : null}
                 </tr>
               )
             })}

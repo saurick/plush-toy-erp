@@ -335,9 +335,6 @@
 @media screen and (max-width: 1200px) {
   .erp-dev-customer-quick-actions,
   .erp-dev-customer-review-list,
-  .erp-dev-customer-source-ref-list,
-  .erp-dev-customer-test-apply-steps,
-  .erp-dev-customer-test-apply-facts,
   .erp-dev-customer-release-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -441,7 +438,6 @@
   .erp-dev-customer-panel-grid,
   .erp-dev-customer-panel,
   .erp-dev-customer-review-item,
-  .erp-dev-customer-source-ref,
   .erp-dev-customer-guard,
   .erp-dev-customer-asset,
   .erp-dev-customer-diff {
@@ -455,9 +451,6 @@
 
   .erp-dev-customer-import-flow,
   .erp-dev-customer-review-list,
-  .erp-dev-customer-source-ref-list,
-  .erp-dev-customer-test-apply-steps,
-  .erp-dev-customer-test-apply-facts,
   .erp-dev-customer-release-facts {
     grid-template-columns: 1fr;
   }
@@ -469,7 +462,6 @@
 
   .erp-dev-customer-panel__head,
   .erp-dev-customer-review-item__head,
-  .erp-dev-customer-source-ref,
   .erp-dev-customer-tool__head,
   .erp-dev-customer-import-step__head,
   .erp-dev-customer-formal-gate,
@@ -478,10 +470,6 @@
   .erp-dev-customer-import-flags > div {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .erp-dev-customer-dry-run-paths {
-    grid-template-columns: 1fr;
   }
 
   .erp-dev-customer-panel__head :where(.ant-typography),
@@ -493,18 +481,8 @@
 }
 
 /* 工作台页面的主题变体。 */
-[data-erp-theme='dark'] .erp-dev-docs-list__path,
 [data-erp-theme='dark'] .erp-dev-docs-tree__doc-path {
   color: var(--erp-text-subtle);
-}
-
-[data-erp-theme='dark'] .erp-dev-docs-sidebar,
-[data-erp-theme='dark'] .erp-dev-docs-reader {
-  border-color: var(--erp-border);
-  background: var(--erp-surface-bg);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.18),
-    0 14px 32px rgb(0 0 0 / 0.26);
 }
 
 [data-erp-theme='dark'] .erp-dev-docs-page {
@@ -541,8 +519,8 @@
   color: var(--erp-primary);
 }
 
-[data-erp-theme='dark'] .erp-dev-docs-markdown p,
-[data-erp-theme='dark'] .erp-dev-docs-markdown li,
+[data-erp-theme='dark'] .erp-dev-docs-markdown p:not(:where(svg *)),
+[data-erp-theme='dark'] .erp-dev-docs-markdown li:not(:where(svg *)),
 [data-erp-theme='dark'] .erp-dev-docs-markdown blockquote {
   color: var(--erp-text-muted);
 }
@@ -609,26 +587,20 @@
 [data-erp-theme='dark'] .erp-dev-customer-diff strong,
 [data-erp-theme='dark'] .erp-dev-customer-panel__head,
 [data-erp-theme='dark'] .erp-dev-customer-review-item__head,
-[data-erp-theme='dark'] .erp-dev-customer-source-ref,
 [data-erp-theme='dark'] .erp-dev-customer-tool__head {
   color: var(--erp-text);
 }
 
 [data-erp-theme='dark'] .erp-dev-customer-summary,
-[data-erp-theme='dark'] .erp-dev-customer-selector__note.ant-typography,
 [data-erp-theme='dark'] .erp-dev-customer-quick-action__copy small,
 [data-erp-theme='dark'] .erp-dev-customer-review-item__path,
 [data-erp-theme='dark'] .erp-dev-customer-review-item .ant-typography,
-[data-erp-theme='dark'] .erp-dev-customer-source-ref .ant-typography,
 [data-erp-theme='dark'] .erp-dev-customer-diff .ant-typography {
   color: var(--erp-text-muted);
 }
 
 [data-erp-theme='dark'] .erp-dev-customer-import-step,
 [data-erp-theme='dark'] .erp-dev-customer-formal-gate,
-[data-erp-theme='dark'] .erp-dev-customer-dry-run-paths,
-[data-erp-theme='dark'] .erp-dev-customer-test-apply-step,
-[data-erp-theme='dark'] .erp-dev-customer-test-apply-facts > div,
 [data-erp-theme='dark'] .erp-dev-customer-release-missing,
 [data-erp-theme='dark'] .erp-dev-customer-release-facts > div {
   border-color: var(--erp-border);
@@ -644,9 +616,6 @@
 [data-erp-theme='dark'] .erp-dev-customer-import-hero__copy .ant-typography,
 [data-erp-theme='dark'] .erp-dev-customer-import-step .ant-typography,
 [data-erp-theme='dark'] .erp-dev-customer-formal-gate .ant-typography,
-[data-erp-theme='dark'] .erp-dev-customer-dry-run-paths .ant-typography,
-[data-erp-theme='dark'] .erp-dev-customer-test-apply-step .ant-typography,
-[data-erp-theme='dark'] .erp-dev-customer-test-apply-facts .ant-typography,
 [data-erp-theme='dark'] .erp-dev-customer-release-missing .ant-typography,
 [data-erp-theme='dark'] .erp-dev-customer-release-facts .ant-typography,
 [data-erp-theme='dark'] .erp-dev-customer-release-primary .ant-typography {
@@ -658,13 +627,11 @@
   .ant-typography-strong,
 [data-erp-theme='dark'] .erp-dev-customer-import-step strong,
 [data-erp-theme='dark'] .erp-dev-customer-formal-gate strong,
-[data-erp-theme='dark'] .erp-dev-customer-test-apply-facts strong,
 [data-erp-theme='dark'] .erp-dev-customer-release-facts strong {
   color: var(--erp-text);
 }
 
 [data-erp-theme='dark'] .erp-dev-customer-review-item,
-[data-erp-theme='dark'] .erp-dev-customer-source-ref,
 [data-erp-theme='dark'] .erp-dev-customer-tool,
 [data-erp-theme='dark'] .erp-dev-customer-guard,
 [data-erp-theme='dark'] .erp-dev-customer-asset,
@@ -834,7 +801,6 @@
 
 [data-erp-theme='dark'] .erp-dev-ui-design-header,
 [data-erp-theme='dark'] .erp-dev-ui-design-sidebar,
-[data-erp-theme='dark'] .erp-dev-ui-design-reader,
 [data-erp-theme='dark'] .erp-dev-ui-design-fullscreen {
   border-color: var(--erp-border);
   background: var(--erp-surface-bg);

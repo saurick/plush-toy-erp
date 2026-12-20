@@ -5,7 +5,6 @@ export const ENGINEERING_MATERIAL_HELP = Object.freeze({
   sectionKey: 'engineering',
   sectionTitle: '产品工程',
   path: '/erp/sales/project-orders/sales-orders',
-  roleHelpKeys: ['engineering', 'boss', 'finance', 'purchase'],
   hasPageHelp: true,
   task: '完成工程资料且订单生效后自动汇总并送审，老板审核、财务批准后按厂商生成采购订单。',
   completion:

@@ -1,3 +1,4 @@
+import { statusTagColor } from './businessStatusTone.mjs'
 import { workflowTaskPayload } from './workflowTaskPayload.mjs'
 import { businessDocumentSectionOptions, getBusinessDocumentSectionKey, getBusinessDocumentTypeKey } from '../config/businessModules.mjs'
 import { WorkflowTaskAttention, WorkflowTaskBoardSort, WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
@@ -248,11 +249,11 @@ const SORT_VALUES = new Set(TASK_BOARD_SORT_OPTIONS.map((item) => item.value))
 const SOURCE_SECTION_FILTER_VALUES = new Set(['all', ...businessDocumentSectionOptions().map(({ value }) => value)])
 
 const TASK_STATUS_META = Object.freeze({
-  [WorkflowTaskStatus.READY]: { label: '可执行', color: 'blue' },
-  [WorkflowTaskStatus.BLOCKED]: { label: '阻塞', color: 'red' },
-  [WorkflowTaskStatus.REJECTED]: { label: '退回', color: 'orange' },
-  [WorkflowTaskStatus.WITHDRAWN]: { label: '已撤回', color: 'default' },
-  [WorkflowTaskStatus.DONE]: { label: '已完成', color: 'green' },
+  [WorkflowTaskStatus.READY]: { label: '可执行', color: statusTagColor('task', WorkflowTaskStatus.READY) },
+  [WorkflowTaskStatus.BLOCKED]: { label: '阻塞', color: statusTagColor('task', WorkflowTaskStatus.BLOCKED) },
+  [WorkflowTaskStatus.REJECTED]: { label: '退回', color: statusTagColor('task', WorkflowTaskStatus.REJECTED) },
+  [WorkflowTaskStatus.WITHDRAWN]: { label: '已撤回', color: statusTagColor('task', WorkflowTaskStatus.WITHDRAWN) },
+  [WorkflowTaskStatus.DONE]: { label: '已完成', color: statusTagColor('task', WorkflowTaskStatus.DONE) },
 })
 
 const TASK_DUE_RISK_META = Object.freeze({

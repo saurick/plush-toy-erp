@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"server/internal/core/productionplan"
 	corevalue "server/internal/core/value"
 
 	"github.com/shopspring/decimal"
@@ -66,25 +67,26 @@ var (
 )
 
 type ProductionOrder struct {
-	ID             int        `json:"id"`
-	OrderNo        string     `json:"order_no"`
-	Status         string     `json:"status"`
-	Version        int        `json:"version"`
-	ItemCount      *int       `json:"item_count,omitempty"` // List-only projection; nil when the count was not loaded.
-	PlannedStartAt *time.Time `json:"planned_start_at,omitempty"`
-	PlannedEndAt   *time.Time `json:"planned_end_at,omitempty"`
-	Note           *string    `json:"note,omitempty"`
-	CloseReason    *string    `json:"close_reason,omitempty"`
-	CancelReason   *string    `json:"cancel_reason,omitempty"`
-	CreatedBy      int        `json:"created_by"`
-	ReleasedBy     *int       `json:"released_by,omitempty"`
-	ClosedBy       *int       `json:"closed_by,omitempty"`
-	CancelledBy    *int       `json:"cancelled_by,omitempty"`
-	ReleasedAt     *time.Time `json:"released_at,omitempty"`
-	ClosedAt       *time.Time `json:"closed_at,omitempty"`
-	CancelledAt    *time.Time `json:"cancelled_at,omitempty"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	PlanReview     *productionplan.ProductionPlanReview `json:"plan_review,omitempty"`
+	ID             int                                  `json:"id"`
+	OrderNo        string                               `json:"order_no"`
+	Status         string                               `json:"status"`
+	Version        int                                  `json:"version"`
+	ItemCount      *int                                 `json:"item_count,omitempty"` // List-only projection; nil when the count was not loaded.
+	PlannedStartAt *time.Time                           `json:"planned_start_at,omitempty"`
+	PlannedEndAt   *time.Time                           `json:"planned_end_at,omitempty"`
+	Note           *string                              `json:"note,omitempty"`
+	CloseReason    *string                              `json:"close_reason,omitempty"`
+	CancelReason   *string                              `json:"cancel_reason,omitempty"`
+	CreatedBy      int                                  `json:"created_by"`
+	ReleasedBy     *int                                 `json:"released_by,omitempty"`
+	ClosedBy       *int                                 `json:"closed_by,omitempty"`
+	CancelledBy    *int                                 `json:"cancelled_by,omitempty"`
+	ReleasedAt     *time.Time                           `json:"released_at,omitempty"`
+	ClosedAt       *time.Time                           `json:"closed_at,omitempty"`
+	CancelledAt    *time.Time                           `json:"cancelled_at,omitempty"`
+	CreatedAt      time.Time                            `json:"created_at"`
+	UpdatedAt      time.Time                            `json:"updated_at"`
 }
 
 type ProductionOrderItem struct {

@@ -29,31 +29,17 @@ test('quality gates styles: reduced motion and long-content recovery remain expl
 })
 
 test('quality gates styles: environment readiness stays page-owned and compact', () => {
-  assert.match(css, /\.erp-dev-quality-actions__environment/u)
+  assert.match(css, /\.erp-dev-quality-summary__environment/u)
   assert.match(
     css,
-    /\.erp-dev-quality-actions__environment[\s\S]*?border-top:/u
+    /\.erp-dev-quality-summary__environment[\s\S]*?border-top:/u
   )
   assert.doesNotMatch(css, /^\.ant-alert\s*\{/mu)
 })
 
-test('quality gates styles: GitLab CI evidence stays compact and source-backed', () => {
-  const evidence = css.match(
-    /\.erp-dev-quality-server-evidence\s*\{([^}]+)\}/u
-  )
-  assert.ok(evidence, 'CI evidence retains its own bounded container')
-  const sharedEvidence = css.match(/:is\(\.erp-dev-quality-server-evidence,\s*\.erp-dev-testing-ci-evidence\)\s*\{([^}]+)\}/u)
-  assert.ok(sharedEvidence, 'quality and testing CI views share the evidence layout')
-  assert.match(sharedEvidence[1], /display:\s*grid;/u)
-  assert.match(sharedEvidence[1], /min-width:\s*0;/u)
-  assert.match(evidence[1], /border:\s*1px solid var\(--erp-border\);/u)
-  assert.match(evidence[1], /background:\s*var\(--erp-surface-bg-soft\);/u)
-  assert.doesNotMatch(evidence[1], /border-(?:inline-start|left):/u)
-  assert.match(css, /\.erp-dev-quality-server-evidence > \.ant-btn\s*\{\s*justify-self:\s*start;/u)
-  assert.match(css, /:is\(\.erp-dev-quality-server-evidence,\s*\.erp-dev-testing-ci-evidence\) \.ant-typography\s*\{[^}]*overflow-wrap:\s*anywhere;/u)
-  assert.match(css, /\.erp-dev-quality-job-guide-drawer \.ant-drawer-body/u)
-  assert.match(css, /\.erp-dev-quality-job-guide-drawer__group/u)
-  assert.match(css, /\.erp-dev-quality-job-guide-drawer__checks/u)
+test('diagnostics reserve the first screen for current evidence', () => {
+  assert.doesNotMatch(css, /erp-dev-quality-server-evidence|erp-dev-diagnosis-map/u)
+  assert.match(css, /erp-dev-quality-history > summary/u)
 })
 
 test('quality gates styles: identity and content surfaces use the shared workbench combination', () => {
@@ -88,15 +74,11 @@ test('quality gates styles: execution table keeps state semantics', () => {
 
 test('quality gates styles: visual evidence stays semantic and scoped', () => {
   for (const selector of [
-    '.erp-dev-quality-duration__bar',
-    '.erp-dev-quality-history-trend__list',
     '.erp-dev-quality-coverage__table-wrap',
     '.erp-dev-quality-managed-database__body',
   ]) {
     assert.match(css, new RegExp(selector.replaceAll('.', '\\.'), 'u'))
   }
-  assert.match(css, /--quality-duration-share/u)
-  assert.match(css, /--quality-history-width/u)
   assert.match(
     css,
     /\.erp-dev-quality-coverage__table-wrap[\s\S]*?overflow-x:\s*auto/u

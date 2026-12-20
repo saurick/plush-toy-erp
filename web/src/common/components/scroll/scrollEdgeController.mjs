@@ -1,3 +1,5 @@
+import { deferSplitMeasure } from '../layout/splitMeasure.mjs'
+
 const SCROLL_OVERFLOW = /^(auto|scroll|overlay)$/u
 const CLIP_OVERFLOW = /^(auto|scroll|overlay|hidden|clip)$/u
 const EXCLUDED =
@@ -253,6 +255,8 @@ export function mountScrollEdges(doc = document) {
 
   function update() {
     animationFrame = 0
+    // 栏宽变化会产生大量 style 变动，保留待检查根节点，结束时只扫描一次。
+    if (deferSplitMeasure(doc, schedule)) return
     pending.forEach((root) => {
       let parent = root.parentElement
       while (parent && !pending.has(parent)) parent = parent.parentElement

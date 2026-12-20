@@ -29,8 +29,8 @@
 | <a id="visualization-standards"></a>可视化规范 /__dev/visualization | [研发效能工作台设计](研发效能工作台设计.md#可视化规范-__devvisualization) |
 | <a id="接口与数据-__devintegration"></a>接口与数据 /__dev/integration | [研发效能工作台设计](研发效能工作台设计.md#接口与集成-__devintegration) |
 | <a id="接口与集成-__devintegration"></a>接口与数据 /__dev/integration | [研发效能工作台设计](研发效能工作台设计.md#接口与集成-__devintegration) |
-| <a id="产品能力-__devproduct-core"></a>产品能力 /__dev/product-core | [研发效能工作台设计](研发效能工作台设计.md#产品能力-__devproduct-core) |
-| <a id="产品内核-__devproduct-core"></a>产品能力 /__dev/product-core | [研发效能工作台设计](研发效能工作台设计.md#产品能力-__devproduct-core) |
+| <a id="产品能力-__devproduct-core"></a>需求变更 /__dev/product-core | [研发效能工作台设计](研发效能工作台设计.md#产品能力-__devproduct-core) |
+| <a id="产品内核-__devproduct-core"></a>需求变更 /__dev/product-core | [研发效能工作台设计](研发效能工作台设计.md#产品能力-__devproduct-core) |
 | <a id="能力业务链与交付证据--capability-and-evidence-links"></a>能力、业务链与交付证据 / Capability and Evidence Links | [研发效能工作台设计](研发效能工作台设计.md#能力业务链与交付证据--capability-and-evidence-links) |
 | <a id="capability-evidence-links"></a>能力、业务链与交付证据 / Capability and Evidence Links | [研发效能工作台设计](研发效能工作台设计.md#能力业务链与交付证据--capability-and-evidence-links) |
 | <a id="权限关系-__devpermission-relationships"></a>权限关系 /__dev/permission-relationships | [研发效能工作台设计](研发效能工作台设计.md#权限关系-__devpermission-relationships) |

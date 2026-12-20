@@ -1,5 +1,5 @@
 import React from 'react'
-import { Button, Card, Typography } from 'antd'
+import { Button } from 'antd'
 import {
   BgColorsOutlined,
   CheckCircleFilled,
@@ -11,12 +11,11 @@ import {
 } from '@ant-design/icons'
 import { useSearchParams, useOutletContext } from 'react-router-dom'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
-import ERPPageActions from '../components/ERPPageActions.jsx'
-import { BusinessSplitPageTitle } from '../components/BusinessSplitHeader.jsx'
+import { PageHeaderCard } from '../components/business-list/BusinessListLayout.jsx'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { printTemplateCatalog } from '../config/printTemplates.mjs'
-import PrintTemplateGuide from '../components/print/PrintTemplateGuide.jsx'
+import PrintTemplateGuide, { PrintDirectoryPaper } from '../components/print/PrintTemplateGuide.jsx'
 import '../styles/app/print-template-guide.css'
 import {
   PRINT_WORKSPACE_DRAFT_MODE,
@@ -26,8 +25,6 @@ import {
   resolvePrintWorkspaceEntrySource,
   resolvePrintWorkspaceDraftMode,
 } from '../utils/printWorkspace.js'
-
-const { Title } = Typography
 
 const PRINT_TEMPLATE_ICONS = {
   'material-purchase-contract': FileTextOutlined,
@@ -81,38 +78,30 @@ export default function PrintCenterPage() {
   }
 
   return (
-    <div className="erp-print-center-page erp-template-center">
-      <Card
-        className="erp-page-card erp-print-center-workbench-card"
-        variant="borderless"
+    <div className="erp-business-page-layout erp-print-center-page erp-template-center">
+      <PageHeaderCard compact title="模板打印中心" />
+      <PrintTemplateGuide
+        template={activeTemplate}
+        action={(
+          <Button
+            type="primary"
+            icon={<PrinterOutlined aria-hidden="true" />}
+            onClick={() => handleOpenEditablePrint(activeKey)}
+          >
+            打开编辑与打印
+          </Button>
+        )}
       >
-        <div className="erp-print-center-section-head">
-          <div>
-            <Title level={4} className="erp-print-center-section-title" aria-label="模板打印中心">
-              <BusinessSplitPageTitle title="模板打印中心" />
-            </Title>
-          </div>
-          <div className="erp-print-center-heading-actions">
-            <Button
-              type="primary"
-              icon={<PrinterOutlined aria-hidden="true" />}
-              onClick={() => handleOpenEditablePrint(activeKey)}
-            >
-              打开编辑与打印
-            </Button>
-            <ERPPageActions />
-          </div>
-        </div>
-        <div className="erp-print-center-workbench">
-          <Directory className="erp-print-center-nav-panel" aria-label="打印模板目录" title={<strong>打印模板目录</strong>}>
-            <div className="erp-directory-list erp-print-center-template-list">
-              {printTemplateCatalog.map((template) => {
-                const isActive = template.key === activeTemplate.key
-                const TemplateIcon =
-                  PRINT_TEMPLATE_ICONS[template.key] || FileTextOutlined
-                return (
+        <Directory className="erp-print-center-nav-panel" aria-label="打印模板目录" title={<strong>打印模板目录</strong>}>
+          <div className="erp-directory-list erp-print-center-template-list">
+            {printTemplateCatalog.map((template) => {
+              const isActive = template.key === activeTemplate.key
+              const TemplateIcon =
+                PRINT_TEMPLATE_ICONS[template.key] || FileTextOutlined
+              return (
+                <div className="erp-template-choice" key={template.key}>
+                  <PrintDirectoryPaper template={template} />
                   <DirectoryItem
-                    key={template.key}
                     className="erp-print-center-template-btn"
                     aria-pressed={isActive}
                     onClick={() => selectTemplate(template)}
@@ -127,17 +116,12 @@ export default function PrintCenterPage() {
                     </span>
                     {isActive ? <CheckCircleFilled aria-hidden="true" /> : null}
                   </DirectoryItem>
-                )
-              })}
-            </div>
-          </Directory>
-          <div className="erp-print-center-preview-panel">
-            <PrintTemplateGuide
-              template={activeTemplate}
-            />
+                </div>
+              )
+            })}
           </div>
-        </div>
-      </Card>
+        </Directory>
+      </PrintTemplateGuide>
     </div>
   )
 }

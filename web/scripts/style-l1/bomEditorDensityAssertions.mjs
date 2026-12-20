@@ -26,7 +26,7 @@ export async function assertBOMEditorDensity(editor) {
       return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height }
     }
     const primary = root.querySelector('.erp-bom-header-primary')
-    const product = primary.querySelector('input[id$="product_id"]').closest('.erp-product-field-control')
+    const product = primary.querySelector('.erp-product-field-control')
     const table = root.querySelector('.erp-bom-parts-table')
     const nav = root.querySelector('.erp-business-form-page__navigation')
     const body = root.querySelector('.erp-business-form-page__body')
@@ -48,7 +48,7 @@ export async function assertBOMEditorDensity(editor) {
       bodyOverflow: body.scrollWidth - body.clientWidth,
       tableMinimum: Number.parseFloat(getComputedStyle(table).minWidth),
       columns: table.querySelectorAll('thead th').length,
-      materialColumns: [...table.querySelectorAll('thead th')].slice(0, 4).map((node) => node.textContent.trim()),
+      materialColumns: [...table.querySelectorAll('thead th')].slice(1, 5).map((node) => node.textContent.trim()),
       readOnly: root.dataset.readonly === 'true',
       groups: [...table.querySelectorAll('.erp-bom-material-group')].map((group) => ({
         headings: group.querySelectorAll('.erp-bom-material-heading').length,
@@ -56,7 +56,7 @@ export async function assertBOMEditorDensity(editor) {
         unitControls: group.querySelectorAll('input[aria-label^="单位 "]').length,
         partCount: group.querySelectorAll('tr[data-bom-part-index]').length,
         materialRowSpans: [...group.querySelector('tr[data-bom-part-index]').querySelectorAll('.erp-bom-material-cell')].map((cell) => cell.rowSpan),
-        summaries: group.querySelectorAll('.erp-bom-material-group__summary').length,
+        summaries: group.querySelectorAll('.erp-bom-subtotal').length,
       })),
     }
   })
@@ -67,8 +67,8 @@ export async function assertBOMEditorDensity(editor) {
   assert.ok(metrics.version?.length > 0, '新建提示与已有版号都可读')
   assert.equal(metrics.sourceInPrimary, true, '来源订单号与产品、订单数量同区')
   assert.ok(metrics.bodyOverflow <= 1, `明细横向滚动收口到表格：${detail}`)
-  assert.equal(metrics.tableMinimum, 1620, `材料表保留原列宽与自身横向滚动：${detail}`)
-  assert.equal(metrics.columns, 12)
+  assert.ok([1060, 1180].includes(metrics.tableMinimum), `材料表按容器宽度分配列：${detail}`)
+  assert.equal(metrics.columns, 14)
   assert.deepEqual(metrics.materialColumns, ['物料名称', '厂商料号', '规格', '单位'])
   if (metrics.thumbnail && metrics.width >= 768) {
     assert.ok(metrics.thumbnail.right <= metrics.selector.left + 1, `产品图片与选择框并排：${detail}`)
@@ -82,8 +82,8 @@ export async function assertBOMEditorDensity(editor) {
     assert.equal(group.headings, 0, '材料字段不移入分组标题行')
     assert.equal(group.materialControls, 1, '同组部位共享物料关联')
     assert.equal(group.unitControls, 1, '同组部位共享单位')
-    assert.deepEqual(group.materialRowSpans, Array(4).fill(group.partCount + 1), '原有材料列跨部位及组尾合并')
-    assert.equal(group.summaries, 1, '每组保留原有用量汇总')
+    assert.deepEqual(group.materialRowSpans, Array(4).fill(group.partCount), '共享物料列仅跨实际部位')
+    assert.equal(group.summaries, Number(group.partCount > 1), '只有多部位组在物料格显示合计')
     assert.ok(group.partCount > 0, '身份行对应真实部位')
   }
   console.log(`[style:l1] bom-editor-density=${detail}`)

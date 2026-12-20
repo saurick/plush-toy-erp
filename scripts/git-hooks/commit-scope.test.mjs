@@ -460,3 +460,22 @@ test('coordination paths preserve Unicode and whitespace without including file 
   assert.equal(f.git('rev-parse', 'HEAD'), f.base)
   assert.equal(f.git('-c', 'core.quotePath=false', 'diff', '--cached', '--name-only'), name)
 })
+
+test('关联决定由提交入口写入，版本失效、重复或伪造标识在暂存前拒绝', (t) => {
+  const f = fixture(t)
+  const cli = path.join(f.root, 'web/dev-server/productChangeCli.mjs')
+  mkdirSync(path.dirname(cli), { recursive: true })
+  writeFileSync(cli, `if (process.argv.slice(2).join(',') !== 'trailer,4:1,5:2') process.exit(1)
+for (const digit of ['a', 'b']) console.log('Requirement-Decision: ' + digit.repeat(64))
+`)
+  writeFileSync(path.join(f.root, 'a.txt'), 'decision change\n')
+  for (const options of [['--decision', '4:2'], ['--decision', '4:1', '--decision', '4:1'], ['--message', 'test: 手工覆盖\n\nRequirement-Decision: bad']]) {
+    const rejected = f.run(...options, '--', 'a.txt')
+    assert.notEqual(rejected.status, 0)
+    assert.equal(f.git('rev-parse', 'HEAD'), f.base)
+    assert.equal(f.git('diff', '--cached', '--name-only'), '')
+  }
+  const result = f.run('--decision', '4:1', '--decision', '5:2', '--', 'a.txt')
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(f.git('log', '-1', '--format=%(trailers:key=Requirement-Decision,valueonly,separator=%x2C)'), ['a'.repeat(64), 'b'.repeat(64)].join(','))
+})

@@ -12,13 +12,16 @@ const businessListLayoutSource = readFileSync(
 )
 
 const expectedBusinessDataTablePages = [
+  'ApprovalResponsibilityPanel.jsx',
   'AuditLogsPage.jsx',
   'BOMVersionsPage.jsx',
+  'FinanceMonthEndCheckPage.jsx',
   'FinancePaymentsPage.jsx',
   'HistoryRecordsPage.jsx',
   'MasterDataPage.jsx',
   'OperationalFactsPage.jsx',
   'OutsourcingOrdersPage.jsx',
+  'ProductionMonthlyCostPage.jsx',
   'ProductionOrdersPage.jsx',
   'PurchaseOrdersPage.jsx',
   'PurchaseReceiptsPage.jsx',
@@ -178,7 +181,7 @@ test('BusinessDataTable 双击打开前过滤表格内交互元素', () => {
   )
 })
 
-test('正式主表双击打开记录，操作日志单击查看只读详情', () => {
+test('正式主表双击打开记录，操作日志与历史中心通过行查阅只读详情', () => {
   const pages = readBusinessDataTablePages()
   assert.deepEqual(
     pages.map(({ fileName }) => fileName),
@@ -189,10 +192,12 @@ test('正式主表双击打开记录，操作日志单击查看只读详情', ()
     const tags = extractSelfClosingTags(source, 'BusinessDataTable')
     assert(tags.length > 0, `${fileName} must render BusinessDataTable`)
     for (const [index, tag] of tags.entries()) {
-      if (fileName === 'AuditLogsPage.jsx') {
-        assert.match(tag, /onRow=\{openDetailFromRow\}/u)
-        assert.match(source, /const openDetailFromRow = useCallback\(\(record\) => \(\{[\s\S]*?onClick:[\s\S]*?if \(!window\.getSelection\(\)\?\.toString\(\)\) openDetail\(record, event\)/u)
-        assert.match(source, /data-audit-detail-trigger[\s\S]*?openDetail\(record, event\)/u)
+      if (['AuditLogsPage.jsx', 'HistoryRecordsPage.jsx'].includes(fileName)) {
+        const handler = fileName === 'AuditLogsPage.jsx' ? 'openDetailFromRow' : 'onRecordRow'
+        assert.ok(tag.includes(`onRow={${handler}}`))
+        assert.ok(source.includes(`const ${handler} = (record) => recordDetailRow(`))
+        assert.match(source, /\(row\) => openDetail\(record, row\)/u)
+        assert.doesNotMatch(source, /history-view-detail|data-audit-detail-trigger/u)
         assert.doesNotMatch(tag, /onOpenRecord=|onDoubleClick:/u)
         continue
       }

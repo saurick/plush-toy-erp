@@ -7,20 +7,17 @@ import { promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
 
 import { normalizeDevCustomerKey } from '../dev-server/devCustomerConfigPlugin.mjs'
-import { loadDevPorts } from '../../scripts/dev-ports.mjs'
+import { loadDevPorts, workbenchPortOffset } from '../../scripts/dev-ports.mjs'
 
 const execFileAsync = promisify(execFile)
 const webRoot = path.resolve(import.meta.dirname, '..')
 const repoRoot = path.resolve(webRoot, '..')
 const devPorts = loadDevPorts(repoRoot)
-export const defaultYoyoosunEntryAuditPorts = Object.freeze([
-  ...new Set([
-    ...Array.from({ length: 5 }, (_, offset) => String(devPorts.web + offset)),
-    ...Array.from({ length: 5 }, (_, offset) =>
-      String(devPorts.auxStart + offset)
-    ),
-  ]),
-])
+export const defaultYoyoosunEntryAuditPorts = Object.freeze(
+  Array.from({ length: 5 }, (_, offset) => offset)
+    .filter((offset) => offset !== workbenchPortOffset)
+    .map((offset) => String(devPorts.auxStart + offset))
+)
 const defaultBackendHealthURL = `http://127.0.0.1:${devPorts.http}/healthz`
 
 function parseArgs(argv) {

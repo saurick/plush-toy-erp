@@ -5,11 +5,11 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertReadableOnBackground } from './colorAssertions.mjs'
 
 const tableLabels = ['表格密度', '表格线条']
-const labels = [...tableLabels, '编辑页显示', '列表操作区']
+const labels = [...tableLabels, '单据分区导航', '列表操作区']
 const notes = [
   '紧凑减少行高和留白，同屏可显示更多记录。',
   '网格给列表和桌面编辑明细加列线；卡片、打印和固定版式保持原样。',
-  '适用于长编辑页：目录整页展示并定位分区；页签按分区切换。',
+  '适用于有分区导航的编辑页、编辑弹窗和查看详情。目录连续显示各分区，宽窗在左侧，窄窗在顶部跳转。页签一次显示一个分区。简短的表单直接显示正文。',
   '滚动时操作区和表头都吸顶。选择侧栏后，窄窗或短窗暂用顶部，空间恢复后自动切回侧栏。',
 ]
 
@@ -168,7 +168,7 @@ export function createAppearanceHelpScenarios({ desktop, outputDir }) {
       for (const [group, label, field, value] of [
         ['表格密度', '标准', 'density', 'standard'],
         ['表格线条', '简洁', 'tableLines', 'simple'],
-        ['编辑页显示', '页签', 'formDisplay', 'section'],
+        ['单据分区导航', '页签', 'formDisplay', 'section'],
         ['列表操作区', '侧栏操作区', 'listOperationLayout', 'side'],
       ]) {
         const start = saves.length
@@ -186,7 +186,7 @@ export function createAppearanceHelpScenarios({ desktop, outputDir }) {
       await dialog.waitFor()
       await waitForFiniteAnimations(page)
       assert.equal(await popup.count(), 0, '重开不恢复过期说明')
-      assert.equal(await dialog.locator('[aria-label="编辑页显示"]').getByRole('radio', { name: '页签', exact: true }).isChecked(), true)
+      assert.equal(await dialog.locator('[aria-label="单据分区导航"]').getByRole('radio', { name: '页签', exact: true }).isChecked(), true)
       assert.equal(await dialog.locator('[aria-label="列表操作区"]').getByRole('radio', { name: '侧栏操作区', exact: true }).isChecked(), true)
       await dialog.locator('.ant-modal-footer').getByRole('button', { name: '关闭', exact: true }).click()
     },

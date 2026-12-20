@@ -1,3 +1,4 @@
+import { statusTagColor } from './businessStatusTone.mjs'
 import { ProductionOrderStatus } from '../../common/consts/statuses.generated.mjs'
 import { PRODUCTION_WIP_ROUTE_CODE } from './productionWipModel.mjs'
 import { isBOMDecimalText } from './bomSourceValues.mjs'
@@ -15,10 +16,10 @@ import {
 export const PRODUCTION_ORDER_STATUS = ProductionOrderStatus
 
 export const PRODUCTION_ORDER_STATUS_META = Object.freeze({
-  [ProductionOrderStatus.DRAFT]: Object.freeze({ label: '草稿', color: 'default' }),
-  [ProductionOrderStatus.RELEASED]: Object.freeze({ label: '已发布', color: 'blue' }),
-  [ProductionOrderStatus.CLOSED]: Object.freeze({ label: '已关闭', color: 'green' }),
-  [ProductionOrderStatus.CANCELLED]: Object.freeze({ label: '已取消', color: 'red' }),
+  [ProductionOrderStatus.DRAFT]: Object.freeze({ label: '草稿', color: statusTagColor('production_order', ProductionOrderStatus.DRAFT) }),
+  [ProductionOrderStatus.RELEASED]: Object.freeze({ label: '已发布', color: statusTagColor('production_order', ProductionOrderStatus.RELEASED) }),
+  [ProductionOrderStatus.CLOSED]: Object.freeze({ label: '已关闭', color: statusTagColor('production_order', ProductionOrderStatus.CLOSED) }),
+  [ProductionOrderStatus.CANCELLED]: Object.freeze({ label: '已取消', color: statusTagColor('production_order', ProductionOrderStatus.CANCELLED) }),
 })
 
 export const PRODUCTION_MATERIAL_REQUIREMENTS_STATE = Object.freeze({

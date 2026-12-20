@@ -22,21 +22,22 @@ export default function DevRecordPlayback({ items, value, onChange, label }) {
   if (!items.length) return null
   return (
     <>
-      <WorkbenchToolbar>
-        <Button size="small" disabled={!previous} onClick={() => select(previous.key)}>上一项</Button>
-        <Button
-          size="small"
-          disabled={items.length < 2}
-          onClick={() => {
-          if (!playing && !next) onChange(items[0].key)
-          setPlaying(!playing)
-        }}
-        >
-          {playing ? '暂停回放' : '回放记录'}
-        </Button>
-        <Button size="small" disabled={!next} onClick={() => select(next.key)}>下一项</Button>
-        <Button size="small" disabled={!previous} onClick={() => select(items[0].key)}>回到开始</Button>
-      </WorkbenchToolbar>
+      {items.length > 1 ? (
+        <WorkbenchToolbar>
+          <Button size="small" disabled={!previous} onClick={() => select(previous.key)}>上一项</Button>
+          <Button
+            size="small"
+            onClick={() => {
+              if (!playing && !next) onChange(items[0].key)
+              setPlaying(!playing)
+            }}
+          >
+            {playing ? '暂停回放' : '回放记录'}
+          </Button>
+          <Button size="small" disabled={!next} onClick={() => select(next.key)}>下一项</Button>
+          <Button size="small" disabled={!previous} onClick={() => select(items[0].key)}>回到开始</Button>
+        </WorkbenchToolbar>
+      ) : null}
       <WorkbenchExecutionTrack items={items} value={value} onChange={select} label={label} />
     </>
   )

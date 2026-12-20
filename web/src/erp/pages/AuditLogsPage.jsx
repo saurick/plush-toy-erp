@@ -1,8 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { ArrowRightOutlined } from '@ant-design/icons'
-import { Alert, Button, Grid, Tag, Typography } from 'antd'
+import { Alert, Button, Grid, Typography } from 'antd'
+import { BusinessStateText, BusinessStatusTag } from '../components/business-list/BusinessEventMark.jsx'
+import RecordDetailLayout, { recordDetailRow, useRecordDetailLayout } from '../components/business-list/RecordDetailLayout.jsx'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPagination from '@/common/components/pagination/AppPagination'
+import FilterField from '@/common/components/navigation/FilterField.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import { RpcDomain } from '../../common/consts/rpcMethods.generated.mjs'
 import TableScrollRegion from '@/common/components/table/TableScrollRegion.jsx'
@@ -18,6 +22,7 @@ import {
   BusinessSearchInput,
   SelectFilter,
 } from '../components/business-list/BusinessListLayout.jsx'
+import { DocumentAction, DocumentStatusTimeline } from '../components/business-list/DocumentStatusHistory.jsx'
 import { DateRangeFilter } from '../components/business-list/BusinessDateInputs.jsx'
 import {
   BusinessListToolbarActions,
@@ -29,7 +34,6 @@ import { WorkflowTrackingDetailPane } from '../components/workflow/WorkflowTrack
 import { listAllPaginatedRecords } from '../utils/referencePagination.mjs'
 import { currentBusinessDate } from '../utils/businessDate.mjs'
 import {
-  getApprovalSettingsVersionEvidence,
   getAuditChanges,
   getProcessInitiationEvidence,
   summarizeChange,
@@ -42,6 +46,7 @@ import {
   auditSources,
   getAuditActionOptions,
 } from '../utils/auditActionFilters.mjs'
+import { auditComparison, auditEvidenceSummary, auditResultFields, auditRowKey } from '../utils/auditEvidence.mjs'
 import { buildAuditLogParams } from '../utils/auditLogParams.mjs'
 import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
 import { formatAdminIdentity } from '../utils/adminIdentity.mjs'
@@ -67,7 +72,7 @@ const riskColorMap = {
   normal: 'blue',
 }
 
-const sourceOptions = [
+const systemSourceOptions = [
   { label: '全部来源', value: '' },
   ...Object.entries(auditSources).map(([value, { label }]) => ({ value, label })),
 ]
@@ -75,7 +80,7 @@ const sourceOptions = [
 const actionMetaMap = Object.assign({}, ...Object.values(auditSources).map(({ actions }) => actions))
 
 const riskOptions = [
-  { label: '全部风险（本页）', value: 'all' },
+  { label: '全部风险', value: 'all' },
   { label: '高风险', value: 'high' },
   { label: '需核对', value: 'warning' },
   { label: '常规', value: 'normal' },
@@ -112,7 +117,8 @@ function getActorText(payload = {}, { emptyText = '-' } = {}) {
   const identity = formatAdminIdentity(actor, { fallback: '' })
   if (identity) return identity
   if (actor.id) {
-    return '管理员'
+    const account = formatAdminIdentity({ display_name: actor.account_name, username: actor.account_username }, { fallback: '' })
+    return account ? `${account} · 当前账号` : `账号 #${actor.id}`
   }
   return emptyText
 }
@@ -123,7 +129,7 @@ function getEventActorText(event = {}, { emptyText = '-' } = {}) {
   }
   return (
     event.actor_label ||
-    getActorText(event.payload, { emptyText }) ||
+    getActorText(event.payload, { emptyText: '' }) ||
     event.actor_name ||
     event.payload?.actor?.username || emptyText
   )
@@ -132,8 +138,10 @@ function getEventActorText(event = {}, { emptyText = '-' } = {}) {
 function getTargetText(payload = {}, { emptyText = '-' } = {}) {
   const target = payload.target || {}
   const targetType = String(target.type || '').trim()
+  if (targetType === 'role') return payload.after?.name || payload.before?.name || target.name || '岗位名称未记录'
+  if (targetType === 'customer_config_revision') return '客户业务设置'
   if (targetType === 'admin_user') {
-    const identity = formatAdminIdentity(target, { fallback: '' })
+    const identity = formatAdminIdentity(target, { fallback: target.key || '' })
     if (identity) return identity
   }
   const key =
@@ -198,6 +206,7 @@ function getTargetTypeText(payload = {}) {
 }
 
 function getEventTargetTypeText(event = {}) {
+  if (event.source === 'business' || event.source === 'sensitive_access') return ''
   return getVisibleAuditText(
     event.target_type,
     getTargetTypeText(event.payload)
@@ -206,10 +215,14 @@ function getEventTargetTypeText(event = {}) {
 
 function getAuditChangeSummary(event = {}, options = {}) {
   if (event.event_type === PROCESS_INITIATION_AUDIT_EVENT_TYPE) return '已发起'
-  if (event.event_key === APPROVAL_SETTINGS_APPLY_AUDIT_ACTION) {
-    const { before, after } = getApprovalSettingsVersionEvidence(event.payload)
-    return `生效版本：${before} → ${after}`
+  const evidence = auditEvidenceSummary(event, options)
+  if (evidence) {
+    const account = ['admin_user.disabled.set', 'admin_user.revoked', 'admin_user.roles.set'].includes(event.event_key)
+    if (!account || !getAuditChanges(event.payload).length) return evidence
+    const changes = summarizeChange(event.payload, options)
+    return options.limit ? changes : `${changes}；${evidence}`
   }
+  if (event.source === 'business') return ''
   if (event.event_key === 'admin_bootstrap.completed') {
     return '系统已准备完成'
   }
@@ -226,13 +239,14 @@ function getActionMeta(event = {}) {
     : 'normal'
   return {
     label: registeredMeta?.label || getVisibleAuditText(event.action_label, '其他系统操作'),
-    risk: registeredMeta?.risk || risk,
+    risk: event.risk_level ? risk : registeredMeta?.risk || risk,
     intent: registeredMeta?.intent || '系统记录了一项管理操作',
-    next: registeredMeta?.next || '请核对操作人、相关账号或岗位和修改内容；如有疑问，请联系系统维护人员。',
+    next: registeredMeta?.next,
   }
 }
 
 function getSourceLabel(source, { emptyText = '-' } = {}) {
+  if (source === 'business') return '业务单据'
   return auditSources[source]?.label || (source ? '其他系统操作' : emptyText)
 }
 
@@ -240,6 +254,8 @@ function buildAuditConclusion(event = {}) {
   const meta = getActionMeta(event)
   const actor = getEventActorText(event)
   const target = getEventTargetText(event)
+  if (event.source === 'customer_config' || event.source === 'sensitive_access') return meta.label
+  if (event.event_key === 'role.settings.set') return `${target} · 岗位设置变更`
   const after = event.payload?.after || {}
   if (event.event_key === 'admin_user.password.reset') {
     if (after.reset_to_temporary) return `${actor} 为 ${target} 生成了临时密码`
@@ -278,10 +294,6 @@ function buildAuditConclusion(event = {}) {
   return `${actor} 对 ${target} 执行了 ${meta.label}`
 }
 
-function getEventDomId(event = {}) {
-  return event.id || `${event.event_key || 'event'}-${event.created_at || ''}`
-}
-
 function ProcessInitiationDetail({
   event,
   evidence,
@@ -293,9 +305,7 @@ function ProcessInitiationDetail({
   return (
     <div className="erp-audit-record-detail">
       <section aria-label="操作概况">
-        <Tag color={riskColorMap[getActionMeta(event).risk]}>
-          {riskLabelMap[getActionMeta(event).risk]}
-        </Tag>
+        {auditRiskTag(event)}
         <Title level={5}>
           {evidence.processID && evidence.actor !== '未记录'
             ? `${evidence.actor} 发起了${evidence.instance}`
@@ -348,76 +358,164 @@ function ProcessInitiationDetail({
   )
 }
 
-function AuditEventDetail({ event }) {
+function auditRiskTag(event) {
+  const { risk } = getActionMeta(event)
+  return <BusinessStatusTag color={riskColorMap[risk]}>{riskLabelMap[risk]}</BusinessStatusTag>
+}
+
+function DocumentOperations({ event, adminRpc }) {
+  const [page, setPage] = useState(1)
+  const [attempt, setAttempt] = useState(0)
+  const [result, setResult] = useState(null)
+  const pageSize = 10
+  useEffect(() => {
+    const controller = new AbortController()
+    const params = buildAuditLogParams({
+      source: 'business',
+      documentType: event.event_type,
+      documentID: event.payload.target.id,
+      pageSize,
+      offset: (page - 1) * pageSize,
+    })
+    adminRpc.call('audit_logs', params, { signal: controller.signal }).then(({ data }) => {
+      if (controller.signal.aborted) return
+      if (!Array.isArray(data?.events) || !Number.isSafeInteger(data.total) || data.total < 0) {
+        throw new Error('Invalid audit page')
+      }
+      const rows = normalizeAuditEvents(data.events)
+      if (rows.some((row) => row.source !== 'business' || row.event_type !== event.event_type || row.payload.target?.id !== event.payload.target.id)) {
+        throw new Error('Mismatched audit document')
+      }
+      setResult({
+        page,
+        total: data.total,
+        rows: rows.map((row) => ({
+          ...row,
+          action_label: getActionMeta(row).label,
+          actor_name: getEventActorText(row, { emptyText: '操作人未记录' }),
+        })),
+      })
+    }).catch((error) => {
+      if (!controller.signal.aborted) setResult({ page, error: getActionErrorMessage(error, '查看单据操作记录') })
+    })
+    return () => controller.abort()
+  }, [event, adminRpc, page, attempt])
+
+  if (result?.page !== page) return <Text role="status">正在加载单据操作记录…</Text>
+  if (result.error) return <Alert type="error" message={result.error} action={<Button onClick={() => { setResult(null); setAttempt((n) => n + 1) }}>重试</Button>} />
+  return (
+    <div className="erp-audit-record-detail" aria-label="该单全部操作">
+      {result.rows.length ? (
+        <>
+          <span className="erp-audit-record-detail__count">共 {result.total} 条 · 最近在前</span>
+          <DocumentStatusTimeline events={result.rows} label="该单操作记录" renderRisk={auditRiskTag} />
+        </>
+      ) : <Text>暂无可查的操作记录</Text>}
+      {result.total > pageSize && <AppPagination current={page} pageSize={pageSize} total={result.total} onChange={setPage} />}
+    </div>
+  )
+}
+
+function AuditAction({ event, children }) {
+  return event.source === 'business'
+    ? <DocumentAction event={event}>{children}</DocumentAction>
+    : <strong>{children}</strong>
+}
+
+function AuditEventDetail({ event, onShowDocument, documentTrigger }) {
   if (!event) return null
-  const versionEvidence = event.event_key === APPROVAL_SETTINGS_APPLY_AUDIT_ACTION
-    ? getApprovalSettingsVersionEvidence(event.payload)
-    : null
-  const sectionLabel = versionEvidence ? '版本证据' : '字段变化'
-  const changes = versionEvidence ? [] : getAuditChanges(event.payload)
+  const comparison = auditComparison(event)
+  const results = auditResultFields(event)
+  const references = event.payload?.references || []
+  const changes = comparison || event.source === 'business' || event.event_key?.startsWith('admin_user.password.')
+    ? [] : getAuditChanges(event.payload)
+  const sectionLabel = comparison?.title || (changes.length ? '字段变化' : '操作结果')
+  const targetType = getEventTargetTypeText(event)
+  const target = getEventTargetText(event, { emptyText: '未记录' })
+  const advice = getActionMeta(event).next
+  const showEvidence = event.source !== 'business' || comparison || results.length > 0 || references.length > 0
   return (
     <div className="erp-audit-record-detail">
       <section aria-label="操作概况">
-        <Tag color={riskColorMap[getActionMeta(event).risk]}>
-          {riskLabelMap[getActionMeta(event).risk]}
-        </Tag>
-        <Title level={5}>{buildAuditConclusion(event)}</Title>
+        <div className="erp-audit-record-detail__heading">
+          <Title level={5}>
+            {event.source === 'business' ? <AuditAction event={event}>{getActionMeta(event).label}</AuditAction> : buildAuditConclusion(event)}
+          </Title>
+          {auditRiskTag(event)}
+        </div>
         <dl className="erp-audit-record-detail__facts">
           <dt>发生时间</dt>
           <dd>{formatTime(event)}</dd>
           <dt>操作人</dt>
-          <dd>{getEventActorText(event)}</dd>
+          <dd>{getEventActorText(event, { emptyText: '未记录' })}</dd>
           <dt>业务对象</dt>
           <dd>
-            {getEventTargetText(event)}（{getEventTargetTypeText(event)}）
+            {target}{targetType && target !== targetType && `（${targetType}）`}
           </dd>
           <dt>操作来源</dt>
           <dd>{getSourceLabel(event.source)}</dd>
         </dl>
       </section>
-      <section aria-label={sectionLabel}>
-        <Title level={5}>{sectionLabel}</Title>
-        {versionEvidence ? (
-          <div className="erp-audit-record-detail__versions">
-            <dl>
-              <dt>前一版</dt>
-              <dd>{versionEvidence.before}</dd>
-            </dl>
-            <ArrowRightOutlined aria-hidden="true" />
-            <dl>
-              <dt>生效版</dt>
-              <dd>{versionEvidence.after}</dd>
-            </dl>
-          </div>
-        ) : changes.length ? (
-          <TableScrollRegion className="erp-audit-record-detail__changes">
-            <table data-table-lines="appearance">
-              <thead>
-                <tr>
-                  <th>字段</th>
-                  <th>修改前</th>
-                  <th>修改后</th>
-                </tr>
-              </thead>
-              <tbody>
-                {changes.map((change) => (
-                  <tr key={change.key}>
-                    <th scope="row">{change.label}</th>
-                    <td>{change.before}</td>
-                    <td>{change.after}</td>
+      {showEvidence && (
+        <section aria-label={sectionLabel}>
+          <Title level={5}>{sectionLabel}</Title>
+          {comparison ? (
+            <div className="erp-audit-record-detail__versions">
+              <dl>
+                <dt>{comparison.left}</dt>
+                <dd><BusinessStateText tone={comparison.beforeTone}>{comparison.before}</BusinessStateText></dd>
+              </dl>
+              {comparison.changed && <ArrowRightOutlined aria-hidden="true" />}
+              <dl>
+                <dt>{comparison.right}</dt>
+                <dd><BusinessStateText tone={comparison.afterTone}>{comparison.after}</BusinessStateText></dd>
+              </dl>
+            </div>
+          ) : changes.length ? (
+            <TableScrollRegion className="erp-audit-record-detail__changes">
+              <table data-table-lines="appearance">
+                <thead>
+                  <tr>
+                    <th>字段</th>
+                    <th>修改前</th>
+                    <th>修改后</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScrollRegion>
-        ) : (
-          <Text type="secondary">{getAuditChangeSummary(event)}</Text>
-        )}
-      </section>
-      <section aria-label="核对建议">
-        <Title level={5}>核对建议</Title>
-        <p className="erp-audit-record-detail__guidance">{getActionMeta(event).next}</p>
-      </section>
+                </thead>
+                <tbody>
+                  {changes.map((change) => (
+                    <tr key={change.key}>
+                      <th scope="row">{change.label}</th>
+                      <td>{change.before}</td>
+                      <td>{change.after}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScrollRegion>
+          ) : !results.length && !references.length ? (
+            <Text type="secondary">{getAuditChangeSummary(event)}</Text>
+          ) : null}
+          {results.length > 0 && (
+            <dl className="erp-audit-record-detail__facts">
+              {results.map(([label, value, tone]) => <React.Fragment key={label}><dt>{label}</dt><dd><BusinessStateText tone={tone}>{value}</BusinessStateText></dd></React.Fragment>)}
+            </dl>
+          )}
+          {references.length > 0 && (
+            <dl className="erp-audit-record-detail__facts">
+              {references.map(({ label, value }, index) => <React.Fragment key={index}><dt>{label}</dt><dd>{value}</dd></React.Fragment>)}
+            </dl>
+          )}
+        </section>
+      )}
+      {advice && (
+        <section aria-label="核对建议">
+          <Title level={5}>核对建议</Title>
+          <p className="erp-audit-record-detail__guidance">{advice}</p>
+        </section>
+      )}
+      {event.source === 'business' && (
+        <div><Button ref={documentTrigger} onClick={onShowDocument}>查看该单全部操作</Button></div>
+      )}
     </div>
   )
 }
@@ -447,11 +545,18 @@ export default function AuditLogsPage() {
   const [source, setSource] = useState('')
   const [action, setAction] = useState('')
   const [riskFilter, setRiskFilter] = useState('all')
+  const [actorKey, setActorKey] = useState('')
+  const [targetKey, setTargetKey] = useState('')
+  const [documentTypes, setDocumentTypes] = useState([])
+  const [documentType, setDocumentType] = useState('')
+  const [viewingDocument, setViewingDocument] = useState(false)
+  const documentTrigger = useRef(null)
   const [keyword, setKeyword] = useState('')
   const [createdFrom, setCreatedFrom] = useState('')
   const [createdTo, setCreatedTo] = useState('')
   const [selectedEventId, setSelectedEventId] = useState(null)
-  const [detailDrawerOpen, setDetailDrawerOpen] = useState(false)
+  const preview = useRecordDetailLayout('plush_erp_audit_detail_width')
+  const [detailOpen, setDetailOpen] = useState(false)
   const [trackingOpen, setTrackingOpen] = useState(false)
   const [trackingAccessResult, setTrackingAccessResult] = useState(null)
   const [trackingAccessAttempt, setTrackingAccessAttempt] = useState(0)
@@ -459,17 +564,27 @@ export default function AuditLogsPage() {
     current: 1,
     pageSize: DEFAULT_BUSINESS_PAGE_SIZE,
   })
-  const actionOptions = useMemo(() => getAuditActionOptions(source), [source])
-  const filteredEvents = useMemo(
-    () =>
-      events.filter(
-        (event) =>
-          riskFilter === 'all' || getActionMeta(event).risk === riskFilter
-      ),
-    [events, riskFilter]
-  )
+  const business = source === 'business'
+  const sourceOptions = useMemo(() => documentTypes.length
+    ? [...systemSourceOptions, { label: '业务单据', value: 'business' }]
+    : systemSourceOptions, [documentTypes])
+  const actionOptions = useMemo(() => {
+    if (!business) return getAuditActionOptions(source)
+    const actions = new Map()
+    for (const type of documentTypes) {
+      if (documentType && documentType !== type.value) continue
+      for (const option of type.actions) {
+        const previous = actions.get(option.value)
+        if (previous && previous.label !== option.label) {
+          const label = { cancel: '取消', close: '关闭', reverse: '冲正或撤销', reject: '退回或拒绝' }[option.value]
+          actions.set(option.value, { ...option, label: label || option.label })
+        } else actions.set(option.value, option)
+      }
+    }
+    return [...actions.values()]
+  }, [business, source, documentType, documentTypes])
   const selectedEvent =
-    filteredEvents.find((event) => getEventDomId(event) === selectedEventId) ||
+    events.find((event) => auditRowKey(event) === selectedEventId) ||
     null
   const initiation = selectedEvent?.event_type === PROCESS_INITIATION_AUDIT_EVENT_TYPE
     ? getProcessInitiationEvidence(selectedEvent.payload)
@@ -480,7 +595,7 @@ export default function AuditLogsPage() {
     ? trackingAccessResult.status : 'checking'
   const viewingTracking = trackingOpen && processID > 0 && trackingAccess === 'ready'
   useEffect(() => {
-    if (!detailDrawerOpen || !processID) return undefined
+    if (!detailOpen || !processID) return undefined
     const controller = new AbortController()
     const settle = (status) => {
       if (!controller.signal.aborted) setTrackingAccessResult({ key: trackingAccessKey, status })
@@ -489,7 +604,7 @@ export default function AuditLogsPage() {
     getWorkflowTracking({ kind: 'process', id: processID }, { signal: controller.signal })
       .then(() => settle('ready'), (err) => settle(isSourceActionPermissionDenied(err) ? 'denied' : 'error'))
     return () => controller.abort()
-  }, [detailDrawerOpen, processID, trackingAccessKey])
+  }, [detailOpen, processID, trackingAccessKey])
   const dateRangeInvalid = Boolean(
     createdFrom && createdTo && createdFrom > createdTo
   )
@@ -501,10 +616,14 @@ export default function AuditLogsPage() {
           ? { eventType: action }
           : { eventKey: action }),
         keyword,
+        actorKey,
+        targetKey,
+        documentType,
+        riskLevel: riskFilter,
         createdFrom,
         createdTo,
       }),
-    [source, action, keyword, createdFrom, createdTo]
+    [source, action, keyword, actorKey, targetKey, documentType, riskFilter, createdFrom, createdTo]
   )
 
   const restoreEventTriggerFocus = useCallback(() => {
@@ -528,37 +647,46 @@ export default function AuditLogsPage() {
       focusRestoreTimerRef.current = null
     }
   }, [])
-  const closeDetailDrawer = useCallback(() => {
-    setDetailDrawerOpen(false)
+  const closeDetail = useCallback(() => {
+    setDetailOpen(false)
+    setViewingDocument(false)
     clearFocusRestoreTimer()
+    if (preview.wide) {
+      window.requestAnimationFrame(restoreEventTriggerFocus)
+      return
+    }
     // Drawer 销毁路径若未交付动画回调，仍在关闭截止后恢复触发点。
     focusRestoreTimerRef.current = window.setTimeout(() => {
       focusRestoreTimerRef.current = null
       restoreEventTriggerFocus()
     }, DRAWER_FOCUS_RESTORE_FALLBACK_MS)
-  }, [clearFocusRestoreTimer, restoreEventTriggerFocus])
-  const openDetail = useCallback((record, event) => {
-    const trigger = event?.currentTarget || document.activeElement
-    eventTriggerRef.current =
-      trigger?.querySelector?.('[data-audit-detail-trigger]') || trigger
+  }, [clearFocusRestoreTimer, preview.wide, restoreEventTriggerFocus])
+  const openDetail = useCallback((record, row) => {
+    clearFocusRestoreTimer()
+    eventTriggerRef.current = row
+    row?.focus({ preventScroll: true })
     setTrackingAccessResult(null)
     setTrackingOpen(false)
-    setSelectedEventId(getEventDomId(record))
-    setDetailDrawerOpen(true)
-  }, [])
-  const openDetailFromRow = useCallback((record) => ({
-    title: '单击查看详情',
-    onClick: (event) => {
-      if (!window.getSelection()?.toString()) openDetail(record, event)
-    },
-  }), [openDetail])
+    setViewingDocument(false)
+    setSelectedEventId(auditRowKey(record))
+    setDetailOpen(true)
+  }, [clearFocusRestoreTimer])
+  const openDetailFromRow = (record) => recordDetailRow(
+    preview, detailOpen && selectedEventId === auditRowKey(record), (row) => openDetail(record, row)
+  )
   const openTracking = () => {
     setTrackingOpen(true)
     window.requestAnimationFrame(() => trackingReturnRef.current?.focus())
   }
+  const returnFocus = useRef(null)
+  useLayoutEffect(() => {
+    if (trackingOpen || viewingDocument) return
+    returnFocus.current?.current?.focus({ preventScroll: true })
+    returnFocus.current = null
+  }, [trackingOpen, viewingDocument])
   const returnToRecord = () => {
+    returnFocus.current = trackingTriggerRef
     setTrackingOpen(false)
-    window.requestAnimationFrame(() => trackingTriggerRef.current?.focus())
   }
 
   const loadData = useCallback(async () => {
@@ -568,7 +696,8 @@ export default function AuditLogsPage() {
     setEvents([])
     setTotal(0)
     setSelectedEventId(null)
-    setDetailDrawerOpen(false)
+    setDetailOpen(false)
+    setViewingDocument(false)
     try {
       if (dateRangeInvalid) return false
       const result = await adminRpc.call(
@@ -583,6 +712,7 @@ export default function AuditLogsPage() {
       if (!request.isCurrent()) {
         return false
       }
+      setDocumentTypes(result.data.document_types || [])
       setEvents(normalizeAuditEvents(result?.data?.events))
       setTotal(Number(result?.data?.total || 0))
       return true
@@ -609,40 +739,42 @@ export default function AuditLogsPage() {
   )
   useEffect(() => clearFocusRestoreTimer, [clearFocusRestoreTimer])
 
+  const compactList = preview.wide && detailOpen && Boolean(selectedEvent)
   const columns = useMemo(
     () => [
       {
         title: '发生时间',
         key: 'time',
-        width: 175,
+        width: compactList ? 110 : 175,
         render: (_, record) => formatTime(record),
         exportValue: (record) => formatTime(record, { emptyText: '' }),
       },
       {
         title: '操作人',
         key: 'actor',
-        width: 160,
-        render: (_, record) => getEventActorText(record),
+        width: compactList ? 110 : 160,
+        render: (_, record) => getEventActorText(record, { emptyText: '未记录' }),
         exportValue: (record) => getEventActorText(record, { emptyText: '' }),
       },
       {
         title: '动作',
         key: 'action',
-        width: 280,
-        render: (_, record) => (
-          <div className="erp-audit-records-page__action">
-            <strong>{getActionMeta(record).label}</strong>
-            <Text type="secondary">
-              {getAuditChangeSummary(record, { limit: 1 })}
-            </Text>
-          </div>
-        ),
+        width: compactList ? 224 : 280,
+        render: (_, record) => {
+          const summary = getAuditChangeSummary(record, { limit: 1 })
+          return (
+            <div className="erp-audit-records-page__action">
+              <AuditAction event={record}>{getActionMeta(record).label}</AuditAction>
+              {summary && <Text type="secondary">{summary}</Text>}
+            </div>
+          )
+        },
         exportValue: (record) => getActionMeta(record).label,
       },
       {
         title: '业务对象',
         key: 'target',
-        width: 180,
+        width: compactList ? 172 : 180,
         render: (_, record) => getEventTargetText(record),
         exportValue: (record) => getEventTargetText(record, { emptyText: '' }),
       },
@@ -650,17 +782,13 @@ export default function AuditLogsPage() {
         title: '风险',
         key: 'risk',
         width: 95,
-        render: (_, record) => (
-          <Tag color={riskColorMap[getActionMeta(record).risk]}>
-            {riskLabelMap[getActionMeta(record).risk]}
-          </Tag>
-        ),
+        render: (_, record) => auditRiskTag(record),
         exportValue: (record) => riskLabelMap[getActionMeta(record).risk],
       },
       {
         title: '操作来源',
         dataIndex: 'source',
-        width: 130,
+        width: compactList ? 110 : 130,
         render: getSourceLabel,
         exportValue: (record) => getSourceLabel(record.source, { emptyText: '' }),
       },
@@ -673,7 +801,7 @@ export default function AuditLogsPage() {
         exportValue: getAuditChangeSummary,
       },
     ],
-    []
+    [compactList]
   )
   const { tableColumns, exportColumns, openColumnOrder, columnOrderModal } =
     useBusinessColumnOrder({
@@ -682,29 +810,6 @@ export default function AuditLogsPage() {
       moduleTitle: '系统操作记录',
       columns,
     })
-  const detailColumn = useMemo(
-    () => ({
-      title: '详情',
-      key: 'detail',
-      width: 105,
-      fixed: 'right',
-      exportable: false,
-      render: (_, record) => (
-        <Button
-          data-audit-detail-trigger
-          type="link"
-          aria-haspopup="dialog"
-          onClick={(event) => {
-            event.stopPropagation()
-            openDetail(record, event)
-          }}
-        >
-          查看详情
-        </Button>
-      ),
-    }),
-    [openDetail]
-  )
   const loadExportRows = useCallback(
     async ({ signal }) => {
       const result = await listAllPaginatedRecords(
@@ -712,7 +817,8 @@ export default function AuditLogsPage() {
           (await adminRpc.call('audit_logs', params, options))?.data,
         queryParams,
         'events',
-        { signal }
+        { signal },
+        { recordIdentityKey: auditRowKey }
       )
       return normalizeAuditEvents(result.events)
     },
@@ -721,60 +827,126 @@ export default function AuditLogsPage() {
   const { exporting, exportRows } = useBusinessListExport({
     requestKey: 'audit-logs-export',
     loadRows: loadExportRows,
-    filename: `系统操作记录-${currentBusinessDate()}.csv`,
+    filename: `系统操作记录-${currentBusinessDate()}`,
     columns: exportColumns,
     recordLabel: '操作记录',
   })
+  const returnFromDocument = () => {
+    returnFocus.current = documentTrigger
+    setViewingDocument(false)
+  }
   const activeFilterCount = [
     createdFrom || createdTo,
     riskFilter !== 'all',
+    actorKey,
+    targetKey,
   ].filter(Boolean).length
   const resetPage = () =>
     setPagination((previous) => ({ ...previous, current: 1 }))
 
+  const changeSource = (value) => {
+    setSource(value || '')
+    setDocumentType('')
+    setTargetKey('')
+    setAction('')
+    resetPage()
+  }
+
+  const detailTitle = viewingDocument ? `${getEventTargetText(selectedEvent || {})} · 全部操作` : viewingTracking ? `流程详情 · ${initiation.instance}` : '操作记录详情'
+  const returnButton = viewingDocument ? <Button onClick={returnFromDocument}>返回记录</Button> : viewingTracking
+    ? <Button ref={trackingReturnRef} onClick={returnToRecord}>返回记录</Button>
+    : null
+  const detail = viewingDocument && selectedEvent ? (
+    <DocumentOperations event={selectedEvent} adminRpc={adminRpc} />
+  ) : viewingTracking ? (
+    <WorkflowTrackingDetailPane embedded trackingRef={{ kind: 'process', id: processID }} />
+  ) : initiation ? (
+    <ProcessInitiationDetail
+      event={selectedEvent}
+      evidence={initiation}
+      trackingAccess={processID ? trackingAccess : null}
+      trackingTriggerRef={trackingTriggerRef}
+      onOpenTracking={openTracking}
+      onRetryTrackingAccess={() => setTrackingAccessAttempt((current) => current + 1)}
+    />
+  ) : <AuditEventDetail event={selectedEvent} documentTrigger={documentTrigger} onShowDocument={() => setViewingDocument(true)} />
+
   return (
     <BusinessPageLayout className="erp-audit-records-page">
-      <PageHeaderCard compact title="系统操作记录" />
+      <PageHeaderCard compact title="系统操作记录" helpKey="system-audit-logs" />
       <BusinessOperationPanel
         compact
+        contentSwitch={!screens.md && (
+          <SelectFilter
+            showSearch
+            aria-label="操作来源"
+            placeholder="全部来源"
+            value={source || undefined}
+            options={sourceOptions}
+            onChange={changeSource}
+          />
+        )}
         activeFilterCount={activeFilterCount}
         onClearFilters={() => {
           setCreatedFrom('')
           setCreatedTo('')
           setRiskFilter('all')
+          setActorKey('')
+          setTargetKey('')
           resetPage()
         }}
         filters={
           <>
-            <FilterChipGroup
-              inline
-              aria-label="操作来源"
-              value={source}
-              options={sourceOptions}
-              onChange={(value) => {
-                setSource(value || '')
-                setAction('')
-                resetPage()
-              }}
-            />
+            {screens.md && (
+              <FilterChipGroup
+                inline
+                aria-label="操作来源"
+                value={source}
+                options={sourceOptions}
+                onChange={changeSource}
+              />
+            )}
             <BusinessSearchInput
               value={keyword}
               placeholder="搜索操作记录"
-              searchHint="按操作账号、业务对象或记录内容搜索"
+              searchHint="按账号、姓名、单号或操作说明搜索"
               onSearch={(value) => {
                 setKeyword(value)
                 resetPage()
               }}
             />
+            <FilterField label="操作人">
+              <BusinessSearchInput
+                value={actorKey}
+                placeholder="完整账号或姓名"
+                aria-label="操作人"
+                onSearch={(value) => {
+                  setActorKey(value)
+                  resetPage()
+                }}
+              />
+            </FilterField>
+            {business && (
+              <FilterField label="单号">
+                <BusinessSearchInput
+                  value={targetKey}
+                  placeholder="完整单号"
+                  aria-label="单号"
+                  onSearch={(value) => {
+                    setTargetKey(value)
+                    resetPage()
+                  }}
+                />
+              </FilterField>
+            )}
             <SelectFilter
               emptyValue="all"
-              aria-label="本页风险"
+              aria-label="风险等级"
               value={riskFilter}
               options={riskOptions}
               onChange={(value) => {
                 setRiskFilter(value)
-                setSelectedEventId(null)
-                setDetailDrawerOpen(false)
+                resetPage()
               }}
             />
             <DateRangeFilter
@@ -793,23 +965,47 @@ export default function AuditLogsPage() {
         actions={
           <BusinessListToolbarActions
             onExport={exportRows}
-            exportDisabled={
-              loading ||
-              exporting ||
-              !total ||
-              dateRangeInvalid ||
-              riskFilter !== 'all'
-            }
-            exportDisabledReason={
-              riskFilter !== 'all'
-                ? '清空本页风险条件后，可导出完整筛选结果'
-                : ''
-            }
+            exportDisabled={loading || exporting || !total || dateRangeInvalid}
             onOpenColumnOrder={openColumnOrder}
           />
         }
       >
-        {source ? (
+        {business ? (
+          <div className="erp-audit-records-page__documents">
+            <SelectFilter
+              showSearch
+              prefix=""
+              aria-label="单据类型"
+              placeholder="全部单据"
+              value={documentType || undefined}
+              options={documentTypes}
+              onChange={(value) => {
+                setDocumentType(value || '')
+                setAction('')
+                setTargetKey('')
+                resetPage()
+              }}
+            />
+            <SelectFilter
+              showSearch
+              prefix=""
+              aria-label="单据操作"
+              placeholder="全部操作"
+              value={action || undefined}
+              options={actionOptions}
+              onChange={(value) => { setAction(value || ''); resetPage() }}
+            />
+          </div>
+        ) : source && !screens.md ? (
+          <SelectFilter
+            showSearch
+            aria-label="操作类型"
+            placeholder="全部操作"
+            value={action || undefined}
+            options={actionOptions}
+            onChange={(value) => { setAction(value || ''); resetPage() }}
+          />
+        ) : source ? (
           <FilterChipGroup
             label="操作类型"
             value={action}
@@ -837,50 +1033,63 @@ export default function AuditLogsPage() {
           }
         />
       ) : null}
-      <BusinessDataTable
-        loading={loading}
-        rowKey={getEventDomId}
-        columns={[...tableColumns, detailColumn]}
-        dataSource={filteredEvents}
-        rowClassName="erp-audit-records-page__detail-row"
-        onRow={openDetailFromRow}
-        emptyDescription={
-          loadError ? '操作记录读取失败，请重新加载' : '当前条件下没有操作记录'
-        }
-        tableHeader={
-          riskFilter !== 'all' ? (
-            <p className="erp-audit-records-page__scope">
-              本页风险：{riskLabelMap[riskFilter]} · 显示{' '}
-              {filteredEvents.length} / {events.length} 条；翻页后按新一页筛选
-            </p>
-          ) : null
-        }
-        pagination={{
-          ...createBusinessTablePagination({
-            pagination,
-            total,
-            onChange: (current, pageSize) => {
-              setLoading(true)
-              setEvents([])
-              setPagination({ current, pageSize })
-            },
-          }),
-        }}
-      />
+      <RecordDetailLayout
+        layout={preview}
+        rows={events}
+        selected={detailOpen ? selectedEvent : null}
+        rowKey={auditRowKey}
+        onSelect={openDetail}
+        onClose={viewingDocument ? returnFromDocument : viewingTracking ? returnToRecord : closeDetail}
+        title={detailTitle}
+        detail={detail}
+        footer={returnButton}
+      >
+        {(onChange) => (
+          <BusinessDataTable
+            onChange={onChange}
+            loading={loading}
+            rowKey={auditRowKey}
+            columns={tableColumns}
+            dataSource={events}
+            rowSelection={{
+              type: 'radio',
+              selectedRowKeys: detailOpen && selectedEvent ? [selectedEventId] : [],
+              getCheckboxProps: (record) => ({
+                'aria-label': `查看 ${formatTime(record)} 的${getActionMeta(record).label}记录`,
+              }),
+              onSelect: (record, _selected, _rows, event) => openDetail(record, event.target.closest('tr')),
+            }}
+            onRow={openDetailFromRow}
+            emptyDescription={
+              loadError ? '操作记录读取失败，请重新加载' : '当前条件下没有操作记录'
+            }
+            pagination={{
+              ...createBusinessTablePagination({
+                pagination,
+                total,
+                onChange: (current, pageSize) => {
+                  setLoading(true)
+                  setEvents([])
+                  setPagination({ current, pageSize })
+                },
+              }),
+            }}
+          />
+        )}
+      </RecordDetailLayout>
       {columnOrderModal}
       <Drawer
+        sidePanel={{ purpose: 'audit-record' }}
         rootClassName="erp-audit-detail-drawer"
-        title={viewingTracking ? `流程详情 · ${initiation.instance}` : '操作记录详情'}
+        title={detailTitle}
         width={screens.md ? 640 : '100%'}
-        open={detailDrawerOpen && Boolean(selectedEvent)}
+        open={!preview.wide && detailOpen && Boolean(selectedEvent)}
         keyboard
         maskClosable
-        closable={viewingTracking ? { 'aria-label': '返回操作记录详情' } : true}
+        closable={viewingDocument || viewingTracking ? { 'aria-label': '返回操作记录详情' } : true}
         destroyOnHidden
-        onClose={viewingTracking ? returnToRecord : closeDetailDrawer}
-        footer={viewingTracking
-          ? <Button ref={trackingReturnRef} onClick={returnToRecord}>返回记录</Button>
-          : <Button onClick={closeDetailDrawer}>完成</Button>}
+        onClose={viewingDocument ? returnFromDocument : viewingTracking ? returnToRecord : closeDetail}
+        footer={returnButton || <Button onClick={closeDetail}>完成</Button>}
         afterOpenChange={(open) => {
           if (!open) {
             window.requestAnimationFrame(() => {
@@ -889,18 +1098,7 @@ export default function AuditLogsPage() {
           }
         }}
       >
-        {viewingTracking ? (
-          <WorkflowTrackingDetailPane embedded trackingRef={{ kind: 'process', id: processID }} />
-        ) : initiation ? (
-          <ProcessInitiationDetail
-            event={selectedEvent}
-            evidence={initiation}
-            trackingAccess={processID ? trackingAccess : null}
-            trackingTriggerRef={trackingTriggerRef}
-            onOpenTracking={openTracking}
-            onRetryTrackingAccess={() => setTrackingAccessAttempt((current) => current + 1)}
-          />
-        ) : <AuditEventDetail event={selectedEvent} />}
+        {detail}
       </Drawer>
     </BusinessPageLayout>
   )

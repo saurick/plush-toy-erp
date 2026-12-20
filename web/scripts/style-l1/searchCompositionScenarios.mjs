@@ -1,3 +1,4 @@
+import { installChangeList } from './devBusinessNavigationAcceptance.mjs'
 import { styleRpcResult } from './rpcMockResult.mjs'
 
 export function createSearchCompositionScenarios({ assert, assertNoHorizontalOverflow, outputDir, path }) {
@@ -8,10 +9,8 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
     { name: 'skills', path: '/__dev/project-skills', label: '搜索任务或 Skill', queryKey: 'q' },
     { name: 'docs', path: '/__dev/docs', label: '搜索项目文档' },
     { name: 'definitions', path: '/__dev/status-flows?view=chain&chain=all', label: '本页 5 个视图的定义总索引，不属于当前 Tab；不搜索具体任务、运行实例或真实业务记录' },
-    { name: 'tools', path: '/__dev?view=tools', label: '搜索全部开发工具', queryKey: 'q' },
     { name: 'integration', path: '/__dev/integration', label: '搜索接口名称、方法名或用途', queryKey: 'q' },
-    { name: 'product', path: '/__dev/product-core?catalog=list', label: '搜索产品能力', queryKey: 'q' },
-    { name: 'usability', path: '/__dev/business-usability', label: '搜索页面说明', queryKey: 'q' },
+    { name: 'product', path: '/__dev/product-core', label: '搜索需求变更', beforeNavigate: installChangeList },
     { name: 'commands', path: '/__dev/testing?view=commands', label: '搜索命令、来源、验收词', queryKey: 'q' },
     { name: 'presets', path: '/__dev/testing?view=guide&guide=presets', label: '搜索常用检查', queryKey: 'q' },
     { name: 'rules', path: '/__dev/testing?view=coverage&coverage=rules', label: '搜索关键规则', queryKey: 'ruleQuery' },

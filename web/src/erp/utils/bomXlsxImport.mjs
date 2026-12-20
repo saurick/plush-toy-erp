@@ -345,30 +345,29 @@ function isFooterRow(row) {
   return /^(?:合计|审核|制表)/u.test(joined)
 }
 
-function isMaterialSubtotal(row, header, current) {
-  if (
-    current.materialName ||
-    current.materialCode ||
-    valueByAlias(row, header, 'position')
-  ) {
-    return false
+// 只识别同一用量列、引用前面明细且没有身份或部位的汇总。带乘除等运算的行不能自动当成用量或直接丢弃。
+function materialSubtotals(sheet, header) {
+  const columns = descriptorsByAlias(header, 'unitQuantity')
+  const totals = new Set()
+  const ambiguous = new Set()
+  for (const row of sheet.rows) {
+    if (row.rowNumber <= header.rowNumber || isFooterRow(row)) continue
+    if (valueByAlias(row, header, 'materialName') || valueByAlias(row, header, 'materialCode') || valueByAlias(row, header, 'position')) continue
+    for (const { startColumn } of columns) {
+      const formula = row.formulas[startColumn - 1] || ''
+      const match = formula.replace(/\s+/gu, '').match(/^=?SUM\(\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)\)([*/+-].+)?$/iu)
+      if (!match || columnIndex(match[1]) !== startColumn || columnIndex(match[3]) !== startColumn ||
+          Number(match[2]) <= header.rowNumber || Number(match[2]) > Number(match[4]) || Number(match[4]) >= row.rowNumber) continue
+      if (match[5]) ambiguous.add(row.rowNumber)
+      else totals.add(row.rowNumber)
+    }
   }
-  // Unlabelled SUM rows summarize preceding parts; their cached values and
-  // annotations must not become another part or overwrite material identity.
-  return descriptorsByAlias(header, 'unitQuantity').some((descriptor) => {
-    const formula = row.formulas[descriptor.startColumn - 1] || ''
-    const match = formula
-      .replace(/\s+/gu, '')
-      .match(/^SUM\(\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)\)$/iu)
-    return Boolean(
-      match &&
-      columnIndex(match[1]) === descriptor.startColumn &&
-      columnIndex(match[3]) === descriptor.startColumn &&
-      Number(match[2]) > header.rowNumber &&
-      Number(match[2]) <= Number(match[4]) &&
-      Number(match[4]) < row.rowNumber
-    )
-  })
+  if (sheet.sourceHidden || ambiguous.size) {
+    const hidden = sheet.sourceHidden ? '材料分析明细表已隐藏。' : ''
+    const rows = ambiguous.size ? `第 ${[...ambiguous].slice(0, 8).join('、')}${ambiguous.size > 8 ? ' 等' : ''} 行有汇总后再计算的公式，可能重复计量。` : ''
+    fail(`${hidden}${rows}请核对工作表版本和小计行后重新选表，当前草稿未改动。`, sheet.sourceHidden ? 'hidden_source_sheet' : 'verify_subtotals')
+  }
+  return totals
 }
 
 function extractProcessing(row, header, mergeRanges) {
@@ -474,7 +473,7 @@ function extractHeaderNote(header) {
   return ''
 }
 
-function extractBOMRows(sheet, header, context) {
+function extractBOMRows(sheet, header, context, subtotals) {
   const rows = []
   const carried = {
     materialCode: '',
@@ -496,7 +495,7 @@ function extractBOMRows(sheet, header, context) {
       color: valueByAlias(row, header, 'color'),
       unit: valueByAlias(row, header, 'unit'),
     }
-    if (isMaterialSubtotal(row, header, current)) continue
+    if (subtotals.has(row.rowNumber)) continue
     carryMaterialIdentity(carried, current)
 
     const position = valueByAlias(row, header, 'position')
@@ -614,6 +613,7 @@ export async function parseBOMXlsx(input, options = {}) {
   }
   const sheet = workbook.sheets[0]
   const header = findMaterialDetailHeader(sheet.rows, sheet.mergeRanges)
+  const subtotals = materialSubtotals(sheet, header)
   const context = extractProductContext(sheet, header, workbook.uses1904Dates)
   return {
     fileName,
@@ -624,7 +624,7 @@ export async function parseBOMXlsx(input, options = {}) {
       ...context,
       sourceNote: extractHeaderNote(header),
     },
-    rows: extractBOMRows(sheet, header, context),
+    rows: extractBOMRows(sheet, header, context, subtotals),
   }
 }
 

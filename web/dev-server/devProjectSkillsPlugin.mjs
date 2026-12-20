@@ -9,6 +9,7 @@ import {
   DEV_PROJECT_SKILLS_API,
   inspectProjectSkillExecutionGuides,
 } from '../src/dev-workbench/config/devProjectSkills.mjs'
+import { COLLABORATION_SKILL, readAgentRoles } from '../src/dev-workbench/config/devProjectSkillsRoles.mjs'
 import {
   isDevWorkbenchRequest,
   isSameOriginRequest,
@@ -59,6 +60,7 @@ export function readProjectSkills(projectRoot) {
       scope,
       summary: metadata.short_description || '',
       sourcePath,
+      ...(name === COLLABORATION_SKILL ? { agentRoles: readAgentRoles(source) } : {}),
       issues: errors.filter((error) =>
         error.includes(`${SKILLS_ROOT}/${name}/`)
       ),

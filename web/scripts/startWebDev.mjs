@@ -9,7 +9,7 @@ import { createRequire } from 'node:module'
 import { promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
 
-import { isDevPortAvailable, loadDevPorts } from '../../scripts/dev-ports.mjs'
+import { isDevPortAvailable, loadDevPorts, validateDevAuxPort } from '../../scripts/dev-ports.mjs'
 import {
   LOCAL_RUNTIME_RECOVERY_MODE,
   LOCAL_RUNTIME_PREFLIGHT_TIMEOUT_MS,
@@ -28,10 +28,13 @@ import { DEV_DATABASE_MIGRATION_RECOVERY_ROUTE } from '../src/dev-workbench/conf
 import {
   isCodexDevSession,
   resolveERPHMRClientPort,
+  resolveWorkbenchDevPort,
   selectWebDevPort,
 } from './localPort.mjs'
 import { prepareWebInstance, stopWebInstance, webInstanceSignature } from './devWebInstance.mjs'
 import { writeTerminalMessage } from '../../scripts/terminal-log.mjs'
+import { resolveDevCustomerKey } from '../dev-server/devCustomerConfigPlugin.mjs'
+import { checkDevCustomerPackage, printCustomerDevPlan } from './devCustomerEntry.mjs'
 import { attachDevLogFile } from './devLogFile.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..')
@@ -141,6 +144,10 @@ export function parseStartWebDevArgs(argv, env = process.env) {
   const viteArgs = []
   let frontendOnly = false
   let isolated = isCodexDevSession(env)
+  let printPlan = false
+  let port = env.ERP_VITE_PORT || env.PORT || ''
+  let apiOrigin = env.API_ORIGIN || `http://127.0.0.1:${devPorts.http}`
+  let customer = ''
   let restart = false
   let stop = false
   // pnpm restart invokes stop, restart and start. The restart stage owns the
@@ -149,8 +156,18 @@ export function parseStartWebDevArgs(argv, env = process.env) {
   if (argv.includes('--local') && argv.includes('--isolated')) {
     throw new Error('--local 与 --isolated 不能同时使用')
   }
-  for (const arg of argv) {
-    if (arg === '--frontend-only') {
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]
+    const flag = arg.split('=', 1)[0]
+    if (['--customer', '--api-origin', '--port'].includes(flag)) {
+      const value = arg === flag ? argv[++index] : arg.slice(flag.length + 1)
+      if (!value?.trim() || value.startsWith('--')) throw new Error(`${flag} requires a value`)
+      if (flag === '--customer') customer = value
+      if (flag === '--api-origin') apiOrigin = value
+      if (flag === '--port') port = value
+    } else if (arg === '--print-plan') {
+      printPlan = true
+    } else if (arg === '--frontend-only') {
       frontendOnly = true
     } else if (arg === '--isolated') {
       isolated = true
@@ -165,8 +182,12 @@ export function parseStartWebDevArgs(argv, env = process.env) {
     }
   }
   if (stop && restart) throw new Error('停止和重启不能同时指定')
+  if (port && !/^\d+$/u.test(port)) throw new Error('开发端口必须是整数')
   return {
-    apiOrigin: env.API_ORIGIN || `http://127.0.0.1:${devPorts.http}`,
+    apiOrigin: stop && !printPlan ? apiOrigin : normalizeAPIOrigin(apiOrigin),
+    customer: resolveDevCustomerKey(customer ? { ERP_DEV_CUSTOMER_KEY: customer } : env),
+    port: port ? String(validateDevAuxPort(devPorts, port, 'ERP development port')) : '',
+    printPlan,
     frontendOnly,
     isolated,
     restart,
@@ -388,8 +409,7 @@ export function runManagedVite(
       stdio: ['inherit', 'pipe', 'pipe', 'ipc'],
     }
   )
-  const portIndex = viteArgs.indexOf('--port')
-  const port = (portIndex >= 0 ? viteArgs[portIndex + 1] : '') || env.ERP_VITE_PORT || env.PORT || String(devPorts.web)
+  const port = env.ERP_VITE_PORT || String(devPorts.web)
   attachDevLogFile(child, repoRoot, port)
   return new Promise((resolve, reject) => {
     let stoppingSignal = ''
@@ -425,97 +445,90 @@ export async function stopLocalWebFrontend(port, {
   writeLine(`[start-web] 本工作区前端端口 ${port} 已停止或原本空闲；后端独立管理，查看状态使用 cd ../server && make dev_status`)
 }
 
+export function runERPDevVite(
+  options,
+  startup,
+  gitlabCredential,
+  { run = runManagedVite, env = process.env } = {}
+) {
+  return run(options.viteArgs, startup, gitlabCredential, {
+    ...env,
+    ERP_DEV_CUSTOMER_KEY: options.customer,
+    ERP_VITE_PORT: String(options.port),
+    ERP_DEV_START_SIGNATURE: options.signature,
+    ...(isCodexDevSession(env) && !env.BROWSER ? { BROWSER: 'none' } : {}),
+  })
+}
+
 async function main() {
   const options = parseStartWebDevArgs(process.argv.slice(2))
   if (options.skipLifecycle) return
-  if (
-    (options.restart || options.stop) &&
-    options.isolated &&
-    !process.env.ERP_VITE_PORT
-  ) {
-    throw new Error(
-      '重启需要明确端口；本地前端使用 pnpm start --local --restart'
-    )
+  if ((options.restart || options.stop) && options.isolated && !options.port) {
+    throw new Error('临时验证需要明确端口；本地前端使用 pnpm restart 或 pnpm stop')
   }
   const port = await selectWebDevPort({
     ports: devPorts,
+    env: { ERP_VITE_PORT: options.port },
     isolated: options.isolated,
   })
+  if (port === resolveWorkbenchDevPort(devPorts)) {
+    throw new Error(`端口 ${port} 已保留给独立工作台`)
+  }
+  options.port = port
+  if (options.printPlan) {
+    printCustomerDevPlan(options)
+    return
+  }
   if (options.stop) {
     await stopLocalWebFrontend(port)
     return
   }
-  resolveERPHMRClientPort(
-    process.env.ERP_VITE_HMR_CLIENT_PORT,
-    port
-  )
+  resolveERPHMRClientPort(process.env.ERP_VITE_HMR_CLIENT_PORT, port)
+  const { getCustomerPackageSourcePath } = await import('../../config/customers/index.mjs')
+  checkDevCustomerPackage(options.customer, repoRoot, getCustomerPackageSourcePath(options.customer))
   const startup = await resolveWebRuntimeStartup(options)
-  const gitlabCredential =
-    startup.recoveryMode || options.stop
-      ? { source: 'missing', token: '' }
-      : await resolveDevGitlabCredential()
-  const signature = webInstanceSignature({
+  const gitlabCredential = startup.recoveryMode
+    ? { source: 'missing', token: '' }
+    : await resolveDevGitlabCredential()
+  options.signature = webInstanceSignature({
     ...options,
     projectRoot: repoRoot,
-    customerKey: process.env.ERP_DEV_CUSTOMER_KEY || '',
+    customerKey: options.customer,
   })
-  const instance = await prepareWebInstance({
+  const target = {
     ...startup,
     port,
-    signature,
+    signature: options.signature,
     projectRoot: repoRoot,
-    restart: options.restart || options.stop,
+  }
+  const instance = await prepareWebInstance({
+    ...target,
+    restart: options.restart,
+    replaceStale: !options.isolated && !options.frontendOnly,
+    restartCommand: port === devPorts.web ? 'pnpm restart' : `pnpm start --restart --port ${port}`,
   })
-  const url = `http://127.0.0.1:${port}/`
-  writeWebStartupSummary({ startup, port, customerKey: process.env.ERP_DEV_CUSTOMER_KEY, isolated: options.isolated })
-  if (instance.reused) {
+  const url = `http://127.0.0.1:${port}/erp`
+  writeWebStartupSummary({ startup, port, customerKey: options.customer, isolated: options.isolated, route: '/erp' })
+  const reuse = (pid) => {
     writeTerminalMessage(
-      `[start-web] 已复用本工作区前端（PID ${instance.pid}）；需要重新加载启动配置时执行 pnpm start --restart`,
+      `[start-web] 已复用本工作区前端（PID ${pid}）：${url}`,
       { tone: startup.complete ? 'success' : 'warning' }
     )
     launchDevBrowser(url)
-    return
   }
-  if (gitlabCredential.source === 'keychain') {
-    writeTerminalMessage('[start-web] GitLab 只读凭据已从 macOS 钥匙串加载', {
+  if (instance.reused) return reuse(instance.pid)
+  if (['file', 'keychain'].includes(gitlabCredential.source)) {
+    writeTerminalMessage('[start-web] GitLab 只读凭据已从受控存储加载', {
       tone: 'muted',
       stream: process.stderr,
     })
   }
-  if (gitlabCredential.source === 'file') {
-    process.stderr.write('[start-web] GitLab 只读凭据已从受控服务端文件加载\n')
-  }
-  const code = await runManagedVite(
-    options.viteArgs,
-    startup,
-    gitlabCredential,
-    {
-      ...process.env,
-      ERP_VITE_PORT: String(port),
-      ERP_DEV_START_SIGNATURE: signature,
-      ...(isCodexDevSession() && !process.env.BROWSER
-        ? { BROWSER: 'none' }
-        : {}),
-    }
-  )
-  // 两个启动命令可能同时通过空闲探测；只有胜出的同配置服务可被复用。
-  if (code === 1) {
+  const code = await runERPDevVite(options, startup, gitlabCredential)
+  // 同时启动时仅复用另一进程已启动的同配置实例，不再次停止服务。
+  if (code === 1 && !options.restart) {
     try {
-      const winner = await prepareWebInstance({
-        ...startup,
-        port,
-        signature,
-        projectRoot: repoRoot,
-        restart: false,
-      })
-      if (winner.reused) {
-        writeTerminalMessage(
-          `[start-web] 已复用同时启动的本工作区前端：${url}`,
-          { tone: startup.complete ? 'success' : 'warning' }
-        )
-        launchDevBrowser(url)
-        return
-      }
+      const winner = await prepareWebInstance({ ...target, restart: false })
+      if (winner.reused) return reuse(winner.pid)
     } catch {
       // 保留 Vite 本次启动失败的退出码与诊断。
     }

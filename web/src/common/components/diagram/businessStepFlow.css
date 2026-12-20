@@ -1,0 +1,46 @@
+.erp-node-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.erp-node-flow > div {
+  display: grid;
+  align-self: stretch;
+  align-content: center;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--erp-border-strong);
+  border-radius: 5px;
+  background: var(--erp-surface-bg);
+}
+
+.erp-node-flow > .erp-node-flow__core {
+  border-color: var(--chain-domain, var(--erp-primary));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--chain-domain, var(--erp-primary)) 9%, var(--erp-surface-bg));
+}
+
+.erp-node-flow small {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-step-flow-caption, var(--erp-font-caption));
+}
+
+.erp-node-flow > .anticon {
+  color: var(--erp-primary-strong);
+  font-size: 18px;
+}
+
+.erp-node-flow > div:last-child {
+  border-style: double;
+  border-width: 3px;
+}
+
+.erp-node-flow > div[data-reference] {
+  border-style: dashed;
+  border-width: 1px;
+}

@@ -1,5 +1,23 @@
 export const PRODUCTION_ORDER_REFERENCE_PAGE_SIZE = 50
 
+// 来源选择和已选回读使用同一批次上限。一张生产单可以包含多个批次的销售行。
+export async function loadSelectedProductionOptions(ids, loadPage, signal) {
+  const options = []
+  for (let offset = 0; offset < ids.length; offset += PRODUCTION_ORDER_REFERENCE_PAGE_SIZE) {
+    signal?.throwIfAborted()
+    const batch = ids.slice(offset, offset + PRODUCTION_ORDER_REFERENCE_PAGE_SIZE)
+    const page = await loadPage(batch)
+    signal?.throwIfAborted()
+    const selected = new Map(page.options.map((option) => [option.value, option]))
+    if (page.options.length < batch.length) throw new Error('生产来源已变化，请重新核对')
+    if (page.options.length !== batch.length || batch.some((id) => !selected.has(id))) {
+      throw new Error('生产来源与所选记录不符，请重新核对')
+    }
+    options.push(...batch.map((id) => selected.get(id)))
+  }
+  return options
+}
+
 export function mergeProductionOrderReferenceOptions(...groups) {
   const merged = new Map()
   for (const group of groups) {

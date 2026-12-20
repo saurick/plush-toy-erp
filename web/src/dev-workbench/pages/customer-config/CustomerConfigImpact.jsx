@@ -3,7 +3,7 @@ import { Button } from 'antd'
 import { Link } from 'react-router-dom'
 import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGraph.mjs'
 import { DevDocumentReferenceLink } from '../../components/DevReadingNavigation.jsx'
-import DevVisualizationMermaid from '../../components/DevVisualizationMermaid.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
 import { DEV_TESTING_ROUTE } from '../../config/devRoutes.mjs'
 import { RELEASE_TASK, REVIEW_FLOW, REVIEW_TASK } from './navigation.mjs'
@@ -37,12 +37,11 @@ const impactGraph = buildBusinessFlowMermaid({
   ],
 }, { nodeLabelWidth: 16 })
 
-export default function CustomerConfigImpact({ route, applyState }) {
+export default function CustomerConfigImpact({ route }) {
   const [selected, setSelected] = useState(impactGraph.ids.get('candidate'))
   const item = impactGraph.nodes.find(({ id }) => id === selected)
   const { customerPackageSummary: summary, packageConsoleSummary } = route.overview
   const blocked = packageConsoleSummary.validationChecks.filter(({ status }) => status === 'blocked').length
-  const localRevision = applyState.status === 'success' && applyState.result?.effectiveSession?.configRevision
   const details = {
     candidate: `当前工作区检查 ${packageConsoleSummary.validationChecks.length} 项，阻塞 ${blocked} 项。正式预检沿用发布交接中的证据。`,
     role: `编译范围内登记 ${summary.roleAssignments.length} 个责任池。办理权限以目标的角色、责任池和任务授权为准。`,
@@ -50,7 +49,7 @@ export default function CustomerConfigImpact({ route, applyState }) {
     'in-flight': '已创建实例继续使用启动时冻结的流程版本和任务上下文。到达终态后，按原实例记录追溯审计。',
     presentation: `客户包登记 ${summary.fieldVisibilityReview.filter(({ overridden }) => overridden).length} 个列表字段设置、${summary.printTemplateDefaults.length} 个打印模板默认方。核对界面与导出仍需对应回归。`,
     coverage: '按候选变更的模块、流程与岗位查业务覆盖，并核对同一候选的回执。',
-    target: localRevision ? `本地读回版本 ${localRevision}。发布目标读回需要对应环境与版本的证据。` : '当前页面还未读到本次候选在目标环境的有效版本。到发布交接核对绑定与读回。',
+    target: '当前页面还未读到本次候选在目标环境的有效版本。到发布交接核对绑定与读回。',
   }
   const actions = {
     role: <Button onClick={() => route.selectField(route.selectedField || 'workPoolRoleOverrides.order_review', REVIEW_FLOW)}>查配置关系与岗位矩阵</Button>,
@@ -66,9 +65,10 @@ export default function CustomerConfigImpact({ route, applyState }) {
   }
 
   return (
-    <WorkbenchSection title="候选配置影响图">
-      <DevVisualizationMermaid
-        chart={impactGraph.chart}
+    <WorkbenchSection flat title="候选配置影响图">
+      <DiagramViewer
+        responsive
+        graph={impactGraph}
         label="客户配置影响链路"
         interactiveNodes={impactGraph.nodes}
         interactiveEdges={impactGraph.edges}

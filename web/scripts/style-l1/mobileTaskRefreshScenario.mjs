@@ -1,3 +1,4 @@
+import { openMobileDisplaySettings, closeMobileDisplaySettings } from './mobileTaskThemeAssertions.mjs'
 import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { cancelMobileListSearch, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
@@ -594,6 +595,12 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
       await page.getByTestId('mobile-role-nav-mine').click()
       assert.equal(await indicator.count(), 0)
       assert.equal(await refresh.count(), 0)
+      await page.getByRole('button', { name: /^显示设置/u }).waitFor()
+      assert.equal(await page.getByRole('button', { name: /^查看岗位/u }).count(), 0, '普通账号不提供管理员查看范围')
+      assert.equal(await page.getByTestId('mobile-role-work-entry-switch').count(), 0, '没有桌面入口的账号不能换端')
+      assert.equal(await page.locator('.mobile-mine-card').count(), 3, '只保留身份、个人设置和退出分组')
+      assert.deepEqual(await page.getByRole('region', { name: '登录与工作入口', exact: true }).getByRole('button').allTextContents(), ['退出登录'])
+      await openMobileDisplaySettings(page)
       for (const width of [320, 390, 430]) {
         await page.setViewportSize({ width, height: 844 })
         const geometry = await page
@@ -602,7 +609,7 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
             width: node.clientWidth,
             scrollWidth: node.scrollWidth,
             buttons: Array.from(
-              node.querySelectorAll('.ant-segmented-item-label')
+              node.querySelectorAll('.mobile-appearance-modes label')
             ).map((item) => item.getBoundingClientRect().toJSON()),
           }))
         assert(geometry.scrollWidth <= geometry.width + 1)
@@ -610,7 +617,7 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
         assert(
           geometry.buttons.every(
             (button) =>
-              button.height >= 34 && button.width >= 44 && button.right <= width
+              button.height >= 44 && button.width >= 44 && button.right <= width
           ),
           JSON.stringify(geometry)
         )
@@ -621,7 +628,7 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
         () => document.querySelectorAll('.ant-message-notice').length === 0
       )
       await page
-        .locator('.erp-theme-toggle .ant-segmented-item-selected')
+        .locator('.mobile-appearance-modes label:has(input:checked)')
         .filter({ hasText: '暗色' })
         .waitFor({ state: 'visible' })
       await page.screenshot({
@@ -630,6 +637,7 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
       })
       await clickERPThemeOption(page, '跟系统')
       await clickERPThemeOption(page, '浅色')
+      await closeMobileDisplaySettings(page)
       await page.getByTestId('mobile-role-nav-tasks').click()
       await page
         .getByLabel('任务状态', { exact: true })
@@ -668,7 +676,9 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
         0,
         '离开列表后旧请求不得弹出错误'
       )
+      await openMobileDisplaySettings(page)
       await clickERPThemeOption(page, '暗色')
+      await closeMobileDisplaySettings(page)
       await page.getByTestId('mobile-role-nav-tasks').click()
       await page
         .getByLabel('任务状态', { exact: true })

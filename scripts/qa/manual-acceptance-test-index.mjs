@@ -33,9 +33,9 @@ export function renderTaskInformationIndex(samples, { webURL } = {}) {
       return `| ${cell(sample.displayName)} · \`${cell(sample.username)}\` | ${entry} | ${cell(sample.sourceNo)} | ${sample.flow.steps} | ${sample.relatedTaskIDs?.length ?? sample.relatedTaskCount} | ${sample.events} |`;
     }),
     "",
-    "在同一条任务上核对来源和产品主图、业务资料、本次流程、任务进度中的关联任务和所选单据、本任务处理记录。若先打开任务办理，切换到「任务信息」。",
+    "在同一条任务上核对来源和产品主图、业务资料、任务进度、相关工作中的关联任务和所选单据、本任务处理记录。若先打开任务办理，切换到「任务信息」。",
     "",
-    "在「任务进度」展开关联任务，点「查看流程详情」，再用「返回任务信息」回到同一任务，继续查看已展开的关联任务和单据范围。",
+    "展开「相关工作」，选择单据和分类并点一条直接关联的任务。在「任务进度」点「查看流程详情」，核对摘要和实际步骤。点「收起流程详情」，确认关联任务、分类和单据范围仍保留。",
   ];
   return entries.join("\n");
 }

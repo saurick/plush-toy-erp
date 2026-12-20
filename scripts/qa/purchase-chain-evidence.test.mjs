@@ -17,6 +17,7 @@ import { createDevBusinessChainAuditService } from "../../web/dev-server/devBusi
 import { planChainRuleCheck } from "./business-chain-rule-check.mjs";
 import { buildManualAcceptanceBusinessChainContract } from "./manual-acceptance-business-chain-contract.mjs";
 import { PURCHASE_RELATED_SOURCE_CASES } from "./purchase-related-source-permissions-browser.mjs";
+import { assertPurchaseBranchBalances } from "./purchase-branch-browser.mjs";
 import { PurchaseSourceActions } from "../../web/src/common/consts/purchaseSourceActions.mjs";
 import { RpcErrorCode } from "../../web/src/common/consts/errorCodes.generated.js";
 import { PURCHASE_INBOUND_RECOVERY_FILE, PURCHASE_INBOUND_REPLAY_FILE } from "./lib/purchase-inbound-replay-evidence.mjs";
@@ -364,6 +365,36 @@ test("步骤缺失、请求身份错位和最终事实错误不得被绿色标�
     const value = input().browser;
     change(value);
     assert.throws(() => assertPurchaseChainBrowserEvidence(value));
+  }
+});
+
+test("采购分支不能把原批、替换批和应付余额错接，未入库前库存必须为零", () => {
+  const facts = {
+    correct: { original: 7, id: 8, stock: 0 },
+    pass: { correctionOf: 7, id: 8, stock: 0 },
+    counted: { originalInspection: 9, originalReceipt: 11, receipt: 12, quantity: "10" },
+    inspection: { receipt: 12, id: 10, stock: 0 },
+    auto: { approvalTasks: 0, stock: 0 },
+    vendor: { stock: 0 },
+    reject: { status: "canceled" },
+    returnPost: { id: 13, lot: 14, stock: 9 },
+    reverseReturn: { id: 13, lot: 14, stock: 10 },
+    payable: { amount: 31.5 },
+    adjustmentPost: { id: 15, lot: 14, stock: 8 },
+    difference: { source: 15, amount: 7, payable: 16 },
+    balance: { id: 16, original: 35, outstanding: 28 },
+    reverseAdjustment: { id: 15, lot: 14, stock: 10, outstanding: 35 },
+  };
+  assertPurchaseBranchBalances(facts);
+  for (const [step, field, value] of [
+    ["pass", "stock", 10], ["correct", "original", 8], ["counted", "receipt", 11],
+    ["inspection", "id", 9], ["vendor", "stock", -10], ["auto", "approvalTasks", 1],
+    ["reverseReturn", "lot", 17], ["difference", "source", 13], ["balance", "id", 18],
+    ["reverseAdjustment", "outstanding", 28],
+  ]) {
+    const changed = structuredClone(facts);
+    changed[step][field] = value;
+    assert.throws(() => assertPurchaseBranchBalances(changed), step);
   }
 });
 

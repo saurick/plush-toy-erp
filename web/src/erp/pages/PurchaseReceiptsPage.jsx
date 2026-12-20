@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  CheckCircleOutlined,
-  CloseCircleOutlined,
   DownOutlined,
-  EyeOutlined,
-  LinkOutlined,
 } from '@ant-design/icons'
 import { Button, Dropdown, Popconfirm, Tag } from 'antd'
+import { receiptExport } from '../components/business-list/recordWorkbookActions.mjs'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
+import { BusinessStatusTag } from '../components/business-list/BusinessEventMark.jsx'
+import { statusTagColors } from '../utils/businessStatusTone.mjs'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import useTaskBusinessEditor from '../hooks/useTaskBusinessEditor.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
@@ -115,7 +115,7 @@ import {
   resolveExactRecordPage,
 } from '../utils/businessPagination.mjs'
 import { applyBusinessColumnSorters } from '../utils/moduleTableColumns.mjs'
-import { resolveContextualBusinessActionAvailability } from '../utils/businessActionAvailability.mjs'
+import { resolveBusinessActionAvailability } from '../utils/businessActionAvailability.mjs'
 import { resolveRelatedRecordActionAvailability } from '../utils/operationalActionAvailability.mjs'
 import {
   inventoryLotOption,
@@ -151,11 +151,7 @@ const STATUS_LABELS = Object.freeze({
   [PurchaseReceiptStatus.CANCELLED]: '已取消',
 })
 
-const STATUS_COLORS = Object.freeze({
-  [PurchaseReceiptStatus.DRAFT]: 'default',
-  [PurchaseReceiptStatus.POSTED]: 'blue',
-  [PurchaseReceiptStatus.CANCELLED]: 'red',
-})
+const STATUS_COLORS = statusTagColors('purchase_receipt')
 const DATE_FILTER_OPTIONS = [{ label: '入库日期', value: 'received_at' }]
 
 function receiptStatusLabel(status, record, { emptyText = '-' } = {}) {
@@ -169,9 +165,9 @@ function receiptStatusLabel(status, record, { emptyText = '-' } = {}) {
 function statusTag(status, record) {
   const key = String(status || '').trim()
   return (
-    <Tag color={STATUS_COLORS[key] || 'default'}>
+    <BusinessStatusTag color={STATUS_COLORS[key] || 'default'}>
       {receiptStatusLabel(status, record)}
-    </Tag>
+    </BusinessStatusTag>
   )
 }
 
@@ -374,15 +370,25 @@ export default function PurchaseReceiptsPage() {
     selectedRow?.purchase_order_id,
   ])
   const relatedActionAvailability = resolveRelatedRecordActionAvailability({
-    authorized: relatedMenuItems.length > 0,
+    authorized: canOpenPurchaseOrders || canOpenQualityInspections || canOpenInventory || canReadReturn || canReadAdjustment,
     record: selectedRow,
     itemCount: relatedMenuItems.length,
   })
-  const payableViewAvailability = resolveContextualBusinessActionAvailability({
+  const receiptCanPost = selectedRow?.can_post === true && (
+    selectedRow.status === PurchaseReceiptStatus.DRAFT ||
+    (selectedRow.status === PurchaseReceiptStatus.POSTED && Number(selectedRow.pending_inbound_lines) > 0)
+  )
+  const postBlocked = !selectedRow ? '请先选择一条入库记录'
+    : selectedRow.status === PurchaseReceiptStatus.CANCELLED ? '入库单已取消'
+      : selectedRow.status === PurchaseReceiptStatus.POSTED && Number(selectedRow.pending_inbound_lines) === 0 ? '所有明细均已处理'
+        : !receiptCanPost ? '当前没有可入库的合格行，请先完成检验或拒收处置'
+          : saving ? '当前操作完成后可确认材料入库' : ''
+  const payableViewAvailability = resolveBusinessActionAvailability({
     authorized: canViewPayable,
     selected: Boolean(selectedRow),
     relevant: selectedRow?.status === PurchaseReceiptStatus.POSTED,
     busy: saving || financeSourceLoading,
+    unavailableReason: selectedRow?.status === PurchaseReceiptStatus.CANCELLED ? '入库单已取消' : '材料入库后可查看应付',
     busyReason: '当前操作完成后可查看应付',
   })
   const materialOptions = useMemo(
@@ -1098,7 +1104,7 @@ export default function PurchaseReceiptsPage() {
   const { exporting, exportRows } = useBusinessListExport({
     requestKey: 'purchase-receipts-export',
     loadRows: loadExportRows,
-    filename: `采购入库-${currentBusinessDate()}.csv`,
+    filename: `采购入库-${currentBusinessDate()}`,
     columns: exportColumns,
     recordLabel: '采购入库单',
   })
@@ -1146,7 +1152,7 @@ export default function PurchaseReceiptsPage() {
 
   return (
     <ReferenceRecordsProvider component={BusinessPageLayout} adminProfile={adminProfile} handlers={{ suppliers: mergeSuppliers, materials: mergeMaterials, inventory_lots: mergeInventoryLots }} inWorkspace className="erp-purchase-receipts-page">
-      <PageHeaderCard compact helpKey="inbound" title={getBusinessDocumentTitle('purchase_receipt')} />
+      <PageHeaderCard compact helpKey="inbound" helpViewKey="purchase" title={getBusinessDocumentTitle('purchase_receipt')} />
       <SourceActionAccessNotice access={receiptSourceAccess} />
       <SourceActionAccessNotice access={payableSourceAccess} />
       <SourceActionAccessNotice access={returnSourceAccess} />
@@ -1286,6 +1292,9 @@ export default function PurchaseReceiptsPage() {
         actions={
           <BusinessListToolbarActions
             moduleTitle="采购入库"
+            exportItems={!outletContext?.taskBusiness ? [receiptExport(
+              loadExportRows, canReadReference(adminProfile, 'materials'), canOpenPurchaseOrders && hasActionPermission(adminProfile, PermissionCode.PURCHASE_ORDER_READ)
+            )] : []}
             onExport={exportRows}
             exportDisabled={loading || exporting || total === 0}
             exportDisabledReason={
@@ -1304,6 +1313,7 @@ export default function PurchaseReceiptsPage() {
         <SelectionActionBar
           embedded
           selectedCount={selectedRow ? 1 : 0}
+          nodeHint={selectedRow && receiptStatusLabel(selectedRow.status, selectedRow)}
           selectedLabel={selectedRowLabel}
           boundaryText="草稿作废不更新库存；已过账入库取消由系统按采购入库规则恢复库存。页面不会绕过这些规则直接修改库存。"
         >
@@ -1337,12 +1347,12 @@ export default function PurchaseReceiptsPage() {
               >
                 <Button
                   size="small"
-                  icon={<LinkOutlined />}
+                  icon={recordActionIcons.related}
                   data-business-action-key="related-records"
                   data-business-action-role="related"
                   disabled={relatedActionAvailability.disabled}
                 >
-                  相关单据 <DownOutlined />
+                  相关单据 <DownOutlined aria-hidden="true" />
                 </Button>
               </Dropdown>
             </BusinessActionTooltip>
@@ -1355,7 +1365,7 @@ export default function PurchaseReceiptsPage() {
               data-business-action-key="view-details"
               data-business-action-role="view"
               size="small"
-              icon={<EyeOutlined />}
+              icon={recordActionIcons.view}
               disabled={!selectedRow}
               onClick={() => openPurchaseReceiptDetails(selectedRow)}
             >
@@ -1376,7 +1386,6 @@ export default function PurchaseReceiptsPage() {
           />
           {canCreateReturn ? (
             <BusinessActionTooltip
-              visible={!selectedRow || selectedRow.status === PurchaseReceiptStatus.POSTED}
               disabled={
                 !selectedRow || selectedRow.status !== PurchaseReceiptStatus.POSTED || saving
               }
@@ -1384,13 +1393,14 @@ export default function PurchaseReceiptsPage() {
                 !selectedRow
                   ? '请先选择一条入库记录'
                   : selectedRow.status !== PurchaseReceiptStatus.POSTED
-                    ? '入库记录过账后可生成采购退货'
+                    ? selectedRow.status === PurchaseReceiptStatus.CANCELLED ? '入库单已取消' : '入库记录过账后可生成采购退货'
                     : saving
                       ? '当前操作完成后可生成采购退货'
                       : ''
               }
             >
               <Button
+                icon={recordActionIcons.withdraw}
                 data-business-action-key="create-return"
                 data-business-action-placement="more"
                 data-business-action-role="secondary"
@@ -1407,7 +1417,6 @@ export default function PurchaseReceiptsPage() {
           ) : null}
           {canCreateAdjustment ? (
             <BusinessActionTooltip
-              visible={!selectedRow || selectedRow.status === PurchaseReceiptStatus.POSTED}
               disabled={
                 !selectedRow || selectedRow.status !== PurchaseReceiptStatus.POSTED || saving
               }
@@ -1415,13 +1424,14 @@ export default function PurchaseReceiptsPage() {
                 !selectedRow
                   ? '请先选择一条入库记录'
                   : selectedRow.status !== PurchaseReceiptStatus.POSTED
-                    ? '入库记录过账后可登记入库调整'
+                    ? selectedRow.status === PurchaseReceiptStatus.CANCELLED ? '入库单已取消' : '入库记录过账后可登记入库调整'
                     : saving
                       ? '当前操作完成后可登记入库调整'
                       : ''
               }
             >
               <Button
+                icon={recordActionIcons.adjust}
                 data-business-action-key="create-adjustment"
                 data-business-action-role="secondary"
                 data-business-action-group="business"
@@ -1441,6 +1451,7 @@ export default function PurchaseReceiptsPage() {
               disabledReason={payableViewAvailability.disabledReason}
             >
               <Button
+                icon={recordActionIcons.payable}
                 data-business-action-key="view-payable"
                 data-business-action-role="related"
                 size="small"
@@ -1453,9 +1464,6 @@ export default function PurchaseReceiptsPage() {
           ) : null}
           {canCreatePayable ? (
             <BusinessActionTooltip
-              visible={
-                !selectedRow || [PurchaseReceiptStatus.DRAFT, PurchaseReceiptStatus.POSTED].includes(selectedRow.status)
-              }
               disabled={
                 !selectedRow ||
                 selectedRow.status !== PurchaseReceiptStatus.POSTED || Number(selectedRow.pending_inbound_lines) > 0 ||
@@ -1466,11 +1474,12 @@ export default function PurchaseReceiptsPage() {
                 !selectedRow
                   ? '请先选择一条入库记录'
                   : selectedRow.status !== PurchaseReceiptStatus.POSTED
-                    ? '入库记录过账后可生成应付'
+                    ? selectedRow.status === PurchaseReceiptStatus.CANCELLED ? '入库单已取消' : '入库记录过账后可生成应付'
                     : Number(selectedRow.pending_inbound_lines) > 0 ? '仍有未入库或未处置的明细' : '当前操作完成后可生成应付'
               }
             >
               <Button
+                icon={recordActionIcons.createBill}
                 data-business-action-key="create-payable"
                 data-business-action-role="action"
                 size="small"
@@ -1488,19 +1497,8 @@ export default function PurchaseReceiptsPage() {
           ) : null}
           {canPost ? (
             <BusinessActionTooltip
-              visible={!selectedRow || selectedRow.status === PurchaseReceiptStatus.DRAFT || (selectedRow.status === PurchaseReceiptStatus.POSTED && Number(selectedRow.pending_inbound_lines) > 0)}
-              disabled={
-                !selectedRow || selectedRow.can_post !== true || saving
-              }
-              disabledReason={
-                !selectedRow
-                  ? '请先选择一条入库记录'
-                  : selectedRow.can_post !== true
-                    ? '当前没有可入库的合格行，请先完成检验或拒收处置'
-                    : saving
-                      ? '当前操作完成后可确认材料入库'
-                      : ''
-              }
+              disabled={Boolean(postBlocked)}
+              disabledReason={postBlocked}
             >
               <Popconfirm
                 title={purchaseFactActionPresentation('receipt', selectedRow).title}
@@ -1519,10 +1517,8 @@ export default function PurchaseReceiptsPage() {
                   size="small"
                   type="primary"
                   className="erp-business-module-status-action"
-                  icon={<CheckCircleOutlined />}
-                  disabled={
-                    !selectedRow || selectedRow.can_post !== true || saving
-                  }
+                  icon={recordActionIcons.confirm}
+                  disabled={Boolean(postBlocked)}
                 >
                   {purchaseFactActionPresentation('receipt', selectedRow).label}
                 </Button>
@@ -1531,12 +1527,6 @@ export default function PurchaseReceiptsPage() {
           ) : null}
           {canPost || canCancelDraft ? (
             <BusinessActionTooltip
-              visible={
-                !selectedRow ||
-                (canPost ? [PurchaseReceiptStatus.DRAFT, PurchaseReceiptStatus.POSTED] : [PurchaseReceiptStatus.DRAFT]).includes(
-                  selectedRow.status
-                )
-              }
               disabled={
                 !selectedRow ||
                 !(canPost ? [PurchaseReceiptStatus.DRAFT, PurchaseReceiptStatus.POSTED] : [PurchaseReceiptStatus.DRAFT]).includes(
@@ -1550,7 +1540,9 @@ export default function PurchaseReceiptsPage() {
                   : !(canPost ? [PurchaseReceiptStatus.DRAFT, PurchaseReceiptStatus.POSTED] : [PurchaseReceiptStatus.DRAFT]).includes(
                         selectedRow.status
                       )
-                    ? '已取消入库记录不能再次取消'
+                    ? selectedRow.status === PurchaseReceiptStatus.POSTED
+                      ? '当前岗位只能作废未入库的草稿，不能冲正已入库记录'
+                      : '已取消入库记录不能再次取消'
                     : saving
                       ? '当前操作完成后可继续'
                       : ''
@@ -1576,7 +1568,7 @@ export default function PurchaseReceiptsPage() {
                   size="small"
                   danger
                   className="erp-business-module-status-action"
-                  icon={<CloseCircleOutlined />}
+                  icon={recordActionIcons.cancel}
                   disabled={
                     !selectedRow ||
                     !(canPost ? [PurchaseReceiptStatus.DRAFT, PurchaseReceiptStatus.POSTED] : [PurchaseReceiptStatus.DRAFT]).includes(
@@ -1585,7 +1577,7 @@ export default function PurchaseReceiptsPage() {
                     saving
                   }
                 >
-                  {purchaseFactActionPresentation('receipt', selectedRow, 'cancel').label}
+                  取消入库
                 </Button>
               </Popconfirm>
             </BusinessActionTooltip>
@@ -1621,6 +1613,8 @@ export default function PurchaseReceiptsPage() {
         emptyDescription="暂无采购入库单"
       />
       <BusinessDetailsModal
+        documentType="purchase_receipt"
+        documentNumber={detailReceipt?.receipt_no}
         descriptionInHelp
         columns={visibleColumns}
         description="查看采购入库单头、状态、数量汇总和完整材料明细。"

@@ -1,0 +1,50 @@
+/* 只让当前容器消费拖动宽度，避免整张表和嵌套分栏继承每一帧的新值。 */
+@property --app-split-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.app-split-divider {
+  position: relative;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.app-split-divider::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 28px;
+  border-radius: 2px;
+  background: var(--erp-border-strong);
+  content: '';
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.app-split-divider:is(:hover, :focus-visible, [data-resizing])::before {
+  background: var(--erp-primary);
+}
+
+.app-split-divider:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--erp-primary);
+  outline-offset: -2px;
+}
+
+.app-split-divider[data-resizing] {
+  z-index: 6;
+}
+
+.app-split-divider[data-resizing]::before {
+  height: 100%;
+}
+
+.app-workspace-splitter > .ant-splitter-bar:focus-visible > .ant-splitter-bar-dragger {
+  outline: 2px solid var(--erp-primary);
+  outline-offset: -2px;
+}

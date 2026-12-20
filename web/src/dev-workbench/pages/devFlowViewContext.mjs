@@ -1,6 +1,8 @@
 import { WorkflowTaskDiscoveryCatalog as tasks } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
+import { fulfillmentRoleOptions } from '../../erp/utils/workflowFulfillment.mjs'
 import { isWorkflowBusinessChainException } from '../../erp/utils/workflowBusinessChain.mjs'
-import { DEV_FLOW_STATE_QUERY_KEYS as keys } from './devFlowStateQuery.mjs'
+import { selectFulfillmentException } from '../config/devFulfillmentPresentation.mjs'
+import { DEV_FLOW_FINANCE_RELATIONS_TAB, DEV_FLOW_STATE_QUERY_KEYS as keys } from './devFlowStateQuery.mjs'
 
 export const FLOW_READING_CONTEXT_KEYS = [
   keys.financeFact,
@@ -75,6 +77,37 @@ export function resolveDevFlowViewContext({
     return null
   }
   return { chainKey: chain.key, nodeKey: nodeKey || '' }
+}
+
+// Reading references describe the user's starting point. They must never
+// populate the task finder, restrict permissions, or stand in for a task.
+export function flowCheckReference(params, chain, relations, source) {
+  const nodeKey = params.get(keys.node)
+  const node = chain?.nodes.find((item) => item.key === nodeKey)
+  const parts = [chain?.label, node?.label]
+  if (chain && !nodeKey && source?.chainKey === chain.key) parts.push(source.reference)
+  const exception = params.get(keys.exception)
+  if (exception) {
+    const { origin, guide, plan, selected } = selectFulfillmentException({
+      guideKey: exception,
+      originStage: params.get(keys.exceptionOrigin),
+      planKey: params.get(keys.exceptionDecision),
+      stepKey: params.get(keys.exceptionStep),
+    })
+    parts.push(origin?.label, guide?.label, plan?.label, selected?.label)
+  } else if (params.get(keys.roleTab) === DEV_FLOW_FINANCE_RELATIONS_TAB) {
+    parts.push('财务关联概览')
+  } else {
+    const group = relations.find(({ stage }) => stage.stage === params.get(keys.roleStage))
+    const substep = group?.stage.subflow?.nodes.find(({ key }) => key === params.get(keys.roleSubstep))
+    const action = group?.actions.find(({ key }) => key === params.get(keys.relationAction))
+    parts.push(group?.stage.label, substep?.label, action?.label)
+  }
+  const role = params.get(keys.role)
+  if (role && role !== 'all') {
+    parts.push(fulfillmentRoleOptions.find((option) => option.value === role)?.label)
+  }
+  return [...new Set(parts.filter(Boolean))].join(' / ')
 }
 
 export function getDevTaskReadingSelection(task) {

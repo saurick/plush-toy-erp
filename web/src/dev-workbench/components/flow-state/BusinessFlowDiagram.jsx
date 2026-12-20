@@ -1,5 +1,5 @@
 import React, { useContext, useMemo, useState } from 'react'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import DiagramTypeLegend from '@/common/components/diagram/DiagramTypeLegend.jsx'
 import {
   buildBusinessFlowMermaid,
@@ -27,6 +27,7 @@ export default function BusinessFlowDiagram({
   relationships = false,
   detailed = false,
   legend,
+  connectionScope,
 }) {
   const [localKey, setLocalKey] = useState(null)
   const [status, setStatus] = useState('loading')
@@ -56,6 +57,11 @@ export default function BusinessFlowDiagram({
       ),
     [flow, role, matchingKeys, runtimeKey, detailed]
   )
+  const connectionLegend = useMemo(() => connectionScope ? {
+    scope: connectionScope,
+    nodes: graph.nodes,
+    edges: graph.edges.map((edge) => ({ ...edge, kind: edge.connectionKind, label: edge.action })),
+  } : undefined, [graph, connectionScope])
   const selected = selectedKey === undefined ? localKey : selectedKey
   const selectEdges = Boolean(onSelectEdge)
   const interactiveEdges = useMemo(
@@ -94,8 +100,8 @@ export default function BusinessFlowDiagram({
             <p>
               {label} · {index + 1}/{printGraphs.length}，跨段按同名对象衔接
             </p>
-            <MermaidDiagram
-              chart={part.chart}
+            <DiagramViewer
+              graph={part}
               label={`${label}打印图 ${index + 1}`}
               printSize
               themeMode="light"
@@ -115,8 +121,9 @@ export default function BusinessFlowDiagram({
           </section>
         ))
       ) : (
-        <MermaidDiagram
-          chart={graph.chart}
+        <DiagramViewer
+          graph={graph}
+          connectionLegend={connectionLegend}
           label={label}
           detailed={detailed}
           heading={title ? (
@@ -156,12 +163,14 @@ export default function BusinessFlowDiagram({
         />
       )}
       <DiagramTypeLegend types={graph.types} domains={graph.domains} />
-      <p className="erp-dev-business-flow__legend">
-        {legend ??
-          (relationships
-            ? '实线：依赖 · 虚线：分支或纠正 · 点选对象查看条件。'
-            : '实线：办理路径 · 虚线：分支或回接。')}
-      </p>
+      {!connectionScope && (
+        <p className="erp-dev-business-flow__legend">
+          {legend ??
+            (relationships
+              ? '实线：依赖 · 虚线：分支或纠正 · 点选对象查看条件。'
+              : '实线：办理路径 · 虚线：分支或回接。')}
+        </p>
+      )}
       {printConditions.length ? (
         <dl className="erp-dev-business-flow__print-conditions">
           {printConditions.map((edge) => (

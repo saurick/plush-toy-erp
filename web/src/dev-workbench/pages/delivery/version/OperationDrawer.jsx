@@ -12,7 +12,7 @@ import {
 } from './shared.jsx'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
 import { OperationEvidence } from './OperationEvidence.jsx'
-import { DevTimingBars } from '../../../components/DevPipelineTimingPanel.jsx'
+import { DevTimingBars } from '../../../components/DevTimingBars.jsx'
 import useDirectoryReading from '../../../hooks/useDirectoryReading.js'
 import {
   deliveryOperationMessagePresentation,
@@ -73,7 +73,6 @@ function OperationDetailContent({
   operationServerDigest,
   operationTargetMetricItems,
   operationWebDigest,
-  renderOperationActions,
 }) {
   const prefix = useId()
   const contentRef = useRef(null)
@@ -146,7 +145,6 @@ function OperationDetailContent({
               <Tag>{deliveryTargetLabel(operationDetail.target)}</Tag>
               <Text code>{shortGitSha(operationDetail.gitSha)}</Text>
             </Space>
-            {renderOperationActions(operationDetail, { detail: true })}
             <Space wrap size={[12, 4]}>
               <DevTimestamp
                 value={operationDetail.createdAt}

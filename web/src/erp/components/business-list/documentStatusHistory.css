@@ -1,0 +1,148 @@
+.erp-status-history {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.erp-status-history > div {
+  width: 100%;
+}
+
+.erp-status-history__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--erp-border);
+}
+
+.erp-status-history__summary > :last-child:not(:only-child),
+.erp-status-history__account,
+.erp-status-history__head time,
+.erp-status-history__change,
+.erp-status-history__entry dt {
+  color: var(--erp-text-muted);
+}
+
+.erp-status-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--erp-business-tone);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.erp-status-history__timeline {
+  --status-marker: 24px;
+  --status-inset: calc(var(--status-marker) + 10px);
+  --status-space: 15px;
+
+  container: status-history / inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.erp-status-history__entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding-block: var(--status-space);
+}
+
+.erp-status-history__entry:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(var(--status-marker) / 2 - 0.5px);
+  inset-block: calc(var(--status-space) + var(--status-marker) + 3px) calc(3px - var(--status-space));
+  width: 1px;
+  background: var(--erp-border-strong);
+}
+
+.erp-status-history__head {
+  display: grid;
+  grid-template-columns: minmax(calc(var(--status-inset) + 6em), max-content) minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  align-items: center;
+}
+
+.erp-status-history__actor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+}
+
+.erp-status-history__head time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.erp-status-history__change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-inline-start: var(--status-inset);
+  gap: 4px 10px;
+}
+
+.erp-status-history__change strong {
+  color: var(--erp-text);
+}
+
+.erp-status-history__entry dl {
+  display: grid;
+  grid-template-columns: fit-content(36%) minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  margin-inline-start: var(--status-inset);
+}
+
+.erp-status-history__entry dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.erp-status-history__note {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--erp-text-muted);
+  background: var(--erp-surface-bg-soft);
+  padding: 9px 12px;
+  border-radius: 6px;
+  margin: 8px 0 0 var(--status-inset);
+  text-wrap: pretty;
+}
+
+@container status-history (max-width: 600px) {
+  .erp-status-history__head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .erp-status-history__actor {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-inline-start: var(--status-inset);
+  }
+}
+
+@container status-history (max-width: 350px) {
+  .erp-status-history__head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .erp-status-history__head time {
+    margin-inline-start: var(--status-inset);
+    white-space: normal;
+  }
+}

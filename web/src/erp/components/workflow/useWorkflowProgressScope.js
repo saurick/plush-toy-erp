@@ -1,6 +1,8 @@
 import React from 'react'
 import { getWorkflowTaskHandlingChain } from '../../api/workflowApi.mjs'
 import { createLatestRequestCoordinator } from '../../hooks/useLatestRequestCoordinator.js'
+import { isSourceActionPermissionDenied } from '../../utils/sourceActionAccess.mjs'
+import { RpcErrorCode } from '../../../common/consts/errorCodes.generated.js'
 
 const PAGE_SIZE = 100
 
@@ -12,7 +14,7 @@ export default function useWorkflowProgressScope({
   taskID,
   view,
   sourceKey = '',
-  restoreOffset = 0,
+  onUnavailable,
 }) {
   const reads = React.useMemo(createLatestRequestCoordinator, [])
   const key = JSON.stringify([identity, view, sourceKey])
@@ -64,8 +66,16 @@ export default function useWorkflowProgressScope({
           }
         })
       },
-      () => {
+      (error) => {
         if (!read.isCurrent()) return
+        if (isSourceActionPermissionDenied(error)) {
+          onUnavailable('denied')
+          return
+        }
+        if (Number(error?.code) === RpcErrorCode.RESOURCE_NOT_FOUND || Number(error?.httpStatus) === 404) {
+          onUnavailable('missing')
+          return
+        }
         setResult((previous) =>
           offset && previous?.key === key
             ? { ...previous, failedOffset: offset, retry, error: true }
@@ -74,7 +84,7 @@ export default function useWorkflowProgressScope({
       }
     ).finally(read.finish)
     return () => reads.abortAll()
-  }, [identity, key, offset, pageSource, retry, taskID, view, readSequence, reads])
+  }, [identity, key, offset, pageSource, retry, taskID, view, onUnavailable, readSequence, reads])
   const current = result?.key === key ? result : null
   const busy =
     !current ||
@@ -93,21 +103,10 @@ export default function useWorkflowProgressScope({
           }
     )
   }, [busy, current, key, offset, pageSource, retry])
-  React.useEffect(() => {
-    if (
-      current?.truncated &&
-      !current.error &&
-      !busy &&
-      offset < restoreOffset
-    ) {
-      next()
-    }
-  }, [current, offset, restoreOffset, busy, next])
   return {
     items: current?.items,
     sourceKey: current?.sourceKey,
     sources: sourceOptions?.identity === identity ? sourceOptions.sources : [],
-    offset: current?.offset || 0,
     truncated: Boolean(current?.truncated),
     error: !busy && Boolean(current?.error),
     busy,

@@ -1,6 +1,6 @@
 import React from 'react'
 import { Button } from 'antd'
-import { CloseOutlined, LeftOutlined } from '@ant-design/icons'
+import { CloseOutlined } from '@ant-design/icons'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import FilterSelect from '@/common/components/select/FilterSelect'
@@ -67,6 +67,11 @@ export default function TaskFulfillmentGuide({
   const detailID = React.useId()
   const overviewRef = React.useRef(null)
   const openerRef = React.useRef(null)
+  const openerByEntry = React.useRef(new Map())
+  React.useLayoutEffect(() => {
+    const opener = openerByEntry.current.get(location.key)
+    if (opener?.isConnected) opener.focus({ preventScroll: true })
+  }, [location.key])
   const exceptionTypeRef = React.useRef(null)
   const view = scoped ? 'main' : searchParams.get(queryKeys.roleTab) || 'main'
   const showMain = view === 'main'
@@ -110,6 +115,9 @@ export default function TaskFulfillmentGuide({
   const update = (change, rememberOpener = false) => {
     if (rememberOpener) {
       openerRef.current = document.activeElement?.closest('button, [role="button"]')
+      const entries = openerByEntry.current
+      entries.set(location.key, openerRef.current)
+      if (entries.size > 32) entries.delete(entries.keys().next().value)
     }
     setSearchParams(
       (previous) => {
@@ -204,6 +212,14 @@ export default function TaskFulfillmentGuide({
             onChange={(key) => key ? openException(catalog.exception_guides.find((guide) => guide.key === key)) : closeDetail()}
           />
         ) : null}
+        {onOpenView && !showPorts && (
+          <Button
+            className="erp-dev-fulfillment-guide__check"
+            onClick={() => onOpenView('tracking', {}, { freshLookup: true, returnFocusLabel: '按单核对' })}
+          >
+            按单核对
+          </Button>
+        )}
       </div>
       {showFinance ? <FinanceRelationshipsView catalog={businessCatalog} /> : showPorts ? (
         <React.Suspense fallback={<Empty variant="compact" state="loading" description="正在读取节点目录…" />}>
@@ -239,6 +255,8 @@ export default function TaskFulfillmentGuide({
             </div>
           ) : (
             <FulfillmentChainCanvas
+              businessCatalog={businessCatalog}
+              relationByStage={relationByStage}
               role={role}
               matchingStages={filtered ? matchingStages : null}
               selectedStage={detailStep?.stage}
@@ -259,15 +277,6 @@ export default function TaskFulfillmentGuide({
         >
           <div className="erp-dev-fulfillment-guide__detail-heading">
             <div className="erp-dev-fulfillment-guide__detail-title">
-              {canReturn ? (
-                <Button
-                  icon={<LeftOutlined />}
-                  aria-label={`返回 ${currentLabel}`}
-                  onClick={closeDetail}
-                >
-                  返回 {currentLabel}
-                </Button>
-              ) : null}
               <h3>
                 {selection?.invalid
                   ? '异常链接不可用'

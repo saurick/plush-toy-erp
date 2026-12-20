@@ -103,7 +103,7 @@ func TestSourceDocumentPostgresSalesOrderExportSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	type outcome struct {
-		rows []*biz.SalesOrder
+		rows *biz.SalesOrderExportResult
 		err  error
 	}
 	completed := make(chan outcome, 1)
@@ -129,10 +129,10 @@ func TestSourceDocumentPostgresSalesOrderExportSnapshot(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("snapshot export did not finish")
 	}
-	if got.err != nil || len(got.rows) != len(orders) {
-		t.Fatalf("rows=%d err=%v", len(got.rows), got.err)
+	if got.err != nil || len(got.rows.Orders) != len(orders) {
+		t.Fatalf("rows=%d err=%v", len(got.rows.Orders), got.err)
 	}
-	for i, row := range got.rows {
+	for i, row := range got.rows.Orders {
 		if row.ID != orders[len(orders)-1-i].ID {
 			t.Fatalf("unstable membership/order at %d: %d", i, row.ID)
 		}
@@ -142,7 +142,7 @@ func TestSourceDocumentPostgresSalesOrderExportSnapshot(t *testing.T) {
 	}
 	query.ID, query.Filter.LifecycleScope = orders[0].ID, "all"
 	rows, err := repo.ExportSalesOrders(ctx, query)
-	if err != nil || len(rows) != 1 || rows[0].OrderTotal == nil || !rows[0].OrderTotal.Equal(decimal.NewFromInt(200)) || *rows[0].ItemCount != 2 || *rows[0].EngineeringMaterialStatus != "BOSS_APPROVED" {
+	if err != nil || len(rows.Orders) != 1 || rows.Orders[0].OrderTotal == nil || !rows.Orders[0].OrderTotal.Equal(decimal.NewFromInt(200)) || *rows.Orders[0].ItemCount != 2 || *rows.Orders[0].EngineeringMaterialStatus != "BOSS_APPROVED" {
 		t.Fatalf("subsequent exact snapshot rows=%v err=%v", rows, err)
 	}
 }
@@ -152,18 +152,18 @@ func TestSourceDocumentPostgresSalesOrderExportBudgets(t *testing.T) {
 	ctx := context.Background()
 	query := biz.SalesOrderExportQuery{Filter: biz.SalesOrderFilter{CustomerID: orders[0].CustomerID, LifecycleScope: "all", SortBy: "updated_at", SortDirection: "desc"}}
 	if rows, err := repo.ExportSalesOrders(ctx, query); !errors.Is(err, biz.ErrSalesOrderExportLimit) || rows != nil {
-		t.Fatalf("row limit: rows=%d err=%v", len(rows), err)
+		t.Fatalf("row limit: rows=%d err=%v", len(rows.Orders), err)
 	}
 	client.SalesOrder.DeleteOneID(orders[len(orders)-1].ID).ExecX(ctx)
 	rows, err := repo.ExportSalesOrders(ctx, query)
-	if err != nil || len(rows) != biz.SalesOrderExportMaxRows {
-		t.Fatalf("boundary rows=%d err=%v", len(rows), err)
+	if err != nil || len(rows.Orders) != biz.SalesOrderExportMaxRows {
+		t.Fatalf("boundary rows=%d err=%v", len(rows.Orders), err)
 	}
 	// A single growing JSON snapshot must be rejected before it is loaded in Go.
 	client.SalesOrder.UpdateOneID(orders[0].ID).SetCustomerSnapshot(map[string]any{"payload": strings.Repeat("中", biz.SalesOrderExportMaxBytes/3+1)}).SaveX(ctx)
 	query.ID = orders[0].ID
 	if rows, err := repo.ExportSalesOrders(ctx, query); !errors.Is(err, biz.ErrSalesOrderExportLimit) || rows != nil {
-		t.Fatalf("stored-byte limit: rows=%d err=%v", len(rows), err)
+		t.Fatalf("stored-byte limit: rows=%d err=%v", len(rows.Orders), err)
 	}
 	query.ID = orders[len(orders)-1].ID
 	if _, err := repo.ExportSalesOrders(ctx, query); !errors.Is(err, biz.ErrSalesOrderNotFound) {
@@ -172,7 +172,7 @@ func TestSourceDocumentPostgresSalesOrderExportBudgets(t *testing.T) {
 	query.ID = 0
 	query.Filter.Keyword = "no-matching-sales-export"
 	rows, err = repo.ExportSalesOrders(ctx, query)
-	if err != nil || rows == nil || len(rows) != 0 {
+	if err != nil || rows == nil || rows.Orders == nil || len(rows.Orders) != 0 {
 		t.Fatalf("empty snapshot: rows=%v err=%v", rows, err)
 	}
 }

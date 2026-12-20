@@ -1,0 +1,56 @@
+.erp-proposal__route {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 24px;
+}
+
+.erp-proposal__image { display: block; width: 100%; height: auto; }
+.erp-proposal__route > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-content: start;
+}
+.erp-proposal__rules p, .erp-proposal__check p { line-height: 1.8; margin: 4px 0 12px; }
+.erp-proposal__tools, .erp-proposal__facts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.erp-proposal__facts {
+  background: var(--erp-surface-bg-soft);
+  border-radius: 6px;
+  padding: 12px 16px;
+  gap: 10px 28px;
+}
+.erp-proposal__facts strong { color: var(--erp-primary-strong); }
+.erp-proposal__table .erp-scene__grid { min-width: 790px; }
+.erp-proposal__table .erp-scene__grid :is(th,td) { text-align: start; white-space: normal; }
+.erp-proposal__table .erp-scene__grid td:last-child { max-width: 30em; }
+.erp-proposal__table .erp-scene__grid td:first-child { width: 64px; }
+.erp-proposal__table .erp-scene__grid th[scope="row"] { max-width: 18em; }
+.erp-proposal__table .erp-scene__grid td:nth-child(3) { min-width: 6em; }
+.erp-proposal__table .erp-scene__grid td:nth-child(4) { min-width: 11em; }
+.erp-proposal__table [data-pending="true"], .erp-proposal__exceptions { color: var(--erp-warning-text); }
+.erp-proposal__exceptions { padding: 10px 14px; border: 1px solid var(--erp-border); border-radius: 6px; line-height: 1.8; background: var(--erp-surface-bg-soft); }
+.erp-proposal__table small, .erp-proposal__route small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--erp-text-muted);
+}
+.erp-proposal__route .erp-scene__stage { height: auto; margin-top: 8px; min-height: 60px; }
+.erp-proposal__route .erp-scene__stage > span { color: var(--erp-text-muted); }
+.erp-proposal__detail { padding: 0 22px; border-inline-start: 1px solid var(--erp-border); }
+.erp-proposal__detail ol { max-height: 49vh; overflow: auto; }
+.erp-scene summary { color: var(--erp-primary-strong); cursor: pointer; }
+.erp-proposal__route ol, .erp-scene details ol { padding-inline-start: 24px; }
+.erp-proposal__route li, .erp-scene details li { padding: 5px 0; }
+.erp-proposal__check { padding: 16px 20px; background: var(--erp-surface-bg-soft); border-radius: 8px; }
+
+@container business-scene (max-width: 840px) {
+  .erp-proposal__route { grid-template-columns: minmax(0, 1fr); }
+  .erp-proposal__detail { padding: 0; border: 0; }
+}

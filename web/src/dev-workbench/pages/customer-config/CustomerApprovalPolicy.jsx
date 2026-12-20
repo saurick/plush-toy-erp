@@ -1,6 +1,6 @@
 import { Tag, Typography } from 'antd'
 import { Link } from 'react-router-dom'
-import { Markdown } from '@/common/components/markdown'
+import WorkbenchMarkdown from '../../components/WorkbenchMarkdown.jsx'
 import { PERMISSION_CENTER_TAB_KEYS } from '@/common/consts/permissionCenterTabs.mjs'
 import policySource from '../../../../../docs/architecture/配置与权限策略.md?raw'
 import { WorkbenchNotice, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
@@ -27,7 +27,7 @@ export default function CustomerApprovalPolicy() {
       )}
     >
       {approvalRule ? (
-        <Markdown source={approvalRule} />
+        <WorkbenchMarkdown source={approvalRule} />
       ) : (
         <WorkbenchNotice tone="warning" title="审批规则说明暂不可用" />
       )}

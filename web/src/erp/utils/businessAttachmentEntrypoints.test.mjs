@@ -27,7 +27,7 @@ test('page-level attachment entrypoints open attachments through modal actions',
     let attachmentSource = source
     if (relativePath === '../mobile/components/MobileTaskDetailScreen.jsx') {
       assert.match(source, /import MobileTaskAttachments from '\.\/MobileTaskAttachments\.jsx'/u)
-      assert.match(source, /<MobileTaskAttachments task=\{selectedTask\} canManage=\{canManageAttachments\}\s*\/>/u)
+      assert.match(source, /<MobileTaskAttachments task=\{selectedTask\} canManage=\{canManageAttachments\} compact=\{inlineReview\}\s*\/>/u)
       attachmentSource = readFileSync(new URL('../mobile/components/MobileTaskAttachments.jsx', import.meta.url), 'utf8')
       assert.match(attachmentSource, /<BusinessAttachmentModalButton/u)
       assert.match(attachmentSource, /ownerType="workflow_task"/u)
@@ -60,7 +60,9 @@ test('BusinessAttachmentModalButton is the only page-level wrapper around Busine
   assert(source.includes('BusinessAttachmentPanel'))
   assert(source.includes('<BusinessModal'))
   assert(source.includes('allowPendingAttachmentsWithoutOwner={false}'))
-  assert(source.includes('<PaperClipOutlined aria-hidden="true" />'))
+  assert(source.includes('icon={recordActionIcons.attachment}'))
+  const icons = readFileSync(new URL('../components/business-list/recordActionIcons.jsx', import.meta.url), 'utf8')
+  assert(icons.includes('attachment: <PaperClipOutlined aria-hidden="true" />'))
 })
 
 test('read-only attachment panels do not expose a fake upload control', () => {

@@ -2,6 +2,8 @@ import { exerciseTableScrollControls } from './tableScrollControlAssertions.mjs'
 import { styleRpcResult } from './rpcMockResult.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertAntdModalCentered } from './modalAssertions.mjs'
+import { openBusinessPageGuide } from './businessPageHelpScenarios.mjs'
+import { ENGINEERING_MATERIAL_HELP } from '../../src/erp/config/engineeringMaterialHelp.mjs'
 
 export function summaryFixture(inventoryStatus = 'AVAILABLE', empty = false) {
   const items = Array.from({ length: 16 }, (_, index) => ({
@@ -29,6 +31,7 @@ export function summaryFixture(inventoryStatus = 'AVAILABLE', empty = false) {
       pre_shipment_sample_quantity: index ? '5' : '12',
       production_quantity: String(quantity),
       order_date: '2026-09-25',
+      bom_id: index + 1,
       bom_version: `BOM-${index + 1}`,
       bom_item_id: item.material_id * 10 + index,
       position: index ? '耳朵' : '身体',
@@ -157,6 +160,19 @@ export function createMaterialSummaryScenarios({
         })
       },
       verify: async (page) => {
+        const checkSummaryHelp = async (summary) => {
+          const { title, task } = ENGINEERING_MATERIAL_HELP
+          const help = summary.getByRole('button', { name: `查看${title}页面说明`, exact: true })
+          await openBusinessPageGuide(page, help)
+          const guide = page.getByRole('dialog', { name: `${title}怎么用`, exact: true })
+          await guide.getByText(task, { exact: true }).waitFor()
+          await guide.getByRole('button', { name: '我知道了' }).click()
+          await guide.waitFor({ state: 'hidden' })
+          await waitForFiniteAnimations(page)
+          assert.equal(await summary.isVisible(), true)
+          assert.equal(await help.evaluate((el) => el === document.activeElement), true)
+          assert.equal(await help.getAttribute('aria-expanded'), 'false')
+        }
         await page
           .getByRole('button', {
             name: '查看审核工程用料详情',
@@ -170,6 +186,7 @@ export function createMaterialSummaryScenarios({
           const summary = page.locator('.erp-material-summary-modal')
           await summary.getByRole('heading', { name: /米白短毛绒$/u }).waitFor()
           await assertAntdModalCentered(page, summary, '手机材料汇总')
+          await checkSummaryHelp(summary)
           const box = await summary.boundingBox()
           const { width, height } = page.viewportSize()
           assert(Math.abs(box.width - width) <= 1 && Math.abs(box.height - height) <= 1, '手机材料汇总占满可用区域')
@@ -189,7 +206,7 @@ export function createMaterialSummaryScenarios({
         })
         await trigger.waitFor()
         await drawer.locator('[data-testid="workflow-task-handling-chain"][data-process-state="ready"]').waitFor()
-        assert.equal(reads, 2, '模拟运行的 StrictMode 双挂载仅核对处理链，汇总弹窗尚未读取')
+        assert.equal(reads, 1, '真实应用通过浏览器拦截 RPC，打开汇总前只读取一次处理链')
         await trigger.scrollIntoViewIfNeeded()
         const taskScroll = await drawer
           .locator('.ant-drawer-body')
@@ -200,8 +217,8 @@ export function createMaterialSummaryScenarios({
         await trigger.click()
         const dialog = page.locator('.erp-material-summary-modal')
         await dialog.getByText('米白短毛绒', { exact: true }).waitFor()
+        await checkSummaryHelp(dialog)
         assert.deepEqual(readRequests, [
-          { sales_order_id: 101, request_id: 51 },
           { sales_order_id: 101, request_id: 51 },
           { sales_order_id: 101, request_id: 51, preview: false },
         ])
@@ -303,7 +320,7 @@ export function createMaterialSummaryScenarios({
         await dialog.waitFor({ state: 'detached' })
         assert(await drawer.isVisible(), '关闭汇总应保留原任务')
         await page.waitForFunction(
-          () => document.activeElement?.textContent?.trim() === '查看材料汇总'
+          () => document.activeElement?.getAttribute('aria-label') === '查看材料汇总'
         )
         assert.equal(
           await trigger.evaluate((node) => node === document.activeElement),

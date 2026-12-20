@@ -11,9 +11,10 @@ function readSource(relativePath) {
   )
 }
 
-test('audit logs use the shared list and an explicit detail drawer on every screen size', () => {
+test('audit logs use the shared list and adjacent detail on wide lists and a drawer in narrow panes', () => {
   const source = readSource('../pages/AuditLogsPage.jsx')
   for (const component of [
+    'RecordDetailLayout',
     'BusinessPageLayout',
     'BusinessOperationPanel',
     'BusinessDataTable',
@@ -22,27 +23,33 @@ test('audit logs use the shared list and an explicit detail drawer on every scre
     assert.ok(source.includes(`<${component}`))
   }
   assert.match(source, /onRow=\{openDetailFromRow\}/u)
-  assert.match(source, /<Button\s+data-audit-detail-trigger[\s\S]*?>\s*查看详情\s*<\/Button>/u)
+  assert.match(source, /rowSelection=\{\{\s*type: 'radio',\s*selectedRowKeys: detailOpen && selectedEvent \? \[selectedEventId\] : \[\]/u)
+  assert.match(source, /onSelect: .*=> openDetail\(record, event\.target\.closest\('tr'\)\)/u)
+  assert.doesNotMatch(source, /data-audit-detail-trigger|detailColumn|查看详情/u)
+  assert.match(source, /columns=\{tableColumns\}/u)
+  assert.match(source, /recordDetailRow\(/u)
+  assert.match(source, /open=\{!preview\.wide && detailOpen && Boolean\(selectedEvent\)\}/u)
   assert.match(source, /width=\{screens.md \? 640 : '100%'\}/u)
   assert.match(source, /rootClassName="erp-audit-detail-drawer"/u)
   assert.doesNotMatch(source, /erp-audit-workspace|erp-audit-event-list/u)
   assert.match(source, /listAllPaginatedRecords/u)
 })
 
-test('audit logs preserve drawer focus return, request recovery and honest page-risk scope', () => {
+test('audit logs preserve drawer focus return, request recovery and server-side risk and export scope', () => {
   const source = readSource('../pages/AuditLogsPage.jsx')
-  assert.match(source, /const trigger = event\?\.currentTarget/u)
-  assert.match(source, /onClose=\{viewingTracking \? returnToRecord : closeDetailDrawer\}/u)
+  assert.match(source, /eventTriggerRef.current = row/u)
+  assert.match(source, /onClose=\{viewingDocument \? returnFromDocument : viewingTracking \? returnToRecord : closeDetail\}/u)
   assert.match(source, /keyboard[\s\S]*?maskClosable[\s\S]*?destroyOnHidden/u)
   assert.match(source, /restoreEventTriggerFocus/u)
   assert.match(source, /setEvents\(\[\]\)/u)
   assert.match(source, /setSelectedEventId\(null\)/u)
   assert.match(source, /message="操作记录加载失败"/u)
   assert.match(source, /onClick=\{loadData\}/u)
-  assert.match(source, /aria-label="本页风险"/u)
-  assert.match(source, /本页风险：\{riskLabelMap\[riskFilter\]\}/u)
-  assert.match(source, /翻页后按新一页筛选/u)
-  assert.match(source, /清空本页风险条件后，可导出完整筛选结果/u)
+  assert.match(source, /aria-label="风险等级"/u)
+  assert.match(source, /riskLevel: riskFilter/u)
+  assert.match(source, /recordIdentityKey: auditRowKey/u)
+  assert.doesNotMatch(source, /本页风险|events\.filter\(/u)
+  assert.match(source, /documentID: event\.payload\.target\.id/u)
 })
 
 test('audit logs visible summary uses registered labels and safe business copy', () => {

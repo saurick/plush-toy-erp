@@ -918,6 +918,7 @@ quality_affected:
       if [[ "$effective_mode" == "affected" ]]; then
         bash scripts/qa/affected.sh --base "$range" --run
       else
+        node scripts/qa/plush-erp-mcp.mjs --full-plan "$plan_file"
         node scripts/qa/run-gate-with-receipt.mjs --gate full
       fi
       if [[ "$source_archive" == "true" ]]; then

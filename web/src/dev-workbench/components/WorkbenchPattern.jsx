@@ -1,5 +1,5 @@
 import React, { useCallback, useId, useLayoutEffect, useRef } from 'react'
-import { Progress } from 'antd'
+import { Progress, Tooltip } from 'antd'
 import { Link } from 'react-router-dom'
 import {
   CheckCircleOutlined,
@@ -8,16 +8,45 @@ import {
   InfoCircleOutlined,
   LoadingOutlined,
 } from '@ant-design/icons'
+import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import '../styles/dev-workbench-pattern.css'
 
+// 页头由 DevPageHeader 提供。只给独立的操作、内容分区绘制表面，内部控件保留自身布局。
+function Surface({
+  as: Element = 'div', kind = 'content', flush = false, className = '', children, ...props
+}, ref) {
+  return (
+    <Element
+      {...props}
+      ref={ref}
+      data-workbench-area={kind}
+      className={`erp-workbench-surface${flush ? ' erp-workbench-surface--flush' : ''} ${className}`.trim()}
+    >
+      {children}
+    </Element>
+  )
+}
+
+export const WorkbenchSurface = React.forwardRef(Surface)
+
 // The catalogue stays mounted while its reader changes, so peers remain directly reachable.
 export function WorkbenchReading({ items = [], catalog, value, onChange, label = '目录', detailLabel, detailVisible = true, children, className = '' }) {
+  const catalogId = useId()
   const title = label.endsWith('目录') ? label : `${label}目录`
   return (
-    <div className={`erp-workbench-reading${catalog ? ' erp-workbench-reading--custom-catalog' : ''}${detailVisible ? '' : ' erp-workbench-reading--catalog-only'} ${className}`}>
-      <Directory className="erp-workbench-reading__catalog" aria-label={label} title={catalog ? null : <strong>{title}</strong>}>
+    <SplitLayout
+      className={`erp-workbench-reading ${className}`}
+      resizable
+      label={`调整${title}宽度`}
+      controls={catalogId}
+      storageKey={`plush_dev_reading_width_${label}`}
+      min={catalog ? 216 : 150}
+      minOther={480}
+      stackAt={688}
+    >
+      <Directory id={catalogId} className="erp-workbench-reading__catalog" aria-label={label} title={catalog ? null : <strong>{title}</strong>}>
         {catalog || (
           <div className="erp-directory-list">
             {items.map((item) => item.to ? (
@@ -31,11 +60,35 @@ export function WorkbenchReading({ items = [], catalog, value, onChange, label =
         )}
       </Directory>
       {detailVisible ? <section className="erp-workbench-reading__body" aria-label={detailLabel}>{children}</section> : null}
-    </div>
+    </SplitLayout>
   )
 }
 
 // Page families compose these parts; data identity, permissions and operations stay with the caller.
+export function WorkbenchSectionHeading({ title, titleId, headingLevel = 2, description, actions, tools }) {
+  const Heading = `h${headingLevel}`
+  return title || actions || tools ? (
+    <header className="erp-workbench-section__heading">
+      <div className="erp-workbench-section__title">
+        {title ? <Heading id={titleId}>{title}</Heading> : null}
+        {description ? (
+          <div className="erp-workbench-section__description">
+            {description}
+          </div>
+        ) : null}
+      </div>
+      {actions ? (
+        <div className="erp-workbench-section__actions">{actions}</div>
+      ) : null}
+      {tools ? (
+        <div className="erp-workbench-section__tools">{tools}</div>
+      ) : null}
+    </header>
+  ) : description ? (
+    <div className="erp-workbench-section__description">{description}</div>
+  ) : null
+}
+
 export function WorkbenchSection({
   title,
   titleId,
@@ -44,6 +97,8 @@ export function WorkbenchSection({
   actions,
   tools,
   footer,
+  separate = false,
+  controls,
   flat = false,
   className = '',
   children,
@@ -51,50 +106,44 @@ export function WorkbenchSection({
 }) {
   const generatedId = useId()
   const id = titleId || generatedId
-  const Heading = `h${headingLevel}`
+  const split = separate || Boolean(controls)
+  const heading = <WorkbenchSectionHeading title={title} titleId={id} headingLevel={headingLevel} description={description} actions={actions} tools={tools} />
+  const body = (
+    <>
+      {children}
+      {footer ? <footer className="erp-workbench-section__footer">{footer}</footer> : null}
+    </>
+  )
+  // 已有独立表格或图形容器时使用 flat，避免外层白底覆盖分区间距。
   return (
     <section
+      data-workbench-area={flat || split ? undefined : 'content'}
       aria-labelledby={title && !props['aria-label'] ? id : undefined}
       {...props}
-      className={`erp-workbench-section${flat ? ' erp-workbench-section--flat' : ''} ${className}`}
+      className={`erp-workbench-section${flat || split ? ' erp-workbench-section--flat' : ''} ${className}`}
     >
-      {title || actions || tools ? (
-        <header className="erp-workbench-section__heading">
-          <div className="erp-workbench-section__title">
-            {title ? <Heading id={id}>{title}</Heading> : null}
-            {description ? (
-              <div className="erp-workbench-section__description">
-                {description}
-              </div>
-            ) : null}
-          </div>
-          {actions ? (
-            <div className="erp-workbench-section__actions">{actions}</div>
-          ) : null}
-          {tools ? (
-            <div className="erp-workbench-section__tools">{tools}</div>
-          ) : null}
-        </header>
-      ) : description ? (
-        <div className="erp-workbench-section__description">{description}</div>
-      ) : null}
-      {children}
-      {footer ? (
-        <footer className="erp-workbench-section__footer">{footer}</footer>
-      ) : null}
+      {split ? (
+        <WorkbenchSurface kind="operations">
+          {heading}
+          {controls}
+        </WorkbenchSurface>
+      ) : heading}
+      {split && !flat ? <WorkbenchSurface className="erp-workbench-stack">{body}</WorkbenchSurface> : body}
     </section>
   )
 }
 
 export function WorkbenchToolbar({
   children,
+  surface = false,
   actions,
   tools,
   className = '',
   ...props
 }) {
+  const Bar = surface ? WorkbenchSurface : 'div'
   return (
-    <div {...props} className={`erp-workbench-toolbar ${className}`}>
+    <Bar {...props} {...(surface ? { kind: 'operations' } : {})} className={`erp-workbench-toolbar ${className}`}>
       <div className="erp-workbench-toolbar__controls">
         {children}
         {actions ? (
@@ -104,7 +153,7 @@ export function WorkbenchToolbar({
       {tools ? (
         <div className="erp-workbench-toolbar__tools">{tools}</div>
       ) : null}
-    </div>
+    </Bar>
   )
 }
 
@@ -118,6 +167,31 @@ export function WorkbenchFacts({ items, className = '', layout, ...props }) {
         </div>
       ))}
     </dl>
+  )
+}
+
+const stepMarks = { passed: '✓', failed: '×', running: '▶', pending: '…', blocked: '!', drift: '△', not_proven: '?' }
+
+// 编号取自各自的批次或阶段，筛选后仍可对照原始记录。
+export function WorkbenchStepStrip({ label, items, value, onChange, opensDialog = false }) {
+  return (
+    <div className="erp-workbench-step-strip" role="group" aria-label={label}>
+      {items.map(({ key, status, title, number }) => (
+        <Tooltip title={title} key={key} trigger={['hover', 'focus']}>
+          <button
+            type="button"
+            data-status={status}
+            aria-label={title}
+            aria-haspopup={opensDialog ? 'dialog' : undefined}
+            aria-pressed={opensDialog ? undefined : key === value}
+            onClick={() => onChange(key)}
+          >
+            <span aria-hidden="true">{stepMarks[status] || '–'}</span>
+            {number}
+          </button>
+        </Tooltip>
+      ))}
+    </div>
   )
 }
 
@@ -164,7 +238,9 @@ export function useWorkbenchDrawerFocus() {
   const restore = (entry) => window.requestAnimationFrame(() => {
     if (selection.current !== entry) return
     selection.current = null
-    if (entry.trigger.isConnected) entry.trigger.focus({ preventScroll: true })
+    // ERP 固定表头会重建表格行，按原按钮的唯一标识找回同一条记录。
+    const target = entry.trigger.isConnected ? entry.trigger : entry.trigger.id && document.getElementById(entry.trigger.id)
+    if (target) target.focus({ preventScroll: true })
   })
   return {
     remember,

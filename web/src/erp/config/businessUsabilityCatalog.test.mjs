@@ -6,12 +6,13 @@ import test from 'node:test'
 import { businessModuleDefinitions } from './businessModules.mjs'
 import { commandCenterViews } from './commandCenter.mjs'
 import { navigationItemRegistry } from './seedData.mjs'
+import { auditSources } from '../utils/auditActionFilters.mjs'
 import {
   BUSINESS_HELP_TYPES,
   BUSINESS_USABILITY_CATALOG,
-  BUSINESS_USABILITY_STATUS,
   getBusinessHelpItem,
   getBusinessPagePresentation,
+  getBusinessUsabilityEntry,
   getBusinessUsabilityTargetPageKeys,
 } from './businessUsabilityCatalog.mjs'
 
@@ -51,17 +52,28 @@ const targetPageSources = Object.freeze({
   shipments: 'web/src/erp/pages/ShipmentsPage.jsx',
 })
 
+test('系统操作记录说明与实际来源一致，查询示例不改变业务模块清单', () => {
+  const help = getBusinessUsabilityEntry('system-audit-logs')
+  assert.equal(help.hasPageHelp, true)
+  assert.equal(help.title, navigationItemRegistry['system-audit-logs'].label)
+  assert.deepEqual(help.lookup.sources.map(([label]) => label), [
+    ...Object.values(auditSources).map(({ label }) => label), '业务单据',
+  ])
+  assert.match(help.flowSteps.join(''), /业务单据.*完整单号.*点选记录.*查看该单全部操作/u)
+  assert.match(help.task, /权限/u)
+  assert.match(help.boundary, /未记录/u)
+  assert.deepEqual(help.lookup.changes, [
+    ['手工取消销售订单', '已生效', '已取消'],
+    ['停用员工账号', '正常使用', '已停用'],
+  ])
+  assert.equal(getBusinessUsabilityTargetPageKeys().includes(help.key), false)
+})
+
 test('businessUsabilityCatalog: 从正式页面目录派生并覆盖现有业务页面', () => {
   assert.deepEqual(
     BUSINESS_USABILITY_CATALOG.map((entry) => entry.key),
     businessModuleDefinitions.map((entry) => entry.key)
   )
-  assert.deepEqual(Object.keys(BUSINESS_USABILITY_STATUS).toSorted(), [
-    'COVERED',
-    'MISSING',
-    'PARTIAL',
-  ])
-
   const targetKeys = getBusinessUsabilityTargetPageKeys()
   assert.equal(targetKeys.length, businessModuleDefinitions.length)
   assert.equal(new Set(targetKeys).size, targetKeys.length)
@@ -73,7 +85,8 @@ test('businessUsabilityCatalog: 从正式页面目录派生并覆盖现有业务
   targetKeys.forEach((key) => {
     const entry = BUSINESS_USABILITY_CATALOG.find((item) => item.key === key)
     assert(entry, key)
-    assert.equal(entry.status, BUSINESS_USABILITY_STATUS.COVERED, key)
+    const moduleItem = businessModuleDefinitions.find((item) => item.key === key)
+    assert(moduleItem.description || moduleItem.boundary, key)
     assert.equal(entry.hasPageHelp, true, key)
     assert(entry.completion, key)
     assert(entry.handoff, key)
@@ -83,12 +96,11 @@ test('businessUsabilityCatalog: 从正式页面目录派生并覆盖现有业务
       entry.items.length,
       key
     )
-    assert(
-      entry.requiredHelpTypes.every((type) =>
-        entry.helpTypeKeys.includes(type)
-      ),
-      key
-    )
+    const coveredTypes = new Set(entry.items.map((item) => item.type))
+    if (entry.flowSteps.length >= 2) coveredTypes.add(BUSINESS_HELP_TYPES.FLOW)
+    for (const type of entry.requiredHelpTypes) {
+      assert(coveredTypes.has(type), `${key} 缺少 ${type} 说明`)
+    }
   })
 })
 

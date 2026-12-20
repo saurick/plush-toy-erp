@@ -1,0 +1,171 @@
+.erp-dev-evidence-ring {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.erp-dev-evidence-ring__note {
+  flex-basis: 100%;
+  color: var(--erp-text-muted);
+  text-align: center;
+}
+
+.erp-dev-evidence-ring__plot {
+  display: grid;
+  flex: none;
+  width: 144px;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.erp-dev-evidence-ring__plot > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 82%;
+  aspect-ratio: 1;
+  color: var(--erp-text-muted);
+  background: var(--erp-surface-bg);
+  border-radius: 50%;
+}
+
+.erp-dev-evidence-ring__plot strong {
+  color: var(--erp-text);
+  font-size: 28px;
+  line-height: 1.3;
+}
+
+.erp-dev-evidence-ring__legend button {
+  display: grid;
+  grid-template-columns: 9px 1fr minmax(30px, auto);
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 7px;
+  color: var(--erp-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--erp-business-card-radius);
+}
+
+.erp-dev-evidence-ring__legend button:disabled {
+  color: var(--erp-text-muted);
+  cursor: default;
+}
+
+.erp-dev-evidence-ring__legend button:focus-visible {
+  outline: 2px solid var(--erp-primary);
+}
+
+.erp-dev-evidence-ring__legend button:enabled:is(:hover, :focus-visible, [aria-pressed='true']) {
+  background: var(--erp-interactive-bg-hover);
+}
+
+.erp-dev-evidence-ring__legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.erp-dev-evidence-ring__legend strong {
+  text-align: end;
+}
+
+.erp-dev-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding-block: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-dev-breakdown [data-tone] {
+  --evidence-color: var(--erp-text-muted);
+}
+
+.erp-dev-breakdown [data-tone='passed'] {
+  --evidence-color: var(--erp-visual-success-text);
+}
+
+.erp-dev-breakdown [data-tone='failed'] {
+  --evidence-color: var(--erp-visual-danger-text);
+}
+
+.erp-dev-breakdown [data-tone='attention'] {
+  --evidence-color: var(--erp-warning-text);
+}
+
+.erp-dev-breakdown [data-tone='active'] {
+  --evidence-color: var(--erp-primary);
+}
+
+.erp-dev-breakdown__bar {
+  display: flex;
+  flex: 1 1 120px;
+  gap: 2px;
+  min-width: 80px;
+  height: 28px;
+}
+
+.erp-dev-breakdown__bar label {
+  flex-basis: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+
+.erp-dev-breakdown__bar label::before {
+  content: '';
+  width: 100%;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--evidence-color);
+}
+
+.erp-dev-breakdown__bar label:hover::before {
+  height: 14px;
+}
+
+.erp-dev-breakdown__bar [data-muted='true'] {
+  opacity: 0.28;
+}
+
+.erp-dev-breakdown__option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--erp-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.erp-dev-breakdown__option:is([aria-pressed='true'], :hover) {
+  color: var(--erp-primary);
+  background: color-mix(in srgb, var(--erp-primary) 9%, var(--erp-surface-bg));
+}
+
+.erp-dev-breakdown__option:focus-visible {
+  outline: 2px solid var(--erp-primary);
+  outline-offset: 1px;
+}
+
+.erp-dev-breakdown i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--evidence-color);
+}

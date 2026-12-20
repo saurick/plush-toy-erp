@@ -9,6 +9,7 @@ import BusinessFormSection from '@/erp/components/business-list/BusinessFormSect
 import { BusinessLineItemsEmpty } from '@/erp/components/business-list/BusinessCompactFieldTable.jsx'
 import BusinessLineItemsFooter, {
   BusinessLineItemsHeader,
+  BusinessLineItemsAddButton,
 } from '@/erp/components/business-list/BusinessLineItemsFooter.jsx'
 import BusinessTextArea from '@/erp/components/business-list/BusinessTextArea.jsx'
 import './devUIEmptyExamples.css'
@@ -195,7 +196,11 @@ export default function DevUIEmptyExamples({ usageExample }) {
             showHeading={false}
             layout="content"
           >
-            <BusinessLineItemsHeader title="订货明细" />
+            <BusinessLineItemsHeader title="订货明细">
+              {!['loading', 'error', 'denied'].includes(states.form) && (
+                <BusinessLineItemsAddButton addLabel="添加订货明细" onAdd={addLine} />
+              )}
+            </BusinessLineItemsHeader>
             {['loading', 'error', 'denied'].includes(states.form) ? (
               feedback('form')
             ) : items.length ? (
@@ -258,8 +263,6 @@ export default function DevUIEmptyExamples({ usageExample }) {
             )}
             {!['loading', 'error', 'denied'].includes(states.form) ? (
               <BusinessLineItemsFooter
-                addLabel="添加订货明细"
-                onAdd={addLine}
                 stats={[
                   {
                     key: 'items',

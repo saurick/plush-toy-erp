@@ -7,8 +7,8 @@
   gap: 8px;
   padding: var(--erp-form-heading-padding-block, 4px) 12px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--erp-primary) 14%, var(--erp-surface-bg));
-  color: var(--erp-primary-strong);
+  background: color-mix(in srgb, var(--erp-primary) var(--erp-form-heading-mix, 14%), var(--erp-surface-bg));
+  color: var(--erp-form-heading-ink, var(--erp-primary-strong));
   font-size: var(--erp-font-emphasis, 15px);
   font-weight: 650;
   line-height: 22px;
@@ -27,7 +27,7 @@
   width: 3px;
   height: 14px;
   border-radius: 2px;
-  background: var(--erp-primary-strong);
+  background: currentColor;
 }
 
 .erp-business-form-heading :where(h2, strong) {

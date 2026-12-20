@@ -1,6 +1,8 @@
-.erp-audit-records-page__scope {
-  margin: 0;
-  color: var(--erp-text-muted);
+.erp-audit-records-page__documents {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: min(100%, 448px);
 }
 
 .erp-audit-records-page__action {
@@ -8,10 +10,6 @@
   gap: 3px;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.erp-audit-records-page__detail-row {
-  cursor: pointer;
 }
 
 .erp-audit-detail-drawer {
@@ -52,6 +50,13 @@
   padding-top: 14px;
 }
 
+.erp-audit-record-detail__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .erp-audit-record-detail > section > .ant-tag {
   justify-self: start;
 }
@@ -68,6 +73,7 @@
   margin: 0;
 }
 
+.erp-audit-record-detail__count,
 .erp-audit-record-detail__facts dt,
 .erp-audit-record-detail__versions dt,
 .erp-audit-record-detail__guidance {
@@ -93,6 +99,10 @@
   border: 1px solid var(--erp-border);
   border-radius: 8px;
   background: var(--erp-surface-bg-soft);
+}
+
+.erp-audit-record-detail__versions dl:last-child {
+  grid-column: -2 / -1;
 }
 
 .erp-audit-record-detail__versions dd {

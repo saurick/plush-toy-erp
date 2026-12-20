@@ -6,11 +6,21 @@ import test from 'node:test'
 
 const sourceRoot = fileURLToPath(new URL('../../../', import.meta.url))
 const questionIcon = /QuestionCircle(?:Outlined|Filled|TwoTone)|QuestionOutlined|HelpCircle|CircleHelp|QuestionMarkCircle/u
-// Question icons identify page-level guides.
+// ERP 页面和字段共用信息图标。独立的工作台运行说明保留原入口。
 const fullHelpEntries = new Map([
-  ['erp/components/help/BusinessContextHelp.jsx', /export function BusinessPageHelpTrigger/u],
   ['dev-workbench/components/quality-gates/QualityGateRunView.jsx', /onClick=\{\(\) => setHelpOpen\(true\)\}/u],
 ])
+
+test('ERP 页面用途和字段说明都从公共补充说明进入，完整指南仍可打开', async () => {
+  const source = await readFile(path.join(sourceRoot, 'erp/components/help/BusinessContextHelp.jsx'), 'utf8')
+  assert.doesNotMatch(source, questionIcon)
+  const pageTrigger = source.slice(source.indexOf('export function BusinessPageHelpTrigger'), source.indexOf('export function BusinessHelpLabel'))
+  assert.match(pageTrigger, /<BusinessHelpLabel\b/u)
+  assert.match(pageTrigger, /entry\.task/u)
+  assert.match(pageTrigger, /这页怎么用/u)
+  assert.match(pageTrigger, /<PageGuideContent\b/u)
+  assert.match(source.slice(source.indexOf('export function BusinessHelpLabel')), /<SupplementalHelp\b/u)
+})
 
 test('question icons remain limited to complete help, while supplementary explanations share the information icon', async () => {
   const files = await readdir(sourceRoot, { recursive: true })
@@ -23,9 +33,6 @@ test('question icons remain limited to complete help, while supplementary explan
     assert.ok(expected, `补充说明不能新增问号图标：${name}`)
     assert.match(source, expected, `${name} 仍须保留完整帮助用途`)
     assert.equal((source.match(/<QuestionCircleOutlined\b/gu) || []).length, 1, `${name} 不新增第二处问号说明`)
-    if (name.endsWith('BusinessContextHelp.jsx')) {
-      assert.doesNotMatch(source.slice(source.indexOf('export function BusinessHelpLabel')), questionIcon)
-    }
     found.push(name)
   }
   assert.equal(found.length, fullHelpEntries.size)

@@ -1,3 +1,4 @@
+import { businessStatusTone } from './businessStatusTone.mjs'
 import { WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
 import { getWorkflowTaskEventStatusLabel } from '../../common/consts/workflowTaskStatusLabels.mjs'
 import { getRoleDisplayName, ROLE_DISPLAY_NAMES } from './roleKeys.mjs'
@@ -16,11 +17,13 @@ const EVENT_PRESENTATIONS = Object.freeze({
     tone: 'info',
   },
   process_resumed: {
+    marker: 'resume',
     categoryLabel: '恢复',
     label: '流程已恢复，任务可继续办理',
     tone: 'info',
   },
   created: {
+    marker: 'created',
     categoryLabel: '进度',
     label: '任务已创建',
     approvalLabel: '审批已发起',
@@ -32,49 +35,58 @@ const EVENT_PRESENTATIONS = Object.freeze({
     tone: 'neutral',
   },
   urge_task: {
+    marker: 'remind',
     categoryLabel: '责任流转',
     label: '已催办任务',
     tone: 'warning',
   },
   urge_role: {
+    marker: 'remind',
     categoryLabel: '责任流转',
     label: '已催办负责岗位',
     tone: 'warning',
   },
   urge_assignee: {
+    marker: 'remind',
     categoryLabel: '责任流转',
     label: '已催办指定处理人',
     tone: 'warning',
   },
   escalate_to_pmc: {
+    marker: 'escalate',
     categoryLabel: '责任流转',
     label: '已升级至 PMC',
     tone: 'warning',
   },
   escalate_to_boss: {
+    marker: 'escalate',
     categoryLabel: '责任流转',
     label: '已升级至老板',
     tone: 'warning',
   },
   reassigned: {
+    marker: 'transfer',
     categoryLabel: '责任流转',
     label: '已转交处理人',
     tone: 'info',
   },
   unassigned: {
+    marker: 'transfer',
     categoryLabel: '责任流转',
     label: '已交回负责岗位处理',
     tone: 'info',
   },
   recovery_withdrawn: {
+    marker: 'withdrawn',
     categoryLabel: '恢复',
     label: '任务已由系统撤回',
     tone: 'neutral',
   },
   source_cancelled_withdrawal: {
+    marker: 'withdrawn',
     categoryLabel: '进度',
     label: '来源取消，任务已撤回',
-    tone: 'neutral',
+    tone: 'danger',
   },
 })
 
@@ -119,44 +131,49 @@ function statusChangedPresentation(event, approvalTask) {
   const toStatusKey = normalizedText(event?.to_status_key)
   if (toStatusKey === 'done') {
     return {
+      marker: toStatusKey,
       categoryLabel: '进度',
       label: approvalTask ? '审批已通过' : '任务已完成',
-      tone: 'success',
+      tone: businessStatusTone('task', toStatusKey),
     }
   }
   if (toStatusKey === 'blocked') {
     return {
+      marker: toStatusKey,
       categoryLabel: '异常',
-      label: '任务已阻塞',
-      tone: 'danger',
+      label: '任务受阻',
+      tone: businessStatusTone('task', toStatusKey),
     }
   }
   if (toStatusKey === 'rejected') {
     return {
+      marker: toStatusKey,
       categoryLabel: '异常',
       label: approvalTask ? '审批已退回' : '任务已退回',
-      tone: 'danger',
+      tone: businessStatusTone('task', toStatusKey),
     }
   }
   if (toStatusKey === 'withdrawn') {
     return {
+      marker: toStatusKey,
       categoryLabel: '进度',
       label: '任务已由系统撤回',
-      tone: 'neutral',
+      tone: businessStatusTone('task', toStatusKey),
     }
   }
   if (toStatusKey === 'ready') {
     return {
+      marker: fromStatusKey === 'blocked' ? 'resume' : null,
       categoryLabel: fromStatusKey === 'blocked' ? '恢复' : '进度',
       label:
         fromStatusKey === 'blocked' ? '任务已恢复待处理' : '任务转为待处理',
-      tone: 'info',
+      tone: businessStatusTone('task', toStatusKey),
     }
   }
   return {
     categoryLabel: '进度',
     label: '任务状态已更新',
-    tone: 'neutral',
+    tone: businessStatusTone('task', toStatusKey),
   }
 }
 
@@ -166,7 +183,7 @@ function eventPresentation(event, approvalTask) {
     return statusChangedPresentation(event, approvalTask)
   }
   const presentation = EVENT_PRESENTATIONS[eventType]
-  if (!presentation) {
+  if (!Object.hasOwn(EVENT_PRESENTATIONS, eventType)) {
     return {
       categoryLabel: '记录',
       label: '任务记录已更新',
@@ -180,6 +197,7 @@ function eventPresentation(event, approvalTask) {
         ? presentation.approvalLabel
         : presentation.label,
     tone: presentation.tone,
+    marker: presentation.marker,
   }
 }
 
@@ -236,6 +254,11 @@ export function presentWorkflowTaskEvent(
     reasonMissing: !reason && input.required,
     reasonDetail: reason || (input.required ? '未记录' : '未补充说明'),
     timeLabel: formatWorkflowTaskEventTime(event.created_at),
+    // 流程跟踪直接对照任务前后状态。紧凑记录展示来源变化，任务状态在单条详情核对。
+    sourceTransition: event.event_type === 'source_state_changed',
+    taskTransition: event.event_type === 'status_changed' &&
+      Boolean(getWorkflowTaskEventStatusLabel(event.from_status_key) && getWorkflowTaskEventStatusLabel(event.to_status_key)) &&
+      event.from_status_key !== event.to_status_key,
     transitionLabel: eventTransitionLabel(event),
     versionLabel: taskVersion ? `版本 ${taskVersion}` : '',
   }

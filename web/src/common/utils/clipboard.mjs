@@ -1,5 +1,7 @@
-export async function copyTextToClipboard(value) {
-  const text = String(value ?? '').trim()
+export async function copyTextToClipboard(value, { preserveWhitespace = false } = {}) {
+  // 密码的首尾空格也是凭据的一部分，普通业务字段沿用去空格规则。
+  const raw = String(value ?? '')
+  const text = preserveWhitespace ? raw : raw.trim()
   if (!text) {
     throw new Error('empty copy text')
   }

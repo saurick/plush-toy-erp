@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
-import { Markdown } from '@/common/components/markdown'
+import WorkbenchMarkdown from './WorkbenchMarkdown.jsx'
 import source from '../../../../docs/design/可视化表达规范.md?raw'
 import { readVisualizationGuideIntro } from '../config/devVisualization.mjs'
 import { VISUALIZATION_DOCUMENT } from '../config/devWorkspaceDocumentViews.mjs'
@@ -15,14 +15,9 @@ const sections = [
   { label: '验收', anchor: 'visual-validation' },
 ].map((section) => ({ ...section, intro: readVisualizationGuideIntro(source, section.anchor) }))
 
-export const resolveVisualizationReference = (href) => resolveDevDocsReaderHref(href, VISUALIZATION_DOCUMENT)
+const resolveVisualizationReference = (href) => resolveDevDocsReaderHref(href, VISUALIZATION_DOCUMENT)
 export const isVisualizationReference = (href) => href === '/__dev' || href?.startsWith('/__dev/')
 const specificationLabel = ({ label }) => `规范 ${label}`
-
-export function renderVisualizationReference(link, reading) {
-  const { href, children } = link.props
-  return isVisualizationReference(href) ? <DevReadingLink {...reading} to={href}>{children}</DevReadingLink> : link
-}
 
 export function useVisualizationSpecification() {
   const [entry, setEntry] = useState(null)
@@ -48,8 +43,11 @@ export function useVisualizationSpecification() {
 }
 
 export default function DevVisualizationSpecification({ entry, close, afterOpenChange, reading }) {
-  const linkProps = entry ? { ...reading, returnFocusLabel: specificationLabel(entry) } : reading
-  const renderLink = (link) => renderVisualizationReference(link, linkProps)
+  const linkProps = entry ? { ...reading, onFollow: close, returnFocusLabel: specificationLabel(entry) } : reading
+  const renderLink = (link) => {
+    const { href, children } = link.props
+    return isVisualizationReference(href) ? <DevReadingLink {...linkProps} to={href}>{children}</DevReadingLink> : link
+  }
   return (
     <AppDrawer
       title={entry ? (
@@ -94,11 +92,11 @@ export default function DevVisualizationSpecification({ entry, close, afterOpenC
           <details>
             <summary>依据与查证</summary>
             <div className="erp-dev-visualization__specification-sources">
-              <Markdown source={entry.note} resolveLinkHref={resolveVisualizationReference} renderLink={renderLink} />
+              <WorkbenchMarkdown source={entry.note} resolveLinkHref={resolveVisualizationReference} renderLink={renderLink} />
               {entry.forms.map(({ value, label, rule }) => (
                 <div key={value}>
                   <DevReadingLink {...linkProps} to={resolveVisualizationReference(`#visual-form-${value}`)}>{label}</DevReadingLink>
-                  <Markdown source={rule} resolveLinkHref={resolveVisualizationReference} renderLink={renderLink} />
+                  <WorkbenchMarkdown source={rule} resolveLinkHref={resolveVisualizationReference} renderLink={renderLink} />
                 </div>
               ))}
               <div className="erp-dev-visualization__source-links">

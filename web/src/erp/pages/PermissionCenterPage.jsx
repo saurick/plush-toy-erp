@@ -1,4 +1,4 @@
-import { Alert, Card } from 'antd'
+import { Alert } from 'antd'
 import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
@@ -33,8 +33,6 @@ export default function PermissionCenterPage() {
   const modal = useModal()
   const [searchParams] = useSearchParams()
   const [editorContainer, setEditorContainer] = useState(null)
-  const [toolbarContainer, setToolbarContainer] = useState(null)
-  const [permissionSearch, setPermissionSearch] = useState('')
   const outletContext = useOutletContext()
   const onOpenRoleAccounts = useCallback((role) => {
     setAdminFilterRequest({ keyword: getRoleVisibleName(role || {}) })
@@ -98,8 +96,6 @@ export default function PermissionCenterPage() {
     onOpenRoleAccounts,
     navigationMode: activeTabKey === PERMISSION_CENTER_TAB_KEYS.NAVIGATION,
     settingsVisible: activeTabKey === PERMISSION_CENTER_TAB_KEYS.ROLES,
-    searchKeyword: permissionSearch,
-    onSearchChange: setPermissionSearch,
     setSaving,
     saving,
   })
@@ -323,8 +319,6 @@ export default function PermissionCenterPage() {
   const adminAccountTab = (
     <PermissionAdminAccounts
       editorContainer={editorContainer}
-      toolbarContainer={toolbarContainer}
-      active={activeTabKey === PERMISSION_CENTER_TAB_KEYS.ADMINS}
       currentAdmin={currentAdmin}
       roles={roles}
       setSaving={setSaving}
@@ -406,14 +400,6 @@ export default function PermissionCenterPage() {
             )}。超级管理员账号只能由超级管理员维护。`}
           />
         ) : null}
-        <div
-          data-page-table-toolbar
-          hidden={activeTabKey !== PERMISSION_CENTER_TAB_KEYS.ADMINS}
-        >
-          <Card className="erp-business-operation-panel erp-permission-toolbar">
-            <div className="erp-permission-toolbar__account" ref={setToolbarContainer} />
-          </Card>
-        </div>
         <div id="permission-roles-panel" role="tabpanel" hidden={!roleView}>
           {roleTemplateTab}
         </div>

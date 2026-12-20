@@ -7,6 +7,7 @@ export default function useTaskBusinessInformation(scopeKey) {
   scope.current = scopeKey
   const staged = useRef(null)
   const [host, setHost] = useState(null)
+  const [summaryHost, setSummaryHost] = useState(null)
   const [snapshot, setSnapshot] = useState(null)
   const stage = useCallback((key, content) => {
     if (scope.current === key) staged.current = { key, content }
@@ -20,5 +21,5 @@ export default function useTaskBusinessInformation(scopeKey) {
       setSnapshot(null)
     }
   }, [])
-  return useMemo(() => ({ host, setHost, scopeKey, stage, retain, release, retained: snapshot?.key === scopeKey ? snapshot.content : null }), [host, scopeKey, stage, retain, release, snapshot])
+  return useMemo(() => ({ host, setHost, summaryHost, setSummaryHost, scopeKey, stage, retain, release, retained: snapshot?.key === scopeKey ? snapshot.content : null }), [host, summaryHost, scopeKey, stage, retain, release, snapshot])
 }

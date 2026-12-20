@@ -5,9 +5,7 @@ import { resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
 import { readDevWorkbenchPageSource } from '../../../scripts/test/pageSources.mjs'
 
 import {
-  DEV_DELIVERY_ACTION_API_PATH,
   DEV_DELIVERY_OPERATION_API_PREFIX,
-  DEV_DELIVERY_SESSION_API_PATH,
   DEV_DELIVERY_SUMMARY_API_PATH,
   DEV_DELIVERY_TARGETS,
   DEV_VERSION_CENTER_HISTORY_FILTER_ALL,
@@ -19,37 +17,27 @@ import {
   DEV_VERSION_CENTER_VERSION_PAGE_SIZE,
   DEV_VERSION_CENTER_VIEW_HISTORY,
   DEV_VERSION_CENTER_VIEW_OVERVIEW,
-  DEV_VERSION_CENTER_VIEW_PIPELINE,
   DEV_VERSION_CENTER_VIEW_VERSIONS,
-  createDeliveryIdempotencyKey,
   createDevDeliveryClient,
   deliveryOperationMessagePresentation,
   deliveryReadOnlyReleasePresentation,
   deliveryOperationDetailPresentation,
   deliveryIdempotencyPresentation,
-  deliveryPipelinePresentation,
-  deliveryPipelineRunMode,
-  deliveryPipelineRunModePresentation,
   deliveryRetryPresentation,
   deliveryOperationRetryPolicy,
   deliveryStatusPresentation,
   deliveryTargetCachePresentation,
-  deliveryVersionActionKind,
   deliveryVersionForTarget,
   filterDevOperationHistory,
-  findLatestTransferredPromotion,
   formatDeliveryBytes,
   formatDeliveryDuration,
   formatDeliveryPercent,
   formatDeliveryRate,
-  isDevInitialCustomerConfigActivationReady,
   resolveDevOperationHistoryFilters,
   resolveDevOperationHistoryState,
   resolveDevVersionCenterView,
   shortGitSha,
-  summarizePipelineStatus,
   validateDevDeliverySummary,
-  validatePipelineTimings,
 } from './devDelivery.mjs'
 import {
   clearDevSummarySnapshot,
@@ -78,7 +66,7 @@ function response(payload, ok = true) {
 test('read-only release status does not claim unread versions or pipeline evidence is available', () => {
   const issue = {
     code: 'gitlab_provider_unavailable',
-    message: '当前服务未登记 GitLab 只读凭据，版本与流水线尚未读取',
+    message: '当前服务未登记 GitLab 只读凭据，版本尚未读取',
   }
   const unread = deliveryReadOnlyReleasePresentation({
     ...summaryFixture(),
@@ -99,7 +87,7 @@ test('read-only release status does not claim unread versions or pipeline eviden
     ...summaryFixture(),
     timings: { pipelines: [] },
   })
-  assert.match(read.title, /版本与流水线可查看/u)
+  assert.doesNotMatch(read.title, /流水线/u)
   assert.doesNotMatch(read.description, /部署.*不受影响/u)
   assert.equal(
     deliveryReadOnlyReleasePresentation({
@@ -248,7 +236,6 @@ function summaryFixture() {
         terminal: true,
       },
     ],
-    timings: null,
     issues: [],
     boundaries: {
       provider: 'gitlab',
@@ -265,42 +252,11 @@ function summaryFixture() {
 
 test('version center uses fixed dev-only routes and engineering truth source', () => {
   assert.equal(DEV_VERSION_CENTER_ROUTE, '/__dev/version-center')
-  assert.equal(DEV_DELIVERY_SESSION_API_PATH, '/__dev/api/delivery/session')
   assert.equal(DEV_DELIVERY_SUMMARY_API_PATH, '/__dev/api/delivery/summary')
-  assert.equal(DEV_DELIVERY_ACTION_API_PATH, '/__dev/api/delivery/actions')
   assert.equal(
     DEV_DELIVERY_OPERATION_API_PREFIX,
     '/__dev/api/delivery/operations'
   )
-})
-
-test('latest transferred promotion ignores same-SHA no-op receipts', () => {
-  const alreadyCurrent = {
-    action: 'promote',
-    status: 'passed',
-    durationMs: 2_650,
-    metrics: {
-      transferBytes: null,
-      transferDurationMs: null,
-    },
-  }
-  const targetWrite = {
-    action: 'promote',
-    status: 'passed',
-    durationMs: 187_869,
-    metrics: {
-      transferBytes: 1_325_933_237,
-      transferDurationMs: 114_267,
-      transferBytesPerSecond: 11_603_816,
-    },
-  }
-
-  assert.equal(
-    findLatestTransferredPromotion([alreadyCurrent, targetWrite]),
-    targetWrite
-  )
-  assert.equal(findLatestTransferredPromotion([alreadyCurrent]), null)
-  assert.equal(findLatestTransferredPromotion(null), null)
 })
 
 test('target cache metrics require exact identity evidence and use Chinese presentation', () => {
@@ -691,74 +647,9 @@ test('delivery operations require timezone-bearing ordered event timestamps', ()
   }))
 })
 
-test('delivery client reuses one CSRF session and posts only the fixed action envelope', async () => {
-  const requests = []
-  const client = createDevDeliveryClient({
-    async fetchImpl(url, options) {
-      requests.push({ url, options })
-      if (url === DEV_DELIVERY_SESSION_API_PATH) {
-        return response({
-          kind: 'plush.dev-delivery-session',
-          csrfToken: 'c'.repeat(43),
-          target: 'demo-133',
-          targets: ['demo-133', 'customer-test-133', 'production-133'],
-        })
-      }
-      if (url === DEV_DELIVERY_SUMMARY_API_PATH) {
-        return response(summaryFixture())
-      }
-      if (url.startsWith(DEV_DELIVERY_OPERATION_API_PREFIX)) {
-        return response({
-          kind: 'plush.dev-delivery-operation-result',
-          operation: summaryFixture().operations[0],
-        })
-      }
-      return response({
-        kind: 'plush.dev-delivery-action-result',
-        action: 'dispatch-release',
-      })
-    },
-  })
-  assert.equal((await client.summary()).versions.length, 1)
-  assert.equal(
-    (await client.operation('11111111-1111-4111-8111-111111111111')).status,
-    'passed'
-  )
-  await client.action('dispatch-release', {
-    gitSha: SHA,
-    version: '2026.07.29-1',
-    idempotencyKey: 'version-center:release:fixed-0001',
-  })
-  await client.action('dispatch-release', {
-    gitSha: SHA,
-    version: '2026.07.29-1',
-    idempotencyKey: 'version-center:release:fixed-0001',
-  })
-  assert.equal(
-    requests.filter((request) => request.url === DEV_DELIVERY_SESSION_API_PATH)
-      .length,
-    1
-  )
-  assert.equal(
-    requests.filter((request) =>
-      request.url.startsWith(DEV_DELIVERY_OPERATION_API_PREFIX)
-    ).length,
-    1
-  )
-  const posts = requests.filter(
-    (request) => request.url === DEV_DELIVERY_ACTION_API_PATH
-  )
-  assert.equal(posts.length, 2)
-  assert.equal(posts[0].options.method, 'POST')
-  assert.equal(posts[0].options.headers['x-csrf-token'], 'c'.repeat(43))
-  assert.deepEqual(JSON.parse(posts[0].options.body), {
-    action: 'dispatch-release',
-    payload: {
-      gitSha: SHA,
-      version: '2026.07.29-1',
-      idempotencyKey: 'version-center:release:fixed-0001',
-    },
-  })
+test('delivery browser client exposes evidence reads only', () => {
+  const client = createDevDeliveryClient()
+  assert.deepEqual(Object.keys(client).sort(), ['history', 'operation', 'summary'])
 })
 
 test('delivery version actions remain isolated by deployment target', () => {
@@ -769,68 +660,7 @@ test('delivery version actions remain isolated by deployment target', () => {
   assert.equal(deliveryVersionForTarget(version, 'unknown'), null)
 })
 
-test('version center defers only the proven first customer-config activation blocker', () => {
-  const target = {
-    status: 'blocked',
-    blockers: ['target_customer_config_readback_failed'],
-    remote: {
-      runtime: {
-        customerConfigState: 'absent',
-        database: 'blocked',
-        serverSha: SHA,
-        webSha: SHA,
-        activeCustomerConfig: {
-          revision: 'unknown',
-          productVersion: 'unknown',
-          datasetVersion: 'unknown',
-        },
-      },
-    },
-  }
-  assert.equal(isDevInitialCustomerConfigActivationReady(target), true)
-  assert.equal(
-    isDevInitialCustomerConfigActivationReady({
-      ...target,
-      blockers: [
-        'target_customer_config_readback_failed',
-        'target_server_health_failed',
-      ],
-    }),
-    false
-  )
-  assert.equal(
-    isDevInitialCustomerConfigActivationReady(target, 'rollback'),
-    false
-  )
-  assert.equal(
-    isDevInitialCustomerConfigActivationReady({
-      ...target,
-      remote: {
-        runtime: {
-          ...target.remote.runtime,
-          customerConfigState: 'invalid',
-        },
-      },
-    }),
-    false
-  )
-})
-
 test('delivery presentation helpers are deterministic and bounded', () => {
-  assert.equal(
-    createDeliveryIdempotencyKey(
-      'promote',
-      () => '11111111-1111-4111-8111-111111111111'
-    ),
-    'version-center:promote:11111111-1111-4111-8111-111111111111'
-  )
-  assert.equal(
-    createDeliveryIdempotencyKey(
-      'retry',
-      () => '11111111-1111-4111-8111-111111111111'
-    ),
-    'version-center:retry:11111111-1111-4111-8111-111111111111'
-  )
   assert.deepEqual(
     deliveryIdempotencyPresentation(summaryFixture().operations[0].idempotency),
     {
@@ -872,10 +702,6 @@ test('delivery presentation helpers are deterministic and bounded', () => {
   assert.match(
     deliveryOperationMessagePresentation('Future executor event').title,
     /Future executor event/u
-  )
-  assert.equal(
-    deliveryPipelineRunModePresentation('exact_sha_reuse'),
-    '相同 SHA 幂等复用'
   )
   assert.deepEqual(deliveryOperationDetailPresentation({ action: 'release' }), {
     title: '制品发布详情',
@@ -977,135 +803,6 @@ test('operation history filters normalize invalid input and compose useful dimen
   })
 })
 
-test('pipeline jobs and timing stages use Chinese-first presentation labels', () => {
-  assert.equal(
-    deliveryPipelinePresentation('plan').label,
-    '可信提交范围与影响计划'
-  )
-  assert.equal(
-    deliveryPipelinePresentation('publish_release').label,
-    '发布不可变制品集'
-  )
-  assert.equal(
-    deliveryPipelinePresentation('Initialize containers').label,
-    '初始化测试容器'
-  )
-  assert.equal(
-    deliveryPipelinePresentation('Post Set up Node.js').label,
-    '清理：准备 Node.js 工具链'
-  )
-  assert.equal(
-    deliveryPipelinePresentation('Future GitLab step').label,
-    '其他流水线环节'
-  )
-  assert.match(
-    deliveryPipelinePresentation('Future GitLab step').title,
-    /Future GitLab step/u
-  )
-})
-
-test('pipeline timing contracts validate nested stages and distinguish exact-SHA reuse', () => {
-  const timings = {
-    schemaVersion: 'plush.delivery-pipeline-timings/v1',
-    generatedAt: '2026-08-08T03:00:00.000Z',
-    runs: [
-      {
-        id: 321,
-        attempt: 1,
-        workflow: 'release',
-        event: 'workflow_dispatch',
-        status: 'completed',
-        conclusion: 'success',
-        gitSha: SHA,
-        createdAt: '2026-08-08T02:00:00.000Z',
-        startedAt: '2026-08-08T02:00:10.000Z',
-        finishedAt: '2026-08-08T02:10:10.000Z',
-        queueMs: 10_000,
-        durationMs: 600_000,
-        url: 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/321',
-        jobs: [
-          {
-            id: 654,
-            name: 'Publish immutable release',
-            status: 'completed',
-            conclusion: 'success',
-            startedAt: '2026-08-08T02:00:20.000Z',
-            finishedAt: '2026-08-08T02:10:00.000Z',
-            durationMs: 580_000,
-            steps: [
-              {
-                number: 1,
-                name: 'Build both images',
-                status: 'completed',
-                conclusion: 'success',
-                startedAt: '2026-08-08T02:00:30.000Z',
-                finishedAt: '2026-08-08T02:08:30.000Z',
-                durationMs: 480_000,
-              },
-              {
-                number: 2,
-                name: 'Publish assets',
-                status: 'completed',
-                conclusion: 'success',
-                startedAt: '2026-08-08T02:08:30.000Z',
-                finishedAt: '2026-08-08T02:10:00.000Z',
-                durationMs: 90_000,
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  }
-  assert.strictEqual(validatePipelineTimings(timings), timings)
-  const invalidStage = structuredClone(timings)
-  invalidStage.runs[0].jobs[0].steps[0].startedAt = 'not-a-time'
-  assert.throws(() => validatePipelineTimings(invalidStage), /pipeline/u)
-  const reuseRun = {
-    ...timings.runs[0],
-    id: 320,
-    durationMs: 24_000,
-    url: 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/320',
-    jobs: [
-      {
-        ...timings.runs[0].jobs[0],
-        id: 650,
-        name: 'Exact-SHA strict quality',
-        conclusion: 'skipped',
-        durationMs: 0,
-        steps: [],
-      },
-      {
-        ...timings.runs[0].jobs[0],
-        id: 651,
-        name: 'Publish immutable artifact set',
-        conclusion: 'skipped',
-        durationMs: 0,
-        steps: [],
-      },
-    ],
-  }
-  assert.equal(deliveryPipelineRunMode(reuseRun), 'exact_sha_reuse')
-  assert.equal(
-    deliveryPipelineRunMode({
-      ...reuseRun,
-      jobs: [
-        { ...reuseRun.jobs[0], conclusion: 'failure', durationMs: 0 },
-        reuseRun.jobs[1],
-      ],
-    }),
-    'full_release'
-  )
-  assert.throws(
-    () =>
-      validatePipelineTimings({
-        ...timings,
-        runs: [{ ...timings.runs[0], url: 'https://example.com/run/321' }],
-      }),
-    /run/u
-  )
-})
-
 test('dev summary snapshots stay in memory, deduplicate refreshes and retain the last good result', async () => {
   const key = 'test-summary'
   const checkedAt = '2026-08-07T03:04:05.000Z'
@@ -1153,76 +850,22 @@ test('dev summary snapshots stay in memory, deduplicate refreshes and retain the
   assert.equal(readDevSummarySnapshot(key), null)
 })
 
-test('version actions use Git ancestry classes rather than publication time', () => {
-  const current = {
-    gitSha: 'b'.repeat(40),
-    actionClass: 'current',
-    actionReason: 'exact_sha_current',
-  }
-  assert.equal(
-    deliveryVersionActionKind({
-      gitSha: SHA,
-      actionClass: 'initialize',
-      actionReason: 'pristine_target_initialization_available',
-    }),
-    'initialize'
-  )
-  assert.equal(
-    deliveryVersionActionKind({
-      gitSha: SHA,
-      publishedAt: '2026-07-29T01:00:00.000Z',
-      actionClass: 'promote',
-      actionReason: 'candidate_descends_from_current',
-    }),
-    'promote'
-  )
-  assert.equal(
-    deliveryVersionActionKind({
-      gitSha: SHA,
-      publishedAt: '2026-07-29T03:00:00.000Z',
-      actionClass: 'rollback',
-      actionReason: 'candidate_is_ancestor_of_current',
-    }),
-    'rollback'
-  )
-  assert.equal(deliveryVersionActionKind(current), 'current')
-  assert.equal(
-    deliveryVersionActionKind({
-      gitSha: SHA,
-      actionClass: 'blocked',
-      actionReason: 'git_histories_diverged',
-    }),
-    'blocked'
-  )
-  assert.equal(
-    deliveryVersionActionKind({ gitSha: SHA, publishedAt: '' }),
-    'blocked'
-  )
-})
-
 test('version center page does not expose shell, SSH or arbitrary target inputs', () => {
   const source = versionCenterPageSource
-  assert.match(source, /exact SHA/u)
+  assert.match(source, /exact-SHA/u)
   assert.match(source, /DEV_DELIVERY_TARGETS/u)
-  assert.match(source, /test 甲方测试验收环境/u)
-  assert.match(source, /demo 项目演练造数环境/u)
   assert.doesNotMatch(source, /admin\.yoyoosun\.net/u)
   assert.match(source, /查看详情/u)
-  assert.match(source, /确认回滚/u)
   assert.match(source, /公网入口/u)
   assert.match(source, /入口与.*版本一致/u)
   assert.match(source, /headAlreadyPublished/u)
   assert.match(source, /当前 SHA 已发布并部署，无需重复发布/u)
   assert.match(source, /deliveryOperationMessagePresentation/u)
-  assert.match(source, /清空并重建测试数据/u)
-  assert.match(source, /prepare-database-rebuild/u)
-  assert.match(source, /execute-database-rebuild/u)
-  assert.match(source, /先发布制品，不会直接部署到任一目标/u)
-  assert.match(source, /“准备部署”和“确认部署”/u)
   const guide = resolveDevWorkspaceTool(DEV_VERSION_GUIDE_ROUTE)
-  assert.equal(guide.tool.key, 'delivery')
+  assert.equal(guide.tool.key, 'version-center')
+  assert.equal(guide.primaryView.label, '候选资格')
   assert.equal(guide.view.label, '发布指引')
-  assert.match(source, /手动与应急发布指引/u)
+  assert.match(source, /发布指引/u)
   assert.match(source, /四处操作各管什么/u)
   assert.match(source, /Codex \/ 本地终端/u)
   assert.match(source, /先判断能不能继续/u)
@@ -1237,27 +880,16 @@ test('version center page does not expose shell, SSH or arbitrary target inputs'
   assert.match(source, /有活动 owner、仓库 Git 进程/u)
   assert.match(source, /同盘隔离锁与 PID 旁车/u)
   assert.match(source, /候选不同或损坏/u)
-  assert.match(source, /<MermaidDiagram/u)
+  assert.match(source, /<DiagramViewer/u)
   assert.match(source, /label="Git index[.]lock 检查与恢复流程"/u)
   assert.match(source, /不因“非空锁”重复请求确认/u)
-  assert.match(source, /本页不创建 commit、不 push/u)
-  assert.match(source, /在版本发布页部署已发布版本/u)
-  assert.match(source, /代码推送不会自动部署/u)
-  assert.match(source, /应急不等于绕过/u)
   assert.match(source, /禁止 force push、跳过质量门禁/u)
   assert.doesNotMatch(source, /href=\{[\s\S]*?DEV_VERSION_GUIDE_ROUTE/u)
-  assert.doesNotMatch(source, /manualTakeoverTriggerRef|ManualGuideModal/u)
-  assert.doesNotMatch(source, /查看发布当前版本制品说明/u)
-  assert.match(source, /title="发布当前版本制品"/u)
-  assert.equal(
-    source.match(/onClick=\{\(\) => setReleaseModalOpen\(true\)\}/gu)?.length,
-    1
-  )
   assert.match(source, /aria-label="当前发布结论与下一步"/u)
   assert.match(source, /summary[?][.]boundaries[?][.]releaseDispatchAllowed/u)
   assert.match(source, /deliveryReadOnlyReleasePresentation\(summary\)/u)
   assert.doesNotMatch(source, /当前只加载 GitLab 只读凭据/u)
-  assert.match(source, /<AppSelect\b[^>]*label="部署环境"[^>]*value=\{selectedTargetKey\}[^>]*allowClear=\{false\b[^>]*disabled=\{isMutationRunning\}[^>]*onChange=\{setSelectedTargetKey\}/u)
+  assert.match(source, /<AppSelect\b[^>]*label="部署环境"[^>]*value=\{selectedTargetKey\}[^>]*allowClear=\{false\b[^>]*onChange=\{setSelectedTargetKey\}/u)
   assert.match(source, /selectedTargetDefinition[.]dataBoundary/u)
   assert.doesNotMatch(source, /erp-dev-version-target-selector__boundaries/u)
   assert.doesNotMatch(
@@ -1265,10 +897,6 @@ test('version center page does not expose shell, SSH or arbitrary target inputs'
     /(?:spawn|child_process|192[.]168|\/home\/simon)/iu
   )
   assert.doesNotMatch(source, /name=["'](?:host|path|command|target)["']/iu)
-  assert.doesNotMatch(
-    source,
-    /client[.]action\(['"](?:manual|emergency|takeover)/iu
-  )
 })
 
 test('version center keeps critical state visible and uses stable tab pagination contracts', () => {
@@ -1283,10 +911,6 @@ test('version center keeps critical state visible and uses stable tab pagination
   assert.equal(
     resolveDevVersionCenterView(DEV_VERSION_CENTER_VIEW_OVERVIEW),
     DEV_VERSION_CENTER_VIEW_OVERVIEW
-  )
-  assert.equal(
-    resolveDevVersionCenterView(DEV_VERSION_CENTER_VIEW_PIPELINE),
-    DEV_VERSION_CENTER_VIEW_PIPELINE
   )
   assert.equal(
     resolveDevVersionCenterView(DEV_VERSION_CENTER_VIEW_HISTORY),
@@ -1336,7 +960,7 @@ test('version center keeps critical state visible and uses stable tab pagination
 
   assert.match(versionCenterPageSource, /useSearchParams/u)
   assert.match(versionCenterPageSource, /label: '版本与部署'/u)
-  assert.match(versionCenterPageSource, /label: '发布与部署耗时'/u)
+  assert.doesNotMatch(versionCenterPageSource, /label: '发布与部署耗时'/u)
   assert.match(versionCenterPageSource, /label: '操作记录'/u)
   assert.match(versionCenterPageSource, /筛选发布与部署记录/u)
   assert.match(versionCenterPageSource, /搜索版本、SHA 或操作 ID/u)
@@ -1347,8 +971,7 @@ test('version center keeps critical state visible and uses stable tab pagination
   assert.match(versionCenterPageSource, /没有符合筛选条件的记录/u)
   assert.match(versionCenterPageSource, /执行与重试/u)
   assert.match(versionCenterPageSource, /OperationIdempotencyText/u)
-  assert.match(versionCenterPageSource, /retry-operation/u)
-  assert.match(versionCenterPageSource, /再次尝试/u)
+  assert.doesNotMatch(versionCenterPageSource, /retry-operation|再次尝试/u)
   assert.doesNotMatch(versionCenterPageSource, /label: '幂等/u)
   assert.match(
     versionCenterPageSource,
@@ -1356,16 +979,11 @@ test('version center keeps critical state visible and uses stable tab pagination
   )
   assert.match(
     versionCenterPageSource,
-    /compact=\{activeView !== 'versions'\}/u
+    /operationHistoryState === 'failure' \? historyStatistics : \([\s\S]*?<WorkbenchRecordList/u
   )
-  assert.match(versionCenterPageSource, /放弃计划/u)
-  assert.match(
-    versionCenterPageSource,
-    /operationHistoryState === 'failure' \? null : \([\s\S]*?<Table/u
-  )
-  assert.match(versionCenterPageSource, /DevPipelineStatusStrip/u)
+  assert.doesNotMatch(versionCenterPageSource, /DevPipelineStatusStrip/u)
   assert.match(versionCenterPageSource, /保留与可用性说明/u)
-  assert.match(versionCenterPageSource, /href=\{record.url\} target="_blank"/u)
+  assert.doesNotMatch(versionCenterPageSource, /href=\{record.url\} target="_blank"/u)
   assert.match(
     versionCenterPageSource,
     /value=\{strictProof[?][.]receipt[?][.]finishedAt\}/u
@@ -1374,11 +992,6 @@ test('version center keeps critical state visible and uses stable tab pagination
     versionCenterPageSource,
     /value=\{versions\[0\][?][.]publishedAt\}/u
   )
-  assert.match(
-    versionCenterPageSource,
-    /operation.status === 'ready' \? '准备完成于'/u
-  )
-  assert.match(versionCenterPageSource, /value=\{operation[.]updatedAt\}/u)
   assert.match(
     versionCenterPageSource,
     /value=\{operationDetail[.]createdAt\}/u
@@ -1407,17 +1020,14 @@ test('version center separates deployment decisions from pipeline timing', () =>
     versionCenterPageSource,
     /key: DEV_VERSION_CENTER_VIEW_OVERVIEW[\s\S]*?\{versionOverview\}/u
   )
-  assert.match(
-    versionCenterPageSource,
-    /key: DEV_VERSION_CENTER_VIEW_PIPELINE[\s\S]*?<DevPipelineStatusStrip/u
-  )
+  assert.doesNotMatch(versionCenterPageSource, /DevPipelineTimingPanel|发布与部署耗时/u)
   assert.match(
     versionCenterPageSource,
     /<table[\s\S]*?aria-label="发布状态摘要"/u
   )
 })
 
-test('delivery pages expose one canonical dangerous action and lock concurrent mutations', () => {
+test('migration recovery alone can confirm a plan and the version page only reads evidence', () => {
   assert.equal(
     databaseMigrationPageSource.match(/确认升级并重启/gu)?.length,
     2,
@@ -1440,28 +1050,10 @@ test('delivery pages expose one canonical dangerous action and lock concurrent m
   )
   assert.doesNotMatch(databaseMigrationPageSource, /setInterval\(async/u)
 
-  assert.match(versionCenterPageSource, /mutationInFlightRef/u)
+  assert.doesNotMatch(versionCenterPageSource, /performAction|client[.]action|setReleaseModalOpen|prepare-database-rebuild|放弃计划|确认回滚/u)
   assert.match(versionCenterPageSource, /hasOpenOperation/u)
   assert.match(versionCenterPageSource, /POLLING_OPERATION_STATUSES/u)
   assert.match(versionCenterPageSource, /setOperationPollError/u)
-  assert.match(
-    versionCenterPageSource,
-    /danger: \['rollback', 'rebuild-database'\][.]includes\([\s\S]*?confirmOperation\?\.action/u
-  )
-  assert.doesNotMatch(
-    versionCenterPageSource,
-    /danger: confirmOperation\?\.action === 'promote'/u
-  )
-  assert.match(
-    versionCenterPageSource,
-    /cancelButtonProps=\{\{[\s\S]*?disabled: actionKey === 'dispatch-release'/u
-  )
-  assert.match(versionCenterPageSource, /正式版本号（由发布目录自动生成）/u)
-  assert.match(
-    versionCenterPageSource,
-    /value=\{releaseVersion\}[\s\S]*?readOnly/u
-  )
-  assert.doesNotMatch(versionCenterPageSource, /setReleaseVersion/u)
 })
 
 test('delivery pages keep cached summaries visible while rechecking and gate writes on fresh state', () => {
@@ -1469,11 +1061,13 @@ test('delivery pages keep cached summaries visible while rechecking and gate wri
     assert.match(source, /readDevSummarySnapshot/u)
     assert.match(source, /loadDevSummarySnapshot/u)
     assert.match(source, /loading=\{initialLoading\}/u)
-    assert.match(source, /正在后台核对/u)
     assert.match(source, /summaryFresh/u)
-    assert.match(source, /上次结果，写操作已停用/u)
+    assert.match(source, /上次(核对)?结果/u)
     assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB/u)
   }
+  assert.match(versionCenterPageSource, /正在后台核对/u)
+  assert.match(databaseMigrationPageSource, /refreshing\s*\? `核对中 · 上次 \$\{formatDevSummaryCheckedAt\(checkedAt\)\}/u)
+  assert.match(databaseMigrationPageSource, /上次 \$\{formatDevSummaryCheckedAt\(checkedAt\)\} · 仅供参考/u)
   assert.match(
     versionCenterPageSource,
     /const canDispatch = Boolean\([\s\S]*?summaryFresh/u
@@ -1484,7 +1078,7 @@ test('delivery pages keep cached summaries visible while rechecking and gate wri
   )
   assert.match(
     databaseMigrationPageSource,
-    /else if \(readOnly && summaryFresh\)[\s\S]*?else if \(readyOperation\)[\s\S]*?disabled=\{!summaryFresh \|\| Boolean\(actionKey\)\}/u
+    /else if \(readOnly \|\| planStatus === 'unverified'\) \{\s*nextAction = null\s*\} else if \(readyOperation\)[\s\S]*?disabled=\{!summaryFresh \|\| Boolean\(actionKey\)\}/u
   )
   assert.match(
     databaseMigrationPageSource,
@@ -1492,7 +1086,7 @@ test('delivery pages keep cached summaries visible while rechecking and gate wri
   )
   assert.match(
     databaseMigrationPageSource,
-    /summaryRef\.current\?\.readOnly === true/u
+    /summaryRef\.current\?\.readOnly !== false/u
   )
 })
 
@@ -1670,47 +1264,6 @@ test('record reads reject cross-environment responses and do not retry contract 
   await assert.rejects(
     historyClient.history({ target: wrongTarget }),
     /发布历史响应无效/u
-  )
-})
-
-test('pipeline status summary keeps an active native run and skips historical performance calculations', () => {
-  const active = {
-    id: 3,
-    workflow: 'ci',
-    status: 'in_progress',
-    jobs: [],
-    durationMs: null,
-  }
-  const release = {
-    id: 2,
-    workflow: 'release',
-    status: 'completed',
-    jobs: [],
-    durationMs: 100,
-  }
-  const summary = summarizePipelineStatus({ runs: [active, release] })
-  assert.strictEqual(summary.latest, active)
-  assert.strictEqual(summary.latestFullRelease, release)
-  assert.equal('criticalPath' in summary, false)
-  assert.equal(summarizePipelineStatus(null).latest, null)
-})
-
-test('native failure links use the latest attempt and do not revive a recovered failure', () => {
-  const run = {
-    workflow: 'ci',
-    status: 'completed',
-    conclusion: 'failure',
-    jobs: [
-      { id: 2, name: 'retried', conclusion: 'success' },
-      { id: 1, name: 'retried', conclusion: 'failure' },
-      { id: 3, name: 'failed', conclusion: 'failure' },
-    ],
-  }
-  assert.equal(summarizePipelineStatus({ runs: [run] }).failureJob.id, 3)
-  assert.equal(
-    summarizePipelineStatus({ runs: [{ ...run, conclusion: 'success' }] })
-      .failureJob,
-    null
   )
 })
 

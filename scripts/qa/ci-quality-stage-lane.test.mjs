@@ -14,6 +14,7 @@ import {
   CI_QUALITY_STAGE_LANE_SCHEMA,
   CI_SERVER_QUALITY_LANES,
   CI_WEB_QUALITY_LANES,
+  browserScenarioPlan,
   ciQualityStageLaneCommandFingerprint,
   cleanupCiPostgres,
   createCiQualityLaneTerminationController,
@@ -23,6 +24,7 @@ import {
   validateCiPostgresStorageIsolation,
   validateCiQualityStageLaneReceipt,
 } from "./ci-quality-stage-lane.mjs";
+import { LAYOUT_SCENARIO, LAYOUT_SAMPLES, selectLayoutPlan, selectLayoutRoutes } from "./lib/page-layout-plan.mjs";
 import { isRetryableScenarioFailure } from "../../web/scripts/styleL1.mjs";
 
 const sha = "a".repeat(40);
@@ -220,6 +222,7 @@ test("Web, Server and Browser internal lane catalogs partition canonical work on
     "work-center-table-tasks-dark",
     "task-calendar-desktop-light",
     "task-calendar-desktop-dark",
+    "dev-diagram-geometry",
   ]) {
     assert(CI_BROWSER_QUALITY_SCENARIOS.includes(scenario), scenario);
   }
@@ -594,6 +597,103 @@ test("fan-in accepts every lane exactly once and rejects extra artifacts", async
         }),
       /ambiguous/u,
     );
+  }
+});
+
+test("布局按 CI 变更清单选测，保留全部固定场景", () => {
+  const lane = CI_BROWSER_QUALITY_LANES.boundary_entry_print;
+  const unchanged = selectLayoutRoutes(["server/main.go", "docs/README.md", "web/src/erp/mobile/task.jsx"]);
+  assert.deepEqual(unchanged, []);
+  assert.deepEqual(browserScenarioPlan(lane, unchanged), lane.browserScenarios);
+  assert.throws(() => selectLayoutRoutes(undefined), /变更清单/u);
+  const roles = selectLayoutRoutes([
+    "web/src/erp/pages/PermissionCenterPage.jsx",
+    "web/src/erp/components/permission-center/PermissionChecklist.jsx",
+  ]);
+  assert.deepEqual(roles, ["/erp/system/permissions"]);
+  assert.deepEqual(selectLayoutRoutes(["web/src/dev-workbench/pages/DevProductCoreChanges.jsx"]), ["/__dev/product-core"]);
+  for (const owner of ["pages/DevTestingPage.jsx", "pages/DevQualityGatesPage.jsx", "components/quality-gates/QualityGateRunView.jsx", "components/WorkbenchRecordList.jsx", "styles/dev-quality-gates.css"]) {
+    assert.ok(selectLayoutRoutes([`web/src/dev-workbench/${owner}`]).includes("/__dev/quality-gates?view=run"), owner);
+  }
+  assert.deepEqual(selectLayoutRoutes(["web/src/common/theme/erpAppearance.mjs"]), LAYOUT_SAMPLES);
+  const scenarios = browserScenarioPlan(lane, roles);
+  assert.deepEqual(scenarios, [...lane.browserScenarios, LAYOUT_SCENARIO]);
+  const fixed = lane.browserScenarios.map((id) =>
+    `[style:l1:scenario] id=${id} status=passed durationMs=20 attempts=1`).join("\n");
+  assert.throws(() => parseCiBrowserScenarioTimings(fixed, scenarios), /incomplete/u);
+});
+
+test("布局回执缺宽度、错页面、间距归零或共用底色时不能汇总", () => {
+  const route = "/erp/system/permissions";
+  const lane = "boundary_entry_print";
+  const options = { shard: "browser", lane, expected: { ...expected, layoutRoutes: [route] } };
+  const browser = receipt("browser", lane, 2);
+  const validate = () => validateCiQualityStageLaneReceipt(browser, options);
+  assert.throws(validate, /invalid/u);
+  const background = "rgb(255, 255, 255)";
+  const measurements = [1440, 1024].map((width) => ({
+    route, width, expected: 6, gaps: [6, 6], sharedSurface: false, background,
+    fills: [background, background, background], overflow: 0,
+  }));
+  browser.browser.layout = { id: LAYOUT_SCENARIO, status: "passed", attempts: 1, durationMs: 12, measurements };
+  validate();
+  for (const invalid of [
+    { width: 1440 }, { route: "/erp/dashboard" }, { gaps: [6, 0] },
+    { sharedSurface: true }, { fills: [background, "transparent", background] }, { overflow: 3 },
+  ]) {
+    browser.browser.layout.measurements = [measurements[0], { ...measurements[1], ...invalid }];
+    assert.throws(validate, /invalid/u);
+  }
+  browser.browser.layout.measurements = [measurements[0]];
+  assert.throws(validate, /invalid/u);
+
+  browser.browser.layout.measurements = measurements;
+  options.expected.layoutDensity = true;
+  assert.throws(validate, /invalid/u);
+  const rows = [{ height: 52, padding: [9] }, { height: 42, padding: [4] }, { height: 52, padding: [9] }];
+  const panel = [6, 12, 6, 12];
+  const density = {
+    durationMs: 200, erp: rows, workbench: rows,
+    modal: { width: 900, overflow: 0, overlap: 0, panel, header: panel, body: [0, 0, 0, 0], footer: panel },
+    drawer: { width: 640, overflow: 0, overlap: 0, header: [16, 24, 16, 24], body: [24, 24, 24, 24] },
+    split: { width: 340, inset: 12, expected: 12, grip: 12, gap: 12, offset: 0 },
+  };
+  browser.browser.layout.density = density;
+  validate();
+  for (const invalid of [
+    { erp: rows.slice(1) }, { workbench: [rows[0], rows[0], rows[0]] },
+    { workbench: [rows[0], rows[1], rows[1]] }, { erp: [rows[0], { height: 42, padding: [9] }, rows[2]] },
+    { modal: { ...density.modal, header: [0, 0, 0, 0] } }, { drawer: { ...density.drawer, overflow: 8 } },
+    { split: { ...density.split, gap: 30 } }, { split: null }, { durationMs: 0 },
+  ]) {
+    browser.browser.layout.density = { ...density, ...invalid };
+    assert.throws(validate, /invalid/u);
+  }
+});
+
+test("单页只量现有布局，共享尺寸、控件和布局检查变更才追加密度与弹层", () => {
+  for (const file of [
+    "web/src/common/components/drawer/AppDrawer.jsx",
+    "web/src/common/components/modal/AppModal.jsx",
+    "web/src/common/components/layout/SplitLayout.jsx",
+    "web/src/common/components/table/Table.jsx",
+    "web/src/common/theme/erpAppearance.mjs",
+    "web/src/erp/styles/app/business-control-rhythm.css",
+    "web/src/erp/styles/app/design-tokens.css",
+    "web/src/erp/components/business-list/BusinessListLayout.jsx",
+    "web/src/dev-workbench/styles/dev-workbench-density.css",
+    "web/src/dev-workbench/components/WorkbenchRecordList.jsx",
+    "web/scripts/style-l1/pageLayoutDensity.mjs",
+    "web/scripts/style-l1/tableDensity.mjs",
+  ]) {
+    const { layoutDensity, layoutRoutes } = selectLayoutPlan([file]);
+    assert.equal(layoutDensity, true, file);
+    assert(layoutRoutes.includes("/erp/system/permissions"), file);
+    assert(layoutRoutes.includes("/__dev/product-core"), file);
+  }
+  for (const file of ["web/src/dev-workbench/pages/DevTestingPage.jsx", "web/src/erp/pages/PermissionCenterPage.jsx",
+    "web/src/common/components/modal/AppModal.test.mjs", "docs/README.md"]) {
+    assert.equal(selectLayoutPlan([file]).layoutDensity, false, file);
   }
 });
 

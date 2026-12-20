@@ -40,7 +40,7 @@ export function useTableStickyToolbar(ref, enabled, offset = '0px') {
 }
 
 const CELL_STYLES = [
-  'box-sizing', 'height', 'padding', 'border-top', 'border-right', 'border-bottom', 'border-left',
+  'display', 'box-sizing', 'height', 'padding', 'border-top', 'border-right', 'border-bottom', 'border-left',
   'background-color', 'color', 'font-family', 'font-size', 'font-weight', 'font-style',
   'line-height', 'letter-spacing', 'font-variant-numeric', 'text-align', 'vertical-align', 'white-space',
   'overflow-wrap', 'position', 'left', 'right', 'z-index', 'box-shadow',
@@ -108,6 +108,7 @@ export default function TableStickyHeader({ tableRef, revision }) {
         widths.forEach((cellWidth) => {
           const column = document.createElement('col')
           column.style.width = `${cellWidth}px`
+          if (cellWidth === 0) column.hidden = true
           columns.append(column)
         })
         const style = getComputedStyle(table)

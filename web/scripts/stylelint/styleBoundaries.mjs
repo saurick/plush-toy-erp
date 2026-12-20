@@ -25,7 +25,9 @@ const messages = stylelint.utils.ruleMessages(ruleName, {
   thickSelection:
     '内容页签统一使用共享的 2px 指示线；页面与筛选不得自行覆盖指示线',
   sideAccent:
-    '页面强调使用浅底色、细边框或步骤标记，不使用粗单侧色条；岗位与状态须有文字',
+    '不使用粗单侧色条，按钮和选中项用浅底色、文字或图标标识，左边框最多 1px',
+  diagramButton:
+    '图形工具栏按钮样式由 diagramViewControls.css 维护，调用方只布局工具栏容器',
 })
 
 function pixels(value) {
@@ -34,16 +36,56 @@ function pixels(value) {
   return Number(match[1]) * ({ pt: 4 / 3, rem: 16, em: 16 }[match[2]] || 1)
 }
 
-function hasThickSideAccent(decl) {
-  if (/^border-(?:left|right|inline-start|inline-end)(?:-width)?$/u.test(decl.prop)) {
-    return postcss.list.space(decl.value).some((value) => pixels(value) >= 3)
+function isButtonOrSelection(selector) {
+  return targetsNode(selector, (node) => {
+    if (node.type === 'tag') return node.value.toLowerCase() === 'button'
+    if (node.type === 'pseudo') return node.value === ':active'
+    if (node.type === 'class') return /(?:^|[-_])(?:btn|button|active|selected|current)$/u.test(node.value)
+    if (node.type !== 'attribute') return false
+    return (node.attribute === 'role' && node.value === 'button') ||
+      /^(?:aria-(?:pressed|current|selected)|data-(?:active|selected|current))$/u.test(node.attribute)
+  })
+}
+
+// 只识别贴左且纵向延伸的装饰条，保留圆点、底部指示线与键盘焦点。
+function paintsLeftStrip(rule) {
+  const props = new Map(rule.nodes.filter((n) => n.type === 'decl').map((n) => [n.prop, n.value]))
+  const width = pixels(props.get('width') ?? props.get('inline-size'))
+  const height = props.get('height') ?? props.get('block-size')
+  const inset = postcss.list.space(props.get('inset') || '')
+  const left = props.get('left') ?? props.get('inset-inline-start') ?? inset[3] ?? inset[1] ?? inset[0]
+  const spansBlock = props.has('inset-block') || (props.has('top') && props.has('bottom')) ||
+    (inset.length > 0 && inset[0] !== 'auto' && inset[2] !== 'auto')
+  return pixels(left) === 0 && width > 1 && width <= 8 &&
+    (height === '100%' || pixels(height) > width || (!height && spansBlock)) &&
+    (props.has('background') || props.has('background-color'))
+}
+
+function borderWidth(value) {
+  return { thin: 1, medium: 3, thick: 5 }[value] ?? pixels(value)
+}
+
+function hasThickSideAccent(decl, button) {
+  const prop = decl.prop.toLowerCase()
+  const tooWide = (width) => button ? width > 1 : width >= 3
+  if (/^border-(?:left|right|inline-start|inline-end)(?:-width)?$/u.test(prop)) {
+    const left = /^border-(?:left|inline-start)/u.test(prop)
+    return postcss.list.space(decl.value.toLowerCase()).some((value) =>
+      left ? tooWide(borderWidth(value)) : borderWidth(value) >= 3
+    )
   }
-  if (!/shadow$/u.test(decl.prop)) return false
+  if (prop === 'border-width' || prop === 'border-inline-width') {
+    const widths = postcss.list.space(decl.value.toLowerCase()).map(borderWidth)
+    // 物理简写按上右下左，逻辑简写按起止。等宽边框不构成单侧强调。
+    const [left, right] = prop === 'border-width' ? [widths[3], widths[1]] : widths
+    return right != null && left > right && tooWide(left)
+  }
+  if (!/shadow$/u.test(prop)) return false
   return postcss.list.comma(decl.value).some((shadow) => {
-    const parts = postcss.list.space(shadow)
+    const parts = postcss.list.space(shadow.toLowerCase())
     if (!parts.includes('inset')) return false
     const lengths = parts.map(pixels).filter((value) => value !== null)
-    return Math.abs(lengths[0]) >= 3 && lengths[1] === 0 &&
+    return (tooWide(lengths[0]) || lengths[0] <= -3) && lengths[1] === 0 &&
       (lengths[2] || 0) === 0 && (lengths[3] || 0) === 0
   })
 }
@@ -95,6 +137,14 @@ function targetsNode(selector, matches) {
 
 function targetsClass(selector, classPattern) {
   return targetsNode(selector, (node) => node.type === 'class' && classPattern.test(node.value))
+}
+
+function targetsDiagramButton(selector) {
+  return targetsClass(selector, /^erp-diagram-view-controls__button$/u) ||
+    targetsNode(selector, (part) => part.type === 'attribute' &&
+      /^data-diagram-(?:zoom|layout|fullscreen|export)-action$/u.test(part.attribute)) ||
+    (stylesPart(selector, /^erp-diagram-view-controls$/u) &&
+      targetsNode(selector, (part) => part.type === 'tag' && part.value === 'button'))
 }
 
 function hasPositiveClass(selector, classPattern, matchAny = false) {
@@ -150,9 +200,7 @@ const rule = (enabled) => (root, result) => {
   const report = (node, message) =>
     stylelint.utils.report({ ruleName, result, node, message })
 
-  root.walkDecls((decl) => {
-    if (hasThickSideAccent(decl)) report(decl, messages.sideAccent)
-  })
+  const buttonRules = new Set()
 
   const appearanceOwner =
     relative === 'src/erp/styles/app/control-affordance.css'
@@ -189,6 +237,19 @@ const rule = (enabled) => (root, result) => {
       return
     }
     const selectors = selectorParser().astSync(node.selector)
+    if (relative !== 'src/common/components/diagram/diagramViewControls.css' &&
+        selectors.nodes.some(targetsDiagramButton)) {
+      report(node, messages.diagramButton)
+    }
+    for (const selector of selectors.nodes) {
+      if (!isButtonOrSelection(selector)) continue
+      buttonRules.add(node)
+      if (targetsNode(selector, (part) => part.type === 'pseudo' && /^::?(?:before|after)$/u.test(part.value)) &&
+          paintsLeftStrip(node)) {
+        report(node, messages.sideAccent)
+        break
+      }
+    }
     if (selectors.nodes.some((selector) => stylesPart(selector, /^ant-input-search(?:-|$)/u))) {
       report(node, messages.search)
     }
@@ -295,6 +356,9 @@ const rule = (enabled) => (root, result) => {
         if (focusPaint.test(decl.prop)) report(decl, messages.focus)
       })
     }
+  })
+  root.walkDecls((decl) => {
+    if (hasThickSideAccent(decl, buttonRules.has(decl.parent))) report(decl, messages.sideAccent)
   })
 }
 rule.ruleName = ruleName

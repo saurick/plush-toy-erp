@@ -1,6 +1,6 @@
 # 架构边界 / Architecture Boundaries
 
-岗位在授权入口办理，所属领域用例核验条件并写入正式业务记录。核对一笔结果时，沿业务链找到对应单据、流水或回执。[六层职责](#six-layers) · [系统接入](#system-integration) · [五条业务链](#responsibilities-across-business-chains)
+[六层职责](#six-layers)管分工。核对一笔结果，按[系统接入](#system-integration)和[业务链](#responsibilities-across-business-chains)找单据、流水或回执。
 
 <a id="six-layers"></a>
 
@@ -60,7 +60,12 @@
 }
 ```
 
-查各层专题，从[交互](../design/README.md)、[岗位](../business/roles/README.md)、[业务协同](业务节点驱动规范.md)、[业务能力](../product/产品能力进度台账.md)、[数据归属](主数据源单据事实边界评审.md)及[数据库表](../../server/docs/database/README.md)下钻。贯穿各层的规则见[配置与权限](配置与权限策略.md)、[状态与事实边界](状态工作流事实边界.md)、[日志与审计](../engineering/observability/README.md)及[测试与恢复](../engineering/README.md)。
+<!-- dev-docs:paths -->
+
+- **谁来办理** [交互入口](../design/README.md) · [岗位权限](../business/roles/README.md) · [业务协同](业务节点驱动规范.md)
+- **谁写结果** 领域用例核验并写入。[业务能力](../product/产品能力进度台账.md) · [数据归属](主数据源单据事实边界评审.md) · [数据库表](../../server/docs/database/README.md)
+- **什么条件生效** [配置与权限](配置与权限策略.md) · [状态与事实边界](状态工作流事实边界.md)
+- **怎样查证** [日志与审计](../engineering/observability/README.md) · [测试与恢复](../engineering/README.md)
 
 <a id="system-integration"></a>
 

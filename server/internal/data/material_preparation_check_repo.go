@@ -158,7 +158,7 @@ func (r *purchaseOrderRepo) projectMaterialPreparationReceipts(ctx context.Conte
 	registered := purchaseOrderReservedQuantities(awaiting)
 	var pending map[int]decimal.Decimal
 	if readInspections {
-		pending, err = r.materialPreparationPendingInspections(ctx, read, awaiting)
+		pending, err = r.purchaseOrderPendingInspectionQuantities(ctx, read, awaiting)
 		if err != nil {
 			return err
 		}
@@ -197,7 +197,7 @@ func firstPreparationArrivalDate(current *string, line preparationPurchaseLine) 
 	return current
 }
 
-func (r *purchaseOrderRepo) materialPreparationPendingInspections(ctx context.Context, read *readSnapshot, items []*ent.PurchaseReceiptItem) (map[int]decimal.Decimal, error) {
+func (r *purchaseOrderRepo) purchaseOrderPendingInspectionQuantities(ctx context.Context, read *readSnapshot, items []*ent.PurchaseReceiptItem) (map[int]decimal.Decimal, error) {
 	pending := make(map[int]decimal.Decimal)
 	if len(items) == 0 {
 		return pending, nil

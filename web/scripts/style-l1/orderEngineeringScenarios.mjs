@@ -1,3 +1,4 @@
+import { assertDocumentHistory } from './documentHistoryAssertions.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { createBOMPreparationScenarios } from './bomPreparationScenarios.mjs'
 import { assertProductFieldLayout } from './productFieldLayoutAssertions.mjs'
@@ -248,8 +249,9 @@ export function createOrderEngineeringScenarios(deps) {
         deps.assert.equal(engineeringSave.params.items[0].id, 1)
         deps.assert.ok(!engineeringSave.params.items[0].product_id)
         deps.assert.equal(Object.hasOwn(engineeringSave.params.items[0], 'engineering_status'), false)
+        await page.getByRole('button', { name: /更多操作/u }).click()
         const materialRequestAction = page.locator(
-          'button[data-business-action-key="engineering-material"]'
+          '.erp-business-selection-action-menu:visible button[data-business-action-key="engineering-material"]'
         )
         deps.assert.equal(
           (await materialRequestAction.innerText()).trim(),
@@ -263,6 +265,9 @@ export function createOrderEngineeringScenarios(deps) {
         await modal
           .getByText('111.32', { exact: true })
           .waitFor({ state: 'visible' })
+        await assertDocumentHistory(page, modal, 'engineering_material_request', request.id, {
+          inline: true, event: { event_key: 'submit', action_label: '提交', from_status: '', to_status: 'SUBMITTED' },
+        })
         await modal.getByRole('button', { name: '查看短绒部位用量', exact: true }).click()
         const parts = page.getByRole('dialog', { name: '短绒 · 部位用量', exact: true })
         await parts.getByText('身体', { exact: true }).waitFor({ state: 'visible' })

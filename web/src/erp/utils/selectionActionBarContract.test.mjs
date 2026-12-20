@@ -18,7 +18,7 @@ const businessTableCss = readFileSync(
   'utf8'
 )
 
-test('共享操作条按真实可用空间收纳，不按动作类别或屏幕固定数量隐藏', () => {
+test('共享操作条在组别与整栏限额内按实际可用空间收纳，不按屏幕档位硬切', () => {
   assert.match(
     layoutSource,
     /erp-business-selection-action-bar__actions--responsive/u
@@ -39,7 +39,10 @@ test('当前操作条适配容器变化，按钮尺寸不参与过渡', () => {
 test('更多操作使用点击下拉，未选择也可查看，并保留键盘交互', () => {
   assert.doesNotMatch(layoutSource, /<Drawer/u)
   assert.match(layoutSource, /popupRender=\{renderMoreActions\}/u)
-  assert.match(layoutSource, /placement="bottomRight"/u)
+  assert.match(layoutSource, /useAnchoredPopupSpace\(moreActionsOpen, moreActionsTriggerRef, '\[data-erp-list-operation-rail\]'\)/u)
+  assert.match(layoutSource, /placement=\{popupSpace\?\.upwards \? 'topRight' : 'bottomRight'\}/u)
+  assert.match(responsiveCss, /\.erp-business-selection-action-menu \{[^}]*max-height: var\(--erp-action-menu-space/u)
+  assert.match(responsiveCss, /\.erp-business-selection-action-menu,\s*\.erp-business-selection-action-submenu \.ant-dropdown-menu \{[^}]*overflow-y: auto;[^}]*overscroll-behavior-y: contain;/u)
   assert.match(layoutSource, /open=\{moreActionsOpen\}/u)
   assert.match(layoutSource, /autoFocus/u)
   assert.match(
@@ -68,14 +71,15 @@ test('更多操作使用点击下拉，未选择也可查看，并保留键盘�
 })
 
 test('临时不可用动作使用共享提示，禁用按钮仍可触发原因说明', () => {
-  assert.match(layoutSource, /export function BusinessActionTooltip/u)
-  assert.match(layoutSource, /disabledReason = ''/u)
+  const tooltip = readFileSync(resolve(__dirname, '../components/business-list/BusinessActionTooltip.jsx'), 'utf8')
+  assert.match(tooltip, /export default function BusinessActionTooltip/u)
+  assert.match(tooltip, /disabledReason = ''/u)
   assert.match(
-    layoutSource,
-    /<Tooltip[\s\S]*?title=\{disabled && disabledReason \? disabledReason : null\}[\s\S]*?trigger=\{\['hover', 'focus'\]\}[\s\S]*?erp-business-action-tooltip-anchor/u
+    tooltip,
+    /<Tooltip[\s\S]*?title=\{disabled && disabledReason \? disabledReason : null\}[\s\S]*?trigger=\{\['hover', 'focus', 'click'\]\}[\s\S]*?erp-business-action-tooltip-anchor/u
   )
   assert.doesNotMatch(
-    layoutSource,
+    tooltip,
     /if \(!disabled \|\| !disabledReason\) return children/u
   )
 })

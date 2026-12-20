@@ -77,7 +77,7 @@ test("repository fingerprint includes tracked diff and untracked content", () =>
   const porcelain = Buffer.from(" M tracked.mjs\0?? new.mjs\0", "utf8");
   const trackedDiff = Buffer.from("tracked-diff-v1", "utf8");
   const untrackedEntries = [
-    { path: "new.mjs", type: "file", content: "untracked-v1" },
+    { path: "new.mjs", type: "file", mode: 0o644, content: "untracked-v1" },
   ];
   const expected = repositoryFingerprint(
     commit,
@@ -107,7 +107,7 @@ test("repository fingerprint includes tracked diff and untracked content", () =>
   assert.notEqual(
     expected,
     repositoryFingerprint(commit, porcelain, trackedDiff, [
-      { path: "new.mjs", type: "file", content: "untracked-v2" },
+      { path: "new.mjs", type: "file", mode: 0o644, content: "untracked-v2" },
     ]),
   );
   assert.equal(

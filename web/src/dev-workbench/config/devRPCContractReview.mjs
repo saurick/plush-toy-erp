@@ -1,7 +1,5 @@
 export const RPC_CONTRACT_REVIEW_API =
   '/__dev/api/qa/quality-gates/rpc-contract-review'
-export const RPC_EXAMPLE_VERIFY_COMMAND =
-  'node scripts/gen-public-contracts.mjs --verify-examples'
 export const RPC_REVIEW_STATUS = Object.freeze({
   passed: ['通过', 'green'],
   failed: ['失败', 'red'],
@@ -67,7 +65,7 @@ export function normalizeRPCContractReview(value) {
     !/^[a-f0-9]{64}$/u.test(identity.fingerprint || '') ||
     typeof identity.dirty !== 'boolean'
   ) {
-    throw new Error('接口合同检查源码身份缺失')
+    throw new Error('接口合同检查缺少受测版本')
   }
   if (
     !Number.isInteger(value.methodCount) ||

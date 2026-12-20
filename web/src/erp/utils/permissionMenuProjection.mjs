@@ -158,6 +158,10 @@ function isPageEntryPermission(permission = {}, menu = {}) {
   return required.includes(permissionKey)
 }
 
+export function getPermissionEntryMenu(item) {
+  return item.menuLinks.find((menu) => isPageEntryPermission(item, menu))
+}
+
 function missingUnambiguousEntryKeys(menu = {}, selected = new Set()) {
   const missing = normalizeStringList(menu?.requiredAll).filter(
     (permissionKey) => !selected.has(permissionKey)
@@ -216,6 +220,7 @@ export function reconcilePermissionSelection({
           requested.add(entryPermissionKey)
           autoAdded.push({
             permissionKey: entryPermissionKey,
+            triggerKey: permissionKey,
             menuKey: primaryMenu.key,
           })
         }
@@ -245,6 +250,7 @@ export function reconcilePermissionSelection({
           requested.delete(candidateKey)
           autoRemoved.push({
             permissionKey: candidateKey,
+            triggerKey: permissionKey,
             menuKey: menu.key,
           })
         }

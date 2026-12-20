@@ -1,0 +1,148 @@
+.erp-dev-visualization__figure {
+  display: grid;
+  min-inline-size: 0;
+  gap: 8px;
+  background: var(--erp-surface-bg);
+}
+
+.erp-dev-visualization__figure-viewport {
+  display: flex;
+  align-items: safe center;
+  justify-content: safe center;
+  block-size: min(520px, 60vh);
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--erp-border);
+  border-radius: 6px;
+}
+
+.erp-dev-visualization__figure-viewport[data-panning='true'] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.erp-dev-visualization__figure-stage {
+  position: relative;
+  flex: none;
+  inline-size: var(--erp-figure-width, 0);
+  block-size: var(--erp-figure-height, 0);
+  overflow: clip;
+}
+
+.erp-dev-visualization__figure-sheet {
+  position: absolute;
+  inset: 0 auto auto 0;
+  inline-size: 52rem;
+  transform: scale(var(--erp-figure-zoom, 1));
+  transform-origin: top left;
+}
+
+.erp-dev-visualization__figure-sheet > .erp-doc-diagram {
+  margin: 0;
+}
+
+.erp-dev-visualization__figure:not([data-layout="fixed"]) {
+  container: dev-figure / inline-size;
+}
+
+.erp-dev-visualization__figure-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.erp-dev-visualization__figure-toolbar > .erp-diagram-view-controls {
+  margin-inline-start: auto;
+}
+
+.erp-dev-visualization__figure[data-layout="integration"] .erp-dev-visualization__figure-viewport {
+  block-size: min(500px, 60vh);
+}
+
+.erp-dev-visualization__figure:is([data-layout="integration"], [data-layout="inline"]) .erp-dev-visualization__figure-sheet {
+  inline-size: min(62.5rem, calc(100cqi - 18px));
+}
+
+.erp-dev-visualization__figure:fullscreen .erp-doc-diagram__exchange-footer > button {
+  display: none;
+}
+
+.erp-dev-visualization__figure[data-layout="inline"]:not(:fullscreen) {
+  margin-block: 16px 24px;
+}
+
+.erp-dev-visualization__figure:is([data-layout="inline"], [data-layout="fluid"]):where(:not(:fullscreen)) .erp-dev-visualization__figure-viewport {
+  --erp-figure-fit-height: none;
+
+  block-size: auto;
+}
+
+.erp-dev-visualization__figure[data-layout="fluid"] .erp-dev-visualization__figure-sheet {
+  inline-size: calc(100cqi - 18px);
+}
+
+.erp-dev-visualization__figure[data-layout="example"] .erp-dev-visualization__figure-viewport {
+  block-size: 128px;
+}
+
+.erp-dev-visualization__figure[data-layout="example"] .erp-dev-visualization__figure-sheet {
+  inline-size: calc(100cqi - 18px);
+}
+
+.erp-dev-visualization__figure[data-layout="example"] .erp-rule-example {
+  width: 100%;
+}
+
+/* 手动方向跨过原图的容器断点，沿用它的节点排版和连线。 */
+.erp-dev-visualization__figure[data-direction="TB"] .erp-dev-visualization__figure-sheet {
+  max-inline-size: calc(var(--erp-figure-breakpoint) - 1px);
+}
+
+.erp-dev-visualization__figure[data-direction="LR"] .erp-dev-visualization__figure-sheet {
+  min-inline-size: var(--erp-figure-breakpoint);
+}
+
+@container dev-figure (width < 46.125rem) {
+  .erp-dev-visualization__figure[data-layout="integration"]:not(:fullscreen) .erp-dev-visualization__figure-viewport {
+    --erp-figure-fit-height: none;
+
+    block-size: auto;
+  }
+}
+
+.erp-dev-visualization__figure:fullscreen {
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 8px;
+}
+
+.erp-dev-visualization__figure:fullscreen .erp-dev-visualization__figure-viewport,
+.erp-dev-visualization__figure[data-layout="integration"]:fullscreen .erp-dev-visualization__figure-viewport {
+  block-size: auto;
+}
+
+@media print {
+  .erp-dev-visualization__figure .erp-diagram-view-controls {
+    display: none;
+  }
+
+  .erp-dev-visualization__figure-viewport {
+    display: block;
+    block-size: auto;
+    overflow: visible;
+  }
+
+  .erp-dev-visualization__figure-stage {
+    block-size: auto;
+    inline-size: auto;
+    overflow: visible;
+  }
+
+  .erp-dev-visualization__figure-sheet,
+  .erp-dev-visualization__figure[data-layout] .erp-dev-visualization__figure-sheet {
+    position: static;
+    inline-size: auto;
+    transform: none;
+  }
+}

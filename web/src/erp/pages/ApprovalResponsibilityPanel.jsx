@@ -16,12 +16,21 @@ import {
   Tag,
   Typography,
 } from 'antd'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
-import useBusinessListStickyHeader from '../components/business-list/useBusinessListStickyHeader.js'
-import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
-import Table from '@/common/components/table/AppTable'
+import {
+  BusinessActionTooltip,
+  BusinessDataTable,
+  BusinessOperationPanel,
+  BusinessPageLayout,
+  SelectionActionBar,
+  SelectionClearAction,
+  ToolbarButton,
+} from '../components/business-list/BusinessListLayout.jsx'
+import BusinessFormModal from '../components/business-list/BusinessFormModal.jsx'
+import BusinessFormSection from '../components/business-list/BusinessFormSection.jsx'
 import { message, useModal } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import {
@@ -63,7 +72,7 @@ import { AMOUNT_APPROVAL_KEYS } from '../../common/utils/approvalCondition.mjs'
 import { BUSINESS_CURRENCY_OPTIONS } from '../../common/consts/businessCurrency.mjs'
 import BusinessForm from '../components/business-list/BusinessForm.jsx'
 
-const { Text, Title } = Typography
+const { Text } = Typography
 
 const APPROVAL_SETTINGS_RESULT_MESSAGE_KEY = 'approval-settings-result'
 
@@ -113,11 +122,7 @@ export default function ApprovalResponsibilityPanel({
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [settings, setSettings] = useState(null)
-  const tableCardRef = useRef(null)
-  const { sticky, railToggle } = useBusinessListStickyHeader(
-    tableCardRef,
-    active && Boolean(settings)
-  )
+  const [selectedKey, setSelectedKey] = useState(null)
   const [draftItems, setDraftItems] = useState([])
   const [revision, setRevision] = useState('')
   const [preview, setPreview] = useState(null)
@@ -150,6 +155,7 @@ export default function ApprovalResponsibilityPanel({
       setLoadError('')
       return false
     }
+    setSelectedKey(null)
     const requestID = requestIDRef.current + 1
     requestIDRef.current = requestID
     setLoading(true)
@@ -264,6 +270,13 @@ export default function ApprovalResponsibilityPanel({
     [draftItems, preview, settings]
   )
 
+  const selected = displayItems.find((item) => item.approval_key === selectedKey)
+  const selectedCount = selected ? 1 : 0
+  const editBlocked = !selected
+    ? '请先选择一个审批事项'
+    : !canEdit
+      ? '请先完成当前设置生效，或刷新后重新调整'
+      : ''
   const activeEditable = draftItems.find(
     (item) => item.approval_key === editingKey
   )
@@ -406,8 +419,8 @@ export default function ApprovalResponsibilityPanel({
       align: 'left',
       title: '审批事项',
       dataIndex: 'label',
-      width: 170,
-      fixed: 'left',
+      width: 184,
+      widthGrow: 1,
       render: (_, item) => (
         <Space direction="vertical" size={1}>
           <Text strong>{item.label}</Text>
@@ -417,7 +430,7 @@ export default function ApprovalResponsibilityPanel({
     },
     {
       title: '状态',
-      width: 84,
+      width: 104,
       render: (_, item) =>
         item.configured !== true ? (
           <Tag color="orange">待设置</Tag>
@@ -433,7 +446,8 @@ export default function ApprovalResponsibilityPanel({
         APPROVAL_CONDITION_HELP,
         '审批条件说明'
       ),
-      width: 235,
+      width: 248,
+      widthGrow: 2,
       render: (_, item) => (
         <Space direction="vertical" size={1}>
           <Text>
@@ -455,6 +469,8 @@ export default function ApprovalResponsibilityPanel({
         APPROVAL_RESPONSIBILITY_HELP,
         '责任顺序说明'
       ),
+      width: 286,
+      widthGrow: 3,
       render: (_, item) =>
         !item.enabled ? (
           <Text type="secondary">—</Text>
@@ -478,6 +494,7 @@ export default function ApprovalResponsibilityPanel({
       align: 'left',
       title: '检查',
       width: 150,
+      widthGrow: 1,
       render: (_, item) => {
         if (!item.enabled) {
           return <Text type="secondary">不参与流程</Text>
@@ -501,22 +518,6 @@ export default function ApprovalResponsibilityPanel({
         )
       },
     },
-    {
-      align: 'center',
-      title: '操作',
-      width: 76,
-      fixed: 'right',
-      render: (_, item) =>
-        canManage ? (
-          <Button
-            type="link"
-            disabled={!canEdit}
-            onClick={() => openEditor(item)}
-          >
-            调整
-          </Button>
-        ) : null,
-    },
   ]
 
   if (!canRead) {
@@ -535,15 +536,8 @@ export default function ApprovalResponsibilityPanel({
   }
 
   return (
-    <Card
-      ref={tableCardRef}
-      data-page-table-region
-      className={`erp-permission-section erp-permission-section--approvals${sticky ? ' erp-business-data-table-card--sticky' : ''}`}
-      variant="borderless"
-      loading={loading}
-      aria-busy={saving}
-    >
-      {railToggle}
+    <BusinessPageLayout>
+      {loading ? <Card loading aria-label="正在读取审批责任" /> : null}
       {loadError ? (
         <Alert
           type="error"
@@ -569,24 +563,11 @@ export default function ApprovalResponsibilityPanel({
 
       {settings ? (
         <>
-          <Card className="erp-business-operation-panel erp-approval-responsibility__toolbar" data-page-table-toolbar>
-            <div className="erp-approval-responsibility__header">
-              <div>
-                <Title level={5}>审批责任</Title>
-                <Text type="secondary">
-                  设置审批条件，以及主办、备用和升级责任。
-                </Text>
-              </div>
-              <Space size={6} wrap>
-                <Tag
-                  color={
-                    appliedReceipt || pendingPayload
-                      ? 'blue'
-                      : draftDirty
-                        ? 'orange'
-                        : 'green'
-                  }
-                >
+          <BusinessOperationPanel
+            compact
+            commandSummary={
+              <Space size={8} wrap className="erp-approval-responsibility__header">
+                <Tag color={appliedReceipt || pendingPayload ? 'blue' : draftDirty ? 'orange' : 'green'}>
                   {appliedReceipt || pendingPayload
                     ? '等待确认'
                     : settingsNeedInitialization
@@ -595,6 +576,7 @@ export default function ApprovalResponsibilityPanel({
                         ? '有未生效调整'
                         : '已生效'}
                 </Tag>
+                <Text type="secondary">设置审批条件，以及主办、备用和升级责任。</Text>
                 <SupplementalHelp
                   label="审批责任"
                   aria-label="审批责任说明"
@@ -615,8 +597,48 @@ export default function ApprovalResponsibilityPanel({
                   }
                 />
               </Space>
-            </div>
-          </Card>
+            }
+            actions={pageDirty ? (
+              <Space wrap className="erp-approval-responsibility__actions" role="status" aria-busy={saving}>
+                <Text type="secondary">
+                  {appliedReceipt || pendingPayload
+                    ? '正在等待确认生效结果。继续核对同一次保存，不会重复创建配置。'
+                    : settingsNeedInitialization
+                      ? '推荐责任等待保存。只影响新发起的审批。'
+                      : '调整尚未生效。保存后用于新发起的审批，在途审批继续按原责任。'}
+                </Text>
+                <ToolbarButton
+                  icon={<SaveOutlined aria-hidden="true" />}
+                  type="primary"
+                  loading={saving}
+                  onClick={saveAndActivate}
+                >
+                  {appliedReceipt || pendingPayload ? '确认并生效' : '保存并生效'}
+                </ToolbarButton>
+              </Space>
+            ) : null}
+          >
+            {canManage ? (
+              <SelectionActionBar embedded selectedCount={selectedCount} selectedLabel={selected?.label}>
+                <SelectionClearAction
+                  selectedCount={selectedCount}
+                  selectionLabel="审批事项"
+                  onClear={() => setSelectedKey(null)}
+                />
+                <BusinessActionTooltip disabled={Boolean(editBlocked)} disabledReason={editBlocked}>
+                  <Button
+                    size="small"
+                    icon={recordActionIcons.edit}
+                    data-business-action-role="edit"
+                    disabled={Boolean(editBlocked)}
+                    onClick={() => openEditor(selected)}
+                  >
+                    调整审批责任
+                  </Button>
+                </BusinessActionTooltip>
+              </SelectionActionBar>
+            ) : null}
+          </BusinessOperationPanel>
 
           {!canManage ? (
             <Alert
@@ -627,71 +649,29 @@ export default function ApprovalResponsibilityPanel({
             />
           ) : null}
 
-          <Table
-            sticky={sticky}
-            className="erp-approval-responsibility__table"
+          <BusinessDataTable
             rowKey="approval_key"
             columns={columns}
             dataSource={displayItems}
-            onRow={(item) =>
-              canEdit
-                ? {
-                    title: '双击调整审批责任',
-                    onDoubleClick: (event) => {
-                      if (
-                        event.defaultPrevented ||
-                        event.target.closest(
-                          'button, a, input, textarea, select, label, [role="button"], [role="link"]'
-                        )
-                      ) {
-                        return
-                      }
-                      openEditor(item)
-                    },
-                  }
-                : {}
-            }
+            rowSelection={canManage ? {
+              type: 'radio',
+              selectedRowKeys: selected ? [selected.approval_key] : [],
+              onChange: ([key]) => setSelectedKey(key ?? null),
+              getCheckboxProps: (item) => ({ 'aria-label': `选择${item.label}` }),
+            } : undefined}
+            onRow={canManage ? (item) => ({
+              title: canEdit ? '单击选中，双击调整审批责任' : '单击选中',
+              onClick: () => setSelectedKey(item.approval_key),
+            }) : undefined}
+            onOpenRecord={canEdit ? openEditor : undefined}
             pagination={false}
-            scroll={{ x: 980 }}
+            emptyDescription="暂无审批事项"
           />
-
-          {canManage && (draftDirty || appliedReceipt || pendingPayload) ? (
-            <div
-              className="erp-approval-responsibility__actions"
-              aria-busy={saving}
-              role="status"
-              aria-live="polite"
-            >
-              <div>
-                <Text strong>
-                  {appliedReceipt || pendingPayload
-                    ? '正在等待确认生效结果'
-                    : settingsNeedInitialization
-                      ? '推荐责任等待保存'
-                      : '调整尚未生效'}
-                </Text>
-                <br />
-                <Text type="secondary">
-                  {appliedReceipt || pendingPayload
-                    ? '继续后会核对同一次保存结果，不会重复创建配置。'
-                    : '保存后立即用于新发起审批；在途审批继续按原责任。'}
-                </Text>
-              </div>
-              <Button
-                icon={<SaveOutlined aria-hidden="true" />}
-                className="erp-action-button"
-                type="primary"
-                loading={saving}
-                onClick={saveAndActivate}
-              >
-                {appliedReceipt || pendingPayload ? '确认并生效' : '保存并生效'}
-              </Button>
-            </div>
-          ) : null}
         </>
       ) : null}
 
-      <BusinessModal
+      <BusinessFormModal
+        form={form}
         title={`调整${displayItems.find((item) => item.approval_key === editingKey)?.label || '审批责任'}`}
         open={Boolean(activeEditable)}
         onCancel={() => closeEditor()}
@@ -699,7 +679,6 @@ export default function ApprovalResponsibilityPanel({
         okText="保存调整"
         cancelText="取消"
         size="localAction"
-        centered
         destroyOnHidden
       >
         <BusinessForm
@@ -707,295 +686,299 @@ export default function ApprovalResponsibilityPanel({
           initialValues={editorValues}
           clearOnDestroy
           layout="vertical"
-          className="erp-approval-responsibility-form"
+          className="erp-business-action-form erp-approval-responsibility-form"
+          name="approval-responsibility"
           onValuesChange={(_, values) => {
             setEditorValues(values)
             setEditorDirty(true)
           }}
         >
-          <Form.Item name="enabled" label="启用此审批" valuePropName="checked">
-            <Switch />
-          </Form.Item>
-          {AMOUNT_APPROVAL_KEYS.has(editingKey) ? (
-            <>
-              <Form.Item name="approval_mode" label="审批方式">
-                <Radio.Group
-                  options={[
-                    { value: 'all', label: '全部审批' },
-                    { value: 'amount', label: '按金额审批' },
-                  ]}
-                />
-              </Form.Item>
-              {editorValues.approval_mode === 'amount' ? (
-                <>
-                  <Form.Item
-                    name="approval_currency"
-                    label="门槛币种"
-                    rules={[{ required: true, message: '请选择币种' }]}
-                  >
-                    <Select
-                      placeholder="请选择门槛币种"
-                      options={BUSINESS_CURRENCY_OPTIONS}
-                    />
-                  </Form.Item>
-                  <Form.Item
-                    name="approval_amount"
-                    label="审批起始金额"
-                    extra="达到或超过此金额需审批；低于门槛免审生效。0 表示全部审批。"
-                    rules={[
-                      { required: true, message: '请输入审批起始金额' },
-                      ({ getFieldValue }) => ({
-                        validator(_, value) {
-                          try {
-                            normalizeApprovalCondition(editingKey, {
-                              mode: 'amount',
-                              amount: value,
-                              currency: getFieldValue('approval_currency'),
-                            })
-                            return Promise.resolve()
-                          } catch {
-                            return Promise.reject(
-                              new Error(
-                                '请输入非负金额，最多 14 位整数和 6 位小数'
-                              )
-                            )
-                          }
-                        },
-                      }),
+          <BusinessFormSection title="审批条件" fieldLayout="support">
+            <Form.Item name="enabled" label="启用此审批" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+            {AMOUNT_APPROVAL_KEYS.has(editingKey) ? (
+              <>
+                <Form.Item name="approval_mode" label="审批方式">
+                  <Radio.Group
+                    options={[
+                      { value: 'all', label: '全部审批' },
+                      { value: 'amount', label: '按金额审批' },
                     ]}
-                  >
-                    <InputNumber
-                      stringMode
-                      min="0"
-                      controls={false}
-                      style={{ width: '100%' }}
-                      placeholder="请输入金额"
-                    />
-                  </Form.Item>
-                  <Text type="secondary">
-                    {editingKey === 'sales_order'
-                      ? '按订单总额（含税费及约定运费）判断。'
-                      : '按采购明细金额合计判断。'}
-                    金额不完整或币种不匹配时仍需审批。
-                  </Text>
-                </>
-              ) : (
-                <Text type="secondary">
-                  所有提交的订单都需审批，不设免审额度。
-                </Text>
-              )}
-            </>
-          ) : (
-            <Text type="secondary">出货财务确认保持全部审批。</Text>
-          )}
-          {editorEligibilityNotice ? (
-            <Alert
-              showIcon
-              type={editorEligibilityNotice.type}
-              message={editorEligibilityNotice.message}
-              description={editorEligibilityNotice.description}
-            />
-          ) : null}
-          {STRATEGIES.map(({ key, fieldLabel }) => (
-            <div className="erp-approval-responsibility-form__tier" key={key}>
-              <Form.Item
-                name={`${key}_role`}
-                label={fieldLabel}
-                dependencies={[
-                  'enabled',
-                  ...EDITOR_MEMBER_FIELDS.filter(
-                    (field) => field !== `${key}_role`
-                  ),
-                ]}
-                rules={[
-                  ({ getFieldValue }) => ({
-                    validator(_, value) {
-                      if (!getFieldValue('enabled')) return Promise.resolve()
-                      if (
-                        key === 'primary' &&
-                        getFieldValue('enabled') &&
-                        !value
-                      ) {
-                        return Promise.reject(new Error('请选择主要审批岗位'))
-                      }
-                      if (!value) return Promise.resolve()
-                      const option = roleOptionByKey.get(String(value))
-                      if (!option || option.disabled) {
-                        return Promise.reject(
-                          new Error(
-                            option?.validationMessage ||
-                              '当前岗位不可用，请重新选择'
-                          )
-                        )
-                      }
-                      if (getFieldValue(`${key}_mode`) !== 'user') {
-                        const occupiedBy = conflictingStrategy(
-                          form.getFieldsValue(true),
-                          key,
-                          `${value}:0`
-                        )
-                        if (occupiedBy) {
-                          return Promise.reject(
-                            new Error(
-                              `该岗位的“岗位内任一员工”选项已用于${strategyShortLabel(
-                                occupiedBy
-                              )}责任`
-                            )
-                          )
-                        }
-                      }
-                      return Promise.resolve()
-                    },
-                  }),
-                ]}
-              >
-                <Select
-                  options={roleOptionsForStrategy(key)}
-                  placeholder="选择岗位"
-                  notFoundContent="没有可选审批岗位"
-                  onChange={(roleKey) => {
-                    const userID = Number(
-                      form.getFieldValue(`${key}_user`) || 0
-                    )
-                    if (
-                      userID > 0 &&
-                      !adminHasRole(adminByID.get(userID), roleKey)
-                    ) {
-                      form.setFieldsValue({ [`${key}_user`]: undefined })
-                      setEditorValues({
-                        ...form.getFieldsValue(true),
-                        [`${key}_role`]: roleKey,
-                        [`${key}_user`]: undefined,
-                      })
-                    }
-                  }}
-                />
-              </Form.Item>
-              <Form.Item name={`${key}_mode`} label="由谁承接">
-                <Select
-                  allowClear={
-                    false /* 不可清空：承接规则必须明确按岗位或指定员工，空模式不能生成有效责任规则。 */
-                  }
-                  placeholder="请选择由谁承接"
-                  options={[
-                    { value: 'role', label: '岗位内任一员工' },
-                    { value: 'user', label: '指定一名员工' },
-                  ]}
-                />
-              </Form.Item>
-              <Form.Item
-                noStyle
-                shouldUpdate={(previous, current) =>
-                  previous[`${key}_mode`] !== current[`${key}_mode`] ||
-                  previous[`${key}_role`] !== current[`${key}_role`]
-                }
-              >
-                {({ getFieldValue }) =>
-                  getFieldValue(`${key}_mode`) === 'user' ? (
+                  />
+                </Form.Item>
+                {editorValues.approval_mode === 'amount' ? (
+                  <>
                     <Form.Item
-                      name={`${key}_user`}
-                      label="指定员工"
-                      dependencies={[
-                        'enabled',
-                        ...EDITOR_MEMBER_FIELDS.filter(
-                          (field) => field !== `${key}_user`
-                        ),
-                      ]}
+                      name="approval_currency"
+                      label="门槛币种"
+                      rules={[{ required: true, message: '请选择币种' }]}
+                    >
+                      <Select
+                        placeholder="请选择门槛币种"
+                        options={BUSINESS_CURRENCY_OPTIONS}
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name="approval_amount"
+                      label="审批起始金额"
+                      extra="达到门槛需审批，低于门槛免审。填 0 则全部审批。"
                       rules={[
-                        ({ getFieldValue: getValue }) => ({
+                        { required: true, message: '请输入审批起始金额' },
+                        ({ getFieldValue }) => ({
                           validator(_, value) {
-                            if (!getValue('enabled')) return Promise.resolve()
-                            if (
-                              getValue(`${key}_mode`) === 'user' &&
-                              !Number(value)
-                            ) {
-                              return Promise.reject(
-                                new Error('请选择该岗位下的员工')
-                              )
-                            }
-                            if (getValue(`${key}_mode`) !== 'user') {
+                            try {
+                              normalizeApprovalCondition(editingKey, {
+                                mode: 'amount',
+                                amount: value,
+                                currency: getFieldValue('approval_currency'),
+                              })
                               return Promise.resolve()
-                            }
-                            const roleKey = String(
-                              getValue(`${key}_role`) || ''
-                            ).trim()
-                            const selectedAdmin = adminByID.get(Number(value))
-                            if (
-                              !selectedAdmin ||
-                              selectedAdmin.account_status === 'revoked'
-                            ) {
-                              return Promise.reject(
-                                new Error('指定员工不存在或已离职')
-                              )
-                            }
-                            if (!adminHasRole(selectedAdmin, roleKey)) {
-                              return Promise.reject(
-                                new Error('指定员工已不属于该岗位')
-                              )
-                            }
-                            if (!adminIsActive(selectedAdmin)) {
-                              return Promise.reject(
-                                new Error('指定员工当前未启用')
-                              )
-                            }
-                            if (
-                              currentAdmin?.is_super_admin !== true &&
-                              Number(selectedAdmin.id) ===
-                                Number(currentAdmin?.id)
-                            ) {
-                              return Promise.reject(
-                                new Error('不能通过审批责任指定本人')
-                              )
-                            }
-                            const occupiedBy = conflictingStrategy(
-                              form.getFieldsValue(true),
-                              key,
-                              `${roleKey}:${Number(value)}`
-                            )
-                            if (occupiedBy) {
+                            } catch {
                               return Promise.reject(
                                 new Error(
-                                  `该指定员工已用于${strategyShortLabel(
-                                    occupiedBy
-                                  )}责任`
+                                  '请输入非负金额，最多 14 位整数和 6 位小数'
                                 )
                               )
                             }
-                            return Promise.resolve()
                           },
                         }),
                       ]}
                     >
-                      <Select
-                        disabled={!getFieldValue(`${key}_role`)}
-                        showSearch
-                        optionFilterProp="label"
-                        options={usersForRole(
-                          getFieldValue(`${key}_role`),
-                          Number(getFieldValue(`${key}_user`) || 0),
-                          key
-                        )}
-                        placeholder={
-                          getFieldValue(`${key}_role`)
-                            ? '选择审批员工'
-                            : '请先选择审批岗位'
-                        }
+                      <InputNumber
+                        stringMode
+                        min="0"
+                        controls={false}
+                        style={{ width: '100%' }}
+                        placeholder="请输入金额"
                       />
                     </Form.Item>
-                  ) : (
-                    <div
-                      className="erp-approval-responsibility-form__pool-note"
-                      aria-label={`${fieldLabel}由岗位内任一员工承接`}
-                    >
-                      由该岗位内任一启用员工承接
-                    </div>
-                  )
-                }
-              </Form.Item>
-            </div>
-          ))}
+                    <Text type="secondary" className="erp-approval-responsibility-form__note">
+                      {editingKey === 'sales_order'
+                        ? '按订单总额（含税费及约定运费）判断。'
+                        : '按采购明细金额合计判断。'}
+                      金额不完整或币种不匹配时仍需审批。
+                    </Text>
+                  </>
+                ) : (
+                  <Text type="secondary" className="erp-approval-responsibility-form__note">
+                    所有提交的订单都需审批，不设免审额度。
+                  </Text>
+                )}
+              </>
+            ) : (
+              <Text type="secondary" className="erp-approval-responsibility-form__note">出货财务确认保持全部审批。</Text>
+            )}
+          </BusinessFormSection>
+          <BusinessFormSection title="责任顺序" layout="content">
+            {editorEligibilityNotice ? (
+              <Alert
+                showIcon
+                type={editorEligibilityNotice.type}
+                message={editorEligibilityNotice.message}
+                description={editorEligibilityNotice.description}
+              />
+            ) : null}
+            {STRATEGIES.map(({ key, fieldLabel }) => (
+              <div className="erp-approval-responsibility-form__tier" key={key}>
+                <Form.Item
+                  name={`${key}_role`}
+                  label={fieldLabel}
+                  dependencies={[
+                    'enabled',
+                    ...EDITOR_MEMBER_FIELDS.filter(
+                      (field) => field !== `${key}_role`
+                    ),
+                  ]}
+                  rules={[
+                    ({ getFieldValue }) => ({
+                      validator(_, value) {
+                        if (!getFieldValue('enabled')) return Promise.resolve()
+                        if (
+                          key === 'primary' &&
+                          getFieldValue('enabled') &&
+                          !value
+                        ) {
+                          return Promise.reject(new Error('请选择主要审批岗位'))
+                        }
+                        if (!value) return Promise.resolve()
+                        const option = roleOptionByKey.get(String(value))
+                        if (!option || option.disabled) {
+                          return Promise.reject(
+                            new Error(
+                              option?.validationMessage ||
+                                '当前岗位不可用，请重新选择'
+                            )
+                          )
+                        }
+                        if (getFieldValue(`${key}_mode`) !== 'user') {
+                          const occupiedBy = conflictingStrategy(
+                            form.getFieldsValue(true),
+                            key,
+                            `${value}:0`
+                          )
+                          if (occupiedBy) {
+                            return Promise.reject(
+                              new Error(
+                                `该岗位的“岗位内任一员工”选项已用于${strategyShortLabel(
+                                  occupiedBy
+                                )}责任`
+                              )
+                            )
+                          }
+                        }
+                        return Promise.resolve()
+                      },
+                    }),
+                  ]}
+                >
+                  <Select
+                    options={roleOptionsForStrategy(key)}
+                    placeholder="选择岗位"
+                    notFoundContent="没有可选审批岗位"
+                    onChange={(roleKey) => {
+                      const userID = Number(
+                        form.getFieldValue(`${key}_user`) || 0
+                      )
+                      if (
+                        userID > 0 &&
+                        !adminHasRole(adminByID.get(userID), roleKey)
+                      ) {
+                        form.setFieldsValue({ [`${key}_user`]: undefined })
+                        setEditorValues({
+                          ...form.getFieldsValue(true),
+                          [`${key}_role`]: roleKey,
+                          [`${key}_user`]: undefined,
+                        })
+                      }
+                    }}
+                  />
+                </Form.Item>
+                <Form.Item name={`${key}_mode`} label="由谁承接">
+                  <Select
+                    allowClear={
+                      false /* 不可清空：承接规则必须明确按岗位或指定员工，空模式不能生成有效责任规则。 */
+                    }
+                    placeholder="请选择由谁承接"
+                    options={[
+                      { value: 'role', label: '岗位内任一员工' },
+                      { value: 'user', label: '指定一名员工' },
+                    ]}
+                  />
+                </Form.Item>
+                <Form.Item
+                  noStyle
+                  shouldUpdate={(previous, current) =>
+                    previous[`${key}_mode`] !== current[`${key}_mode`] ||
+                    previous[`${key}_role`] !== current[`${key}_role`]
+                  }
+                >
+                  {({ getFieldValue }) =>
+                    getFieldValue(`${key}_mode`) === 'user' ? (
+                      <Form.Item
+                        name={`${key}_user`}
+                        label="指定员工"
+                        dependencies={[
+                          'enabled',
+                          ...EDITOR_MEMBER_FIELDS.filter(
+                            (field) => field !== `${key}_user`
+                          ),
+                        ]}
+                        rules={[
+                          ({ getFieldValue: getValue }) => ({
+                            validator(_, value) {
+                              if (!getValue('enabled')) return Promise.resolve()
+                              if (
+                                getValue(`${key}_mode`) === 'user' &&
+                                !Number(value)
+                              ) {
+                                return Promise.reject(
+                                  new Error('请选择该岗位下的员工')
+                                )
+                              }
+                              if (getValue(`${key}_mode`) !== 'user') {
+                                return Promise.resolve()
+                              }
+                              const roleKey = String(
+                                getValue(`${key}_role`) || ''
+                              ).trim()
+                              const selectedAdmin = adminByID.get(Number(value))
+                              if (
+                                !selectedAdmin ||
+                                selectedAdmin.account_status === 'revoked'
+                              ) {
+                                return Promise.reject(
+                                  new Error('指定员工不存在或已离职')
+                                )
+                              }
+                              if (!adminHasRole(selectedAdmin, roleKey)) {
+                                return Promise.reject(
+                                  new Error('指定员工已不属于该岗位')
+                                )
+                              }
+                              if (!adminIsActive(selectedAdmin)) {
+                                return Promise.reject(
+                                  new Error('指定员工当前未启用')
+                                )
+                              }
+                              if (
+                                currentAdmin?.is_super_admin !== true &&
+                                Number(selectedAdmin.id) ===
+                                  Number(currentAdmin?.id)
+                              ) {
+                                return Promise.reject(
+                                  new Error('不能通过审批责任指定本人')
+                                )
+                              }
+                              const occupiedBy = conflictingStrategy(
+                                form.getFieldsValue(true),
+                                key,
+                                `${roleKey}:${Number(value)}`
+                              )
+                              if (occupiedBy) {
+                                return Promise.reject(
+                                  new Error(
+                                    `该指定员工已用于${strategyShortLabel(
+                                      occupiedBy
+                                    )}责任`
+                                  )
+                                )
+                              }
+                              return Promise.resolve()
+                            },
+                          }),
+                        ]}
+                      >
+                        <Select
+                          disabled={!getFieldValue(`${key}_role`)}
+                          showSearch
+                          optionFilterProp="label"
+                          options={usersForRole(
+                            getFieldValue(`${key}_role`),
+                            Number(getFieldValue(`${key}_user`) || 0),
+                            key
+                          )}
+                          placeholder={
+                            getFieldValue(`${key}_role`)
+                              ? '选择审批员工'
+                              : '请先选择审批岗位'
+                          }
+                        />
+                      </Form.Item>
+                    ) : (
+                      <Form.Item label="承接范围">
+                        <Text type="secondary">
+                          {getFieldValue(`${key}_role`) ? '由该岗位内任一启用员工承接' : '尚未选择岗位'}
+                        </Text>
+                      </Form.Item>
+                    )
+                  }
+                </Form.Item>
+              </div>
+            ))}
+          </BusinessFormSection>
         </BusinessForm>
-      </BusinessModal>
-    </Card>
+      </BusinessFormModal>
+    </BusinessPageLayout>
   )
 }

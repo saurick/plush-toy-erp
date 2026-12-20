@@ -45,8 +45,10 @@ export const FULFILLMENT_STEPS = Object.freeze({
     'released_production_order:posts_fact:wip_batch',
     'wip_batch:posts_fact:production_completion',
     'production_completion:posts_fact:finished_goods_lot',
-    'finished_goods_lot:requires:finished_quality',
-    'finished_quality:requires:packaging_confirmation',
+    'wip_batch:requires:finished_quality',
+    'released_production_order:requires:packaging_confirmation',
+    'finished_quality:requires:packaging_execution',
+    'finished_goods_lot:requires:packaging_execution',
     'packaging_confirmation:posts_fact:packaging_execution',
   ],
   outsourcing_to_inventory: [
@@ -329,7 +331,7 @@ async function captureReadback(browser, options, client, report, flow) {
     try {
       await navigate(page, `${options.baseURL}${entry.route}`);
       await settleRPCPage(page);
-      const row = page.locator(`tr[data-row-key="${entry.sourceID}"]`);
+      const row = page.locator(`tr.ant-table-row[data-row-key="${entry.sourceID}"]:visible`).filter({ hasText: entry.text });
       await expect(row).toHaveCount(1);
       await expect(row).toContainText(entry.text);
       if (entry.status) await expect(row).toContainText(entry.status);

@@ -326,7 +326,7 @@ func (r *inventoryRepo) CancelQualityInspection(ctx context.Context, inspectionI
 	}
 	switch row.Status {
 	case biz.QualityInspectionStatusDraft:
-		if err := updateQualityInspectionCancelled(ctx, tx, row.ID, note); err != nil {
+		if err := updateQualityInspectionCancelled(ctx, tx, row, note, 0, stringValue(decisionNote)); err != nil {
 			return nil, err
 		}
 	case biz.QualityInspectionStatusSubmitted:
@@ -354,7 +354,7 @@ func (r *inventoryRepo) CancelQualityInspection(ctx context.Context, inspectionI
 		if !biz.IsValidInventoryLotStatus(originalLotStatus) || originalLotStatus == biz.InventoryLotDisabled {
 			return nil, biz.ErrBadParam
 		}
-		if err := updateQualityInspectionCancelled(ctx, tx, row.ID, note); err != nil {
+		if err := updateQualityInspectionCancelled(ctx, tx, row, note, 0, stringValue(decisionNote)); err != nil {
 			return nil, err
 		}
 		if originalLotStatus != lot.Status {
@@ -985,7 +985,7 @@ func (r *inventoryRepo) decideSubmittedQualityInspection(
 	if decisionNote == nil {
 		decisionNote = row.DecisionNote
 	}
-	if err := updateQualityInspectionDecision(ctx, tx, row.ID, targetInspectionStatus, in.Result, in.InspectedAt, inspectorID, defectRateOperator, defectRatePercent, decisionNote, in.CheckItems); err != nil {
+	if err := updateQualityInspectionDecision(ctx, tx, row.ID, targetInspectionStatus, in.Result, in.InspectedAt, inspectorID, defectRateOperator, defectRatePercent, decisionNote, in.CheckItems, in.DecisionNote); err != nil {
 		return nil, err
 	}
 	if targetLotStatus != lot.Status {
@@ -1206,7 +1206,7 @@ func (r *inventoryRepo) decideProductionWIPQualityInspection(
 		defectRateOperator,
 		defectRatePercent,
 		decisionNote,
-		in.CheckItems,
+		in.CheckItems, in.DecisionNote,
 	); err != nil {
 		return nil, err
 	}
@@ -1264,7 +1264,7 @@ func (r *inventoryRepo) cancelProductionWIPQualityInspection(
 	if note == nil {
 		note = action.inspection.DecisionNote
 	}
-	if err := updateQualityInspectionCancelled(ctx, tx, action.inspection.ID, note); err != nil {
+	if err := updateQualityInspectionCancelled(ctx, tx, action.inspection, note, 0, stringValue(decisionNote)); err != nil {
 		return nil, err
 	}
 	if _, err := createProductionWIPQualityGateDraft(
@@ -1495,7 +1495,10 @@ func updateProductionWIPQualityInspectionSubmitted(ctx context.Context, tx *inve
 	if err != nil {
 		return err
 	}
-	return requireQualityInspectionRowsAffected(result)
+	if err := requireQualityInspectionRowsAffected(result); err != nil {
+		return err
+	}
+	return recordDocumentTransition(ctx, tx.client, "quality_inspection", inspectionID, "submit", biz.QualityInspectionStatusDraft, biz.QualityInspectionStatusSubmitted, 0, "")
 }
 
 func updateProductionWIPBatchQualityStatus(
@@ -1837,10 +1840,13 @@ func updateQualityInspectionSubmitted(ctx context.Context, tx *inventoryDBTx, in
 	if err != nil {
 		return err
 	}
-	return requireQualityInspectionRowsAffected(result)
+	if err := requireQualityInspectionRowsAffected(result); err != nil {
+		return err
+	}
+	return recordDocumentTransition(ctx, tx.client, "quality_inspection", inspectionID, "submit", biz.QualityInspectionStatusDraft, biz.QualityInspectionStatusSubmitted, 0, "")
 }
 
-func updateQualityInspectionDecision(ctx context.Context, tx *inventoryDBTx, inspectionID int, status string, result string, inspectedAt time.Time, inspectorID *int, defectRateOperator *string, defectRatePercent *decimal.Decimal, decisionNote *string, checkItems []qualitycheck.Item) error {
+func updateQualityInspectionDecision(ctx context.Context, tx *inventoryDBTx, inspectionID int, status string, result string, inspectedAt time.Time, inspectorID *int, defectRateOperator *string, defectRatePercent *decimal.Decimal, decisionNote *string, checkItems []qualitycheck.Item, actionNote *string) error {
 	evidence, err := json.Marshal(checkItems)
 	if err != nil {
 		return err
@@ -1866,10 +1872,21 @@ func updateQualityInspectionDecision(ctx context.Context, tx *inventoryDBTx, ins
 	if err != nil {
 		return err
 	}
-	return requireQualityInspectionRowsAffected(resultRow)
+	if err := requireQualityInspectionRowsAffected(resultRow); err != nil {
+		return err
+	}
+	action := "pass"
+	if result == biz.QualityInspectionResultConcession {
+		action = "concession"
+	}
+	if status == biz.QualityInspectionStatusRejected {
+		action = "fail"
+	}
+	return recordDocumentTransition(ctx, tx.client, "quality_inspection", inspectionID, action, biz.QualityInspectionStatusSubmitted, status, optionalIntValueOrZero(inspectorID), stringValue(actionNote))
 }
 
-func updateQualityInspectionCancelled(ctx context.Context, tx *inventoryDBTx, inspectionID int, decisionNote *string) error {
+func updateQualityInspectionCancelled(ctx context.Context, tx *inventoryDBTx, inspection *ent.QualityInspection, decisionNote *string, actorID int, reason string) error {
+	inspectionID := inspection.ID
 	p := inventorySQLPlaceholders(tx.dialect, 6)
 	query := fmt.Sprintf(
 		`UPDATE quality_inspections SET status = %s, decision_note = %s, updated_at = %s WHERE id = %s AND status IN (%s, %s)`,
@@ -1886,7 +1903,10 @@ func updateQualityInspectionCancelled(ctx context.Context, tx *inventoryDBTx, in
 	if err != nil {
 		return err
 	}
-	return requireQualityInspectionRowsAffected(result)
+	if err := requireQualityInspectionRowsAffected(result); err != nil {
+		return err
+	}
+	return recordDocumentTransition(ctx, tx.client, "quality_inspection", inspectionID, "cancel", inspection.Status, biz.QualityInspectionStatusCancelled, actorID, reason)
 }
 
 func requireQualityInspectionRowsAffected(result stdsql.Result) error {

@@ -17,13 +17,11 @@ import {
 } from '../../../config/devDelivery.mjs'
 
 export function buildVersionCenterModel({
-  actionKey,
   customerReady,
   initialLoading,
   operationDetail,
   operationHistoryFilters,
   qualityGateError,
-  qualityGateChecking,
   qualityGateSummary,
   refreshing,
   selectedTargetKey,
@@ -63,38 +61,12 @@ export function buildVersionCenterModel({
   const hasOpenOperation = allOperations.some((operation) =>
     OPEN_OPERATION_STATUSES.has(operation.status)
   )
-  const isMutationRunning = Boolean(actionKey)
   const currentTargetSha = target?.remote?.runtime?.serverSha || ''
-  const currentTargetRelease = versions.find(
-    (version) => version.gitSha === currentTargetSha
-  )
   const currentHeadRelease = versions.find(
     (version) => version.gitSha === repository?.commit
   )
   const publicEntry = target?.remote?.publicEntry
   const targetPassed = target?.status === 'passed'
-  const customerTestRebuildEligible = Boolean(
-    summaryFresh &&
-    selectedTargetKey === 'customer-test-133' &&
-    targetPassed &&
-    currentTargetRelease?.status === 'published' &&
-    currentTargetRelease.completeAssets === true &&
-    !hasOpenOperation &&
-    !isMutationRunning
-  )
-  const customerTestRebuildExplanation = isMutationRunning
-    ? '已有写操作正在提交'
-    : !summaryFresh
-      ? '正在核对最新状态；上次结果只供查看'
-      : hasOpenOperation
-        ? '已有未结束的操作'
-        : !targetPassed
-          ? 'test 运行态只读预检未通过'
-          : !currentTargetRelease
-            ? '当前运行 SHA 没有可验证的不可变 Release'
-            : currentTargetRelease.completeAssets !== true
-              ? '当前运行 Release 制品不完整'
-              : ''
   const initializationReady = Boolean(
     initializationPreflight?.status === 'eligible' &&
     initializationPreflight?.remote?.rootState === 'absent' &&
@@ -106,33 +78,16 @@ export function buildVersionCenterModel({
   )
   const releaseDispatchAllowed =
     summary?.boundaries?.releaseDispatchAllowed === true
-  const strictProof = qualityGateSummary?.proofs?.strict
-  const qualityGateIdentityCurrent = Boolean(
-    repository &&
-    qualityGateSummary?.repository?.commit === repository.commit &&
-    qualityGateSummary.repository.dirty === repository.dirty
-  )
-  const releaseVerified = Boolean(
-    !qualityGateChecking && !qualityGateError &&
-    qualityGateIdentityCurrent && strictProof?.releaseEligible &&
-    qualityGateSummary.serverEvidence?.gitSha === repository.commit &&
-    qualityGateSummary.serverEvidence?.status === 'passed' &&
-    qualityGateSummary.serverEvidence?.releaseValidUntil > Date.now()
-  )
   const canDispatch = Boolean(
     summaryFresh &&
     releaseDispatchAllowed &&
-    releaseVerified &&
     repository &&
     !repository.dirty &&
     Boolean(releaseVersion) &&
     !headAlreadyPublished &&
-    !hasOpenOperation &&
-    !isMutationRunning
+    !hasOpenOperation
   )
-  const dispatchExplanation = isMutationRunning
-    ? '已有写操作正在提交'
-    : !summaryFresh
+  const dispatchExplanation = !summaryFresh
       ? '正在核对最新状态；上次结果只供查看'
       : hasOpenOperation
         ? '已有未结束的操作'
@@ -145,30 +100,20 @@ export function buildVersionCenterModel({
               : headAlreadyPublished
                 ? repository?.commit === currentTargetSha
                   ? '当前 SHA 已发布并部署，无需重复发布'
-                  : '当前 SHA 已有完整不可变制品，请在版本列表准备部署'
-                : !releaseVerified
-                  ? '当前提交的完整 CI 和有效发布证据尚未核实，请检查质量门禁'
-                  : '当前仓库身份不可用，不能创建 exact-SHA 发布'
-  const strictSummaryLabel = (() => {
-    if (qualityGateChecking) return '正在核对发布资格'
-    if (qualityGateError) return qualityGateError
-    if (releaseVerified) return '当前 SHA 已通过'
-    if (qualityGateIdentityCurrent && !repository.dirty) {
-      switch (qualityGateSummary.serverEvidence?.status) {
-        case 'passed': return 'CI 已通过，发布证据待核实'
-        case 'running': return 'CI 正在检查'
-        case 'failed': return '当前 SHA 未通过'
-        case 'docs_passed': return '文档检查已通过，发布前需完整 CI'
-        default: break
-      }
-    }
-    if (strictProof?.current && qualityGateIdentityCurrent) {
-      return strictProof.status === 'passed'
-        ? '当前工作区已通过，不能作为发布证明'
-        : '当前 SHA 未通过'
-    }
-    return strictProof?.receipt ? '最近结果属于旧版本' : '尚未取得严格门禁结果'
-  })()
+                  : '当前 SHA 已有完整不可变制品，请核对目标运行版本'
+                : '当前仓库身份不可用，不能创建 exact-SHA 发布'
+  const strictProof = qualityGateSummary?.proofs?.strict
+  const qualityGateIdentityCurrent = Boolean(
+    repository &&
+    qualityGateSummary?.repository?.commit === repository.commit &&
+    qualityGateSummary.repository.dirty === repository.dirty &&
+    qualityGateSummary.repository.fingerprint === repository.fingerprint
+  )
+  const strictSummaryLabel = qualityGateError
+    ? '摘要读取失败'
+    : strictProof?.current && qualityGateIdentityCurrent
+      ? strictProof.status === 'passed' ? '当前工作区通过，发布另行核验' : '当前工作区未通过'
+      : strictProof?.receipt ? '仅有历史回执' : '尚无本地回执'
   const currentHeadRunningOnTarget = Boolean(
     repository?.commit && repository.commit === currentTargetSha
   )
@@ -181,14 +126,14 @@ export function buildVersionCenterModel({
         label: '未选择甲方',
         title: '先选择已登记甲方',
         description:
-          '未确认甲方范围前，不读取目标状态，也不启用发布与部署操作。',
+          '选择甲方后才能读取目标状态。',
       }
     : initialLoading && !summary
       ? {
           color: 'processing',
           label: '正在核对',
           title: '正在读取发布与目标状态',
-          description: '核对完成前只显示页面结构，不启用任何写操作。',
+          description: '正在读取当前候选、目标和最新回执。',
         }
       : !summaryFresh
         ? {
@@ -197,7 +142,7 @@ export function buildVersionCenterModel({
             title: '先完成最新状态核对',
             description:
               initialLoading || refreshing
-                ? '正在读取最新证据，完成前不会启用发布与部署操作。'
+                ? '正在读取最新证据，暂时显示上次结果。'
                 : '当前只保留上次核对结果，请刷新状态后再继续。',
           }
         : hasOpenOperation
@@ -214,7 +159,7 @@ export function buildVersionCenterModel({
                 label: '可以发布',
                 title: '当前提交可发布为不可变制品',
                 description:
-                  '本次只生成制品，不会直接部署；制品完成后再从版本列表准备并确认目标部署。',
+                  '发布和部署须分别授权。生成制品后，按固定目标核对部署计划。',
               }
             : headAlreadyPublished && currentHeadRunningOnTarget
               ? {
@@ -232,7 +177,7 @@ export function buildVersionCenterModel({
                     color: 'blue',
                     label: '制品已就绪',
                     title: '当前提交已有不可变制品',
-                    description: `无需重复发布，请在下方版本列表核对并准备部署到${selectedTargetDefinition.shortLabel}。`,
+                    description: `无需重复发布，请核对制品与${selectedTargetDefinition.shortLabel}的运行版本。`,
                   }
                 : !releaseDispatchAllowed
                   ? deliveryReadOnlyReleasePresentation(summary)
@@ -430,17 +375,10 @@ export function buildVersionCenterModel({
     operationDetailRelease?.imageDigests?.web ??
     null
   return {
-    canDispatch,
-    currentTargetRelease,
     currentTargetSha,
-    customerTestRebuildEligible,
-    customerTestRebuildExplanation,
-    dispatchExplanation,
-    hasOpenOperation,
     hasOperationHistoryFilters,
     initializationPreflight,
     initializationReady,
-    isMutationRunning,
     openOperations,
     operationCachePresentation,
     operationDetailIdempotency,
@@ -453,9 +391,8 @@ export function buildVersionCenterModel({
     operations,
     pollingOperationId,
     publicEntry,
-    releaseVerified,
+    qualityGateIdentityCurrent,
     releaseDecision,
-    releaseVersion,
     repository,
     selectedTargetDefinition,
     strictProof,

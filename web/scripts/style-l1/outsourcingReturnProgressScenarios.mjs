@@ -1,5 +1,6 @@
 import { expect } from 'playwright/test'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
+import { chooseDetailDirectorySection } from './businessFormSectionAssertions.mjs'
 
 const firstOrder = {
   id: 71,
@@ -64,30 +65,29 @@ result: null,
 
 async function verifyContractDirectory(page, dialog, stacked) {
   const directory = dialog.getByRole('navigation', { name: '详情目录' })
-  const summary = directory.getByRole('button', { name: '单据信息' })
-  const progress = directory.getByRole('button', { name: '回货进度' })
-  const attachments = directory.getByRole('button', { name: '加工合同附件' })
+  const currentSection = (title) => dialog.locator(`[data-form-section=${JSON.stringify(title)}]`)
   const scroller = dialog.locator('.erp-business-details-reading__scroll')
-  await expect(directory.getByRole('button')).toHaveText([
+  await expect(directory.locator('.erp-directory-item')).toHaveText([
     '单据信息', '回货进度', '加工合同明细', '加工合同附件',
   ])
-  await expect(directory.locator('button[aria-expanded]')).toHaveCount(0)
+  if (stacked) await expect(directory.getByRole('combobox', { name: '跳转到' })).toBeVisible()
   const placement = await scroller.evaluate((body) => {
     const menu = body.previousElementSibling.getBoundingClientRect()
     const viewport = body.getBoundingClientRect()
     return { above: menu.bottom <= viewport.top + 1, beside: menu.right <= viewport.left + 1 }
   })
   expect(stacked ? placement.above : placement.beside).toBe(true)
-  await expect(summary).toHaveAttribute('aria-current', 'location')
-  await progress.click()
-  await expect(progress).toHaveAttribute('aria-current', 'location')
+  await expect(currentSection('单据信息')).toHaveAttribute('data-current-form-section', 'true')
+  await chooseDetailDirectorySection(dialog, '回货进度')
+  await expect(currentSection('回货进度')).toHaveAttribute('data-current-form-section', 'true')
   await expect(dialog.getByRole('heading', { name: '回货进度', exact: true })).toBeFocused()
-  await attachments.click()
-  await expect(attachments).toHaveAttribute('aria-current', 'location')
+  await chooseDetailDirectorySection(dialog, '加工合同附件')
+  await expect(currentSection('加工合同附件')).toHaveAttribute('data-current-form-section', 'true')
+  await expect(dialog.getByRole('heading', { name: '加工合同附件', exact: true })).toBeFocused()
   await expect(dialog.getByRole('region', { name: '加工合同附件', exact: true })).toBeInViewport()
   await scroller.hover()
   await page.mouse.wheel(0, -2000)
-  await expect(summary).toHaveAttribute('aria-current', 'location')
+  await expect(currentSection('单据信息')).toHaveAttribute('data-current-form-section', 'true')
   await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeInViewport()
 }
 
@@ -245,22 +245,30 @@ export function createOutsourcingReturnProgressScenarios({ assert, assertNoHoriz
         const attention = progress.getByRole('button', { name: /查看批次 LOT-L1-02/u })
         await attention.click()
         const active = progress.getByRole('button', { name: secondFact.lot_no, exact: true })
-        const details = progress.getByRole('region', { name: /回货批次详情 RETURN-L1-02/u })
+        const details = page.getByRole('dialog', { name: '回货批次详情', exact: true })
+        await expect(details.getByRole('heading', { name: '批次信息' })).toBeVisible()
+        await expect(details.getByRole('navigation', { name: '详情目录' })).toHaveCount(0)
+        await expect(details).toContainText(secondFact.fact_no)
         await expect(details).toContainText(secondQuality.inspection_no)
-        assert.equal(await details.evaluate((node) => node.closest('tr').previousElementSibling?.innerText.includes('LOT-L1-02')), true)
-        await expect(active).toHaveAttribute('aria-expanded', 'true')
         await expect(details.getByText(firstQuality.inspection_no, { exact: true })).toHaveCount(0)
-        await details.getByRole('button', { name: '收起批次' }).click()
+        await details.getByRole('button', { name: '关闭', exact: true }).click()
         await expect(active).toBeFocused()
-        await expect(details).toHaveCount(0)
+        await expect(details).toBeHidden()
 
-        await progress.getByRole('button', { name: firstFact.lot_no, exact: true }).click()
-        await expect(progress.getByRole('region', { name: /RETURN-L1-01/u })).toContainText(firstQuality.inspection_no)
+        const firstBatch = progress.getByRole('button', { name: firstFact.lot_no, exact: true })
+        await expect(firstBatch).toHaveAttribute('aria-haspopup', 'dialog')
+        await firstBatch.click()
+        await expect(details).toContainText(firstFact.fact_no)
+        await expect(details).toContainText(firstQuality.inspection_no)
+        await expect(details).not.toContainText(secondQuality.inspection_no)
+        await page.keyboard.press('Escape')
+        await expect(details).toBeHidden()
+        await expect(firstBatch).toBeFocused()
         await assertNoHorizontalOverflow(page)
         await dialog.getByRole('button', { name: '关闭', exact: true }).click()
         const emptyDialog = await open(secondOrder.outsourcing_order_no)
         await expect(emptyDialog.getByText('暂无已确认回货批次', { exact: true })).toBeVisible()
-        await expect(emptyDialog.getByRole('navigation', { name: '详情目录' }).getByRole('button', { name: '单据信息' })).toHaveAttribute('aria-current', 'location')
+        await expect(emptyDialog.locator('[data-form-section="单据信息"]')).toHaveAttribute('data-current-form-section', 'true')
         await expect(emptyDialog.getByRole('button', { name: firstFact.lot_no, exact: true })).toHaveCount(0)
         assert.equal(factReads.at(-1).source_id, secondOrder.id)
       },

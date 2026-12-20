@@ -50,6 +50,7 @@ export default function DevSupplementalHelpExample({ usageExample }) {
       </div>
       <div className="erp-supplemental-help-example__examples">
         <span data-sample-part="page-help">完整页面帮助 <BusinessPageHelpTrigger pageKey="accessories-purchase" /></span>
+        <span>查询页帮助 <BusinessPageHelpTrigger pageKey="system-audit-logs" /></span>
       </div>
       <Alert type="warning" data-sample-part="help-warning" showIcon message="缺少参考编号，请填好后再提交。" />
       <Modal

@@ -3,7 +3,8 @@ import { before, test } from 'node:test'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { registerJSXTestLoader } from '../../../scripts/test/reactRuntime.mjs'
-import { buildCSVText } from './csvExport.mjs'
+import { businessWorkbookBlob } from './businessWorkbook.mjs'
+import { readXlsxWorkbook } from './xlsxWorkbook.mjs'
 import { formatUnixDate, formatUnixDateTime } from './masterDataOrderView.mjs'
 import { referenceLabel } from './referenceSelectOptions.mjs'
 
@@ -186,10 +187,13 @@ test('the quality list keeps stock batches and production batches on their own r
   assert.equal(inspector.render(undefined, { created_by: 1 }), '—')
 })
 
-test('CSV output keeps the header and column positions when all optional purchase fields are blank', () => {
+test('Excel output keeps the header and column positions when all optional purchase fields are blank', async () => {
   const columns = modules.purchase.buildPurchaseOrderColumns({ resolveSupplierName: resolver })
   const keys = ['purchase_order_no', 'expected_arrival_date', 'supplier_confirmed_arrival_date', 'payment_condition', 'invoice_preference', 'delivery_address']
   const row = { purchase_order_no: 'PO-EMPTY', invoice_required: false }
   const values = keys.map((key) => columnValue(columns, key, row))
-  assert.equal(buildCSVText([keys, values]).split('\n')[1], 'PO-EMPTY,,,,不需要发票,')
+  const blob = await businessWorkbookBlob([{ name: '筛选结果', headers: keys, rows: [values] }])
+  const { sheets: [sheet] } = await readXlsxWorkbook(await blob.arrayBuffer(), { literalOnly: true })
+  assert.deepEqual(sheet.rows[0].values, keys)
+  assert.deepEqual(keys.map((_, index) => sheet.rows[1].values[index] ?? ''), ['PO-EMPTY', '', '', '', '不需要发票', ''])
 })

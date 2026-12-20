@@ -5,6 +5,7 @@ import { readDevWorkbenchPageSource } from '../../../scripts/test/pageSources.mj
 import {
   DEV_DRILL_RECOVERY_CATALOG,
   buildDevRecoveryOverview,
+  restoreCoverage,
   resolveDevRecoveryTarget,
   validateDevDrillRecoveryCatalog,
 } from './devRecovery.mjs'
@@ -509,4 +510,33 @@ test('paired restore keeps business verification separate and becomes current on
     stale.securityChecks.find((item) => item.key === 'backup').statusLabel,
     '未核验'
   )
+})
+
+test('restore coverage requires the same verified backup and a separate business read', () => {
+  const coverage = (overrides) => {
+    const overview = buildDevRecoveryOverview(
+      summary({ recoveryReceipt: backupRestoreReceipt(overrides) }),
+      { nowMs: Date.parse('2026-08-15T00:00:00Z') }
+    )
+    return restoreCoverage(overview.drills.find(({ key }) => key === 'backup-restore-isolated').evidenceState)
+  }
+  const paired = {
+    coverage: 'database-and-attachments',
+    businessSmoke: 'not-run',
+    attachmentCount: 45,
+    attachmentBytes: 10197864,
+    publicTableCount: 79,
+  }
+  const none = { database: false, attachments: false, business: false }
+  assert.deepEqual(restoreCoverage(), none)
+  assert.deepEqual(coverage({}), { ...none, database: true })
+  assert.deepEqual(coverage(paired), { database: true, attachments: true, business: false })
+  assert.deepEqual(coverage({ ...paired, businessSmoke: 'passed' }), { database: true, attachments: true, business: true })
+  for (const invalid of [
+    { coverage: 'unknown' }, { attachmentCount: -1 }, { publicTableCount: 0 },
+    { businessSmoke: 'unknown' }, { releaseVersion: PREVIOUS_SHA },
+    { target: 'production-133' }, { verifiedAt: '2025-01-01T01:00:00Z' },
+  ]) {
+    assert.deepEqual(coverage({ ...paired, ...invalid }), none)
+  }
 })

@@ -1,11 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Tag } from 'antd'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CheckCircleOutlined, CloseCircleOutlined, FileDoneOutlined, InboxOutlined, QuestionCircleOutlined, StopOutlined } from '@ant-design/icons'
+import { Alert, Button } from 'antd'
 import {
   useNavigate,
   useOutletContext,
   useSearchParams,
 } from 'react-router-dom'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
+import { BusinessStatusTag } from '../components/business-list/BusinessEventMark.jsx'
+import { businessTagColor } from '../utils/businessStatusTone.mjs'
 
+import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
 import {
@@ -34,6 +39,9 @@ import {
   SelectFilter,
 } from '../components/business-list/BusinessListLayout.jsx'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
+import RecordDetailLayout, { recordDetailRow, useRecordDetailLayout } from '../components/business-list/RecordDetailLayout.jsx'
+import BusinessRecordDetails from '../components/business-list/BusinessRecordDetails.jsx'
+import { useDocumentStatusHistory } from '../components/business-list/DocumentStatusHistory.jsx'
 import BusinessDetailsModal from '../components/business-list/BusinessDetailsModal.jsx'
 import useLatestRequestCoordinator from '../hooks/useLatestRequestCoordinator.js'
 import { hasActionPermission } from '../utils/masterDataOrderView.mjs'
@@ -42,6 +50,7 @@ import {
   resolveHistoryStatusCounts,
   getHistoryCenterSources,
   normalizeHistoryRecords,
+  validHistoryStatus,
 } from '../utils/historyRecordCatalog.mjs'
 import { buildHistorySourceSelectOptions } from '../utils/historySourceSelectOptions.mjs'
 import {
@@ -77,8 +86,27 @@ function formatHistoryTime(value, { emptyText = '-' } = {}) {
   return new Date(timestamp * 1000).toLocaleString('zh-CN', { hour12: false })
 }
 
+const statusIcons = {
+  closed: FileDoneOutlined,
+  danger: CloseCircleOutlined,
+  success: CheckCircleOutlined,
+  neutral: QuestionCircleOutlined,
+}
+
+function renderHistoryStatus(label, record) {
+  const Icon = record.sourceKey === 'bom_versions' && record.statusTone === 'closed' ? InboxOutlined
+    : record.inactive ? StopOutlined : statusIcons[record.statusTone]
+  return <BusinessStatusTag color={businessTagColor(record.statusTone)} icon={<Icon aria-hidden="true" />}>{label}</BusinessStatusTag>
+}
+
 export default function HistoryRecordsPage() {
-  const outletContext = useOutletContext()
+  const context = useOutletContext()
+  const access = adminAccessRequestIdentity(context?.adminProfile)
+  // Revoke the previous reader's selection and in-flight reads synchronously.
+  return <HistoryWorkspace key={JSON.stringify([access, context?.visibleMenuPaths])} context={context} />
+}
+
+function HistoryWorkspace({ context: outletContext }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const beginLatestRequest = useLatestRequestCoordinator()
@@ -102,7 +130,7 @@ export default function HistoryRecordsPage() {
   )
   const sourceKey = searchParams.get('source')
   const keyword = searchParams.get('keyword') || ''
-  const status = searchParams.get('status') || ''
+  const requestedStatus = searchParams.get('status') || ''
   const pageValue = Number(searchParams.get('page'))
   const currentPage =
     Number.isSafeInteger(pageValue) && pageValue > 0 ? pageValue : 1
@@ -113,7 +141,9 @@ export default function HistoryRecordsPage() {
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [selectedKey, setSelectedKey] = useState(null)
-  const [detailRecord, setDetailRecord] = useState(null)
+  const preview = useRecordDetailLayout('plush_erp_history_detail_width')
+  const trigger = useRef(null)
+  const [detailView, setDetailView] = useState(null)
   const selectedRecord =
     records.find((record) => record.key === selectedKey) || null
   const activeSource = useMemo(
@@ -123,10 +153,11 @@ export default function HistoryRecordsPage() {
       null,
     [availableSources, sourceKey]
   )
+  const status = validHistoryStatus(activeSource, requestedStatus)
   const updateQuery = useCallback(
     (values) => {
       setSelectedKey(null)
-      setDetailRecord(null)
+      setDetailView(null)
       setSearchParams(
         (previous) => {
           const next = new URLSearchParams(previous)
@@ -149,9 +180,11 @@ export default function HistoryRecordsPage() {
 
   useEffect(() => {
     if (activeSource && activeSource.key !== sourceKey) {
-      updateQuery({ source: activeSource.key, status: '', page: '' })
+      updateQuery({ source: activeSource.key, status: '', page: '', ...(sourceKey ? { keyword: '' } : {}) })
+    } else if (requestedStatus !== status) {
+      updateQuery({ status: '', page: '' })
     }
-  }, [activeSource, sourceKey, updateQuery])
+  }, [activeSource, sourceKey, requestedStatus, status, updateQuery])
 
   const listParams = useMemo(
     () => buildHistoryListParams(activeSource, { keyword, status }),
@@ -165,9 +198,9 @@ export default function HistoryRecordsPage() {
     setTotal(0)
     setStatusCounts(null)
     setSelectedKey(null)
-    setDetailRecord(null)
+    setDetailView(null)
     try {
-      if (!activeSource || activeSource.key !== sourceKey) return false
+      if (!activeSource || activeSource.key !== sourceKey || status !== requestedStatus) return false
       const loader = HISTORY_SOURCE_LOADERS[activeSource.key]
       const data = await loader(
         {
@@ -179,11 +212,12 @@ export default function HistoryRecordsPage() {
         { signal: request.signal }
       )
       if (!request.isCurrent()) return false
-      const sourceRows = Array.isArray(data?.[activeSource.responseKey])
-        ? data[activeSource.responseKey]
-        : []
+      const sourceRows = data?.[activeSource.responseKey]
+      const nextTotal = data?.total
+      if (!Array.isArray(sourceRows) || !Number.isSafeInteger(nextTotal) || nextTotal < sourceRows.length) {
+        throw new Error('Invalid history page')
+      }
       setRecords(normalizeHistoryRecords(activeSource, sourceRows))
-      const nextTotal = Number(data?.total ?? sourceRows.length)
       setTotal(nextTotal)
       const lastPage = Math.max(1, Math.ceil(nextTotal / pageSize))
       if (currentPage > lastPage) updateQuery({ page: lastPage })
@@ -205,6 +239,8 @@ export default function HistoryRecordsPage() {
     currentPage,
     listParams,
     pageSize,
+    requestedStatus,
+    status,
     sourceKey,
     updateQuery,
   ])
@@ -224,21 +260,22 @@ export default function HistoryRecordsPage() {
         title: '记录类型',
         dataIndex: 'sourceLabel',
         width: 120,
-        render: (value) => <Tag>{value}</Tag>,
+        defaultHidden: true,
+        detailHidden: true,
       },
       {
         align: 'left',
-        title: '编号 / 名称',
+        title: activeSource?.primaryLabel || '编号 / 名称',
         dataIndex: 'primary',
-        copyable: { label: '编号或名称' },
+        copyable: { label: activeSource?.primaryLabel || '编号或名称' },
         width: 180,
         widthGrow: 1,
       },
       {
         align: 'left',
-        title: '名称 / 往来方',
+        title: activeSource?.secondaryLabel || '名称 / 往来方',
         dataIndex: 'secondary',
-        copyable: { label: '名称或往来方' },
+        copyable: activeSource?.key === 'production_orders' ? false : { label: activeSource?.secondaryLabel || '名称或往来方' },
         width: 180,
         widthGrow: 2,
       },
@@ -246,7 +283,8 @@ export default function HistoryRecordsPage() {
         title: '历史状态',
         dataIndex: 'status',
         width: 120,
-        render: (value) => <Tag color="default">{value}</Tag>,
+        render: renderHistoryStatus,
+        exportValue: (record) => record.status,
       },
       { align: 'left', title: '摘要', dataIndex: 'summary', width: 260, widthGrow: 2 },
       {
@@ -257,8 +295,17 @@ export default function HistoryRecordsPage() {
         exportValue: (record) => formatHistoryTime(record.updatedAt, { emptyText: '' }),
       },
     ],
-    []
+    [activeSource]
   )
+  const detailColumns = useMemo(() => [
+    ...columns.slice(0, -1),
+    {
+      title: '创建时间',
+      dataIndex: 'createdAt',
+      render: (value) => formatHistoryTime(value, { emptyText: '未记录' }),
+    },
+    columns.at(-1),
+  ], [columns])
   const { tableColumns, exportColumns, openColumnOrder, columnOrderModal } =
     useBusinessColumnOrder({
       adminProfile,
@@ -290,14 +337,45 @@ export default function HistoryRecordsPage() {
   const { exporting, exportRows } = useBusinessListExport({
     requestKey: 'history-records-export',
     loadRows: loadExportRows,
-    filename: `${activeSource?.label || '历史记录'}-历史记录-${currentBusinessDate()}.csv`,
+    filename: `${activeSource?.label || '历史记录'}-历史记录-${currentBusinessDate()}`,
     columns: exportColumns,
     recordLabel: '历史记录',
   })
-  const openDetail = (record) => {
+  const detailRecord = detailView ? selectedRecord : null
+  const detailTitle = `${detailRecord?.sourceLabel || '历史记录'}详情`
+  const showingHistory = detailView === 'history' && Boolean(detailRecord?.documentType)
+  const history = useDocumentStatusHistory({
+    type: showingHistory ? detailRecord.documentType : undefined,
+    id: showingHistory ? detailRecord.documentID : undefined,
+    number: detailRecord?.primary,
+  })
+  const openDetail = (record, row) => {
+    trigger.current = row
+    row?.focus({ preventScroll: true })
     setSelectedKey(record.key)
-    setDetailRecord(record)
+    setDetailView('details')
   }
+  const closeDetail = () => {
+    setDetailView(null)
+    trigger.current?.focus({ preventScroll: true })
+  }
+  const returnToDetail = () => {
+    setDetailView('details')
+    if (preview.wide) {
+      window.requestAnimationFrame(() => document.getElementById(preview.id)?.focus({ preventScroll: true }))
+    }
+  }
+  const openHistory = () => setDetailView('history')
+  const clearSelection = () => {
+    setSelectedKey(null)
+    setDetailView(null)
+  }
+  const onRecordRow = (record) => recordDetailRow(
+    preview, detailRecord?.key === record.key, (row) => openDetail(record, row)
+  )
+  const statusButton = detailRecord?.documentType && (
+    <Button onClick={openHistory}>状态记录</Button>
+  )
 
   return (
     <BusinessPageLayout className="erp-history-records-page">
@@ -324,7 +402,7 @@ export default function HistoryRecordsPage() {
         }
         filters={
           <>
-            {activeSource?.historyStatusOptions?.length > 1 ? (
+            {activeSource?.documentType ? (
               <BusinessStatusFilter
                 inline
                 allLabel="全部历史状态"
@@ -337,12 +415,17 @@ export default function HistoryRecordsPage() {
                   updateQuery({ status: nextStatus || '', page: '' })
                 }
               />
+            ) : activeSource ? (
+              <BusinessStatusTag color={businessTagColor(activeSource.kind === 'master' ? 'neutral' : 'closed')} icon={activeSource.kind === 'master' ? <StopOutlined aria-hidden="true" /> : <InboxOutlined aria-hidden="true" />}>
+                {activeSource.kind === 'master' ? '已停用' : '已归档'}{!loading && !loadError ? ` · ${total.toLocaleString('zh-CN')} 条` : ''}
+              </BusinessStatusTag>
             ) : null}
             <BusinessSearchInput
               resetKey={sourceKey}
+              disabled={!activeSource}
               value={keyword}
               placeholder="搜索历史记录"
-              searchHint="按当前记录类型支持的编号、名称或业务摘要搜索"
+              searchHint={activeSource ? `搜索${activeSource.label}的编号、名称或业务摘要` : '请先选择记录类型'}
               onSearch={(value) =>
                 updateQuery({ keyword: value, page: '' })
               }
@@ -365,27 +448,27 @@ export default function HistoryRecordsPage() {
           <SelectionClearAction
             selectedCount={selectedRecord ? 1 : 0}
             selectionLabel="历史记录"
-            onClear={() => setSelectedKey(null)}
+            onClear={clearSelection}
           />
-          <BusinessActionTooltip
-            disabled={!selectedRecord || loading}
-            disabledReason="请先选择一条历史记录"
-          >
+          {(activeSource ? activeSource.documentType : availableSources.some((source) => source.documentType)) && (
             <Button
+              icon={recordActionIcons.history}
               size="small"
-              disabled={!selectedRecord || loading}
-              data-business-action-key="history-view-detail"
+              disabled={loading || !selectedRecord?.documentType}
+              title={!selectedRecord?.documentType ? '请选择支持状态追踪的历史单据' : undefined}
+              data-business-action-key="history-view-status"
               data-business-action-group="query"
-              onClick={() => openDetail(selectedRecord)}
+              onClick={openHistory}
             >
-              查看详情
+              状态记录
             </Button>
-          </BusinessActionTooltip>
+          )}
           <BusinessActionTooltip
             disabled={!selectedRecord || loading}
-            disabledReason="请先选择一条历史记录"
+            disabledReason={selectedRecord ? '请等待历史记录加载完成' : '请先选择一条历史记录'}
           >
             <Button
+              icon={recordActionIcons.openSource}
               size="small"
               disabled={!selectedRecord || loading}
               data-business-action-key="history-source-module"
@@ -410,47 +493,81 @@ export default function HistoryRecordsPage() {
           }
         />
       ) : null}
-      <BusinessDataTable
-        loading={loading}
-        rowKey="key"
-        columns={tableColumns}
-        dataSource={records}
-        onOpenRecord={openDetail}
-        rowSelection={{
-          type: 'radio',
-          selectedRowKeys: selectedRecord ? [selectedRecord.key] : [],
-          onChange: (_keys, rows) => setSelectedKey(rows[0]?.key || null),
-        }}
-        onRow={(record) => ({ onClick: () => setSelectedKey(record.key) })}
-        emptyDescription={
-          !availableSources.length
-            ? '当前账号没有可查询的历史记录类型'
-            : !activeSource ? '请选择记录类型'
-            : loadError
-              ? '历史记录读取失败，请重新加载'
-              : '当前筛选没有匹配的历史记录'
-        }
-        pagination={{
-          ...createBusinessTablePagination({
-            pagination: { current: currentPage, pageSize },
-            total,
-            onChange: (current, size) => updateQuery({ page: current, size }),
-          }),
-        }}
-      />
+      <RecordDetailLayout
+        layout={preview}
+        rows={records}
+        selected={detailRecord}
+        rowKey={(record) => record.key}
+        onSelect={openDetail}
+        onClose={showingHistory ? returnToDetail : closeDetail}
+        title={showingHistory ? '状态记录' : detailTitle}
+        detail={showingHistory ? history : (
+          <BusinessRecordDetails columns={detailColumns} record={detailRecord} column={1} />
+        )}
+        footer={showingHistory && <Button onClick={returnToDetail}>返回详情</Button>}
+      >
+        {(onChange) => (
+          <BusinessDataTable
+            loading={loading}
+            rowKey="key"
+            columns={tableColumns}
+            dataSource={records}
+            onChange={onChange}
+            rowSelection={{
+              type: 'radio',
+              selectedRowKeys: selectedRecord ? [selectedRecord.key] : [],
+              onSelect: (record, _selected, _rows, event) => {
+                const row = event.target.closest('tr')
+                if (preview.wide) openDetail(record, row)
+                else {
+                  trigger.current = row
+                  setSelectedKey(record.key)
+                }
+              },
+            }}
+            onRow={onRecordRow}
+            emptyDescription={
+              !availableSources.length
+                ? '当前账号没有可查询的历史记录类型'
+                : !activeSource ? '请选择记录类型'
+                : loadError
+                  ? '历史记录读取失败，请重新加载'
+                  : '当前筛选没有匹配的历史记录'
+            }
+            pagination={{
+              ...createBusinessTablePagination({
+                pagination: { current: currentPage, pageSize },
+                total,
+                onChange: (current, size) => updateQuery({ page: current, size }),
+              }),
+            }}
+          />
+        )}
+      </RecordDetailLayout>
       {columnOrderModal}
       <BusinessDetailsModal
-        open={Boolean(detailRecord)}
+        subview={showingHistory && !preview.wide ? {
+          key: 'document-history',
+          title: '状态记录',
+          fitContent: true,
+          content: history,
+          onBack: returnToDetail,
+        } : null}
+        summaryTitle={activeSource?.kind === 'master' ? '档案信息' : detailRecord?.documentType ? '单据信息' : '版本信息'}
+        open={!preview.wide && Boolean(detailRecord)}
         record={detailRecord}
-        columns={columns}
-        title={`${detailRecord?.sourceLabel || '历史记录'}详情`}
-        onClose={() => setDetailRecord(null)}
+        columns={detailColumns}
+        title={detailTitle}
+        onClose={closeDetail}
         extraActions={
-          detailRecord?.link ? (
-            <Button type="primary" onClick={() => navigate(detailRecord.link)}>
-              前往所属模块查看完整记录
-            </Button>
-          ) : null
+          <>
+            {statusButton}
+            {detailRecord?.link && (
+              <Button type="primary" onClick={() => navigate(detailRecord.link)}>
+                前往所属模块查看完整记录
+              </Button>
+            )}
+          </>
         }
       />
     </BusinessPageLayout>

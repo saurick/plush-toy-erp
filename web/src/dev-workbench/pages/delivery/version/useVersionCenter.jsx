@@ -1,12 +1,10 @@
 import { useCallback, useEffect } from 'react'
 import { VersionOverview } from './VersionOverview.jsx'
-import { DatabaseRebuildPanel } from './DatabaseRebuildPanel.jsx'
 import { buildVersionCenterModel } from './buildVersionCenterModel.mjs'
 import { useOperationHistory } from './useOperationHistory.jsx'
 import { useVersionCenterState } from './useVersionCenterState.jsx'
 import { buildVersionWorkspace } from './buildVersionWorkspace.jsx'
 import { buildOperationColumns } from './buildOperationColumns.jsx'
-import { createOperationActions } from './createOperationActions.jsx'
 import { buildVersionColumns } from './buildVersionColumns.jsx'
 import {
   OPERATION_POLL_INTERVAL_MS,
@@ -17,14 +15,13 @@ import { message } from '@/common/utils/antdApp'
 import { deliveryReadErrorMessage } from '../readError.mjs'
 import {
   DEV_VERSION_CENTER_VIEW_HISTORY,
+  DEV_VERSION_CENTER_VIEW_VERSIONS,
   DEV_VERSION_CENTER_VERSION_PAGE_SIZE,
-  createDeliveryIdempotencyKey,
 } from '../../../config/devDelivery.mjs'
 import { formatDevSummaryCheckedAt } from '../../../config/devSummarySnapshot.mjs'
 
 export function useVersionCenter() {
   const {
-    actionKey,
     activeDeliverySnapshotKeyRef,
     activeOperationScopeRef,
     activeView,
@@ -33,8 +30,6 @@ export function useVersionCenter() {
     clearOperationHistoryFilters,
     client,
     closeOperationDetail,
-    confirmOperation,
-    confirmationText,
     customerReady,
     customerScope,
     deliveryProviderName,
@@ -50,23 +45,17 @@ export function useVersionCenter() {
     operationDetailTriggerRef,
     operationHistoryFilters,
     operationPollError,
-    performAction,
     qualityGateError,
-    qualityGateChecking,
     qualityGateSummary,
     refresh,
     refreshing,
-    releaseModalOpen,
     restoreOperationDetailTriggerFocus,
     selectView,
     selectedTargetKey,
-    setConfirmOperation,
-    setConfirmationText,
     setHistoryPage,
     setOperationDetail,
     setOperationDetailLoading,
     setOperationPollError,
-    setReleaseModalOpen,
     setSelectedTargetKey,
     setVersionPage,
     summary,
@@ -79,17 +68,10 @@ export function useVersionCenter() {
   } = useVersionCenterState()
 
   const {
-    canDispatch,
-    currentTargetRelease,
     currentTargetSha,
-    customerTestRebuildEligible,
-    customerTestRebuildExplanation,
-    dispatchExplanation,
-    hasOpenOperation,
     hasOperationHistoryFilters,
     initializationPreflight,
     initializationReady,
-    isMutationRunning,
     openOperations,
     operationCachePresentation,
     operationDetailIdempotency,
@@ -102,9 +84,8 @@ export function useVersionCenter() {
     operations,
     pollingOperationId,
     publicEntry,
-    releaseVerified,
+    qualityGateIdentityCurrent,
     releaseDecision,
-    releaseVersion,
     repository,
     selectedTargetDefinition,
     strictProof,
@@ -113,14 +94,12 @@ export function useVersionCenter() {
     targetPassed,
     versions,
   } = buildVersionCenterModel({
-    actionKey,
     customerReady,
     initialLoading,
     loadError,
     operationDetail,
     operationHistoryFilters,
     qualityGateError,
-    qualityGateChecking,
     qualityGateSummary,
     refreshing,
     selectedTargetKey,
@@ -151,7 +130,7 @@ export function useVersionCenter() {
       : summaryFresh
         ? `已核对 ${formatDevSummaryCheckedAt(checkedAt)}`
         : summary
-          ? `显示 ${formatDevSummaryCheckedAt(checkedAt)} 的上次结果，写操作暂不可用`
+          ? `显示 ${formatDevSummaryCheckedAt(checkedAt)} 的上次结果`
           : '尚未取得可用状态'
 
   useEffect(() => {
@@ -227,20 +206,6 @@ export function useVersionCenter() {
     setOperationPollError,
   ])
 
-  const submitRelease = async () => {
-    if (!repository || !summaryFresh || !canDispatch) return
-    const succeeded = await performAction(
-      'dispatch-release',
-      'dispatch-release',
-      {
-        gitSha: repository.commit,
-        version: releaseVersion,
-        idempotencyKey: createDeliveryIdempotencyKey('release'),
-      }
-    )
-    if (succeeded) setReleaseModalOpen(false)
-  }
-
   const openOperationDetail = async (operation, trigger) => {
     const requestedSnapshotKey = deliverySnapshotKey
     const requestedOperationScope = activeOperationScopeRef.current
@@ -292,44 +257,20 @@ export function useVersionCenter() {
     }
   }
 
-  const versionColumns = buildVersionColumns({
-    actionKey,
-    currentTargetRelease,
-    currentTargetSha,
-    hasOpenOperation,
-    initializationReady,
-    isMutationRunning,
-    performAction,
-    selectedTargetDefinition,
-    selectedTargetKey,
-    summaryFresh,
-    target,
-    targetPassed,
-  })
+  const versionColumns = buildVersionColumns({ currentTargetSha, initializationReady, selectedTargetDefinition })
 
-  const renderOperationActions = createOperationActions({
-    actionKey,
-    releaseSha: canDispatch ? repository.commit : null,
-    hasOpenOperation,
-    isMutationRunning,
-    openOperationDetail,
-    performAction,
-    setConfirmOperation,
-    setConfirmationText,
-    summaryFresh,
-  })
-
-  const operationColumns = buildOperationColumns({ renderOperationActions })
+  const operationColumns = buildOperationColumns({ openOperationDetail })
 
   const versionOverview = (
     <VersionOverview
+      compact={activeView === DEV_VERSION_CENTER_VIEW_VERSIONS}
       checkedAt={checkedAt}
       currentTargetSha={currentTargetSha}
       deliveryProviderName={deliveryProviderName}
       initializationPreflight={initializationPreflight}
       initializationReady={initializationReady}
       publicEntry={publicEntry}
-      releaseVerified={releaseVerified}
+      qualityGateIdentityCurrent={qualityGateIdentityCurrent}
       reading={refreshBusy}
       releaseDecision={releaseDecision}
       repository={repository}
@@ -340,18 +281,6 @@ export function useVersionCenter() {
       target={target}
       targetPassed={targetPassed}
       versions={versions}
-    />
-  )
-
-  const databaseRebuildPanel = (
-    <DatabaseRebuildPanel
-      actionKey={actionKey}
-      currentTargetRelease={currentTargetRelease}
-      currentTargetSha={currentTargetSha}
-      customerTestRebuildEligible={customerTestRebuildEligible}
-      customerTestRebuildExplanation={customerTestRebuildExplanation}
-      performAction={performAction}
-      selectedTargetKey={selectedTargetKey}
     />
   )
 
@@ -367,7 +296,6 @@ export function useVersionCenter() {
     loadError,
     changeTablePage,
     clearOperationHistoryFilters,
-    databaseRebuildPanel,
     deliveryProviderName,
     filteredHistoryOperations,
     hasOperationHistoryFilters,
@@ -378,6 +306,7 @@ export function useVersionCenter() {
     historyTableRef,
     initialLoading,
     operationColumns,
+    openOperationDetail,
     operationHistoryFilters,
     operationHistoryPresentation,
     operationHistoryState,
@@ -396,18 +325,11 @@ export function useVersionCenter() {
     versions,
   })
   return {
-    actionKey,
     activeView,
-    canDispatch,
     clearOperationDetailFocusRestoreTimer,
     closeOperationDetail,
-    confirmOperation,
-    confirmationText,
     customerReady,
     customerScope,
-    deliveryProviderName,
-    dispatchExplanation,
-    isMutationRunning,
     loadError,
     openOperations,
     openOperationDetail,
@@ -423,23 +345,14 @@ export function useVersionCenter() {
     operationServerDigest,
     operationTargetMetricItems,
     operationWebDigest,
-    performAction,
     refresh,
     refreshBusy,
     refreshStatusText,
-    releaseModalOpen,
-    releaseVersion,
-    renderOperationActions,
-    repository,
     restoreOperationDetailTriggerFocus,
     selectView,
     selectedTargetDefinition,
     selectedTargetKey,
-    setConfirmOperation,
-    setConfirmationText,
-    setReleaseModalOpen,
     setSelectedTargetKey,
-    submitRelease,
     summary,
     summaryFresh,
     buildWorkspaceItems,

@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Button, Space, Tag } from 'antd'
 import DiagramNodeIcon from '@/common/components/diagram/DiagramNodeIcon.jsx'
 import FilterSelect from '@/common/components/select/FilterSelect'
-import DevVisualizationMermaid from './DevVisualizationMermaid.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { WorkbenchEmpty, WorkbenchFacts } from './WorkbenchPattern.jsx'
 import { groupPermissionModuleSelectOptions } from '../config/devCatalogSelectOptions.mjs'
 import { PERMISSION_RELATIONSHIP_ALL_MODULES } from '../config/devPermissionRelationshipGraph.mjs'
@@ -133,8 +133,9 @@ export default function DevPermissionRelationshipGraph({
           />
         ) : (
           <>
-            <DevVisualizationMermaid
-              chart={model.chart}
+            <DiagramViewer
+              responsive
+              graph={model}
               label="权限生效关系图"
               interactiveNodes={model.nodes}
               interactiveEdges={model.edges}

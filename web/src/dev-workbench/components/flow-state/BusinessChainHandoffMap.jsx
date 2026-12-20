@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react'
+import { alignedTrack } from '@/common/components/diagram/diagramRouting.mjs'
 import { groupBusinessChainHandoffs } from '../../config/devBusinessChainReading.mjs'
-import { roundedBusinessChainRoute } from '../../config/devBusinessChainDesignView.mjs'
+import { CHAIN_ARROW_SIZE, roundedBusinessChainRoute } from '../../config/devBusinessChainDesignView.mjs'
 import BusinessChainEdgeLabel, { positionBusinessChainEdgeLabels } from './BusinessChainEdgeLabel.jsx'
 
 const relationLabels = {
@@ -25,8 +26,9 @@ function positionNeighborWires(graph, center, ports) {
       const pinY = center.offsetTop + center.offsetHeight * (index + 1) / (group.length + 1)
       const fromX = incoming ? port.offsetLeft + port.offsetWidth : center.offsetLeft + center.offsetWidth
       const toX = (incoming ? center.offsetLeft : port.offsetLeft) - 1
-      const fromY = incoming ? peerY : pinY
-      const toY = incoming ? pinY : peerY
+      const track = alignedTrack(peerY, pinY, center.offsetTop + 6, center.offsetTop + center.offsetHeight - 6)
+      const fromY = track ?? (incoming ? peerY : pinY)
+      const toY = track ?? (incoming ? pinY : peerY)
       // Turn near the central card and keep one full run for the condition.
       const turn = 12 + index * 6
       const midX = incoming ? toX - turn : fromX + turn
@@ -44,7 +46,7 @@ function positionNeighborWires(graph, center, ports) {
   })
 }
 
-export default function BusinessChainHandoffMap({ id, chainKey, label, directionText, relations, relationKey, onRelation }) {
+export default function BusinessChainHandoffMap({ id, chainKey, label, directionText, relations, relationKey, branchKeys, onRelation }) {
   const graph = useRef(null)
   const { upstream, downstream, branches } = groupBusinessChainHandoffs(relations, chainKey)
   const ordinary = [...upstream, ...downstream]
@@ -63,6 +65,8 @@ export default function BusinessChainHandoffMap({ id, chainKey, label, direction
 
   const relationProps = (relation) => ({
     'data-overview-relation': relation.key,
+    'data-branch-emphasis': branchKeys?.has(relation.key) || undefined,
+    'data-dimmed': (branchKeys && !branchKeys.has(relation.key) && relationKey !== relation.key) || undefined,
     'aria-label': `${directionText(relation)}，${relation.label}`,
     'aria-pressed': relationKey === relation.key,
     onClick: () => onRelation(relation.key),
@@ -85,11 +89,15 @@ export default function BusinessChainHandoffMap({ id, chainKey, label, direction
   return (
     <div className="erp-chain-design__neighbors-content">
       {ordinary.length > 0 && (
-        <div className="erp-chain-design__neighbor-graph" ref={graph}>
+        <div
+          className="erp-chain-design__neighbor-graph"
+          data-single-side={upstream.length === 0 || downstream.length === 0 || undefined}
+          ref={graph}
+        >
           <svg className="erp-chain-design__lines erp-chain-design__neighbor-lines" aria-hidden="true" focusable="false">
             <defs>
               {['known', 'correction', 'highlighted'].map((kind) => (
-                <marker key={kind} id={`${id}-${kind}`} data-design-arrow={kind} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <marker key={kind} id={`${id}-${kind}`} data-design-arrow={kind} viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth={CHAIN_ARROW_SIZE} markerHeight={CHAIN_ARROW_SIZE} orient="auto">
                   <path d="M 0 0 L 10 5 L 0 10 z" />
                 </marker>
               ))}
@@ -104,7 +112,8 @@ export default function BusinessChainHandoffMap({ id, chainKey, label, direction
                   data-relation-kind={relation.kind}
                   data-selected={selected || undefined}
                   data-highlighted={selected || undefined}
-                  data-muted={(relationKey && !selected) || undefined}
+                  data-branch-emphasis={branchKeys?.has(relation.key) || undefined}
+                  data-muted={((relationKey || branchKeys) && !selected && !branchKeys?.has(relation.key)) || undefined}
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={() => onRelation(relation.key)}
                 >

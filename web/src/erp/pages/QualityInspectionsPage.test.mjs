@@ -130,11 +130,11 @@ test('quality disposition separates mutation permissions from read-only access a
   )
   assert.match(
     source,
-    /const showQualityDispositionAction =\s*hasAnyDispositionCapability &&/u
+    /\{hasAnyDispositionCapability \? \(/u
   )
   assert.match(
     source,
-    /selectedDispositionSourceSupported &&\s*selectedDispositionAuthorized &&\s*!selectedDispositionCompleted/u
+    /!selectedDispositionSourceSupported \|\|\s*!selectedDispositionAuthorized \|\|\s*selectedDispositionCompleted/u
   )
   assert.match(source, />\s*不合格处置\s*</u)
   assert.match(source, />\s*查看委外处置\s*</u)
@@ -149,7 +149,7 @@ test('quality disposition separates mutation permissions from read-only access a
   }
 })
 
-test('quality core actions stay stable while read-only disposition appears only for a matching record', () => {
+test('quality core actions stay stable while read-only disposition is enabled only for a matching record', () => {
   for (const actionKey of [
     'related-records',
     'view-details',

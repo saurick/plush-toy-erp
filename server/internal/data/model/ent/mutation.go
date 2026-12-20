@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"server/internal/core/productionplan"
 	"server/internal/core/qualitycheck"
 	"server/internal/data/model/ent/accessentitlement"
 	"server/internal/data/model/ent/adminsession"
@@ -62143,6 +62144,9 @@ type ProductionFactMutation struct {
 	idempotency_key              *string
 	occurred_at                  *time.Time
 	occurred_at_specified        *bool
+	handover_at                  *time.Time
+	handover_by                  *int
+	addhandover_by               *int
 	posted_at                    *time.Time
 	cancelled_at                 *time.Time
 	cancel_reason                *string
@@ -63081,6 +63085,125 @@ func (m *ProductionFactMutation) ResetOccurredAtSpecified() {
 	m.occurred_at_specified = nil
 }
 
+// SetHandoverAt sets the "handover_at" field.
+func (m *ProductionFactMutation) SetHandoverAt(t time.Time) {
+	m.handover_at = &t
+}
+
+// HandoverAt returns the value of the "handover_at" field in the mutation.
+func (m *ProductionFactMutation) HandoverAt() (r time.Time, exists bool) {
+	v := m.handover_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHandoverAt returns the old "handover_at" field's value of the ProductionFact entity.
+// If the ProductionFact object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionFactMutation) OldHandoverAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHandoverAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHandoverAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHandoverAt: %w", err)
+	}
+	return oldValue.HandoverAt, nil
+}
+
+// ClearHandoverAt clears the value of the "handover_at" field.
+func (m *ProductionFactMutation) ClearHandoverAt() {
+	m.handover_at = nil
+	m.clearedFields[productionfact.FieldHandoverAt] = struct{}{}
+}
+
+// HandoverAtCleared returns if the "handover_at" field was cleared in this mutation.
+func (m *ProductionFactMutation) HandoverAtCleared() bool {
+	_, ok := m.clearedFields[productionfact.FieldHandoverAt]
+	return ok
+}
+
+// ResetHandoverAt resets all changes to the "handover_at" field.
+func (m *ProductionFactMutation) ResetHandoverAt() {
+	m.handover_at = nil
+	delete(m.clearedFields, productionfact.FieldHandoverAt)
+}
+
+// SetHandoverBy sets the "handover_by" field.
+func (m *ProductionFactMutation) SetHandoverBy(i int) {
+	m.handover_by = &i
+	m.addhandover_by = nil
+}
+
+// HandoverBy returns the value of the "handover_by" field in the mutation.
+func (m *ProductionFactMutation) HandoverBy() (r int, exists bool) {
+	v := m.handover_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHandoverBy returns the old "handover_by" field's value of the ProductionFact entity.
+// If the ProductionFact object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionFactMutation) OldHandoverBy(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHandoverBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHandoverBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHandoverBy: %w", err)
+	}
+	return oldValue.HandoverBy, nil
+}
+
+// AddHandoverBy adds i to the "handover_by" field.
+func (m *ProductionFactMutation) AddHandoverBy(i int) {
+	if m.addhandover_by != nil {
+		*m.addhandover_by += i
+	} else {
+		m.addhandover_by = &i
+	}
+}
+
+// AddedHandoverBy returns the value that was added to the "handover_by" field in this mutation.
+func (m *ProductionFactMutation) AddedHandoverBy() (r int, exists bool) {
+	v := m.addhandover_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearHandoverBy clears the value of the "handover_by" field.
+func (m *ProductionFactMutation) ClearHandoverBy() {
+	m.handover_by = nil
+	m.addhandover_by = nil
+	m.clearedFields[productionfact.FieldHandoverBy] = struct{}{}
+}
+
+// HandoverByCleared returns if the "handover_by" field was cleared in this mutation.
+func (m *ProductionFactMutation) HandoverByCleared() bool {
+	_, ok := m.clearedFields[productionfact.FieldHandoverBy]
+	return ok
+}
+
+// ResetHandoverBy resets all changes to the "handover_by" field.
+func (m *ProductionFactMutation) ResetHandoverBy() {
+	m.handover_by = nil
+	m.addhandover_by = nil
+	delete(m.clearedFields, productionfact.FieldHandoverBy)
+}
+
 // SetPostedAt sets the "posted_at" field.
 func (m *ProductionFactMutation) SetPostedAt(t time.Time) {
 	m.posted_at = &t
@@ -63817,7 +63940,7 @@ func (m *ProductionFactMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProductionFactMutation) Fields() []string {
-	fields := make([]string, 0, 26)
+	fields := make([]string, 0, 28)
 	if m.fact_no != nil {
 		fields = append(fields, productionfact.FieldFactNo)
 	}
@@ -63871,6 +63994,12 @@ func (m *ProductionFactMutation) Fields() []string {
 	}
 	if m.occurred_at_specified != nil {
 		fields = append(fields, productionfact.FieldOccurredAtSpecified)
+	}
+	if m.handover_at != nil {
+		fields = append(fields, productionfact.FieldHandoverAt)
+	}
+	if m.handover_by != nil {
+		fields = append(fields, productionfact.FieldHandoverBy)
 	}
 	if m.posted_at != nil {
 		fields = append(fields, productionfact.FieldPostedAt)
@@ -63940,6 +64069,10 @@ func (m *ProductionFactMutation) Field(name string) (ent.Value, bool) {
 		return m.OccurredAt()
 	case productionfact.FieldOccurredAtSpecified:
 		return m.OccurredAtSpecified()
+	case productionfact.FieldHandoverAt:
+		return m.HandoverAt()
+	case productionfact.FieldHandoverBy:
+		return m.HandoverBy()
 	case productionfact.FieldPostedAt:
 		return m.PostedAt()
 	case productionfact.FieldPostedBy:
@@ -64001,6 +64134,10 @@ func (m *ProductionFactMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldOccurredAt(ctx)
 	case productionfact.FieldOccurredAtSpecified:
 		return m.OldOccurredAtSpecified(ctx)
+	case productionfact.FieldHandoverAt:
+		return m.OldHandoverAt(ctx)
+	case productionfact.FieldHandoverBy:
+		return m.OldHandoverBy(ctx)
 	case productionfact.FieldPostedAt:
 		return m.OldPostedAt(ctx)
 	case productionfact.FieldPostedBy:
@@ -64152,6 +64289,20 @@ func (m *ProductionFactMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetOccurredAtSpecified(v)
 		return nil
+	case productionfact.FieldHandoverAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHandoverAt(v)
+		return nil
+	case productionfact.FieldHandoverBy:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHandoverBy(v)
+		return nil
 	case productionfact.FieldPostedAt:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -64228,6 +64379,9 @@ func (m *ProductionFactMutation) AddedFields() []string {
 	if m.addsource_line_id != nil {
 		fields = append(fields, productionfact.FieldSourceLineID)
 	}
+	if m.addhandover_by != nil {
+		fields = append(fields, productionfact.FieldHandoverBy)
+	}
 	return fields
 }
 
@@ -64244,6 +64398,8 @@ func (m *ProductionFactMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedSourceID()
 	case productionfact.FieldSourceLineID:
 		return m.AddedSourceLineID()
+	case productionfact.FieldHandoverBy:
+		return m.AddedHandoverBy()
 	}
 	return nil, false
 }
@@ -64281,6 +64437,13 @@ func (m *ProductionFactMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddSourceLineID(v)
 		return nil
+	case productionfact.FieldHandoverBy:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddHandoverBy(v)
+		return nil
 	}
 	return fmt.Errorf("unknown ProductionFact numeric field %s", name)
 }
@@ -64306,6 +64469,12 @@ func (m *ProductionFactMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(productionfact.FieldProductionWipBatchID) {
 		fields = append(fields, productionfact.FieldProductionWipBatchID)
+	}
+	if m.FieldCleared(productionfact.FieldHandoverAt) {
+		fields = append(fields, productionfact.FieldHandoverAt)
+	}
+	if m.FieldCleared(productionfact.FieldHandoverBy) {
+		fields = append(fields, productionfact.FieldHandoverBy)
 	}
 	if m.FieldCleared(productionfact.FieldPostedAt) {
 		fields = append(fields, productionfact.FieldPostedAt)
@@ -64356,6 +64525,12 @@ func (m *ProductionFactMutation) ClearField(name string) error {
 		return nil
 	case productionfact.FieldProductionWipBatchID:
 		m.ClearProductionWipBatchID()
+		return nil
+	case productionfact.FieldHandoverAt:
+		m.ClearHandoverAt()
+		return nil
+	case productionfact.FieldHandoverBy:
+		m.ClearHandoverBy()
 		return nil
 	case productionfact.FieldPostedAt:
 		m.ClearPostedAt()
@@ -64436,6 +64611,12 @@ func (m *ProductionFactMutation) ResetField(name string) error {
 		return nil
 	case productionfact.FieldOccurredAtSpecified:
 		m.ResetOccurredAtSpecified()
+		return nil
+	case productionfact.FieldHandoverAt:
+		m.ResetHandoverAt()
+		return nil
+	case productionfact.FieldHandoverBy:
+		m.ResetHandoverBy()
 		return nil
 	case productionfact.FieldPostedAt:
 		m.ResetPostedAt()
@@ -64711,6 +64892,7 @@ type ProductionOrderMutation struct {
 	status                         *string
 	version                        *int
 	addversion                     *int
+	plan_review                    **productionplan.ProductionPlanReview
 	planned_start_at               *time.Time
 	planned_end_at                 *time.Time
 	note                           *string
@@ -64977,6 +65159,55 @@ func (m *ProductionOrderMutation) AddedVersion() (r int, exists bool) {
 func (m *ProductionOrderMutation) ResetVersion() {
 	m.version = nil
 	m.addversion = nil
+}
+
+// SetPlanReview sets the "plan_review" field.
+func (m *ProductionOrderMutation) SetPlanReview(ppr *productionplan.ProductionPlanReview) {
+	m.plan_review = &ppr
+}
+
+// PlanReview returns the value of the "plan_review" field in the mutation.
+func (m *ProductionOrderMutation) PlanReview() (r *productionplan.ProductionPlanReview, exists bool) {
+	v := m.plan_review
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPlanReview returns the old "plan_review" field's value of the ProductionOrder entity.
+// If the ProductionOrder object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionOrderMutation) OldPlanReview(ctx context.Context) (v *productionplan.ProductionPlanReview, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPlanReview is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPlanReview requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPlanReview: %w", err)
+	}
+	return oldValue.PlanReview, nil
+}
+
+// ClearPlanReview clears the value of the "plan_review" field.
+func (m *ProductionOrderMutation) ClearPlanReview() {
+	m.plan_review = nil
+	m.clearedFields[productionorder.FieldPlanReview] = struct{}{}
+}
+
+// PlanReviewCleared returns if the "plan_review" field was cleared in this mutation.
+func (m *ProductionOrderMutation) PlanReviewCleared() bool {
+	_, ok := m.clearedFields[productionorder.FieldPlanReview]
+	return ok
+}
+
+// ResetPlanReview resets all changes to the "plan_review" field.
+func (m *ProductionOrderMutation) ResetPlanReview() {
+	m.plan_review = nil
+	delete(m.clearedFields, productionorder.FieldPlanReview)
 }
 
 // SetPlannedStartAt sets the "planned_start_at" field.
@@ -66144,7 +66375,7 @@ func (m *ProductionOrderMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProductionOrderMutation) Fields() []string {
-	fields := make([]string, 0, 17)
+	fields := make([]string, 0, 18)
 	if m.order_no != nil {
 		fields = append(fields, productionorder.FieldOrderNo)
 	}
@@ -66153,6 +66384,9 @@ func (m *ProductionOrderMutation) Fields() []string {
 	}
 	if m.version != nil {
 		fields = append(fields, productionorder.FieldVersion)
+	}
+	if m.plan_review != nil {
+		fields = append(fields, productionorder.FieldPlanReview)
 	}
 	if m.planned_start_at != nil {
 		fields = append(fields, productionorder.FieldPlannedStartAt)
@@ -66210,6 +66444,8 @@ func (m *ProductionOrderMutation) Field(name string) (ent.Value, bool) {
 		return m.Status()
 	case productionorder.FieldVersion:
 		return m.Version()
+	case productionorder.FieldPlanReview:
+		return m.PlanReview()
 	case productionorder.FieldPlannedStartAt:
 		return m.PlannedStartAt()
 	case productionorder.FieldPlannedEndAt:
@@ -66253,6 +66489,8 @@ func (m *ProductionOrderMutation) OldField(ctx context.Context, name string) (en
 		return m.OldStatus(ctx)
 	case productionorder.FieldVersion:
 		return m.OldVersion(ctx)
+	case productionorder.FieldPlanReview:
+		return m.OldPlanReview(ctx)
 	case productionorder.FieldPlannedStartAt:
 		return m.OldPlannedStartAt(ctx)
 	case productionorder.FieldPlannedEndAt:
@@ -66310,6 +66548,13 @@ func (m *ProductionOrderMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetVersion(v)
+		return nil
+	case productionorder.FieldPlanReview:
+		v, ok := value.(*productionplan.ProductionPlanReview)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPlanReview(v)
 		return nil
 	case productionorder.FieldPlannedStartAt:
 		v, ok := value.(time.Time)
@@ -66454,6 +66699,9 @@ func (m *ProductionOrderMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *ProductionOrderMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(productionorder.FieldPlanReview) {
+		fields = append(fields, productionorder.FieldPlanReview)
+	}
 	if m.FieldCleared(productionorder.FieldPlannedStartAt) {
 		fields = append(fields, productionorder.FieldPlannedStartAt)
 	}
@@ -66501,6 +66749,9 @@ func (m *ProductionOrderMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *ProductionOrderMutation) ClearField(name string) error {
 	switch name {
+	case productionorder.FieldPlanReview:
+		m.ClearPlanReview()
+		return nil
 	case productionorder.FieldPlannedStartAt:
 		m.ClearPlannedStartAt()
 		return nil
@@ -66550,6 +66801,9 @@ func (m *ProductionOrderMutation) ResetField(name string) error {
 		return nil
 	case productionorder.FieldVersion:
 		m.ResetVersion()
+		return nil
+	case productionorder.FieldPlanReview:
+		m.ResetPlanReview()
 		return nil
 	case productionorder.FieldPlannedStartAt:
 		m.ResetPlannedStartAt()

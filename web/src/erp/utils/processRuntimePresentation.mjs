@@ -135,8 +135,27 @@ export function getProcessNodeTone(node = {}) {
   return 'waiting'
 }
 
-function formatProcessNodeAttemptLabel(node = {}) {
-  return Number(node.attempt) > 1 ? `第 ${node.attempt} 次` : ''
+// 摘要、展开详情和来源流程只展示实际发生的步骤。同秒的节点按实例顺序区分。
+export function recordedProcessNodes(nodes) {
+  const startedAt = (node) => node.started_at ?? node.completed_at ?? Number.MAX_SAFE_INTEGER
+  return nodes.filter((node) => node.status !== ProcessNodeStatus.WAITING)
+    .sort((left, right) => startedAt(left) - startedAt(right) || left.id - right.id)
+}
+
+export function presentProcessNode(node) {
+  const hasTime = (at) => Number.isSafeInteger(at) && at > 0
+  return {
+    id: node.id,
+    label: getProcessNodeLabel(node),
+    status: node.status,
+    end: node.node_type === ProcessNodeType.END,
+    attemptLabel: node.attempt > 1 ? `第 ${node.attempt} 次` : '',
+    statusLabel: getProcessNodeStatusLabel(node),
+    tone: getProcessNodeTone(node),
+    startedAtLabel: hasTime(node.started_at) ? formatWorkflowTaskEventTime(node.started_at) : '',
+    completedAt: hasTime(node.completed_at) ? node.completed_at : null,
+    completedAtLabel: hasTime(node.completed_at) ? formatWorkflowTaskEventTime(node.completed_at) : '',
+  }
 }
 
 export function buildWorkflowProcessStageModel(value) {
@@ -146,25 +165,21 @@ export function buildWorkflowProcessStageModel(value) {
     context.completed_nodes.map((node) => node.id)
   )
   const linkedNodeID = Number(context.linked_node?.id || 0)
-  const items = [...context.nodes]
-    .sort((left, right) => left.id - right.id)
-    .filter((node) => node.status !== ProcessNodeStatus.WAITING)
-    .map((node) => ({
-      id: node.id,
-      key: `${node.id}:${node.version}`,
-      label: getProcessNodeLabel(node),
-      attemptLabel: formatProcessNodeAttemptLabel(node),
-      statusLabel: getProcessNodeStatusLabel(node),
-      tone: getProcessNodeTone(node),
-      startedAtLabel: Number.isSafeInteger(node.started_at) && node.started_at > 0
-        ? formatWorkflowTaskEventTime(node.started_at) : '',
-      completedAt: Number.isSafeInteger(node.completed_at) && node.completed_at > 0 ? node.completed_at : null,
-      completedAtLabel: Number.isSafeInteger(node.completed_at) && node.completed_at > 0
-        ? formatWorkflowTaskEventTime(node.completed_at) : '',
-      current: currentNodeIDs.has(node.id),
-      completed: completedNodeIDs.has(node.id),
-      linked: linkedNodeID > 0 && linkedNodeID === node.id,
-    }))
+  const responsibilityByNodeID = new Map(
+    context.current_responsibilities.map((item) => [
+      item.node_instance_id,
+      getRoleDisplayName(item.owner_role_key),
+    ])
+  )
+  const items = recordedProcessNodes(context.nodes).map((node) => ({
+    ...presentProcessNode(node),
+    key: `${node.id}:${node.version}`,
+    current: currentNodeIDs.has(node.id),
+    roleLabel: responsibilityByNodeID.get(node.id) ||
+      (node.node_type === ProcessNodeType.DOMAIN_COMMAND ? '系统处理' : ''),
+    completed: completedNodeIDs.has(node.id),
+    linked: linkedNodeID > 0 && linkedNodeID === node.id,
+  }))
   const hasUndecidedRoute =
     context.process_instance.status !== ProcessStatus.COMPLETED &&
     context.nodes.some((node) => node.status === ProcessNodeStatus.WAITING)
@@ -179,8 +194,8 @@ export function buildWorkflowProcessStageModel(value) {
     },
     { completed: 0, current: 0, blocked: 0, rejected: 0, withdrawn: 0 }
   )
-  const currentLabels = items
-    .filter((item) => item.current)
+  const blockedLabels = items
+    .filter((item) => item.current && item.tone === 'blocked')
     .map((item) => item.label)
   const currentHumanNodes = context.current_nodes.filter((node) =>
     [ProcessNodeType.HUMAN_TASK, ProcessNodeType.APPROVAL].includes(node.node_type)
@@ -189,12 +204,6 @@ export function buildWorkflowProcessStageModel(value) {
   const currentSystemLabels = context.current_nodes
     .filter((node) => node.node_type === ProcessNodeType.DOMAIN_COMMAND)
     .map(getProcessNodeLabel)
-  const responsibilityByNodeID = new Map(
-    context.current_responsibilities.map((item) => [
-      item.node_instance_id,
-      getRoleDisplayName(item.owner_role_key),
-    ])
-  )
   const responsibilityLabels = [
     ...new Set(
       currentHumanNodes
@@ -211,9 +220,9 @@ export function buildWorkflowProcessStageModel(value) {
   if (counts.blocked > 0) {
     handoffKind = 'blocked'
     if (responsibilityLabels.length > 0) {
-      handoffLabel = `${linkedNodeCompleted ? '下一责任岗位' : '当前责任岗位'}：${responsibilityLabels.join('、')}；受阻阶段：${currentLabels.join('、')}。`
+      handoffLabel = `${linkedNodeCompleted ? '下一责任岗位' : '当前责任岗位'}：${responsibilityLabels.join('、')}；受阻阶段：${blockedLabels.join('、')}。`
     } else {
-      handoffLabel = `${linkedNodeCompleted ? '已流转至' : '当前受阻阶段'}：${currentLabels.join('、')}；责任岗位正在确认。`
+      handoffLabel = `${linkedNodeCompleted ? '已流转至' : '当前受阻阶段'}：${blockedLabels.join('、')}；责任岗位正在确认。`
     }
   } else if (currentHumanLabels.length > 0) {
     if (responsibilityLabels.length > 0) {

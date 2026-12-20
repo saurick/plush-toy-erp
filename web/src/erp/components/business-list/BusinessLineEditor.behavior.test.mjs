@@ -95,7 +95,7 @@ test('资料校验保持错误字段可见并保留节点', async (t) => {
   assert.equal(saved.items[1].note, '已补齐')
 })
 
-test('只读保留资料导航；手机保留完整表单与就近行操作', async (t) => {
+test('只读保留资料导航，隐藏行操作', async (t) => {
   const { root, row } = await example(t, { readOnly: true })
   assert.equal(root().querySelectorAll('.erp-line-editor__row-marker input[type="radio"]').length, 0)
   assert.equal(root().querySelectorAll('.erp-line-editor__action-host').length, 0)
@@ -103,12 +103,12 @@ test('只读保留资料导航；手机保留完整表单与就近行操作', as
   assert.equal(row(0).querySelector('[id$="note"]').disabled, true)
 })
 
-test('手机不引入选中行工具栏和第二层资料折叠', async (t) => {
+test('手机明细操作统一归顶部，卡片直接展示资料', async (t) => {
   const { root } = await example(t, { mobile: true })
   assert.equal(root().querySelectorAll('.erp-task-line-card').length, 2)
-  assert.equal(root().querySelectorAll('.erp-line-editor__action-host').length, 0)
+  assert.equal(root().querySelectorAll('.erp-line-editor__action-host').length, 1)
   assert.equal(root().querySelectorAll('.erp-line-editor__row-marker input[type="radio"]').length, 0)
-  assert.equal(root().querySelectorAll('.erp-task-line-card__actions button').length, 4)
+  assert.equal(root().querySelectorAll('.erp-line-editor__heading .erp-line-editor__action-content button').length, 4)
   assert.equal(root().querySelectorAll('button[aria-controls]').length, 0)
 })
 

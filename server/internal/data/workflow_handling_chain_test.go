@@ -26,6 +26,38 @@ func TestProductionOrderPostgresHandlingChain(t *testing.T) {
 	testWorkflowHandlingChainRelations(t, productionOrderTestFixture{uc: pg.uc, data: pg.data, client: pg.client, actorID: pg.actorID, unitID: pg.unitID, materialID: pg.materialID, productID: pg.productID, skuID: pg.skuID, salesItemID: pg.salesItemID, bomID: *pg.item.BOMHeaderID})
 }
 
+func TestWorkflowHandlingChainUsesCompletionTimeForHistory(t *testing.T) {
+	ctx := context.Background()
+	f := openProductionOrderRepoTest(t, "chain_completion")
+	repo := NewWorkflowRepo(f.data, log.NewStdLogger(io.Discard))
+	create := func(code, status string, completed *time.Time) int {
+		return f.client.WorkflowTask.Create().SetTaskCode(code).SetTaskGroup(biz.WorkflowFollowupTaskGroup).
+			SetTaskName(code).SetSourceType("sales_order").SetSourceID(78).SetOwnerRoleKey(biz.SalesRoleKey).
+			SetTaskStatusKey(status).SetNillableCompletedAt(completed).SaveX(ctx).ID
+	}
+	earlier := time.Unix(1795838400, 0).UTC()
+	later := earlier.Add(time.Hour)
+	anchor := create("check", "ready", nil)
+	last := create("last", "done", &later)
+	first := create("first", "rejected", &earlier)
+	missing := create("old", "withdrawn", nil)
+	tied := create("tied", "done", &later)
+	blocked := create("blocked", "blocked", nil)
+	scope := &biz.WorkflowTaskVisibilityScope{StandaloneVisibleOwnerRoleKeys: []string{biz.SalesRoleKey}}
+	chain, err := repo.GetWorkflowHandlingChain(ctx, anchor, biz.WorkflowHandlingChainTaskView, scope)
+	if err != nil || len(chain.Items) != 6 {
+		t.Fatalf("completion chain: %v %v", chain, err)
+	}
+	for i, id := range []int{anchor, blocked, tied, last, first, missing} {
+		if chain.Items[i].ID != id {
+			t.Fatalf("unexpected order at %d: %+v", i, chain.Items)
+		}
+	}
+	if chain.Items[0].CompletedAt != nil || chain.Items[5].CompletedAt != nil || !chain.Items[2].CompletedAt.Equal(later) {
+		t.Fatalf("wrong completion time: %+v", chain.Items)
+	}
+}
+
 func TestWorkflowHandlingChainKeepsFollowupPeersOnTheExactVisibleDocument(t *testing.T) {
 	ctx := context.Background()
 	f := openProductionOrderRepoTest(t, "handling_chain_followups")
@@ -100,6 +132,15 @@ func testWorkflowHandlingChainRelations(t *testing.T, f productionOrderTestFixtu
 	}
 	if _, err = repo.GetWorkflowHandlingChain(ctx, warehouse.ID, biz.WorkflowHandlingChainOrderView, scope); !errors.Is(err, biz.ErrWorkflowTaskNotFound) {
 		t.Fatalf("hidden order anchor exposed another view: %v", err)
+	}
+	for _, view := range []biz.WorkflowHandlingChainView{biz.WorkflowHandlingChainTaskView, biz.WorkflowHandlingChainOrderView} {
+		if _, err = repo.GetWorkflowHandlingChainPage(ctx, warehouse.ID, view, scope, 100, ""); !errors.Is(err, biz.ErrWorkflowTaskNotFound) {
+			t.Fatalf("%s continuation treated a hidden anchor as an empty page: %v", view, err)
+		}
+	}
+	visibleTail, err := repo.GetWorkflowHandlingChainPage(ctx, anchor.ID, biz.WorkflowHandlingChainTaskView, scope, 100, "")
+	if err != nil || len(visibleTail.Items) != 0 || visibleTail.Truncated {
+		t.Fatalf("an authorized empty continuation should still succeed: %+v %v", visibleTail, err)
 	}
 	// A forwarded link can follow the same batch after handoff without exposing
 	// the hidden original task or other work on the same order.

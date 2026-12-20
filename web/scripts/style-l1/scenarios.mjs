@@ -83,7 +83,6 @@ import { createBusinessAttachmentScenarios } from './businessAttachmentScenarios
 import { createBusinessActionStabilityScenarios } from './businessActionStabilityScenarios.mjs'
 import { createWorkflowModuleSelectionScenarios } from './workflowModuleSelectionScenarios.mjs'
 import { createBusinessDetailsScenarios } from './businessDetailsScenarios.mjs'
-import { createDevBusinessUsabilityScenarios } from './devBusinessUsabilityScenarios.mjs'
 import { createDevFlowStateObservatoryScenarios } from './devFlowStateObservatoryScenarios.mjs'
 import { createDevPurchaseChainVerificationScenarios } from './devPurchaseChainVerificationScenarios.mjs'
 import { createDevBusinessChainPrintScenarios } from './devBusinessChainPrintScenarios.mjs'
@@ -527,7 +526,7 @@ export function createStyleL1Scenarios(deps) {
     createBusinessNavigationAcceptance({ assert, assertNoHorizontalOverflow, outputDir }),
     ...createDevWorkbenchDensityScenarios({ assert, assertNoHorizontalOverflow, outputDir, path }),
     ...createDevProjectSkillsScenarios({ assert, assertNoHorizontalOverflow, expectHeading }),
-    ...createDevVisualizationScenarios({ assert, assertNoHorizontalOverflow }),
+    ...createDevVisualizationScenarios({ assert, assertNoHorizontalOverflow, outputDir }),
     ...createDevPressureScenarios({ assert, assertNoHorizontalOverflow }),
     ...createDevERPDesignPreviewScenarios(deps),
     ...createDevUIDesignDetailScenarios({ ...deps, customerRuntimeEffectiveSession }),
@@ -568,15 +567,6 @@ export function createStyleL1Scenarios(deps) {
     }),
     ...createDevDrillRecoveryScenarios({
       assert,
-      assertNoHorizontalOverflow,
-      clickERPThemeOption,
-      expectHeading,
-      outputDir,
-      path,
-    }),
-    ...createDevBusinessUsabilityScenarios({
-      assert,
-      assertDarkThemeContrast,
       assertNoHorizontalOverflow,
       clickERPThemeOption,
       expectHeading,
@@ -626,7 +616,7 @@ export function createStyleL1Scenarios(deps) {
     }),
     ...createTabMotionScenarios({ outputDir }),
     ...createAlertSpacingScenarios(),
-    ...createMobileInputScenarios(),
+    ...createMobileInputScenarios({ outputDir }),
     ...createTableAlignmentScenarios({
       outputDir,
       customerRuntimeEffectiveSession,
@@ -683,9 +673,7 @@ export function createStyleL1Scenarios(deps) {
       path,
       outputDir,
       assertNoHorizontalOverflow,
-      clickERPThemeOption,
       assertERPThemeMode,
-      assertDarkThemeContrast,
       customerRuntimeEffectiveSession,
       assertThemeReadable,
       expectNoButton,
@@ -784,6 +772,7 @@ export function createStyleL1Scenarios(deps) {
       customerRuntimeEffectiveSession,
     }),
     ...createPermissionCenterScenarios({
+      outputDir,
       expectText,
       assertERPThemeMode,
       assertDarkLoadingState,
@@ -806,9 +795,12 @@ export function createStyleL1Scenarios(deps) {
     }),
     ...createHistoryRecordScenarios({
       ...deps,
+      taskHandlingScenarios,
       customerRuntimeEffectiveSession,
     }),
     ...createAuditLogScenarios({
+      path,
+      outputDir,
       expectHeading,
       expectText,
       assertTextAbsent,

@@ -16,8 +16,6 @@ import {
 } from '../../scripts/deploy/delivery-operation-store.mjs'
 import {
   captureDevDeliveryProviderEnvironments,
-  DEV_DELIVERY_ACTION_API_PATH,
-  DEV_DELIVERY_SESSION_API_PATH,
   createDevDeliveryMiddleware,
   createDevDeliveryService,
   validateDevDeliveryAction,
@@ -130,7 +128,7 @@ test('read-only GitLab evidence does not authorize release dispatch', async (t) 
 
   const summary = await service.summary()
   assert.equal(versionReads, 1)
-  assert.equal(timingReads, 1)
+  assert.equal(timingReads, 0)
   assert.equal(summary.boundaries.releaseDispatchAllowed, false)
   assert.equal(
     summary.issues.some(
@@ -180,10 +178,10 @@ test('missing GitLab credentials produce one actionable read issue while target 
   )
   assert.equal(summary.boundaries.releaseDispatchAllowed, false)
   assert.equal(summary.releaseVersionPolicy, null)
-  assert.equal(summary.timings, null)
+  assert.equal('timings' in summary, false)
 })
 
-test('a separate pipeline timing failure stays visible after a successful version read', async (t) => {
+test('version reads never depend on the pipeline timing provider', async (t) => {
   const { root, store } = createProject(t)
   const service = createDevDeliveryService({
     projectRoot: root,
@@ -208,10 +206,10 @@ test('a separate pipeline timing failure stays visible after a successful versio
   const summary = await service.summary()
   assert.deepEqual(
     summary.issues.map((issue) => issue.code),
-    ['pipeline_timings_unavailable']
+    []
   )
   assert(summary.releaseVersionPolicy)
-  assert.equal(summary.timings, null)
+  assert.equal('timings' in summary, false)
 })
 
 function createProject(t) {
@@ -300,7 +298,7 @@ function writeBackupRestoreReport(root, report, directory = 'target/run') {
 function requestMiddleware(
   middleware,
   {
-    url = DEV_DELIVERY_SESSION_API_PATH,
+    url = '/__dev/api/delivery/summary',
     method = 'GET',
     host = '127.0.0.1:5175',
     remoteAddress = '127.0.0.1',
@@ -849,7 +847,7 @@ test('delivery summary exposes explicit initialization only for pristine eligibl
   assert.equal(result.targets[0].initializationPreflight.status, 'eligible')
 })
 
-test('delivery middleware requires loopback, same-origin and CSRF for writes', async () => {
+test('delivery middleware only reads evidence even with an old CSRF token', async () => {
   const calls = []
   const middleware = createDevDeliveryMiddleware({
     service: {
@@ -864,12 +862,10 @@ test('delivery middleware requires loopback, same-origin and CSRF for writes', a
         return { action: action.action, accepted: true }
       },
     },
-    csrfToken: 'fixed-csrf-token',
   })
-  const session = await requestMiddleware(middleware)
-  assert.equal(session.statusCode, 200)
-  assert.equal(JSON.parse(session.body).csrfToken, 'fixed-csrf-token')
-  assert.equal(session.headers['cache-control'], 'no-store')
+  const session = await requestMiddleware(middleware, { url: '/__dev/api/delivery/session' })
+  assert.equal(session.statusCode, 405)
+  assert.equal(JSON.parse(session.body).csrfToken, undefined)
 
   const remote = await requestMiddleware(middleware, {
     remoteAddress: '192.168.0.8',
@@ -884,33 +880,8 @@ test('delivery middleware requires loopback, same-origin and CSRF for writes', a
       idempotencyKey: IDEMPOTENCY_KEY,
     },
   })
-  const missingCsrf = await requestMiddleware(middleware, {
-    url: DEV_DELIVERY_ACTION_API_PATH,
-    method: 'POST',
-    body: payload,
-    headers: {
-      'content-type': 'application/json',
-      origin: 'http://127.0.0.1:5175',
-      'sec-fetch-site': 'same-origin',
-    },
-  })
-  assert.equal(missingCsrf.statusCode, 403)
-
-  const crossOrigin = await requestMiddleware(middleware, {
-    url: DEV_DELIVERY_ACTION_API_PATH,
-    method: 'POST',
-    body: payload,
-    headers: {
-      'content-type': 'application/json',
-      origin: 'http://localhost:5175',
-      'sec-fetch-site': 'same-origin',
-      'x-csrf-token': 'fixed-csrf-token',
-    },
-  })
-  assert.equal(crossOrigin.statusCode, 403)
-
-  const accepted = await requestMiddleware(middleware, {
-    url: DEV_DELIVERY_ACTION_API_PATH,
+  const blocked = await requestMiddleware(middleware, {
+    url: '/__dev/api/delivery/actions',
     method: 'POST',
     body: payload,
     headers: {
@@ -920,8 +891,8 @@ test('delivery middleware requires loopback, same-origin and CSRF for writes', a
       'x-csrf-token': 'fixed-csrf-token',
     },
   })
-  assert.equal(accepted.statusCode, 202)
-  assert.equal(calls.length, 1)
+  assert.equal(blocked.statusCode, 405)
+  assert.equal(calls.length, 0)
 
   const unrelated = await requestMiddleware(middleware, {
     url: '/assets/application.js',
@@ -1148,7 +1119,7 @@ test('workbench does not offer generic retry for dedicated high-risk actions', a
   )
 })
 
-test('delivery summary exposes cached canonical CI timings and readable operation durations', async (t) => {
+test('delivery summary exposes operation durations without requesting pipeline timings', async (t) => {
   const { root, store } = createProject(t)
   createOrReuseDeliveryOperation(store, {
     action: 'release',
@@ -1252,9 +1223,9 @@ test('delivery summary exposes cached canonical CI timings and readable operatio
 
   const first = await service.summary()
   const second = await service.summary()
-  assert.strictEqual(first.timings, timingPayload)
-  assert.strictEqual(second.timings, timingPayload)
-  assert.equal(timingReads, 1)
+  assert.equal('timings' in first, false)
+  assert.equal('timings' in second, false)
+  assert.equal(timingReads, 0)
   const historicalOperation = first.operations.find(
     (operation) => operation.id === OPERATION_ID
   )

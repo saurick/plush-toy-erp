@@ -31,8 +31,8 @@ function readLegacyRecords() {
   })
 }
 
-async function requestProductChanges(body) {
-  const response = await fetch(PRODUCT_CHANGE_API, body === undefined ? { cache: 'no-store' } : {
+async function requestProductChanges(body, signal) {
+  const response = await fetch(PRODUCT_CHANGE_API, body === undefined ? { cache: 'no-store', signal } : {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -56,9 +56,17 @@ async function migrateLegacy() {
 export async function readProductChangeRecords() {
   if (!legacyMigration) legacyMigration = migrateLegacy().catch((error) => { legacyMigration = null; throw error })
   await legacyMigration
-  const { records } = await requestProductChanges()
+  return listProductChangeRecords()
+}
+
+// 只有打开变更台账才迁入旧记录。总览始终只读。
+export async function listProductChangeRecords(signal) {
+  const { records } = await requestProductChanges(undefined, signal)
+  if (!Array.isArray(records)) throw new ProductChangeError('unavailable')
   return records
 }
+
+export const readChangeList = (_, params, signal) => listProductChangeRecords(signal)
 
 export async function saveProductChangeRecord(command) {
   const { record } = await requestProductChanges(command)

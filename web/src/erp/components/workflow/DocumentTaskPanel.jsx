@@ -322,6 +322,7 @@ export default function DocumentTaskPanel({
           ]}
         />
         <Drawer
+          sidePanel={{ purpose: 'document-tasks' }}
           title="单据关联事项"
           width={760}
           open={Boolean(selected) && !coveredByDetail}

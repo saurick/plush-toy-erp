@@ -215,6 +215,34 @@ func (_c *ProductionFactCreate) SetNillableOccurredAtSpecified(v *bool) *Product
 	return _c
 }
 
+// SetHandoverAt sets the "handover_at" field.
+func (_c *ProductionFactCreate) SetHandoverAt(v time.Time) *ProductionFactCreate {
+	_c.mutation.SetHandoverAt(v)
+	return _c
+}
+
+// SetNillableHandoverAt sets the "handover_at" field if the given value is not nil.
+func (_c *ProductionFactCreate) SetNillableHandoverAt(v *time.Time) *ProductionFactCreate {
+	if v != nil {
+		_c.SetHandoverAt(*v)
+	}
+	return _c
+}
+
+// SetHandoverBy sets the "handover_by" field.
+func (_c *ProductionFactCreate) SetHandoverBy(v int) *ProductionFactCreate {
+	_c.mutation.SetHandoverBy(v)
+	return _c
+}
+
+// SetNillableHandoverBy sets the "handover_by" field if the given value is not nil.
+func (_c *ProductionFactCreate) SetNillableHandoverBy(v *int) *ProductionFactCreate {
+	if v != nil {
+		_c.SetHandoverBy(*v)
+	}
+	return _c
+}
+
 // SetPostedAt sets the "posted_at" field.
 func (_c *ProductionFactCreate) SetPostedAt(v time.Time) *ProductionFactCreate {
 	_c.mutation.SetPostedAt(v)
@@ -620,6 +648,11 @@ func (_c *ProductionFactCreate) check() error {
 	if _, ok := _c.mutation.OccurredAtSpecified(); !ok {
 		return &ValidationError{Name: "occurred_at_specified", err: errors.New(`ent: missing required field "ProductionFact.occurred_at_specified"`)}
 	}
+	if v, ok := _c.mutation.HandoverBy(); ok {
+		if err := productionfact.HandoverByValidator(v); err != nil {
+			return &ValidationError{Name: "handover_by", err: fmt.Errorf(`ent: validator failed for field "ProductionFact.handover_by": %w`, err)}
+		}
+	}
 	if v, ok := _c.mutation.PostedBy(); ok {
 		if err := productionfact.PostedByValidator(v); err != nil {
 			return &ValidationError{Name: "posted_by", err: fmt.Errorf(`ent: validator failed for field "ProductionFact.posted_by": %w`, err)}
@@ -729,6 +762,14 @@ func (_c *ProductionFactCreate) createSpec() (*ProductionFact, *sqlgraph.CreateS
 	if value, ok := _c.mutation.OccurredAtSpecified(); ok {
 		_spec.SetField(productionfact.FieldOccurredAtSpecified, field.TypeBool, value)
 		_node.OccurredAtSpecified = value
+	}
+	if value, ok := _c.mutation.HandoverAt(); ok {
+		_spec.SetField(productionfact.FieldHandoverAt, field.TypeTime, value)
+		_node.HandoverAt = &value
+	}
+	if value, ok := _c.mutation.HandoverBy(); ok {
+		_spec.SetField(productionfact.FieldHandoverBy, field.TypeInt, value)
+		_node.HandoverBy = &value
 	}
 	if value, ok := _c.mutation.PostedAt(); ok {
 		_spec.SetField(productionfact.FieldPostedAt, field.TypeTime, value)

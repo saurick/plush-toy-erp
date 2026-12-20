@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
 import { summaryFixture } from './materialSummaryScenarios.mjs'
 import { styleRpcResult } from './rpcMockResult.mjs'
@@ -14,7 +15,19 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
       id: 9452, task_code: 'source-material-finance-review-51', task_group: 'engineering_material_finance_review',
       task_name: '审核并批准采购用料', source_type: 'engineering_material_request', source_id: 51,
       source_no: label, task_status_key: 'ready', owner_role_key: 'finance', required_capability_key: permission,
-      created_at: now + 60, version: 1,
+      created_at: now + 60,
+      version: 1,
+      due_at: now + 7200,
+      assignee_id: 1,
+      assignee_name: '财务核对人',
+      discovery: { assignee_name: '财务核对人' },
+      display_context: {
+        available: true,
+        source_no: label,
+        items: [
+        { kind: 'product', product_id: 901, name: '节庆毛绒礼盒', code: 'YS-261107V9', image_attachment_id: 8801 },
+        { kind: 'product', product_id: 902, name: '小熊挂件', code: 'YS-261107V8' },
+      ] },
       payload: { sales_order_id: 101, engineering_material_request_id: 51, source_task_contract: 'workflow.source-task/v1', source_task_producer: 'engineering_material_request.approval', source_task_intent_hash: 'a'.repeat(64) },
     }
     const current = {
@@ -50,14 +63,22 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
       name: `material-review-tracking-${surface}`,
       path: mobile ? '/m/finance/tasks?tracking=visible&track_source_type=engineering_material_request&track_source_id=51' : '/erp/task-board?tracking=visible',
       auth: 'admin',
-      viewport: mobile ? { width: 390, height: 720 } : { width: 1920, height: 1080 },
+      viewport: mobile ? { width: 390, height: 844 } : { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
-      adminProfile: { id: 1, username: 'style-l1-material-review', is_super_admin: true, permissions: actions, roles: [{ role_key: 'finance' }], menus: [{ key: 'task-board', path: '/erp/task-board' }] },
+      adminProfile: { erp_preferences: { appearance: { accent: 'mauve' } }, id: 1, username: 'style-l1-material-review', is_super_admin: true, permissions: actions, roles: [{ role_key: 'finance' }], menus: [{ key: 'task-board', path: '/erp/task-board' }] },
       effectiveSession: { ...customerRuntimeEffectiveSession, actions, roles: ['finance'], workPools: ['finance'], workflow_visible_owner_role_keys_by_capability: Object.fromEntries(actions.map((key) => [key, ['finance']])) },
       workflowTaskFixtures: [task],
       beforeNavigate: async (page) => {
         submitted = false; writes = 0; listTypes = []
         const reply = (route, id, data) => route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
+        const photo = await readFile(new URL('../../../scripts/qa/fixtures/plush-products/cloud_bear.jpg', import.meta.url))
+        await page.route('**/rpc/*', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method === 'download_attachment' && params.id === 8801) {
+            return reply(route, id, { attachment: { id: 8801, owner_type: 'product', owner_id: 901, attachment_type: 'product_image', slot_key: 'primary', mime_type: 'image/jpeg', content_base64: photo.toString('base64') } })
+          }
+          return route.fallback()
+        })
         await page.route('**/rpc/workflow', async (route) => {
           const { id, method, params } = route.request().postDataJSON()
           if (method === 'explain_action_access' && params.task_id === task.id) {
@@ -68,6 +89,15 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
           }
           if (method === 'get_task' && params.task_id === task.id && submitted) {
             return reply(route, id, { task: { ...task, task_status_key: 'done', version: 2, completed_at: now + 130 } })
+          }
+          if (method === 'get_task_handling_chain') {
+            const completed = { ...task, id: 9451, task_name: boss.task_name, owner_role_key: 'boss', task_group: boss.task_group, task_status_key: 'done', completed_at: now + 60 }
+            const blocker = { id: 9460, task_name: '到货复核', task_status_key: 'blocked', owner_role_key: 'quality', blocked_reason: '待核对修订版', discovery: { assignee_name: '林晓' }, source_type: 'purchase_receipt', source_no: 'DEMO-RCV-0042' }
+            const pending = { ...blocker, id: 9461, task_name: '确认面料交期', owner_role_key: 'purchase', task_status_key: 'ready', blocked_reason: '', discovery: { assignee_name: '李华' } }
+            const source = { key: 'sales:101', kind: 'sales_order', no: label }
+            return reply(route, id, params.view === 'order'
+              ? { items: [task, completed, pending, blocker], sources: [source], source_key: source.key, truncated: false }
+              : { items: [task, completed], truncated: false })
           }
           if (method === 'list_tracking') {
             if (mobile) {
@@ -153,11 +183,112 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
         await records.waitFor()
         await waitForFiniteAnimations(page)
         assert.equal(await info.getByRole('navigation', { name: '任务信息目录', includeHidden: true }).count(), 0)
+        const peers = flow.getByRole('region', { name: '相关工作', exact: true })
+        await peers.getByText(/待核对修订版/u).waitFor({ timeout: 7000 })
+        const check = info.getByRole('region', { name: '用料核对' })
+        const firstRow = check.locator('tbody tr').first()
+        assert.match((await firstRow.innerText()).replace(/\s+/gu, ''), /171\.7.*180\.285.*\+8\.585/u)
+        assert.equal(await check.getByRole('button', { name: '查看材料汇总' }).count(), 1)
         const infoTop = (await info.boundingBox()).y
         const overviewTop = (await overview.boundingBox()).y
         assert.ok(Math.abs(overviewTop - infoTop) <= 1, '任务概况直接出现在正文顶部')
         await page.screenshot({ path: path.join(outputDir, `material-review-tracking-${surface}-task-information.png`) })
 
+        const density = await info.evaluate((node) => {
+          const nav = document.querySelector('[role="tablist"][aria-label="任务处理步骤"]')
+          const card = node.querySelector('.workflow-material-check')
+          const tools = [...card.querySelectorAll('.workflow-material-check__actions button')].map((button) => button.getBoundingClientRect())
+          const end = node.querySelector('.workflow-task-progress__header').getBoundingClientRect().bottom
+          return { top: nav.getBoundingClientRect().height, center: tools.map((rect) => rect.top + rect.height / 2), end, viewport: innerHeight }
+        })
+        assert.ok(density.top <= 48 && density.center.length >= 3, JSON.stringify(density))
+        assert.ok(Math.max(...density.center) - Math.min(...density.center) < 3, JSON.stringify(density))
+        assert.ok(density.end <= density.viewport, JSON.stringify(density))
+        const taskHistory = info.getByRole('heading', { name: '本任务处理记录', exact: true })
+        await taskHistory.scrollIntoViewIfNeeded()
+        const recordBox = await taskHistory.boundingBox()
+        assert.ok(recordBox && recordBox.y >= 0 && recordBox.y + recordBox.height <= page.viewportSize().height)
+        const stepLabels = () => flow.locator('.workflow-task-steps li').evaluateAll((steps) =>
+          steps.map((step) => step.querySelector('strong').textContent + step.querySelector('small').textContent)
+        )
+        const stepsBefore = await stepLabels()
+        assert.deepEqual(stepsBefore, ['用料汇总已自动送审', '老板审核已通过', '财务审核待审批'])
+        const anchor = page.url()
+        await peers.getByRole('button', { name: '展开相关工作' }).click()
+        await peers.locator('[data-task-row="9460"] button').click()
+        await page.screenshot({ path: path.join(outputDir, `material-review-${surface}-related.png`), animations: 'disabled' })
+        assert.equal(page.url(), anchor)
+        await peers.getByRole('button', { name: '收起相关工作' }).click()
+        const expandFlow = flow.getByRole('button', { name: '查看流程详情', exact: true })
+        const area = flow.getByRole('region', { name: '流程详情', exact: true })
+        const url = page.url()
+        await expandFlow.click()
+        const nodes = area.getByRole('list', { name: '本次流程步骤' })
+        await nodes.getByText('老板审核人', { exact: true }).waitFor({ timeout: 8000 })
+        assert.equal(await overview.isVisible(), true)
+        assert.deepEqual(await stepLabels(), stepsBefore)
+        assert.deepEqual(await nodes.evaluate((list) => [...list.children].map((row) => {
+          const title = row.querySelector('strong')
+          return title.textContent + title.nextElementSibling.textContent
+        })), stepsBefore)
+        assert.equal(await nodes.locator('li[aria-current="step"]').getByText('财务核对人', { exact: false }).count(), 1)
+        assert.equal(page.url(), url)
+        const verifyFlow = async (width) => {
+          const dimensions = await nodes.evaluate((list) => ({
+            width: list.clientWidth,
+            scroll: list.scrollWidth,
+            labels: Array.from(list.querySelectorAll('strong')).map((el) => [el.innerText, el.getBoundingClientRect().height]),
+            dates: Array.from(list.querySelectorAll('time')).map((el) => [el.innerText, el.getBoundingClientRect().height]),
+          }))
+          assert.ok(dimensions.width >= width && dimensions.scroll <= dimensions.width + 1, JSON.stringify(dimensions))
+          assert.ok(dimensions.labels.length >= 3 && dimensions.labels.every(([, height]) => height < 55), JSON.stringify(dimensions))
+          assert.ok(dimensions.dates.length >= 2 && dimensions.dates.every(([, height]) => height < 30), JSON.stringify(dimensions))
+        }
+        await verifyFlow(mobile ? 280 : 500)
+        await nodes.scrollIntoViewIfNeeded()
+        await page.screenshot({ path: path.join(outputDir, `material-review-${surface}-inline.png`), animations: 'disabled' })
+        if (mobile) {
+          await page.setViewportSize({ width: 320, height: 720 })
+          await verifyFlow(220)
+          await check.scrollIntoViewIfNeeded()
+          const comparison = await check.locator('table').evaluate((table) => ({
+            width: table.scrollWidth,
+            available: table.parentElement.clientWidth,
+            values: Array.from(table.tBodies[0].rows).flatMap((row) => Array.from(row.cells).slice(1).map((cell) => {
+              const range = document.createRange()
+              range.selectNodeContents(cell)
+              return { value: cell.innerText, height: range.getBoundingClientRect().height, line: parseFloat(getComputedStyle(cell).lineHeight) }
+            })),
+          }))
+          assert.ok(comparison.width <= comparison.available + 1 && comparison.values.every((v) => v.height <= v.line + 1), JSON.stringify(comparison))
+          assert.ok(comparison.values.some((v) => v.value.trim() === '180.285'))
+          await page.screenshot({ path: path.join(outputDir, 'material-review-320-precision.png'), animations: 'disabled' })
+          await nodes.scrollIntoViewIfNeeded()
+          await page.screenshot({ path: path.join(outputDir, 'material-review-inline-320.png'), animations: 'disabled' })
+          await page.setViewportSize({ width: 390, height: 844 })
+        }
+        await flow.getByRole('button', { name: '收起流程详情' }).click()
+        assert.equal(await area.count(), 0)
+        assert.deepEqual(await stepLabels(), stepsBefore)
+        assert.equal(writes, 0)
+        const choice = info.getByRole('group', { name: '选择审批意见' })
+        await choice.getByRole('button', { name: '退回', exact: true }).click()
+        const radio = page.locator('.erp-material-task-action:visible').getByRole('radio', { name: '退回工程' })
+        await radio.waitFor({ timeout: 9000 })
+        assert.equal(await radio.isChecked(), true)
+        await page.getByRole('button', { name: '确认退回工程', exact: true }).click()
+        await page.getByText('请填写退回原因', { exact: false }).first().waitFor({ timeout: 6000 })
+        assert.equal(writes, 0)
+        await steps.getByRole('tab', { name: /任务信息/u }).click()
+        await waitForFiniteAnimations(page)
+        await choice.getByRole('button', { name: '同意', exact: true }).click()
+        const approve = page.locator('.erp-material-task-action:visible').getByRole('radio', { name: '审批通过' })
+        await page.waitForFunction(() => document.querySelector('.erp-material-task-action input[value="approve"]')?.checked, null, { timeout: 8000 })
+        assert.equal(await approve.isChecked(), true)
+        assert.equal(writes, 0)
+        await steps.getByRole('tab', { name: /任务信息/u }).click()
+        await waitForFiniteAnimations(page)
+        await info.getByRole('button', { name: '展开记录', exact: true }).click()
         const informationScrollTop = () => info.evaluate((root) =>
           root.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main').scrollTop
         )
@@ -170,7 +301,19 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
         const handling = () => steps.getByRole('tab', { name: /任务办理/u }).click()
         const backToInfo = () => steps.getByRole('tab', { name: /任务信息/u }).click()
         const note = page.locator('.erp-material-task-action:visible textarea')
-        await handling()
+        if (mobile) await handling()
+        else {
+          // Locator.click scrolls a sticky tab's original box into view before dispatching the pointer.
+          // Hit the visible tab to verify the actual reading position across a real click.
+          const point = await steps.getByRole('tab', { name: /任务办理/u }).evaluate((tab) => {
+            const box = tab.getBoundingClientRect()
+            const x = box.left + box.width / 2
+            const y = box.top + box.height / 2
+            return { x, y, hit: tab.contains(document.elementFromPoint(x, y)) }
+          })
+          assert.equal(point.hit, true)
+          await page.mouse.click(point.x, point.y)
+        }
         await note.fill('报价和数量已核对', { timeout: 12000 })
         await backToInfo()
         await waitForFiniteAnimations(page)

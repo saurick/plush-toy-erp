@@ -1,0 +1,148 @@
+import { writeFile } from 'node:fs/promises'
+import { DIAGNOSTIC_ROUTE, LAYOUT_SAMPLES, LAYOUT_SCENARIO, LAYOUT_WIDTHS, validDensityEvidence } from '../../../scripts/qa/lib/page-layout-plan.mjs'
+import { PRODUCT_CHANGE_API } from '../../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
+import { installDiagnosticPlan } from './devQualityGateLayoutScenarios.mjs'
+import { createQualityGateStyleSummary } from './devQualityGateScenarios.mjs'
+import { erpPreviewExpectedConsoleErrors } from './devERPDesignPreviewScenarios.mjs'
+import { auditWorkbenchLayouts } from './pageLayoutWorkbench.mjs'
+import { measurePageMetrics } from './pageLayoutMetrics.mjs'
+import { checkDensitySample } from './pageLayoutDensity.mjs'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
+
+const business = [
+  '.erp-business-page-header-card',
+  '.erp-business-operation-panel, .erp-progress-controls, [data-page-area="operations"]',
+  '.erp-workbench-inbox, .erp-business-data-table-card, .erp-progress-list-panel, [data-page-area="content"]',
+]
+
+function layoutSelectors(route) {
+  if (route === DIAGNOSTIC_ROUTE) {
+    return ['.erp-dev-workspace-page', '.erp-dev-page-header', '[data-workbench-area="operations"]', '[data-workbench-area="content"]']
+  }
+  if (route.startsWith('/__dev/ui-design')) {
+    return ['.erp-workbench-layout-example', ...['title', 'operations', 'content'].map((kind) => `[data-workbench-area="${kind}"]`)]
+  }
+  if (route.startsWith('/__dev/flow-explorer')) {
+    return ['.erp-dev-workspace-page', '.erp-dev-page-header', '.erp-scene__tools', '.erp-scene__drawing']
+  }
+  if (route === '/__dev/product-core') {
+    return ['.erp-dev-workspace-page', '.erp-dev-page-header', ...business.slice(1)]
+  }
+  return ['.erp-admin-outlet', ...business]
+}
+
+export async function checkPageLayout(page, route, assert) {
+  const [scope, ...selectors] = layoutSelectors(route)
+  const root = page.locator(scope).first()
+  await root.locator(`:is(${selectors[2]}):visible`).first().waitFor({ timeout: 12000 })
+  if (route === DIAGNOSTIC_ROUTE) {
+    const areas = await root.locator('[data-workbench-area]:visible').evaluateAll((nodes) => nodes.map((node) => node.dataset.workbenchArea))
+    assert.deepEqual(areas, ['title', 'operations', 'content'], '本机诊断只保留页头、操作区和一个正文区')
+    const content = root.locator(selectors[2])
+    assert.equal(await content.getByRole('region', { name: '本机诊断概览' }).count(), 1)
+    assert.equal(await root.getByRole('link', { name: 'GitLab 流水线' }).count(), 1)
+    assert.equal(await content.locator('.erp-dev-quality-history table').isVisible(), false)
+  }
+  await page.evaluate(() => document.fonts.ready)
+  await waitForFiniteAnimations(page)
+  const result = await root.evaluate((element, areas) => {
+    const nodes = areas.map((selector) => [...element.querySelectorAll(selector)].find((node) =>
+      node.getBoundingClientRect().height > 0 && getComputedStyle(node).visibility !== 'hidden'
+    ))
+    if (nodes.some((node) => !node)) return null
+    const [title, controls, content] = nodes
+    const gaps = [controls.getBoundingClientRect().top - title.getBoundingClientRect().bottom,
+      content.getBoundingClientRect().top - controls.getBoundingClientRect().bottom]
+    const probe = document.createElement('span')
+    probe.style.cssText = 'position:absolute;visibility:hidden;background:var(--erp-surface-bg)'
+    element.append(probe)
+    const background = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    const sharedSurface = [controls, content].some((node, index) => {
+      for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+        if (parent.contains(nodes[index]) && getComputedStyle(parent).backgroundColor === background) return true
+        if (parent === element) break
+      }
+      return false
+    })
+    return {
+      expected: parseFloat(getComputedStyle(element).getPropertyValue('--erp-page-gap')),
+      gaps,
+      sharedSurface,
+      background,
+      fills: nodes.map((node) => getComputedStyle(node).backgroundColor),
+      overflow: document.documentElement.scrollWidth - innerWidth,
+    }
+  }, selectors)
+  const label = `${route} ${page.viewportSize().width}px`
+  const expectedPath = route.startsWith('/') ? route.split('?')[0] : `/erp/${route}`
+  assert.equal(new URL(page.url()).pathname, expectedPath, `${label} 未到达目标页`)
+  assert(result && result.expected > 0, `${label} 缺少独立页头、操作区或内容区`)
+  assert.equal(result.sharedSurface, false, `${label} 不能共用外层内容底色`)
+  assert(result.gaps.every((gap) => Math.abs(gap - result.expected) <= 1),
+    `${label} 操作区上下各保留一层页面间距 ${JSON.stringify(result)}`)
+  assert(result.fills.every((fill) => fill === result.background) && result.background !== 'rgba(0, 0, 0, 0)',
+    `${label} 三个区域须独立使用主题底色 ${JSON.stringify(result)}`)
+  assert(result.overflow <= 1, `${label} 页面存在横向溢出`)
+  if (scope === '.erp-admin-outlet') {
+    result.metrics = await root.evaluate(measurePageMetrics, selectors)
+    assert.deepEqual(result.metrics.errors, [], label)
+  }
+  return result
+}
+
+export function pageLayoutScenario({ assert, customerRuntimeEffectiveSession, outputDir, path }) {
+  const routes = process.env.STYLE_L1_LAYOUT_ROUTES
+    ? JSON.parse(process.env.STYLE_L1_LAYOUT_ROUTES)
+    : LAYOUT_SAMPLES
+  assert(Array.isArray(routes) && routes.length && routes.every((route) => /^\/(?:erp|__dev)\/[a-z0-9/?=&_-]+$/iu.test(route)))
+  const runDensity = process.env.STYLE_L1_LAYOUT_DENSITY === '1' ||
+    (process.env.STYLE_L1_LAYOUT_DENSITY == null && !process.env.STYLE_L1_LAYOUT_ROUTES)
+  const workbench = routes.some((route) => route.startsWith('/__dev/'))
+  return {
+    name: LAYOUT_SCENARIO,
+    expectedConsoleErrorPatterns: workbench ? erpPreviewExpectedConsoleErrors : [],
+    path: routes[0],
+    visitsDevWorkbench: true,
+    auth: 'admin',
+    effectiveSession: customerRuntimeEffectiveSession,
+    viewport: { width: 1440, height: 900 },
+    beforeNavigate: async (page) => {
+      await page.route(`**${PRODUCT_CHANGE_API}`, (route) => route.fulfill({ json: { records: [] } }))
+      // 只命中一个工作台入口时，菜单巡检仍会访问诊断。
+      if (workbench) {
+        await installDiagnosticPlan(page, { localGate: 'focused', writes: 0 })
+        const summary = createQualityGateStyleSummary('history')
+        await page.route('**/__dev/api/qa/quality-gates', (route) => route.fulfill({ json: summary }))
+      }
+    },
+    verify: async (page) => {
+      const report = []
+      const density = runDensity ? { durationMs: 0 } : null
+      for (const route of routes) {
+        if (route !== routes[0]) await page.goto(new URL(route, page.url()).href, { waitUntil: 'domcontentloaded' })
+        if (route === DIAGNOSTIC_ROUTE) await page.getByText(/当前工作区没有匹配的诊断记录/u).waitFor()
+        for (const width of LAYOUT_WIDTHS) {
+          await page.setViewportSize({ width, height: 900 })
+          const result = await checkPageLayout(page, route, assert)
+          report.push({ route, width, ...result })
+          if (density && width === LAYOUT_WIDTHS[0] && route.startsWith('/erp/')) {
+            await checkDensitySample(page, route, density)
+          }
+          console.info('[layout]', route, width, result.gaps)
+        }
+      }
+      if (workbench) {
+        const catalogue = await auditWorkbenchLayouts(page, density)
+        await writeFile(path.join(outputDir, 'workbench-layouts.json'), JSON.stringify(catalogue, null, 2))
+        assert.deepEqual(catalogue.filter(({ errors }) => errors.length), [], '工作台页头、操作区与内容区须顺序一致且各自独立')
+      }
+      if (density) {
+        await writeFile(path.join(outputDir, 'layout-density.json'), JSON.stringify(density, null, 2))
+        assert(validDensityEvidence(density), `密度、弹层或分栏实测不符 ${JSON.stringify(density)}`)
+        console.info('[layout-density]', density.durationMs, 'ms')
+      }
+      await writeFile(path.join(outputDir, `${LAYOUT_SCENARIO}.json`), JSON.stringify(report, null, 2))
+    },
+  }
+}

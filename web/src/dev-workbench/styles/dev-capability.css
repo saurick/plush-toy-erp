@@ -34,13 +34,6 @@
   max-width: 100%;
 }
 
-.erp-dev-customer-selector__note.ant-typography {
-  flex: 1 1 180px;
-  font-size: var(--erp-font-caption);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
 .erp-dev-customer-source {
   flex: 0 0 auto;
   gap: 4px;
@@ -91,7 +84,6 @@
 
 .erp-dev-customer-console,
 .erp-dev-customer-review-item__head,
-.erp-dev-customer-source-ref,
 .erp-dev-customer-tool__head {
   display: flex;
   align-items: center;
@@ -128,8 +120,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.erp-dev-customer-review-list,
-.erp-dev-customer-source-ref-list {
+.erp-dev-customer-review-list {
   display: grid;
   gap: 8px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -191,7 +182,6 @@
 }
 
 .erp-dev-customer-review-item,
-.erp-dev-customer-source-ref,
 .erp-dev-customer-tool,
 .erp-dev-customer-guard,
 .erp-dev-customer-gate,
@@ -204,8 +194,7 @@
   padding: 12px;
 }
 
-.erp-dev-customer-review-item .ant-typography,
-.erp-dev-customer-source-ref .ant-typography {
+.erp-dev-customer-review-item .ant-typography {
   overflow-wrap: anywhere;
 }
 
@@ -379,73 +368,6 @@
   display: grid;
   gap: 10px;
   margin-top: 12px;
-}
-
-.erp-dev-customer-dry-run-paths {
-  display: grid;
-  grid-template-columns: minmax(110px, auto) minmax(0, 1fr);
-  align-items: start;
-  gap: 4px;
-  min-width: 0;
-  border: 1px solid var(--erp-border);
-  border-radius: 10px;
-  background: var(--erp-surface-bg-soft);
-  padding: 10px;
-}
-
-.erp-dev-customer-dry-run-paths .ant-typography {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.erp-dev-customer-test-apply-primary {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.erp-dev-customer-test-apply-result {
-  display: grid;
-  gap: 12px;
-}
-
-.erp-dev-customer-test-apply-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.erp-dev-customer-test-apply-steps,
-.erp-dev-customer-test-apply-facts {
-  display: grid;
-  gap: 10px;
-}
-
-.erp-dev-customer-test-apply-steps {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-
-.erp-dev-customer-test-apply-facts {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.erp-dev-customer-test-apply-step,
-.erp-dev-customer-test-apply-facts > div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  border: 1px solid var(--erp-border);
-  border-radius: 10px;
-  background: var(--erp-surface-bg-soft);
-  padding: 10px;
-}
-
-.erp-dev-customer-test-apply-step .ant-typography,
-.erp-dev-customer-test-apply-facts .ant-typography {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .erp-dev-customer-release-primary {

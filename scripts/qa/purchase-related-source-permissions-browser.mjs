@@ -67,7 +67,7 @@ async function verifyLateRead({ page, options, entry, permission, setPermissions
     await pageAction(page, entry.button)
     await expect.poll(() => captured).toBe(true)
     await setPermissions(original.permissions.filter((key) => key !== permission))
-    await refreshProfile()
+    await refreshProfile({ pendingRead: true })
     await expect(page.getByRole('dialog', { name: entry.title, exact: true })).toBeHidden()
     release()
     await finished

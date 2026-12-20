@@ -12,6 +12,19 @@ import {
   resolveDevFlowExplorerEntry,
 } from './devFlowExplorerNavigation.mjs'
 
+test('方案入口仅接受已生成的方案编号及绑定的试跑编号', () => {
+  const plan = 'a'.repeat(64)
+  const run = '123e4567-e89b-42d3-a456-426614174000'
+  const resolve = (params) => resolveDevFlowExplorerEntry(
+    new URLSearchParams({ scene: 'production_to_inventory', ...params }), catalog
+  )
+  assert.ok(resolve({ plan: 'start' }).error)
+  assert.ok(resolve({ run }).error)
+  assert.ok(resolve({ plan, run: 'missing' }).error)
+  assert.equal(resolve({ plan }).scene, true)
+  assert.equal(resolve({ plan, run }).scene, true)
+})
+
 test('探索入口校验链路、节点归属及重复参数', () => {
   assert.equal(
     resolveDevFlowExplorerEntry(new URLSearchParams(), catalog).entry,
@@ -24,6 +37,8 @@ test('探索入口校验链路、节点归属及重复参数', () => {
     'chain=purchase_to_inventory&chain=sales_to_production',
     'unregistered=x',
     'new=unknown',
+    'new=blank',
+    'view=design',
     'new=blank&new=blank',
     'new=blank&chain=purchase_to_inventory',
     'view=design&chain=purchase_to_inventory',
@@ -45,17 +60,6 @@ test('探索入口校验链路、节点归属及重复参数', () => {
   )
 })
 
-test('显式空白入口独立于链路定位，不提供含糊的组合参数', () => {
-  assert.deepEqual(
-    resolveDevFlowExplorerEntry(new URLSearchParams('new=blank'), catalog),
-    { entry: null, startBlank: true }
-  )
-  assert.deepEqual(
-    resolveDevFlowExplorerEntry(new URLSearchParams('view=design'), catalog),
-    { entry: null, startDesign: true }
-  )
-})
-
 test('节点目录兼容全库入口，地图和登记节点定位使用有效的独立范围', () => {
   const library = buildBusinessChainDesignLibrary(catalog)
   const resolve = (url) => resolveDevFlowExplorerEntry(new URL(url, 'http://localhost').searchParams, catalog, library)
@@ -72,6 +76,18 @@ test('节点目录兼容全库入口，地图和登记节点定位使用有效�
   const overview = applyDevFlowExplorerEntry(draft, library, resolve(devFlowExplorerChainURL('all')).entry)
   assert.equal(overview.map.chainKey, 'all')
   assert.equal(overview.presentation.mode, 'overview')
+})
+
+test('节点库允许在卡片和清单中恢复每页条数，拒绝无效、重复或跨视图参数', () => {
+  const resolve = (search) => resolveDevFlowExplorerEntry(new URLSearchParams(search), catalog)
+  for (const size of [12, 24, 48]) {
+    assert.ok(resolve(`library=all&page=3&pageSize=${size}`).nodeDirectory)
+    assert.ok(resolve(`library=all&list=table&pageSize=${size}`).nodeDirectory)
+  }
+  for (const size of ['', '0', '24.0', '999', '12&pageSize=48']) {
+    assert.ok(resolve(`library=all&pageSize=${size}`).error)
+  }
+  assert.ok(resolve('chain=all&pageSize=24').error)
 })
 
 test('来源节点按现有目录展开分支，保留手动位置', () => {

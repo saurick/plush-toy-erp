@@ -86,7 +86,7 @@ test('迁移服务代码变化后不能复用旧进程，文档、页面和测�
   assert.notEqual(currentSignature, loadedSignature)
   await assert.rejects(
     prepareWebInstance(
-      { ...options, port: 5175, signature: currentSignature },
+      { ...options, port: 15200, signature: currentSignature },
       {
         available: async () => false,
         readInstance: async () => ({
@@ -153,9 +153,9 @@ test('真实占用端口仅复用同配置服务，普通 HTTP/HTML、恢复状�
     prepareWebInstance({
       ...options,
       signature: 'other',
-      restartCommand: 'pnpm restart:yoyoosun',
+      restartCommand: 'pnpm restart',
     }),
-    /pnpm restart:yoyoosun。未停止任何服务/u
+    /pnpm restart。未停止任何服务/u
   )
   await assert.rejects(
     prepareWebInstance({ ...options, recoveryMode: 'database-migration' }),
@@ -223,6 +223,31 @@ test('客户普通启动复用同配置，自动替换旧配置、旧代码或�
     assert.deepEqual(calls, [[15210, '/repo/web']])
     assert.match(output.join('\n'), /已停止本工作区旧前端.*15210/u)
   }
+})
+
+test('迁移预检失败时保留现有站点，空闲端口仍可提供恢复页', async () => {
+  const target = {
+    port: 15200,
+    projectRoot: '/repo',
+    signature: 'new',
+    recoveryMode: 'database-migration',
+  }
+  for (const restart of [true, false]) {
+    for (const instance of [null, { pid: 123, signature: 'old', recovery: false }]) {
+      await assert.rejects(
+        prepareWebInstance({ ...target, restart, replaceStale: true }, {
+          available: async () => false,
+          readInstance: async () => instance,
+          stop: () => assert.fail('不能停止现有业务站点'),
+        }),
+        /启动预检未通过.*保留端口 15200.*start:isolated/u
+      )
+    }
+  }
+  assert.deepEqual(await prepareWebInstance(target, {
+    available: async () => true,
+    stop: () => assert.fail('空闲端口无需停止进程'),
+  }), { reused: false })
 })
 
 test('客户自动替换不能绕过进程归属或吞掉停止失败', async () => {

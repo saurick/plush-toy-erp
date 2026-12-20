@@ -37,13 +37,13 @@ test('采购订单多选完整进入批量窗口，字段缺值不阻断打开',
   assert.doesNotMatch(operationPanel, /printSelectionWithinLimit|选择本页前/u)
   assert.match(
     operationPanel,
-    /selectionActionPriority=\{printSelectionCount > 1 \? 120 : 40\}/u
+    /selectionActionPriority=\{40\}/u
   )
   assert.match(
     operationPanel,
     /printSelectionCount === 1[\s\S]*printPurchaseContract\(selectedPrintOrders\[0\]\)[\s\S]*printPurchaseContracts\(selectedPrintOrders\)/u
   )
-  assert.match(operationPanel, /'批量打印合同'/u)
+  assert.match(operationPanel, />\s*打印合同\s*</u)
   assert.doesNotMatch(printHook, /getMaterialPurchaseContractBatchProblems/u)
   assert.match(printHook, /getPurchaseOrder\(\{ id: source.id \}, options\)/u)
 })

@@ -19,7 +19,6 @@ export const DEV_CUSTOMER_CONFIG_OPERATION_SCHEMA =
   "plush.dev-customer-config-operation/v1";
 export const DEV_CUSTOMER_CONFIG_OPERATION_ACTIONS = Object.freeze([
   "dry-run",
-  "runtime-manifest",
   "release-readiness",
 ]);
 export const DEV_CUSTOMER_CONFIG_OPERATION_TERMINAL_STATUSES = Object.freeze([
@@ -155,7 +154,9 @@ function validateOperation(operation, { readHistorical = true } = {}) {
     !operation ||
     operation.schemaVersion !== DEV_CUSTOMER_CONFIG_OPERATION_SCHEMA ||
     !UUID_V4_PATTERN.test(String(operation.id || "")) ||
-    !DEV_CUSTOMER_CONFIG_OPERATION_ACTIONS.includes(operation.action) ||
+    // 已存回执仍须可读。新操作只接受当前动作清单。
+    (!DEV_CUSTOMER_CONFIG_OPERATION_ACTIONS.includes(operation.action) &&
+      !(readHistorical && operation.action === "runtime-manifest")) ||
     !CUSTOMER_KEY_PATTERN.test(String(operation.customerKey || "")) ||
     !IDEMPOTENCY_KEY_PATTERN.test(String(operation.idempotencyKey || "")) ||
     !Object.hasOwn(STATUS_TRANSITIONS, operation.status) ||

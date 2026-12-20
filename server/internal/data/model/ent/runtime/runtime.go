@@ -4570,28 +4570,32 @@ func init() {
 	productionfactDescOccurredAtSpecified := productionfactFields[17].Descriptor()
 	// productionfact.DefaultOccurredAtSpecified holds the default value on creation for the occurred_at_specified field.
 	productionfact.DefaultOccurredAtSpecified = productionfactDescOccurredAtSpecified.Default.(bool)
+	// productionfactDescHandoverBy is the schema descriptor for handover_by field.
+	productionfactDescHandoverBy := productionfactFields[19].Descriptor()
+	// productionfact.HandoverByValidator is a validator for the "handover_by" field. It is called by the builders before save.
+	productionfact.HandoverByValidator = productionfactDescHandoverBy.Validators[0].(func(int) error)
 	// productionfactDescPostedBy is the schema descriptor for posted_by field.
-	productionfactDescPostedBy := productionfactFields[19].Descriptor()
+	productionfactDescPostedBy := productionfactFields[21].Descriptor()
 	// productionfact.PostedByValidator is a validator for the "posted_by" field. It is called by the builders before save.
 	productionfact.PostedByValidator = productionfactDescPostedBy.Validators[0].(func(int) error)
 	// productionfactDescCancelledBy is the schema descriptor for cancelled_by field.
-	productionfactDescCancelledBy := productionfactFields[21].Descriptor()
+	productionfactDescCancelledBy := productionfactFields[23].Descriptor()
 	// productionfact.CancelledByValidator is a validator for the "cancelled_by" field. It is called by the builders before save.
 	productionfact.CancelledByValidator = productionfactDescCancelledBy.Validators[0].(func(int) error)
 	// productionfactDescCancelReason is the schema descriptor for cancel_reason field.
-	productionfactDescCancelReason := productionfactFields[22].Descriptor()
+	productionfactDescCancelReason := productionfactFields[24].Descriptor()
 	// productionfact.CancelReasonValidator is a validator for the "cancel_reason" field. It is called by the builders before save.
 	productionfact.CancelReasonValidator = productionfactDescCancelReason.Validators[0].(func(string) error)
 	// productionfactDescNote is the schema descriptor for note field.
-	productionfactDescNote := productionfactFields[23].Descriptor()
+	productionfactDescNote := productionfactFields[25].Descriptor()
 	// productionfact.NoteValidator is a validator for the "note" field. It is called by the builders before save.
 	productionfact.NoteValidator = productionfactDescNote.Validators[0].(func(string) error)
 	// productionfactDescCreatedAt is the schema descriptor for created_at field.
-	productionfactDescCreatedAt := productionfactFields[24].Descriptor()
+	productionfactDescCreatedAt := productionfactFields[26].Descriptor()
 	// productionfact.DefaultCreatedAt holds the default value on creation for the created_at field.
 	productionfact.DefaultCreatedAt = productionfactDescCreatedAt.Default.(func() time.Time)
 	// productionfactDescUpdatedAt is the schema descriptor for updated_at field.
-	productionfactDescUpdatedAt := productionfactFields[25].Descriptor()
+	productionfactDescUpdatedAt := productionfactFields[27].Descriptor()
 	// productionfact.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	productionfact.DefaultUpdatedAt = productionfactDescUpdatedAt.Default.(func() time.Time)
 	// productionfact.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -4645,39 +4649,39 @@ func init() {
 	// productionorder.VersionValidator is a validator for the "version" field. It is called by the builders before save.
 	productionorder.VersionValidator = productionorderDescVersion.Validators[0].(func(int) error)
 	// productionorderDescNote is the schema descriptor for note field.
-	productionorderDescNote := productionorderFields[5].Descriptor()
+	productionorderDescNote := productionorderFields[6].Descriptor()
 	// productionorder.NoteValidator is a validator for the "note" field. It is called by the builders before save.
 	productionorder.NoteValidator = productionorderDescNote.Validators[0].(func(string) error)
 	// productionorderDescCreatedBy is the schema descriptor for created_by field.
-	productionorderDescCreatedBy := productionorderFields[6].Descriptor()
+	productionorderDescCreatedBy := productionorderFields[7].Descriptor()
 	// productionorder.CreatedByValidator is a validator for the "created_by" field. It is called by the builders before save.
 	productionorder.CreatedByValidator = productionorderDescCreatedBy.Validators[0].(func(int) error)
 	// productionorderDescReleasedBy is the schema descriptor for released_by field.
-	productionorderDescReleasedBy := productionorderFields[7].Descriptor()
+	productionorderDescReleasedBy := productionorderFields[8].Descriptor()
 	// productionorder.ReleasedByValidator is a validator for the "released_by" field. It is called by the builders before save.
 	productionorder.ReleasedByValidator = productionorderDescReleasedBy.Validators[0].(func(int) error)
 	// productionorderDescClosedBy is the schema descriptor for closed_by field.
-	productionorderDescClosedBy := productionorderFields[9].Descriptor()
+	productionorderDescClosedBy := productionorderFields[10].Descriptor()
 	// productionorder.ClosedByValidator is a validator for the "closed_by" field. It is called by the builders before save.
 	productionorder.ClosedByValidator = productionorderDescClosedBy.Validators[0].(func(int) error)
 	// productionorderDescCloseReason is the schema descriptor for close_reason field.
-	productionorderDescCloseReason := productionorderFields[11].Descriptor()
+	productionorderDescCloseReason := productionorderFields[12].Descriptor()
 	// productionorder.CloseReasonValidator is a validator for the "close_reason" field. It is called by the builders before save.
 	productionorder.CloseReasonValidator = productionorderDescCloseReason.Validators[0].(func(string) error)
 	// productionorderDescCancelledBy is the schema descriptor for cancelled_by field.
-	productionorderDescCancelledBy := productionorderFields[12].Descriptor()
+	productionorderDescCancelledBy := productionorderFields[13].Descriptor()
 	// productionorder.CancelledByValidator is a validator for the "cancelled_by" field. It is called by the builders before save.
 	productionorder.CancelledByValidator = productionorderDescCancelledBy.Validators[0].(func(int) error)
 	// productionorderDescCancelReason is the schema descriptor for cancel_reason field.
-	productionorderDescCancelReason := productionorderFields[14].Descriptor()
+	productionorderDescCancelReason := productionorderFields[15].Descriptor()
 	// productionorder.CancelReasonValidator is a validator for the "cancel_reason" field. It is called by the builders before save.
 	productionorder.CancelReasonValidator = productionorderDescCancelReason.Validators[0].(func(string) error)
 	// productionorderDescCreatedAt is the schema descriptor for created_at field.
-	productionorderDescCreatedAt := productionorderFields[15].Descriptor()
+	productionorderDescCreatedAt := productionorderFields[16].Descriptor()
 	// productionorder.DefaultCreatedAt holds the default value on creation for the created_at field.
 	productionorder.DefaultCreatedAt = productionorderDescCreatedAt.Default.(func() time.Time)
 	// productionorderDescUpdatedAt is the schema descriptor for updated_at field.
-	productionorderDescUpdatedAt := productionorderFields[16].Descriptor()
+	productionorderDescUpdatedAt := productionorderFields[17].Descriptor()
 	// productionorder.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	productionorder.DefaultUpdatedAt = productionorderDescUpdatedAt.Default.(func() time.Time)
 	// productionorder.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

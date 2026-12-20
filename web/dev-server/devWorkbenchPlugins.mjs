@@ -22,9 +22,21 @@ import {
 export { isDevWorkbenchRequest, normalizeDevHttpsOrigin } from './devServerSecurity.mjs'
 export { createERPDesignPreviewPagePlugin } from './erpDesignPreviewPage.mjs'
 
+// 日常检查只读取已有记录。正式服务仍供本机受控执行器使用，不向网页签发这些操作的会话。
+export const EVIDENCE_READ_PLUGIN = 'plush-dev-evidence-reads'
+export function restrictEvidenceWrites(request, response, next) {
+  const { pathname } = new URL(request.url, 'http://localhost')
+  const reports = /^\/__dev\/api\/(?:qa|data-preparation|customer-config|delivery)(?:\/|$)/u.test(pathname)
+  const retired = /^\/__dev\/api\/(?:customer-import\/dry-run|customer-config\/(?:drafts|runtime-manifest|release-readiness))\/?$/u.test(pathname)
+  if (!retired && (!reports || (['GET', 'HEAD'].includes(request.method) && !pathname.endsWith('/session')))) return next()
+  response.writeHead(403, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+  response.end(JSON.stringify({ status: 'blocked', message: '工作台只查阅验证记录。提交结果由 GitLab CI 提供，本机检查通过项目正式入口执行。' }))
+}
+
 export const DEV_WORKBENCH_SERVE_PLUGIN_NAMES = Object.freeze([
   'plush-dev-operator-auth',
   'plush-dev-web-instance',
+  EVIDENCE_READ_PLUGIN,
   'plush-dev-customer-import-dry-run-api',
   'plush-dev-customer-config',
   'plush-dev-database-migration',
@@ -38,6 +50,8 @@ export const DEV_WORKBENCH_SERVE_PLUGIN_NAMES = Object.freeze([
   'plush-dev-product-changes',
   'plush-dev-delivery-bridge',
 ])
+
+export { resolveDevCustomerKey } from './devCustomerConfigPlugin.mjs'
 
 export function createDevWorkbenchServePlugins({
   allowCustomerDraftCreation = false,
@@ -75,14 +89,14 @@ export function createDevWorkbenchServePlugins({
     }),
     createDevWebInstancePlugin({ isRecoveryActive: recovery.isActive, localWorkbench }),
     recovery.plugin,
+    { name: EVIDENCE_READ_PLUGIN, configureServer(server) { server.middlewares.use(restrictEvidenceWrites) } },
     createDevCustomerImportDryRunPlugin({
       allowDraftCreation: allowCustomerDraftCreation,
       projectRoot,
-      apiOrigin,
-      devCustomerKey,
     }),
-    createDevCustomerConfigPlugin({
+    !localWorkbench && createDevCustomerConfigPlugin({
       projectRoot,
+      devCustomerKey,
       packageSourcePath: getCustomerPackageSourcePath(devCustomerKey),
     }),
     createDevDatabaseMigrationPlugin({
@@ -92,13 +106,13 @@ export function createDevWorkbenchServePlugins({
       isRuntimeRecoveryActive: recovery.isActive,
     }),
     createDevDataPreparationPlugin({ projectRoot }),
-    createDevQaTestingPlugin({ projectRoot }),
+    createDevQaTestingPlugin({ projectRoot, localWorkbench }),
     createDevQualityGatePlugin({ projectRoot }),
     createDevQaCoveragePlugin({ projectRoot }),
     createDevBusinessChainAuditPlugin({ projectRoot }),
     createDevPermissionRelationshipsPlugin({ projectRoot }),
     createDevProjectSkillsPlugin({ projectRoot }),
-    createDevProductChangeRecordsPlugin(),
+    createDevProductChangeRecordsPlugin({ projectRoot }),
     createDevDeliveryBridgePlugin({ projectRoot }),
   ].filter(Boolean)
 }

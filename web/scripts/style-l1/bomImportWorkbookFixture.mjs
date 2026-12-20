@@ -106,6 +106,7 @@ export function createBOMImportWorkbookFixture({
   unmatchedProduct = false,
   highPrecision = false,
   additionalParts = 0,
+  unmatchedGroups = 0,
   additionalColumns = 0,
 } = {}) {
   const merges = ['H5:I5']
@@ -222,6 +223,12 @@ export function createBOMImportWorkbookFixture({
       '样式材料', '示例织造AB-001#-02#米白', '短毛绒 300g', '个',
       `预览部位${index + 3}`, '0.5', '55', '贴衬', '激光', '分页核对',
     ])
+  }
+  if (unmatchedGroups) {
+    rows.slice(5, -1).forEach((row, index) => {
+      const group = Math.floor(index * unmatchedGroups / (rows.length - 6)) + 1
+      row.splice(0, 3, `待匹配材料${group}`, `TEST-${group}`, '测试规格')
+    })
   }
   for (let index = 0; index < additionalColumns; index += 1) {
     rows[4].push(`原表补充列${index + 1}`)

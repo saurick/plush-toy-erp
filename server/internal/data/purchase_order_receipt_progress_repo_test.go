@@ -9,6 +9,7 @@ import (
 
 	"server/internal/biz"
 	"server/internal/data/model/ent"
+	"server/internal/data/model/ent/inventorytxn"
 	"server/internal/data/model/ent/purchasereceiptitem"
 
 	"github.com/go-kratos/kratos/v2/log"
@@ -124,12 +125,177 @@ func TestPurchaseOrderReceiptProgressProjectsExactServerOwnedQuantities(t *testi
 		!item.PurchasedQuantity.Equal(mustDecimal(t, "10.000006")) ||
 		!item.EffectiveReceivedQuantity.Equal(mustDecimal(t, "5.000001")) ||
 		!item.DraftReservedQuantity.Equal(mustDecimal(t, "2.000002")) ||
+		!item.RegisteredQuantity.Equal(mustDecimal(t, "7.000003")) ||
 		!item.RemainingReceivableQuantity.Equal(mustDecimal(t, "5.000005")) ||
 		!item.RemainingGeneratableQuantity.Equal(mustDecimal(t, "3.000003")) ||
 		!item.CanGenerate ||
 		item.DisabledReason != "" {
 		t.Fatalf("unexpected receipt progress item: %#v", item)
 	}
+	orders, _, err := uc.ListPurchaseOrders(ctx, biz.PurchaseOrderFilter{ID: orderItem.PurchaseOrderID, IncludeReceiptProgress: true})
+	if err != nil || len(orders) != 1 || orders[0].ReceiptProgressSummary == nil {
+		t.Fatalf("get list progress: %v, rows=%d", err, len(orders))
+	}
+	summary := orders[0].ReceiptProgressSummary
+	line := summary.SingleLine
+	if !summary.HasRegistered || !summary.HasInbound || summary.AllRegistered || summary.AllInbound || line == nil ||
+		!line.RegisteredQuantity.Equal(item.RegisteredQuantity) || !line.PurchasedQuantity.Equal(item.PurchasedQuantity) ||
+		!line.EffectiveReceivedQuantity.Equal(item.EffectiveReceivedQuantity) || line.UnitName != item.UnitName {
+		t.Fatalf("list and detail quantities differ: %+v", summary)
+	}
+}
+
+func TestPurchaseOrderReceiptSummaryFollowsInspectionAndEarlyClosure(t *testing.T) {
+	f := newPartialInboundFixture(t, "order-receipt-summary")
+	ctx := t.Context()
+	uc := biz.NewPurchaseOrderUsecase(NewPurchaseOrderRepo(f.data, log.NewStdLogger(io.Discard)))
+	visible := biz.WarehouseDataScope{Mode: biz.DataScopeModeAssigned, WarehouseIDs: []int{f.fixtures.warehouseID}}
+	hidden := biz.WarehouseDataScope{Mode: biz.DataScopeModeAssigned, WarehouseIDs: []int{f.fixtures.productWarehouseID}}
+	list := func(scope *biz.WarehouseDataScope, include bool) *biz.PurchaseOrder {
+		t.Helper()
+		rows, total, err := uc.ListPurchaseOrders(ctx, biz.PurchaseOrderFilter{ID: f.orderID, Limit: 1, IncludeReceiptProgress: include, ReceiptInspectionScope: scope})
+		if err != nil || total != 1 || len(rows) != 1 || rows[0].ReceiptProgressSummary == nil && include {
+			t.Fatalf("read list progress: total=%d rows=%d err=%v", total, len(rows), err)
+		}
+		return rows[0]
+	}
+	if list(&visible, false).ReceiptProgressSummary != nil {
+		t.Fatal("ordinary list must omit the receipt summary")
+	}
+	summary := list(&visible, true).ReceiptProgressSummary
+	if !summary.AllRegistered || !summary.AwaitingInspection || summary.HasInbound || summary.AllInbound || summary.SingleLine != nil {
+		t.Fatalf("fully registered before inspection: %+v", summary)
+	}
+	if list(&hidden, true).ReceiptProgressSummary.AwaitingInspection || list(nil, true).ReceiptProgressSummary.AwaitingInspection {
+		t.Fatal("inspection must stay within the viewer's warehouse and inspection access")
+	}
+	f.decide(t, 4, true)
+	if list(&visible, true).ReceiptProgressSummary.AwaitingInspection {
+		t.Fatal("a receipt with one released line is no longer fully awaiting inspection")
+	}
+	f.decide(t, 6, false)
+	if _, err := f.inv.PostPurchaseReceipt(ctx, f.receipt.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.dispose(t)
+	order := list(&visible, true)
+	if summary := order.ReceiptProgressSummary; !summary.HasInbound || summary.AllInbound || summary.AllRegistered {
+		t.Fatalf("disposed rejected line must no longer count as registered: %+v", summary)
+	}
+	if _, err := uc.ClosePurchaseOrderWithAction(ctx, &biz.SourceOrderLifecycleAction{
+		ID: f.orderID, ExpectedVersion: order.Version, ActorID: 1,
+		CloseMode: biz.SourceOrderCloseModeShort, Reason: "供应商余量不再交付", IdempotencyKey: "progress-close-short",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	closed := list(&visible, true)
+	if closed.LifecycleStatus != biz.PurchaseOrderStatusClosed || closed.SettlementMode == nil ||
+		*closed.SettlementMode != biz.SourceOrderCloseModeShort || closed.ReceiptProgressSummary.AllInbound {
+		t.Fatalf("early closure must keep the receipt shortfall: %+v", closed)
+	}
+	detail, err := uc.GetPurchaseOrderReceiptProgress(ctx, f.orderID)
+	if err != nil || len(detail.Items) != 2 || detail.Items[0].CanGenerate || detail.Items[1].CanGenerate ||
+		!detail.Items[0].EffectiveReceivedQuantity.Equal(decimal.NewFromInt(4)) {
+		t.Fatalf("closed detail must remain visible and non-registerable: %+v, %v", detail, err)
+	}
+}
+
+func TestPurchaseOrderReceiptProgressAcrossInspectedAndPendingLots(t *testing.T) {
+	ctx := t.Context()
+	data, client := openInventoryRepoTestData(t, "receipt_progress_split_lots")
+	f := createInventoryTestFixtures(t, ctx, client)
+	client.Unit.UpdateOneID(f.unitID).SetCode("M").SetName("米").SetPrecision(2).SaveX(ctx)
+	line := createApprovedPurchaseOrderItemForReceiptTest(t, ctx, client, f, "SPLIT", decimal.NewFromInt(1000))
+	logger := log.NewStdLogger(io.Discard)
+	inv := biz.NewInventoryUsecase(NewInventoryRepo(data, logger))
+	orders := biz.NewPurchaseOrderUsecase(NewPurchaseOrderRepo(data, logger))
+	receive := func(no string, quantity int64) *biz.PurchaseReceipt {
+		t.Helper()
+		r, err := inv.CreatePurchaseReceiptFromPurchaseOrder(ctx, &biz.PurchaseReceiptFromPurchaseOrderCreate{
+			PurchaseOrderID: line.PurchaseOrderID, ReceiptNo: no, IdempotencyKey: no,
+			Lines: []biz.PurchaseReceiptOrderLine{{
+				PurchaseOrderItemID: line.ID, WarehouseID: f.warehouseID,
+				Quantity: decimal.NewFromInt(quantity), LotNo: &no,
+			}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Items) != 1 || len(r.QualityInspections) != 1 || r.Items[0].LotID == nil ||
+			r.Items[0].PurchaseOrderItemID == nil || *r.Items[0].PurchaseOrderItemID != line.ID ||
+			r.QualityInspections[0].PurchaseReceiptItemID == nil || *r.QualityInspections[0].PurchaseReceiptItemID != r.Items[0].ID {
+			t.Fatalf("missing source or inspection binding for %s", no)
+		}
+		return r
+	}
+	check := func(posted, reserved, available int64, movements int) {
+		t.Helper()
+		progress, err := orders.GetPurchaseOrderReceiptProgress(ctx, line.PurchaseOrderID)
+		if err != nil || len(progress.Items) != 1 {
+			t.Fatalf("read receipt progress: %v", err)
+		}
+		item := progress.Items[0]
+		if item.PurchaseOrderItemID != line.ID || item.UnitName != "米" || !item.PurchasedQuantity.Equal(decimal.NewFromInt(1000)) ||
+			!item.EffectiveReceivedQuantity.Equal(decimal.NewFromInt(posted)) ||
+			!item.DraftReservedQuantity.Equal(decimal.NewFromInt(reserved)) ||
+			!item.RemainingReceivableQuantity.Equal(decimal.NewFromInt(1000-posted)) ||
+			!item.RemainingGeneratableQuantity.Equal(decimal.NewFromInt(available)) || item.CanGenerate != (available > 0) {
+			t.Fatalf("wrong progress for posted=%d reserved=%d available=%d: %+v", posted, reserved, available, item)
+		}
+		txns := client.InventoryTxn.Query().Where(inventorytxn.SourceType(biz.PurchaseReceiptSourceType)).AllX(ctx)
+		total := decimal.Zero
+		for _, txn := range txns {
+			if txn.Direction != 1 || txn.WarehouseID != f.warehouseID || txn.UnitID != f.unitID || txn.SubjectID != f.materialID {
+				t.Fatalf("incorrect inventory dimensions on transaction %d", txn.ID)
+			}
+			total = total.Add(txn.Quantity)
+		}
+		if len(txns) != movements || !total.Equal(item.EffectiveReceivedQuantity) {
+			t.Fatalf("transaction mismatch: %d movements for %s metres", len(txns), total)
+		}
+		t.Logf("order=%d line=%d posted=%s reserved=%s receivable=%s generatable=%s movements=%d",
+			line.PurchaseOrderID, line.ID, total, item.DraftReservedQuantity, item.RemainingReceivableQuantity, item.RemainingGeneratableQuantity, len(txns))
+	}
+	post := func(r *biz.PurchaseReceipt) {
+		t.Helper()
+		if _, err := inv.PostPurchaseReceipt(ctx, r.ID); err != nil {
+			t.Fatal(err)
+		}
+		item := r.Items[0]
+		txn := client.InventoryTxn.Query().Where(inventorytxn.SourceID(r.ID), inventorytxn.SourceLineID(item.ID),
+			inventorytxn.SourceType(biz.PurchaseReceiptSourceType)).OnlyX(ctx)
+		if txn.LotID == nil || *txn.LotID != *item.LotID || !txn.Quantity.Equal(item.Quantity) {
+			t.Fatalf("transaction is not for the inspected lot of receipt %d", r.ID)
+		}
+		balance, err := inv.GetInventoryBalance(ctx, biz.InventoryBalanceKey{
+			SubjectType: biz.InventorySubjectMaterial, SubjectID: f.materialID, WarehouseID: f.warehouseID, LotID: item.LotID, UnitID: f.unitID,
+		})
+		if err != nil || !balance.Quantity.Equal(item.Quantity) {
+			t.Fatalf("lot balance for receipt %d: %v", r.ID, err)
+		}
+		t.Logf("receipt=%d line=%d inspection=%d lot=%d transaction=%d balance=%s", r.ID, item.ID, r.QualityInspections[0].ID, *item.LotID, txn.ID, balance.Quantity)
+	}
+
+	// Separate arrivals on one order line retain independent quality decisions.
+	first, second := receive("PR-SPLIT-A", 550), receive("PR-SPLIT-B", 50)
+	check(0, 600, 400, 0)
+	passAllPurchaseReceiptQualityInspections(t, ctx, inv, first.ID)
+	check(0, 600, 400, 0)
+	post(first)
+	check(550, 50, 400, 1)
+	post(first)
+	if _, err := inv.PostPurchaseReceipt(ctx, second.ID); !errors.Is(err, biz.ErrPurchaseReceiptQualityPending) {
+		t.Fatalf("pending lot should remain blocked: %v", err)
+	}
+	check(550, 50, 400, 1)
+	passAllPurchaseReceiptQualityInspections(t, ctx, inv, second.ID)
+	post(second)
+	check(600, 0, 400, 2)
+	last := receive("PR-SPLIT-C", 400)
+	check(600, 400, 0, 2)
+	passAllPurchaseReceiptQualityInspections(t, ctx, inv, last.ID)
+	post(last)
+	check(1000, 0, 0, 3)
 }
 
 func TestPurchaseOrderReceiptProgressKeepsDraftOverReservationReadable(t *testing.T) {

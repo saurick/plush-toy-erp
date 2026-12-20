@@ -13,10 +13,14 @@ const assignmentSources = [
 const sourceActionAuthority =
   '由具有对应单据动作权限的人员办理；后端复核当前版本、原因、幂等回执和关联对象。'
 
+// 短标签只供读图，完整条件、受阻、结果和恢复仍由同条规则提供。
+const pathLabels = (condition, effect, blocked, recovery) => Object.freeze({ condition, effect, blocked, recovery })
+
 export const DEV_FLOW_ACTION_RULES = {
   'fact.quality_inspection': [
     {
       key: 'correct',
+      pathLabels: pathLabels('原判定有效，后续依赖已解除', '保留原判定，另开待检单', '在制检验、已入库或已出货等', '解除依赖，从原检验发起纠正'),
       label: '纠正原判定并重新检验',
       states: ['PASSED', 'REJECTED'],
       permission: [PermissionCode.QUALITY_EXCEPTION_HANDLE],
@@ -35,6 +39,7 @@ export const DEV_FLOW_ACTION_RULES = {
   'workflow.task': [
     {
       key: 'complete',
+      pathLabels: pathLabels('按任务补齐结果或审批意见', '记录办理人，推进流程', '任务受阻、缺意见或版本过期', '保留输入，核对回执后重试'),
       label: '完成任务或审批通过',
       states: ['ready'],
       permission: [PermissionCode.WORKFLOW_TASK_COMPLETE, PermissionCode.WORKFLOW_TASK_APPROVE],
@@ -47,6 +52,7 @@ export const DEV_FLOW_ACTION_RULES = {
     },
     {
       key: 'block',
+      pathLabels: pathLabels('待办未结束，已选原因', '暂停办理，保留原因', '缺原因、无权限或任务已结束', '获准后解除阻塞'),
       label: WORKFLOW_TASK_COLLABORATION_ACTIONS.block.label,
       states: ['ready'],
       permission: [PermissionCode.WORKFLOW_TASK_UPDATE],
@@ -59,6 +65,7 @@ export const DEV_FLOW_ACTION_RULES = {
     },
     {
       key: 'resume',
+      pathLabels: pathLabels('任务受阻且允许恢复', '回到待处理，保留历史', '已结束、未阻塞或版本冲突', '核对原回执与本次说明'),
       label: WORKFLOW_TASK_COLLABORATION_ACTIONS.resume.label,
       states: ['blocked'],
       permission: [PermissionCode.WORKFLOW_TASK_UPDATE],
@@ -71,6 +78,7 @@ export const DEV_FLOW_ACTION_RULES = {
     },
     {
       key: 'reject',
+      pathLabels: pathLabels('填明退回原因和补充要求', '转入退回分支，保留业务记录', '原因为空或任务不可办', '接手岗位按原因补充'),
       label: '退回／驳回任务',
       states: ['ready'],
       permission: [PermissionCode.WORKFLOW_TASK_REJECT],
@@ -83,6 +91,7 @@ export const DEV_FLOW_ACTION_RULES = {
     },
     {
       key: 'urge',
+      pathLabels: pathLabels('有跟进权，提醒责任人', '记录催办，状态不变', '岗位不符或任务已结束', '重试时核对原回执'),
       label: WORKFLOW_TASK_COLLABORATION_ACTIONS.urge.label,
       states: ['ready', 'blocked'],
       permission: [PermissionCode.WORKFLOW_TASK_UPDATE],
@@ -95,6 +104,7 @@ export const DEV_FLOW_ACTION_RULES = {
     },
     {
       key: 'reassign',
+      pathLabels: pathLabels('选接收人，填改派原因', '仅换办理人，保留责任岗位', '重复指定、人员不符或版本冲突', '刷新核对，必要时再次改派'),
       label: '指定或改派办理人',
       states: ['ready', 'blocked'],
       authority:
@@ -112,6 +122,7 @@ export const DEV_FLOW_ACTION_RULES = {
     },
     {
       key: 'return_to_pool',
+      pathLabels: pathLabels('清空办理人并填写原因', '回到原责任池，状态不变', '未指定办理人或任务已结束', '由合资格人员办理或重新改派'),
       label: '退回责任池',
       states: ['ready', 'blocked'],
       authority:
@@ -131,6 +142,7 @@ export const DEV_FLOW_ACTION_RULES = {
   'fact.shipment': [
     {
       key: 'ship',
+      pathLabels: pathLabels('核对放行、质检、数量与库存', '出库扣减，消耗匹配预留', '未放行、质检未通过或超量等', '补齐条件，已出货错误走冲正'),
       label: '确认实际出货',
       states: ['DRAFT'],
       authority: '按出货流程的正式领域命令执行；财务放行与实际出货分别留证。',
@@ -149,6 +161,7 @@ export const DEV_FLOW_ACTION_RULES = {
     },
     {
       key: 'cancel',
+      pathLabels: pathLabels('交付、质检和财务依赖已解除', '草稿取消，已出货冲回库存', '仍有待检、应收或发票等', '先处理依赖，再取消出货'),
       label: '取消草稿或冲正已出货',
       states: ['DRAFT', 'SHIPPED'],
       authority: '由出货取消入口校验权限和相关流程；不直接修改状态字段。',
@@ -166,6 +179,7 @@ export const DEV_FLOW_ACTION_RULES = {
   'source.sales_order': [
     {
       key: 'close',
+      pathLabels: pathLabels('足量出货或短结有原因', '关闭订单与开放行', '出货、预留或生产尚未处理', '先解依赖，欠交结束走短结'),
       label: '正常关单或短结',
       states: ['active'],
       authority: sourceActionAuthority,
@@ -183,6 +197,7 @@ export const DEV_FLOW_ACTION_RULES = {
     },
     {
       key: 'cancel',
+      pathLabels: pathLabels('填写原因，解除出货与生产依赖', '取消订单，撤回关联待办', '仍有出货、生产或预留', '先处理关联单据与业务记录'),
       label: '取消销售订单',
       states: ['draft', 'submitted', 'active'],
       authority: sourceActionAuthority,
@@ -203,6 +218,7 @@ export const DEV_FLOW_ACTION_RULES = {
   'source.purchase_order': [
     {
       key: 'close',
+      pathLabels: pathLabels('足量收货或短结有原因', '关闭采购，保留收货与应付', '仍待入库或供应流程运行中', '先结待办，欠收结束走短结'),
       label: '正常关单或短结',
       states: ['approved'],
       authority: sourceActionAuthority,
@@ -220,6 +236,7 @@ export const DEV_FLOW_ACTION_RULES = {
     },
     {
       key: 'cancel',
+      pathLabels: pathLabels('填写原因，收货单均已取消', '取消采购订单及开放行', '仍有收货草稿或已入库记录', '先处理应付、退货、调整与收货'),
       label: '取消采购订单',
       states: ['draft', 'submitted', 'approved'],
       authority: sourceActionAuthority,
@@ -237,6 +254,7 @@ export const DEV_FLOW_ACTION_RULES = {
   'source.outsourcing_order': [
     {
       key: 'close',
+      pathLabels: pathLabels('逐行结清或短结有原因', '关闭委外，保留已发生业务', '批次、事实草稿或数量未结清', '先结批次与单据，欠量走短结'),
       label: '正常关单或短结',
       states: ['confirmed'],
       authority: sourceActionAuthority,
@@ -254,6 +272,7 @@ export const DEV_FLOW_ACTION_RULES = {
     },
     {
       key: 'cancel',
+      pathLabels: pathLabels('填写原因，委外依赖已解除', '取消委外订单及开放行', '发料、回货或批次仍关联', '先纠正业务记录与批次'),
       label: '取消委外订单',
       states: ['draft', 'submitted', 'confirmed'],
       authority: sourceActionAuthority,
@@ -271,8 +290,9 @@ export const DEV_FLOW_ACTION_RULES = {
   'source.production_order': [
     {
       key: 'check-material-preparation',
-label: '物料齐套',
-states: ['RELEASED'],
+      pathLabels: pathLabels('按计划汇总领料和发料', '按材料与单位显示可领量和缺口', '来源待核或仓库不可见', '核对来源、补料或调整计划'),
+      label: '物料齐套',
+      states: ['RELEASED'],
       authority: '有订单读取权限可看当前需求；可领库存和缺量受库存读取权限与仓库范围约束。',
       condition: '读取有效物料计划、已过账普通领料和正常委外发料。',
       blocked: '材料来源待核或没有可查看仓库时，显示对应未知原因。',
@@ -282,8 +302,9 @@ states: ['RELEASED'],
     },
     {
       key: 'adjust-plan',
-label: '调整计划数量或换料',
-states: ['RELEASED'],
+      pathLabels: pathLabels('未分派开工，计划覆盖领用量', '更新计划，保留原发布快照', '已开工或存在换料依赖', '处理依赖，保存后重查齐套'),
+      label: '调整计划数量或换料',
+      states: ['RELEASED'],
       authority: '按生产计划修改权限提交当前版本；换料另核对物料读取权限。',
       condition: '所选生产行尚未分派、开工或承诺委外；新计划覆盖已经领用和待过账领料。',
       blocked: '已分派或已开工的行不能调整。已有领料、委外或异常依赖的需求不能换料。',
@@ -293,6 +314,7 @@ states: ['RELEASED'],
     },
     {
       key: 'close',
+      pathLabels: pathLabels('批次已结，欠量关闭有原因', '保留已完工占量，释放余量', '异常、批次或事实草稿未结', '逐项处理后关闭'),
       label: '关闭生产单',
       states: ['RELEASED'],
       authority: sourceActionAuthority,
@@ -311,6 +333,7 @@ states: ['RELEASED'],
     },
     {
       key: 'cancel',
+      pathLabels: pathLabels('生产事实均已取消', '取消生产单，保留历史', '仍有有效草稿或过账记录', '先取消草稿或冲正过账'),
       label: '取消生产单',
       states: ['DRAFT', 'RELEASED'],
       authority: sourceActionAuthority,
@@ -329,6 +352,7 @@ states: ['RELEASED'],
   'fact.purchase_receipt': [
     {
       key: 'post',
+      pathLabels: pathLabels('逐行核对质检、仓库和采购余量', '仅就绪行入库，已入库行不重复', '质检待定、超量或已有应付等', '先处理质检、拒收或后续依赖'),
       label: '办理采购入库',
       states: ['DRAFT', 'POSTED'],
       authority:
@@ -348,6 +372,7 @@ states: ['RELEASED'],
     },
     {
       key: 'cancel',
+      pathLabels: pathLabels('按行核对后续依赖与可冲回量', '仅已入库行追加反向流水', '应付未解除或库存不足等', '先处理后续事实再重试'),
       label: '取消收货与冲正入库',
       states: ['DRAFT', 'POSTED'],
       authority: '按收货取消权限、仓库范围和正式流程交接规则办理。',
@@ -368,8 +393,9 @@ states: ['RELEASED'],
   'fact.production': [
     {
       key: 'post-material-return',
-label: '确认余料入库',
-states: ['DRAFT'],
+      pathLabels: pathLabels('生产行完工，核对原出库凭证', '退回原仓、原批次', '来源缺失、仍在用料或超退', '作废草稿或按原批次冲正'),
+      label: '确认余料入库',
+      states: ['DRAFT'],
       authority: '仓库按入库确认权限和原仓的访问范围核对实收。',
       condition: '该行手工全量完成且无继续用料的在制批次。退仓关联真实原出库凭证，累计不超过原领量。',
       blocked: '仓库或来源无权读取、原出库凭证缺失、生产行未完成或累计超退。',
@@ -379,6 +405,7 @@ states: ['DRAFT'],
     },
     {
       key: 'post',
+      pathLabels: pathLabels('核对来源、批次、用量和库存', '按类型记录库存与批次影响', '来源不符、超量或库存不足', '修正后办理，已过账走冲正'),
       label: '生产事实过账',
       states: ['DRAFT'],
       authority:
@@ -398,6 +425,7 @@ states: ['DRAFT'],
     },
     {
       key: 'cancel',
+      pathLabels: pathLabels('核对领退料、批次与后续影响', '草稿取消，已过账追加反向影响', '后续已推进或库存不足', '先解除后续依赖'),
       label: '取消生产草稿或冲正',
       states: ['DRAFT', 'POSTED'],
       authority: '通过事实取消入口校验版本、操作者、原因和同意图回执。',
@@ -413,6 +441,7 @@ states: ['DRAFT'],
   'fact.outsourcing': [
     {
       key: 'post',
+      pathLabels: pathLabels('核对合同、批次、额度和库存', '登记发料或回货及相应影响', '超量、分配不符或库存不足', '修正后办理，已生效走冲正'),
       label: '委外发料或回货过账',
       states: ['DRAFT'],
       authority: '按委外事实入口校验权限、版本、来源和幂等回执。',
@@ -426,6 +455,7 @@ states: ['DRAFT'],
     },
     {
       key: 'cancel',
+      pathLabels: pathLabels('核对在制、质检、应付与库存', '仅冲回已过账部分', '影响批次用料或仍有引用', '先解除质检、财务与在制依赖'),
       label: '取消委外草稿或冲正',
       states: ['DRAFT', 'POSTED'],
       authority: '正式取消动作校验版本、原因及事实依赖。',
@@ -442,6 +472,7 @@ states: ['DRAFT'],
   'fact.finance': [
     {
       key: 'cancel',
+      pathLabels: pathLabels('核对结清状态与对账、核销依赖', '保留原记录与取消依据', '仍有依赖或账款已结清', '先冲正或反向红冲，重算余额'),
       label: '取消财务记录',
       states: ['DRAFT', 'POSTED', 'SETTLED'],
       authority: '财务取消动作校验权限、版本、原因和重复请求意图。',
@@ -460,6 +491,7 @@ states: ['DRAFT'],
   'fact.finance_payment': [
     {
       key: 'post',
+      pathLabels: pathLabels('已批准，核对金额、余额和来源', '按收付类型登记核销与余额', '金额不符、超余额或来源不符', '修正核销或来源，已过账走冲正'),
       label: '收付款过账与核销',
       states: ['APPROVED'],
       authority: '通过收付款流程的领域命令过账；审批与实际记账分别留证。',
@@ -475,6 +507,7 @@ states: ['DRAFT'],
     },
     {
       key: 'reverse',
+      pathLabels: pathLabels('原单已过账，无有效关联退款', '追加反向核销，恢复未结余额', '退款仍有效或回执不符', '先处理退款，再冲正原单'),
       label: '冲正收付款',
       states: ['POSTED'],
       authority: '通过冲正权限办理，提交当前版本和非空原因。',
@@ -494,6 +527,7 @@ states: ['DRAFT'],
   'source.production_exception_execution': [
     {
       key: 'execute',
+      pathLabels: pathLabels('已批准且待执行，核对批次与数量', '按方案记录批次、库存和回执', '数量不符、已执行或仅授予超领额度', '补齐条件，已执行错误走撤销'),
       label: '执行已批准异常方案',
       states: ['PENDING'],
       authority: '通过异常处置流程的领域命令执行，复核仓库范围和当前版本。',
@@ -512,6 +546,7 @@ states: ['DRAFT'],
     },
     {
       key: 'reverse',
+      pathLabels: pathLabels('已执行或超领额度尚未使用', '撤销处置或收回额度，保留依据', '额度已用、后续已推进或数量不足', '先处理后续依赖，按需重新决策'),
       label: '撤销执行或收回未用超领额度',
       states: ['PENDING', 'APPLIED'],
       authority: '通过异常撤销权限办理，校验仓库范围、版本和原因。',
@@ -579,6 +614,7 @@ export const DEV_FLOW_MASTER_LIFECYCLE_RULES = Object.freeze(
     ...masterObjects.map(([key, label, permission, effect, refs, references = {}]) => ({
       key,
       label,
+      pathLabels: pathLabels('有启停权限，模块可写', '新引用检查启用状态，历史保留', '无权限、只读或对象不存在', '核对权限和资料后重新办理'),
       field: 'is_active',
       states: [true, false],
       action: `set_${key}_active`,
@@ -602,6 +638,7 @@ export const DEV_FLOW_MASTER_LIFECYCLE_RULES = Object.freeze(
     })),
     {
       key: 'warehouse',
+      pathLabels: pathLabels('仓库在权限范围内，资料有效', '停用后保留流水与历史凭证', '仍有库存、默认仓引用或编号冲突', '处理库存和默认仓后再保存'),
       label: '仓库',
       field: 'is_active',
       states: [true, false],

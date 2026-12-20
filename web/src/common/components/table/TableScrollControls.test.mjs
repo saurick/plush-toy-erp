@@ -4,6 +4,24 @@ import { createElement as h } from 'react'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 
+test('只切换吸顶状态时横向控件绑定当前表体', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: AppTable } = await import('./AppTable.jsx')
+  const columns = [{ title: '订单', dataIndex: 'name', width: 160 }]
+  const rows = [{ key: 1, name: '测试订单' }]
+  const scroll = { x: 1200 }
+  const render = (sticky) => {
+    const table = h(AppTable, { columns, dataSource: rows, pagination: false, scroll, sticky })
+    return ui.render(h('div', { 'data-page-table-region': true }, table))
+  }
+  for (const sticky of [true, false, true]) {
+    await render(sticky)
+    const viewport = ui.container.querySelector(sticky ? '.ant-table-body' : '.ant-table-content')
+    assert(viewport?.classList.contains('app-table-scroll-enhanced'), '当前表体应接管横向滚动')
+    assert.equal(ui.container.querySelectorAll('.app-table-scroll-bottom').length, 1)
+  }
+})
+
 test('scroll geometry is read before updating the header gap and unchanged measurements retain the controls', async (t) => {
   const ui = await createReactTestHarness(t)
   const { default: Controls } = await import('./TableScrollControls.jsx')

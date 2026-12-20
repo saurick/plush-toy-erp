@@ -4,7 +4,7 @@ async function assertPermissionSectionVisualSeparation(page, { scenarioName }) {
   const metrics = await page.evaluate(() => {
     const tabNav = document.querySelector('.erp-permission-tabs')
     const adminSection = document.querySelector(
-      '.erp-permission-section--admins'
+      '#permission-admins-panel .erp-business-data-table-card'
     )
     const roleSection = document.querySelector('.erp-permission-section--roles')
     const read = (node) => {
@@ -110,4 +110,10 @@ async function assertPermissionChecklistItemLayout(page, { scenarioName }) {
 export {
   assertPermissionSectionVisualSeparation,
   assertPermissionChecklistItemLayout,
+}
+
+export async function confirmRoleSettings(page) {
+  const drawer = page.getByRole('dialog', { name: /本次岗位调整/ })
+  await drawer.getByText('仓库数据范围', { exact: true }).waitFor()
+  await drawer.getByRole('button', { name: '确认保存', exact: true }).click()
 }

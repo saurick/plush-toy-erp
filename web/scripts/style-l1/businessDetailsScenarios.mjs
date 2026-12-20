@@ -1,6 +1,10 @@
+import { expect } from 'playwright/test'
+import { assertDocumentHistory } from './documentHistoryAssertions.mjs'
+import { assertTaskCopy } from './taskCopyAssertions.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
-import { assertBusinessSectionInteractions, assertBusinessSectionTitleBands } from './businessFormSectionAssertions.mjs'
+import { assertBusinessSectionInteractions, assertBusinessSectionTitleBands, chooseDetailDirectorySection } from './businessFormSectionAssertions.mjs'
+import { setERPFormDisplay } from './themeAssertions.mjs'
 
 const detailScrollSelector = '.erp-business-details-reading__scroll, .ant-modal-body:not(:has(> .erp-business-details-reading))'
 
@@ -62,6 +66,51 @@ export function createBusinessDetailsScenarios(deps) {
     })
   }
 
+  async function assertDetailCopy(page, button, expected, keyboard = false) {
+    if (page.context().browser().browserType().name() === 'webkit') {
+      return assertTaskCopy(page, button, expected, { keyboard })
+    }
+    if (keyboard) {
+      await button.focus()
+      await button.press('Enter')
+      await expect(button).toBeFocused()
+    } else {
+      await button.click()
+    }
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected)
+  }
+
+  async function assertDetailLayout(modal, placement) {
+    await assertBusinessSectionTitleBands(modal)
+    const geometry = await modal.evaluate((node) => {
+      const directory = node.querySelector('[aria-label="详情目录"]')?.getBoundingClientRect()
+      const body = node.querySelector('.erp-business-details-reading__scroll')
+      const rect = body.getBoundingClientRect()
+      const wrapped = [...body.querySelectorAll('.ant-descriptions-item-label')].filter((label) => {
+        const range = document.createRange()
+        range.selectNodeContents(label)
+        return range.getBoundingClientRect().height > parseFloat(getComputedStyle(label).lineHeight) + 1
+      })
+      return {
+        wrappedLabels: wrapped.map((label) => label.textContent),
+        width: node.offsetWidth,
+        viewport: window.innerWidth,
+        overflow: body.scrollWidth - body.clientWidth,
+        placement: !directory ? 'none' : directory.right <= rect.left + 1 ? 'side'
+          : directory.bottom <= rect.top + 1 ? 'above' : 'overlap',
+      }
+    })
+    const { viewport } = geometry
+    assert.equal(geometry.placement, placement)
+    const expectedWidth = placement === 'none'
+      ? Math.min(1120, viewport - 32)
+      : Math.min(1800, viewport * 0.94, viewport - 32)
+    assert.ok(Math.abs(geometry.width - expectedWidth) <= 1, JSON.stringify(geometry))
+    assert.ok(geometry.overflow <= 1, JSON.stringify(geometry))
+    if (viewport >= 1440) assert.deepEqual(geometry.wrappedLabels, [])
+    await expect(modal.locator('.ant-modal-footer').getByRole('button', { name: '关闭', exact: true })).toBeInViewport()
+  }
+
   async function assertDetailGroupInteractions(modal, onVisible) {
     const groups = modal.locator('.erp-business-detail-group')
     assert((await groups.count()) > 0, '多条单据详情保留业务分组')
@@ -99,7 +148,7 @@ export function createBusinessDetailsScenarios(deps) {
         .querySelector('.ant-pagination')
         .getBoundingClientRect()
       const close = node
-        .querySelector(':scope > .ant-btn')
+        .querySelector(':scope > .ant-btn:last-child, :scope > .erp-business-details-modal__detail-actions > .ant-btn:last-child')
         .getBoundingClientRect()
       const buttons = [
         ...node.querySelectorAll(
@@ -303,12 +352,13 @@ export function createBusinessDetailsScenarios(deps) {
         rpc: 'purchase',
         path: '/erp/warehouse/inbound',
         heading: '采购收货',
-        title: '采购入库详情',
+        title: '采购收货单详情',
         numberKey: 'receipt_no',
         copyLabel: '入库单号',
       },
     ].map((config) => {
       let fullReads = 0
+      let historyReads = []
       const isReceipt = config.domain === 'purchase_receipt'
       const retryFailure = config.domain === 'sales_order'
       const recordNo = `STYLE-DETAIL-${config.domain}`
@@ -321,6 +371,32 @@ export function createBusinessDetailsScenarios(deps) {
         deviceScaleFactor: retryFailure ? 2 : 1,
         beforeNavigate: async (page) => {
           fullReads = 0
+          historyReads = []
+          await page.route('**/rpc/admin', async (route) => {
+            const { id, method, params } = route.request().postDataJSON()
+            if (method !== 'list_document_history') return route.fallback()
+            historyReads.push(params)
+            if (retryFailure && historyReads.length === 1) {
+              return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: RpcErrorCode.INTERNAL, message: '模拟读取失败' } } })
+            }
+            const { offset } = params
+            const total = retryFailure ? 11 : 1
+            const event = {
+              actor_name: '模拟经办人',
+actor_current: false,
+created_at: 1792394182,
+origin: 'transition',
+              event_key: 'cancel',
+action_label: '取消',
+reason: '核对取消原因',
+              from_status: isReceipt ? 'POSTED' : retryFailure ? 'active' : 'confirmed',
+to_status: isReceipt ? 'CANCELLED' : 'canceled',
+              references: isReceipt ? [{ label: '原库存流水', value: '流水 81 · +12 件' }, { label: '冲正流水', value: '流水 82 · −12 件' }] : null,
+            }
+            const events = Array.from({ length: Math.min(10, total - offset) }, (_, n) => n === 0 && !offset ? event :
+              { ...event, action_label: '申请余量改期', event_key: 'request_date', from_status: '', to_status: '', reason: `第 ${offset + n + 1} 次记录` })
+            await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ events, total, offset, limit: 10 }) } })
+          })
           const items = Array.from({ length: 22 }, (_, index) => ({
             id: index + 1,
             [`${config.domain}_id`]: 1,
@@ -424,34 +500,12 @@ export function createBusinessDetailsScenarios(deps) {
           assert.equal(await page.getByRole('dialog').count(), 1)
           await assertBusinessSectionTitleBands(modal)
           if (retryFailure) await modal.getByRole('heading', { name: /^销售订单明细/u }).waitFor()
-          await page
-            .context()
-            .grantPermissions(['clipboard-read', 'clipboard-write'])
           const copyButton = modal.getByRole('button', {
             name: `复制${config.copyLabel}`,
           })
+          await assertDetailCopy(page, copyButton, recordNo, retryFailure)
           if (retryFailure) {
-            await copyButton.focus()
-            await copyButton.press('Enter')
-            assert.equal(
-              await copyButton.evaluate(
-                (node) => document.activeElement === node
-              ),
-              true
-            )
-          } else {
-            await copyButton.click()
-          }
-          assert.equal(
-            await page.evaluate(() => navigator.clipboard.readText()),
-            recordNo
-          )
-          if (retryFailure) {
-            await modal.getByRole('button', { name: '复制客户订单号' }).click()
-            assert.equal(
-              await page.evaluate(() => navigator.clipboard.readText()),
-              'CUSTOMER-STYLE-001'
-            )
+            await assertDetailCopy(page, modal.getByRole('button', { name: '复制客户订单号' }), 'CUSTOMER-STYLE-001')
           }
           assert.equal(
             await modal.getByRole('button', { name: '复制状态' }).count(),
@@ -482,6 +536,33 @@ export function createBusinessDetailsScenarios(deps) {
             assert.deepEqual(await modal.locator('.erp-business-row-item-card').first().locator('.erp-business-row-item-card__field--full dt').allTextContents(), ['工艺要求', '备注'])
           }
           await assertFixedDetailPagination(page, modal)
+          const historyButton = modal.getByRole('button', { name: '状态记录', exact: true })
+          assert.equal(historyReads.length, 0)
+          const originalScroll = await modal.locator(detailScrollSelector).evaluate((node) => node.scrollTop)
+          await historyButton.click()
+          if (retryFailure) await modal.getByRole('button', { name: '重试' }).click()
+          const documentHistory = modal.getByRole('list', { name: '单据状态记录' })
+          await documentHistory.getByText('核对取消原因', { exact: true }).waitFor()
+          assert.equal(await modal.locator('.erp-status-history__summary').getByText(recordNo, { exact: true }).count(), 1)
+          await assertDetailCopy(page, modal.locator('.erp-status-history__summary').getByRole('button', { name: '复制单号', exact: true }), recordNo)
+          await page.locator('.ant-message-notice').last().waitFor({ state: 'hidden' })
+          assert.deepEqual(historyReads.at(-1), { document_type: config.domain, document_id: 1, offset: 0 })
+          assert.match(await documentHistory.innerText(), /模拟经办人/u)
+          assert.equal(await documentHistory.locator('.erp-status-action').first().getAttribute('data-business-tone'), 'danger')
+          assert.equal(await documentHistory.locator('.erp-status-history__change .erp-business-state-text').first().getAttribute('data-business-tone'), 'danger')
+          if (isReceipt) assert.match(await documentHistory.innerText(), /原库存流水[\s\S]*冲正流水/u)
+          await waitForDetailsMotion(modal)
+          await page.screenshot({ path: path.join(outputDir, `status-history-${config.domain}.png`) })
+          if (retryFailure) {
+            await modal.locator('.erp-status-history .ant-pagination-next button').click()
+            await documentHistory.getByText('第 11 次记录').waitFor()
+            assert.equal(historyReads.at(-1).offset, 10)
+            assert.doesNotMatch(await documentHistory.innerText(), /核对取消原因/u)
+          }
+          await modal.getByRole('button', { name: '返回详情', exact: true }).click()
+          await modal.getByText('明细 1', { exact: true }).waitFor()
+          assert.equal(await historyButton.evaluate((node) => document.activeElement === node), true)
+          assert.equal(await modal.locator(detailScrollSelector).evaluate((node) => node.scrollTop), originalScroll)
           if (retryFailure) {
             const rows = await modal
               .locator('.erp-business-row-item-card')
@@ -702,17 +783,13 @@ export function createBusinessDetailsScenarios(deps) {
         })
         await openBusinessRecordDetails(page, 'PO-STYLE-WIDE')
         const modal = page.getByRole('dialog', { name: /采购订单详情/u })
+        await assertDocumentHistory(page, modal, 'purchase_order', 1, {
+          event: { event_key: 'approve', action_label: '批准', from_status: 'submitted', to_status: 'approved' },
+        })
         await modal
           .getByText('采购订单明细（共 25 条）', { exact: true })
           .waitFor()
-        await page
-          .context()
-          .grantPermissions(['clipboard-read', 'clipboard-write'])
-        await modal.getByRole('button', { name: '复制采购单号' }).click()
-        assert.equal(
-          await page.evaluate(() => navigator.clipboard.readText()),
-          'PO-STYLE-WIDE'
-        )
+        await assertDetailCopy(page, modal.getByRole('button', { name: '复制采购单号' }), 'PO-STYLE-WIDE')
         assert.equal(
           await page.getByRole('dialog').count(),
           1,
@@ -899,6 +976,7 @@ export function createBusinessDetailsScenarios(deps) {
             assert.equal(await modal.locator(detailScrollSelector).evaluate((node) => node.scrollHeight <= node.clientHeight + 1), true)
             const item = directory.getByRole('button', { name: '采购订单明细', exact: true })
             await item.click()
+            await expect(modal.getByRole('heading', { name: /^采购订单明细/u })).toBeFocused()
             assert.equal(await item.getAttribute('aria-current'), 'location')
             await changeDetailsPageSize(page, modal, 20)
             assert.equal(
@@ -911,6 +989,101 @@ export function createBusinessDetailsScenarios(deps) {
         }
       },
     })),
+    {
+      name: 'business-details-receivable',
+      path: '/erp/finance/receivables',
+      auth: 'admin',
+      effectiveSession: customerRuntimeEffectiveSession,
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+      verify: async (page) => {
+        await openBusinessRecordDetails(page, 'AR-STYLE-L1')
+        const modal = page.getByRole('dialog', { name: /应收记录详情/u })
+        await expect(modal.getByRole('heading', { name: '单据信息' })).toBeVisible()
+        await expect(modal.getByRole('button', { name: '查看来源单据' })).toBeVisible()
+        await assertDetailLayout(modal, 'none')
+        await page.screenshot({ path: path.join(outputDir, 'business-details-receivable-4k.png') })
+        await page.setViewportSize({ width: 780, height: 600 })
+        await assertDetailLayout(modal, 'none')
+        await page.keyboard.press('Escape')
+        await expect(modal).toBeHidden()
+      },
+    },
+    {
+      name: 'business-document-history-quality',
+      path: '/erp/production/quality-inspections',
+      auth: 'admin',
+      effectiveSession: customerRuntimeEffectiveSession,
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+      beforeNavigate: async (page) => {
+        await page.route('**/rpc/quality', (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method !== 'get_quality_inspection' || params.id !== 701) return route.fallback()
+          const inspection = {
+            id: 701,
+            inspection_no: 'QI-STYLE-L1',
+            status: 'PASSED',
+            result: 'PASS',
+            source_type: 'PURCHASE_RECEIPT',
+            source_id: 601,
+            purchase_receipt_id: 601,
+            purchase_receipt_item_id: 602,
+            inventory_lot_id: 401,
+            material_id: 1,
+            warehouse_id: 1,
+            inspection_type: 'INCOMING',
+            subject_type: 'MATERIAL',
+            subject_id: 1,
+            check_items: [{ name: '外观', requirement: '与样品一致', result: 'PASS', observation: '符合', scope: 'FULL' }],
+          }
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ quality_inspection: inspection }) } })
+        })
+      },
+      verify: async (page) => {
+        const row = page.locator('tr[data-row-key="701"]').filter({ hasText: 'QI-STYLE-L1' })
+        await row.first().dblclick({ timeout: 9000 })
+        const modal = page.getByRole('dialog')
+        const directory = modal.getByRole('navigation', { name: '详情目录' })
+        const sections = ['单据信息', '逐项验收记录', '质检附件']
+        await expect(directory.getByRole('button')).toHaveText(sections)
+        await expect(modal.getByRole('heading')).toHaveText(sections)
+        await expect(modal.getByText('外观 · 符合')).toBeVisible()
+        await assertDetailLayout(modal, 'side')
+        await page.screenshot({ path: path.join(outputDir, 'business-details-quality-4k.png') })
+        await page.setViewportSize({ width: 1440, height: 720 })
+        await assertDetailLayout(modal, 'above')
+        await chooseDetailDirectorySection(modal, '质检附件')
+        await expect(modal.getByRole('heading', { name: '质检附件' })).toBeFocused()
+        const body = modal.locator('.erp-business-details-reading__scroll')
+        const scrollTop = await body.evaluate((node) => node.scrollTop)
+        assert.ok(scrollTop > 0)
+        await assertDocumentHistory(page, modal, 'quality_inspection', 701, {
+          event: {
+            event_key: 'pass',
+            action_label: '判定合格',
+            from_status: 'SUBMITTED',
+            to_status: 'PASSED',
+            references: [{ label: '库存批次变化', value: 'INV-LOT-001 · 冻结 → 可用' }],
+          },
+        })
+        await expect(modal.getByRole('button', { name: '状态记录', exact: true })).toBeFocused()
+        await expect(modal.locator('[data-form-section="质检附件"]')).toHaveAttribute('data-current-form-section', 'true')
+        assert.equal(await body.evaluate((node) => node.scrollTop), scrollTop)
+        await modal.locator('.ant-modal-close').click()
+        await expect(modal).toBeHidden()
+        await setERPFormDisplay(page, 'section')
+        await row.first().dblclick()
+        const tabs = modal.getByRole('tablist', { name: '详情页签' })
+        await expect(tabs.getByRole('tab')).toHaveText(sections)
+        await tabs.getByRole('tab', { name: '质检附件' }).click()
+        await expect(modal.getByRole('tabpanel', { name: '质检附件' })).toBeVisible()
+        await assertDocumentHistory(page, modal, 'quality_inspection', 701)
+        await expect(tabs.getByRole('tab', { name: '质检附件' })).toHaveAttribute('aria-selected', 'true')
+        await expect(modal.getByRole('button', { name: '状态记录', exact: true })).toBeFocused()
+        await modal.getByRole('button', { name: '关闭', exact: true }).click()
+      },
+    },
     {
       name: 'business-details-permission-hidden-desktop',
       path: '/erp/sales/project-orders/sales-orders',
@@ -1006,16 +1179,15 @@ export function createBusinessDetailsScenarios(deps) {
         await details.getByRole('navigation', { name: '表单分区', exact: true })
           .locator('.erp-directory-header').getByText('目录', { exact: true }).waitFor()
         if (config.copyLabel) {
-          await page
-            .context()
-            .grantPermissions(['clipboard-read', 'clipboard-write'])
-          await details
-            .getByRole('button', { name: `复制${config.copyLabel}` })
-            .click()
-          assert.equal(
-            await page.evaluate(() => navigator.clipboard.readText()),
-            config.record
-          )
+          if (config.name !== 'bom') {
+            const shipment = config.name === 'shipment'
+            await assertDocumentHistory(page, details, shipment ? 'shipment' : 'production_order', shipment ? 1 : 71, {
+              event: shipment
+                ? { event_key: 'finance_release', action_label: '财务放行', from_status: 'PENDING', to_status: 'APPROVED' }
+                : { event_key: 'release', action_label: '发布', from_status: 'DRAFT', to_status: 'RELEASED' },
+            })
+          }
+          await assertDetailCopy(page, details.getByRole('button', { name: `复制${config.copyLabel}` }), config.record)
         }
         if (config.items) {
           assert.equal(

@@ -44,9 +44,9 @@ export function progressBoardViews(access, statistics = true) {
   ]
 }
 
-export function defaultProgressView(access, role) {
+export function defaultProgressView(access, role, statistics = true) {
   if (role === 'pmc' && access.production) return 'production'
-  return progressBoardViews(access)[0]?.value || ''
+  return progressBoardViews(access, statistics)[0]?.value || ''
 }
 
 export function scopeProgressBoardQuery(query, view, access) {

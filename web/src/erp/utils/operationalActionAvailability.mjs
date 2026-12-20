@@ -8,7 +8,6 @@ import {
 } from '../../common/consts/statuses.generated.mjs'
 import {
   resolveBusinessActionAvailability,
-  resolveContextualBusinessActionAvailability,
 } from './businessActionAvailability.mjs'
 import {
   isPositiveNumeric20Scale6Units,
@@ -24,6 +23,7 @@ function resolveAction({
   busy = false,
   selectionReason,
   unavailableReason,
+  terminalReason,
   busyReason,
 }) {
   return resolveBusinessActionAvailability({
@@ -34,7 +34,7 @@ function resolveAction({
     applicable,
     busy,
     selectionReason,
-    unavailableReason,
+    unavailableReason: terminalReason || unavailableReason,
     busyReason,
   })
 }
@@ -61,6 +61,11 @@ export function resolveFinancePaymentActionAvailability({
   const common = {
     authorized,
     record: payment,
+    terminalReason: {
+      [FinancePaymentStatus.CANCELLED]: '登记已取消，不能继续办理',
+      [FinancePaymentStatus.REVERSED]: '入账已冲销，不能重复办理',
+      [FinancePaymentStatus.REJECTED]: '审批已驳回，不能继续办理',
+    }[status],
     selectionReason: '请先选择一条收付款记录',
   }
 
@@ -73,7 +78,8 @@ export function resolveFinancePaymentActionAvailability({
           (status === FinancePaymentStatus.POSTED && !canAllocateBalance && !canResumeAllocation) || status === FinancePaymentStatus.REVERSED,
         applicable: status === FinancePaymentStatus.APPROVED || canAllocateBalance || canResumeAllocation,
         busy: busy || referenceLoading,
-        unavailableReason: '审批通过后可选择应收 / 应付核销',
+        unavailableReason: status === FinancePaymentStatus.POSTED ? '已入账且没有可核销余额'
+          : status === FinancePaymentStatus.DRAFT ? '审批通过后可选择应收 / 应付核销' : '仅已审批或仍有余额的已入账记录可以办理',
         busyReason: referenceLoading
           ? '核销资料加载完成后可继续'
           : '当前操作完成后可办理核销',
@@ -103,7 +109,7 @@ export function resolveFinancePaymentActionAvailability({
         completed: status === FinancePaymentStatus.REVERSED,
         applicable: status === FinancePaymentStatus.POSTED,
         busy,
-        unavailableReason: '完成核销后可冲销收付款',
+        unavailableReason: '仅已入账的收付款可以冲销',
         busyReason: '当前操作完成后可冲销收付款',
       })
     default:
@@ -134,6 +140,8 @@ export function resolveShipmentActionAvailability({
   const common = {
     authorized,
     record: shipment,
+    terminalReason: status === ShipmentStatus.CANCELLED ? '出货单已取消，不能继续办理'
+      : releaseStatus === ShipmentFinanceReleaseStatus.REJECTED && action !== 'cancel' ? '财务放行已驳回，请核对放行记录' : '',
     selectionReason: '请先选择一张出货单',
   }
 
@@ -164,7 +172,7 @@ export function resolveShipmentActionAvailability({
         completed: status === ShipmentStatus.SHIPPED,
         applicable: status === ShipmentStatus.DRAFT && releaseStatus === ShipmentFinanceReleaseStatus.APPROVED,
         busy,
-        unavailableReason: '财务审批通过后可确认出货',
+        unavailableReason: status !== ShipmentStatus.DRAFT ? '只有出货草稿可以确认出货' : '财务审批通过后可确认出货',
         busyReason: '当前操作完成后可确认出货',
       })
     case 'cancel':
@@ -211,6 +219,7 @@ export function resolveProductionExceptionActionAvailability({
   authorized = false,
   productionException = null,
   requesterOwned = false,
+  sourceAuthorized = true,
   busy = false,
 } = {}) {
   const status = productionException?.status
@@ -219,6 +228,9 @@ export function resolveProductionExceptionActionAvailability({
   const common = {
     authorized,
     record: productionException,
+    terminalReason: status === ProductionExceptionStatus.CANCELLED ? '处置申请已撤回或取消'
+      : status === ProductionExceptionStatus.REJECTED ? '处置申请已驳回'
+        : executionStatus === ProductionExceptionExecutionStatus.REVERSED ? '本次处置已冲正或撤销' : '',
     selectionReason: '请先选择一条生产异常处置申请',
   }
 
@@ -226,10 +238,10 @@ export function resolveProductionExceptionActionAvailability({
     case 'approval':
       return resolveAction({
         ...common,
-        relevant: status === ProductionExceptionStatus.SUBMITTED && requesterOwned,
-        applicable: status === ProductionExceptionStatus.SUBMITTED && requesterOwned,
+        relevant: status === ProductionExceptionStatus.SUBMITTED && requesterOwned && sourceAuthorized,
+        applicable: status === ProductionExceptionStatus.SUBMITTED && requesterOwned && sourceAuthorized,
         busy,
-        unavailableReason: '只有本人提交且待审批的申请可以核对审批流',
+        unavailableReason: !sourceAuthorized ? '当前账号没有此类申请的提交权限' : '只有本人提交且待审批的申请可以核对审批流',
         busyReason: '当前操作完成后可核对审批流',
       })
     case 'decide':
@@ -244,10 +256,10 @@ export function resolveProductionExceptionActionAvailability({
     case 'withdraw':
       return resolveAction({
         ...common,
-        relevant: status === ProductionExceptionStatus.SUBMITTED && requesterOwned,
-        applicable: status === ProductionExceptionStatus.SUBMITTED && requesterOwned,
+        relevant: status === ProductionExceptionStatus.SUBMITTED && requesterOwned && sourceAuthorized,
+        applicable: status === ProductionExceptionStatus.SUBMITTED && requesterOwned && sourceAuthorized,
         busy,
-        unavailableReason: '只有本人提交且待审批的申请可以撤回',
+        unavailableReason: !sourceAuthorized ? '当前账号没有此类申请的提交权限' : '只有本人提交且待审批的申请可以撤回',
         busyReason: '当前操作完成后可核对撤回条件',
       })
     case 'execute':
@@ -257,7 +269,7 @@ export function resolveProductionExceptionActionAvailability({
         completed: [ProductionExceptionExecutionStatus.APPLIED, ProductionExceptionExecutionStatus.REVERSED].includes(executionStatus),
         applicable: status === ProductionExceptionStatus.APPROVED && executionStatus === ProductionExceptionExecutionStatus.PENDING,
         busy,
-        unavailableReason: '审批通过后可确认执行报废或在制品让步',
+        unavailableReason: isQuota ? '超领额度在领料时使用' : executionStatus !== ProductionExceptionExecutionStatus.PENDING ? '当前申请已执行或已冲正' : '审批通过后可确认执行报废或在制品让步',
         busyReason: '当前操作完成后可确认执行',
       })
     case 'reverse':
@@ -270,7 +282,7 @@ export function resolveProductionExceptionActionAvailability({
         completed: executionStatus === ProductionExceptionExecutionStatus.REVERSED,
         applicable: status === ProductionExceptionStatus.APPROVED && executionStatus === ProductionExceptionExecutionStatus.APPLIED,
         busy,
-        unavailableReason: '业务执行后可确认冲正',
+        unavailableReason: isQuota ? '超领申请请核对未使用额度，不能按实物冲正' : '业务执行后可确认冲正',
         busyReason: '当前操作完成后可确认冲正',
       })
     case 'revokeQuota':
@@ -283,7 +295,7 @@ export function resolveProductionExceptionActionAvailability({
         completed: executionStatus === ProductionExceptionExecutionStatus.REVERSED,
         applicable: status === ProductionExceptionStatus.APPROVED && executionStatus === ProductionExceptionExecutionStatus.PENDING,
         busy,
-        unavailableReason: '审批通过后可撤销未使用的超领额度',
+        unavailableReason: !isQuota ? '仅超领申请有可撤销额度' : '审批通过后可撤销未使用的超领额度',
         busyReason: '当前操作完成后可撤销额度',
       })
     default:
@@ -299,7 +311,7 @@ export function resolveRelatedRecordActionAvailability({
   busyReason = '当前操作完成后可查看相关单据',
 } = {}) {
   const hasItems = Number(itemCount) > 0
-  return resolveContextualBusinessActionAvailability({
+  return resolveBusinessActionAvailability({
     authorized,
     selected: Boolean(record),
     relevant: hasItems,

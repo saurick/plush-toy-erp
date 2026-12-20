@@ -1,4 +1,6 @@
 import { chooseSelectOption, readSelectValue } from './selectControlActions.mjs'
+import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { expandPrintToolSection } from './printToolHelpers.mjs'
 
 export function createPrintWorkspaceGroupScenarios({
@@ -92,6 +94,15 @@ export function createPrintWorkspaceGroupScenarios({
           .printClauseGroup === groupKey,
       key
     )
+    await waitForFiniteAnimations(page)
+    const paint = await name.evaluate((field) => {
+      const style = getComputedStyle(field)
+      return { border: style.borderColor, width: style.borderWidth, background: style.backgroundColor }
+    })
+    assert(Number.parseFloat(paint.width) >= 1 && getContrastRatio(parseRgb(paint.border), parseRgb(paint.background)) >= 3,
+      `分组名称未聚焦时应有清晰外框 ${JSON.stringify(paint)}`)
+    const hint = await title(key).evaluate((field) => getComputedStyle(field, '::before').color)
+    assert(getContrastRatio(parseRgb(hint), parseRgb('#ffffff')) >= 4.5, '白纸上的填写提示须清晰可读')
     await title(key).fill('包装要求')
     await title(key).press('Tab')
     await tools.locator('.ant-select-selection-item', { hasText: '包装要求（1 条）' }).waitFor()
@@ -292,7 +303,7 @@ export function createPrintWorkspaceGroupScenarios({
         )
         return {
           controls: doc.body.querySelectorAll(
-            "button,input,.ant-select,[data-print-tool],[data-print-editor-only],[data-print-blank-notice]"
+            'button,input,.ant-select,[data-print-tool],[data-print-editor-only],[data-print-blank-notice]'
           ).length,
           text: first.textContent,
           groupCount: first.querySelectorAll('[data-print-clause-group]')

@@ -22,6 +22,7 @@ export default function TableScrollControls({
   const [verticalScrolling, setVerticalScrolling] = useState(false)
   const scrollerRef = useRef(null)
   const bindingRef = useRef(null)
+  const columnPosition = useRef(0)
   const loadingRef = useRef(false)
   const busy =
     typeof loading === 'object' ? Boolean(loading?.spinning) : Boolean(loading)
@@ -40,6 +41,7 @@ export default function TableScrollControls({
       : wrapper
     const table = scroller?.querySelector('table')
     const toolbar = useToolbar ? findTableScrollToolbar(wrapper) : null
+    const rememberColumns = isAntTable && Boolean(wrapper.closest('[data-table-scroll-scope], [data-page-table-region]'))
     const binding = bindingRef.current
     if (
       binding &&
@@ -47,6 +49,7 @@ export default function TableScrollControls({
       binding.scroller === scroller &&
       binding.table === table &&
       binding.toolbar === toolbar &&
+      binding.rememberColumns === rememberColumns &&
       binding.allowEmpty === allowEmpty
     ) {
       binding.refresh()
@@ -106,6 +109,20 @@ export default function TableScrollControls({
       if (gap !== undefined && wrapper.style.getPropertyValue('--app-table-header-scroll-gap') !== `${gap}px`) {
         wrapper.style.setProperty('--app-table-header-scroll-gap', `${gap}px`)
       }
+    }
+    // A wider list can temporarily clamp scrollLeft, even to zero. Restore the
+    // requested column when it fits again, unless the user has scrolled since.
+    let lastWidth = 0
+    const restoreColumns = () => {
+      if (!rememberColumns || !visibleRef.current) return
+      const width = scroller.clientWidth
+      if (width === lastWidth) return
+      lastWidth = width
+      if (!width || !columnPosition.current) return
+      const left = Math.min(columnPosition.current, scroller.scrollWidth - width)
+      const header = scroller.parentElement?.querySelector(':scope > .ant-table-header')
+      if (scroller.scrollLeft !== left) scroller.scrollLeft = left
+      if (header && header.scrollLeft !== left) header.scrollLeft = left
     }
     const measure = () => {
       frame = 0
@@ -202,6 +219,9 @@ export default function TableScrollControls({
     }
     const refresh = () => {
       if (!visibleRef.current) {
+        // A hidden split pane can reopen at the same width after briefly
+        // rendering without its rail, which clamps the rightmost column.
+        lastWidth = 0
         cancelAnimationFrame(frame)
         frame = 0
         return
@@ -212,6 +232,13 @@ export default function TableScrollControls({
     const onScroll = (event) => {
       if (!visibleRef.current) return
       const node = event.currentTarget
+      if (rememberColumns && node === scroller) {
+        const width = node.clientWidth
+        const limit = node.scrollWidth - width
+        const left = Math.min(limit, Math.max(0, node.scrollLeft))
+        // WebKit can dispatch a clamped scroll before reporting the new width.
+        if (left > columnPosition.current || (width === lastWidth && left < limit)) columnPosition.current = left
+      }
       const top = node === window ? window.scrollY : node.scrollTop
       if (top !== scrollTops.get(node)) {
         scrollTops.set(node, top)
@@ -229,7 +256,11 @@ export default function TableScrollControls({
       }
       schedule()
     }
-    const observer = new ResizeObserver(schedule)
+    const observer = new ResizeObserver((entries) => {
+      if (entries.some(({ target }) => target === scroller)) restoreColumns()
+      schedule()
+    })
+    restoreColumns()
     ;[wrapper, scroller, table, bottomHost, topHost].forEach((node) =>
       observer.observe(node)
     )
@@ -260,6 +291,7 @@ export default function TableScrollControls({
       scroller,
       table,
       toolbar,
+      rememberColumns,
       allowEmpty,
       dispose,
       // Preserve loading height immediately; coalesce data and observer updates

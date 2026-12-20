@@ -8,26 +8,33 @@ import React, {
 } from 'react'
 import { Alert, Button, Spin, Tag } from 'antd'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import { progressPanel } from '../../config/sidePanelSizes.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
-import { PermissionCode } from '@/common/consts/permissions.generated.mjs'
 import { getBusinessProgress } from '../../api/businessProgressApi.mjs'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator.js'
-import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
-import OrderProcessTracking from './OrderProcessTracking.jsx'
 import ProgressRelatedTasks from './ProgressRelatedTasks.jsx'
+import OrderProcessTracking from './OrderProcessTracking.jsx'
+import OrderInlineProgress from './OrderInlineProgress.jsx'
+import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
+import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import MobileDetailHeader from '../../mobile/components/MobileDetailHeader.jsx'
 import MobileProgressSummary from '../../mobile/components/MobileProgressSummary.jsx'
-import BusinessModal from '../business-list/BusinessModal.jsx'
 import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
 import { ProgressDocumentNumber } from './ProgressCompactContent.jsx'
 import BusinessProgressSummary, {
   BusinessProgressHeader,
 } from './BusinessProgressSummary.jsx'
 import ProductIdentity from '../master-data/ProductIdentity.jsx'
-import { progressStatusLabel } from '../../utils/businessProgress.mjs'
+import { progressProductLine, progressQuantity, progressStatusLabel } from '../../utils/businessProgress.mjs'
+
+const ORDER_TABS = [
+  { key: 'overview', label: '阶段进度' },
+  { key: 'tasks', label: '当前关注' },
+  { key: 'tracking', label: '流程跟踪' },
+]
 
 const SECTIONS = [
   { key: 'overview', label: '进度总览' },
@@ -50,6 +57,33 @@ const SUPPRESS_OPEN_MOTION = Object.freeze({
   motionAppear: false,
   motionEnter: false,
 })
+
+function ProductLineRecord({ record, selected, stage }) {
+  const line = progressProductLine(record)
+  return (
+    <article
+      className="erp-progress-record erp-progress-product-record"
+      data-progress-detail-line={record.id}
+      data-progress-line-selected={selected || undefined}
+      aria-current={selected || undefined}
+    >
+      <ProductIdentity productId={record.product_id} name={line.name}>
+        <span className="erp-progress-product-heading">
+          <strong>{line.name}</strong>
+          {line.status && (stage !== 'shipment' || line.status === '已取消') && <Tag>{line.status}</Tag>}
+        </span>
+        <span className="erp-progress-product-quantities">
+          <span>{line.quantity}</span>
+          {stage !== 'engineering' && line.note && <span>{line.note}</span>}
+        </span>
+        <span className="erp-progress-product-meta">
+          {record.number && <span>第 {record.number} 行</span>}
+          {line.date && <span>{line.date}</span>}
+        </span>
+      </ProductIdentity>
+    </article>
+  )
+}
 
 export default function BusinessProgressDrawer({
   selection,
@@ -77,6 +111,7 @@ export default function BusinessProgressDrawer({
   const requestKey = selection ? `${selection.view}:${selection.id}` : ''
   const selectedID = selection?.id
   const selectedView = selection?.view
+  const inlineOrder = !mobile && selectedView === 'orders'
   const load = useCallback(async () => {
     const request = begin('progress-detail')
     if (!selectedID || !adminProfile?.id) {
@@ -119,8 +154,14 @@ export default function BusinessProgressDrawer({
   }, [adminProfile])
   useLayoutEffect(() => {
     const previous = contextRef.current.get(requestKey)
-    setTab(selection?.section || previous?.section || 'overview')
-  }, [requestKey, selection?.section])
+    if (inlineOrder) {
+      // 换单沿用入口意图，只有返回原单时恢复此前的阅读位置。
+      if (previous) previous.scrolls = selection.detailScroll || {}
+      setTab(selection.section === 'tasks' || selection.section === 'tracking' ? selection.section : 'overview')
+    } else {
+      setTab(selection?.section || previous?.section || 'overview')
+    }
+  }, [inlineOrder, requestKey, selection])
   const data =
     state?.key === requestKey && state?.profile === adminProfile
       ? state.data
@@ -133,9 +174,10 @@ export default function BusinessProgressDrawer({
   }, [])
   useLayoutEffect(() => {
     if (data && !mobile) focusHeading()
-  }, [data, focusHeading, mobile])
+  }, [data, focusHeading, mobile, selection])
   const sectionRecords = (section) => data?.sections?.[section] || []
-  const items = SECTIONS.filter(
+  const canTrack = data?.access.tasks && hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ)
+  const items = inlineOrder ? ORDER_TABS.filter((item) => item.key !== 'tracking' || canTrack) : SECTIONS.filter(
     (item) =>
       item.key === 'overview' ||
       !data ||
@@ -168,7 +210,7 @@ export default function BusinessProgressDrawer({
   }, [requestKey])
   const entryTaskQuery = selection?.taskQuery
   const entryTaskScroll = selection?.detailScroll?.tasks
-  const entryTaskFocus = selection?.section === 'tasks' ? selection.focusTaskID : null
+  const entryTaskFocus = selection?.focusTaskID
   useLayoutEffect(() => {
     pendingTaskFocus.current = entryTaskFocus
     if (!entryTaskQuery) return
@@ -202,11 +244,11 @@ export default function BusinessProgressDrawer({
   useLayoutEffect(() => {
     const records = recordsRef.current
     if (!data || !records) return
-    const productionID = activeTab === 'production' ? pendingProductionFocus.current : null
-    records.scrollTop = (productionID
+    const productionID = (inlineOrder && activeTab === 'overview') || activeTab === 'production' ? pendingProductionFocus.current : null
+    records.scrollTop = (productionID && !inlineOrder
       ? selection?.detailScroll?.production
       : contextRef.current.get(requestKey)?.scrolls?.[activeTab] ?? selection?.detailScroll?.[activeTab]) ?? 0
-    if (activeTab === 'lines' && selection?.lineID && !selection?.detailScroll?.lines) {
+    if (((inlineOrder && activeTab === 'overview') || activeTab === 'lines') && selection?.lineID && !selection?.detailScroll) {
       records.querySelector(`[data-progress-detail-line="${selection.lineID}"]`)?.scrollIntoView({ block: 'nearest' })
     }
     if (productionID) {
@@ -214,11 +256,15 @@ export default function BusinessProgressDrawer({
       trigger.focus({ preventScroll: true })
       pendingProductionFocus.current = null
     }
-  }, [data, activeTab, requestKey, selection?.detailScroll, selection?.lineID])
+  }, [data, activeTab, requestKey, inlineOrder, selection?.detailScroll, selection?.lineID, selection?.section])
   const currentContext = () => {
     const saved = contextRef.current.get(requestKey)
     return {
       section: activeTab,
+      // 返回时仅恢复本次进入的按钮，避免旧任务焦点覆盖生产单入口。
+      focusTaskID: undefined,
+      focusProductionID: undefined,
+      ...(inlineOrder && { inline: saved?.inline }),
       taskQuery: saved?.taskQuery || selection?.taskQuery,
       detailScroll: {
         ...selection?.detailScroll,
@@ -229,22 +275,21 @@ export default function BusinessProgressDrawer({
   }
   const orderFocus = data?.row.view === 'orders' ? {
     mobile,
-    tracking: mobile && data.access.tasks && hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ) ? (
+    tracking: canTrack ? (
       <OrderProcessTracking
         key={requestKey}
         orderID={data.row.id}
         total={data.task_total}
         mobile={mobile}
-        visible={!covered}
+        visible={!covered && (mobile || activeTab === 'tracking')}
         scrollRef={recordsRef}
         onOpenTask={onOpenTask ? (task) => onOpenTask(task.id, currentContext()) : undefined}
-        onShowTasks={data.sections.tasks ? () => showSection('tasks') : undefined}
+        onShowTasks={mobile && data.sections.tasks ? () => showSection('tasks') : undefined}
       />
     ) : null,
   } : undefined
   const title = selectedView === 'production' ? '生产单进度' : '订单进度'
   const backLabel = sourceOrderNo ? '返回订单进度' : '返回进度看板'
-  const Surface = mobile ? Drawer : BusinessModal
   const footer = (
     <div
       className={
@@ -293,16 +338,16 @@ export default function BusinessProgressDrawer({
             · {title}
           </>
         ),
-        onCancel: onClose,
+        onClose,
         afterOpenChange: (open) => {
           if (open) focusHeading()
         },
-        className: `erp-progress-modal${selectedView === 'orders' ? ' erp-progress-modal--order' : ''}`,
-        size: 'localAction',
+        className: 'erp-progress-drawer erp-progress-drawer--desktop',
+        width: 860,
       }
-  const renderTasks = () => {
+  const renderTasks = (scrollRef = recordsRef) => {
     const saved = contextRef.current.get(requestKey)
-    const viewing = activeTab === 'tasks'
+    const viewing = inlineOrder || activeTab === 'tasks'
     return (
       <div className="erp-progress-detail-records" hidden={!viewing}>
         <ProgressRelatedTasks
@@ -311,11 +356,11 @@ export default function BusinessProgressDrawer({
           mobile={mobile}
           active={viewing && !covered}
           visible={viewing}
-          scrollRef={recordsRef}
+          scrollRef={scrollRef}
           pendingFocus={pendingTaskFocus}
           saved={{
             ...(saved?.taskQuery || selection?.taskQuery),
-            scrollTop: saved?.scrolls?.tasks ?? selection?.detailScroll?.tasks,
+            scrollTop: inlineOrder ? saved?.taskQuery?.scrollTop ?? selection?.taskQuery?.scrollTop : saved?.scrolls?.tasks ?? selection?.detailScroll?.tasks,
           }}
           onRemember={(taskQuery) => rememberContext({ taskQuery })}
           onOpen={onOpenTask ? (record, taskQuery) => {
@@ -325,7 +370,7 @@ export default function BusinessProgressDrawer({
       </div>
     )
   }
-  const renderRecords = (section) => {
+  const renderRecords = (section, stage) => {
     const records = sectionRecords(section)
     return (
       <>
@@ -342,32 +387,19 @@ export default function BusinessProgressDrawer({
           />
         ) : (
           records.map((record) => {
-            const productLine =
-              record.kind === 'sales_line' || record.kind === 'production_line'
+            const key = `${record.kind}:${record.id}`
+            if (record.kind === 'sales_line' || record.kind === 'production_line') {
+              return <ProductLineRecord key={key} record={record} stage={stage} selected={record.id === selection?.lineID && stage !== 'engineering'} />
+            }
             const recordTitle = record.label || record.number
             return (
-              <article
-                className="erp-progress-record"
-                data-progress-detail-line={productLine ? record.id : undefined}
-                data-progress-line-selected={productLine && record.id === selection?.lineID ? true : undefined}
-                key={`${record.kind}:${record.id}`}
-              >
+              <article className="erp-progress-record" key={key}>
                 <div className="erp-progress-record-main">
-                  {productLine ? (
-                    <ProductIdentity
-                      productId={record.product_id}
-                      name={recordTitle}
-                      compact
-                    >
-                      <strong>{recordTitle}</strong>
-                    </ProductIdentity>
-                  ) : (
-                    <strong>{recordTitle}</strong>
-                  )}
+                  <strong>{recordTitle}</strong>
                   <span>
                     {record.label && record.number ? record.number : ''}
                     {record.quantity
-                      ? ` · ${record.quantity} ${record.unit}`
+                      ? ` · ${progressQuantity(record.quantity)} ${record.unit}`
                       : ''}
                   </span>
                   {record.note && <p>{record.note}</p>}
@@ -412,7 +444,8 @@ export default function BusinessProgressDrawer({
     )
   }
   return (
-    <Surface
+    <Drawer
+      sidePanel={progressPanel}
       {...surfaceProps}
       open={Boolean(selection) && !covered}
       destroyOnHidden={!covered}
@@ -441,7 +474,6 @@ export default function BusinessProgressDrawer({
           row={data.row}
           access={data.access}
           showOrderConcerns={Boolean(orderFocus)}
-          onSelectSection={showSection}
         />
       )}
       <SlidingTabList
@@ -481,7 +513,18 @@ export default function BusinessProgressDrawer({
         <Spin spinning={loading}>
           {!error &&
             data &&
-            (activeTab === 'overview' ? (
+            (inlineOrder ? (
+              <OrderInlineProgress
+                key={`${requestKey}:${selection.section || ''}:${selection.lineID || ''}`}
+                data={data}
+                selection={selection}
+                activeTab={activeTab}
+                tracking={orderFocus?.tracking}
+                renderRecords={renderRecords}
+                renderTasks={renderTasks}
+                remember={rememberContext}
+              />
+            ) : activeTab === 'overview' ? (
               mobile ? (
                 <MobileProgressSummary
                   data={data}
@@ -519,10 +562,10 @@ export default function BusinessProgressDrawer({
                 {renderRecords(activeTab)}
               </div>
             ) : null)}
-          {!error && data?.sections.tasks && data.access.tasks && (mobile || activeTab === 'tasks') && renderTasks()}
+          {!inlineOrder && !error && data?.sections.tasks && data.access.tasks && (mobile || activeTab === 'tasks') && renderTasks()}
         </Spin>
         <MobileBackToTop enabled={mobile && Boolean(selection)} />
       </section>
-    </Surface>
+    </Drawer>
   )
 }

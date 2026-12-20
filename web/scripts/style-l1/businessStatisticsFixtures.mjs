@@ -1,3 +1,16 @@
+const snapshotDay = '2026-10-02'
+const receivableAges = [
+  ['notDue', 'not_due', 13],
+  ['late7', 'late_7', -7],
+  ['late30', 'late_30', -8],
+  ['late60', 'late_60', -31],
+  ['lateMore', 'late_more', -61],
+].map(([key, status, daysUntilDue]) => {
+  const due = new Date(`${snapshotDay}T00:00:00Z`)
+  due.setUTCDate(due.getUTCDate() + daysUntilDue)
+  return { key, status, due: due.toISOString().slice(0, 10) }
+})
+
 const samples = (() => {
   const clients = [
     ['晨星礼品', 10, 3, 2, 4],
@@ -76,20 +89,12 @@ const samples = (() => {
   })
   const financeCustomers = clients.map(([name], ci) => ({
     name,
-    records: 3 + (ci % 3),
     notDue: 1800000 + ci * 110000,
     late7: [2800000, 3600000, 1200000, 800000, 600000, 0, 0, 0, 0, 0][ci],
     late30: [1400000, 0, 1260000, 0, 0, 0, 0, 0, 0, 0][ci],
     late60: ci === 0 ? 1200000 : 0,
     lateMore: 0,
-    owner: ['陈敏', '李静', '李悦'][ci % 3],
   }))
-  financeCustomers.forEach((c) => {
-    c.records =
-      ['notDue', 'late7', 'late30', 'late60', 'lateMore'].filter(
-        (k) => c[k] > 0
-      ).length + 2
-  })
   return { orders, financeCustomers }
 })()
 const money = (value) =>
@@ -174,7 +179,7 @@ export function statisticsFixtureData(
     ages || period === 'all'
       ? ''
       : period === 'soon'
-        ? '2026-10-02'
+        ? snapshotDay
         : period === 'custom'
           ? params.date_from || ''
           : '2026-10-01'
@@ -188,21 +193,15 @@ export function statisticsFixtureData(
           : '2026-10-31'
   let rows = ages
     ? samples.financeCustomers.flatMap((customer, ci) =>
-        ['notDue', 'late7', 'late30', 'late60', 'lateMore']
-          .filter((key) => customer[key] > 0)
-          .map((key, index) => ({
+        receivableAges
+          .filter(({ key }) => customer[key] > 0)
+          .map(({ key, status, due }, index) => ({
             id: ci * 5 + index + 1,
             no: `AR-2610-${String(ci * 5 + index + 1).padStart(4, '0')}`,
             customer: customer.name,
             amount: customer[key],
-            status: {
-              notDue: 'not_due',
-              late7: 'late_7',
-              late30: 'late_30',
-              late60: 'late_60',
-              lateMore: 'late_more',
-            }[key],
-            due: key === 'notDue' ? '2026-10-15' : '2026-09-25',
+            status,
+            due,
             source: `SHP-2609-${ci * 5 + index + 1}`,
           }))
       )
@@ -221,7 +220,7 @@ export function statisticsFixtureData(
   const counts = metrics(rows, ages, restricted)
   rows = rows.filter((row) => matches(row, params.status || 'all'))
   const meta = {
-    snapshot_at: '2026-10-02T01:30:00Z',
+    snapshot_at: `${snapshotDay}T01:30:00Z`,
     access: {
       sales: true,
       sales_amounts: !restricted,

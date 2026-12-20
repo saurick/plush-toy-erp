@@ -1,10 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { ArrowLeftOutlined } from '@ant-design/icons'
-import { Button } from 'antd'
-import DiagramViewControls from '@/common/components/diagram/DiagramViewControls.jsx'
-import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom, MERMAID_ZOOM, normalizeMermaidZoom } from '@/common/components/diagram/mermaidViewport.mjs'
-import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
+import { WorkbenchDiagramCanvas } from './WorkbenchDiagramCanvas.jsx'
 import { ArchitectureIntegrationScenario } from './DevArchitectureIntegration.jsx'
 import { DevDocsDiagram } from './DevDocsDiagram.jsx'
 import { useDevDocumentReading } from './useDevDocumentReading.js'
@@ -14,85 +10,25 @@ import { documentFigures } from '../config/devDocumentFigureSources.mjs'
 import { INTEGRATION_API_DOCUMENT, INTEGRATION_GUIDE_DOCUMENT } from '../config/devIntegration.mjs'
 import { DEV_VISUALIZATION_ROUTE } from '../config/devRoutes.mjs'
 
-const initialView = { mode: DEFAULT_DIAGRAM_ZOOM_MODE, zoom: 1 }
 const integrationGuide = { path: INTEGRATION_GUIDE_DOCUMENT, headingId: '系统接入边界--integration-boundary' }
 const partnerContract = { path: INTEGRATION_API_DOCUMENT, headingId: '合作方身份与订单只读边界' }
 const qmsContract = { path: INTEGRATION_GUIDE_DOCUMENT, headingId: 'integration-exchange-contracts' }
 
-export default function DevDocumentFigure({ figureKey }) {
+export default function DevDocumentFigure({ figureKey, ViewControls }) {
   const { key, state } = useLocation()
-  const { from, restored, remember, goBack } = useDevDocumentReading()
+  const { from, restored, remember } = useDevDocumentReading()
   const figure = documentFigures.get(figureKey)
   const [selected, setSelected] = useState(() => restored?.figureLayer)
   const [path, setPath] = useState(() => restored?.figurePath === 'adapter' ? 'adapter' : 'direct')
   const [qmsResult, setQmsResult] = useState(() => restored?.figureQmsResult === 'passed' ? 'passed' : 'pending')
   const root = useRef(null)
-  const surface = useRef(null)
-  const viewport = useRef(null)
-  const sheet = useRef(null)
-  const fullscreenButton = useRef(null)
+  const canvas = useRef(null)
   const scenarioHeading = useRef(null)
-  const inlineViewport = useRef(null)
-  const pendingPosition = useRef(restored?.figureViewport)
-  const [view, setView] = useState(() => restored?.figureViewport?.view ?? initialView)
-  const [size, setSize] = useState(null)
-  const [fullscreen, setFullscreen] = useState(false)
-  const [fullscreenError, setFullscreenError] = useState(false)
-  const { panning, resetPan, pointerHandlers } = useDiagramPan()
+  const [measured, setMeasured] = useState(false)
   const selectedLayer = figure?.diagram.layers?.find(({ title }) => title === selected)
   const integration = figure?.diagram.integration
   const fromDocument = from?.kind === 'document'
-  const measured = Boolean(size?.width && size?.height)
   const { figureFocus, figureTop } = restored ?? {}
-
-  useLayoutEffect(() => {
-    const area = viewport.current
-    const drawing = sheet.current
-    if (!area || !drawing) return undefined
-    const measure = () => {
-      const style = getComputedStyle(area)
-      const natural = getComputedStyle(drawing)
-      const next = {
-        width: parseFloat(natural.width),
-        height: parseFloat(natural.height),
-        viewportWidth: area.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-        viewportHeight: style.getPropertyValue('--erp-doc-figure-fit-height').trim() === 'none'
-          ? Infinity
-          : area.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
-      }
-      setSize((previous) => previous && Object.keys(next).every((key) => previous[key] === next[key]) ? previous : next)
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(area)
-    observer.observe(drawing)
-    measure()
-    return () => observer.disconnect()
-  }, [])
-
-  useLayoutEffect(() => {
-    const position = pendingPosition.current
-    if (!size || !position) return
-    pendingPosition.current = null
-    viewport.current.scrollTo(position.left, position.top)
-  }, [size, fullscreen, view])
-
-  useEffect(() => {
-    const handleFullscreen = () => {
-      const expanded = Boolean(document.fullscreenElement && document.fullscreenElement === surface.current)
-      const previous = inlineViewport.current
-      if (!expanded && !previous) return
-      setFullscreen(expanded)
-      if (expanded) setView(initialView)
-      else {
-        pendingPosition.current = previous
-        inlineViewport.current = null
-        setView(previous.view)
-      }
-      requestAnimationFrame(() => fullscreenButton.current?.focus({ preventScroll: true }))
-    }
-    document.addEventListener('fullscreenchange', handleFullscreen)
-    return () => document.removeEventListener('fullscreenchange', handleFullscreen)
-  }, [])
 
   useLayoutEffect(() => {
     if (!root.current || !figureFocus || !measured) return undefined
@@ -125,37 +61,13 @@ export default function DevDocumentFigure({ figureKey }) {
     return <WorkbenchNotice tone="error" title="图示暂不可用" description={<Link to={{ search: '' }}>查看图形目录</Link>} />
   }
 
-  const zoom = size && view.mode === DEFAULT_DIAGRAM_ZOOM_MODE ? fitNativeDiagramZoom(size)
-    : size && view.mode === 'fit-width' ? fitNativeDiagramZoom({ ...size, viewportHeight: Infinity })
-      : view.zoom
-  const readViewport = () => inlineViewport.current ?? { view, left: viewport.current.scrollLeft, top: viewport.current.scrollTop }
-  const changeView = (mode, scale = 1) => {
-    resetPan()
-    setView({ mode, zoom: normalizeMermaidZoom(scale) })
-    if (mode !== 'manual') viewport.current.scrollTo(0, 0)
-  }
-  const toggleFullscreen = async () => {
-    setFullscreenError(false)
-    resetPan()
-    try {
-      if (fullscreen) await document.exitFullscreen()
-      else {
-        inlineViewport.current = readViewport()
-        await surface.current.requestFullscreen()
-      }
-    } catch {
-      if (!fullscreen) inlineViewport.current = null
-      setFullscreenError(true)
-    }
-  }
-
   const captureReading = (event) => ({
     figureFocus: event.currentTarget.dataset.figureFocus,
     figureLayer: selected,
     figurePath: path,
     figureQmsResult: qmsResult,
     figureTop: window.scrollY,
-    figureViewport: readViewport(),
+    figureViewport: canvas.current.readViewport(),
   })
   const sourceLink = (focus, label, source) => (
     <DevDocumentFigureLink
@@ -173,24 +85,7 @@ export default function DevDocumentFigure({ figureKey }) {
     remember({ figureLayer: title })
     setSelected(title)
   }
-  const back = fromDocument ? (
-    <Button type="link" className="erp-dev-visualization__back" icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={goBack}>返回原文</Button>
-  ) : !from && !state?.flowReturnFrames?.length ? <Link className="erp-dev-visualization__back" to={{ search: '' }}>查看图形目录</Link> : null
-  const tools = (
-    <DiagramViewControls
-      label={figure.diagram.title}
-      zoom={zoom}
-      zoomMode={view.mode}
-      minZoom={MERMAID_ZOOM.min}
-      maxZoom={MERMAID_ZOOM.max}
-      onFit={changeView}
-      onZoom={(scale) => changeView('manual', scale)}
-      onReset={() => changeView('reset')}
-      fullscreen={fullscreen}
-      fullscreenButtonRef={fullscreenButton}
-      onFullscreen={toggleFullscreen}
-    />
-  )
+  const back = !from && !state?.flowReturnFrames?.length ? <Link className="erp-dev-visualization__back" to={{ search: '' }}>查看图形目录</Link> : null
 
   return (
     <main className="erp-dev-visualization" ref={root}>
@@ -200,48 +95,32 @@ export default function DevDocumentFigure({ figureKey }) {
         tools={(integration || !fromDocument) && <>{!fromDocument && sourceLink('source', '查看原文')}{integration && sourceLink('guide', '接入指引', integrationGuide)}</>}
       >
         {!integration && back}
-        <div ref={surface} className="erp-dev-visualization__figure" data-integration={Boolean(integration) || undefined}>
-          {integration ? <div className="erp-dev-visualization__figure-toolbar">{back}{tools}</div> : tools}
-          {fullscreenError && <p role="alert">当前浏览器无法切换全屏。</p>}
-          {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- 画布可聚焦，便于使用键盘滚动。 */}
-          <div
-            ref={viewport}
-            className="erp-dev-visualization__figure-viewport"
-            role="region"
-            aria-label={`${figure.diagram.title}画布`}
-            tabIndex={0}
-            data-panning={panning}
-            {...pointerHandlers}
-          >
-            <div
-              className="erp-dev-visualization__figure-stage"
-              style={size ? {
-                '--erp-doc-figure-width': `${size.width * zoom}px`,
-                '--erp-doc-figure-height': `${size.height * zoom}px`,
-                '--erp-doc-figure-zoom': zoom,
-              } : undefined}
-            >
-              <div ref={sheet} className="erp-dev-visualization__figure-sheet">
-                <DevDocsDiagram
-                  source={figure.source}
-                  selectedLayer={selected}
-                  showCaption={false}
-                  onSelectLayer={selectLayer}
-                  activePath={path}
-                  onPathChange={(nextPath) => {
-                    remember({ figurePath: nextPath })
-                    setPath(nextPath)
-                  }}
-                  onShowScenario={() => {
-                    scenarioHeading.current?.focus({ preventScroll: true })
-                    scenarioHeading.current?.scrollIntoView({ block: 'start' })
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-          {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
-        </div>
+        <WorkbenchDiagramCanvas
+          ViewControls={ViewControls}
+          title={figure.diagram.title}
+          layout={integration ? 'integration' : 'fixed'}
+          directionBreakpoint={integration ? 720 : 592}
+          back={integration && back}
+          initialViewport={restored?.figureViewport}
+          viewportRef={canvas}
+          onMeasured={setMeasured}
+        >
+          <DevDocsDiagram
+            source={figure.source}
+            selectedLayer={selected}
+            showCaption={false}
+            onSelectLayer={selectLayer}
+            activePath={path}
+            onPathChange={(nextPath) => {
+              remember({ figurePath: nextPath })
+              setPath(nextPath)
+            }}
+            onShowScenario={() => {
+              scenarioHeading.current?.focus({ preventScroll: true })
+              scenarioHeading.current?.scrollIntoView({ block: 'start' })
+            }}
+          />
+        </WorkbenchDiagramCanvas>
         {integration ? (
           <div className="erp-dev-visualization__figure-details">
             <section className="erp-dev-visualization__figure-detail" aria-label="所选职责">

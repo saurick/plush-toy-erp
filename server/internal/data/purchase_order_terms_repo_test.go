@@ -3,7 +3,9 @@ package data
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -192,6 +194,14 @@ func TestPurchaseOrderTermsReceiptFailureRollsBackAndRetries(t *testing.T) {
 	}
 	if _, err := uc.CompletePurchaseOrderTerms(ctx, in); err != nil {
 		t.Fatalf("retry=%v", err)
+	}
+	for _, prices := range []bool{false, true} {
+		access := allAuditAccess()
+		access.Prices = prices
+		rows, err := (&adminManageRepo{data: data}).ListRuntimeAuditEvents(ctx, biz.RuntimeAuditEventListFilter{Source: biz.BusinessAuditSource, Access: access, TargetType: "purchase_order", DocumentID: order.ID, EventKey: biz.PurchaseOrderActionCompleteTerms})
+		if err != nil || (prices && (rows.Total != 1 || !strings.Contains(fmt.Sprint(rows.Events[0].Payload["references"]), "4 CNY"))) || (!prices && rows.Total != 0) {
+			t.Fatalf("price permission=%v rows=%+v err=%v", prices, rows, err)
+		}
 	}
 	if count := client.SourceOrderLifecycleEvent.Query().Where(sourceorderlifecycleevent.SourceID(order.ID), sourceorderlifecycleevent.SourceType("purchase_order")).CountX(ctx); count != 1 {
 		t.Fatalf("receipts=%d", count)

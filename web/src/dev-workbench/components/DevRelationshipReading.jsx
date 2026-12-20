@@ -1,6 +1,5 @@
 import React from 'react'
 import {
-  ArrowLeftOutlined,
   ArrowRightOutlined,
   RightOutlined,
 } from '@ant-design/icons'
@@ -9,6 +8,7 @@ import { Link } from 'react-router-dom'
 import {
   getProjectGraphRelations,
   projectGraphEdgeKey,
+  projectGraphFlowLineKind,
   projectGraphLineKind,
 } from '../config/devProjectGraph.mjs'
 import { DEV_PROJECT_GRAPH_EXAMPLES } from '../config/devRelationshipPerspectives.mjs'
@@ -49,16 +49,17 @@ function Swatch({ kind }) {
 
 export function RelationshipLegend({ graph, reading, highlightReturns }) {
   const kinds = new Set(
-    graph.edges.map((edge) => projectGraphLineKind(edge, highlightReturns))
+    graph.edges.map((edge) => projectGraphFlowLineKind(edge, highlightReturns))
   )
   const labels = {
     base: reading.relation,
     reference: reading.reference,
-    return: '退回与重试',
+    return: '条件退回',
+    resume: '回接重试',
   }
   return (
     <div className="erp-dev-relations__legend" aria-label="连线图例">
-      {['base', 'reference', 'return']
+      {['base', 'reference', 'return', 'resume']
         .filter((kind) => kinds.has(kind))
         .map((kind) => (
           <span key={kind}>
@@ -195,13 +196,13 @@ function RelationshipNodeEvidence({ node }) {
 }
 
 export function RelationshipInspector({
+  id: panelId,
   graph,
   selectedId,
   onSelect,
   reading,
   highlightReturns = true,
   presentation = 'side',
-  onPrevious,
   onRelated,
   onClear,
 }) {
@@ -218,6 +219,7 @@ export function RelationshipInspector({
   )
   return (
     <section
+      id={panelId}
       className="erp-dev-relations__inspector"
       data-inspector-layout={presentation}
       aria-label="节点关系说明"
@@ -239,18 +241,8 @@ export function RelationshipInspector({
             </div>
           )}
           <RelationshipNodeEvidence node={node} />
-          {onPrevious || node.relatedExample || onClear ? (
+          {node.relatedExample || onClear ? (
             <div className="erp-dev-relations__node-actions">
-              {onPrevious ? (
-                <Button
-                  size="small"
-                  type="link"
-                  icon={<ArrowLeftOutlined aria-hidden="true" />}
-                  onClick={onPrevious}
-                >
-                  返回上一节点
-                </Button>
-              ) : null}
               {node.relatedExample && onRelated ? (
                 <Button
                   size="small"

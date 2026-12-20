@@ -186,6 +186,10 @@ test('mobile task keeps source context as text and offers only authorized task a
   )
   await act(async () => button('催办任务').click())
   assert.equal(actions.at(-1), 'urge')
+  await render({ selectedCanOperate: false, selectedCanUrge: true, supervisedRisk: true })
+  assert.match(container.querySelector('.workflow-task-current__guidance').textContent, /可以查看并发起催办/u)
+  assert.equal(button('选择处理方式'), undefined)
+  await render({ supervisedRisk: false })
 
   for (const access of [
     { sourceAccess },

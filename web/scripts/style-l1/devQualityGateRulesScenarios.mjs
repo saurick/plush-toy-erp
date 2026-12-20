@@ -51,6 +51,7 @@ export function createDevQualityGateRulesScenarios({
           await rules.locator('[data-quality-hook-file]').count(),
           10
         )
+        assert.doesNotMatch(await rules.innerText(), /\.githooks\/|\.(?:sh|py|mjs)\b/u)
         await page.evaluate(() => {
           window.qualityRulesNav = document.querySelector(
             '[aria-label="门禁规则内容"]'
@@ -58,7 +59,7 @@ export function createDevQualityGateRulesScenarios({
         })
         await rules
           .getByRole('button', {
-            name: 'scripts/git-hooks/commit-msg.sh',
+            name: '提交标题校验',
             exact: true,
           })
           .click()
@@ -79,8 +80,9 @@ export function createDevQualityGateRulesScenarios({
         await rules.locator('[data-mermaid-node-id="FIX"]').first().click()
         await rules
           .getByRole('region', { name: '门禁节点说明', exact: true })
-          .getByText('修复并重新暂存', { exact: true })
+          .getByText('修复后重审候选', { exact: true })
           .waitFor()
+        await rules.getByRole('region', { name: '门禁节点说明' }).getByText(/从项目提交入口重新核对/u).waitFor()
         assert.equal(await rules.getByRole('button', { name: '返回 Hook 入口', exact: true }).count(), 0)
         await rules
           .getByRole('tab', { name: 'Hook 入口', exact: true })
@@ -133,6 +135,10 @@ export function createDevQualityGateRulesScenarios({
           const docsURL = new URL(await rulesLink.getAttribute('href'), page.url())
           assert.equal(docsURL.searchParams.get('path'), flow.document.path)
           assert.equal(decodeURIComponent(docsURL.hash), `#${flow.document.headingId}`)
+          if (flow === QUALITY_GATE_FLOWS.affected) {
+            await rules.locator('[data-mermaid-node-id="TARGET"]').first().click()
+            await rules.getByRole('region', { name: '门禁节点说明' }).getByText(/项目 SKILL\.md 另测工作台路线/u).waitFor()
+          }
           assert.equal(await rules.getByRole('heading', { name: '代码依据' }).count(), 0)
           const textSizes = await rules
             .locator('.erp-dev-quality-guide__diagram svg')

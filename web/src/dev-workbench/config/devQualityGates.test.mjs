@@ -1,30 +1,22 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { projectCiJobGuides } from '../../../../scripts/qa/ci-job-guide.mjs'
-import { getQualityGateProfileLabel } from './qualityGatePresentation.mjs'
+import { diagnosticVerdict, getQualityGateProfileLabel, plannedChecks } from './qualityGatePresentation.mjs'
 
 import {
   DEFAULT_VIEW,
-  DEV_QUALITY_GATE_ACTION_API_PATH,
   DEV_QUALITY_GATE_API_PATH,
-  DEV_QUALITY_GATE_SESSION_API_PATH,
   DEV_QUALITY_GATES_ROUTE,
   QUERY_KEYS,
   VIEW_ITEMS,
-  WORKSPACE_VIEW_ITEMS,
   getQualityGateViewGroup,
   getQualityGateViewGroups,
   getQualityGateEnvironment,
   VIEW_KEYS,
   VIEW_QUERY_KEYS,
   buildQualityGateCoverageMatrix,
-  buildQualityGateHistoryTrend,
-  buildQualityGateServerJobGuide,
-  buildQualityGateStageDurationComposition,
   buildQualityGateViewSearch,
   createDevQualityGateClient,
-  createQualityGateIdempotencyKey,
   formatQualityGateDuration,
   getQualityGateFlowSegments,
   getQualityGateStageLabel,
@@ -40,6 +32,44 @@ const OPERATION_ID = '11111111-1111-4111-8111-111111111111'
 const REQUEST_ID = '22222222-2222-4222-8222-222222222222'
 const NOW = '2026-08-09T08:00:00.000Z'
 
+test('选测分布分开显示静态步骤、专项和完整门禁，保留没有独立检查的范围', () => {
+  const distribution = plannedChecks({
+    affectedScopes: ['T0', 'T1', 'T5'],
+    commands: [{ scope: 'T0' }, { scope: 'T0' }, { scope: 'LOCAL_FULL' }],
+    followUps: [{ scope: 'T5' }],
+  })
+  assert.deepEqual(distribution.map(({ key, checks, reviews }) => [key, checks, reviews]), [
+    ['T0', 2, 0], ['T1', 0, 0], ['T5', 0, 1], ['LOCAL_FULL', 1, 0],
+  ])
+  assert.equal(distribution[2].label, '页面与浏览器')
+})
+
+test('自动匹配同版计划，隔离历史、失败和未完成清理的诊断', () => {
+  const repository = { commit: 'a'.repeat(40), fingerprint: 'b'.repeat(64), dirty: true }
+  const plan = { repository, changedCount: 2, localGate: 'focused' }
+  const summary = { repository, environment: { disposableDatabaseReady: true } }
+  const operation = { displayContext: 'current-proof', status: 'passed', receipt: { status: 'passed' }, cleanup: { status: 'complete' } }
+  const evaluate = (options) => diagnosticVerdict({ summary, plan, ...options })
+  assert.equal(evaluate({}).title, '已按改动选测')
+  const full = evaluate({ plan: { ...plan, localGate: 'full' } })
+  assert.equal(full.title, '涉及完整验证')
+  assert.match(full.advice, /如需.*Codex.*会话.*授权/u)
+  assert.equal(evaluate({ plan: null, planFailed: true }).title, '选测范围读取失败')
+  assert.equal(evaluate({ operation }).tone, 'success')
+  for (const key of Object.keys(repository)) {
+    const changed = evaluate({ operation, plan: { ...plan, repository: { ...repository, [key]: key === 'dirty' ? false : 'different' } } })
+    assert.equal(changed.title, '工作区已变化')
+    assert.equal(changed.plan, null)
+  }
+  assert.equal(evaluate({ operation, failed: true }).tone, 'error')
+  assert.equal(evaluate({ operation, pending: true }).plan, null)
+  assert.equal(evaluate({ operation: { ...operation, displayContext: 'history' } }).title, '已按改动选测')
+  assert.equal(evaluate({ operation: { ...operation, status: 'running' } }).title, '诊断进行中')
+  assert.equal(evaluate({ operation: { ...operation, status: 'failed' } }).tone, 'error')
+  assert.equal(evaluate({ operation: { ...operation, cleanup: { status: 'failed' } } }).title, '清理未完成')
+  assert.equal(evaluate({ operation: { ...operation, receipt: null } }).title, '本次结果未证明')
+})
+
 test('diagnostic headings and execution tracks share the same execution-side labels', () => {
   assert.equal(getQualityGateProfileLabel('full'), '本机完整诊断')
   assert.equal(getQualityGateProfileLabel('strict'), '本机严格诊断')
@@ -48,16 +78,15 @@ test('diagnostic headings and execution tracks share the same execution-side lab
   assert.equal(getQualityGateProfileLabel('unknown', true), '未登记门禁')
 })
 
-test('quality views separate workspace checks, remote CI and shared rules without changing URLs', () => {
-  assert.deepEqual(WORKSPACE_VIEW_ITEMS.map(({ value }) => value), ['run', 'gaps'])
-  assert.deepEqual(VIEW_KEYS.map(getQualityGateViewGroup), ['server', 'workspace', 'governance', 'workspace'])
+test('quality views separate workspace checks, and shared rules', () => {
+  assert.deepEqual(getQualityGateViewGroups().map(({ value }) => value), ['workspace', 'closeout'])
+  assert.deepEqual(VIEW_KEYS.map(getQualityGateViewGroup), ['workspace', 'governance', 'gaps'])
   for (const view of VIEW_KEYS) {
     assert.equal(parseQualityGateSearch(new URLSearchParams({ view })).view, view)
   }
   assert.equal(getQualityGateViewGroups()[0].label, '本地检查')
   assert.equal(getQualityGateViewGroups(true)[0].label, '服务端检查')
   for (const standalone of [false, true]) {
-    assert.equal(getQualityGateEnvironment('server', standalone).kind, 'server')
     assert.equal(getQualityGateEnvironment('governance', standalone).kind, 'reference')
     assert.equal(getQualityGateEnvironment('run', standalone).kind, standalone ? 'server' : 'local')
     assert.equal(getQualityGateEnvironment('gaps', standalone).kind, standalone ? 'server' : 'local')
@@ -145,48 +174,6 @@ function summary(overrides = {}) {
         receipt: null,
       },
     },
-    serverEvidence: {
-      kind: 'plush.dev-quality-gate-server-evidence',
-      reports: null,
-      status: 'passed',
-      current: true,
-      coversWorkingTree: true,
-      gitSha: 'a'.repeat(40),
-      pipeline: {
-        id: 39,
-        attempt: 39,
-        url: 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/39',
-        status: 'completed',
-        conclusion: 'success',
-        queueMs: 3_500,
-        durationMs: 395_000,
-        finishedAt: NOW,
-      },
-      jobs: [
-        {
-          id: 390,
-          name: 'CI Gate',
-          status: 'completed',
-          conclusion: 'success',
-          durationMs: 2_000,
-          queueMs: 500,
-          attemptCount: 1,
-          startedAt: null,
-          finishedAt: null,
-          role: 'terminal',
-          group: 'pipeline',
-          url: 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/jobs/390',
-        },
-      ],
-      jobGuides: projectCiJobGuides(['CI Gate']),
-      historyStatus: 'available',
-      history: [
-        { id: 39, result: 'success', gitSha: 'a'.repeat(40), url: 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/39' },
-        { id: 38, result: 'failed', gitSha: 'c'.repeat(40), url: 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/38' },
-      ],
-      message: 'GitLab CI 已通过当前 exact SHA 的完整分片、聚合与 CI Gate。',
-      notProven: ['不可变 Release', '目标部署', '客户 UAT'],
-    },
     status: {
       tone: 'info',
       title: '严格门禁正在运行',
@@ -252,13 +239,13 @@ function receipt(overrides = {}) {
   }
 }
 
-test('quality gates config: route, four views and per-view query contracts stay stable', () => {
+test('quality gates config: route, three views and per-view query contracts stay stable', () => {
   assert.equal(DEV_QUALITY_GATES_ROUTE, '/__dev/quality-gates')
-  assert.equal(DEFAULT_VIEW, 'server')
-  assert.deepEqual(VIEW_KEYS, ['server', 'run', 'governance', 'gaps'])
+  assert.equal(DEFAULT_VIEW, 'run')
+  assert.deepEqual(VIEW_KEYS, ['run', 'governance', 'gaps'])
   assert.deepEqual(
     VIEW_ITEMS.map((item) => item.label),
-    ['CI 结果', '本机诊断', '门禁目录', '改动缺口']
+    ['本机诊断', '门禁目录', '改动缺口']
   )
   assert.deepEqual(QUERY_KEYS, {
     view: 'view',
@@ -271,7 +258,6 @@ test('quality gates config: route, four views and per-view query contracts stay 
     risk: 'risk',
   })
   assert.deepEqual(VIEW_QUERY_KEYS, {
-    server: ['view'],
     run: ['view', 'profile', 'operation'],
     governance: ['view', 'q', 'filter', 'guide'],
     gaps: ['view', 'range', 'risk'],
@@ -283,16 +269,10 @@ test('quality gates config: deep links restore each view and switching drops for
     valid: true,
     canonicalMissingView: true,
     issues: [],
-    view: 'server',
-    values: { view: 'server' },
+    view: 'run',
+    values: { view: 'run', profile: '', operation: '' },
   })
-  assert.equal(
-    buildQualityGateViewSearch('server', {
-      profile: 'strict',
-      q: 'must not leak',
-    }),
-    '?view=server'
-  )
+  assert.equal(parseQualityGateSearch('?view=server').canonicalSearch, '?view=run')
   assert.equal(
     buildQualityGateViewSearch('run', {
       profile: 'strict',
@@ -346,14 +326,7 @@ test('quality gates config: unknown, repeated, stale and cross-view query fail c
   )
 })
 
-test('quality gates config: idempotency and duration presentation are bounded', () => {
-  assert.equal(
-    createQualityGateIdempotencyKey('strict', {
-      randomUUID: () => REQUEST_ID,
-    }),
-    `quality-gate:strict:${REQUEST_ID}`
-  )
-  assert.throws(() => createQualityGateIdempotencyKey('release'), /类型无效/u)
+test('quality gates config: duration presentation is bounded', () => {
   assert.equal(formatQualityGateDuration(704_000), '11 分 44 秒')
   assert.equal(formatQualityGateDuration(3_661_000), '1 小时 1 分 1 秒')
   assert.equal(formatQualityGateDuration(null), '尚无可用耗时记录')
@@ -436,79 +409,6 @@ test('quality gates config: flow segments derive strict additions and the shared
   assert.deepEqual(getQualityGateFlowSegments({}, 'strict'), [])
 })
 
-test('quality gates config: stage composition uses recorded durations and exposes parallel caveat', () => {
-  const composition = buildQualityGateStageDurationComposition([
-    {
-      id: 'shared',
-      label: '共享基础检查',
-      durationMs: 100,
-      parallel: true,
-    },
-    {
-      id: 'web',
-      label: 'Web 测试与生产构建',
-      durationMs: 300,
-      parallel: true,
-    },
-    { id: 'browser', label: '真实浏览器回归', durationMs: null },
-  ])
-  assert.equal(composition.totalDurationMs, 400)
-  assert.equal(composition.hasParallel, true)
-  assert.deepEqual(
-    composition.items.map((item) => ({
-      id: item.id,
-      sharePercent: item.sharePercent,
-      longest: item.longest,
-    })),
-    [
-      { id: 'shared', sharePercent: 25, longest: false },
-      { id: 'web', sharePercent: 75, longest: true },
-    ]
-  )
-})
-
-test('quality gates config: history trend requires three comparable passed receipts', () => {
-  const reference = {
-    profile: 'strict',
-    receipt: {
-      environmentFingerprint: 'c'.repeat(64),
-      treeState: 'dirty',
-    },
-  }
-  const samples = [3000, 2000, 4000, 1000].map((durationMs, index) => ({
-    id: `${index + 1}`,
-    profile: 'strict',
-    status: 'passed',
-    receipt: {
-      status: 'passed',
-      durationMs,
-      finishedAt: `2026-08-09T0${index + 1}:00:00.000Z`,
-      environmentFingerprint: 'c'.repeat(64),
-      treeState: 'dirty',
-    },
-  }))
-  samples.push({
-    ...samples[0],
-    id: 'other-environment',
-    receipt: {
-      ...samples[0].receipt,
-      environmentFingerprint: 'd'.repeat(64),
-    },
-  })
-  const trend = buildQualityGateHistoryTrend(samples, reference)
-  assert.equal(trend.enoughSamples, true)
-  assert.equal(trend.sampleCount, 4)
-  assert.equal(trend.maxDurationMs, 4000)
-  assert.deepEqual(
-    trend.samples.map((sample) => sample.durationMs),
-    [3000, 2000, 4000, 1000]
-  )
-  assert.equal(
-    buildQualityGateHistoryTrend(samples.slice(0, 2), reference).enoughSamples,
-    false
-  )
-})
-
 test('quality gates config: coverage matrix keeps missing and not-applicable cells explicit', () => {
   const matrix = buildQualityGateCoverageMatrix([
     {
@@ -539,6 +439,18 @@ test('quality gates config: coverage matrix keeps missing and not-applicable cel
   )
 })
 
+test('CI and diagnostics can read the same QA lock as the active test runner', () => {
+  for (const profile of ['production-cycle', 'rpc-examples', 'business-consistency', 'chain-rules', 'named-web']) {
+    const busy = { active: true, kind: 'testing', profile }
+    assert.deepEqual(normalizeDevQualityGateSummary(summary({ busy })).busy, busy)
+  }
+  for (const busy of [
+    { active: true, kind: 'testing', profile: 'unknown' },
+    { active: true, kind: 'unknown', profile: 'fast' },
+    { active: false, kind: 'testing', profile: 'fast' },
+  ]) assert.throws(() => normalizeDevQualityGateSummary(summary({ busy })), /busy/u)
+})
+
 test('quality gates config: summary preserves one shared operation truth', () => {
   const normalized = normalizeDevQualityGateSummary(summary())
   assert.equal(normalized.currentOperation.id, OPERATION_ID)
@@ -546,13 +458,13 @@ test('quality gates config: summary preserves one shared operation truth', () =>
   assert.equal(normalized.repository.commit, 'a'.repeat(40))
   assert.equal(normalized.busy.kind, 'quality')
   assert.deepEqual(normalized.profiles.strict.substeps, {})
-  assert.equal(normalized.serverEvidence.pipeline.id, 39)
-  assert.equal(normalized.serverEvidence.jobs[0].name, 'CI Gate')
-  assert.equal(normalized.serverEvidence.jobGuides[0].label, 'CI 最终门禁')
-  assert.match(normalized.serverEvidence.jobGuides[0].diagnostics.entry, /CI Gate/u)
-  assert.equal(normalized.serverEvidence.history.length, 2)
-  assert.equal(normalized.serverEvidence.history[1].result, 'failed')
-  assert.equal('jobs' in normalized.serverEvidence.history[0], false)
+  assert.equal('serverEvidence' in normalized, false)
+  for (const scope of ['status', 'strict']) {
+    const forged = summary()
+    const projection = scope === 'status' ? forged.status : forged.proofs.strict
+    projection.releaseEligible = true
+    assert.throws(() => normalizeDevQualityGateSummary(forged))
+  }
   assert.throws(
     () =>
       normalizeDevQualityGateSummary(
@@ -560,142 +472,7 @@ test('quality gates config: summary preserves one shared operation truth', () =>
       ),
     /inconsistent/u
   )
-  assert.throws(
-    () =>
-      normalizeDevQualityGateSummary(
-        summary({
-          serverEvidence: {
-            ...summary().serverEvidence,
-            pipeline: {
-              ...summary().serverEvidence.pipeline,
-              url: 'https://example.com/pipelines/39',
-            },
-          },
-        })
-      ),
-    /pipeline is invalid/u
-  )
-  assert.throws(
-    () =>
-      normalizeDevQualityGateSummary(
-        summary({
-          serverEvidence: {
-            ...summary().serverEvidence,
-            history: [...summary().serverEvidence.history].reverse(),
-          },
-        })
-      ),
-    /history order is invalid/u
-  )
-  assert.throws(
-    () =>
-      normalizeDevQualityGateSummary(
-        summary({
-          serverEvidence: {
-            ...summary().serverEvidence,
-            jobs: [
-              summary().serverEvidence.jobs[0],
-              summary().serverEvidence.jobs[0],
-            ],
-          },
-        })
-      ),
-    /state is inconsistent/u
-  )
-  assert.throws(
-    () =>
-      normalizeDevQualityGateSummary(
-        summary({
-          serverEvidence: {
-            ...summary().serverEvidence,
-            jobGuides: [],
-          },
-        })
-      ),
-    /state is inconsistent/u
-  )
-  assert.throws(
-    () =>
-      normalizeDevQualityGateSummary(
-        summary({
-          serverEvidence: {
-            ...summary().serverEvidence,
-            jobGuides: [
-              summary().serverEvidence.jobGuides[0],
-              summary().serverEvidence.jobGuides[0],
-            ],
-          },
-        })
-      ),
-    /state is inconsistent/u
-  )
-})
-
-test('quality job diagnostics rejects unknown fields and unbounded copied content', () => {
-  const original = summary()
-  const guide = original.serverEvidence.jobGuides[0]
-  for (const diagnostics of [
-    { ...guide.diagnostics, token: 'must-not-be-published' },
-    { ...guide.diagnostics, steps: Array(9).fill('step') },
-    { ...guide.diagnostics, entry: 'x'.repeat(241) },
-    { ...guide.diagnostics, triage: ['line\ncontrol'] },
-  ]) {
-    assert.throws(() => normalizeDevQualityGateSummary({ ...original, serverEvidence: { ...original.serverEvidence, jobGuides: [{ ...guide, diagnostics }] } }))
-  }
-})
-
-test('quality gates config: GitLab CI timing does not invent jobs without evidence', () => {
-  const timing = buildQualityGateServerJobGuide({
-    status: 'unavailable',
-    pipeline: null,
-    jobs: [],
-  })
-
-  assert.deepEqual(timing.flowJobs, [])
-  assert.deepEqual(timing.flowGroups, [])
-})
-
-test('quality gates config: GitLab CI missing evidence is distinct from unreadable evidence', () => {
-  const timing = buildQualityGateServerJobGuide({
-    status: 'missing',
-    pipeline: null,
-    jobs: [],
-  })
-
-  assert.deepEqual(timing.flowJobs, [])
-})
-
-test('quality gates config: GitLab CI queued and in-progress jobs keep distinct states', () => {
-  const timing = buildQualityGateServerJobGuide({
-    status: 'running',
-    pipeline: { durationMs: null, queueMs: 2_000 },
-    jobs: [
-      {
-        id: 1,
-        name: 'plan',
-        status: 'queued',
-        conclusion: '',
-        durationMs: null,
-      },
-      {
-        id: 2,
-        name: 'prepare',
-        status: 'in_progress',
-        conclusion: '',
-        durationMs: null,
-      },
-    ],
-  })
-
-  assert.equal(
-    timing.flowJobs.find((job) => job.name === 'plan').status,
-    'pending'
-  )
-  assert.equal(
-    timing.flowJobs.find((job) => job.name === 'prepare').status,
-    'running'
-  )
-  assert.equal(timing.flowJobs.length, 2)
+  assert.throws(() => normalizeDevQualityGateSummary(summary({ serverEvidence: {} })))
 })
 
 test('quality gates config: current formal proof wins over unrelated history', () => {
@@ -732,7 +509,7 @@ test('quality gates config: current formal proof wins over unrelated history', (
         profile: 'strict',
         status: 'passed',
         current: true,
-        releaseEligible: true,
+        releaseEligible: false,
         reused: true,
         receipt: receipt(),
       },
@@ -774,52 +551,18 @@ test('quality gates config: current formal proof wins over unrelated history', (
   assert.match(defaultHistory.message, /当前仓库身份的正式回执/u)
 })
 
-test('quality gates config: client uses fixed endpoints, CSRF and exact action payload', async () => {
+test('本机诊断客户端只查证据，运行中也不申请操作会话或发起写请求', async () => {
   const calls = []
-  const fetchImpl = async (url, options) => {
-    calls.push({ url, options })
-    if (url === DEV_QUALITY_GATE_SESSION_API_PATH) {
-      return {
-        ok: true,
-        async json() {
-          return {
-            kind: 'plush.dev-quality-gate-session',
-            apiPath: DEV_QUALITY_GATE_API_PATH,
-            csrfToken: 'c'.repeat(48),
-          }
-        },
-      }
-    }
-    if (url === DEV_QUALITY_GATE_ACTION_API_PATH) {
-      return {
-        ok: true,
-        async json() {
-          return {
-            kind: 'plush.dev-quality-gate-action-result',
-            profile: 'strict',
-            reused: false,
-            operation: operation(),
-          }
-        },
-      }
-    }
-    throw new Error(`unexpected request: ${url}`)
-  }
-  const client = createDevQualityGateClient({ fetchImpl })
-  const idempotencyKey = `quality-gate:strict:${REQUEST_ID}`
-
-  const result = await client.start('strict', idempotencyKey)
-
-  assert.equal(result.operation.id, OPERATION_ID)
-  assert.deepEqual(JSON.parse(calls[1].options.body), {
-    action: 'run',
-    payload: { profile: 'strict', idempotencyKey },
+  const client = createDevQualityGateClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url, method: options.method, body: options.body })
+      return { ok: true, json: async () => summary() }
+    },
   })
-  assert.equal(calls[1].options.headers['X-CSRF-Token'], 'c'.repeat(48))
-  await assert.rejects(
-    client.start('strict', 'quality-gate:strict:not-a-uuid'),
-    /运行请求无效/u
-  )
+  assert.deepEqual(Object.keys(client).sort(), ['gaps', 'governance', 'summary'])
+  const result = await client.summary()
+  assert.equal(result.currentOperation.id, OPERATION_ID)
+  assert.deepEqual(calls, [{ url: DEV_QUALITY_GATE_API_PATH, method: 'GET', body: undefined }])
 })
 
 test('quality gates page contract reuses DevTaskNav and a single page polling owner', () => {
@@ -836,8 +579,6 @@ test('quality gates page contract reuses DevTaskNav and a single page polling ow
     presentation: readFileSync(new URL('./qualityGatePresentation.mjs', import.meta.url), 'utf8'),
     execution: readFileSync(new URL('../components/quality-gates/QualityGateExecutionFlow.jsx', import.meta.url), 'utf8'),
     charts: readFileSync(new URL('../components/quality-gates/QualityGateEvidenceCharts.jsx', import.meta.url), 'utf8'),
-    server: readFileSync(new URL('../components/quality-gates/ServerCiEvidencePanel.jsx', import.meta.url), 'utf8'),
-    guide: readFileSync(new URL('../components/quality-gates/ServerCiJobGuideDrawer.jsx', import.meta.url), 'utf8'),
     run: readFileSync(new URL('../components/quality-gates/QualityGateRunView.jsx', import.meta.url), 'utf8'),
     governance: readFileSync(new URL('../components/quality-gates/QualityGateGovernanceViews.jsx', import.meta.url), 'utf8'),
     context: readFileSync(new URL('../components/quality-gates/QualityGateContextStrip.jsx', import.meta.url), 'utf8'),
@@ -855,8 +596,10 @@ test('quality gates page contract reuses DevTaskNav and a single page polling ow
     }
   }
 
-  assert.match(sources.page, /<DevTaskNav/u)
-  assert.match(sources.page, /idPrefix="quality-gates"/u)
+  const checks = readFileSync(new URL('../components/DevCiNavigation.jsx', import.meta.url), 'utf8')
+  assert.match(sources.page, /<DevQualityChecksNavigation/u)
+  assert.match(checks, /<DevTaskNav[\s\S]*?idPrefix="quality-gates-group"/u)
+  assert.doesNotMatch(sources.page, /<ServerCiEvidencePanel/u)
   assert.equal((sources.page.match(/setInterval\(/gu) || []).length, 1)
   assert.match(sources.page, /AbortController/u)
   assert.match(sources.page, /viewState\.key === viewKey/u)
@@ -866,33 +609,12 @@ test('quality gates page contract reuses DevTaskNav and a single page polling ow
   assert.match(sources.execution, /<ol/u)
   assert.match(sources.execution, /aria-current=/u)
   assert.match(sources.execution, /静态工作原理，不代表当前运行状态/u)
-  assert.match(sources.execution, /buildQualityGateStageDurationComposition/u)
-  assert.match(sources.charts, /buildQualityGateHistoryTrend/u)
   assert.match(sources.charts, /buildQualityGateCoverageMatrix/u)
   assert.match(sources.execution, /当前正式回执/u)
-  assert.match(sources.server, /aria-label="GitLab CI 质量证据"/u)
-  assert.match(sources.server, /查看 GitLab 测试报告/u)
-  assert.match(sources.server, /target="_blank"/u)
-  assert.doesNotMatch(sources.server, /ServerCiPipelineFlow|ServerJobPerformance/u)
-  assert.match(sources.server, /href=\{evidence\.pipeline\.url\}/u)
-  assert.match(sources.guide, /<Drawer/u)
-
-  assert.match(sources.guide, /先看阶段，再按需查看单个 Job/u)
-  assert.match(sources.presentation, /核对子 Job 回执并形成领域结论/u)
-
-  assertNoSourceMatches(/serverJobLocalStageLabels/u)
-  assertNoSourceMatches(/本机阶段与 GitLab CI Job 对照/u)
-  assertNoSourceMatches(/CI：\{ciJob\.label\}/u)
-  assert.match(sources.presentation, /pending: '等待运行'/u)
-  assert.match(sources.presentation, /missing: '未产生 CI 记录'/u)
-  assert.match(sources.presentation, /unavailable: '读取失败'/u)
-  assert.match(sources.presentation, /连接正常 · 当前提交无 CI/u)
-  assert.match(sources.presentation, /连接正常 · 当前提交无 CI/u)
-  assert.match(sources.presentation, /GitLab CI 正在读取服务器证据/u)
-  assert.match(sources.presentation, /serverHistoryFailureLabel/u)
-  assertNoSourceMatches(/missing: '暂无当前 CI'/u)
-  assertNoSourceMatches(/unavailable: '待读取'/u)
-  assert.match(sources.run, /aria-label="诊断范围"/u)
+  assertNoSourceMatches(/serverEvidence|重新读取 CI|提交检查依据/u)
+  assert.match(sources.run, /历史诊断回执/u)
+  assert.match(sources.run, /aria-label="本机诊断概览"/u)
+  assertNoSourceMatches(/手动干预|启动所选诊断|取消运行|诊断范围|client\.(?:start|cancel)\(/u)
   assert.match(sources.run, /本机最近诊断/u)
   assertNoSourceMatches(/严格门禁：发版前验证/u)
   assertNoSourceMatches(/Fixed quality evidence/u)
@@ -900,61 +622,23 @@ test('quality gates page contract reuses DevTaskNav and a single page polling ow
   assert.match(taskNavSource, /-panel-/u)
 })
 
-test('native reports reject another pipeline, stale results and untrusted coverage links', () => {
-  const payload = summary()
-  const evidence = payload.serverEvidence
-  const reports = {
-    status: 'available',
-    gitSha: evidence.gitSha,
-    pipelineId: evidence.pipeline.id,
-    tests: { count: 3, success: 2, failed: 1, skipped: 0, error: 0 },
-    testsUrl: `${evidence.pipeline.url}/test_report`,
-    coverage: [{ job: evidence.jobs[0].name, percent: 81.25, url: evidence.jobs[0].url, artifactUrl: null }],
-  }
-  evidence.reports = reports
-  assert.equal(normalizeDevQualityGateSummary(payload).serverEvidence.reports.tests.failed, 1)
-  for (const override of [
-    { pipelineId: 40 }, { gitSha: 'b'.repeat(40) }, { testsUrl: 'https://example.com/test_report' },
-    { status: 'unavailable' }, { status: 'missing' },
-    { tests: { ...reports.tests, count: 4 } },
-    { coverage: [{ ...reports.coverage[0], percent: 101 }] },
-    { coverage: [{ ...reports.coverage[0], url: `${evidence.jobs[0].url}0` }] },
-    { coverage: [{ ...reports.coverage[0], artifactUrl: 'https://example.com/archive' }] },
-    { coverage: [...reports.coverage, ...reports.coverage] },
-  ]) {
-    evidence.reports = { ...reports, ...override }
-    assert.throws(() => normalizeDevQualityGateSummary(payload), /quality /u)
-  }
-  evidence.reports = { ...reports, status: 'unavailable', tests: null, testsUrl: null, coverage: [] }
-  assert.equal(normalizeDevQualityGateSummary(payload).serverEvidence.reports.status, 'unavailable')
-})
-
-test('server Job timestamp contract accepts missing records and rejects reversed intervals', () => {
-  const payload = summary()
-  const job = payload.serverEvidence.jobs[0]
-  job.startedAt = '2026-08-09T07:59:58.000Z'
-  job.finishedAt = NOW
-  assert.equal(normalizeDevQualityGateSummary(payload).serverEvidence.jobs[0].startedAt, job.startedAt)
-  job.finishedAt = '2026-08-09T07:59:57.000Z'
-  assert.throws(() => normalizeDevQualityGateSummary(payload), /quality server evidence job is invalid/u)
-  job.finishedAt = null
-  assert.equal(normalizeDevQualityGateSummary(payload).serverEvidence.jobs[0].finishedAt, null)
-  job.startedAt = 'invalid'
-  assert.throws(() => normalizeDevQualityGateSummary(payload), /quality server evidence job is invalid/u)
-})
-
-test('quality reads and session acquisition have bounded deadlines, and a stalled session cannot launch a run', async () => {
+test('quality summary, governance and gap reads have bounded deadlines', async () => {
   const calls = []
-  const client = createDevQualityGateClient({ timeoutMs: 5,
-fetchImpl: (url, options) => {
-    calls.push({ url, method: options.method })
-    return new Promise(() => {})
-  } })
-  for (const read of [() => client.summary(), () => client.governance(), () => client.gaps(),
-    () => client.start('strict', createQualityGateIdempotencyKey('strict'))]) {
+  const client = createDevQualityGateClient({
+    timeoutMs: 5,
+    fetchImpl: (url, options) => {
+      calls.push({ url, method: options.method })
+      return new Promise(() => {})
+    },
+  })
+  for (const read of [client.summary, client.governance, client.gaps]) {
     await assert.rejects(read(), { name: 'TimeoutError' })
   }
-  assert.equal(calls.length, 4)
+  assert.deepEqual(calls.map(({ url }) => url), [
+    DEV_QUALITY_GATE_API_PATH,
+    `${DEV_QUALITY_GATE_API_PATH}/governance?filter=relevant`,
+    `${DEV_QUALITY_GATE_API_PATH}/gaps?range=current&risk=all`,
+  ])
   assert(calls.every(({ method }) => method === 'GET'))
 })
 

@@ -14,29 +14,6 @@ const operation = (status = 'running') => ({
   message: '隔离样例执行结果',
 })
 
-test('a chain request with an unknown outcome keeps its original scope and retry key', async (t) => {
-  const starts = []
-  let fail = true
-  const view = await mount(t, {
-    summary: async () => summary(),
-    start: async (...args) => {
-      starts.push(args)
-      if (fail) throw new Error('response lost')
-      return { ...operation('completed'), action: 'chain-rules', chainKey: 'production_exception' }
-    },
-  })
-  await view.act(async () => view.state().runTestingAction('chain-rules', undefined, 'production_exception'))
-  await view.act(async () => view.state().reloadTestingSummary())
-  await view.act(async () => view.state().runTestingAction('chain-rules', undefined, 'purchase_to_inventory'))
-  assert.equal(starts.length, 1)
-  assert.match(view.state().testingSummaryError, /上一条业务链/u)
-  await view.act(async () => view.state().reloadTestingSummary())
-  fail = false
-  await view.act(async () => view.state().runTestingAction('chain-rules', undefined, 'production_exception'))
-  assert.equal(starts.length, 2)
-  assert.equal(starts[0][1], starts[1][1])
-  assert.equal(starts[1][2].chainKey, 'production_exception')
-})
 function deferred() {
   let resolve
   let reject
@@ -75,44 +52,11 @@ test('shared testing controller cancels stale summary reads and ignores late res
   assert.equal(view.state().testingSummaryError, '')
 })
 
-test('shared testing controller respects QA exclusivity and coalesces rapid starts', async (t) => {
-  let busy = true
-  const pending = deferred()
-  const starts = []
-  const view = await mount(t, {
-    summary: async () => summary({}, { active: busy, kind: busy ? 'quality' : '', profile: busy ? 'strict' : '' }),
-    start: (...args) => { starts.push(args); return pending.promise },
-  })
-  await view.act(async () => view.state().runTestingAction('rpc-examples'))
-  assert.equal(starts.length, 0)
-  busy = false
-  await view.act(async () => view.state().reloadTestingSummary())
-  let request
-  await view.act(async () => {
-    request = view.state().runTestingAction('rpc-examples')
-    await view.state().runTestingAction('rpc-examples')
-  })
-  assert.equal(starts.length, 1)
-  assert.match(starts[0][1], /^testing:rpc-examples:/u)
-  assert.equal(view.state().testingActionStarting, 'rpc-examples')
+test('只读跟踪没有任务派发入口，保留占用状态', async (t) => {
+  const view = await mount(t, { summary: async () => summary({}, { active: true, kind: 'quality', profile: 'strict' }) })
+  assert.equal(view.state().testingBusy.active, true)
+  assert.equal('runTestingAction' in view.state(), false)
   await view.unmount()
-  assert.equal(starts[0][2].signal.aborted, true)
-  await view.act(async () => { pending.resolve(operation()); await request })
-})
-
-test('shared testing controller reuses uncertain request identity and preserves pressure scale', async (t) => {
-  const starts = []
-  const view = await mount(t, {
-    summary: async () => summary(),
-    start: async (...args) => { starts.push(args); throw new Error('response unavailable') },
-  })
-  await view.act(async () => view.state().runTestingAction('pressure-quick', 'medium'))
-  assert.match(view.state().testingSummaryError, /同一请求/u)
-  await view.act(async () => view.state().reloadTestingSummary())
-  await view.act(async () => view.state().runTestingAction('pressure-quick', 'large'))
-  assert.equal(starts.length, 2)
-  assert.equal(starts[0][1], starts[1][1])
-  assert.equal(starts[1][2].dataScale, 'medium')
 })
 
 test('shared testing controller follows existing operations to terminal state and releases polling', async (t) => {
@@ -128,5 +72,26 @@ test('shared testing controller follows existing operations to terminal state an
   assert.equal(reads, 1)
   assert.equal(view.state().testingOperations['rpc-examples'].status, 'completed')
   assert.equal(view.state().testingHasActive, false)
+  await view.unmount()
+})
+
+test('跟踪中断后暂停，只在重读摘要后继续核对既有编号', async (t) => {
+  let reads = 0
+  const view = await mount(t, {
+    summary: async () => summary({ 'rpc-examples': operation() }),
+    read: async (id) => {
+      assert.equal(id, operation().id)
+      reads++
+      throw new Error('offline')
+    },
+  })
+  await view.act(async () => new Promise((resolve) => setTimeout(resolve, 850)))
+  await view.flush()
+  assert.match(view.state().testingSummaryError, /读取暂时失败/u)
+  await view.act(async () => new Promise((resolve) => setTimeout(resolve, 1850)))
+  assert.equal(reads, 1)
+  await view.act(async () => view.state().reloadTestingSummary())
+  await view.act(async () => new Promise((resolve) => setTimeout(resolve, 850)))
+  assert.equal(reads, 2)
   await view.unmount()
 })

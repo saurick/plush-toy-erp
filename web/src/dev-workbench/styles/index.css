@@ -1,11 +1,11 @@
 @import './dev-docs.css';
 @import './dev-docs-diagram.css';
+@import './dev-diagram-canvas.css';
 @import './dev-capability.css';
 @import './dev-navigation.css';
 @import './dev-workbench-shared.css';
 @import './dev-ui-design.css';
 @import './dev-flow-state-observatory.css';
-@import './dev-business-usability.css';
 @import './dev-version-center.css';
 @import './dev-drill-recovery.css';
 @import './dev-data-preparation.css';
@@ -15,7 +15,6 @@
 @import './dev-customer-config.css';
 @import './dev-customer-scope.css';
 @import './dev-quality-workflow.css';
-@import './dev-overview-workflow.css';
 @import './dev-workbench-layout.css';
 @import './dev-delivery-workspace.css';
 @import './dev-pressure.css';

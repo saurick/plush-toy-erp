@@ -31,8 +31,8 @@ async function readAnchoredOverlays(page, stage, directory, label) {
     const css = getComputedStyle(node)
     return { color: css.color, background: css.backgroundColor, border: css.border, shadow: css.boxShadow }
   })
-  await directory.getByRole('button', { name: '抽屉内查看附件', exact: true }).click()
-  await stage.getByRole('button', { name: '打开上下文抽屉', exact: true }).hover()
+  await directory.getByRole('button', { name: '分栏内查看附件', exact: true }).click()
+  await stage.getByRole('button', { name: '打开上下文面板', exact: true }).hover()
   const tooltip = stage.getByRole('tooltip', { name: '单击查看已有摘要，不离开当前页面', exact: true })
   await tooltip.waitFor()
   await waitForFiniteAnimations(page)
@@ -77,7 +77,10 @@ async function readPreviewPortals(page, stage, directory, label) {
   const record = async (name, surface, text) => {
     await surface.waitFor()
     await waitForFiniteAnimations(page)
-    assert(await surface.evaluate((node) => Boolean(node.closest('[data-erp-theme-portal]'))), `${label}/${name} 使用独立主题 portal`)
+    if (name === 'drawer') {
+      assert(await surface.evaluate((node) => Boolean(node.closest('.erp-control-library-stage .app-side-target'))), '详情面板留在样例主题内')
+      assert.equal(await surface.getAttribute('aria-modal'), 'false')
+    } else assert(await surface.evaluate((node) => Boolean(node.closest('[data-erp-theme-portal]'))), `${label}/${name} 使用独立主题 portal`)
     const contentPaint = await paint(surface)
     const textPaint = await paint(text)
     assertReadableOnBackground(textPaint.color, textPaint.background, `${label}/${name} 实际文字`)
@@ -103,8 +106,8 @@ async function readPreviewPortals(page, stage, directory, label) {
   await page.keyboard.press('Escape')
   await closed(modal, modalTrigger)
 
-  await choose('详情抽屉')
-  const drawerTrigger = await open('打开上下文抽屉')
+  await choose('详情分栏')
+  const drawerTrigger = await open('打开上下文面板')
   const drawer = page.getByRole('dialog', { name: '采购单上下文摘要', exact: true })
   await record('drawer', drawer, drawer.locator('p').first())
   await page.keyboard.press('Escape')

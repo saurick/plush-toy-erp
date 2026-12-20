@@ -55,6 +55,15 @@ test('section focus follows fields and their portals without remounting draft va
   await ui.act(async () => quantity.focus())
   assert.deepEqual(current(), ['生产明细'])
   assert.equal(draft.value, '已经填写的草稿')
+  const planLink = [...ui.container.querySelectorAll('nav .erp-directory-item')].find((item) => item.textContent === '生产计划')
+  await ui.act(async () => {
+    planLink.focus()
+    planLink.click()
+    quantity.focus()
+  })
+  await ui.act(() => new Promise((resolve) => window.requestAnimationFrame(resolve)))
+  assert.equal(document.activeElement === quantity, true, 'an earlier directory jump must leave newer field focus in place')
+  assert.deepEqual(current(), ['生产明细'])
 })
 
 test('section display preserves all registered fields, reveals errors and leaves short forms expanded', async (t) => {
@@ -116,8 +125,20 @@ test('section display preserves all registered fields, reveals errors and leaves
   assert.equal(form.getFieldValue('field2'), '待保存的附件备注')
   await ui.act(() => update({ formDisplay: 'section', count: 2 }))
   await frame()
-  assert.deepEqual(visible(), ['基本资料', '明细内容'], 'short forms ignore the long-form display preference')
-  assert.equal(ui.container.querySelector('nav'), null)
+  assert.deepEqual(visible(), ['基本资料'])
+  assert.equal(ui.container.querySelectorAll('nav [role="tab"]').length, 2)
+  await ui.act(() => update({ formDisplay: 'all' }))
+  await frame()
+  assert.deepEqual(visible(), ['基本资料', '明细内容'])
+  assert.equal(ui.container.querySelectorAll('nav .erp-directory-item').length, 2)
+  const assertSingleSection = async (formDisplay) => {
+    await ui.act(() => update({ formDisplay, count: 1 }))
+    await frame()
+    assert.deepEqual(visible(), ['基本资料'])
+    assert.equal(ui.container.querySelector('nav'), null)
+  }
+  await assertSingleSection('all')
+  await assertSingleSection('section')
   await ui.act(() => update({ readOnly: true, formDisplay: 'all', count: 1 }))
   await frame()
   assert.equal(ui.container.querySelector('nav .erp-directory-header')?.textContent, '目录')

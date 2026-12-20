@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import {
   Button,
   Descriptions,
+  Grid,
   List,
   Spin,
   Space,
@@ -18,10 +19,13 @@ import {
   GOVERNANCE_FILTER_OPTIONS,
   GAP_RANGE_OPTIONS,
   GAP_RISK_OPTIONS,
+  COVERAGE_STATUS,
 } from '../../config/qualityGatePresentation.mjs'
 import { QualityGateCoverageMatrix } from './QualityGateEvidenceCharts.jsx'
 
 const { Paragraph, Text, Title } = Typography
+
+const profiles = { full: '完整', strict: '严格' }
 
 function renderGovernanceEvidence(row) {
   return (
@@ -30,7 +34,11 @@ function renderGovernanceEvidence(row) {
       column={1}
       bordered
       items={[
-      { key: 'profiles', label: '适用范围', children: row.profiles.join(' / ') },
+      { key: 'prevents', label: '防范风险', children: row.prevents },
+      { key: 'trigger', label: '触发时机', children: row.trigger },
+      { key: 'profiles', label: '适用范围', children: row.profiles.map((key) => profiles[key] || key).join('、') },
+      { key: 'duration', label: '耗时中位数', children: formatQualityGateDuration(row.statistics?.medianDurationMs) },
+      { key: 'advice', label: '调整建议', children: row.advice },
       { key: 'blocks', label: '失败影响', children: row.blocks },
       ...(row.statistics?.enoughSamples ? [{ key: 'slower', label: '较慢运行参考', children: formatQualityGateDuration(row.statistics.slowerDurationMs) }] : []),
       { key: 'relationship', label: '与其他门禁关系', children: row.relationship },
@@ -49,6 +57,7 @@ export function GovernanceView({
   onFilter,
   onRetry,
 }) {
+  const narrow = !Grid.useBreakpoint().md
   const [selectedKey, setSelectedKey] = useState(null)
   const selected = data?.rows.find(({ key }) => key === selectedKey)
   const stale = Boolean(data && (loading || error))
@@ -58,56 +67,61 @@ export function GovernanceView({
       title: '门禁',
       dataIndex: 'label',
       key: 'label',
-      width: 144,
-      render: (label, row) => <Button type="link" aria-haspopup="dialog" onClick={() => setSelectedKey(row.key)}>{label}</Button>,
+      width: narrow ? undefined : 144,
+      render: (label, row) => (
+        <>
+          <Button type="link" aria-haspopup="dialog" onClick={() => setSelectedKey(row.key)}>{label}</Button>
+          {narrow ? <div><Text type="secondary">{row.profiles.map((key) => profiles[key] || key).join(' · ')}</Text></div> : null}
+        </>
+      ),
     },
     {
       align: 'left',
-      title: '防什么问题',
+      title: '防范风险',
       dataIndex: 'prevents',
       key: 'prevents',
       width: 220,
     },
     {
       align: 'left',
-      title: '什么时候跑',
+      title: '触发时机',
       dataIndex: 'trigger',
       key: 'trigger',
       width: 200,
     },
+    ...Object.entries(profiles).map(([key, label]) => ({
+      key,
+      title: label,
+      align: 'center',
+      width: 64,
+      render: (_, row) => {
+        const included = row.profiles.includes(key)
+        const title = `${label}门禁${included ? '包含' : '不包含'}此项`
+        return <span className="erp-dev-quality-profile" data-included={included} role="img" aria-label={title} title={title}>{included ? '●' : '—'}</span>
+      },
+    })),
     {
-      title: '耗时中位数',
-      key: 'duration',
-      width: 100,
-      render: (_, row) =>
-        formatQualityGateDuration(row.statistics?.medianDurationMs),
-    },
-    {
-      title: '最近结果',
+      title: '当前证据',
       key: 'result',
-      width: 132,
+      width: 110,
       render: (_, row) => (
         <Tag color={stale ? 'default' : row.current ? 'success' : 'warning'}>
           {stale ? '上次读取 · 待核对' : row.current
-            ? '属于当前改动'
+            ? '当前有效'
             : row.recentResult === 'missing'
-              ? '尚未运行'
-              : '不可用于当前改动'}
+              ? '缺回执'
+              : '待复验'}
         </Tag>
       ),
-    },
-    {
-      align: 'left',
-      title: '建议',
-      dataIndex: 'advice',
-      key: 'advice',
-      width: 180,
     },
   ]
 
   return (
     <WorkbenchSection flat className="erp-dev-quality-governance-view" aria-label="门禁目录结果">
-      <WorkbenchToolbar className="erp-dev-quality-view-tools">
+      <WorkbenchToolbar
+        className="erp-dev-quality-view-tools"
+        tools={narrow ? null : <Space size={12}><Text type="secondary">● 纳入检查</Text><Text type="secondary">— 不适用</Text></Space>}
+      >
         <div className="erp-dev-quality-view-search">
           <SearchInput
             allowClear
@@ -132,8 +146,8 @@ export function GovernanceView({
         loading={loading && !data}
         pagination={false}
         dataSource={data?.rows || []}
-        columns={columns}
-        scroll={{ x: 1024 }}
+        columns={narrow ? columns.filter(({ key }) => key === 'label' || key === 'result') : columns}
+        scroll={narrow ? undefined : { x: 738 }}
         locale={{
           emptyText:
             loading || error ? (
@@ -157,18 +171,11 @@ export function GovernanceView({
       </Drawer>
 
       {data?.complexity?.length ? (
-        <section
-          className="erp-dev-quality-complexity"
-          aria-labelledby="quality-complexity-title"
-        >
-          <div className="erp-dev-quality-section-heading">
-            <Title id="quality-complexity-title" level={2}>
-              客观复杂度候选
-            </Title>
-            <Text type="secondary">
-              只给出可解释信号，不计算健康总分，也不自动删除门禁。
-            </Text>
-          </div>
+        <details className="erp-dev-quality-complexity">
+          <summary>
+            门禁调整建议 · {data.complexity.length} 项
+            <Text className="erp-dev-quality-complexity__signals" type="secondary">{[...new Set(data.complexity.map((item) => item.signal))].join('、')}</Text>
+          </summary>
           <List
             dataSource={data.complexity}
             renderItem={(item) => (
@@ -195,20 +202,19 @@ export function GovernanceView({
               </List.Item>
             )}
           />
-        </section>
+        </details>
       ) : null}
-      <div className="erp-dev-quality-view-footnote">
-        {!loading && !error && data && !data.complexity?.length ? (
-          <Text type="secondary">当前没有客观复杂度候选</Text>
-        ) : null}
-      </div>
     </WorkbenchSection>
   )
 }
 
-export function GapsView({ data, loading, error, values, onRange, onRisk, onRetry }) {
+export function GapsView({ selectedKey, gateKey, onSelect, tools, data, loading, error, values, onRange, onRisk, onRetry }) {
   const stale = Boolean(data && (loading || error))
   const categories = data?.categories || []
+  const category = categories.find((item) => item.key === selectedKey) ||
+    categories.find((item) => item.highRisk && item.missing.length) || categories[0]
+  const gate = category && category.key === selectedKey && category.gateResults.find((item) => item.gateKey === gateKey)
+  const related = gate ? categories.filter((item) => item.gateResults.some((itemGate) => itemGate.gateKey === gate.gateKey)) : []
   const noChanges = data?.changedCount === 0
   const emptyTitle = noChanges
     ? values.range === 'staged'
@@ -219,102 +225,97 @@ export function GapsView({ data, loading, error, values, onRange, onRisk, onRetr
       : '当前改动没有匹配门禁'
   return (
     <WorkbenchSection flat className="erp-dev-quality-gaps-view" aria-label="改动缺口结果">
-      <WorkbenchToolbar className="erp-dev-quality-view-tools">
+      <WorkbenchToolbar surface className="erp-dev-quality-view-tools" tools={tools}>
         <FilterChipGroup
-          label="改动范围"
+          aria-label="改动范围"
           options={GAP_RANGE_OPTIONS}
           value={values.range}
           onChange={onRange}
         />
         <FilterChipGroup
-          label="风险范围"
+          aria-label="风险范围"
           options={GAP_RISK_OPTIONS}
           value={values.risk}
           onChange={onRisk}
         />
       </WorkbenchToolbar>
-      {loading && data ? <WorkbenchNotice tone="loading" title="正在刷新；以下为上次读取的改动缺口。" /> : null}
-      {error ? <WorkbenchNotice tone="error" title="改动缺口读取失败" description={data ? '以下为上次读取，当前状态尚未核实。' : error} action={<Button onClick={onRetry}>重新读取</Button>} /> : null}
-      {loading && !data ? (
-        <Spin tip="正在核对改动缺口">
-          <div className="erp-dev-quality-loading" />
-        </Spin>
-      ) : null}
-      {data && !data.matched ? (
-        <WorkbenchNotice
-          className="erp-dev-quality-gap-empty"
-          tone={noChanges || values.risk === 'high' ? 'info' : 'warning'}
-          title={stale ? `上次读取：${emptyTitle}` : emptyTitle}
-          description={
-            noChanges
-              ? '此范围暂无需要比对的文件；服务器 CI 与当前执行端的诊断记录可分别查看。'
-              : values.risk === 'high'
-                ? '可切回全部风险查看其他匹配项；未匹配不代表已验证安全。'
-                : '未知改动需要人工核对验证范围，必要时运行完整门禁。'
-          }
-          action={
-            values.risk === 'high' ? (
-              <Button onClick={() => onRisk('all')}>查看全部风险</Button>
-            ) : null
-          }
-        />
-      ) : null}
-      {categories.length ? (
-        <>
-          <QualityGateCoverageMatrix categories={categories} stale={stale} />
-          <div className="erp-dev-quality-gap-categories">
-            {categories.map((category) => (
-              <section
-                key={category.key}
-                className="erp-dev-quality-gap-category"
-              >
-                <div>
+      <WorkbenchSection>
+        {loading && data ? <WorkbenchNotice tone="loading" title="正在刷新；以下为上次读取的改动缺口。" /> : null}
+        {error ? <WorkbenchNotice tone="error" title="改动缺口读取失败" description={data ? '以下为上次读取，当前状态尚未核实。' : error} action={<Button onClick={onRetry}>重新读取</Button>} /> : null}
+        {loading && !data ? (
+          <Spin tip="正在核对改动缺口">
+            <div className="erp-dev-quality-loading" />
+          </Spin>
+        ) : null}
+        {data && !data.matched ? (
+          <WorkbenchNotice
+            className="erp-dev-quality-gap-empty"
+            tone={noChanges || values.risk === 'high' ? 'info' : 'warning'}
+            title={stale ? `上次读取：${emptyTitle}` : emptyTitle}
+            description={
+              noChanges
+                ? '此范围暂无需要比对的文件；服务器 CI 与当前执行端的诊断记录可分别查看。'
+                : values.risk === 'high'
+                  ? '可切回全部风险查看其他匹配项；未匹配不代表已验证安全。'
+                  : '改动尚未匹配已登记的风险规则。需先分析影响范围，再补验证。'
+            }
+            action={
+              values.risk === 'high' ? (
+                <Button onClick={() => onRisk('all')}>查看全部风险</Button>
+              ) : null
+            }
+          />
+        ) : null}
+        {category ? (
+          <>
+            <QualityGateCoverageMatrix categories={categories} stale={stale} selectedKey={category.key} selectedGate={gate?.gateKey} onSelect={onSelect} />
+            <section key={category.key} id={`quality-risk-${category.key}`} tabIndex={-1} className="erp-dev-quality-gap-category">
+              <WorkbenchToolbar>
+                <Title level={3}>{category.label}</Title>
+                {category.highRisk ? <Tag color="error">高风险</Tag> : null}
+                {stale ? <Tag>上次读取 · 待核对</Tag> : category.missing.length
+                  ? <Text>待补 · {category.gateResults.filter((item) => item.status !== 'current').map((item) => item.label).join('、')}</Text>
+                  : <Tag color="success">当前证据齐全</Tag>}
+              </WorkbenchToolbar>
+              <Paragraph>{category.risk}</Paragraph>
+              {gate ? (
+                <div className="erp-dev-quality-related" role="group" aria-label="同一门禁关联">
                   <Space wrap>
-                    <Title level={3}>{category.label}</Title>
-                    <Tag color={category.highRisk ? 'error' : 'warning'}>
-                      {category.highRisk ? '高风险' : '需核对'}
-                    </Tag>
-                    <Tag
-                      color={
-                        stale ? 'default' : category.status === 'covered' ? 'success' : 'warning'
-                      }
-                    >
-                      {stale ? '上次读取 · 待核对' : category.status === 'covered'
-                        ? '当前证据齐全'
-                        : '仍缺必需门禁'}
-                    </Tag>
+                    <Text strong>{gate.label}</Text>
+                    <Tag>{stale ? '上次读取 · 待核实' : COVERAGE_STATUS[gate.status]?.label || '待核实'}</Tag>
+                    <Text>当前范围关联 {related.length} 类风险</Text>
+                    <Button type="link" size="small" onClick={() => onSelect(category.key)}>查看本风险全部门禁</Button>
                   </Space>
-                  <Paragraph>{category.risk}</Paragraph>
-                </div>
-                <div className="erp-dev-quality-gap-category__missing">
-                  <Text type="secondary">待补证据：</Text>
-                  <Text>
-                    {category.missing.length
-                      ? category.gateResults
-                          .filter((item) => item.status !== 'current')
-                          .map((item) => item.label)
-                          .join('、')
-                      : '没有自动化缺口'}
-                  </Text>
-                </div>
-                <section className="erp-dev-reading-section">
-                  <h3>风险证据清单</h3>
-                  <ul>
-                    {category.evidence.map((item) => (
-                      <li key={item}>{item}</li>
+                  <Space wrap>
+                    {related.map((row) => (
+                      <Button
+                        key={row.key}
+                        size="small"
+                        type={row === category ? 'primary' : 'default'}
+                        aria-pressed={row === category}
+                        onClick={() => onSelect(row.key, gate.gateKey)}
+                      >{row.label}
+                      </Button>
                     ))}
-                  </ul>
-                </section>
-              </section>
-            ))}
-          </div>
-        </>
-      ) : null}
-      {data ? (
-        <Text type="secondary" className="erp-dev-quality-boundary">
-          证据边界：{data.boundaries.join('；')}
-        </Text>
-      ) : null}
+                  </Space>
+                </div>
+              ) : null}
+              <details className="erp-dev-reading-section">
+                <summary>风险证据清单 · {category.evidence.length} 项</summary>
+                <ul>
+                  {category.evidence.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+              </details>
+            </section>
+          </>
+        ) : null}
+        {data?.boundaries.length ? (
+          <details className="erp-dev-quality-boundary">
+            <summary>证据边界</summary>
+            <ul>{data.boundaries.map((item) => <li key={item}>{item}</li>)}</ul>
+          </details>
+        ) : null}
+      </WorkbenchSection>
     </WorkbenchSection>
   )
 }

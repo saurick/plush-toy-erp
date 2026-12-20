@@ -1,3 +1,4 @@
+import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { createBusinessStatisticsScenarios } from './businessStatisticsScenarios.mjs'
 import { createBusinessProgressScenarios } from './businessProgressScenarios.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
@@ -96,6 +97,7 @@ export function createDashboardTaskScenarios({
     ...createTaskTrackingFilterScenarios({ outputDir, assertNoHorizontalOverflow, customerRuntimeEffectiveSession }),
     ...createProcessRuntimeClosureScenarios({
       assert,
+      outputDir,
       customerRuntimeEffectiveSession,
     }),
     ...createTaskDrawerAppearanceScenarios({
@@ -358,8 +360,8 @@ export function createDashboardTaskScenarios({
         )
         await moreFilters.click()
         await extraFilters.waitFor({ state: 'hidden' })
-        assert.match(await moreFilters.innerText(), /筛选 · \d+/u)
-        assert.match(await moreFilters.getAttribute('aria-label'), /^筛选，已应用 \d+ 项$/u)
+        assert.equal(await moreFilters.locator('.erp-control-count').innerText(), '1')
+        assert.equal(await moreFilters.getAttribute('aria-label'), '筛选，已应用 1 项')
         await page.getByRole('button', { name: /^全部可见，/u }).click()
         await page.getByRole('tab', { name: '待我处理', exact: true }).click()
         await page.getByRole('button', { name: /^异常待办，/u }).click()
@@ -548,19 +550,19 @@ export function createDashboardTaskScenarios({
           await page
             .getByRole('button', { name: '查看出货财务审批详情', exact: true })
             .click()
-          await expectText(page, '审批详情')
+          await page.locator('.erp-task-action-drawer').getByRole('tab', { name: '任务信息', exact: true, selected: true }).waitFor()
+          await page.getByRole('region', { name: '任务信息', exact: true }).getByRole('heading', { name: '出货财务审批', exact: true }).waitFor()
           await expectText(page, '出货单 · SHIP-L1-501')
           const approvalResponsibility = page.getByRole('region', { name: '当前任务', exact: true })
           await expectText(approvalResponsibility, '财务')
-          await expectText(approvalResponsibility, '由岗位人员处理')
-          const taskInformation = page.locator('.erp-task-action-drawer .workflow-task-info-card__details')
-          await taskInformation.locator('summary').click()
+          await expectText(approvalResponsibility, '未指派')
+          await openTaskData(page)
           const arrival = page.locator(
             '.erp-task-action-drawer [data-task-time="arrived"]'
           )
           assert.equal(await arrival.locator('dt').innerText(), '进入岗位')
           assert.match(await arrival.locator('dd').innerText(), /^财务 · /u)
-          await taskInformation.locator('summary').click()
+          await returnFromTaskData(page)
           await assertTextAbsent(page, 'PROC-701-NODE-702-A1')
           await assertTextAbsent(page, '核对审批事项')
           await assertTextAbsent(page, '当前状态')
@@ -592,13 +594,14 @@ export function createDashboardTaskScenarios({
           await page.unroute('**/rpc/workflow', transientProcessContextFailure)
         }
         await expectText(page, '本任务处理记录')
+        await page.getByRole('button', { name: '展开记录', exact: true }).click()
         await expectText(page, '等待审批人核对来源单据与放行条件')
         await page.getByRole('region', { name: '当前任务', exact: true }).getByText('负责岗位', { exact: true }).waitFor()
         await expectText(page, '出货财务放行')
         await expectText(page, '办理中')
         const taskEventTrail = page.getByTestId('workflow-task-event-trail')
         await taskEventTrail.waitFor({ state: 'visible', timeout: 10_000 })
-        assert.equal(await taskEventTrail.locator('details, summary').count(), 0, '本任务处理记录直接展示')
+        assert.equal(await taskEventTrail.locator('details, summary').count(), 0, '记录就地查看')
         await expectText(taskEventTrail, '审批已发起')
         await expectText(taskEventTrail, '任务信息已更新')
         await assertTaskEventTrailMarkers(
@@ -638,81 +641,23 @@ export function createDashboardTaskScenarios({
           path: path.resolve(outputDir, 'erp-task-board-task-event-trail.png'),
         })
         await page.unroute('**/rpc/workflow', taskEventHistory)
-        const executionTrail = page.getByTestId('workflow-process-stage')
-        await executionTrail.waitFor({ state: 'visible', timeout: 10_000 })
-        await expectText(
-          page.getByTestId('workflow-task-handling-chain'),
-          '出货财务放行'
-        )
-        assert.equal(await executionTrail.locator('.workflow-process-stage__history').evaluate((element) => element.tagName), 'DIV', '前序步骤直接展示')
-        await assertTextAbsent(executionTrail, '执行轨迹')
+        const executionTrail = page.getByTestId('workflow-task-handling-chain').locator('.workflow-task-steps')
+        await executionTrail.waitFor({ state: 'visible', timeout: 10000 })
         await expectText(executionTrail, '成品质检')
-        await assertTextAbsent(executionTrail, '出货财务审批')
-        const executionTrailMetrics = await executionTrail.evaluate(
-          (element) => {
-            const items = [
-              ...element.querySelectorAll('.workflow-process-stage__item'),
-            ]
-            const geometry = items.map((item) => {
-              const marker = item.querySelector(
-                '.workflow-process-stage__marker'
-              )
-              const content = item.querySelector(
-                '.workflow-process-stage__content'
-              )
-              const itemRect = item.getBoundingClientRect()
-              const markerRect = marker?.getBoundingClientRect()
-              const contentRect = content?.getBoundingClientRect()
-              const connectorStyle = window.getComputedStyle(item, '::after')
-              const connectorX = itemRect.left + Number.parseFloat(connectorStyle.left) + Number.parseFloat(connectorStyle.width) / 2
-              const markerCenterX = markerRect ? markerRect.left + markerRect.width / 2 : Number.NaN
-              const arrow = window.getComputedStyle(item, '::before')
-              const siblings = [...item.parentElement.children]
-              const nextMarker = siblings[siblings.indexOf(item) + 1]?.querySelector('.workflow-process-stage__marker')?.getBoundingClientRect()
-              return {
-                connectorAligned: !nextMarker || Math.abs(connectorX - markerCenterX) <= 1,
-                connectorClearsContent: !nextMarker || Boolean(contentRect && connectorX < contentRect.left - 1),
-                contentBesideMarker: Boolean(markerRect && contentRect && contentRect.left >= markerRect.right + 4),
-                forward: arrow.content === 'none' && (!nextMarker || (nextMarker.top > markerRect.bottom && Math.abs(nextMarker.left - markerRect.left) <= 1 && Number.parseFloat(connectorStyle.width) === 1)),
-              }
-            })
-
-            return {
-              currentCount: element.querySelectorAll('[aria-current="step"]')
-                .length,
-              linkedCount: element.querySelectorAll('[data-linked-task="true"]')
-                .length,
-              completedCount: element.querySelectorAll(
-                '.workflow-process-stage__item--completed'
-              ).length,
-              itemCount: items.length,
-              connectorAlignedCount: geometry.filter(
-                (item) => item.connectorAligned
-              ).length,
-              connectorClearCount: geometry.filter(
-                (item) => item.connectorClearsContent
-              ).length,
-              contentBesideMarkerCount: geometry.filter(
-                (item) => item.contentBesideMarker
-              ).length,
-              forwardCount: geometry.filter((item) => item.forward).length,
-            }
+        await expectText(executionTrail, '出货财务审批')
+        const metrics = await executionTrail.evaluate((list) => {
+          const [first, current] = list.querySelectorAll('li')
+          const markers = [...list.querySelectorAll('li > span')].map((node) => node.getBoundingClientRect())
+          return {
+            steps: markers.length,
+            prior: first?.dataset.tone,
+            linked: current?.dataset.linkedTask,
+            current: current?.getAttribute('aria-current'),
+            aligned: markers.length === 2 && markers[0].right < markers[1].left && Math.abs(markers[0].top - markers[1].top) <= 1,
+            fits: list.scrollWidth <= list.clientWidth + 1,
           }
-        )
-        assert(
-          executionTrailMetrics.currentCount === 0 &&
-            executionTrailMetrics.linkedCount === 0 &&
-            executionTrailMetrics.completedCount === 1 &&
-            executionTrailMetrics.itemCount === 1 &&
-            executionTrailMetrics.connectorAlignedCount ===
-              executionTrailMetrics.itemCount &&
-            executionTrailMetrics.connectorClearCount ===
-              executionTrailMetrics.itemCount &&
-            executionTrailMetrics.contentBesideMarkerCount ===
-              executionTrailMetrics.itemCount &&
-            executionTrailMetrics.forwardCount === executionTrailMetrics.itemCount,
-          `任务抽屉执行轨迹状态不完整: ${JSON.stringify(executionTrailMetrics)}`
-        )
+        })
+        assert.deepEqual(metrics, { steps: 2, prior: 'completed', linked: 'true', current: 'step', aligned: true, fits: true })
         await page.waitForFunction(() => {
           const wrapper = document.querySelector('.ant-drawer-content-wrapper')
           const rect = wrapper?.getBoundingClientRect()
@@ -781,13 +726,15 @@ export function createDashboardTaskScenarios({
           uploadCopyCount: await taskAttachmentDialog
             .getByText('选择附件', { exact: true })
             .count(),
-          fileInputCount: await taskAttachmentDialog
-            .locator('input[type="file"]')
-            .count(),
+          fileInputCount: await taskAttachmentDialog.locator('input[type="file"][multiple]:not([aria-label])').count(),
+          photoInputCount: await taskAttachmentDialog.locator('input[type="file"][aria-label="选择照片"][multiple]').count(),
+          cameraInputCount: await taskAttachmentDialog.locator('input[type="file"][aria-label="拍照"][capture="environment"]').count(),
         }
         assert(
           taskAttachmentDialogMetrics.uploadCopyCount === 1 &&
-            taskAttachmentDialogMetrics.fileInputCount === 1,
+            taskAttachmentDialogMetrics.fileInputCount === 1 &&
+            taskAttachmentDialogMetrics.photoInputCount === 1 &&
+            taskAttachmentDialogMetrics.cameraInputCount === 1,
           `电脑端具备任务更新能力时应保留附件上传入口: ${JSON.stringify(
             taskAttachmentDialogMetrics
           )}`
@@ -872,14 +819,13 @@ export function createDashboardTaskScenarios({
         }
         await page.route('**/rpc/workflow', approvalReceiptContextRoute)
         try {
-          await approvalDrawer
-            .getByRole('button', { name: '选择处理方式', exact: true })
-            .click()
+          await approvalDrawer.getByRole('tab', { name: '任务办理', exact: true }).click()
           await approvalDrawer.getByRole('radio', { name: /审批通过/ }).click()
           await approvalDrawer
-            .getByPlaceholder('填写审批意见和判断依据')
+            .getByPlaceholder('填写审批意见', { exact: true })
             .fill('已核对出货单与当前财务放行条件')
-          await approvalDrawer.getByRole('tab', { name: /确认与结果/ }).click()
+          await approvalDrawer.getByRole('button', { name: '核对并确认', exact: true }).click()
+          assert.equal(await approvalDrawer.getByRole('tab', { name: /结果回执/ }).isDisabled(), true)
           showApprovalReceiptContext = true
           const approvalSubmitButton = page.locator(
             '.erp-task-action-drawer__footer-primary button'
@@ -899,15 +845,22 @@ export function createDashboardTaskScenarios({
             'workflow-task-action-receipt'
           )
           await approvalReceipt.waitFor({ state: 'visible', timeout: 10_000 })
-          await expectText(approvalReceipt, '办理结果已确认')
-          await expectText(approvalReceipt, '流程交接结果')
-          await expectText(approvalReceipt, '流程正常结束。')
-          await expectText(approvalDrawer, '本次责任岗位')
-          await expectText(approvalDrawer, '财务')
+          await approvalDrawer.getByRole('tab', { name: '结果回执', exact: true, selected: true }).waitFor()
+          await approvalReceipt.getByRole('heading', { name: '审批通过', exact: true }).waitFor()
+          await expectText(approvalReceipt, '审批已通过，系统已按结果自动流转')
+          await expectText(approvalReceipt, '已核对出货单与当前财务放行条件')
+          const progress = approvalDrawer.locator('[role="tabpanel"]:visible').getByRole('region', { name: '本次流程' })
+          await progress.getByRole('heading', { name: '任务进度', exact: true }).waitFor()
+          await expectText(progress, '正常结束')
+          assert.equal((await progress.innerText()).match(/正常结束/gu)?.length, 1)
+          await approvalDrawer.getByRole('button', { name: '回看任务', exact: true }).click()
+          await expectText(approvalDrawer.getByRole('region', { name: '本任务处理结果', exact: true }), '财务')
+          await approvalDrawer.getByRole('button', { name: '查看结果回执', exact: true }).click()
+          await expectText(progress, '正常结束')
           const approvalReceiptMetrics = await approvalDrawer.evaluate(
             (drawer) => ({
               handoffKind:
-                drawer.querySelector('[data-handoff-kind]')?.dataset
+                drawer.querySelector('[role="tabpanel"]:not([hidden]) [data-handoff-kind]')?.dataset
                   .handoffKind || '',
               personCount: drawer.querySelectorAll(
                 '.erp-task-action-drawer__responsibility-person'
@@ -929,8 +882,8 @@ export function createDashboardTaskScenarios({
               'erp-task-board-approval-result-end.png'
             ),
           })
-          await approvalDrawer
-            .getByRole('button', { name: '完成并关闭', exact: true })
+          await approvalDrawer.locator('.ant-drawer-footer')
+            .getByRole('button', { name: '返回列表', exact: true })
             .click()
           await approvalDrawer.waitFor({ state: 'hidden', timeout: 10_000 })
         } finally {
@@ -1057,12 +1010,10 @@ export function createDashboardTaskScenarios({
         )
         await page.getByRole('button', { name: '刷新当前页' }).click()
         const actionableOverviewLane = page.locator('.erp-task-board-lane--all')
-        await page.getByRole('button', { name: /^进行中，共 [1-9]\d* 项$/u }).waitFor()
-        assert.equal(
-          await actionableOverviewLane.locator('.erp-task-table-row').filter({ hasText: /看板分页测试任务|看板跳转测试任务/ }).count(),
-          20,
-          '全部列表按二十条分页，分类入口保留完整数量'
-        )
+        const populatedRows = actionableOverviewLane.locator('.erp-task-table-row').filter({ hasText: /看板分页测试任务|看板跳转测试任务/ })
+        await page.getByRole('button', { name: `进行中，共 ${paginationTasks.length + 1} 项`, exact: true }).waitFor()
+        await populatedRows.nth(19).waitFor({ state: 'attached' })
+        assert.equal(await populatedRows.count(), 20, '全部列表按二十条分页，分类入口保留完整数量')
         const allFirstPage = await page.locator('.erp-task-board-lane--all tr[data-task-id]').evaluateAll((rows) => rows.map((row) => row.dataset.taskId))
         await page.locator('.erp-task-pagination .ant-pagination-item-2').click()
         await page.waitForFunction(() => new URLSearchParams(location.search).get('page') === '2' && document.querySelector('.erp-task-board-lanes')?.getAttribute('aria-busy') === 'false')
@@ -2670,22 +2621,28 @@ payload: {},
         })
         const mobileFilterMetrics = await page
           .locator('.erp-task-board-filters')
-          .evaluate((element) => ({
-            clientWidth: element.clientWidth,
-            scrollWidth: element.scrollWidth,
-            search: element.querySelector('.erp-business-filter-control--search')?.getBoundingClientRect().toJSON(),
-            filter: element.querySelector('[aria-haspopup="dialog"]')?.getBoundingClientRect().toJSON(),
-            command: element.querySelector('.erp-business-operation-panel__command')?.getBoundingClientRect().toJSON(),
-          }))
+          .evaluate((element) => {
+            const command = element.querySelector('.erp-business-operation-panel__command')
+            const style = getComputedStyle(command)
+            const rect = command.getBoundingClientRect()
+            return {
+              clientWidth: element.clientWidth,
+              scrollWidth: element.scrollWidth,
+              search: element.querySelector('.erp-business-filter-control--search').getBoundingClientRect().toJSON(),
+              filter: element.querySelector('[aria-haspopup="dialog"]').getBoundingClientRect().toJSON(),
+              left: rect.left + parseFloat(style.paddingLeft),
+              right: rect.right - parseFloat(style.paddingRight),
+              gap: parseFloat(style.columnGap),
+            }
+          })
         assert(
           mobileFilterMetrics.scrollWidth <=
             mobileFilterMetrics.clientWidth + 1 &&
-            mobileFilterMetrics.search.width >= 220 &&
-            mobileFilterMetrics.search.left >= mobileFilterMetrics.command.left - 1 &&
-            mobileFilterMetrics.filter.right <= mobileFilterMetrics.command.right + 1 &&
-            (Math.abs(mobileFilterMetrics.search.top - mobileFilterMetrics.filter.top) <= 1
-              ? Math.abs(mobileFilterMetrics.search.width + mobileFilterMetrics.filter.width + 8 - mobileFilterMetrics.command.width) <= 2
-              : Math.abs(mobileFilterMetrics.search.width - mobileFilterMetrics.command.width) <= 1) &&
+            mobileFilterMetrics.search.width >= 248 &&
+            Math.abs(mobileFilterMetrics.search.left - mobileFilterMetrics.left) <= 1 &&
+            Math.abs(mobileFilterMetrics.filter.right - mobileFilterMetrics.right) <= 1 &&
+            Math.abs(mobileFilterMetrics.search.top - mobileFilterMetrics.filter.top) <= 1 &&
+            Math.abs(mobileFilterMetrics.filter.left - mobileFilterMetrics.search.right - mobileFilterMetrics.gap) <= 1 &&
             mobileFilterMetrics.filter.height >= 44,
           `窄屏搜索应填满可用空间，与筛选自然排列且不溢出: ${JSON.stringify(
             mobileFilterMetrics
@@ -2694,7 +2651,8 @@ payload: {},
         await page.locator('.erp-task-board-filters').getByRole('button', { name: /^筛选/ }).click()
         const extraFilters = page.getByRole('dialog', { name: '筛选条件', exact: true })
         await extraFilters.waitFor({ state: 'visible' })
-        for (const label of ['任务状态', '截止时间', '单据类型']) {
+        await extraFilters.getByRole('button', { name: '截止时间：不限', exact: true }).waitFor()
+        for (const label of ['任务状态', '单据类型']) {
           await extraFilters.getByText(label, { exact: true }).waitFor()
         }
         await assertNoHorizontalOverflow(
@@ -2717,20 +2675,14 @@ payload: {},
           state: 'visible',
           timeout: 10_000,
         })
-        await mobileAssignmentDrawer.getByRole('button', { name: '选择处理方式', exact: true }).click()
-        await mobileAssignmentDrawer
-          .getByRole('tab', { name: /选择处理/ })
-          .click()
-        await mobileAssignmentDrawer
-          .getByRole('radio', { name: /转交任务/ })
-          .waitFor({ state: 'visible', timeout: 10_000 })
-        await mobileAssignmentDrawer
-          .getByRole('radio', { name: /转交任务/ })
-          .click()
-        await mobileAssignmentDrawer
+        await mobileAssignmentDrawer.getByRole('tab', { name: /任务办理/ }).click()
+        await mobileAssignmentDrawer.getByRole('button', { name: '更多', exact: true }).click()
+        await page.getByRole('menuitem', { name: '转交任务', exact: true }).click()
+        const transfer = page.getByRole('dialog', { name: '转交任务', exact: true })
+        await transfer
           .getByRole('combobox', { name: '转交去向' })
           .waitFor({ state: 'visible', timeout: 10_000 })
-        await mobileAssignmentDrawer
+        await transfer
           .locator('.erp-task-action-drawer__assignment')
           .scrollIntoViewIfNeeded()
         await assertNoHorizontalOverflow(

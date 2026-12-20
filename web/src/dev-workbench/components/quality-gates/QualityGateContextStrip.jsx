@@ -3,11 +3,14 @@ import { Tag } from 'antd'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection } from '../WorkbenchPattern.jsx'
 import DevTimestamp from '../DevTimestamp.jsx'
-import { getQualityGateStatusMeta } from '../../config/devQualityGates.mjs'
+import { getQualityGateStatusMeta, selectDisplayedQualityGateOperation } from '../../config/devQualityGates.mjs'
 import { shortCommit } from '../../config/qualityGatePresentation.mjs'
 
 export function OperationStatusTag({ operation }) {
   const meta = getQualityGateStatusMeta(operation?.status || 'missing')
+  if (operation?.displayContext === 'history') {
+    return <Tag>历史 · {meta.label}</Tag>
+  }
   return <Tag color={meta.tone}>{meta.label}</Tag>
 }
 
@@ -18,10 +21,15 @@ export function ContextStrip({
   view,
   standalone = false,
   flat = false,
+  environment,
+  refreshing = false,
 }) {
   const blocked = Boolean(summaryError || status?.tone === 'error' || (summary?.environment && !summary.environment.disposableDatabaseReady))
-  const inlineEvidence = view === 'server'
-  const nextStep = status?.recommendation ? `下一步：${status.recommendation}` : null
+  const dirty = summary?.repository.dirty
+  const recommendation = dirty && !summary?.currentOperation
+    ? '按改动核对缺口。未提交部分不计入发布证明。'
+    : status?.recommendation
+  const nextStep = recommendation ? `下一步：${recommendation}` : null
   const evidence = !summaryError && (status?.description || status?.notProven?.length) ? (
     <>
       {status.description ? <div>{status.description}</div> : null}
@@ -35,17 +43,50 @@ export function ContextStrip({
       title={summaryError ? '质量门禁状态读取失败' : status?.title || '正在读取当前质量状态'}
       description={summaryError
         ? `${summaryError} 请刷新状态；当前数据尚未重新核实。`
-        : inlineEvidence && summary && evidence ? (
-          <>
-            {nextStep ? <div>{nextStep}</div> : null}
-            {evidence}
-          </>
-        ) : nextStep}
-      details={inlineEvidence ? null : evidence}
+        : nextStep}
+      details={evidence}
     />
   )
+  if (view === 'governance') {
+    const strict = selectDisplayedQualityGateOperation(summary, { profile: 'strict' })
+    const failed = strict && strict.displayContext !== 'history' && strict.status === 'failed'
+    const offline = summary?.environment && !summary.environment.disposableDatabaseReady
+    const error = Boolean(summaryError || failed || status?.tone === 'error')
+    const urgent = Boolean(error || offline || summary?.currentOperation)
+    const title = summaryError ? '质量门禁状态读取失败'
+      : refreshing ? '正在更新' : !summary ? '正在读取'
+        : failed ? '当前严格门禁未通过' : offline ? '隔离环境未就绪'
+          : dirty && !urgent ? '有未提交改动' : status.title
+    return (
+      <section className="erp-dev-quality-context erp-dev-quality-context--inline" aria-label="当前质量门禁上下文">
+        <span data-environment={environment.kind} aria-label="执行与报告来源">{standalone ? '服务端工作区' : '本地工作区'}</span>
+        <Tag role={error ? 'alert' : 'status'} color={error ? 'error' : offline ? 'warning' : refreshing ? 'processing' : status?.tone}>
+          {title}
+        </Tag>
+        <SupplementalHelp
+          label="工作区判断依据"
+          aria-label="工作区判断依据"
+          width={560}
+          placement="bottomRight"
+          popoverClassName="erp-dev-quality-context-help"
+          content={(
+            <>
+              <strong>{environment.label}</strong>
+              <p>{environment.detail}</p>
+              {summary ? <WorkbenchFacts items={[
+                { label: summaryError || refreshing ? '上次版本' : '版本', value: shortCommit(summary.repository.commit) },
+                { label: '读取于', value: <DevTimestamp value={summary.generatedAt} /> },
+              ]}
+              /> : null}
+              {notice}
+            </>
+          )}
+        />
+      </section>
+    )
+  }
   return (
-    <WorkbenchSection flat={flat} className="erp-dev-quality-context" aria-label="当前质量门禁上下文">
+    <WorkbenchSection flat={flat || view === 'run'} className="erp-dev-quality-context" aria-label="当前质量门禁上下文">
       {!flat || blocked ? notice : null}
       <div className="erp-dev-quality-context__identity">
         <WorkbenchFacts items={[

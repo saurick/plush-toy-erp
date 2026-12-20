@@ -67,9 +67,9 @@ export function BusinessSplitHeaderActions() {
           content={(
             <div className="erp-split-layout-options" role="dialog" aria-label="分栏布局设置">
               <div className="erp-split-width-controls">
-                <label>左栏宽度（%） <InputNumber ref={widthRef} aria-label="左栏宽度百分比" min={32} max={68} precision={0} value={header.width} onChange={header.onWidthChange} onKeyDown={handleLayoutKeyDown} /></label>
+                <label>左栏宽度（%） <InputNumber ref={widthRef} aria-label="左栏宽度百分比" min={header.minWidth} max={header.maxWidth} precision={0} value={header.width} onChange={header.onWidthChange} onKeyDown={handleLayoutKeyDown} /></label>
                 <Tooltip title={`默认比例：左栏 ${header.defaultWidth}%、右栏 ${100 - header.defaultWidth}%`}>
-                  <Button type="link" size="small" aria-label="恢复默认宽度" disabled={header.isDefaultWidth} onClick={() => { header.onWidthChange(header.defaultWidth); widthRef.current?.focus({ preventScroll: true }) }} onKeyDown={handleLayoutKeyDown}>恢复默认</Button>
+                  <Button type="link" size="small" aria-label="恢复默认宽度" disabled={header.isDefaultWidth} onClick={() => { header.onResetWidth(); widthRef.current?.focus({ preventScroll: true }) }} onKeyDown={handleLayoutKeyDown}>恢复默认</Button>
                 </Tooltip>
               </div>
               <Button icon={<SwapOutlined />} aria-label="左右互换" disabled={!header.canSwap} onClick={() => { setLayoutOpen(false); header.onSwap() }} onKeyDown={handleLayoutKeyDown}>左右互换</Button>

@@ -20,9 +20,12 @@ import { WorkflowTaskSource } from './WorkflowTaskCopy.jsx'
 import { WorkflowTrackingAttentionFilter, WorkflowTrackingScopeFilter } from './WorkflowTrackingQuickFilters.jsx'
 import WorkflowTaskPagination from './WorkflowTaskPagination.jsx'
 import { isWorkflowTrackingKind } from '../../utils/workflowTracking.mjs'
+import SplitDivider, { useSplitWidth } from '@/common/components/layout/SplitDivider.jsx'
 import './workflowTracking.css'
 
 const SPLIT_MIN_WIDTH = 840
+const DIVIDER_WIDTH = 12
+const DETAIL_MIN = 480
 const entryKey = (entry) => entry ? `${entry.kind}:${entry.id}` : ''
 
 function clearTrackingSelection(params) {
@@ -35,9 +38,18 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
   const [searchParams, setSearchParams] = useSearchParams()
   const [result, setResult] = useState(null)
   const [reload, setReload] = useState(0)
-  const [split, setSplit] = useState(false)
+  const [panelWidth, setPanelWidth] = useState(0)
+  const split = panelWidth >= SPLIT_MIN_WIDTH
+  const listWidth = useSplitWidth({
+    storageKey: 'plush_erp_tracking_list_width',
+    initial: Math.round((panelWidth - DIVIDER_WIDTH) * 0.65),
+    min: 300,
+    max: panelWidth - DIVIDER_WIDTH - DETAIL_MIN,
+  })
+  const listID = useId()
   const panelRef = useRef(null)
   const listRef = useRef(null)
+  const returnScroll = useRef(null)
   const paneID = useId()
   const pageScrollScope = useRef(null)
   const returnEntry = useRef('')
@@ -87,7 +99,7 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
   useLayoutEffect(() => {
     const panel = panelRef.current
     if (!panel) return undefined
-    const measure = () => setSplit(panel.clientWidth >= SPLIT_MIN_WIDTH)
+    const measure = () => setPanelWidth(panel.clientWidth)
     measure()
     if (typeof ResizeObserver === 'undefined') return undefined
     const observer = new ResizeObserver(measure)
@@ -135,6 +147,17 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
     ? { kind: selectedKind, id: selectedID } : null
   const preview = selected || (split && !outOfRange ? page?.items[0] : null)
   const selectedKey = entryKey(preview)
+  useLayoutEffect(() => {
+    // 办理栏展开时清单可能暂时不再独立滚动。只有原查询恢复分栏后才能回填位置。
+    const saved = returnScroll.current
+    if (!saved || taskHandlingOpen) return
+    if (saved.listKey !== listKey || saved.paramsKey !== paramsKey || saved.entry !== selectedKey) {
+      returnScroll.current = null
+    } else if (split && page && listRef.current) {
+      listRef.current.scrollTop = saved.top
+      returnScroll.current = null
+    }
+  }, [taskHandlingOpen, split, page, listKey, paramsKey, selectedKey])
   if (preview) returnEntry.current = selectedKey
   drawerOpen.current = Boolean(!split && selected) || taskHandlingOpen
   const restoreEntryFocus = () => {
@@ -148,6 +171,9 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
     })
   }
   const openTask = onOpenTask ? (task) => {
+    if (split && listRef.current) {
+      returnScroll.current = { listKey, paramsKey, entry: selectedKey, top: listRef.current.scrollTop }
+    }
     if (!selected && preview) select(preview)
     onOpenTask(task)
   } : undefined
@@ -200,8 +226,11 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
   return (
     <div ref={panelRef} className="erp-workflow-tracking-panel" data-layout={split ? 'split' : 'list'}>
       {toolbarContainer ? createPortal(controls, toolbarContainer) : controls}
-      <div className="erp-workflow-tracking-layout">
-        <section className="erp-workflow-tracking-list" aria-label={recordLabel} aria-busy={loading}>
+      <div
+        className="erp-workflow-tracking-layout"
+        style={{ '--app-split-width': `${listWidth.value}px`, '--tracking-divider-width': `${DIVIDER_WIDTH}px` }}
+      >
+        <section id={listID} className="erp-workflow-tracking-list" aria-label={recordLabel} aria-busy={loading}>
           <div className="erp-workflow-tracking-list-header">
             <strong>{recordLabel}</strong>
             <Button type="text" size="small" onClick={changeSort} icon={direction === 'asc' ? <ArrowUpOutlined /> : direction === 'desc' ? <ArrowDownOutlined /> : <SortAscendingOutlined />} aria-label={`发起时间排序${direction === 'asc' ? '，从早到晚' : direction === 'desc' ? '，从晚到早' : ''}`}>
@@ -263,6 +292,7 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
             unit="条"
           />
         </section>
+        {split && <SplitDivider size={listWidth} label="调整流转记录列表宽度" controls={listID} />}
         {split ? (
           <WorkflowTrackingDetailPane
             paneID={paneID}

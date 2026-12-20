@@ -1,3 +1,4 @@
+import { businessTagColor, statusTagColor } from './businessStatusTone.mjs'
 import { NumericContract } from '../../common/consts/numeric.generated.mjs'
 import { BusinessTextPolicy } from '../../common/consts/policies.generated.mjs'
 import { isBOMDecimalText } from './bomSourceValues.mjs'
@@ -46,7 +47,7 @@ export const PRODUCTION_WIP_STATUS_META = Object.freeze({
   [ProductionWIPStatus.ACCEPTED]: Object.freeze({ label: '检验合格', color: 'green' }),
   [ProductionWIPStatus.REJECTED]: Object.freeze({ label: '检验不合格', color: 'red' }),
   [ProductionWIPStatus.SPLIT]: Object.freeze({ label: '已拆分', color: 'default' }),
-  [ProductionWIPStatus.CANCELLED]: Object.freeze({ label: '已取消', color: 'default' }),
+  [ProductionWIPStatus.CANCELLED]: Object.freeze({ label: '已取消', color: businessTagColor('danger') }),
 })
 
 export const PRODUCTION_WIP_FLOW_TYPE = Object.freeze({
@@ -81,17 +82,17 @@ export const PRODUCTION_WIP_QUALITY_GATE_LABELS = Object.freeze({
 })
 
 export const PRODUCTION_WIP_QUALITY_STATUS_META = Object.freeze({
-  [QualityInspectionStatus.DRAFT]: Object.freeze({ label: '质检草稿', color: 'default' }),
-  [QualityInspectionStatus.SUBMITTED]: Object.freeze({ label: '检验中', color: 'processing' }),
-  [QualityInspectionStatus.PASSED]: Object.freeze({ label: '已判定', color: 'green' }),
-  [QualityInspectionStatus.REJECTED]: Object.freeze({ label: '不合格', color: 'red' }),
-  [QualityInspectionStatus.CANCELLED]: Object.freeze({ label: '已取消', color: 'default' }),
+  [QualityInspectionStatus.DRAFT]: Object.freeze({ label: '质检草稿', color: statusTagColor('quality_inspection', QualityInspectionStatus.DRAFT) }),
+  [QualityInspectionStatus.SUBMITTED]: Object.freeze({ label: '检验中', color: statusTagColor('quality_inspection', QualityInspectionStatus.SUBMITTED) }),
+  [QualityInspectionStatus.PASSED]: Object.freeze({ label: '已判定', color: statusTagColor('quality_inspection', QualityInspectionStatus.PASSED) }),
+  [QualityInspectionStatus.REJECTED]: Object.freeze({ label: '不合格', color: statusTagColor('quality_inspection', QualityInspectionStatus.REJECTED) }),
+  [QualityInspectionStatus.CANCELLED]: Object.freeze({ label: '已取消', color: statusTagColor('quality_inspection', QualityInspectionStatus.CANCELLED) }),
 })
 
 const QUALITY_RESULT_META = Object.freeze({
-  PASS: Object.freeze({ label: '合格', color: 'green' }),
-  CONCESSION: Object.freeze({ label: '让步接收', color: 'orange' }),
-  REJECT: Object.freeze({ label: '不合格', color: 'red' }),
+  PASS: Object.freeze({ label: '合格', color: statusTagColor('quality_result', 'PASS') }),
+  CONCESSION: Object.freeze({ label: '让步接收', color: statusTagColor('quality_result', 'CONCESSION') }),
+  REJECT: Object.freeze({ label: '不合格', color: statusTagColor('quality_result', 'REJECT') }),
 })
 
 const MAX_KEY_LENGTH = 128
@@ -860,6 +861,20 @@ export function productionWipTransferRemainingQuantity(
       candidate.flow_type === 'NORMAL' &&
       candidate.status !== ProductionWIPStatus.CANCELLED
   )
+  if (nextOperation.operation_code === 'PACKAGING') {
+    const posted = (aggregate?.finishedGoodsReceipts || []).filter(
+      (row) => row.status === OperationalFactStatus.POSTED && row.production_wip_batch_id === batch.id
+    )
+    // 旧批次先包装再收仓，不能同时计入尚未收仓和可移交数量。
+    const historical = children.filter((child) => !child.finished_goods_receipt_id)
+    const pending = quantityInteger(batch.quantity) - [...posted, ...historical].reduce(
+      (sum, row) => sum + quantityInteger(row.quantity), 0n
+    )
+    const available = productionWipPackagingReceiptChoices(aggregate, batch).reduce(
+      (sum, row) => sum + quantityInteger(row.remaining_quantity), 0n
+    )
+    return quantityTextFromInteger(available + (pending > 0n ? pending : 0n))
+  }
   const remaining =
     quantityInteger(batch.quantity) -
     children.reduce(

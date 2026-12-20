@@ -1,11 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Space, Tag, Typography } from 'antd'
 import AppModal from '@/common/components/modal/AppModal'
 import AppSelect from '@/common/components/select/AppSelect'
 import DevTaskNav from '../../components/DevTaskNav.jsx'
-import { WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
+import { WorkbenchNotice, WorkbenchSection, WorkbenchSurface, WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
 import { AssetsPanel } from './AssetsPanel.jsx'
-import CustomerConfigExportPanel from './CustomerConfigExportPanel.jsx'
+import CustomerConfigDeclarationPanel from './CustomerConfigDeclarationPanel.jsx'
 import { CustomerExtensionRegistry } from './CustomerExtensionRegistry.jsx'
 import { CustomerConfigRelations } from './CustomerConfigRelations.jsx'
 import { CustomerPackageContents } from './CustomerPackageContents.jsx'
@@ -17,7 +17,7 @@ import { buildCustomerConfigFieldRows } from './customerConfigFieldRows.mjs'
 import {
   CUSTOMER_CONFIG_REVIEW_TABS,
   DETAIL_EVIDENCE,
-  DETAIL_EXPORT,
+  DETAIL_DECLARATIONS,
   DETAIL_PREVIEW,
   DETAIL_STRATEGY,
   REVIEW_EXTENSIONS,
@@ -75,8 +75,9 @@ function OtherProcessDrafts({ summary, registryChecks }) {
 }
 
 export function CustomerConfigReview({
-  route, disabled, onUpdateDraftProcesses, onPrepareProcessCandidate,
+  route,
 }) {
+  const [fieldTools, setFieldTools] = useState(null)
   const { overview, activeSection, activeDetail } = route
   const baseline = useMemo(() => route.baselineKey ? buildCustomerConfigDevOverview({ customerKey: route.baselineKey }) : null, [route.baselineKey])
   const baselineReady = baseline?.status === 'ready'
@@ -86,13 +87,13 @@ export function CustomerConfigReview({
     ...overview.registeredCustomers.filter(({ customerKey }) => customerKey !== overview.customerKey)
       .map(({ customerKey, label }) => ({ value: customerKey, label })),
   ]
-  const exportOpen = activeDetail === DETAIL_EXPORT
-  const exportTrigger = useRef(null)
-  const wasExportOpen = useRef(false)
+  const declarationsOpen = activeDetail === DETAIL_DECLARATIONS
+  const declarationsTrigger = useRef(null)
+  const wereDeclarationsOpen = useRef(false)
   useEffect(() => {
-    if (!exportOpen && wasExportOpen.current) exportTrigger.current?.focus({ preventScroll: true })
-    wasExportOpen.current = exportOpen
-  }, [exportOpen])
+    if (!declarationsOpen && wereDeclarationsOpen.current) declarationsTrigger.current?.focus({ preventScroll: true })
+    wereDeclarationsOpen.current = declarationsOpen
+  }, [declarationsOpen])
   const { customerPackageSummary, packageConsoleSummary, menuSummary } = overview
   const boundaryIssues = customerPackageSummary.boundaries.filter((item) => !item.ok)
   const reviewIssues = packageConsoleSummary.validationChecks.filter((item) =>
@@ -120,72 +121,78 @@ export function CustomerConfigReview({
     />
   ) : null
 
+  const navigation = (
+    <WorkbenchToolbar
+      className="erp-dev-customer-review-toolbar"
+      tools={(
+        <Space wrap>
+          <AppSelect
+            label="比较基线"
+            aria-label="比较基线"
+            value={baselineReady ? route.baselineKey : ''}
+            options={baselines}
+            onChange={route.selectBaseline}
+          />
+          <Tag color={hasIssues ? 'error' : 'success'}>{hasIssues ? '包结构受阻' : '包结构检查通过'}</Tag>
+          <Button onClick={() => route.selectDetail(DETAIL_EVIDENCE)}>校验与来源</Button>
+          <Button
+            ref={declarationsTrigger}
+            aria-expanded={declarationsOpen}
+            aria-controls="dev-customer-declaration-detail"
+            onClick={() => route.selectDetail(DETAIL_DECLARATIONS)}
+          >
+            查看配置声明
+          </Button>
+        </Space>
+      )}
+    >
+      <span role="heading" aria-level={2}><strong>对照与证据</strong></span>
+      <DevTaskNav
+        compact
+        idPrefix="dev-customer-review"
+        ariaLabel="配置核对内容"
+        items={CUSTOMER_CONFIG_REVIEW_TABS}
+        value={activeSection}
+        onChange={route.selectSection}
+      />
+    </WorkbenchToolbar>
+  )
+  const declarations = (
+    <>
+      {blockers}
+      <div id="dev-customer-declaration-detail" hidden={!declarationsOpen}>
+        {declarationsOpen ? (
+          <CustomerConfigDeclarationPanel
+            overview={overview}
+          />
+        ) : null}
+      </div>
+    </>
+  )
+  const panelProps = {
+    role: 'tabpanel',
+    id: `dev-customer-review-panel-${activeSection}`,
+    'aria-labelledby': `dev-customer-review-tab-${activeSection}`,
+    className: 'erp-dev-customer-review-content',
+  }
   return (
     <div className="erp-dev-customer-panel-grid" data-dev-customer-view="配置核对">
-      <section className="erp-dev-customer-panel erp-dev-customer-panel--wide">
-        <WorkbenchSection flat title="对照与证据">
-          <WorkbenchToolbar
-            className="erp-dev-customer-review-toolbar"
-            tools={(
-              <Space wrap>
-                <AppSelect
-                  label="比较基线"
-                  aria-label="比较基线"
-                  value={baselineReady ? route.baselineKey : ''}
-                  options={baselines}
-                  onChange={route.selectBaseline}
-                  disabled={disabled}
-                />
-                <Tag color={hasIssues ? 'error' : 'success'}>{hasIssues ? '包结构受阻' : '包结构检查通过'}</Tag>
-                <Button disabled={disabled} onClick={() => route.selectDetail(DETAIL_EVIDENCE)}>校验与来源</Button>
-                <Button
-                  ref={exportTrigger}
-                  disabled={disabled}
-                  aria-expanded={exportOpen}
-                  aria-controls="dev-customer-declaration-detail"
-                  onClick={() => route.selectDetail(DETAIL_EXPORT)}
-                >
-                  查看配置声明
-                </Button>
-              </Space>
-            )}
-          >
-            <DevTaskNav
-              compact
-              idPrefix="dev-customer-review"
-              ariaLabel="配置核对内容"
-              items={CUSTOMER_CONFIG_REVIEW_TABS}
-              value={activeSection}
-              onChange={route.selectSection}
-              disabled={disabled}
-            />
-          </WorkbenchToolbar>
-        </WorkbenchSection>
-        {blockers}
-        <div id="dev-customer-declaration-detail" hidden={!exportOpen}>
-          {exportOpen ? (
-            <CustomerConfigExportPanel
-              overview={overview}
-              onBack={() => route.selectDetail('')}
-              disabled={disabled}
-            />
-          ) : null}
-        </div>
-        <section
-          role="tabpanel"
-          id={`dev-customer-review-panel-${activeSection}`}
-          aria-labelledby={`dev-customer-review-tab-${activeSection}`}
-          className="erp-dev-customer-review-content"
-        >
-          {activeSection === REVIEW_FIELDS ? (
+      <section aria-label="对照与证据" className="erp-dev-customer-review erp-dev-customer-panel--wide">
+        <WorkbenchSurface kind="operations">
+          {navigation}
+          {activeSection === REVIEW_FIELDS && <section aria-label="配置字段对照" className="erp-workbench-stack" ref={setFieldTools} />}
+        </WorkbenchSurface>
+        <WorkbenchSurface as="section" flush={activeSection === REVIEW_FIELDS} {...panelProps}>
+          {declarations}
+          {activeSection === REVIEW_FIELDS && (
             <DiffPanel
               rows={rows}
               baseline={baselineReady}
               route={route}
-              disabled={disabled}
+              controlsHost={fieldTools}
               onOpenPreview={() => route.selectDetail(DETAIL_PREVIEW)}
             />
-            ) : null}
+          )}
           {activeSection === REVIEW_FLOW ? (
             <>
               <Suspense fallback={<p role="status">正在载入客户包的流程定义</p>}>
@@ -193,24 +200,21 @@ export function CustomerConfigReview({
                   key={customerPackageSummary.customerKey}
                   route={route}
                   summary={customerPackageSummary}
-                  disabled={disabled}
-                  onUpdateDraftProcesses={onUpdateDraftProcesses}
-                  onPrepareProcessCandidate={onPrepareProcessCandidate}
                   onOpenReference={() => route.selectDetail(DETAIL_STRATEGY)}
                 />
               </Suspense>
-              <CustomerConfigRelations route={route} rows={rows} disabled={disabled} />
-              <DiffPanel rows={rows} baseline={baselineReady} route={route} disabled={disabled} />
+              <CustomerConfigRelations route={route} rows={rows} />
+              <DiffPanel rows={rows} baseline={baselineReady} route={route} />
             </>
             ) : null}
           {activeSection === REVIEW_EXTENSIONS ? (
-            <CustomerExtensionRegistry summary={customerPackageSummary} disabled={disabled} />
+            <CustomerExtensionRegistry summary={customerPackageSummary} />
             ) : null}
-        </section>
+        </WorkbenchSurface>
       </section>
 
       <AppModal
-        open={Boolean(activeDetail) && !exportOpen}
+        open={Boolean(activeDetail) && !declarationsOpen}
         title={detailTitles[activeDetail]}
         width={1080}
         rootClassName="erp-dev-tool-page erp-dev-customer-dialog"
@@ -228,7 +232,6 @@ export function CustomerConfigReview({
             <ReviewEvidence
               consoleSummary={packageConsoleSummary}
               customerPackageSummary={customerPackageSummary}
-              menuSummary={menuSummary}
               fieldNumberingSummary={overview.fieldNumberingSummary}
               blockers={blockers}
             />

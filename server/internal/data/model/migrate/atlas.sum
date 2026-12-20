@@ -1,4 +1,4 @@
-h1:1g4WDzuz/USaXafN89lSvV+IJsM3oOyDeBxQ6+c8f0Q=
+h1:aBJ3ZorRuk83UCHaHsAhj3kycbEn1Y4ViO6Gxu55b84=
 20260315161316_migrate.sql h1:aW9ynfMUR5IdFF5E6zkq5zQdgTv9YEtXjRiZTSF6f+I=
 20260421140457_migrate.sql h1:Znvhutjs+bPceNgWeN7W2TxKXHUQtyBH+Yr1b5kmXwE=
 20260423081607_migrate.sql h1:ZXYJO5Kvb2GkCOhWtMP/2nIV3stabZ5wFouUxOPbzhM=
@@ -186,3 +186,5 @@ h1:1g4WDzuz/USaXafN89lSvV+IJsM3oOyDeBxQ6+c8f0Q=
 20261127174143_migrate.sql h1:qsOPsu0rEa20fdf2ti1bT7fElnjA33Scl7ZEUvkQ5w8=
 20261206131825_migrate.sql h1:cAHcZ4cVQQxlPNdhW8I1wauXLbFJPXIcYh7JZrMgCf8=
 20261206131826_sales_delivery_change_permission.sql h1:nsszjS7SeRCqLpf7G1T0vlAFeTeh5cXQ4LbFQSL3nlw=
+20261213050224_migrate.sql h1:HCmax+eD+2vEDJj4O9QnAaJqpgsnQizhQE2418o1NtY=
+20261213050225_production_review_permissions.sql h1:J92djSSK9aNF4GaEEcPjFg5C9M+DTfvFIND3ahpvrfU=

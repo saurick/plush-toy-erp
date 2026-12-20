@@ -1,0 +1,71 @@
+.app-side-layout:not([data-split-layout='inactive']) {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.app-side-source {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--erp-page-gap);
+  overflow: auto;
+}
+
+.app-side-layout[data-split-layout='inactive'],
+.app-side-layout[data-split-layout='inactive'] > .app-side-source {
+  display: contents;
+}
+
+.app-side-target {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-business-card-radius);
+  background: var(--erp-surface-bg);
+}
+
+.app-side-target:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-side-content {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+.app-side-compact-header {
+  align-self: end;
+  padding: 4px;
+}
+
+.app-side-layout[data-split-layout='right'] .app-side-compact-header,
+.app-side-content > [hidden],
+.app-side-target .ant-drawer-inline > [data-sentinel] {
+  display: none;
+}
+
+/* 空间不足时同一面板独占当前栏。来源不卸载，退回时保留查询与草稿。 */
+.app-side-layout[data-split-layout='stack'] > .app-side-source {
+  display: none;
+}
+
+.app-side-layout[data-document-flow] > .app-side-source {
+  overflow: visible;
+}
+
+.app-side-layout[data-document-flow]:not([data-split-layout='inactive']) {
+  min-height: 100dvh;
+}
+
+.app-side-layout[data-document-flow] > :is(.app-side-target, .app-split-divider) {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+}

@@ -22,8 +22,8 @@ export function defaultTestingBatch(batches) {
 
 export const TESTING_REPORT_FRESHNESS = {
   historical: '历史批次',
-  unverified: '当前源码一致性未证明',
-  unknown: '报告的源码归属待核对',
+  unverified: '与当前工作区版本一致性未证明',
+  unknown: '报告的受测版本待核对',
 }
 
 const statuses = {
@@ -37,6 +37,29 @@ const statuses = {
   missing: { label: '暂无回执' },
   unreadable: { label: '暂无可读回执' },
   omitted: { label: '本批无记录' },
+}
+
+const chainFilters = [
+  { value: 'all', label: '全部', matches: () => true },
+  { value: 'pending', label: '待复验', matches: (chain) => chain.state === 'pending' },
+  { value: 'missing', label: '含缺失环节', matches: (chain) => chain.recordedCount < chain.steps.length },
+  { value: 'blocked', label: '当批阻断', matches: (chain) => ['failed', 'blocked'].includes(chain.state) },
+  { value: 'gap', label: '查证据缺口', matches: (chain) => chain.state !== 'passed' },
+]
+
+export function testingChainMatrix(groups, filter) {
+  const entries = groups.flatMap((group) => group.chains)
+  const selected = chainFilters.find(({ value }) => value === filter) || chainFilters[0]
+  return {
+    visible: groups.map((group) => ({
+      ...group, chains: group.chains.filter(selected.matches),
+    })).filter(({ chains: items }) => items.length),
+    options: chainFilters.map(({ value, label, matches }) => ({ value, label, count: entries.filter(matches).length })),
+    total: entries.length,
+    recorded: entries.filter((chain) => chain.recorded).length,
+    steps: entries.reduce((sum, chain) => sum + chain.steps.length, 0),
+    recordedSteps: entries.reduce((sum, chain) => sum + chain.recordedCount, 0),
+  }
 }
 
 export function buildTestingChainOverview({ audit, batches, inactiveBatchStatus, hasInvalidBatches }) {
@@ -60,6 +83,7 @@ export function buildTestingChainOverview({ audit, batches, inactiveBatchStatus,
         return {
           key: step.key,
           label: step.label,
+          state: status,
           status: statuses[status],
           recorded: Boolean(recorded),
           changed: changedSteps.has(step.key),
@@ -75,11 +99,13 @@ export function buildTestingChainOverview({ audit, batches, inactiveBatchStatus,
       return {
         key: chain.key,
         label: chain.label,
+        state: status,
         status: statuses[status],
         recorded: observed ? statuses[observed.status] : null,
         definitionStatus,
         otherBatch,
         steps,
+        changedCount: steps.filter((step) => step.changed).length,
         recordedCount,
       }
     }),

@@ -5,13 +5,11 @@ import {
 } from '@ant-design/icons'
 import { Alert, Button, Space, Typography } from 'antd'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { message, modal } from '@/common/utils/antdApp'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import { DevQualityChecksNavigation } from '../components/DevCiNavigation.jsx'
-import { WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchSurface, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import { useDevTestingMobileNavigation } from '../components/DevTestingMobileNavigation.jsx'
-import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevTestingEnvironment from '../components/DevTestingEnvironment.jsx'
 import {
   DEFAULT_VIEW,
@@ -19,25 +17,16 @@ import {
   DEV_QUALITY_GATE_GOVERNANCE_FILTERS,
   DEV_QUALITY_GATE_GAP_RANGES,
   DEV_QUALITY_GATE_GAP_RISKS,
-  DEV_QUALITY_GATE_PROFILES,
-  WORKSPACE_VIEW_ITEMS,
   getQualityGateViewGroup,
   getQualityGateEnvironment,
   buildQualityGateViewSearch,
   createDevQualityGateClient,
-  createQualityGateIdempotencyKey,
   parseQualityGateSearch,
   selectDisplayedQualityGateOperation,
 } from '../config/devQualityGates.mjs'
-import {
-  PROFILE_LABELS,
-  mergeOperationIntoSummary,
-  qualityGateViewStatus,
-} from '../config/qualityGatePresentation.mjs'
 import { ContextStrip } from '../components/quality-gates/QualityGateContextStrip.jsx'
-import { ServerCiEvidencePanel } from '../components/quality-gates/ServerCiEvidencePanel.jsx'
 import {
-  LocalDiagnosticsActions,
+  LocalDiagnosticsSummary,
   RunView,
 } from '../components/quality-gates/QualityGateRunView.jsx'
 import {
@@ -52,7 +41,6 @@ const { Title } = Typography
 const POLL_INTERVAL_MS = 1500
 
 const EMPTY_VIEW_STATE = Object.freeze({
-  server: Object.freeze({}),
   run: Object.freeze({ profile: '', operation: '' }),
   governance: Object.freeze({ q: '', filter: 'relevant', guide: 'catalog' }),
   gaps: Object.freeze({ range: 'current', risk: 'all' }),
@@ -73,18 +61,14 @@ export default function DevQualityGatesPage() {
   const client = useMemo(() => createDevQualityGateClient(), [])
   const titleRef = useRef(null)
   const readingReturnFocus = useRef(location.state?.flowRestoreFrame?.focus)
-  const cancelButtonRef = useRef(null)
-  const lastWorkspaceView = useRef('run')
+  const initialFocusDone = useRef(false)
   const viewValuesRef = useRef({
-    server: { ...EMPTY_VIEW_STATE.server },
     run: { ...EMPTY_VIEW_STATE.run },
     governance: { ...EMPTY_VIEW_STATE.governance },
     gaps: { ...EMPTY_VIEW_STATE.gaps },
   })
   const summaryRequestRef = useRef(0)
   const viewRequestRef = useRef(0)
-  const idempotencyRef = useRef(new Map())
-  const mutationRef = useRef(false)
   const [summary, setSummary] = useState(null)
   const [initialLoading, setInitialLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -93,8 +77,8 @@ export default function DevQualityGatesPage() {
     view: DEFAULT_VIEW,
     ...EMPTY_ASYNC_VIEW_STATE,
   })
+  const [planRevision, setPlanRevision] = useState(0)
   const [viewRefresh, setViewRefresh] = useState(0)
-  const [actionProfile, setActionProfile] = useState('')
 
   const operationIds = useMemo(
     () => summary?.operations?.map((operation) => operation.id) || null,
@@ -106,6 +90,7 @@ export default function DevQualityGatesPage() {
   )
   const activeView = parsed.view
   const activeGroup = getQualityGateViewGroup(activeView)
+  const gaps = activeView === 'gaps'
   const standalone = Boolean(import.meta.env.PLUSH_STANDALONE_WORKBENCH)
   const viewKey = JSON.stringify([activeView, parsed.values.filter, parsed.values.q, parsed.values.range, parsed.values.risk])
   const activeViewState =
@@ -114,20 +99,29 @@ export default function DevQualityGatesPage() {
       : parsed.valid && (activeView === 'governance' || activeView === 'gaps')
         ? LOADING_ASYNC_VIEW_STATE
         : EMPTY_ASYNC_VIEW_STATE
+  const riskKey = gaps && location.hash.startsWith('#quality-risk-')
+    ? location.hash.slice('#quality-risk-'.length)
+    : location.state?.qualityRisk
   const governanceState = activeView === 'governance' ? activeViewState : EMPTY_ASYNC_VIEW_STATE
   const governanceValues = activeView === 'governance' ? parsed.values : viewValuesRef.current.governance
 
   useEffect(() => {
-    if (readingReturnFocus.current) return undefined
-    const frame = window.requestAnimationFrame(() => titleRef.current?.focus())
+    if (readingReturnFocus.current || initialFocusDone.current) return undefined
+    const risk = gaps && riskKey
+    if (risk && activeViewState.loading) return undefined
+    const frame = window.requestAnimationFrame(() => {
+      initialFocusDone.current = true
+      const detail = risk && document.getElementById(`quality-risk-${risk}`)
+      if (detail) {
+        detail.focus({ preventScroll: true })
+        detail.scrollIntoView({ block: 'nearest' })
+      } else titleRef.current?.focus()
+    })
     return () => window.cancelAnimationFrame(frame)
-  }, [])
+  }, [gaps, riskKey, location.key, activeViewState.loading])
 
   useEffect(() => {
     if (!parsed.valid) return
-    if (getQualityGateViewGroup(activeView) === 'workspace') {
-      lastWorkspaceView.current = activeView
-    }
     viewValuesRef.current[activeView] = {
       ...viewValuesRef.current[activeView],
       ...parsed.values,
@@ -135,10 +129,9 @@ export default function DevQualityGatesPage() {
   }, [activeView, parsed.valid, parsed.values])
 
   useEffect(() => {
-    if (!parsed.valid) return
-    const search = parsed.canonicalSearch || (parsed.canonicalMissingView && buildQualityGateViewSearch(DEFAULT_VIEW))
+    const search = parsed.canonicalSearch
     if (search && window.location.pathname === location.pathname) setSearchParams(search, { replace: true, state: location.state })
-  }, [location.pathname, location.state, parsed.canonicalMissingView, parsed.canonicalSearch, parsed.valid, setSearchParams])
+  }, [location.pathname, location.state, parsed.canonicalSearch, setSearchParams])
 
   const loadSummary = useCallback(
     async ({ quiet = false, signal } = {}) => {
@@ -171,14 +164,18 @@ export default function DevQualityGatesPage() {
   )
 
   useEffect(() => {
+    if (gaps) return undefined
     const controller = new AbortController()
     loadSummary({ quiet: true, signal: controller.signal })
-    return () => controller.abort()
-  }, [loadSummary])
+    return () => {
+      controller.abort()
+      summaryRequestRef.current += 1
+    }
+  }, [loadSummary, gaps])
 
   const currentOperation = summary?.currentOperation
   const polling = Boolean(
-    currentOperation &&
+    !gaps && currentOperation &&
     DEV_QUALITY_GATE_ACTIVE_STATUSES.includes(currentOperation.status)
   )
   useEffect(() => {
@@ -201,7 +198,7 @@ export default function DevQualityGatesPage() {
   }, [loadSummary, polling])
 
   useEffect(() => {
-    if (!parsed.valid || ['server', 'run'].includes(activeView)) {
+    if (!parsed.valid || activeView === 'run') {
       viewRequestRef.current += 1
       setViewState({
         view: activeView,
@@ -289,7 +286,12 @@ export default function DevQualityGatesPage() {
       const nextValues = { ...parsed.values, ...values }
       viewValuesRef.current[activeView] = nextValues
       const nextSearch = buildQualityGateViewSearch(activeView, nextValues)
-      setSearchParams(new URLSearchParams(nextSearch.slice(1)), { state: location.state })
+      const nextState = { ...location.state }
+      if (activeView === 'gaps') {
+        delete nextState.qualityGate
+        delete nextState.qualityRisk
+      }
+      setSearchParams(new URLSearchParams(nextSearch.slice(1)), { state: nextState })
     },
     [activeView, location.state, parsed.values, setSearchParams]
   )
@@ -298,110 +300,35 @@ export default function DevQualityGatesPage() {
     if (['governance', 'gaps'].includes(activeView)) {
       setViewRefresh((value) => value + 1)
     }
-    await loadSummary()
+    if (activeView === 'run') setPlanRevision((value) => value + 1)
+    if (activeView !== 'gaps') await loadSummary()
   }, [activeView, loadSummary])
-
-  const start = useCallback(
-    async (profile) => {
-      if (
-        mutationRef.current ||
-        !parsed.valid ||
-        !DEV_QUALITY_GATE_PROFILES.includes(profile)
-      ) {
-        return
-      }
-      mutationRef.current = true
-      setActionProfile(profile)
-      let idempotencyKey = idempotencyRef.current.get(profile)
-      if (!idempotencyKey) {
-        idempotencyKey = createQualityGateIdempotencyKey(profile)
-        idempotencyRef.current.set(profile, idempotencyKey)
-      }
-      try {
-        const result = await client.start(profile, idempotencyKey)
-        idempotencyRef.current.delete(profile)
-        setSummary((current) =>
-          mergeOperationIntoSummary(current, result.operation)
-        )
-        updateViewValues({ profile, operation: result.operation.id })
-        message.success(
-          result.reused
-            ? `已恢复${PROFILE_LABELS[profile]}的原运行记录`
-            : `${PROFILE_LABELS[profile]}已启动`
-        )
-        await loadSummary({ quiet: true })
-      } catch (error) {
-        if (error?.name !== 'AbortError') {
-          message.error(
-            '质量门禁请求结果尚未确认，请核对当前状态；再次操作将恢复原请求。'
-          )
-        }
-      } finally {
-        mutationRef.current = false
-        setActionProfile('')
-      }
-    },
-    [client, loadSummary, parsed.valid, updateViewValues]
-  )
-
-  const cancel = useCallback(
-    (operation) => {
-      modal.confirm({
-        maskClosable: true,
-        centered: true,
-        title: '确认取消当前门禁？',
-        content:
-          '将停止当前测试，并等待一次性数据库、容器、进程和运行锁完成清理。已完成阶段仍会保留，页面不会自动重试。',
-        okText: '确认取消',
-        okButtonProps: { danger: true },
-        cancelText: '继续运行',
-        afterClose: () => cancelButtonRef.current?.focus(),
-        onOk: async () => {
-          if (mutationRef.current) return
-          mutationRef.current = true
-          try {
-            const next = await client.cancel(operation.id)
-            setSummary((current) => mergeOperationIntoSummary(current, next))
-            message.info('正在停止测试并等待清理读回')
-            await loadSummary({ quiet: true })
-          } catch {
-            message.error('取消请求未完成，请刷新状态后再判断。')
-          } finally {
-            mutationRef.current = false
-          }
-        },
-      })
-    },
-    [client, loadSummary]
-  )
 
   const displayedOperation = selectDisplayedQualityGateOperation(summary, {
     operationId: parsed.values.operation,
     profile: parsed.values.profile,
   })
-  const busy = summary?.busy?.active || Boolean(actionProfile)
-  const canRun = Boolean(
-    !import.meta.env.PLUSH_STANDALONE_WORKBENCH &&
-    parsed.valid &&
-    summary?.environment?.disposableDatabaseReady &&
-    !busy &&
-    !initialLoading
-  )
-  const serverRefreshing = activeView === 'server' && refreshing
-  const contextError = serverRefreshing ? '' : summaryError
-  const displayedStatus = qualityGateViewStatus(
-    serverRefreshing ? null : summary,
-    activeView,
-    contextError
+  const environment = getQualityGateEnvironment(activeView, standalone)
+  const refreshButton = (
+    <Button
+      aria-label="刷新门禁状态"
+      title="刷新门禁状态"
+      type="text"
+      icon={<ReloadOutlined aria-hidden="true" />}
+      loading={(!gaps && refreshing) || activeViewState.loading}
+      onClick={refresh}
+    />
   )
   const contextStrip = (
     <ContextStrip
       summary={summary}
-      status={displayedStatus}
+      status={summary?.status}
       view={activeView}
-      summaryError={contextError}
+      summaryError={summaryError}
       standalone={standalone}
       flat={activeView === 'run' && !standalone}
+      environment={environment}
+      refreshing={refreshing}
     />
   )
 
@@ -416,7 +343,7 @@ export default function DevQualityGatesPage() {
               {menuTrigger}
               <SafetyCertificateOutlined className="erp-dev-quality-header__icon" />
               <Title ref={titleRef} tabIndex={-1} level={1}>
-                CI 与门禁
+                {gaps ? '改动核对' : '质量门禁'}
               </Title>
             </Space>
           </div>
@@ -427,31 +354,18 @@ export default function DevQualityGatesPage() {
         }}
       />
 
-      <main className="erp-dev-quality-shell erp-dev-testing-surface">
-        <WorkbenchToolbar
-          className="erp-dev-testing-report-toolbar"
-          tools={
-            <>
-              <Button type="link" onClick={() => selectView(activeGroup === 'governance' ? lastWorkspaceView.current : 'governance')}>
-                {activeGroup === 'governance' ? '返回门禁检查' : '查看规则'}
-              </Button>
-              <Button icon={<ReloadOutlined />} loading={refreshing || activeViewState.loading} onClick={refresh}>
-                刷新门禁状态
-              </Button>
-            </>
-          }
-        >
-          {activeGroup !== 'governance' ? (
+      <main className="erp-dev-quality-shell">
+        {activeView === 'run' ? (
+          <WorkbenchToolbar surface tools={<><DevTestingEnvironment compact context={environment} />{refreshButton}</>}>
             <DevQualityChecksNavigation
               value={activeGroup}
               onChange={(group) => {
                 if (group === 'closeout') navigate('/__dev/testing?view=closeout', { state: location.state })
-                else selectView(group === 'workspace' ? lastWorkspaceView.current : group)
               }}
               disabled={!parsed.valid}
             />
-          ) : null}
-        </WorkbenchToolbar>
+          </WorkbenchToolbar>
+        ) : null}
         {!parsed.valid ? (
           <Alert
             type="warning"
@@ -476,64 +390,38 @@ export default function DevQualityGatesPage() {
         <section
           className="erp-dev-quality-group-panel"
           id={`quality-gates-group-panel-${activeGroup}`}
-          role={activeGroup === 'governance' ? undefined : 'tabpanel'}
-          aria-labelledby={activeGroup === 'governance' ? undefined : `quality-gates-group-tab-${activeGroup}`}
+          role={activeView === 'run' ? 'tabpanel' : undefined}
+          aria-labelledby={activeView === 'run' ? `quality-gates-group-tab-${activeGroup}` : undefined}
         >
-          <div className={`erp-dev-testing-scope${activeGroup === 'workspace' ? ' erp-dev-quality-local-scope' : ''}`}>
-            <DevTestingEnvironment compact={activeGroup === 'workspace'} context={getQualityGateEnvironment(activeView, standalone)} />
-            <div hidden={activeGroup !== 'workspace'}>
-              <DevTaskNav
-                idPrefix="quality-gates"
-                ariaLabel={standalone ? '服务端检查内容' : '本地检查内容'}
-                items={WORKSPACE_VIEW_ITEMS.map(({ value, label }) => ({ value, label: value === 'run' && standalone ? '诊断历史' : label }))}
-                value={activeView}
-                onChange={selectView}
-                disabled={!parsed.valid}
-                compact
-                className="erp-dev-quality-workspace-tabs"
-              />
-            </div>
-          </div>
-          {activeView !== 'run' || standalone ? contextStrip : null}
-
           <section className="erp-dev-quality-content" aria-busy={activeViewState.loading}>
-            <div
-              id={`quality-gates-panel-${activeView}`}
-              role={activeGroup === 'workspace' ? 'tabpanel' : undefined}
-              aria-labelledby={activeGroup === 'workspace' ? `quality-gates-tab-${activeView}` : undefined}
-            >
-              {parsed.valid && activeView === 'server' ? (
-                <ServerCiEvidencePanel
-                  inlineHistory
-                  showEmptyState={false}
-                  stale={serverRefreshing || Boolean(summaryError)}
-                  summary={summary}
-                />
-              ) : null}
+            <div id={`quality-gates-panel-${activeView}`}>
               {parsed.valid && activeView === 'run' ? (
-                <>
-                  {!import.meta.env.PLUSH_STANDALONE_WORKBENCH ? <LocalDiagnosticsActions
+                <WorkbenchSurface className="erp-workbench-stack">
+                  {standalone ? contextStrip : null}
+                  {!standalone ? <LocalDiagnosticsSummary
                     context={contextStrip}
                     summary={summary}
                     initialLoading={initialLoading}
-                    canRun={canRun}
-                    actionProfile={actionProfile}
-                    profile={parsed.values.profile || 'strict'}
-                    onProfileChange={(profile) => updateViewValues({ profile })}
-                    onStart={start}
-                  /> : <Alert type="info" showIcon message="完整测试由 GitLab CI 执行。此处保留本执行端的诊断历史；本地 full / strict 请在开发机工作台运行。" />}
+                    revision={planRevision}
+                    operation={displayedOperation}
+                    summaryError={summaryError}
+                    refreshing={refreshing}
+                  /> : <Alert type="info" showIcon message="完整测试由 GitLab CI 执行。此处只读服务端诊断历史。" />}
                   <RunView
+                    stale={Boolean(summaryError)}
+                    requestedId={parsed.values.operation}
                     summary={summary}
                     operation={displayedOperation}
-                    previewProfile={parsed.values.profile || 'strict'}
-                    actionProfile={actionProfile}
-                    onCancel={cancel}
-                    cancelButtonRef={cancelButtonRef}
                     standalone={standalone}
                   />
-                </>
+                </WorkbenchSurface>
               ) : null}
-              <QualityGateRulesView active={parsed.valid && activeView === 'governance'} guide={governanceValues.guide} onGuide={(guide) => updateViewValues({ guide })}>
+              <QualityGateRulesView
+                active={parsed.valid && activeView === 'governance'}
+                guide={governanceValues.guide}
+                onGuide={(guide) => updateViewValues({ guide })}
+                tools={activeView === 'governance' ? <>{contextStrip}{refreshButton}</> : null}
+              >
                 <GovernanceView
                   data={governanceState.data}
                   loading={governanceState.loading}
@@ -549,6 +437,20 @@ export default function DevQualityGatesPage() {
               </QualityGateRulesView>
               {parsed.valid && activeView === 'gaps' ? (
                 <GapsView
+                  selectedKey={riskKey}
+                  gateKey={location.state?.qualityGate}
+                  onSelect={(key, gate) => {
+                    // 等地址对应的唯一详情挂载后再归还焦点。
+                    readingReturnFocus.current = null
+                    initialFocusDone.current = false
+                    navigate({ search: location.search, hash: `#quality-risk-${key}` }, { state: { ...location.state, qualityRisk: key, qualityGate: gate }, replace: true, preventScrollReset: true })
+                  }}
+                  tools={(
+                    <>
+                      <DevTestingEnvironment compact context={environment} />
+                      {refreshButton}
+                    </>
+                  )}
                   data={activeViewState.data}
                   loading={activeViewState.loading}
                   error={activeViewState.error}

@@ -1,7 +1,6 @@
 .mobile-workflow-tracking {
   display: grid;
   gap: 6px;
-  margin: 0 12px;
   padding-bottom: 16px;
   color: var(--erp-text);
 }
@@ -20,8 +19,7 @@
   z-index: 4;
   display: grid;
   gap: 5px;
-  padding-block: 4px;
-  background: var(--erp-page-bg);
+  padding: 4px var(--task-list-inset);
 }
 
 .mobile-workflow-tracking-status {
@@ -43,5 +41,6 @@
 
 .mobile-workflow-tracking-list {
   display: grid;
+  margin-inline: var(--task-list-inset);
   gap: var(--erp-work-item-gap);
 }

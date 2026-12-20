@@ -1,5 +1,6 @@
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { createDashboardTaskScenarios } from './dashboardTaskScenarios.mjs'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 const assertNear = (assert, actual, expected, label) => {
   assert.ok(Math.abs(actual - expected) <= 1, `${label}：${actual}px，预期 ${expected}px`)
@@ -7,7 +8,7 @@ const assertNear = (assert, actual, expected, label) => {
 
 function readShortcutToolbar(command) {
   return command.evaluate((toolbar) => {
-    const scrollTop = toolbar.closest('.erp-admin-content').scrollTop
+    const { scrollTop } = toolbar.closest('.erp-admin-content')
     const box = (node) => {
       const { left, right, top, bottom, width, height } = node.getBoundingClientRect()
       return { left, right, top: top + scrollTop, bottom: bottom + scrollTop, width, height }
@@ -32,8 +33,14 @@ function readShortcutToolbar(command) {
       return total + box(child).width
     }, (children.length - 1) * gap)
     return {
-      chips, gap, requiredWidth, search: box(search), filter: box(filter), toolbar: box(toolbar),
-      availableWidth, quick: box(rail.parentElement),
+      chips,
+      gap,
+      requiredWidth,
+      search: box(search),
+      filter: box(filter),
+      toolbar: box(toolbar),
+      availableWidth,
+      quick: box(rail.parentElement),
     }
   })
 }
@@ -113,7 +120,13 @@ function createShortcutFlowScenario(base, assert) {
         justFits.availableWidth - justFits.requiredWidth <= 4,
         `应测到工具栏刚好能排下的宽度，剩余 ${justFits.availableWidth - justFits.requiredWidth}px`)
       assertShortcutToolbarRow(assert, justFits, '临界宽度的待我处理')
+      await page.setViewportSize({ width: 620, height: 900 })
+      await waitForFiniteAnimations(page)
+      const compact = await readShortcutToolbar(command)
+      assertNear(assert, compact.search.top + compact.search.height / 2, compact.filter.top + compact.filter.height / 2, '窄栏保留搜索和筛选同排')
+      assert.ok(compact.search.width >= 248 && compact.search.width < compact.availableWidth)
       await page.setViewportSize(desktop)
+      await waitForFiniteAnimations(page)
 
       const searchNode = await search.elementHandle()
       const before = await readShortcutToolbar(command)
@@ -196,7 +209,12 @@ export function createWorkCenterPaginationScenarios(deps) {
             return {
               name: label.textContent,
               count: value.textContent,
-              left, right, top, bottom, width, height,
+              left,
+              right,
+              top,
+              bottom,
+              width,
+              height,
               before: labelBox.left - left - parseFloat(style.borderLeftWidth),
               between: valueBox.left - labelBox.right,
               after: right - valueBox.right - parseFloat(style.borderRightWidth),
@@ -205,8 +223,11 @@ export function createWorkCenterPaginationScenarios(deps) {
             }
           })
           return {
-            chips, left: groupBox.left, right: groupBox.right,
-            columnGap: parseFloat(columnGap), rowGap: parseFloat(rowGap),
+            chips,
+            left: groupBox.left,
+            right: groupBox.right,
+            columnGap: parseFloat(columnGap),
+            rowGap: parseFloat(rowGap),
           }
         })
         assert.equal(layout.chips.length, 3)
@@ -386,6 +407,7 @@ export function createWorkCenterPaginationScenarios(deps) {
         await rows.first().click({ position: { x: 5, y: 5 } })
         const taskDrawer = page.locator('.ant-drawer').filter({ hasText: '核对出货资料与数量 86' })
         await taskDrawer.waitFor()
+        await page.waitForFunction(() => Boolean(document.activeElement?.closest('.erp-task-action-drawer-root')))
         await page.keyboard.press('Escape')
         await taskDrawer.waitFor({ state: 'hidden' })
         assert.equal(await search.inputValue(), keyword)

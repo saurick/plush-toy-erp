@@ -1,5 +1,5 @@
 import { WorkflowTaskDiscoveryCatalog as tasks } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
-import { PermissionLabel } from '../../common/consts/permissions.generated.mjs'
+import { PermissionCode, PermissionLabel } from '../../common/consts/permissions.generated.mjs'
 import { getRoleDisplayName } from '../../erp/utils/roleKeys.mjs'
 import { buildDevBusinessChainProjection } from './devBusinessChainProjection.mjs'
 
@@ -13,7 +13,8 @@ const purchase = (key) => chainStep('purchase_to_inventory', key)
 const production = (key) => chainStep('production_to_inventory', key)
 const delivery = (key) => chainStep('delivery_to_settlement', key)
 const finance = (key) => chainStep('finance_payment_and_reversal', key)
-const wip = (key) => transition('fact.production_wip_batch', key)
+const productionChecks = Object.freeze(['production-completion'])
+const wip = (key) => ({ ...transition('fact.production_wip_batch', key), verificationRuleIds: productionChecks })
 const quality = (key) => transition('fact.quality_inspection', key)
 const advance = {
   register: [finance('payment_order:starts_process:finance_payment_process')],
@@ -22,8 +23,21 @@ const advance = {
   ],
   balance: [finance('finance_payment:posts_fact:finance_allocation')],
 }
+// Assignment and maintaining an arrival date leave the current lifecycle
+// state intact. Keep their actual commands separate from state transitions.
+const assignment = {
+  verificationRuleIds: productionChecks,
+  command: 'execute_production_wip_action:ASSIGN_EXECUTION',
+  machineKey: 'fact.production_wip_batch',
+  roleKeys: ['production'],
+  permissionKeys: [PermissionCode.PRODUCTION_WIP_ASSIGN],
+  input: '未分派的在制批次',
+  result: '本批已确定加工方式和责任方，尚未开工',
+  condition: '按冻结路线选择本厂或外发，外发时核对合同和用料。',
+  sourceRefs: ['server/internal/service/jsonrpc_production_wip.go', 'server/internal/data/production_wip_repo.go'],
+}
 const processing = {
-  route: [wip('PLANNED->SPLIT')],
+  route: [assignment],
   internal: [
     wip('PLANNED->IN_PROGRESS'),
     wip('IN_PROGRESS->WAITING_QUALITY'),
@@ -33,9 +47,20 @@ const processing = {
   return: [wip('OUTSOURCED->WAITING_QUALITY'), wip('OUTSOURCED->ACCEPTED')],
 }
 const inspection = {
+  continue: [{
+    command: 'execute_production_wip_action:TRANSFER_TO_NEXT_OPERATION',
+    verificationRuleIds: productionChecks,
+    machineKey: 'fact.production_wip_batch',
+roleKeys: ['production'],
+    permissionKeys: [PermissionCode.PRODUCTION_WIP_EXECUTE],
+    input: '已验收批次、剩余可移交量',
+result: '下道工序的待安排批次',
+    condition: '核对冻结工序路线和原批次可移交量，按实际数量移交。',
+    sourceRefs: assignment.sourceRefs,
+  }],
   inspect: [
-    quality('SUBMITTED->PASSED'),
-    quality('SUBMITTED->REJECTED'),
+    { ...quality('SUBMITTED->PASSED'), verificationRuleIds: productionChecks },
+    { ...quality('SUBMITTED->REJECTED'), verificationRuleIds: productionChecks },
     wip('WAITING_QUALITY->ACCEPTED'),
     wip('WAITING_QUALITY->REJECTED'),
   ],
@@ -70,6 +95,16 @@ export const FULFILLMENT_RELATION_REFS = Object.freeze({
   customer_advance: advance,
   purchasing: {
     source: [purchase('purchase_order:starts_process:purchase_approval')],
+    follow: [{
+      command: 'update_purchase_order_delivery',
+      verificationRuleIds: ['purchase-source-order'],
+      machineKey: 'source.purchase_order',
+      permissionKeys: [PermissionCode.PURCHASE_ORDER_READ, PermissionCode.PURCHASE_ORDER_UPDATE],
+      input: '对应供应商、物料和单位的采购行',
+      result: '该采购行的预计到货日期',
+      condition: '按用料来源核对采购行。交期只供跟进，合格入库后再查可领量。',
+      sourceRefs: ['server/internal/service/jsonrpc_purchase_order_terms.go', 'server/internal/data/purchase_order_terms_repo.go'],
+    }],
     approval: [
       purchase('purchase_task:calls_domain_command:purchase_approval'),
     ],
@@ -103,7 +138,8 @@ export const FULFILLMENT_RELATION_REFS = Object.freeze({
   cutting_issue: {
     create: [sales('effective_bom:creates_source:production_order')],
     release: [production('released_production_order:posts_fact:wip_batch')],
-    plan: [wip('PLANNED->SPLIT')],
+    plan: [assignment],
+    contract: [chainStep('outsourcing_to_inventory', 'outsourcing_order:posts_fact:outsourcing_issue')],
     issue: [wip('PLANNED->OUTSOURCED')],
   },
   cutting_return: {
@@ -119,14 +155,25 @@ export const FULFILLMENT_RELATION_REFS = Object.freeze({
   },
   finished_quality: {
     quality: [
-      production('finished_goods_lot:requires:finished_quality'),
+      production('wip_batch:requires:finished_quality'),
       quality('SUBMITTED->REJECTED'),
     ],
+    needle: inspection.inspect.slice(0, 2),
+    sampling: inspection.inspect.slice(0, 2),
+    customer: inspection.inspect.slice(0, 2),
     passed: [wip('WAITING_QUALITY->ACCEPTED')],
   },
   packaging: {
-    version: [production('finished_quality:requires:packaging_confirmation')],
-    pack: [production('packaging_confirmation:posts_fact:packaging_execution')],
+    version: [production('released_production_order:requires:packaging_confirmation')],
+    pack: [{
+      ...assignment,
+roleKeys: ['warehouse'],
+permissionKeys: [PermissionCode.WAREHOUSE_PACKAGING_EXECUTE],
+      input: '按收仓单移交的包装批次',
+result: '已分派至本厂的包装批次',
+      condition: '仓库把已绑定收仓单的包装批安排为本厂办理。安排后仍待开工，开始包装时核对同一生产行的包材确认。',
+      sourceRefs: [...assignment.sourceRefs, 'server/internal/biz/production_wip.go'],
+    }, production('packaging_confirmation:posts_fact:packaging_execution')],
   },
   shipment: {
     prepare: [
@@ -164,6 +211,13 @@ const requireValue = (value, key) => {
   if (!value) throw new Error(`Unknown fulfillment relation: ${key}`)
   return value
 }
+// A stage can be a command or a state transition with no independent
+// business-chain step. Resolve its checks from the same fulfillment binding.
+export function fulfillmentStageRuleIds({ stageKey, substepKey }) {
+  const bindings = FULFILLMENT_RELATION_REFS[stageKey]?.[substepKey || ''] || []
+  return [...new Set(bindings.flatMap((ref) => ref.verificationRuleIds || []))]
+}
+
 export const EMPTY_RELATION_FILTERS = Object.freeze({
   role: 'all',
   machine: 'all',
@@ -253,7 +307,20 @@ export function buildFulfillmentRelations(catalog) {
           : stage
         return bindings.map((ref) => {
           let action
-          if (ref.chainKey) {
+          if (ref.command) {
+            const flow = requireValue(catalog.flows.find((item) => item.key === ref.machineKey), ref.machineKey)
+            action = {
+              ...ref,
+              key: ref.command,
+              label: substep.label,
+              chainKey: stage.business_chain,
+              roleKeys: ref.roleKeys || substep.role_keys,
+              responsibilityMode: 'human',
+              machineKeys: [flow.key],
+              relatedMachineKeys: [flow.key],
+              transitions: [],
+            }
+          } else if (ref.chainKey) {
             action = requireValue(
               actions.get(`${ref.chainKey}/${ref.stepKey}`),
               `${ref.chainKey}/${ref.stepKey}`

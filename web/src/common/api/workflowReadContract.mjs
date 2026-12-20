@@ -128,6 +128,7 @@ export function requireWorkflowTaskHandlingChainResponse(result, { view = 'task'
         ['ready', 'blocked', 'done', 'rejected', 'withdrawn'].includes(
           item.task_status_key
         ) &&
+        (item.completed_at == null || Number.isSafeInteger(item.completed_at)) &&
         typeof item.owner_role_key === 'string'
     )
   ) {

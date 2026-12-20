@@ -4,7 +4,7 @@ import { getFinanceStatement } from '../../api/operationalFactApi.mjs'
 import { listAllCustomers, listAllSuppliers } from '../../api/masterDataOrderApi.mjs'
 import { BusinessDataTable, BusinessOperationPanel, SelectFilter } from '../business-list/BusinessListLayout.jsx'
 import { DateRangeFilter } from '../business-list/BusinessDateInputs.jsx'
-import { downloadBusinessListCSV } from '../business-list/BusinessListToolbarActions.jsx'
+import { downloadBusinessList } from '../business-list/BusinessListToolbarActions.jsx'
 import { BUSINESS_CURRENCY_OPTIONS } from '../../utils/masterDataOrderView.mjs'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
 import { financeStatementKindLabel } from '../../utils/financePaymentFilters.mjs'
@@ -87,7 +87,7 @@ export default function FinanceStatementPanel({ canReadReceivables, canReadPayab
         { date: captured.date_to, number: '本期减少', amount: captured.decrease },
         { date: captured.date_to, number: '期末余额', balance: captured.closing },
       ]
-      downloadBusinessListCSV({ filename: `期间对账-${captured.counterparty_type}-${captured.counterparty_id}-${captured.currency}-${captured.date_from}-${captured.date_to}.csv`, columns, rows: summary })
+      await downloadBusinessList({ current: () => revision === request.current, filename: `期间对账-${captured.counterparty_type}-${captured.counterparty_id}-${captured.currency}-${captured.date_from}-${captured.date_to}`, columns, rows: summary })
     } catch (err) { if (revision === request.current) setError(getActionErrorMessage(err, '导出期间对账')) }
     finally { setExporting(false) }
   }
@@ -114,7 +114,11 @@ export default function FinanceStatementPanel({ canReadReceivables, canReadPayab
           </>
         )}
         primaryAction={<Button type="primary" loading={busy} disabled={!filter.counterparty_id || !filter.date_from || !filter.date_to || filter.date_from > filter.date_to} onClick={() => load(1, true)}>查询对账</Button>}
-        actions={<Button disabled={!statement || busy} loading={exporting} onClick={exportRows}>导出对账单</Button>}
+        actions={
+          <Space wrap>
+            <Button disabled={!statement || busy} loading={exporting} onClick={exportRows}>导出对账单</Button>
+          </Space>
+        }
       />
       <p className="erp-business-inline-note">按中国日期、财务确认入账时间计算，含预收预付、退款和冲销。正数为应收或应付，负数为预收或预付净额。未录入的期初账款不在本表内。</p>
       {error ? <Alert type="error" showIcon message={error} /> : null}

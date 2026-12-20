@@ -44,13 +44,13 @@ export function createPermissionAccessLayoutScenarios() {
           }
         }
         return {
-          moduleChoices: read('.erp-role-effective-access__toolbar > .erp-filter-field'),
+          moduleChoices: read('.erp-role-effective-access__modules'),
           filters: read('.erp-role-effective-access__filters'),
           results: read('.erp-role-effective-access__results'),
           header: read('.erp-role-effective-access__table .ant-table-thead'),
           module: read('.erp-role-effective-access__module'),
           pageRow: read('.erp-role-effective-access__page'),
-          footer: read('.erp-role-center-footer'),
+          impact: read('.erp-role-permission-impact'),
           pageWidth: document.documentElement.clientWidth,
           pageScrollWidth: document.documentElement.scrollWidth,
         }
@@ -69,7 +69,7 @@ export function createPermissionAccessLayoutScenarios() {
       assert(
         metrics.results.height >= 160 &&
           metrics.results.scrollHeight > metrics.results.clientHeight &&
-          metrics.results.bottom <= metrics.footer.y &&
+          metrics.results.bottom <= metrics.impact.y &&
           metrics.pageScrollWidth <= metrics.pageWidth + 1,
         `访问结果应在可用区域独立滚动: ${JSON.stringify(metrics)}`
       )
@@ -119,20 +119,18 @@ export function createPermissionAccessLayoutScenarios() {
         await page.locator('.erp-role-effective-access__module').innerText(),
         /基础资料/u
       )
-      await moduleChoices.getByRole('button', { name: '不限', exact: true }).click()
+      await moduleChoices.getByRole('button', { name: /^全部模块/u }).click()
       await filters.getByRole('button', { name: /^全部/u }).click()
       assert.equal(await rows.count(), allCount, '恢复筛选应完整恢复访问结果')
 
-      await page
-        .getByText('查看功能与页面操作的对应关系', { exact: true })
-        .click()
-      assert.equal(
-        await page.locator('.erp-role-permission-impact').getAttribute('open'),
-        ''
-      )
-      await page
-        .getByText('查看功能与页面操作的对应关系', { exact: true })
-        .click()
+      const impact = page.locator('.erp-role-permission-impact')
+      const summary = impact.getByText('查看功能与页面操作的对应关系', { exact: true })
+      await summary.click()
+      assert.equal(await impact.getAttribute('open'), '')
+      await impact.getByRole('columnheader', { name: '适用页面' }).first().waitFor()
+      assert(await impact.locator('.ant-table-tbody > tr').count() > 0)
+      await summary.click()
+      assert.equal(await impact.getAttribute('open'), null)
       await page.getByRole('tab', { name: '实际菜单', exact: true }).click()
       await page.getByRole('tab', { name: '页面访问', exact: true }).click()
       assert.equal(await rows.count(), allCount)
@@ -167,7 +165,7 @@ export function createPermissionAccessLayoutScenarios() {
         await states.getByRole('button', { name: /^不可进入/u }).click()
         const blocked = await rows.allTextContents()
         assert(blocked.length > 0 && blocked.every((row) => row.includes('不可进入')))
-        await modules.getByRole('button', { name: '不限', exact: true }).click()
+        await modules.getByRole('button', { name: /^全部模块/u }).click()
         await states.getByRole('button', { name: /^全部/u }).click()
         assert.equal(await rows.count(), count)
       },

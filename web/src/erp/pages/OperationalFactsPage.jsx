@@ -1,16 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  CheckCircleOutlined,
-  CloseCircleOutlined,
   DownOutlined,
-  EditOutlined,
-  EyeOutlined,
-  LinkOutlined,
-  PrinterOutlined,
-  RollbackOutlined,
 } from '@ant-design/icons'
 import { Button, Dropdown, Input, Popconfirm, Tag } from 'antd'
 import { useLocation } from 'react-router-dom'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useWorkflowTaskBusinessBusy from '../hooks/useWorkflowTaskBusinessBusy.js'
@@ -26,7 +20,9 @@ import Tabs from '@/common/components/navigation/SlidingTabs'
 import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
 import { BUSINESS_SEARCH_SCOPES } from '../utils/businessSearchScopes.mjs'
 import { canReadProductionProcess, productionFactSummary } from '../utils/productionRecordViews.mjs'
-import ProductionRecordDrawer from '../components/production-records/ProductionRecordDrawer.jsx'
+import RecordDetailLayout, { useRecordDetailLayout } from '../components/business-list/RecordDetailLayout.jsx'
+import ProductionRecordDrawer, { ProductionRecordContent } from '../components/production-records/ProductionRecordDrawer.jsx'
+import ProductionReworkHandoverModal from '../components/production-records/ProductionReworkHandoverModal.jsx'
 import ProductionMaterialReturnModal from '../components/production-records/ProductionMaterialReturnModal.jsx'
 import useTaskBusinessEditor from '../hooks/useTaskBusinessEditor.js'
 import { useOperationalFactQuery } from '../components/operational-facts/useOperationalFactQuery.mjs'
@@ -107,7 +103,7 @@ import {
 
 import useBusinessListExport from '../hooks/useBusinessListExport.js'
 import useBusinessVisualizationData from '../hooks/useBusinessVisualizationData.js'
-import { resolveContextualBusinessActionAvailability } from '../utils/businessActionAvailability.mjs'
+import { resolveBusinessActionAvailability } from '../utils/businessActionAvailability.mjs'
 import { resolveRelatedRecordActionAvailability } from '../utils/operationalActionAvailability.mjs'
 import { isProductionReworkEligible } from '../utils/productionReworkAction.mjs'
 import {
@@ -275,6 +271,11 @@ export function OperationalFactWorkspace({
     adminProfile,
     PermissionCode.PRODUCTION_REWORK_CREATE
   )
+  const [handoverSource, setHandoverSource] = useState(null)
+  const reworkDraft = currentActiveKey === 'production' && activeSelectedRow?.fact_type === 'REWORK' &&
+    activeSelectedRow.status === OperationalFactStatus.DRAFT
+  const handoverNeeded = reworkDraft && !activeSelectedRow.handover_at
+  const canHandover = hasActionPermission(adminProfile, PermissionCode.PRODUCTION_REWORK_HANDOVER)
   const [materialReturnSource, setMaterialReturnSource] = useState(null)
   const materialReturnAttempts = useRef(createProductionOrderAttemptStore())
   const canRegisterMaterialReturn = hasActionPermission(adminProfile, PermissionCode.PRODUCTION_MATERIAL_ISSUE_CREATE) &&
@@ -370,8 +371,16 @@ export function OperationalFactWorkspace({
   })
   useWorkflowTaskBusinessBusy(saving)
 
+  const preview = useRecordDetailLayout('plush_erp_production_detail_width')
+  const productionList = currentActiveKey === 'production' && !outletContext?.taskBusiness
+  const previewProduction = productionList && preview.wide
+  // 列表刷新后只从当前结果查找生产记录，避免重新显示已经筛掉的行。
+  useEffect(() => {
+    if (productionList && detailRecordID && !loading && rowsByKey.production &&
+      !activeRows.some((record) => record.id === detailRecordID)) setDetailRecord(null)
+  }, [activeRows, detailRecordID, loading, productionList, rowsByKey.production, setDetailRecord])
   const visibleDetailRecord =
-    detailRecord ||
+    (!productionList && detailRecord) ||
     (showingFinanceDue ? dueModel.rows : activeRows).find(
       (record) => record.id === detailRecordID
     ) ||
@@ -487,7 +496,7 @@ export function OperationalFactWorkspace({
     reloadFinanceDueData,
   ])
   const selectedProductionDraftSaveAction =
-    currentActiveKey === 'production' && activeSelectedRow?.status === OperationalFactStatus.DRAFT
+    currentActiveKey === 'production' && activeSelectedRow?.status === OperationalFactStatus.DRAFT && !activeSelectedRow.handover_at
       ? productionDraftSaveActionFor(activeSelectedRow)
       : ''
   const canEditSelectedProductionDraft = Boolean(
@@ -554,6 +563,7 @@ export function OperationalFactWorkspace({
   }
 
   const clearActiveSelection = () => {
+    if (productionList) setDetailRecord(null)
     setSelectedByKey((prev) => ({ ...prev, [currentActiveKey]: null }))
   }
 
@@ -598,7 +608,7 @@ export function OperationalFactWorkspace({
   const { exporting, exportRows } = useBusinessListExport({
     requestKey: `operational-facts-export:${currentActiveKey}`,
     loadRows: showingFinanceDue ? () => dueRows : loadExportRows,
-    filename: `业务记录-${currentBusinessDate()}.csv`,
+    filename: `业务记录-${currentBusinessDate()}`,
     columns: exportColumns,
     recordLabel: activeConfig.title,
   })
@@ -657,7 +667,7 @@ export function OperationalFactWorkspace({
   const canPostSelected =
     currentActiveKey !== 'production' || !activeSelectedRow
       ? canPostActive
-      : hasAnyPermission(
+      : !handoverNeeded && (!reworkDraft || activeSelectedRow.handover_by !== adminProfile.id) && hasAnyPermission(
           adminProfile,
           productionFactPostPermissions(activeSelectedRow)
         )
@@ -704,8 +714,10 @@ export function OperationalFactWorkspace({
   const postButtonLabel = postPresentation?.label || '确认业务记录'
   const postConfirmTitle = postPresentation?.title
   const cancelButtonLabel = cancelPresentation?.label || '取消'
-  const shipmentCancelButtonLabel =
-    activeSelectedRow?.status === ShipmentStatus.DRAFT ? '作废草稿' : '取消发货'
+  const recordKind = { production: '生产', outsourcing: '委外', finance: '财务' }[currentActiveKey]
+  const nodeHint = reworkDraft
+    ? handoverNeeded ? '待仓库核对实物' : '仓库已核对 · 待生产确认'
+    : activeSelectedRow?.status === OperationalFactStatus.DRAFT ? postButtonLabel : undefined
   const shipmentCancelActionLabel =
     activeSelectedRow?.status === ShipmentStatus.DRAFT ? '作废出货草稿' : '取消发货'
   const shipmentCancelConfirmTitle =
@@ -801,21 +813,23 @@ export function OperationalFactWorkspace({
     itemCount: availableRelatedMenuItems.length,
   })
   const productionReworkProgressAvailability =
-    resolveContextualBusinessActionAvailability({
+    resolveBusinessActionAvailability({
       authorized:
         currentActiveKey === 'production' && canViewProductionReworkProgress,
       selected: Boolean(activeSelectedRow),
       relevant: selectedCanViewProductionReworkProgress,
       busy: productionReworkProgressLoading,
+      unavailableReason: '仅有来源工单的已确认或已取消生产记录可查返工进度',
       busyReason: '返工进度加载完成后可查看',
     })
   const outsourcingPayableViewAvailability =
-    resolveContextualBusinessActionAvailability({
+    resolveBusinessActionAvailability({
       authorized:
         currentActiveKey === 'outsourcing' && canViewOutsourcingPayable,
       selected: Boolean(activeSelectedRow),
       relevant: selectedIsPostedOutsourcingReturn,
       busy: saving || financeSourceLoading,
+      unavailableReason: '仅已确认的委外回货可查看应付',
       busyReason: '当前操作完成后可查看应付',
     })
 
@@ -940,7 +954,7 @@ export function OperationalFactWorkspace({
       size="small"
       type="primary"
       className="erp-business-module-status-action"
-      icon={<CheckCircleOutlined />}
+      icon={recordActionIcons.confirm}
       data-business-action-key="operational-fact-post"
       data-business-action-role="primary"
       onClick={reviewProductBeforePost ? () => setProductionReviewID(activeSelectedRow.id) : undefined}
@@ -952,7 +966,7 @@ export function OperationalFactWorkspace({
         saving
       }
     >
-      {postButtonLabel}
+      确认{recordKind}记录
     </Button>
   )
   const LayoutRoot = productionRecordsWorkspace
@@ -961,6 +975,79 @@ export function OperationalFactWorkspace({
   const layoutProps = productionRecordsWorkspace
     ? {}
     : { className: 'erp-operational-fact-page', inWorkspace: true }
+
+  const selectRow = (record, row) => {
+    if (previewProduction && record) {
+      openOperationalFactDetails(record)
+      row?.focus({ preventScroll: true })
+      return
+    }
+    setSelectedByKey((prev) => ({ ...prev, [currentActiveKey]: record || null }))
+  }
+  const closeProductionDetail = () => {
+    setDetailRecord(null)
+    if (previewProduction) {
+      preview.root?.querySelector('.ant-table-tbody tr.ant-table-row-selected')?.focus({ preventScroll: true })
+    }
+  }
+  const productionDetail = currentActiveKey === 'production' ? {
+    title: `${getBusinessDocumentTitle('production_fact')}详情`,
+    documentType: visibleDetailRecord?.fact_type === 'REWORK' ? 'production_rework' : undefined,
+    summary: productionFactSummary(visibleDetailRecord || {}),
+    columns: visibleColumns,
+    open: Boolean(visibleDetailRecord),
+    record: visibleDetailRecord,
+    onClose: closeProductionDetail,
+    actions: detailSourceRoute && canOpenRelatedPath(detailSourceRoute) ? (
+      <Button onClick={() => navigate(detailSourceRoute)}>查看来源单据</Button>
+    ) : null,
+  } : null
+  const renderTable = (onChange) => (
+    <BusinessDataTable
+      rowKey="id"
+      onChange={onChange}
+      columns={tableColumns}
+      taskDetailColumns={visibleColumns}
+      dataSource={showingFinanceDue ? (financeDueData.loading ? [] : duePage.rows) : activeRows}
+      loading={showingFinanceDue ? financeDueData.loading : loading}
+      rowSelection={showingFinanceDue ? undefined : {
+        type: 'radio',
+        selectedRowKeys: activeSelectedRow ? [activeSelectedRow.id] : [],
+        onChange: (_keys, selectedRows) => selectRow(selectedRows[0]),
+      }}
+      rowClassName={(record) =>
+        record.id === activeSelectedRow?.id
+          ? 'ant-table-row-selected'
+          : ''
+      }
+      onRow={(record) => showingFinanceDue ? financeDueRowProps(record, openOperationalFactDetails) : ({
+        ...(previewProduction ? { tabIndex: -1, title: '单击查看详情' } : {}),
+        onClick: (event) => {
+          if (previewProduction && window.getSelection()?.toString()) return
+          selectRow(record, event.currentTarget)
+        },
+      })}
+      onOpenRecord={showingFinanceDue ? undefined : openOperationalFactDetails}
+      emptyDescription={showingFinanceDue ? '当前筛选暂无数据' : '暂无业务记录'}
+      pagination={showingFinanceDue ? {
+        current: duePage.page,
+        pageSize: duePage.pageSize,
+        total: duePage.total,
+        showSizeChanger: false,
+        onChange: (page) =>
+          setVisualViewState((current) => ({ ...current, finance: { ...current.finance, page } })),
+      } : createBusinessTablePagination({
+        pagination: activePagination,
+        total: activeTotal,
+        onChange: (current, pageSize) =>
+          setPaginationByKey((prev) => ({
+            ...prev,
+            [currentActiveKey]: { current, pageSize },
+          })),
+      })}
+      scroll={showingFinanceDue ? undefined : { x: 1320 }}
+    />
+  )
 
   return (
     <LayoutRoot {...layoutProps}>
@@ -1122,6 +1209,7 @@ export function OperationalFactWorkspace({
         }
       >
         <SelectionActionBar
+          nodeHint={nodeHint}
           embedded
           selectedCount={Number(Boolean(activeSelectedRow))}
           selectedLabel={selectedLabel}
@@ -1158,12 +1246,12 @@ export function OperationalFactWorkspace({
               >
                 <Button
                   size="small"
-                  icon={<LinkOutlined />}
+                  icon={recordActionIcons.related}
                   data-business-action-key="related-records"
                   data-business-action-role="related"
                   disabled={relatedActionAvailability.disabled}
                 >
-                  相关单据 <DownOutlined />
+                  相关单据 <DownOutlined aria-hidden="true" />
                 </Button>
               </Dropdown>
             </BusinessActionTooltip>
@@ -1174,7 +1262,7 @@ export function OperationalFactWorkspace({
           >
             <Button
               size="small"
-              icon={<EyeOutlined />}
+              icon={recordActionIcons.view}
               data-business-action-key="operational-fact-details"
               data-business-action-role="view"
               disabled={!activeSelectedRow}
@@ -1186,10 +1274,6 @@ export function OperationalFactWorkspace({
           {['production', 'outsourcing'].includes(currentActiveKey) &&
           canPostActive ? (
             <BusinessActionTooltip
-              visible={
-                !activeSelectedRow ||
-                (activeSelectedRow.status === OperationalFactStatus.DRAFT && canPostSelected)
-              }
               disabled={
                 !activeSelectedRow ||
                 activeSelectedRow.status !== OperationalFactStatus.DRAFT ||
@@ -1202,6 +1286,8 @@ export function OperationalFactWorkspace({
                   ? '请先选择一条业务记录'
                   : activeSelectedRow.status !== OperationalFactStatus.DRAFT
                     ? '只有业务草稿可以确认生效'
+                    : handoverNeeded ? '请先由仓库核对返工实物'
+                    : reworkDraft && activeSelectedRow.handover_by === adminProfile.id ? '实物核对人不能同时确认返工'
                     : !canPostSelected
                       ? selectedIsProductionCompletion
                         ? '只有仓库岗位可以核对并确认成品入库'
@@ -1235,12 +1321,6 @@ export function OperationalFactWorkspace({
           ) : null}
           {currentActiveKey === 'production' && canEditAnyProductionDraft ? (
             <BusinessActionTooltip
-              visible={
-                !activeSelectedRow ||
-                (activeSelectedRow.status === OperationalFactStatus.DRAFT &&
-                  Boolean(selectedProductionDraftSaveAction) &&
-                  canEditSelectedProductionDraft)
-              }
               disabled={
                 !activeSelectedRow ||
                 activeSelectedRow.status !== OperationalFactStatus.DRAFT ||
@@ -1262,7 +1342,7 @@ export function OperationalFactWorkspace({
             >
               <Button
                 size="small"
-                icon={<EditOutlined />}
+                icon={recordActionIcons.edit}
                 data-business-action-key="production-fact-edit-draft"
                 data-business-action-role="edit"
                 disabled={
@@ -1281,14 +1361,20 @@ export function OperationalFactWorkspace({
               </Button>
             </BusinessActionTooltip>
           ) : null}
-          {canRegisterMaterialReturn && selectedIsMaterialReturnSource && !outletContext?.taskBusiness ? (
-            <Button data-business-action-key="production-material-return" onClick={() => setMaterialReturnSource(activeSelectedRow)}>
-              登记余料退仓
-            </Button>
+          {currentActiveKey === 'production' && canHandover && !outletContext?.taskBusiness ? (
+            <BusinessActionTooltip disabled={!handoverNeeded || saving} disabledReason={saving ? '请等待当前操作完成' : reworkDraft ? '仓库已核对实物' : '仅待核对的返工草稿需要仓库核对实物'}>
+              <Button icon={recordActionIcons.handover} type="primary" disabled={!handoverNeeded || saving} onClick={() => setHandoverSource(activeSelectedRow)}>核对返工实物</Button>
+            </BusinessActionTooltip>
+          ) : null}
+          {currentActiveKey === 'production' && canRegisterMaterialReturn && !outletContext?.taskBusiness ? (
+            <BusinessActionTooltip disabled={!selectedIsMaterialReturnSource || saving} disabledReason={saving ? '请等待当前操作完成' : '请选择有来源工单和明细的已确认领料记录'}>
+              <Button icon={recordActionIcons.withdraw} data-business-action-key="production-material-return" disabled={!selectedIsMaterialReturnSource || saving} onClick={() => setMaterialReturnSource(activeSelectedRow)}>
+                登记余料退仓
+              </Button>
+            </BusinessActionTooltip>
           ) : null}
           {currentActiveKey === 'production' && canCreateProductionRework ? (
             <BusinessActionTooltip
-              visible={!activeSelectedRow || selectedCanStartProductionRework}
               disabled={
                 !activeSelectedRow ||
                 !selectedCanStartProductionRework ||
@@ -1306,6 +1392,7 @@ export function OperationalFactWorkspace({
               }
             >
               <Button
+                icon={recordActionIcons.rework}
                 size="small"
                 data-business-action-key="production-rework-start"
                 data-business-action-role="primary"
@@ -1330,6 +1417,7 @@ export function OperationalFactWorkspace({
               }
             >
               <Button
+                icon={recordActionIcons.progress}
                 size="small"
                 data-business-action-key="production-rework-progress"
                 data-business-action-role="related"
@@ -1343,9 +1431,6 @@ export function OperationalFactWorkspace({
           ) : null}
           {currentActiveKey === 'finance' && canFinanceAction ? (
             <BusinessActionTooltip
-              visible={
-                !activeSelectedRow || activeSelectedRow.status === OperationalFactStatus.DRAFT
-              }
               disabled={
                 !activeSelectedRow ||
                 activeSelectedRow.status !== OperationalFactStatus.DRAFT ||
@@ -1377,7 +1462,7 @@ export function OperationalFactWorkspace({
                   size="small"
                   type="primary"
                   className="erp-business-module-status-action"
-                  icon={<CheckCircleOutlined />}
+                  icon={recordActionIcons.confirm}
                   data-business-action-key="finance-fact-confirm"
                   data-business-action-role="primary"
                   disabled={
@@ -1387,16 +1472,13 @@ export function OperationalFactWorkspace({
                     saving
                   }
                 >
-                  {postButtonLabel}
+                  确认{recordKind}记录
                 </Button>
               </Popconfirm>
             </BusinessActionTooltip>
           ) : null}
           {currentActiveKey === 'finance' && canCreateSingleReconciliation ? (
             <BusinessActionTooltip
-              visible={
-                !activeSelectedRow || selectedIsSingleReconciliationSource
-              }
               disabled={
                 !activeSelectedRow ||
                 !selectedIsSingleReconciliationSource ||
@@ -1412,6 +1494,7 @@ export function OperationalFactWorkspace({
               }
             >
               <Button
+                icon={recordActionIcons.reconcile}
                 size="small"
                 data-business-action-key="finance-single-reconciliation"
                 data-business-action-role="action"
@@ -1434,10 +1517,6 @@ export function OperationalFactWorkspace({
           ) : null}
           {currentActiveKey === 'finance' && canFinanceAction ? (
             <BusinessActionTooltip
-              visible={
-                !activeSelectedRow ||
-                canCancelFinanceFact(activeSelectedRow)
-              }
               disabled={
                 !activeSelectedRow ||
                 !canCancelFinanceFact(activeSelectedRow) ||
@@ -1460,7 +1539,7 @@ export function OperationalFactWorkspace({
                 size="small"
                 danger
                 className="erp-business-module-status-action"
-                icon={<CloseCircleOutlined />}
+                icon={recordActionIcons.cancel}
                 data-business-action-key="finance-fact-cancel"
                 data-business-action-role="danger"
                 disabled={
@@ -1474,7 +1553,7 @@ export function OperationalFactWorkspace({
                   setFinanceCancelOpen(true)
                 }}
               >
-                {cancelButtonLabel}
+                取消{recordKind}记录
               </Button>
             </BusinessActionTooltip>
           ) : null}
@@ -1485,7 +1564,7 @@ export function OperationalFactWorkspace({
             >
               <Button
                 size="small"
-                icon={<PrinterOutlined />}
+                icon={recordActionIcons.print}
                 data-business-action-key="outsourcing-contract-print"
                 data-business-action-role="output"
                 disabled={!activeSelectedRow}
@@ -1501,6 +1580,7 @@ export function OperationalFactWorkspace({
               disabledReason={outsourcingPayableViewAvailability.disabledReason}
             >
               <Button
+                icon={recordActionIcons.payable}
                 size="small"
                 data-business-action-key="outsourcing-payable"
                 data-business-action-role="action"
@@ -1548,9 +1628,6 @@ export function OperationalFactWorkspace({
           ) : null}
           {currentActiveKey === 'shipments' && canPostActive ? (
             <BusinessActionTooltip
-              visible={
-                !activeSelectedRow || activeSelectedRow.status === OperationalFactStatus.DRAFT
-              }
               disabled={
                 !activeSelectedRow ||
                 activeSelectedRow.status !== OperationalFactStatus.DRAFT ||
@@ -1578,7 +1655,7 @@ export function OperationalFactWorkspace({
                   size="small"
                   type="primary"
                   className="erp-business-module-status-action"
-                  icon={<CheckCircleOutlined />}
+                  icon={recordActionIcons.confirm}
                   data-business-action-key="shipment-post"
                   data-business-action-role="primary"
                   disabled={
@@ -1594,9 +1671,6 @@ export function OperationalFactWorkspace({
           ) : null}
           {currentActiveKey === 'reservations' && canReleaseActive ? (
             <BusinessActionTooltip
-              visible={
-                !activeSelectedRow || activeSelectedRow.status === StockReservationStatus.ACTIVE
-              }
               disabled={
                 !activeSelectedRow ||
                 activeSelectedRow.status !== StockReservationStatus.ACTIVE ||
@@ -1628,7 +1702,7 @@ export function OperationalFactWorkspace({
                 <Button
                   size="small"
                   className="erp-business-module-status-action"
-                  icon={<RollbackOutlined />}
+                  icon={recordActionIcons.withdraw}
                   data-business-action-key="reservation-release"
                   data-business-action-role="primary"
                   data-business-action-group="lifecycle"
@@ -1645,7 +1719,6 @@ export function OperationalFactWorkspace({
           ) : null}
           {financeSettlementAction && canFinanceAction ? (
             <BusinessActionTooltip
-              visible={!activeSelectedRow || selectedCanSettleFinance}
               disabled={
                 !activeSelectedRow || !selectedCanSettleFinance || saving
               }
@@ -1677,7 +1750,7 @@ export function OperationalFactWorkspace({
                 <Button
                   size="small"
                   className="erp-business-module-status-action"
-                  icon={<CheckCircleOutlined />}
+                  icon={recordActionIcons.confirm}
                   data-business-action-key="finance-reconciliation-settle"
                   data-business-action-role="primary"
                   disabled={
@@ -1692,11 +1765,6 @@ export function OperationalFactWorkspace({
           {['production', 'outsourcing'].includes(currentActiveKey) &&
           canCancelActive ? (
             <BusinessActionTooltip
-              visible={
-                !activeSelectedRow ||
-                ([OperationalFactStatus.DRAFT, OperationalFactStatus.POSTED].includes(activeSelectedRow.status) &&
-                  canCancelSelected)
-              }
               disabled={
                 !activeSelectedRow ||
                 ![OperationalFactStatus.DRAFT, OperationalFactStatus.POSTED].includes(activeSelectedRow.status) ||
@@ -1725,7 +1793,7 @@ export function OperationalFactWorkspace({
                 size="small"
                 danger
                 className="erp-business-module-status-action"
-                icon={<CloseCircleOutlined />}
+                icon={recordActionIcons.cancel}
                 data-business-action-key="operational-fact-cancel"
                 data-business-action-role="danger"
                 disabled={
@@ -1740,16 +1808,12 @@ export function OperationalFactWorkspace({
                   setFinanceCancelOpen(true)
                 }}
               >
-                {cancelButtonLabel}
+                取消{recordKind}记录
               </Button>
             </BusinessActionTooltip>
           ) : null}
           {currentActiveKey === 'shipments' && canCancelActive ? (
             <BusinessActionTooltip
-              visible={
-                !activeSelectedRow ||
-                [ShipmentStatus.DRAFT, ShipmentStatus.SHIPPED].includes(activeSelectedRow.status)
-              }
               disabled={
                 !activeSelectedRow ||
                 ![ShipmentStatus.DRAFT, ShipmentStatus.SHIPPED].includes(activeSelectedRow.status) ||
@@ -1782,7 +1846,7 @@ export function OperationalFactWorkspace({
                   size="small"
                   danger
                   className="erp-business-module-status-action"
-                  icon={<CloseCircleOutlined />}
+                  icon={recordActionIcons.cancel}
                   data-business-action-key="shipment-cancel"
                   data-business-action-role="danger"
                   disabled={
@@ -1791,7 +1855,7 @@ export function OperationalFactWorkspace({
                     saving
                   }
                 >
-                  {shipmentCancelButtonLabel}
+                  取消出货
                 </Button>
               </Popconfirm>
             </BusinessActionTooltip>
@@ -1846,59 +1910,26 @@ export function OperationalFactWorkspace({
               ) : undefined
             }
           />
-        ) : (
-          <BusinessDataTable
-            rowKey="id"
-            columns={tableColumns}
-            taskDetailColumns={visibleColumns}
-            dataSource={showingFinanceDue ? (financeDueData.loading ? [] : duePage.rows) : activeRows}
-            loading={showingFinanceDue ? financeDueData.loading : loading}
-            rowSelection={showingFinanceDue ? undefined : {
-              type: 'radio',
-              selectedRowKeys: activeSelectedRow ? [activeSelectedRow.id] : [],
-              onChange: (_keys, selectedRows) =>
-                setSelectedByKey((prev) => ({
-                  ...prev,
-                  [currentActiveKey]: selectedRows[0] || null,
-                })),
-            }}
-            rowClassName={(record) =>
-              record.id === activeSelectedRow?.id
-                ? 'ant-table-row-selected'
-                : ''
-            }
-            onRow={(record) => showingFinanceDue ? financeDueRowProps(record, openOperationalFactDetails) : ({
-              onClick: () =>
-                setSelectedByKey((prev) => ({
-                  ...prev,
-                  [currentActiveKey]: record,
-                })),
-            })}
-            onOpenRecord={showingFinanceDue ? undefined : openOperationalFactDetails}
-            emptyDescription={showingFinanceDue ? '当前筛选暂无数据' : '暂无业务记录'}
-            pagination={showingFinanceDue ? {
-              current: duePage.page,
-              pageSize: duePage.pageSize,
-              total: duePage.total,
-              showSizeChanger: false,
-              onChange: (page) =>
-                setVisualViewState((current) => ({ ...current, finance: { ...current.finance, page } })),
-            } : createBusinessTablePagination({
-              pagination: activePagination,
-              total: activeTotal,
-              onChange: (current, pageSize) =>
-                setPaginationByKey((prev) => ({
-                  ...prev,
-                  [currentActiveKey]: { current, pageSize },
-                })),
-            })}
-            scroll={showingFinanceDue ? undefined : { x: 1320 }}
-          />
-        )}
+        ) : productionList ? (
+          <RecordDetailLayout
+            layout={preview}
+            rows={activeRows}
+            selected={visibleDetailRecord}
+            rowKey={(record) => record.id}
+            onSelect={selectRow}
+            onClose={closeProductionDetail}
+            title={productionDetail.title}
+            detail={<ProductionRecordContent {...productionDetail} preview />}
+            footer={productionDetail.actions}
+          >
+            {renderTable}
+          </RecordDetailLayout>
+        ) : renderTable()}
       </BusinessViewSurface>
 
       <ProductionRecordDrawer
         title="核对本次生产记录"
+        documentType={activeSelectedRow?.fact_type === 'REWORK' ? 'production_rework' : undefined}
         summary={productionFactSummary(activeSelectedRow || {})}
         open={productionReviewOpen}
         loading={saving}
@@ -1923,18 +1954,10 @@ export function OperationalFactWorkspace({
 
       {columnOrderModal}
       {currentActiveKey === 'production' ? (
-        <ProductionRecordDrawer
-          title={`${getBusinessDocumentTitle('production_fact')}详情`}
-          summary={productionFactSummary(visibleDetailRecord || {})}
-          columns={visibleColumns}
-          open={Boolean(visibleDetailRecord)}
-          record={visibleDetailRecord}
-          onClose={() => setDetailRecord(null)}
-          actions={detailSourceRoute && canOpenRelatedPath(detailSourceRoute) ? (
-            <Button onClick={() => navigate(detailSourceRoute)}>查看来源单据</Button>
-          ) : null}
-        />
+        <ProductionRecordDrawer {...productionDetail} open={!previewProduction && !productionReviewOpen && productionDetail.open} />
       ) : <BusinessDetailsModal
+        documentType={currentActiveKey === 'shipments' ? 'shipment' : undefined}
+        documentNumber={visibleDetailRecord?.shipment_no}
         descriptionInHelp
         columns={visibleColumns}
         description="当前弹窗只用于查看记录；如需编辑草稿、确认、结清、取消、返工或继续办理，请使用列表上方的当前操作区。"
@@ -1974,6 +1997,13 @@ export function OperationalFactWorkspace({
         onCancel={closeProductionDraftEditor}
         onSubmit={submitProductionDraftEdit}
       />
+      {handoverSource && canHandover && handoverNeeded && activeSelectedRow.id === handoverSource.id &&
+        <ProductionReworkHandoverModal
+          source={handoverSource}
+          customerKey={activeCustomerKey}
+          onCancel={() => setHandoverSource(null)}
+          onSuccess={() => { setHandoverSource(null); clearActiveSelection(); refreshMutationRows('production') }}
+        />}
       {materialReturnSource ? (
         <ProductionMaterialReturnModal
           source={materialReturnSource}

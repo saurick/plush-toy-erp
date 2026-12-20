@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"server/internal/core/productionplan"
 	"server/internal/data/model/ent/adminuser"
 	"server/internal/data/model/ent/productionorder"
 	"server/internal/data/model/ent/productionorderevent"
@@ -58,6 +59,12 @@ func (_c *ProductionOrderCreate) SetNillableVersion(v *int) *ProductionOrderCrea
 	if v != nil {
 		_c.SetVersion(*v)
 	}
+	return _c
+}
+
+// SetPlanReview sets the "plan_review" field.
+func (_c *ProductionOrderCreate) SetPlanReview(v *productionplan.ProductionPlanReview) *ProductionOrderCreate {
+	_c.mutation.SetPlanReview(v)
 	return _c
 }
 
@@ -579,6 +586,10 @@ func (_c *ProductionOrderCreate) createSpec() (*ProductionOrder, *sqlgraph.Creat
 	if value, ok := _c.mutation.Version(); ok {
 		_spec.SetField(productionorder.FieldVersion, field.TypeInt, value)
 		_node.Version = value
+	}
+	if value, ok := _c.mutation.PlanReview(); ok {
+		_spec.SetField(productionorder.FieldPlanReview, field.TypeJSON, value)
+		_node.PlanReview = value
 	}
 	if value, ok := _c.mutation.PlannedStartAt(); ok {
 		_spec.SetField(productionorder.FieldPlannedStartAt, field.TypeTime, value)

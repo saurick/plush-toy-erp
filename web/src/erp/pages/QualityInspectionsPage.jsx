@@ -1,14 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  CheckCircleOutlined,
-  CloseCircleOutlined,
   DownOutlined,
-  EyeOutlined,
-  FileDoneOutlined,
-  LinkOutlined,
   PlusOutlined,
-  RollbackOutlined,
-  StopOutlined,
 } from '@ant-design/icons'
 import {
   Alert,
@@ -21,13 +14,15 @@ import {
   Tag,
   Typography,
 } from 'antd'
+import { qualitySheets } from '../utils/operationWorkbooks.mjs'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useWorkflowTaskBusinessBusy from '../hooks/useWorkflowTaskBusinessBusy.js'
 
 import { useReferenceHydration } from '../hooks/useReferenceRecords.js'
 import RemoteReferenceSelect, { ReferenceRecordsProvider } from '../components/RemoteReferenceSelect.jsx'
-import { canReadReference } from '../utils/remoteReferences.mjs'
+import { canReadReference, loadReferenceIDs } from '../utils/remoteReferences.mjs'
 import Select from '@/common/components/select/AppSelect'
 import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
 import { PurchaseReceiptStatus, QualityInspectionStatus } from '../../common/consts/statuses.generated.mjs'
@@ -92,7 +87,7 @@ import {
   QUALITY_RESULT_FILTER_OPTIONS,
 } from '../components/quality-inspections/qualityInspectionColumns.jsx'
 import { formatQuantity } from '../utils/businessLineItems.mjs'
-import { resolveContextualBusinessActionAvailability } from '../utils/businessActionAvailability.mjs'
+import { resolveBusinessActionAvailability } from '../utils/businessActionAvailability.mjs'
 import { resolveRelatedRecordActionAvailability } from '../utils/operationalActionAvailability.mjs'
 import {
   hasActionPermission,
@@ -464,6 +459,11 @@ export default function QualityInspectionsPage() {
     )
   const selectedRowCanCreateRejectionDisposition = canCreatePurchaseRejectionDispositionFromInspection(selectedRow, selectedRowPurchaseReceipt)
   const selectedQualityStatus = String(selectedRow?.status || '').toUpperCase()
+  const decisionBlocked = !selectedRow ? '请先选择一条质检记录'
+    : selectedQualityStatus === QualityInspectionStatus.DRAFT ? '请先提交质检草稿'
+      : selectedQualityStatus === QualityInspectionStatus.CANCELLED ? '质检已取消，无法判定'
+        : selectedQualityStatus !== QualityInspectionStatus.SUBMITTED ? '已完成判定，不能重复判定'
+          : saving ? '请等待当前操作完成' : ''
   const selectedIsCorrectionInspection = Boolean(selectedRow?.correction_of_inspection_id)
   const selectedInspectionType = String(
     selectedRow?.inspection_type || ''
@@ -497,13 +497,6 @@ export default function QualityInspectionsPage() {
     canCreateRejectionDisposition ||
     canManageOutsourcingDisposition ||
     canSubmitProductionException
-  const showQualityDispositionAction =
-    hasAnyDispositionCapability &&
-    (!selectedRow ||
-      (selectedQualityStatus === QualityInspectionStatus.REJECTED &&
-        selectedDispositionSourceSupported &&
-        selectedDispositionAuthorized &&
-        !selectedDispositionCompleted))
   const selectedDispositionKind = selectedIsIncomingInspection
     ? selectedRowCanCreateRejectionDisposition
       ? 'incoming-rejection'
@@ -536,10 +529,10 @@ export default function QualityInspectionsPage() {
       ? '当前质检来源不支持在此办理不合格处置'
       : !selectedDispositionAuthorized
         ? '当前账号不能办理该来源的不合格处置'
-        : selectedDispositionCompleted
-          ? '当前质检的不合格处置已完成'
-          : selectedQualityStatus !== QualityInspectionStatus.REJECTED
-            ? '质检判定不合格后可办理处置'
+        : selectedQualityStatus !== QualityInspectionStatus.REJECTED
+          ? '仅不合格的质检记录可办理处置'
+          : selectedDispositionCompleted
+            ? '当前质检的不合格处置已完成'
             : selectedIsIncomingInspection && selectedRowPurchaseReceiptLoading
               ? '正在核对来源单据状态'
               : !selectedDispositionKind
@@ -561,12 +554,13 @@ export default function QualityInspectionsPage() {
   const showReadOnlyOutsourcingDisposition =
     canReadOutsourcingDisposition && !canManageOutsourcingDisposition
   const outsourcingDispositionViewAvailability =
-    resolveContextualBusinessActionAvailability({
+    resolveBusinessActionAvailability({
       authorized: showReadOnlyOutsourcingDisposition,
       selected: Boolean(selectedRow),
       relevant:
         selectedIsOutsourcingInspection && selectedQualityStatus === QualityInspectionStatus.REJECTED,
       busy: saving,
+      unavailableReason: '仅判定不合格的委外回货可查看委外处置',
       busyReason: '当前操作完成后可查看委外处置',
     })
   const selectedPurchaseReceiptItem = useMemo(
@@ -964,6 +958,10 @@ export default function QualityInspectionsPage() {
     moduleTitle: '质量检验列表',
     columns: dataColumns,
   })
+  const detailColumns = useMemo(() => [
+    ...visibleDataColumns,
+    ...exportColumns.filter((column) => column.dataIndex === 'result'),
+  ], [exportColumns, visibleDataColumns])
 
   const loadExportQualityInspections = useCallback(
     (options) => loadQualityInspectionExport(qualityQuery, options),
@@ -974,7 +972,7 @@ export default function QualityInspectionsPage() {
     useBusinessListExport({
       requestKey: 'quality-inspections-export',
       loadRows: loadExportQualityInspections,
-      filename: `质量检验-${currentBusinessDate()}.csv`,
+      filename: `质量检验-${currentBusinessDate()}`,
       columns: exportColumns,
       recordLabel: '质检单',
     })
@@ -1251,6 +1249,20 @@ export default function QualityInspectionsPage() {
         }
         actions={
           <BusinessListToolbarActions
+            exportItems={canReadInspectionList && !outletContext?.taskBusiness ? [{
+              key: 'checks',
+              label: '导出质检与处置明细',
+              source: loadExportQualityInspections,
+              note: '按质检单号关联实际检查项目。未填写的判定和实测记录留空。',
+              load: async (signal) => {
+                const records = await loadExportQualityInspections({ signal })
+                const ids = records.filter((row) => !row.source_no).map((row) => row.purchase_receipt_id)
+                const refs = canOpenPurchaseReceipts
+                  ? await loadReferenceIDs('purchase_receipts', ids, { signal })
+                  : { purchase_receipts: [] }
+                return qualitySheets(records, new Map(refs.purchase_receipts.map((row) => [row.id, row.receipt_no])))
+              },
+            }] : []}
             onExport={exportQualityInspections}
             exportDisabled={loading || exporting || total === 0}
             exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
@@ -1280,6 +1292,13 @@ export default function QualityInspectionsPage() {
           embedded
           selectedCount={selectedRow ? 1 : 0}
           selectedLabel={selectedRowLabel}
+          nodeHint={{
+            [QualityInspectionStatus.DRAFT]: '待提交',
+            [QualityInspectionStatus.SUBMITTED]: '待判定',
+            [QualityInspectionStatus.PASSED]: '合格',
+            [QualityInspectionStatus.REJECTED]: '不合格',
+            [QualityInspectionStatus.CANCELLED]: '已取消',
+          }[selectedQualityStatus]}
           boundaryText="提交、判定和取消均由系统按质检规则处理；不会绕过来源规则直接改写库存数量或生产事实。"
         >
           <SelectionClearAction
@@ -1312,12 +1331,12 @@ export default function QualityInspectionsPage() {
               >
                 <Button
                   size="small"
-                  icon={<LinkOutlined />}
+                  icon={recordActionIcons.related}
                   data-business-action-key="related-records"
                   data-business-action-role="related"
                   disabled={relatedActionAvailability.disabled}
                 >
-                  相关单据 <DownOutlined />
+                  相关单据 <DownOutlined aria-hidden="true" />
                 </Button>
               </Dropdown>
             </BusinessActionTooltip>
@@ -1330,7 +1349,7 @@ export default function QualityInspectionsPage() {
               data-business-action-key="view-details"
               data-business-action-role="view"
               size="small"
-              icon={<EyeOutlined />}
+              icon={recordActionIcons.view}
               disabled={!selectedRow}
               onClick={() => openQualityInspectionDetails(selectedRow)}
             >
@@ -1339,7 +1358,6 @@ export default function QualityInspectionsPage() {
           </BusinessActionTooltip>
           {canUpdate ? (
             <BusinessActionTooltip
-              visible={!selectedRow || selectedQualityStatus === QualityInspectionStatus.DRAFT}
               disabled={
                 !selectedRow || selectedRow.status !== QualityInspectionStatus.DRAFT || saving
               }
@@ -1371,7 +1389,7 @@ export default function QualityInspectionsPage() {
                   type="primary"
                   size="small"
                   className="erp-business-module-status-action"
-                  icon={<FileDoneOutlined />}
+                  icon={recordActionIcons.submit}
                   disabled={
                     !selectedRow || selectedRow.status !== QualityInspectionStatus.DRAFT || saving
                   }
@@ -1381,25 +1399,11 @@ export default function QualityInspectionsPage() {
               </Popconfirm>
             </BusinessActionTooltip>
           ) : null}
-          {canUpdate && selectedQualityStatus === QualityInspectionStatus.SUBMITTED ? (
+          {canUpdate ? (
             <Space data-business-action-role="primary">
               <BusinessActionTooltip
-                visible={
-                  !selectedRow ||
-                  [QualityInspectionStatus.DRAFT, QualityInspectionStatus.SUBMITTED].includes(selectedQualityStatus)
-                }
-                disabled={
-                  !selectedRow || selectedRow.status !== QualityInspectionStatus.SUBMITTED || saving
-                }
-                disabledReason={
-                  !selectedRow
-                    ? '请先选择一条质检记录'
-                    : selectedRow.status !== QualityInspectionStatus.SUBMITTED
-                      ? '质检提交后可判定'
-                      : saving
-                        ? '当前操作完成后可判定'
-                        : ''
-                }
+                disabled={Boolean(decisionBlocked)}
+                disabledReason={decisionBlocked}
               >
                 <Button
                   data-business-action-key="pass"
@@ -1411,32 +1415,16 @@ export default function QualityInspectionsPage() {
                       : 'default'
                   }
                   className="erp-business-module-status-action"
-                  icon={<CheckCircleOutlined />}
-                  disabled={
-                    !selectedRow || selectedRow.status !== QualityInspectionStatus.SUBMITTED || saving
-                  }
+                  icon={recordActionIcons.confirm}
+                  disabled={Boolean(decisionBlocked)}
                   onClick={() => openDecision('pass', selectedRow)}
                 >
                   判定合格
                 </Button>
               </BusinessActionTooltip>
               <BusinessActionTooltip
-                visible={
-                  !selectedRow ||
-                  [QualityInspectionStatus.DRAFT, QualityInspectionStatus.SUBMITTED].includes(selectedQualityStatus)
-                }
-                disabled={
-                  !selectedRow || selectedRow.status !== QualityInspectionStatus.SUBMITTED || saving
-                }
-                disabledReason={
-                  !selectedRow
-                    ? '请先选择一条质检记录'
-                    : selectedRow.status !== QualityInspectionStatus.SUBMITTED
-                      ? '质检提交后可判定'
-                      : saving
-                        ? '当前操作完成后可判定'
-                        : ''
-                }
+                disabled={Boolean(decisionBlocked)}
+                disabledReason={decisionBlocked}
               >
                 <Button
                   data-business-action-key="reject"
@@ -1444,10 +1432,8 @@ export default function QualityInspectionsPage() {
                   size="small"
                   danger
                   className="erp-business-module-status-action"
-                  icon={<StopOutlined />}
-                  disabled={
-                    !selectedRow || selectedRow.status !== QualityInspectionStatus.SUBMITTED || saving
-                  }
+                  icon={recordActionIcons.reject}
+                  disabled={Boolean(decisionBlocked)}
                   onClick={() => openDecision('reject', selectedRow)}
                 >
                   判定不合格
@@ -1455,13 +1441,23 @@ export default function QualityInspectionsPage() {
               </BusinessActionTooltip>
             </Space>
           ) : null}
-          {canHandleQualityException && [QualityInspectionStatus.PASSED, QualityInspectionStatus.REJECTED].includes(selectedQualityStatus) ? (
-            <BusinessActionTooltip disabled={correctionDisabled} disabledReason="仅未被替代且无生效下游业务的已判定质检可发起纠正；工序质量按原异常处理流程办理。">
-              <Button data-business-action-key="quality-correction" data-business-action-role="secondary" data-business-action-group="business" disabled={correctionDisabled} onClick={() => setCorrectionInspection(selectedRow)}>发起纠正复检</Button>
+          {canHandleQualityException ? (
+            <BusinessActionTooltip
+              selectionActionPriority={50}
+              disabled={correctionDisabled}
+              disabledReason={
+              !selectedRow ? '请先选择一条质检记录'
+                : selectedRow.superseded_at ? '这条判定已有纠正记录，请查看最新判定'
+                  : selectedRow.production_wip_batch_id ? '工序质量请按原异常处理流程办理'
+                    : saving ? '请等待当前操作完成' : '质检判定合格或不合格后才能发起纠正复检'
+            }
+            >
+              <Button icon={recordActionIcons.reinspect} data-business-action-key="quality-correction" data-business-action-role="secondary" data-business-action-group="business" disabled={correctionDisabled} onClick={() => setCorrectionInspection(selectedRow)}>发起纠正复检</Button>
             </BusinessActionTooltip>
           ) : null}
-          {showQualityDispositionAction ? (
+          {hasAnyDispositionCapability ? (
             <BusinessActionTooltip
+              selectionActionPriority={40}
               disabled={qualityDispositionDisabled}
               disabledReason={qualityDispositionDisabledReason}
             >
@@ -1471,7 +1467,7 @@ export default function QualityInspectionsPage() {
                 size="small"
                 danger
                 className="erp-business-module-status-action"
-                icon={<RollbackOutlined />}
+                icon={recordActionIcons.disposition}
                 disabled={qualityDispositionDisabled}
                 onClick={openSelectedQualityDisposition}
               >
@@ -1487,6 +1483,7 @@ export default function QualityInspectionsPage() {
               }
             >
               <Button
+                icon={recordActionIcons.view}
                 data-business-action-key="outsourcing-disposition-view"
                 data-business-action-role="related"
                 size="small"
@@ -1499,10 +1496,6 @@ export default function QualityInspectionsPage() {
           ) : null}
           {canUpdate ? (
             <BusinessActionTooltip
-              visible={
-                !selectedRow ||
-                (!selectedIsCorrectionInspection && [QualityInspectionStatus.DRAFT, QualityInspectionStatus.SUBMITTED].includes(selectedQualityStatus))
-              }
               disabled={
                 !selectedRow ||
                 selectedIsCorrectionInspection ||
@@ -1526,7 +1519,7 @@ export default function QualityInspectionsPage() {
                 data-business-action-role="danger"
                 size="small"
                 className="erp-business-module-status-action"
-                icon={<CloseCircleOutlined />}
+                icon={recordActionIcons.cancel}
                 disabled={
                   !selectedRow ||
                   selectedIsCorrectionInspection ||
@@ -1683,8 +1676,10 @@ export default function QualityInspectionsPage() {
       />
 
       <BusinessDetailsModal
+        documentType="quality_inspection"
+        documentNumber={detailInspection?.inspection_no}
         descriptionInHelp
-        columns={visibleDataColumns}
+        columns={detailColumns}
         description="查看当前质检单的来源、批次、检验状态和判定结果；如需提交、判定或取消，请使用列表上方的当前操作区。"
         open={Boolean(detailInspection)}
         record={detailInspection}
@@ -1721,7 +1716,6 @@ export default function QualityInspectionsPage() {
           description="查看不良照片、检验报告、让步说明或批次异常证据。"
           canUpload={false}
           canWithdraw={false}
-          variant="inline"
         />
       </BusinessDetailsModal>
 

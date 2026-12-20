@@ -74,11 +74,11 @@ function writeLine(runtime, message) {
 }
 
 function commandFailureDetails(error) {
-  const output = [error?.stdout, error?.stderr]
+  const streams = [error?.stdout, error?.stderr]
     .map((value) => String(value || "").trim())
     .filter(Boolean)
     .join("\n");
-  if (!output) return "";
+  const output = streams || String(error?.diagnostic || "").trim();
   return output.length > 4000 ? `${output.slice(0, 4000)}\n...` : output;
 }
 
@@ -188,7 +188,7 @@ export async function checkLocalDatabaseMigrations(runtime = {}) {
       maxBuffer: 4 * 1024 * 1024,
     },
     runtime,
-    "工作区数据库规则检查未通过；请先修复下方 db-guard 报告的问题",
+    "工作区数据库规则检查未通过；请按 db-guard 诊断处理后重试",
     {
       includeOutput: true,
       code: "workspace_migration_invalid",

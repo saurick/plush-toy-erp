@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { readFile } from 'node:fs/promises'
+import { readListWorkbook } from './businessTableTools.mjs'
 import { currentBusinessDate } from '../../src/erp/utils/businessDate.mjs'
 import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -89,6 +89,156 @@ export function createPurchaseFollowupScenarios({
     date_source: 'line',
   }))
   return [
+    {
+      ...common,
+      name: 'purchase-order-receipt-progress',
+      path: '/erp/purchase/accessories',
+      viewport: { width: 1920, height: 900 },
+      deviceScaleFactor: 2,
+      effectiveSession: customerRuntimeEffectiveSession,
+      beforeNavigate: async (page) => {
+        const receiptSummary = {
+          has_registered: true,
+          all_registered: false,
+          has_inbound: true,
+          all_inbound: false,
+          awaiting_inspection: false,
+          needs_review: false,
+        }
+        const base = { supplier_id: 1, supplier_snapshot: { name: '模拟材料厂' }, lifecycle_status: 'approved', version: 1, currency: 'CNY' }
+        const multi = { ...base, id: 93051, purchase_order_no: 'PO-PROGRESS-MIXED', receipt_progress: receiptSummary }
+        const single = {
+          ...base,
+          id: 93052,
+          purchase_order_no: 'PO-PROGRESS-SINGLE',
+          receipt_progress: { ...receiptSummary, single_line: { purchased_quantity: '100', registered_quantity: '60', effective_received_quantity: '40', unit_name: '米' } },
+        }
+        const pending = {
+          ...base,
+          id: 93053,
+          purchase_order_no: 'PO-PROGRESS-PENDING',
+          receipt_progress: { ...receiptSummary, all_registered: true, has_inbound: false, awaiting_inspection: true },
+        }
+        const closed = { ...single, id: 93054, purchase_order_no: 'PO-PROGRESS-CLOSED', lifecycle_status: 'closed', settlement_mode: 'short' }
+        const items = [
+          {
+            material_name: '布料',
+            material_code: 'FABRIC',
+            unit_name: '米',
+            purchased_quantity: '100',
+            registered_quantity: '60',
+            effective_received_quantity: '40',
+            draft_reserved_quantity: '20',
+            remaining_receivable_quantity: '60',
+            remaining_generatable_quantity: '40',
+          },
+          {
+            material_name: '扣子',
+            material_code: 'BUTTON',
+            unit_name: '个',
+            purchased_quantity: '200',
+            registered_quantity: '0',
+            effective_received_quantity: '0',
+            draft_reserved_quantity: '0',
+            remaining_receivable_quantity: '200',
+            remaining_generatable_quantity: '200',
+          },
+        ].map((line, index) => ({
+          ...line,
+          purchase_order_item_id: 931 + index,
+          line_no: index + 1,
+          material_id: 931 + index,
+          unit_id: index + 1,
+          unit_code: `U${index + 1}`,
+          line_status: 'open',
+          can_generate: true,
+          disabled_reason: '',
+        }))
+        let mixedReadFailed = false
+        await page.route('**/rpc/purchase_order', async (route) => {
+          const request = route.request().postDataJSON()
+          if (request.method === 'list_purchase_orders') {
+            assert.equal(request.params.include_receipt_progress, true)
+            const source = request.params.lifecycle_scope === 'history' ? [closed] : [multi, single, pending]
+            const rows = request.params.id ? source.filter((row) => row.id === request.params.id) : source
+            return respond(route, request, { purchase_orders: rows, total: rows.length, limit: request.params.limit, offset: 0 })
+          }
+          if (request.method === 'get_purchase_order') {
+            assert.deepEqual(request.params, { id: single.id })
+            const { receipt_progress: _, ...order } = single
+            return respond(route, request, { purchase_order: order })
+          }
+          if (request.method === 'get_purchase_order_receipt_progress') {
+            const order = [multi, single, closed].find((row) => row.id === request.params.id)
+            assert.ok(order, 'progress lookup must use the clicked order ID')
+            if (order === multi && !mixedReadFailed) {
+              mixedReadFailed = true
+              return respond(route, request, {})
+            }
+            const progressItems = order === multi ? items : items.slice(0, 1)
+            return respond(route, request, { purchase_order_receipt_progress: {
+              purchase_order_id: order.id,
+              purchase_order_no: order.purchase_order_no,
+              lifecycle_status: order.lifecycle_status,
+              items: order === closed ? progressItems.map((line) => ({
+                ...line, line_status: 'closed', can_generate: false, disabled_reason: '采购订单已关闭',
+              })) : progressItems,
+            } })
+          }
+          return route.fallback()
+        })
+      },
+      verify: async (page) => {
+        const header = page.getByRole('columnheader', { name: '收货进度', exact: true })
+        await header.or(page.getByText('页面暂时无法显示', { exact: true })).first().waitFor({ state: 'visible' })
+        assert.ok(await header.isVisible(), 'the purchase order route must render the list')
+        assert.match(await header.evaluate((cell) => cell.previousElementSibling.textContent), /^状态/u)
+        const mixed = page.getByRole('button', { name: /PO-PROGRESS-MIXED 收货进度，部分到货 · 部分入库/u })
+        const single = page.getByRole('button', { name: /PO-PROGRESS-SINGLE 收货进度，已登记 60 \/ 100 米 · 已入库 40 米/u })
+        await single.waitFor({ state: 'visible' })
+        assert.ok(await single.evaluate((button) => {
+          const label = button.querySelector('span')
+          return label && label.scrollWidth <= label.clientWidth + 1
+        }), 'both quantities must fit the default column')
+        await page.getByRole('button', { name: /PO-PROGRESS-PENDING 收货进度，已到齐 · 待检/u }).waitFor({ state: 'visible' })
+        await mixed.click()
+        const detail = page.getByRole('dialog', { name: /收货进度 · PO-PROGRESS-MIXED/u })
+        await detail.getByRole('button', { name: '重试' }).click()
+        await detail.getByText('扣子', { exact: true }).waitFor({ state: 'visible' })
+        const cells = (name) => detail.getByRole('row').filter({ hasText: name }).getByRole('cell').allTextContents()
+        assert.deepEqual(await cells('布料'), ['1', '布料', '米', '100', '60', '40', '40'])
+        assert.deepEqual(await cells('扣子'), ['2', '扣子', '个', '200', '0', '0', '200'])
+        await page.screenshot({ path: path.join(outputDir, 'purchase-order-receipt-progress-detail.png'), animations: 'disabled' })
+        await page.keyboard.press('Escape')
+        await detail.waitFor({ state: 'hidden' })
+        assert.ok(await mixed.evaluate((element) => element === document.activeElement), 'closing returns focus to the source cell')
+        await page.setViewportSize({ width: 1280, height: 900 })
+        await single.click()
+        const nextDetail = page.getByRole('dialog', { name: /收货进度 · PO-PROGRESS-SINGLE/u })
+        await nextDetail.getByText('布料', { exact: true }).waitFor({ state: 'visible' })
+        assert.equal(await nextDetail.getByText('扣子', { exact: true }).count(), 0)
+        assert.ok(await nextDetail.evaluate((dialog) => dialog.getBoundingClientRect().right <= window.innerWidth))
+        await nextDetail.getByRole('button', { name: '关闭', exact: true }).last().click()
+        await nextDetail.waitFor({ state: 'hidden' })
+
+        const historyURL = new URL(page.url())
+        historyURL.searchParams.set('scope', 'history')
+        await page.goto(historyURL.toString())
+        await page.getByRole('button', { name: /PO-PROGRESS-CLOSED 收货进度，提前关闭 · 未收齐/u }).click()
+        const closedDetail = page.getByRole('dialog', { name: /收货进度 · PO-PROGRESS-CLOSED/u })
+        await closedDetail.getByText('布料', { exact: true }).waitFor({ state: 'visible' })
+        const closedOutstanding = closedDetail.getByRole('row').filter({ hasText: '布料' }).getByRole('cell').last()
+        assert.equal(await closedOutstanding.innerText(), '—')
+        await closedDetail.getByRole('button', { name: '关闭', exact: true }).last().click()
+        await closedDetail.waitFor({ state: 'hidden' })
+
+        historyURL.searchParams.delete('scope')
+        historyURL.searchParams.set('purchase_order_id', '93052')
+        await page.goto(historyURL.toString())
+        await single.waitFor({ state: 'visible' })
+        assert.equal(await mixed.count(), 0)
+      },
+    },
     {
       ...common,
       name: 'purchase-supplier-switch-guard',
@@ -419,8 +569,7 @@ export function createPurchaseFollowupScenarios({
           exportButton.click(),
         ])
         assert.equal(
-          (await readFile(await download.path(), 'utf8')).trim().split('\n')
-            .length,
+          (await readListWorkbook(download)).length,
           52
         )
         const search = page.getByPlaceholder('搜单号、供应商、材料', {

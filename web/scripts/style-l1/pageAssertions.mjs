@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
+import { horizontalTolerance, withinViewport } from './viewportWidth.mjs'
 
 async function waitForPath(page, expectedPath) {
   const deadline = Date.now() + 10_000
@@ -101,16 +102,16 @@ async function assertNoHorizontalOverflow(page, scenarioName) {
     viewportWidth: window.innerWidth,
   }))
   if (
-    metrics.docScrollWidth > metrics.viewportWidth + 2 ||
-    metrics.bodyScrollWidth > metrics.viewportWidth + 2
+    !withinViewport(metrics.docScrollWidth, metrics.viewportWidth) ||
+    !withinViewport(metrics.bodyScrollWidth, metrics.viewportWidth)
   ) {
-    metrics.overflowElements = await page.evaluate(() =>
+    metrics.overflowElements = await page.evaluate((tolerance) =>
       Array.from(document.body.querySelectorAll('*'))
         .flatMap((element) => {
           const box = element.getBoundingClientRect()
           const style = getComputedStyle(element)
           return box.width &&
-            box.right > innerWidth + 2 &&
+            box.right > innerWidth + tolerance &&
             style.visibility !== 'hidden'
             ? [
                 {
@@ -124,16 +125,16 @@ async function assertNoHorizontalOverflow(page, scenarioName) {
               ]
             : []
         })
-        .slice(0, 20)
+        .slice(0, 20), horizontalTolerance
     )
   }
 
   assert(
-    metrics.bodyScrollWidth <= metrics.viewportWidth + 2,
+    withinViewport(metrics.bodyScrollWidth, metrics.viewportWidth),
     `${scenarioName} body 出现横向溢出: ${JSON.stringify(metrics)}`
   )
   assert(
-    metrics.docScrollWidth <= metrics.viewportWidth + 2,
+    withinViewport(metrics.docScrollWidth, metrics.viewportWidth),
     `${scenarioName} document 出现横向溢出: ${JSON.stringify(metrics)}`
   )
 }

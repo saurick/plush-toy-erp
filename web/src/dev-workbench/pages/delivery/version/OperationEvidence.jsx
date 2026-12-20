@@ -1,7 +1,7 @@
 import { Card, Descriptions, Space, Tag, Typography } from 'antd'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
 
-const { Text, Link } = Typography
+const { Text } = Typography
 const CHECK_LABELS = {
   releaseIdentity: '版本身份',
   health: '存活检查',
@@ -19,33 +19,13 @@ const CHECK_LABELS = {
 }
 
 export function OperationEvidence({ id, title, operation, loading }) {
-  const { evidence, trace, gitlabRecord } = operation
+  const { evidence, gitlabRecord } = operation
   return (
     <Card id={id} role="region" aria-label={title} tabIndex={-1} size="small" title={title} loading={loading}>
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
-        {trace ? (
-          <Space wrap>
-            <Link href={trace.commitUrl} target="_blank" rel="noopener noreferrer">
-              源码提交
-            </Link>
-            <Link href={trace.pipelinesUrl} target="_blank" rel="noopener noreferrer">
-              该提交的 CI / CD
-            </Link>
-            <Link href={trace.releaseUrl} target="_blank" rel="noopener noreferrer">
-              版本与制品
-            </Link>
-            {trace.pipelineUrl ? (
-              <Link href={trace.pipelineUrl} target="_blank" rel="noopener noreferrer">
-                本次发布流水线
-              </Link>
-            ) : null}
-          </Space>
-        ) : null}
         {gitlabRecord ? (
           <Space direction="vertical" size={4}>
             <Space wrap>
-              {gitlabRecord.environmentUrl ? <Link href={gitlabRecord.environmentUrl} target="_blank" rel="noopener noreferrer">GitLab 环境部署列表</Link> : null}
-              {gitlabRecord.evidenceUrl ? <Link href={gitlabRecord.evidenceUrl} target="_blank" rel="noopener noreferrer">GitLab 本次回执归档</Link> : null}
               {gitlabRecord.deploymentId ? <Text type="secondary">登记编号 #{gitlabRecord.deploymentId}</Text> : null}
               <Tag color={gitlabRecord.status === 'recorded' ? 'success' : 'warning'}>{gitlabRecord.status === 'recorded' ? '已登记 GitLab' : 'GitLab 登记待核对'}</Tag>
             </Space>
@@ -127,7 +107,7 @@ export function OperationEvidence({ id, title, operation, loading }) {
           </Text>
         ) : (
           <Text type="secondary">
-            测试步骤、作业日志和制品记录在关联的 GitLab 流水线中查看。
+            测试步骤、作业日志和制品记录从顶栏 GitLab 查看。
           </Text>
         )}
       </Space>

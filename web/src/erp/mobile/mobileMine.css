@@ -7,21 +7,16 @@
 .mobile-mine-card {
   min-width: 0;
   padding: 12px;
-  border: 1px solid var(--erp-border-strong);
-  border-radius: 16px;
+  border: 1px solid var(--erp-border);
+  border-radius: 14px;
   background: var(--erp-surface-bg);
   color: var(--erp-text);
-}
-.mobile-mine-card h2 {
-  margin: 0 0 12px;
-  font-size: var(--erp-font-emphasis);
-  font-weight: 650;
 }
 .mobile-mine-facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin: 12px 0 0;
+  margin: 0;
 }
 .mobile-mine-facts > div {
   min-width: 0;
@@ -40,56 +35,7 @@
   overflow-wrap: anywhere;
 }
 .mobile-mine-actions {
-  display: grid;
-  gap: 8px;
-}
-.mobile-admin-review {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: var(--erp-font-small);
-}
-.mobile-admin-review > label {
-  flex-shrink: 0;
-}
-.mobile-admin-review .ant-select {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-.mobile-mine-action {
-  display: flex;
-  width: 100%;
-  min-height: 44px;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--erp-border-strong);
-  border-radius: 8px;
-  color: var(--erp-text);
-  background: var(--erp-surface-bg);
-  font-size: var(--erp-font-small);
-  text-align: left;
-  transition:
-    background var(--erp-tab-motion-duration) var(--erp-tab-motion-easing),
-    color var(--erp-tab-motion-duration) var(--erp-tab-motion-easing);
-}
-.mobile-mine-action > span:nth-child(2) {
-  flex: 1;
-}
-.mobile-mine-action:focus-visible {
-  outline: 2px solid var(--erp-control-focus-border);
-  outline-offset: 2px;
-}
-.mobile-mine-action:disabled {
-  color: var(--erp-text-subtle);
-  cursor: not-allowed;
-}
-.mobile-mine-action:active:not(:disabled) {
-  background: var(--erp-primary-softer);
-}
-.mobile-mine-action--danger {
-  color: var(--erp-visual-danger-text);
+  padding: 0 14px;
 }
 .mobile-mine-version {
   margin: 12px 0;
@@ -99,8 +45,23 @@
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
 }
-.erp-appearance-settings--mobile {
-  gap: 12px;
+.mobile-mine-accent {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--erp-accent);
+}
+.mobile-app-layout:has(.mobile-subpage) > .mobile-role-scope {
+  display: none;
+}
+.mobile-password-form {
+  padding: 16px;
+}
+.mobile-password-form p {
+  margin: 0 0 16px;
+  color: var(--erp-text-muted);
 }
 .erp-appearance-settings--mobile fieldset {
   display: block;
@@ -108,23 +69,59 @@
 }
 .erp-appearance-settings--mobile legend {
   width: 100%;
-  max-width: 100%;
+  padding: 4px 6px 9px;
+  margin: 0;
+}
+.mobile-appearance-modes,
+.erp-appearance-settings--mobile .erp-appearance-swatches {
+  padding: 0 14px;
+  border: 1px solid var(--erp-border);
+  border-radius: 14px;
+  background: var(--erp-surface-bg);
+}
+.mobile-appearance-modes label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  cursor: pointer;
+  font-size: var(--erp-font-body);
+}
+.mobile-appearance-modes label + label {
+  border-top: 1px solid var(--erp-border);
+}
+.mobile-appearance-modes .anticon {
+  font-size: 18px;
+}
+.mobile-appearance-modes .anticon-check-circle {
+  margin-inline-start: auto;
+  color: var(--erp-primary);
+  font-size: 21px;
+}
+.mobile-appearance-modes label:has(:focus-visible) {
+  outline: 2px solid var(--erp-control-focus-border);
+  outline-offset: -2px;
 }
 .erp-appearance-settings--mobile .erp-appearance-swatches {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
+  gap: 6px;
+  padding: 10px;
 }
 .erp-appearance-settings--mobile .erp-appearance-swatches button {
   flex-direction: column;
   min-width: 0;
-  min-height: 54px;
-  padding: 6px 2px;
-  gap: 5px;
-  font-size: var(--erp-font-micro);
+  min-height: 72px;
+  gap: 6px;
+  padding: 8px 2px;
+  font-size: var(--erp-font-small);
 }
-.erp-appearance-settings--mobile .ant-segmented-item-label {
-  display: flex;
-  min-height: 34px;
-  align-items: center;
-  justify-content: center;
+.erp-appearance-settings--mobile .erp-appearance-swatches button[aria-pressed='false'] {
+  border-color: transparent;
+}
+.erp-appearance-settings--mobile .erp-appearance-swatches i {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: #fff;
 }

@@ -19,6 +19,7 @@ test('copyTextToClipboard prefers the browser clipboard API', async () => {
 
   try {
     await copyTextToClipboard('  SO-20260903-001  ')
+    await copyTextToClipboard('  sample  ', { preserveWhitespace: true })
   } finally {
     Object.defineProperty(globalThis, 'navigator', {
       configurable: true,
@@ -26,7 +27,7 @@ test('copyTextToClipboard prefers the browser clipboard API', async () => {
     })
   }
 
-  assert.deepEqual(copied, ['SO-20260903-001'])
+  assert.deepEqual(copied, ['SO-20260903-001', '  sample  '])
 })
 
 test('copyTextToClipboard falls back to a temporary textarea', async () => {

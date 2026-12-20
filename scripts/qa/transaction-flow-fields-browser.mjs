@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { openBusinessTableTool } from "../../web/scripts/style-l1/businessTableTools.mjs";
+import { openBusinessTableTool, readListWorkbook } from "../../web/scripts/style-l1/businessTableTools.mjs";
 import { BUSINESS_ROUTE_PATHS as routes } from "../../web/src/erp/utils/masterDataOrderView.mjs";
 import {
   login,
@@ -514,19 +514,19 @@ export async function captureTransactionFieldResults(
         page.waitForEvent("download"),
         openBusinessTableTool(page, '导出筛选结果'),
       ]);
-      const csvPath = path.join(directory, `${key}.csv`);
-      await download.saveAs(csvPath);
-      const csv = await fs.readFile(csvPath, "utf8");
-      const header = csv.split(/\r?\n/u)[0];
+      const workbookPath = path.join(directory, `${key}.xlsx`);
+      await download.saveAs(workbookPath);
+      const rows = await readListWorkbook(download);
+      const header = rows[0];
       for (const title of key === "quality" ? ["状态", "判定"] : hidden)
         assert.ok(header.includes(title), `${key}: export lost ${title}`);
       assert.ok(
-        csv.split(/\r?\n/u).filter(Boolean).length > 1,
+        rows.length > 1,
         `${key}: zero exported records`,
       );
       exports.push({
         key,
-        path: csvPath,
+        path: workbookPath,
         retainedFields: key === "quality" ? ["状态", "判定"] : hidden,
       });
       await openBusinessTableTool(page, "列设置");

@@ -1,3 +1,5 @@
+import path from 'node:path'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 
@@ -57,6 +59,7 @@ async function assertMobileNavigationFitsViewport(page, assert) {
 }
 
 export function createMobileAdminReviewScenarios({
+  outputDir,
   assert,
   expectText,
   waitForPath,
@@ -141,7 +144,7 @@ export function createMobileAdminReviewScenarios({
       await expectText(page, '业务全局查看任务')
       await expectText(page, '仓库全局查看任务')
       await assertMobileNavigationFitsViewport(page, assert)
-      assert.equal(await page.getByRole('combobox', { name: '查看岗位' }).count(), 0, '任务页不重复管理员岗位栏')
+      assert.equal(await page.getByRole('button', { name: /^查看岗位/u }).count(), 0, '任务页不重复管理员岗位栏')
       assert.equal(
         await page.getByText('未开放的财务任务', { exact: true }).count(),
         0
@@ -171,21 +174,21 @@ export function createMobileAdminReviewScenarios({
       await page.goBack()
       await expectText(page, '仓库全局查看任务')
       await page.getByTestId('mobile-role-nav-mine').click()
-      await page.locator('.mobile-admin-review .ant-select-selector').click()
+      await page.getByRole('button', { name: /^查看岗位/u }).click()
       assert.equal(
         await page
-          .locator('.ant-select-item-option')
+          .getByRole('dialog', { name: '查看岗位' }).getByRole('button')
           .filter({ hasText: '财务' })
           .count(),
         0
       )
       await page
-        .locator('.ant-select-item-option')
+        .getByRole('dialog', { name: '查看岗位' }).getByRole('button')
         .filter({ hasText: '业务' })
         .click()
       await waitForPath(page, '/m/sales/tasks')
       await page
-        .locator('.mobile-admin-review .ant-select-selection-item')
+        .locator('[aria-label="管理员查看范围"] .mobile-mine-summary')
         .filter({ hasText: /^业务$/ })
         .waitFor({ state: 'visible' })
       await page.getByTestId('mobile-role-nav-tasks').click()
@@ -198,13 +201,13 @@ export function createMobileAdminReviewScenarios({
       await expectText(page, '业务已办查看记录')
       await page.reload()
       await expectText(page, '业务已办查看记录')
-      assert.equal(await page.getByRole('combobox', { name: '查看岗位' }).count(), 0)
+      assert.equal(await page.getByRole('button', { name: /^查看岗位/u }).count(), 0)
       await page.getByTestId('mobile-role-nav-mine').click()
-      await expectText(page, '管理员视角')
+      await page.getByRole('button', { name: /^查看岗位/u }).waitFor()
       await waitForPath(page, '/m/sales/tasks')
       const geometry = await page.evaluate(() => {
         const selector = document
-          .querySelector('.mobile-admin-review .ant-select')
+          .querySelector('[aria-label="管理员查看范围"] button')
           .getBoundingClientRect()
         const nav = document
           .querySelector('[data-testid="mobile-role-bottom-nav"]')
@@ -221,10 +224,22 @@ export function createMobileAdminReviewScenarios({
         JSON.stringify(geometry)
       )
       await assertMobileNavigationFitsViewport(page, assert)
-      const keyboardSelector = page.getByRole('combobox', { name: '查看岗位' })
+      const keyboardSelector = page.getByRole('button', { name: /^查看岗位/u })
       await keyboardSelector.focus()
-      await keyboardSelector.press('ArrowDown')
-      await keyboardSelector.press('Escape')
+      await keyboardSelector.press('Enter')
+      const picker = page.getByRole('dialog', { name: '查看岗位' })
+      await picker.waitFor()
+      await waitForFiniteAnimations(page)
+      assert.equal(await picker.getByRole('button', { name: '业务', pressed: true }).count(), 1)
+      const bounds = await picker.boundingBox()
+      assert.ok(Math.abs(bounds.y + bounds.height - page.viewportSize().height) < 2, '底部面板贴合视口')
+      assert.ok(await picker.locator('.mobile-picker-option').evaluateAll((items) => items.every((item) => item.offsetHeight >= 44)))
+      await page.screenshot({ path: path.join(outputDir, `mine-roles-${name}.png`) })
+      await picker.getByRole('button', { name: '业务', pressed: true }).evaluate((node) => {
+        if (document.activeElement !== node) throw new Error('打开时应定位到当前岗位')
+      })
+      await page.keyboard.press('Escape')
+      await picker.waitFor({ state: 'hidden' })
       assert.equal(
         await keyboardSelector.getAttribute('aria-expanded'),
         'false'
@@ -235,10 +250,16 @@ export function createMobileAdminReviewScenarios({
         ),
         true
       )
+      await keyboardSelector.click()
+      await picker.waitFor()
+      await page.goBack()
+      await picker.waitFor({ state: 'hidden' })
+      await waitForPath(page, '/m/sales/tasks')
       await page.reload()
-      await page.locator('.mobile-admin-review .ant-select-selection-item').filter({ hasText: /^业务$/ }).waitFor()
-      await page.locator('.mobile-admin-review .ant-select-selector').click()
-      await page.locator('.ant-select-dropdown:visible').getByText('全部岗位', { exact: true }).click()
+      await page.getByTestId('mobile-role-nav-mine').click()
+      await page.locator('[aria-label="管理员查看范围"] .mobile-mine-summary').filter({ hasText: /^业务$/ }).waitFor()
+      await page.getByRole('button', { name: /^查看岗位/u }).click()
+      await page.getByRole('dialog', { name: '查看岗位' }).getByRole('button', { name: '全部岗位', exact: true }).click()
       await waitForPath(page, '/m/all/tasks')
       await page.getByTestId('mobile-role-nav-tasks').click()
       await expectText(page, '业务全局查看任务')
@@ -316,9 +337,9 @@ export function createMobileAdminReviewScenarios({
           true
         )
         await page.getByTestId('mobile-role-nav-mine').click()
-        await page.locator('.mobile-admin-review .ant-select-selector').click()
+        await page.getByRole('button', { name: /^查看岗位/u }).click()
         await page
-          .locator('.ant-select-item-option')
+          .getByRole('dialog', { name: '查看岗位' }).getByRole('button')
           .filter({ hasText: /^业务$/ })
           .click()
         await waitForPath(page, '/m/sales/tasks')

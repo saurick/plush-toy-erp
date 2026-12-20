@@ -221,6 +221,26 @@ export default function IncomingReceiptDecisionModal({
             <Form.List name="check_items">
               {(fields, { add, remove }) => (
                 <>
+                  <div className="erp-incoming-receipt-decision__links">
+                    <Button
+                      ref={addButtonRef}
+                      type="link"
+                      icon={<PlusOutlined aria-hidden="true" />}
+                      disabled={disabled || fields.length >= 50}
+                      onClick={() => {
+                        add({ result: 'NOT_CHECKED' })
+                        setIssue(null)
+                        editRow(fields.length, 'name')
+                      }}
+                    >
+                      添加检查项
+                    </Button>
+                    {!exceptionPanel && !showDecisionNote ? (
+                      <Button type="link" disabled={disabled} onClick={() => setShowDecisionNote(true)}>
+                        添加判定备注
+                      </Button>
+                    ) : null}
+                  </div>
                   {fields.map(({ key, name: index }) => {
                     const entry = items[index]
                     if (!entry) return null
@@ -258,27 +278,6 @@ export default function IncomingReceiptDecisionModal({
                       />
                     )
                   })}
-                  <div className="erp-incoming-receipt-decision__links">
-                    <Button
-                      ref={addButtonRef}
-                      type="link"
-                      size="small"
-                      icon={<PlusOutlined aria-hidden="true" />}
-                      disabled={disabled || fields.length >= 50}
-                      onClick={() => {
-                        add({ result: 'NOT_CHECKED' })
-                        setIssue(null)
-                        editRow(fields.length, 'name')
-                      }}
-                    >
-                      添加检查项
-                    </Button>
-                    {!exceptionPanel && !showDecisionNote ? (
-                      <Button type="link" size="small" disabled={disabled} onClick={() => setShowDecisionNote(true)}>
-                        添加判定备注
-                      </Button>
-                    ) : null}
-                  </div>
                 </>
               )}
             </Form.List>

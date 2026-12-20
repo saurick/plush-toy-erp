@@ -1,10 +1,12 @@
 import React, { useCallback, useRef, useState } from 'react'
+import { PlusOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
 import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
 import { materialOption } from '../../utils/referenceSelectOptions.mjs'
 import './bomMaterialMatching.css'
 
 export default function BOMMaterialSelect({
+  openRef,
   canCreateMaterial,
   onCreateMaterial,
   getMaterialConflict,
@@ -17,6 +19,9 @@ export default function BOMMaterialSelect({
 }) {
   const [open, setOpen] = useState(false)
   const selectRef = useRef(null)
+  React.useImperativeHandle(openRef, () => () => {
+    if (!disabled) setOpen(true)
+  }, [disabled])
   const createRef = useRef(null)
   const optionFor = useCallback(
     (material) => ({
@@ -144,7 +149,7 @@ export default function BOMMaterialSelect({
         emptyDescription="暂无可选物料"
         filteredEmptyDescription="未找到对应物料"
       />
-      {canCreateMaterial ? <Button type="link" disabled={disabled} aria-label="新建物料" data-bom-material-create-trigger onClick={() => { setOpen(false); onCreateMaterial() }}>＋ 新建物料</Button> : null}
+      {canCreateMaterial ? <Button type="link" disabled={disabled} aria-label="新建物料" data-bom-material-create-trigger onClick={() => { setOpen(false); onCreateMaterial() }} title="新建物料" icon={<PlusOutlined />} /> : null}
     </div>
   )
 }

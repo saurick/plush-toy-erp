@@ -8,7 +8,16 @@ test('process closure browser fixtures preserve source and terminal runtime trut
     assert,
     customerRuntimeEffectiveSession: {},
   })
-  assert.equal(scenarios.length, 6)
+  assert.equal(scenarios.length, 10)
+  for (const device of ['desktop', 'mobile']) {
+    for (const [flow, count] of [['payment', 5], ['shipment', 3]]) {
+      const example = scenarios.find((item) => item.name === `task-progress-${flow}-${device}`)
+      const context = example.workflowProcessContextFixtures[0].processContext
+      assert.equal(context.nodes.length, count)
+      assert.equal(context.nodes.at(-1).node_type, 'end')
+      assert.equal(context.process_instance.resolution_kind, 'succeeded')
+    }
+  }
   assert.equal(
     new Set(scenarios.map((scenario) => scenario.name)).size,
     scenarios.length

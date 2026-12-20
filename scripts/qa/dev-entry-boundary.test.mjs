@@ -16,16 +16,11 @@ import {
 } from "../../web/src/dev-workbench/config/devCustomerConfig.mjs";
 import {
   DEV_DATABASE_MIGRATION_ROUTE,
-  DEV_DATA_PREPARATION_ROUTE,
   DEV_DRILL_RECOVERY_ROUTE,
   DEV_PERMISSION_RELATIONSHIPS_ROUTE,
+  DEV_PRODUCT_CORE_ROUTE,
   DEV_STATUS_FLOWS_ROUTE,
 } from "../../web/src/dev-workbench/config/devRoutes.mjs";
-import {
-  DEV_PRODUCT_CORE_ROUTE,
-  DEV_PRODUCT_CORE_SOURCE_PATH,
-  isDevProductCoreEnabled,
-} from "../../web/src/dev-workbench/config/devProductCore.mjs";
 import {
   DEV_TESTING_ROUTE,
   DEV_TESTING_STRATEGY_SOURCE_PATH,
@@ -60,20 +55,13 @@ test("dev entry boundary: dev routes stay under /__dev and disabled outside DEV"
     DEV_PERMISSION_RELATIONSHIPS_ROUTE,
     "/__dev/permission-relationships",
   );
-  assert.equal(
-    DEV_PRODUCT_CORE_SOURCE_PATH,
-    "docs/product/产品能力进度台账.md",
-  );
   assert.equal(DEV_STATUS_FLOWS_ROUTE, "/__dev/status-flows");
   assert.equal(DEV_TESTING_ROUTE, "/__dev/testing");
-  assert.equal(DEV_DATA_PREPARATION_ROUTE, "/__dev/data-preparation");
   assert.equal(DEV_DATABASE_MIGRATION_ROUTE, "/__dev/database-migration");
   assert.equal(DEV_DRILL_RECOVERY_ROUTE, "/__dev/drill-recovery");
   assert.equal(DEV_CUSTOMER_CONFIG_ROUTE, "/__dev/customer-config");
   assert.equal(isDevHubEnabled({ DEV: true }), true);
   assert.equal(isDevHubEnabled({ DEV: false }), false);
-  assert.equal(isDevProductCoreEnabled({ DEV: true }), true);
-  assert.equal(isDevProductCoreEnabled({ DEV: false }), false);
   assert.equal(isDevTestingEnabled({ DEV: true }), true);
   assert.equal(isDevTestingEnabled({ DEV: false }), false);
   assert.equal(isDevCustomerConfigEnabled({ DEV: true }), true);
@@ -124,24 +112,14 @@ test("dev entry boundary: dev routes stay under /__dev and disabled outside DEV"
   const drillRecoveryItem = DEV_HUB_ITEMS.find(
     (item) => item.key === "drill-recovery",
   );
-  assert(
-    (productCoreItem?.guardrails || []).some((guardrail) =>
-      String(guardrail).includes("only status truth"),
-    ),
-    "Product Core dev entry must keep the capability ledger as its only status truth",
-  );
-  assert.match(productCoreItem?.title || "", /产品能力/);
-  assert.equal(productCoreItem?.source, DEV_PRODUCT_CORE_SOURCE_PATH);
-  assert.match(devProductCorePageSource, /<DevProductCoreRelations\b/u);
-  assertIncludes(
-    read("web/src/dev-workbench/components/DevProductCoreRelations.jsx"),
-    "关联入口不证明已发布或客户已验收",
-    "Product Core evidence boundary",
-  );
+  assert.match(productCoreItem.title, /需求变更/u);
+  assert.match(productCoreItem.guardrails.join(" "), /不等于发布或验收/u);
+  assert.match(devProductCorePageSource, /<DevProductCoreChanges\b/u);
+  assert.doesNotMatch(devProductCorePageSource, /import\.meta\.glob|能力目录|搜索产品能力/u);
   assert.match(
     devRoutesSource,
     /path="product-core"[\s\S]{0,100}?<DevProductCorePage/u,
-    "the Product Core inventory must remain under the DEV-only router",
+    "the change ledger must remain under the DEV-only router",
   );
   assert.match(permissionRelationshipsItem?.title || "", /权限关系/);
   assert(
@@ -214,23 +192,8 @@ test("dev entry boundary: dev routes stay under /__dev and disabled outside DEV"
   );
   assert.match(customerConfigItem?.truthSource || "", /已登记客户配置包/);
   assert.doesNotMatch(customerConfigItem?.title || "", /导入/);
-  assert.match(dataPreparationItem?.title || "", /测试数据/);
-  assert.match(
-    dataPreparationItem?.status || "",
-    /按目标受控写入/,
-    "data preparation must describe target-scoped controlled writes",
-  );
-  assert(
-    (dataPreparationItem?.guardrails || []).some((guardrail) =>
-      String(guardrail).includes("No arbitrary target or shell"),
-    ),
-    "data preparation entry must reject arbitrary targets and shell input",
-  );
-  assert.match(
-    devRoutesSource,
-    /path="data-preparation"[\s\S]{0,100}?<DevDataPreparationPage/u,
-    "the fixed data preparation page must remain under the DEV-only router",
-  );
+  assert.equal(dataPreparationItem, undefined);
+  assert.doesNotMatch(devRoutesSource, /path="data-preparation"|DevDataPreparationPage/u);
   assert.match(databaseMigrationItem?.title || "", /数据库迁移/);
   assert(
     (databaseMigrationItem?.guardrails || []).some((guardrail) =>
@@ -273,7 +236,7 @@ test("dev entry boundary: testing guide uses maintained documentation and the ma
   assert.doesNotMatch(overview, /runTestingAction|createDev.*OperationClient|method:\s*['"]POST/u);
 });
 
-test("dev entry boundary: customer config console stays preview or gated apply only", () => {
+test("dev entry boundary: customer config console only reads reports and current configuration", () => {
   const pagePath = "web/src/dev-workbench/pages/DevCustomerConfigPage.jsx";
   const pageSource = read(pagePath);
   const moduleDir = "web/src/dev-workbench/pages/customer-config/";
@@ -301,10 +264,10 @@ test("dev entry boundary: customer config console stays preview or gated apply o
   );
   assert.match(pageSource, /<ValidationPanel\b/u);
   assert.match(pageSource, /<ReleasePanel\b/u);
-  assertIncludes(
+  assert.doesNotMatch(
     consoleSource,
-    "不会修改测试服或正式服，也不导入客户业务数据",
-    "test configuration must describe its limited write scope",
+    /publishCustomerConfig|activateCustomerConfig|rollbackCustomerConfig|runtime-manifest|csrfToken|method:\s*['"]POST/u,
+    "配置核对页不得签发写入会话或调用配置变更",
   );
   const extensionRegistry = sources.get(moduleDir + "CustomerExtensionRegistry.jsx");
   assert.match(extensionRegistry, /<StatusTag status=\{item\.status\}/u);
@@ -346,15 +309,14 @@ test("dev entry boundary: customer config console stays preview or gated apply o
 
   const defaultSummary = buildImportToolingSummary();
   assert.equal(defaultSummary.canRunUiDryRun, false);
-  assert.equal(defaultSummary.canApplyTestConfig, false);
   assert.equal(defaultSummary.canCheckReleaseReadiness, false);
-  assert.equal(defaultSummary.testApply.status, "blocked");
 
   const summary = buildImportToolingSummary("yoyoosun");
   assert.equal(summary.canRunUiDryRun, true);
   assert.equal(summary.canExecuteRealImport, false);
   assert.equal(summary.writesBusinessData, false);
-  assert.equal(summary.testApply.noBusinessDataImport, true);
+  assert.equal(summary.writesConfigControl, false);
+  assert.equal(summary.writesDatabase, false);
   assert.equal(summary.releaseApply.noBusinessDataImport, true);
   assert.equal(
     summary.uiReleaseBatchesApiPath,
@@ -378,14 +340,9 @@ test("dev entry boundary: customer config console stays preview or gated apply o
       "passed",
       "preview_only",
       "preview_only",
-      "test_apply_ready",
       "release_gate_required",
     ],
   );
-  assert.equal(summary.canApplyTestConfig, true);
-  assert.equal(summary.testApply.status, "test_apply_ready");
-  assert.deepEqual(summary.testApply.blockedReasons, []);
-  assert.match(summary.testApply.note, /loopback/);
   assert(
     summary.formalGates.some(
       (item) =>
@@ -426,54 +383,29 @@ test("dev entry boundary: customer config console stays preview or gated apply o
     ),
     "customer config rollback fallback must be an input template, not an executable rollback command",
   );
-  assert.match(
-    consoleSource,
-    /const requestApplyTestConfig = \(\) => \{[\s\S]*modal\.confirm\([\s\S]*确认应用测试配置[\s\S]*已登记的本地开发库[\s\S]*不(?:会)?导入客户业务数据[\s\S]*onOk: handleApplyTestConfig/su,
-  );
-  assert.match(
-    pageSource,
-    /onApplyTestConfig=\{(?:\w+\.)?requestApplyTestConfig\}/u,
-    "test config apply must use the composed confirmation entry point",
-  );
-  assertIncludes(
-    consoleSource,
-    "await assertLocalBackendCustomerContext(manifest.customer_key)",
-    "test apply authenticated backend customer scope",
-  );
-  assertIncludes(
-    consoleSource,
-    "assertEffectiveCustomerConfigIdentity(",
-    "test apply authenticated identity readback",
-  );
   assert(
     !consoleSource.includes("requestApplyReleaseConfig") &&
       !consoleSource.includes("handleApplyReleaseConfig"),
     "formal release must stay delegated to the audited release executor",
   );
-  assert.match(
-    consoleSource,
-    /!importSummary\.canCheckReleaseReadiness\s*\|\|\s*!releaseBatch/u,
-    "formal release check must require readiness capability and an explicit evidence batch",
-  );
+  const reads = sources.get(moduleDir + "useCustomerConfigOperations.mjs");
   const releasePanel = sources.get(moduleDir + "ReleasePanel.jsx");
-  const plan = releasePanel.match(
-    /const plan = passed && checked\?\.manifestPath && checked\.deploymentTarget === deploymentTarget &&\s*`([^`]+)`/u,
-  )?.[1];
-  assert.equal(
-    plan,
-    "node scripts/deploy/customer-config-release-execute.mjs --customer ${checked.customerKey} --deployment-target ${checked.deploymentTarget} --manifest ${checked.manifestPath} --evidence-dir ${checked.evidenceDir} --out ${planOutputPath}",
-    "formal release handoff must copy the checked manifest's plan command",
+  assert.match(reads, /activeTask !== RELEASE_TASK \|\| !ready \|\| !api\.canCheckReleaseReadiness/u);
+  assert.match(reads, /releaseBatchesState\.customerKey === customerKey[\s\S]*batches\.includes\(requestedReleaseBatch\)/u);
+  assert.match(reads, /item\?\.customerKey === customerKey/u);
+  assert.match(reads, /releaseTarget && historyState\.status === 'success' && releaseHistoryForBatch\(\s*historyState\.operations,\s*releaseBatch,\s*releaseTarget/u);
+  assert.match(reads, /previousRelease \? \{ status: 'historical'/u);
+  assert.match(releasePanel, /historical: '仅有历史记录'/u);
+  assert.doesNotMatch(releasePanel, /<Button[^>]*onClick=\{.*(?:run|[cC]heck|[aA]pply|[cC]opy)/u);
+  assert.doesNotMatch(
+    consoleSource,
+    /customer-config-release-execute\.mjs|handleCheckReleaseReadiness|handleRunDryRun|uiReleaseReadinessApiPath|uiDraftsApiPath|copyText\(plan\)/u,
+    "浏览器只核对已登记的历史证据，不发起检查或拼装发布命令",
   );
-  assert.match(releasePanel, /action:\s*plan\s*\?\s*\(\s*<Button[\s\S]*?onClick=\{\(\) => copyText\(plan\)\}/u);
   assertIncludes(
     consoleSource,
     "releaseBatch",
     "release readiness must bind an explicit evidence batch",
-  );
-  assert.doesNotMatch(
-    consoleSource,
-    /on(?:ApplyTestConfig|Click)=\{(?:operations\.)?handleApplyTestConfig\}/u,
-    "test config control-plane write must be mediated by confirmation",
   );
   assert(
     !consoleSource.includes("publishCustomerConfig(readiness.manifest)"),
@@ -530,7 +462,7 @@ test("dev entry boundary: make dev_restart 先预检再停服并且不自动执�
   );
 });
 
-test("dev entry boundary: Product Core 与客户开发入口共用同一 web preflight", () => {
+test("dev entry boundary: 日常 ERP 与客户命令复用同一启动器和 web preflight", () => {
   const packageJSON = JSON.parse(read("web/package.json"));
   assert.equal(packageJSON.scripts.start, "node ./scripts/startWebDev.mjs");
   assert.equal(
@@ -539,7 +471,7 @@ test("dev entry boundary: Product Core 与客户开发入口共用同一 web pre
   );
   assert.equal(
     packageJSON.scripts["start:yoyoosun"],
-    "node ./scripts/startYoyoosunDev.mjs",
+    "node ./scripts/startWebDev.mjs --local",
   );
 
   const sharedStart = read("web/scripts/startWebDev.mjs");
@@ -547,8 +479,12 @@ test("dev entry boundary: Product Core 与客户开发入口共用同一 web pre
   assert.match(sharedStart, /resolveDevBrowserLaunchEnv/u);
   assert.match(sharedStart, /resolveWebRuntimeStartup/u);
 
-  const customerStart = read("web/scripts/startYoyoosunDev.mjs");
-  assert.match(customerStart, /resolveWebRuntimeStartup/u);
-  assert.match(customerStart, /runManagedVite/u);
+  assert.equal(packageJSON.scripts.stop, packageJSON.scripts["stop:yoyoosun"]);
+  assert.equal(packageJSON.scripts.restart, "node ./scripts/startWebDev.mjs --local --restart");
+  assert.equal(packageJSON.scripts["start:restart"], undefined);
+  assert.equal(packageJSON.scripts["restart:yoyoosun"], undefined);
+  assert.match(sharedStart, /checkDevCustomerPackage/u);
+  assert.match(sharedStart, /runManagedVite/u);
+  assert.match(sharedStart, /ERP_DEV_CUSTOMER_KEY: options.customer/u);
   assert.match(sharedStart, /createViteChildEnvironment/u);
 });

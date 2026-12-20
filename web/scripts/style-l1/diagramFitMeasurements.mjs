@@ -1,0 +1,151 @@
+// This runs both in Playwright and in the browser inventory. Read the painted
+// primitives independently of the renderer's layout and camera calculations.
+export function measureDiagramFit(root = document) {
+  const results = []
+  const visible = (node) => node instanceof Range || node.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+  const textRange = (element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return range
+  }
+  const graphics = 'path, rect, circle, ellipse, line, polyline, polygon, text, foreignObject, image, use'
+  const ink = (svg) => [...svg.querySelectorAll(graphics)].filter((item) =>
+    !item.closest('defs, marker, clipPath, mask, pattern, .erp-mermaid-interaction, .edge-thickness-invisible, .erp-rule-example__hit, .ia-edge-hit, .ia-hit, .erp-chain-design__edge-hit') &&
+    !item.parentElement.closest('foreignObject'))
+  const compare = (area, elements, layer, scrollable = false) => {
+    const boxes = [...elements].filter(visible).map((item) => {
+      const box = item.getBoundingClientRect()
+      const branch = item.closest?.('[data-map-branch]')
+      if (!branch || branch.scrollHeight <= branch.clientHeight) return box
+      const clip = branch.getBoundingClientRect()
+      const top = Math.max(box.top, clip.top)
+      const bottom = Math.min(box.bottom, clip.bottom)
+      return bottom > top && { left: box.left, right: box.right, top, bottom, height: bottom - top }
+    }).filter((box) => box && (box.width || box.height))
+    if (!boxes.length) {
+      results.push({ layer, error: '没有可测内容' })
+      return
+    }
+    const frame = area instanceof DOMRect ? area : area.getBoundingClientRect()
+    const x = frame.left + (scrollable ? area.clientLeft : 0)
+    const y = frame.top + (scrollable ? area.clientTop : 0)
+    const left = Math.min(...boxes.map((box) => box.left)) - x
+    const right = x + (scrollable ? area.clientWidth : frame.width) - Math.max(...boxes.map((box) => box.right))
+    const top = Math.min(...boxes.map((box) => box.top)) - y
+    const bottom = y + (scrollable ? area.clientHeight : frame.height) - Math.max(...boxes.map((box) => box.bottom))
+    const dx = (left - right) / 2
+    const dy = (top - bottom) / 2
+    const error = Math.abs(dx) > 1 || Math.abs(dy) > 1 || Math.min(left, right, top, bottom) < -1
+    results.push({ layer, dx, dy, left, right, top, bottom, count: boxes.length, error })
+  }
+  // Static figures have no zoom state. Include visible marks even in side panels,
+  // and check the gallery cell independently of the SVG's own coordinate system.
+  const legends = root.matches?.('svg.erp-rule-example') ? [root] : root.querySelectorAll('svg.erp-rule-example')
+  for (const svg of legends) {
+    if (!visible(svg)) continue
+    const marks = ink(svg)
+    if (svg.querySelectorAll('[data-endpoint]').length < 2 || !svg.querySelector('[data-wire]')) {
+      results.push({ layer: 'legend', error: '图例缺少端点或连线' })
+    }
+    compare(svg, marks, `legend/${svg.dataset.example}/content`)
+    const cell = svg.closest('.erp-connection-rule-list[data-gallery] dd')
+    if (cell) compare(cell, marks, `legend/${svg.dataset.example}/cell`)
+  }
+  const boards = root.matches?.('.erp-lanes__board') ? [root] : root.querySelectorAll('.erp-lanes__board')
+  for (const board of boards) {
+    if (!visible(board)) continue
+    const tracks = [...board.querySelectorAll('.erp-lanes__track')]
+    const actions = [...board.querySelectorAll('.erp-lanes__action')].filter(visible)
+    if (!tracks.length || !actions.length) {
+      results.push({ layer: 'lanes/content', error: '泳道缺少动作' })
+      continue
+    }
+    const laneArea = (first, last = first) => {
+      const lane = first.parentElement
+      const { top, right } = lane.getBoundingClientRect()
+      const { bottom } = last.parentElement.getBoundingClientRect()
+      const { right: left } = lane.querySelector('strong').getBoundingClientRect()
+      return new DOMRect(left, top + lane.clientTop, right - left, bottom - top - lane.clientTop)
+    }
+    const expected = Number(board.dataset.connections || 0)
+    if (expected) {
+      const area = laneArea(tracks[0], tracks.at(-1))
+      const svg = board.querySelector('svg.erp-scene__wires')
+      const summary = board.querySelector('.erp-lanes__paths')
+      if (board.hasAttribute('data-review') && (actions.length !== 4 || expected !== 4)) {
+        results.push({ layer: 'lanes/review', error: '审批动作或路径缺失' })
+      }
+      if (summary && visible(summary)) {
+        compare(summary, [textRange(summary)], 'lanes/summary')
+        if (summary.textContent.split('→').length - 1 !== expected) {
+          results.push({ layer: 'lanes/summary', error: '窄栏路径缺失' })
+        }
+      } else if (!svg || !visible(svg) ||
+        ['[data-scene-wire]', 'text'].some((selector) => [...svg.querySelectorAll(selector)].filter(visible).length !== expected)) {
+        results.push({ layer: 'lanes/paths', error: '缺少交接路径或文字' })
+      }
+      compare(area, [...actions, ...(svg ? ink(svg) : [])], 'lanes/content')
+    } else {
+      for (const track of tracks) {
+        const nodes = [...track.querySelectorAll('.erp-lanes__node')]
+        for (const node of nodes) {
+          if (!visible(node.querySelector('.erp-lanes__action'))) {
+            results.push({ layer: 'lanes/node', error: '缺少岗位动作' })
+          }
+        }
+        compare(laneArea(track), nodes.flatMap((node) => [...node.children]), 'lanes/content')
+      }
+    }
+  }
+  if (root.matches?.('svg:not(.erp-rule-example)')) {
+    compare(root, ink(root), 'svg/content')
+    return results
+  }
+  const activeFit = '[data-diagram-zoom-action="fit-all"][aria-pressed="true"]'
+  const fitting = (figure) => figure.querySelector(activeFit)
+  const viewers = [
+    ['.erp-dev-visualization__figure', '.erp-dev-visualization__figure-viewport', '.erp-dev-visualization__figure-stage',
+      '[data-station], [data-map-node], .erp-dev-testing-process-map__context, .erp-dev-testing-process-map__detail, .erp-doc-diagram figcaption, .erp-doc-diagram__layer-order, .erp-doc-diagram__group, .erp-doc-diagram__side, .erp-doc-diagram__stage, .erp-doc-diagram__node, .erp-doc-diagram__related'],
+    ['.erp-markdown-mermaid[data-mermaid-status="rendered"]', '.erp-markdown-mermaid__viewport', '.erp-markdown-mermaid__canvas > svg'],
+    ['.erp-scene__drawing', '.erp-scene__canvas', '.erp-scene__sheet', '[data-stage], .erp-scene__wire-captions li'],
+    ['.erp-integration-diagram', '.erp-integration-diagram__viewport', '.erp-integration-diagram__drawing > svg'],
+    ['.erp-dev-relations-plot', '.erp-dev-relations-plot__viewport', '.erp-dev-relations-plot__content', '[data-graph-node]'],
+    ['.erp-chain-design__workspace', '.erp-chain-design__viewport', null,
+      '[data-design-node], .erp-chain-design__lane, [data-chain-section], [data-overview-band], [data-chain-stage-caption]'],
+  ]
+  const covered = new Set()
+  for (const [host, region, sheet, nodes] of viewers) {
+    for (const viewport of root.querySelectorAll(region)) {
+      const figure = viewport.closest(host)
+      if (!viewport.clientWidth || !figure || !fitting(figure)) continue
+      covered.add(fitting(figure))
+      if (sheet) compare(viewport, viewport.querySelectorAll(sheet), `${region}/sheet`, true)
+      if (viewport.querySelector('.erp-chain-design__neighbors-content') && sheet) continue
+      const svg = viewport.querySelectorAll('.erp-markdown-mermaid__canvas > svg, .erp-integration-diagram__drawing > svg, .erp-dev-relations-plot__content > svg, .erp-scene__wires, .erp-chain-design__lines:not(.erp-chain-design__neighbor-lines), .erp-infra-lines, .erp-rule-example, .erp-dev-testing-process-map__connections, .erp-doc-diagram__exchange-connector')
+      const cards = nodes ? [...viewport.querySelectorAll(nodes)] : []
+      const items = [...cards, ...[...svg].flatMap(ink)]
+      if (!items.length && figure.querySelector('[data-diagram-zoom-action="fit-all"]:disabled')) continue
+      compare(viewport, items, `${region}/content`, true)
+    }
+  }
+  for (const button of root.querySelectorAll(activeFit)) {
+    if (visible(button) && !button.disabled && !covered.has(button)) {
+      results.push({ layer: button.ariaLabel, error: '适应全图缺少可测画布' })
+    }
+  }
+  const handoffItems = [
+    '[data-neighbor-current]', '[data-overview-relation]', '[data-neighbor-side] > strong',
+    '[data-neighbor-wire] path', '[data-readable-label] rect, [data-neighbor-wire] line',
+    '.erp-chain-design__neighbor-end', '.erp-chain-design__neighbor-exceptions > strong',
+  ].join(',')
+  for (const map of root.querySelectorAll('.erp-chain-design__neighbors-content')) {
+    const figure = map.closest('.erp-dev-visualization__figure')
+    if (!map.offsetWidth || (figure && !fitting(figure))) continue
+    const viewport = figure?.querySelector('.erp-dev-visualization__figure-viewport') ?? map
+    compare(viewport, map.querySelectorAll(handoffItems), 'handoff', Boolean(figure))
+    // Exception rows can span the full width and mask a displaced main row.
+    const graph = map.querySelector('.erp-chain-design__neighbor-graph')
+    if (graph) compare(graph, graph.querySelectorAll(handoffItems), 'handoff/main')
+  }
+  return results
+}

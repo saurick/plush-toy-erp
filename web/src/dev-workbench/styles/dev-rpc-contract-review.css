@@ -71,12 +71,6 @@
 .erp-dev-rpc-review .ant-table-cell {
   overflow-wrap: anywhere;
 }
-.erp-dev-rpc-review__consumers {
-  display: grid;
-  gap: 7px;
-  margin-top: 14px;
-  font-size: 12px;
-}
 .erp-dev-rpc-review details {
   margin-top: 12px;
 }

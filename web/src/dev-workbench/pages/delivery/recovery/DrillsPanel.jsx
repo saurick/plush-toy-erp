@@ -20,6 +20,7 @@ export function DrillsPanel({
       className="erp-dev-recovery-sections"
     >
       <WorkbenchSection
+        separate
         title={stale && featured ? '上次演练建议' : '当前演练建议'}
         tools={featured ? (
           <Button onClick={(event) => onOpenDrill(featured.key, event.currentTarget)}>查看步骤与条件</Button>
@@ -44,42 +45,44 @@ export function DrillsPanel({
             ) : null}
           </>
         ) : <WorkbenchNotice title="尚未读回目标核验状态" description="可先从下方清单查看各项演练的适用条件。" />}
-      </WorkbenchSection>
-      <WorkbenchSection
-        title="演练清单"
-        className="erp-dev-recovery-catalog"
-      >
-        <div className="erp-dev-tool-table-wrap">
-          <table
-            className="erp-dev-tool-table erp-dev-recovery-table"
-            data-table-lines="appearance"
-            aria-label="演练清单"
-          >
-            <colgroup>
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '50%' }} />
-              <col style={{ width: '40%' }} />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">优先级</th>
-                <th scope="col">演练</th>
-                <th scope="col">状态与风险</th>
-              </tr>
-            </thead>
-            <tbody>
-              {overview.drills.map((drill) => (
-                <DrillRow
-                  key={drill.key}
-                  drill={drill}
-                  recommended={!stale && drill.key === overview.next?.key}
-                  stale={stale}
-                  onOpen={onOpenDrill}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <WorkbenchSection
+          flat
+          title="演练清单"
+          description="普通成功部署不自动算作演练。禁止对当前试用或正式环境临时注入故障。"
+          className="erp-dev-recovery-catalog"
+        >
+          <div className="erp-dev-tool-table-wrap">
+            <table
+              className="erp-dev-tool-table erp-dev-recovery-table"
+              data-table-lines="appearance"
+              aria-label="演练清单"
+            >
+              <colgroup>
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '50%' }} />
+                <col style={{ width: '40%' }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">优先级</th>
+                  <th scope="col">演练</th>
+                  <th scope="col">状态与风险</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overview.drills.map((drill) => (
+                  <DrillRow
+                    key={drill.key}
+                    drill={drill}
+                    recommended={!stale && drill.key === overview.next?.key}
+                    stale={stale}
+                    onOpen={onOpenDrill}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </WorkbenchSection>
       </WorkbenchSection>
     </section>
   )

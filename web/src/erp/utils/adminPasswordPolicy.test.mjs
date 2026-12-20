@@ -5,8 +5,16 @@ import {
   ADMIN_PASSWORD_MAX_BYTES,
   ADMIN_PASSWORD_MAX_CHARACTERS,
   ADMIN_PASSWORD_MIN_CHARACTERS,
+  generateAdminPassword,
   getAdminPasswordPolicyError,
 } from './adminPasswordPolicy.mjs'
+
+test('临时密码用随机字节生成，符合正式密码策略并可再次生成', () => {
+  const first = generateAdminPassword()
+  assert.ok(/^[A-Za-z0-9_-]{20}$/u.test(first))
+  assert.equal(getAdminPasswordPolicyError(first), '')
+  assert.ok(first !== generateAdminPassword())
+})
 
 test('adminPasswordPolicy: 与后端 8 到 20 位和 bcrypt 字节上限一致', () => {
   assert.equal(ADMIN_PASSWORD_MIN_CHARACTERS, 8)

@@ -1,3 +1,4 @@
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -77,58 +78,111 @@ export function createMobileSurfaceScenarios({
         await card.waitFor()
         const canvas = () =>
           assertSurface(
-            page.locator('.mobile-role-tasks-page'),
+            page.locator('.mobile-role-tasks-page:visible'),
             '--erp-page-bg',
             '移动页面'
           )
+        const assertListLayout = async (navSelector, controlsSelector, firstItem) => {
+          await assertSurface(page.locator(navSelector), '--erp-surface-bg', '导航区')
+          await assertSurface(page.locator(controlsSelector), '--erp-surface-bg', '操作区')
+          await assertSurface(firstItem, '--erp-surface-bg', '内容卡片')
+          const layout = await firstItem.evaluate((first, [header, controls]) => {
+            const nav = document.querySelector(header)
+            const actions = document.querySelector(controls)
+            const tabs = nav.getBoundingClientRect()
+            const toolbar = actions.getBoundingClientRect()
+            const divider = getComputedStyle(nav, '::after')
+            const viewport = nav.closest('.mobile-role-tasks-page').getBoundingClientRect()
+            const item = first.getBoundingClientRect()
+            return {
+              edges: [tabs, toolbar, item].map(({ left, right }) => [left - viewport.left, viewport.right - right]),
+              gaps: [tabs.top - viewport.top, toolbar.top - tabs.bottom, item.top - toolbar.bottom],
+              seam: [getComputedStyle(nav).borderBottomWidth, getComputedStyle(actions).borderTopWidth],
+              divider: {
+                width: parseFloat(divider.width),
+                bounds: [divider.left, divider.right, divider.bottom],
+                line: [divider.borderTopWidth, divider.borderTopStyle],
+                opaque: divider.backgroundColor === getComputedStyle(nav).backgroundColor,
+                passive: divider.pointerEvents === 'none',
+              },
+              navWidth: tabs.width,
+              heights: [...nav.querySelectorAll('.erp-sliding-segmented'), ...actions.querySelectorAll('.erp-filter-chip, .mobile-filter-control, .mobile-task-layout-toggle, .erp-sliding-segmented, .mobile-task-workbench__shortcuts button')].map((el) =>
+                el.matches('.erp-filter-chip') ? parseFloat(getComputedStyle(el, '::before').height) : el.getBoundingClientRect().height
+              ),
+              touch: [...actions.querySelectorAll('.mobile-filter-trigger, .mobile-task-layout-toggle, .ant-segmented-item-label')].map((el) => {
+                const rect = el.getBoundingClientRect()
+                const x = rect.left + rect.width / 2
+                const y = rect.top + rect.height / 2
+                return [-21.5, 21.5].every((dy) => el.contains(document.elementFromPoint(x, y + dy)))
+              }),
+              nextGap: first.nextElementSibling?.matches('.mobile-task-list-row, .mobile-progress-card')
+                ? first.nextElementSibling.getBoundingClientRect().top - item.bottom
+                : null,
+            }
+          }, [navSelector, controlsSelector])
+          const [tabs, toolbar, item] = layout.edges
+          assert.deepEqual(tabs, [0, 0], '手机导航两侧贴边')
+          assert.deepEqual(toolbar, [0, 0], '手机操作区铺满页面宽度')
+          assert.deepEqual(item, [6, 6], '列表卡片两侧各留 6px')
+          assert.deepEqual(layout.gaps, [0, 0, 6], '顶部贴边，导航与操作连续，首张卡片留出 6px')
+          assert.deepEqual(layout.seam, ['0px', '0px'], '导航和操作共用一个外框')
+          assert.deepEqual(layout.divider, {
+            width: layout.navWidth,
+            bounds: ['0px', '0px', '-1px'],
+            line: ['1px', 'solid'],
+            opaque: true,
+            passive: true,
+          }, '顶栏内部只有一条通宽横线，下沿遮住滚动内容且不拦截点按')
+          for (const height of layout.heights) assert.equal(height, 36, '列表控件可见高度统一为 36px')
+          assert(layout.touch.every(Boolean), '控件上沿和下沿均可点按，保留 44px 触区')
+          if (layout.nextGap !== null) assert.equal(layout.nextGap, 6, '卡片间距为 6px')
+        }
         const assertTaskSurfaces = async () => {
           await canvas()
-          for (const selector of [
-            '.mobile-role-task-query',
-            '.mobile-workspace-task-views',
-            '.mobile-task-list-toolbar',
-            '.mobile-task-results',
-          ]) {
-            await assertSurface(
-              page.locator(selector),
-              '--erp-page-bg',
-              selector
-            )
-          }
-          await assertSurface(card, '--erp-surface-bg', '任务卡片')
+          await assertSurface(page.locator('.mobile-role-task-query'), '--erp-surface-bg', '任务查询')
+          await assertSurface(page.locator('.mobile-task-results, .mobile-role-messages').first(), '--erp-page-bg', '卡片间隙')
           await assertSurface(
             page.getByTestId('mobile-role-bottom-nav'),
             '--erp-surface-bg',
             '底部导航'
           )
+          await assertListLayout('.mobile-workspace-task-views', '.mobile-task-list-toolbar', card)
         }
-        for (const width of [320, 390, 430]) {
+        for (const width of [320, 375, 390, 430]) {
           await page.setViewportSize({ width, height: 844 })
           await waitForFiniteAnimations(page)
           await assertTaskSurfaces()
+          const inline = await page.getByTestId('mobile-role-task-filters').evaluate((row) => {
+            const fields = [...row.querySelectorAll('.erp-filter-chip__label, .erp-filter-chip__count')]
+            const start = row.scrollLeft
+            const pinned = [...row.parentElement.querySelectorAll('.mobile-filter-control, .mobile-task-layout-toggle')]
+            const positions = pinned.map((button) => button.getBoundingClientRect().left)
+            const original = fields.map((field) => field.textContent)
+            if (fields.length !== 6) return false
+            try {
+              const example = ['全部', '1599', '审批', '220', '跨岗超时', '247']
+              fields.forEach((field, i) => { field.textContent = example[i] })
+              const area = row.getBoundingClientRect()
+              if (area.height !== 44 || pinned.length !== 2) return false
+              if (window.innerWidth === 320 && row.scrollWidth <= row.clientWidth) return false
+              return [...row.querySelectorAll('button')].every((button) => {
+                row.scrollLeft += button.getBoundingClientRect().left - area.left
+                const box = button.getBoundingClientRect()
+                const label = button.querySelector('.erp-filter-chip__label').getBoundingClientRect()
+                const count = button.querySelector('.erp-filter-chip__count').getBoundingClientRect()
+                return box.left >= area.left - 1 && box.right <= area.right + 1 &&
+                  label.right <= count.left && Math.abs(label.top - count.top) <= 1 &&
+                  pinned.every((el, i) => el.getBoundingClientRect().left === positions[i])
+              })
+            } finally {
+              row.scrollLeft = start
+              fields.forEach((field, i) => { field.textContent = original[i] })
+            }
+          })
+          assert(inline, `${width}px 下名称和数量同行，每一项均可滚入视野，右侧工具固定`)
           await assertNoHorizontalOverflow(
             page,
             `mobile-surface-${themeMode}-${width}`
-          )
-          const geometry = await page.evaluate(() => {
-            const box = (selector) =>
-              document.querySelector(selector).getBoundingClientRect().toJSON()
-            return {
-              search: box('.mobile-role-task-query'),
-              tabs: box('.mobile-workspace-task-views'),
-              results: box('.mobile-task-results'),
-            }
-          })
-          assert.equal(geometry.search.x, geometry.tabs.x, '搜索和页签左对齐')
-          assert.equal(
-            geometry.tabs.x,
-            geometry.results.x,
-            '操作区和数据区左对齐'
-          )
-          assert.equal(
-            geometry.search.right,
-            geometry.results.right,
-            '操作区和数据区右对齐'
           )
         }
         await page.setViewportSize({ width: 390, height: 844 })
@@ -153,7 +207,7 @@ export function createMobileSurfaceScenarios({
         assert.ok(!sticky.background.includes('rgba'), '吸顶背景不透明')
         await assertSurface(
           page.getByTestId('mobile-task-list-toolbar'),
-          '--erp-page-bg',
+          '--erp-surface-bg',
           '吸顶筛选栏'
         )
         await page.getByTestId('mobile-role-scroll').evaluate((node) => {
@@ -165,7 +219,7 @@ export function createMobileSurfaceScenarios({
           name: '筛选任务',
           exact: true,
         })
-        await assertSurface(filters, '--erp-surface-bg', '筛选浮层')
+        await assertSurface(filters, '--erp-surface-raised', '筛选浮层')
         await page.keyboard.press('Escape')
         await filters.waitFor({ state: 'hidden' })
         await card.click()
@@ -177,17 +231,17 @@ export function createMobileSurfaceScenarios({
           '详情导航区'
         )
         await assertSurface(
-          page.locator('.mobile-role-tasks-page__detail-main'),
+          page.locator('.mobile-role-tasks-page__detail-main:visible'),
           '--erp-page-bg',
           '详情数据区'
         )
         await assertSurface(
-          page.locator('.erp-mobile-card').first(),
+          page.getByTestId('mobile-task-detail-screen').locator('.workflow-task-info-card[aria-label="任务信息"]'),
           '--erp-surface-bg',
           '详情卡片'
         )
         await assertSurface(
-          page.locator('.mobile-role-action-bar'),
+          page.locator('.mobile-role-action-bar:visible'),
           '--erp-surface-bg',
           '详情操作区'
         )
@@ -198,12 +252,12 @@ export function createMobileSurfaceScenarios({
         await page.getByTestId('mobile-task-action-screen').waitFor()
         await canvas()
         await assertSurface(
-          page.locator('.mobile-role-tasks-page__detail-main'),
+          page.locator('.mobile-role-tasks-page__detail-main:visible'),
           '--erp-page-bg',
           '办理数据区'
         )
         await assertSurface(
-          page.locator('.mobile-role-action-bar'),
+          page.locator('.mobile-role-action-bar:visible'),
           '--erp-surface-bg',
           '办理操作区'
         )
@@ -233,17 +287,19 @@ export function createMobileSurfaceScenarios({
           '--erp-page-bg',
           '已办数据区'
         )
-        await page.getByTestId('mobile-role-nav-messages').click()
+        await assertTaskSurfaces()
+        await openMobileTaskView(page, '风险')
         await assertSurface(
           page.locator('.mobile-role-messages'),
           '--erp-page-bg',
           '风险数据区'
         )
+        await assertTaskSurfaces()
         await page.getByTestId('mobile-role-nav-progress').click()
         await page.getByTestId('mobile-progress-panel').getByRole('tab', { name: '订单交付', exact: true }).click()
         await assertSurface(
           page.locator('.mobile-progress-controls'),
-          '--erp-page-bg',
+          '--erp-surface-bg',
           '进度操作区'
         )
         await assertSurface(
@@ -251,6 +307,18 @@ export function createMobileSurfaceScenarios({
           '--erp-page-bg',
           '进度数据区'
         )
+        await assertListLayout(
+          '.mobile-progress-views',
+          '.mobile-progress-controls',
+          page.locator('.mobile-progress-list > :is(.mobile-progress-card, .ant-empty)').first()
+        )
+        await page.getByTestId('mobile-role-nav-workbench').click()
+        await assertListLayout(
+          '.mobile-task-workbench__navigation',
+          '.mobile-task-workbench__actions',
+          page.locator('.mobile-task-workbench .mobile-task-list-row').first()
+        )
+        await shot(page, `mobile-surface-${themeMode}-workbench`)
         await page.getByTestId('mobile-role-nav-mine').click()
         await canvas()
         await assertSurface(

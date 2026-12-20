@@ -212,6 +212,11 @@ test('用料退回保留异常分类，同接口下的业务动作仍可区分',
   assert.deepEqual(rejections.map((item) => item.key), ['SUBMITTED->REJECTED', 'BOSS_APPROVED->REJECTED'])
   assert.deepEqual(rejections.map(getDevFlowStateTransitionDiagramLabel), ['老板退回用料 · 不通过', '财务退回用料 · 不通过'])
   assert.equal(new Set(materials.transitions.map(getDevFlowStateTransitionDiagramLabel)).size, 4)
+  const graph = buildBusinessFlowMermaid(buildDevFlowStateRuleGraph(materials), { detailed: true })
+  assert.match(graph.chart, /已批准采购<br\/><span class='erp-mermaid-node-caption'>按供应商生成采购单<\/span>/u)
+  assert.match(graph.chart, /已退回<br\/><span class='erp-mermaid-node-caption'>工程修改后重提<\/span>/u)
+  assert.deepEqual(graph.nodes.map((node) => node.description), materials.states.map((item) => item.summary))
+  assert.equal(graph.edges.filter((edge) => edge.from === 'REJECTED').length, 0)
 })
 
 test('有条件的返工保留正常过账与条件异常说明', () => {
@@ -304,6 +309,22 @@ test('related-view projection only creates exact catalog-backed destinations', (
     ).direct.map((item) => item.type),
     ['runtime']
   )
+})
+
+test('继续入库仍为已过账，原状态内的动作不重复计入进入与离开', () => {
+  const receipt = flow('fact.purchase_receipt')
+  const summary = buildDevFlowStateNodeSummary(receipt, receipt.states.find(({ key }) => key === 'POSTED'))
+  assert.deepEqual(summary.incoming.map((item) => item.from), ['DRAFT'])
+  assert.deepEqual(summary.outgoing.map((item) => item.to), ['CANCELLED'])
+  assert.deepEqual(summary.retained.map((item) => item.key), ['POSTED->POSTED'])
+})
+
+test('业务进度分组覆盖全部状态且不添加跨来源转换', () => {
+  const projection = flow('workflow.business_projection')
+  const graph = buildDevFlowStateRuleGraph(projection)
+  assert.deepEqual(graph.groups.flatMap((group) => group.nodeKeys).sort(), projection.states.map((item) => item.key).sort())
+  assert.equal(graph.edges.length, 0)
+  assert.doesNotMatch(buildBusinessFlowMermaid(graph).chart, /-->|-\.->/u)
 })
 
 test('state diagrams retain disconnected states, terminals and every registered transition', () => {

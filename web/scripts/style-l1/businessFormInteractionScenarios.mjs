@@ -1,7 +1,7 @@
-import { Buffer } from 'node:buffer'
+import { assertDocumentHistory } from './documentHistoryAssertions.mjs'
 import { manualDateInputs, openDateFilter } from './dateFilterActions.mjs'
 import { clickLineItemAction, revealLineItemDetails } from './lineEditorActions.mjs'
-import { openBusinessTableTool } from './businessTableTools.mjs'
+import { openBusinessTableTool, readListWorkbook } from './businessTableTools.mjs'
 import { withDeadline } from './boundedWait.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { verifyMobileTaskPurchaseArrival, verifyPurchaseArrivalRedesign, verifyPurchaseArrivalGroupHeaders } from './purchaseArrivalRedesignScenarios.mjs'
@@ -1642,7 +1642,7 @@ export function createBusinessFormInteractionScenarios({
       themeMode: 'dark',
       effectiveSession: {
         ...customerRuntimeEffectiveSession,
-        pages: [...customerRuntimeEffectiveSession.pages, 'finance-payments'],
+        pages: [...customerRuntimeEffectiveSession.pages.filter((key) => !['receivables', 'payables'].includes(key)), 'finance-payments'],
         actions: [
           ...customerRuntimeEffectiveSession.actions,
           'finance.payment.read',
@@ -1680,17 +1680,9 @@ export function createBusinessFormInteractionScenarios({
         ])
         assert.match(
           paymentExportDownload.suggestedFilename(),
-          /^收付款记录-\d{4}-\d{2}-\d{2}\.csv$/u
+          /^收付款记录-\d{4}-\d{2}-\d{2}\.xlsx$/u
         )
-        const paymentExportStream =
-          await paymentExportDownload.createReadStream()
-        assert(paymentExportStream, '收付款筛选结果应产生可读取的 CSV 下载')
-        const paymentExportChunks = []
-        for await (const chunk of paymentExportStream) {
-          paymentExportChunks.push(chunk)
-        }
-        const paymentExportCSV =
-          Buffer.concat(paymentExportChunks).toString('utf8')
+        const paymentCells = (await readListWorkbook(paymentExportDownload)).flat()
         for (const text of [
           '收付款单号',
           '方向',
@@ -1699,10 +1691,10 @@ export function createBusinessFormInteractionScenarios({
           'PAY-STYLE-L1',
           '收款',
           '暗色客户',
-          '已批准待核销',
+          '已批准待入账',
         ]) {
           assert(
-            paymentExportCSV.includes(text),
+            paymentCells.includes(text),
             `收付款筛选结果缺少业务可读内容：${text}`
           )
         }
@@ -1723,9 +1715,9 @@ export function createBusinessFormInteractionScenarios({
           .locator('.erp-finance-payments-page .erp-business-data-table-card')
           .first()
         const financeViewCard = page.locator(
-          '.erp-finance-payments-page .erp-business-page-header-card'
+          '.erp-finance-workspace .erp-business-operation-panel'
         )
-        const financeTabsNav = financeViewCard.locator('.ant-tabs-nav').first()
+        const financeTabsNav = financeViewCard.locator('.erp-sliding-tab-list').first()
         const financeTable = financeDataCard
           .locator('.ant-table-wrapper')
           .first()
@@ -1743,10 +1735,10 @@ export function createBusinessFormInteractionScenarios({
         )
         assert.equal(
           await financeViewCard
-            .getByRole('tab', { name: '红冲记录', exact: true })
+            .getByRole('tab', { name: '账款调整', exact: true })
             .count(),
           1,
-          '红冲记录页签应位于页面的视图切换卡片内'
+          '账款调整页签应位于页面的视图切换卡片内'
         )
         const [financeCardBox, financeTabsBox, financeTableBox] =
           await Promise.all([
@@ -1782,13 +1774,13 @@ export function createBusinessFormInteractionScenarios({
           heading: '收付款',
           headerMenuTargetLabel: '方向',
         })
-        await page.getByRole('tab', { name: '红冲记录', exact: true }).click()
+        await page.getByRole('tab', { name: '账款调整', exact: true }).click()
         assert.equal(
           await page
-            .getByRole('tab', { name: '红冲记录', exact: true })
+            .getByRole('tab', { name: '账款调整', exact: true })
             .getAttribute('aria-selected'),
           'true',
-          '红冲记录页签应在切换后保持选中'
+          '账款调整页签应在切换后保持选中'
         )
         await expectButton(page, '登记红冲')
         const creditTools = page.getByRole('button', { name: '表格工具', exact: true })
@@ -1812,7 +1804,7 @@ export function createBusinessFormInteractionScenarios({
         })
         await page
           .getByRole('list', {
-            name: '收付款与核销 / 红冲记录列设置',
+            name: '账款调整列设置',
             exact: true,
           })
           .waitFor({ state: 'visible', timeout: 10_000 })
@@ -1864,6 +1856,9 @@ export function createBusinessFormInteractionScenarios({
         await expectText(detailDialog, '银行账户尾号 6688')
         await expectText(detailDialog, '回单 STYLE-L1')
         await expectText(detailDialog, '当前收付款尚未形成核销明细')
+        await assertDocumentHistory(page, detailDialog, 'finance_payment', 41, {
+          event: { event_key: 'approve', action_label: '批准', from_status: 'DRAFT', to_status: 'APPROVED' },
+        })
         await assertAntdModalCentered(
           page,
           detailDialog,

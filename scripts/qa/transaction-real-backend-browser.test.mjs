@@ -65,10 +65,10 @@ test('盘点手机检查发生在正式执行待办完成之前，检查失败�
 });
 test('完整任务链和窄范围使用各自有界预算，非法范围在创建资源前拒绝', () => {
   assert.deepEqual(transactionBrowserBudget(), { browserTimeoutMS: 720000, runTimeoutMS: 1500000 });
-  for (const scope of [{ sourceOrdersOnly: true }, { receivingOnly: true }, { desktopVariantsOnly: true }, { purchaseChainOnly: true }, { productionRecoveryOnly: true }]) {
+  for (const scope of [{ sourceOrdersOnly: true }, { receivingOnly: true }, { desktopVariantsOnly: true }, { purchaseChainOnly: true }, { productionRecoveryOnly: true }, { productionCycleOnly: true }]) {
     assert.deepEqual(transactionBrowserBudget(scope), { browserTimeoutMS: 480000, runTimeoutMS: 900000 });
   }
-  for (const scope of [{ sourceOrdersOnly: true, receivingOnly: true }, { sourceOrdersOnly: 'true' }, { receivingOnly: 1 }, { desktopVariantsOnly: 1 }, { sourceOrdersOnly: true, desktopVariantsOnly: true }, { receivingOnly: true, desktopVariantsOnly: true }, { purchaseChainOnly: 1 }, { purchaseChainOnly: true, receivingOnly: true }, { productionRecoveryOnly: 1 }, { productionRecoveryOnly: true, sourceOrdersOnly: true }]) assert.throws(() => transactionBrowserBudget(scope));
+  for (const scope of [{ sourceOrdersOnly: true, receivingOnly: true }, { sourceOrdersOnly: 'true' }, { receivingOnly: 1 }, { desktopVariantsOnly: 1 }, { sourceOrdersOnly: true, desktopVariantsOnly: true }, { receivingOnly: true, desktopVariantsOnly: true }, { purchaseChainOnly: 1 }, { purchaseChainOnly: true, receivingOnly: true }, { productionCycleOnly: 1 }, { productionCycleOnly: true, productionRecoveryOnly: true }, { productionRecoveryOnly: 1 }, { productionRecoveryOnly: true, sourceOrdersOnly: true }]) assert.throws(() => transactionBrowserBudget(scope));
 });
 test('隔离入口复用平台端口表，仍只接受本轮实际监听PID', async () => {
   const child = { pid: 123 };
@@ -336,6 +336,15 @@ test("transaction writes require the exact disposable database and dedicated loo
       );
     });
   }
+});
+
+test('API-only production guard readback still requires the owned database and backend', () => {
+  const api = { ...target, apiOnly: true, baseURL: undefined };
+  assert.doesNotThrow(() => validateTransactionTarget(api));
+  assert.throws(() => validateTransactionTarget({ ...api, apiOnly: false }));
+  assert.throws(() => validateTransactionTarget({ ...api, baseURL: target.baseURL }));
+  assert.throws(() => validateTransactionTarget({ ...api, backendURL: 'http://127.0.0.1:8300' }));
+  assert.throws(() => validateTransactionTarget({ ...api, databaseName: 'plush_erp' }));
 });
 
 test("an unverified or mismatched backend cannot receive fixture RPC or database readback", async (t) => {

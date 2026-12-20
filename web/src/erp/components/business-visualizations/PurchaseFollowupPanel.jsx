@@ -125,7 +125,7 @@ export default function PurchaseFollowupPanel({
   const { exporting, exportRows } = useBusinessListExport({
     requestKey: 'purchase-followups-export',
     loadRows: loadExportRows,
-    filename: `采购跟进_${today}.csv`,
+    filename: `采购跟进_${today}`,
     columns,
     recordLabel: '采购跟进事项',
   })

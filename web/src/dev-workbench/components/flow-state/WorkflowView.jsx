@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin, Tag } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import { WorkbenchEmpty, WorkbenchFacts, WorkbenchSection } from '../WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchSection } from '../WorkbenchPattern.jsx'
 import {
-  getProcessOwnerPoolLabel,
   BusinessChainProjectionContext,
 } from './FlowTaskContext.jsx'
 import {
@@ -17,6 +16,7 @@ import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
 import { listWorkflowTaskEvents } from '@/common/api/workflowReadApi.mjs'
 import { getWorkflowTaskDisplayName } from '@/erp/utils/processRuntimePresentation.mjs'
+import { WorkflowTaskEventEntries } from '@/erp/components/workflow/WorkflowTaskEventEntries.jsx'
 import { buildWorkflowTaskEventTrailModel } from '@/erp/utils/workflowTaskEventPresentation.mjs'
 import {
   getWorkflowTaskStatusMeta,
@@ -80,12 +80,11 @@ function WorkflowView({
   projection,
   taskId,
   selectedTask,
-  onBackToChain,
   onClearChainContext,
-  onLocateTask,
 }) {
   const [revision, setRevision] = useState(0)
   const events = useWorkflowEvents(taskId, revision)
+  const moreLabel = events.moreError ? '重试加载更早记录' : '加载更早记录'
   const model = buildWorkflowTaskEventTrailModel({
     events: events.items,
     task: selectedTask || {},
@@ -95,16 +94,8 @@ function WorkflowView({
     <div className="erp-dev-flow-view-stack" data-workflow-task={taskId || undefined}>
       <BusinessChainProjectionContext
         projection={projection}
-        onBackToChain={onBackToChain}
         onClearChainContext={onClearChainContext}
       />
-      {!taskId ? (
-        <WorkbenchEmpty
-          title="先选择要查看的任务"
-          description="按来源单号、任务名称或编号定位后，查看处理人和协同事件。"
-          action={<Button onClick={onLocateTask}>定位任务</Button>}
-        />
-      ) : null}
       {events.status === 'loading' ? (
         <div className="erp-dev-flow-loading" role="status">
           <Spin />
@@ -138,21 +129,12 @@ function WorkflowView({
             actions={<Text type="secondary">{model.summaryLabel}</Text>}
           >
             {model.items.length > 0 ? (
-              <ol>
-                {model.items.map((item) => (
-                  <li key={item.key} data-event-tone={item.tone}>
-                    <span>{item.timeLabel}</span>
-                    <strong>{item.label}</strong>
-                    <p>{item.actorLabel}{item.transitionLabel ? ` · ${item.transitionLabel}` : ''}</p>
-                    {item.reason ? <blockquote>{item.reason}</blockquote> : null}
-                  </li>
-                ))}
-              </ol>
+              <WorkflowTaskEventEntries items={model.items} />
             ) : <Empty description="该任务暂无可见协同事件" />}
             {events.moreError ? <Alert showIcon type="error" message="更早记录读取失败" description={events.moreError} /> : null}
             {events.truncated ? (
-              <Button loading={events.loadingMore} onClick={events.loadMore}>
-                {events.moreError ? '重试加载更早记录' : '加载更早记录'}
+              <Button aria-label={moreLabel} loading={events.loadingMore} onClick={events.loadMore}>
+                {moreLabel}
               </Button>
             ) : model.items.length > 0 ? <Text type="secondary">已显示该任务全部可见记录</Text> : null}
           </WorkbenchSection>
@@ -173,8 +155,4 @@ function WorkflowView({
   )
 }
 
-export {
-  getProcessOwnerPoolLabel,
-  BusinessChainProjectionContext,
-  WorkflowView,
-}
+export { WorkflowView }

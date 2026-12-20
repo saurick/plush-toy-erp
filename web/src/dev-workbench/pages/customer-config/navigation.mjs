@@ -4,7 +4,6 @@ import { DEV_FLOW_STATE_CATALOG } from '../../config/devFlowStateCatalog.mjs'
 
 const VIEW_PREFLIGHT = 'preflight'
 const VIEW_IMPORT = 'import'
-const IMPORT_ACTION_TEST_APPLY = 'test-apply'
 const IMPORT_ACTION_RELEASE = 'release'
 export const REVIEW_TASK = 'review'
 export const VALIDATION_TASK = 'validation'
@@ -15,7 +14,8 @@ export const REVIEW_EXTENSIONS = 'extensions'
 export const DETAIL_PREVIEW = 'preview'
 export const DETAIL_EVIDENCE = 'evidence'
 export const DETAIL_STRATEGY = 'strategy'
-export const DETAIL_EXPORT = 'export'
+// Existing configuration links open the declaration table.
+export const DETAIL_DECLARATIONS = 'export'
 
 export const CUSTOMER_CONFIG_TASKS = Object.freeze([
   { value: REVIEW_TASK, label: '配置与差异' },
@@ -30,7 +30,7 @@ export const CUSTOMER_CONFIG_REVIEW_TABS = Object.freeze([
 ])
 
 const reviewSections = new Set(CUSTOMER_CONFIG_REVIEW_TABS.map(({ value }) => value))
-const reviewDetails = new Set([DETAIL_PREVIEW, DETAIL_EVIDENCE, DETAIL_STRATEGY, DETAIL_EXPORT])
+const reviewDetails = new Set([DETAIL_PREVIEW, DETAIL_EVIDENCE, DETAIL_STRATEGY, DETAIL_DECLARATIONS])
 
 function single(params, key) {
   const values = params.getAll(key)
@@ -49,7 +49,6 @@ export function resolveCustomerConfigLocation(input) {
   const activeSection = requestedView === VIEW_PREFLIGHT && reviewSections.has(requestedSection)
     ? requestedSection
     : REVIEW_FIELDS
-  const focusTestApply = activeTask === VALIDATION_TASK && requestedAction === IMPORT_ACTION_TEST_APPLY
   const legacyEvidenceLink = requestedView === VIEW_PREFLIGHT &&
     (!params.has('section') || ['package', 'evidence'].includes(requestedSection))
   const legacyDetail = requestedView === 'assets'
@@ -70,7 +69,7 @@ export function resolveCustomerConfigLocation(input) {
     : hasReviewSection ? VIEW_PREFLIGHT : ''
   const action = activeTask === RELEASE_TASK
     ? IMPORT_ACTION_RELEASE
-    : focusTestApply ? IMPORT_ACTION_TEST_APPLY : ''
+    : ''
   setOptional(params, 'view', view)
   setOptional(params, 'section', hasReviewSection ? activeSection : '')
   setOptional(params, 'action', action)
@@ -97,7 +96,6 @@ export function resolveCustomerConfigLocation(input) {
     activeTask,
     activeSection,
     activeDetail,
-    focusTestApply,
     requestedReleaseBatch,
     selectedField,
     baselineKey,

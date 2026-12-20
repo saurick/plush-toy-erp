@@ -1,4 +1,4 @@
-import { openBusinessTableTool } from './businessTableTools.mjs'
+import { openBusinessTableTool, readListWorkbook } from './businessTableTools.mjs'
 
 const headerSelector =
   '.erp-business-data-table-card .ant-table-thead:not([aria-hidden="true"]) .erp-module-column-header-text'
@@ -62,13 +62,6 @@ const cases = [
     optional: ['唛头'],
   },
 ]
-
-async function downloadedText(download) {
-  const stream = await download.createReadStream()
-  const chunks = []
-  for await (const chunk of stream) chunks.push(chunk)
-  return Buffer.concat(chunks).toString('utf8')
-}
 
 export function createBusinessFieldDensityScenarios(deps) {
   const {
@@ -162,12 +155,14 @@ export function createBusinessFieldDensityScenarios(deps) {
             page.waitForEvent('download'),
             openBusinessTableTool(page, '导出筛选结果'),
           ])
-          const csv = await downloadedText(download)
-          for (const label of entry.optional)
+          const workbookRows = await readListWorkbook(download)
+          const workbookText = workbookRows.flat().join('\n')
+          for (const label of entry.optional) {
             assert.ok(
-              csv.includes(label),
+              workbookText.includes(label),
               `${entry.key}: 导出仍需包含 ${label}`
             )
+          }
         }
 
         await gotoScenarioPath(page, cases[0].path, {

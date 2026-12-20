@@ -136,7 +136,8 @@ test('跟进要求和已完成反馈进入共享任务概况，空要求与零�
   const task = { id: 1, task_name: '核对包装', task_group: 'business_followup', task_status_key: 'ready', payload: {}, display_context: { available: true, items: [] } }
   const payload = { description: '  包装要求  ', feedback: '已核对' }
   const render = (snapshot, business) => harness.render(h(Information, {
-    overview: h(Card, { task: snapshot, title: task.task_name, showDetails: false }),
+    view: { showData: true },
+    overview: h(Card, { task: snapshot, title: task.task_name, view: { showData: true } }),
     business,
     handling: { task: snapshot },
     records: h('p', null, '暂无处理记录'),
@@ -182,16 +183,19 @@ test('手机回执去重相同意见，同时保留不同说明、未知结果�
 test('手机最近记录与完整记录共用事件表达，审计详情保留精确时间与版本', async (t) => {
   const harness = await businessFormHarness(t)
   const [{ WorkflowTaskEventEntries }, { buildWorkflowTaskEventTrailModel }] = await Promise.all([
-    import('../../components/workflow/WorkflowTaskEventTrail.jsx'),
+    import('../../components/workflow/WorkflowTaskEventEntries.jsx'),
     import('../../utils/workflowTaskEventPresentation.mjs'),
   ])
   const { items } = buildWorkflowTaskEventTrailModel({ task: { id: 1 }, events: [{ id: 7, task_id: 1, event_type: 'status_changed', from_status_key: 'blocked', to_status_key: 'ready', actor_display_name: '业务经办人', actor_role_key: 'sales', created_at: 1792501205, task_version: 3, reason: '规格和包装已复核。' }] })
   await harness.render(h(WorkflowTaskEventEntries, { items, variant: 'mobile' }))
   assert.match(document.body.textContent, /业务经办人/u)
   assert.match(document.body.textContent, /规格和包装已复核/u)
-  assert.match(document.body.textContent, /已阻塞.*待处理/u)
+  assert.match(document.body.textContent, /任务已恢复待处理/u)
+  assert.ok(document.querySelector('[data-event-marker="resume"] [data-icon="play-circle"]'))
+  assert.doesNotMatch(document.body.textContent, /已阻塞 → 待处理/u)
   assert.doesNotMatch(document.body.textContent, /任务版本/u)
   await harness.click(harness.button('详情'))
+  assert.match(document.querySelector('.workflow-task-event-trail__audit').textContent, /已阻塞 → 待处理/u)
   assert.match(document.body.textContent, /任务版本/u)
   assert.match(document.body.textContent, new RegExp(items[0].timeLabel, 'u'))
 })

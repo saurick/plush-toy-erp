@@ -1,4 +1,5 @@
 import { openTestingDetails, closeTestingDetails } from './devTestingDetailsActions.mjs'
+import { installMissingCoverage } from './devTestingOverviewAssertions.mjs'
 import { installDeliverySummaryRoute } from './devVersionCenterScenarios.mjs'
 import { createQualityGateStyleSummary } from './devQualityGateScenarios.mjs'
 import { validateDevDeliverySummary } from '../../src/dev-workbench/config/devDelivery.mjs'
@@ -11,14 +12,13 @@ export function createDevServerVerificationScenarios({
   return [
     {
       name: 'dev-server-verification-layout-desktop-light',
-      path: '/__dev/testing?view=server&section=targets&customer=yoyoosun',
+      path: '/__dev/testing?view=server&section=targets&customer=yoyoosun&testingDetail=server-context',
       viewport: { width: 1280, height: 720 },
       expectedConsoleErrorPatterns: [
-        /console error.*status of 503.*\/__dev\/api\/qa\/quality-gates:0:0$/u,
         /console error.*status of 503.*\/__dev\/api\/delivery\/summary:0:0$/u,
       ],
       beforeNavigate: async (page) => {
-        const state = { failQuality: false, failDelivery: false, qualityReads: 0, writes: 0 }
+        const state = { failDelivery: false, qualityReads: 0, writes: 0 }
         state.hold = () => {
           state.pending = new Promise((resolve) => {
             state.release = resolve
@@ -26,6 +26,7 @@ export function createDevServerVerificationScenarios({
         }
         state.hold()
         states.set(page, state)
+        await installMissingCoverage(page)
         const summary = await installDeliverySummaryRoute(page)
         const operation = summary.operations.find(
           (item) => item.target === 'demo-133' && item.status === 'passed'
@@ -93,14 +94,7 @@ export function createDevServerVerificationScenarios({
         await page.route('**/__dev/api/qa/quality-gates', async (route) => {
           state.qualityReads += 1
           await state.pending
-          await state.qualityPending
-          await route.fulfill({
-            status: state.failQuality ? 503 : 200,
-            contentType: 'application/json',
-            body: JSON.stringify(
-              state.failQuality ? {} : createQualityGateStyleSummary('passed')
-            ),
-          })
+          await route.fulfill({ json: createQualityGateStyleSummary('passed') })
         })
         await page.route('**/__dev/api/**', async (route) => {
           if (route.request().method() === 'GET') return route.fallback()
@@ -124,8 +118,10 @@ export function createDevServerVerificationScenarios({
         }
         try {
           await page.getByRole('heading', { level: 2, name: '环境读回', exact: true }).waitFor()
-          await page.getByRole('tablist', { name: '版本与环境视图', exact: true }).getByRole('tab', { name: '环境核验', exact: true, selected: true }).waitFor()
+          await page.getByRole('tablist', { name: '交付核对视图', exact: true }).getByRole('tab', { name: '环境核验', exact: true, selected: true }).waitFor()
           await table.waitFor()
+          assert.equal(await region.getByRole('button', { name: '来源信息', exact: true }).count(), 0)
+          assert.equal(await page.getByRole('dialog', { name: '服务器证据来源', exact: true }).count(), 0)
           assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['来源', '版本', '结果', '详情'])
           assert.equal(await table.locator('tbody > tr').count(), 3)
           assert.equal(await table.getByText('核对中', { exact: true }).count(), 3)
@@ -135,6 +131,7 @@ export function createDevServerVerificationScenarios({
           assert.equal(state.qualityReads, 0)
           assert.equal(await ciRow.count(), 0)
           assert.equal(await demo.getByText('通过', { exact: true }).count(), 1)
+          await demo.getByText('已验证运行版本 · 与当前工作区版本不同', { exact: true }).waitFor()
           assert.equal(await table.getByText('未证明', { exact: true }).count(), 2, '其他目标不能继承 demo 回执')
           for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }, { width: 1920, height: 1080 }]) {
             await page.setViewportSize(viewport)
@@ -150,6 +147,7 @@ export function createDevServerVerificationScenarios({
           assert.equal(await table.locator('tbody > tr').count(), 3)
           assert.equal(await details.locator('.erp-dev-verification-evidence__checks').getByText('通过', { exact: true }).count(), 4, '四项独立核验仍可查看')
           assert.equal(await details.getByRole('link', { name: 'GitLab 原始交付证据', exact: true }).getAttribute('href'), 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/packages/10')
+          assert.equal(await details.locator('summary, button, a').filter({ hasText: /跨会话|GPT|Codex/u }).count(), 0)
           await assertNoHorizontalOverflow(page, '服务器长回执')
           await closeTestingDetails(page)
           await page.waitForFunction(() => document.activeElement?.textContent?.includes('查看回执'))
@@ -164,57 +162,41 @@ export function createDevServerVerificationScenarios({
           await region.getByRole('alert').waitFor({ state: 'detached' })
           const gap = await openTestingDetails(page, table.getByRole('button', { name: '查看缺口', exact: true }).last())
           await gap.getByText('没有取得与运行版本对应的完整执行回执，不能以健康检查或 CI 结果代替。', { exact: true }).waitFor()
+          assert.equal(await gap.locator('summary, button, a').filter({ hasText: /跨会话|GPT|Codex/u }).count(), 0)
           await closeTestingDetails(page)
-          for (const label of ['交付准备', '安全与恢复']) {
-            state.qualityPending = new Promise((resolve) => { state.releaseQuality = resolve })
-            await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: label, exact: true }).click()
-            if (label === '交付准备') {
-              const checklist = page.getByRole('table', { name: '交付准备清单', exact: true })
-              const gate = checklist.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '质量门禁', exact: true }) })
-              await gate.getByText('读取中', { exact: true }).waitFor()
-              state.releaseQuality()
-              await gate.getByRole('link', { name: 'GitLab 流水线 #41', exact: true }).waitFor()
-              assert.equal(await gate.getByText('已核验', { exact: true }).count(), 0)
-              continue
-            }
-            await region.waitFor()
-            await demo.getByRole('button', { name: '查看回执', exact: true }).waitFor()
-            await ciRow.getByText('核对中', { exact: true }).waitFor()
-            state.releaseQuality()
-            await ciRow.getByText('历史 CI 通过', { exact: true }).waitFor()
-            assert.equal(await ciRow.locator('.ant-tag-success').count(), 0, 'CI 没覆盖工作区时不能标成当前通过')
-            if (label === '安全与恢复') {
-              assert.equal(await table.locator('tbody > tr').count(), 4)
-              assert.equal(await table.getByText('通过', { exact: true }).count(), 1, '只给对应环境标记通过')
-              await region.getByText(/运行版本未证明与工作台源码一致/u).waitFor()
-              state.failQuality = true
-              await refresh()
-              await ciRow.getByText('上次读取', { exact: true }).waitFor()
-              assert.equal(await demo.getByText('通过', { exact: true }).count(), 1)
-              const ci = await openTestingDetails(page, ciRow.getByRole('button', { name: '查看 CI', exact: true }), 'GitLab CI 证据')
-              await ci.getByText('上次读取记录，仅供追溯；本次状态尚未确认。', { exact: true }).waitFor()
-              await ci.getByText('上次结果：完整 CI 通过', { exact: true }).waitFor()
-              assert.equal(await ci.getByRole('link', { name: '查看 GitLab 测试报告', exact: true }).getAttribute('href'), 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/41/test_report')
-              await closeTestingDetails(page)
-              state.failDelivery = true
-              await refresh()
-              assert.equal(await table.getByText('读取失败', { exact: true }).count(), 3)
-              assert.equal(await table.locator('.ant-tag-success').count(), 0, '读取失败撤销过期成功状态')
-              await region.getByRole('alert').waitFor({ state: 'visible' })
-              assert.equal(await table.isVisible(), true, '读取失败与来源一起可核对')
-              state.failQuality = false
-              state.failDelivery = false
-              await refresh()
-              await table.getByText('历史 CI 通过', { exact: true }).waitFor()
-              await region.getByRole('alert').waitFor({ state: 'detached' })
-            }
-            await ciRow.getByText('历史 CI 通过', { exact: true }).waitFor()
-            await assertNoHorizontalOverflow(page, `服务器证据共享消费者 ${label}`)
-          }
+          await page.getByRole('tab', { name: '交付概览', exact: true }).click()
+          await page.getByText('明细表', { exact: true }).click()
+          const checklist = page.getByRole('table', { name: '交付状态', exact: true })
+          await checklist.getByRole('rowheader', { name: '目标环境' }).waitFor()
+          assert.equal(await checklist.getByRole('rowheader', { name: '质量门禁' }).count(), 0)
+          assert.equal(state.qualityReads, 0)
+          const beforeSecurity = state.qualityReads
+          await page.getByRole('main').getByRole('link', { name: '安全与恢复', exact: true }).click()
+          await page.getByRole('heading', { name: '安全检查', exact: true }).waitFor()
+          assert.equal(await region.count(), 0, '安全核验不重复渲染整套服务器证据')
+          assert.equal(state.qualityReads, beforeSecurity)
+
+          await page.goto(new URL('/__dev/testing?view=server&section=targets', page.url()).href)
+          await demo.getByText('通过', { exact: true }).waitFor()
+          const results = table.locator(':scope > tbody > tr > td:nth-child(3)')
+          assert.equal(await table.locator(':scope > tbody > tr').count(), 3)
+          assert.equal(await results.getByText('通过', { exact: true }).count(), 1, '只给对应环境标记通过')
+          await demo.getByText('已验证运行版本 · 与当前工作区版本不同', { exact: true }).waitFor()
+          assert.equal(await region.getByRole('button', { name: '来源信息', exact: true }).count(), 0)
+          state.failDelivery = true
+          await refresh()
+          assert.equal(await results.getByText('读取失败', { exact: true }).count(), 3)
+          assert.equal(await results.locator('.ant-tag-success').count(), 0, '读取失败撤销过期成功状态')
+          await region.getByRole('alert').waitFor({ state: 'visible' })
+          assert.equal(await table.isVisible(), true, '读取失败与来源一起可核对')
+          state.failDelivery = false
+          await refresh()
+          await demo.getByText('通过', { exact: true }).waitFor()
+          await region.getByRole('alert').waitFor({ state: 'detached' })
+          await assertNoHorizontalOverflow(page, '服务器证据共享消费者')
           assert.equal(state.writes, 0, '查看与刷新不能运行测试或部署')
         } finally {
           state.release()
-          state.releaseQuality?.()
         }
       },
     },

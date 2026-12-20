@@ -4,14 +4,9 @@ import test from 'node:test'
 import {
   DEV_TESTING_GIT_CLOSEOUT_STAGES,
   DEV_TESTING_GIT_HOOK_CHECKS,
-  DEV_TESTING_GIT_HOOK_PATH_COMMAND,
-  DEV_TESTING_OPERATION_ACTION_API_PATH,
   DEV_TESTING_OPERATION_API_PATH,
   DEV_TESTING_OPERATION_API_PREFIX,
   DEV_TESTING_OPERATION_PLAN_API_PATH,
-  DEV_TESTING_OPERATION_SESSION_API_PATH,
-  DEV_TESTING_PREPARE_PUSH_COMMAND,
-  createDevTestingIdempotencyKey,
   createDevTestingOperationClient,
   getDevTestingGitHookStatusMeta,
   getDevTestingOperationPresentation,
@@ -134,15 +129,8 @@ test('testing summary recognizes a quality gate holding the shared QA lock', () 
   })
 })
 
-test('testing Git closeout copy stays fixed and explains the four boundaries', () => {
-  assert.equal(
-    DEV_TESTING_GIT_HOOK_PATH_COMMAND,
-    'git config --get core.hooksPath'
-  )
-  assert.equal(
-    DEV_TESTING_PREPARE_PUSH_COMMAND,
-    'bash scripts/qa/prepare-push.sh'
-  )
+test('Git 收口按实际推送范围解释准备与提交边界', () => {
+  assert.match(DEV_TESTING_GIT_CLOSEOUT_STAGES[2].description, /短期回执.*CI/u)
   assert.deepEqual(
     DEV_TESTING_GIT_CLOSEOUT_STAGES.map((stage) => stage.key),
     ['pre-commit', 'commit-msg', 'prepare-push', 'pre-push']
@@ -175,6 +163,15 @@ test('testing plan accepts only relative commands and frozen identity', () => {
     prePushGate: 'bash scripts/qa/prepare-push.sh',
   })
   assert.equal(plan.changedCount, 2)
+  const longCommand = { ...plan.commands[0], command: `node --test ${'web/src/long-name.test.mjs '.repeat(840)}` }
+  const multiLine = { scope: 'T5', text: '核对业务回归\n'.repeat(2400) }
+  const expanded = normalizeDevTestingPlan({ ...plan, commands: [longCommand], followUps: [multiLine] })
+  assert.equal(expanded.commands[0].command, longCommand.command)
+  assert.equal(expanded.followUps[0].text, multiLine.text)
+  for (const command of ['echo\nsecond', 'x'.repeat(262145), 'x\u0000']) {
+    assert.throws(() => normalizeDevTestingPlan({ ...plan, commands: [{ ...longCommand, command }] }))
+  }
+  assert.throws(() => normalizeDevTestingPlan({ ...plan, followUps: [{ ...multiLine, text: '\u0000' }] }))
   assert.throws(
     () =>
       normalizeDevTestingPlan({
@@ -206,26 +203,11 @@ test('testing plan accepts only relative commands and frozen identity', () => {
   )
 })
 
-test('testing client posts only action and idempotency key', async () => {
+test('诊断客户端只查摘要、选测计划和指定运行记录', async () => {
   const calls = []
   const client = createDevTestingOperationClient({
     async fetchImpl(url, options) {
       calls.push({ url, options })
-      if (url === DEV_TESTING_OPERATION_SESSION_API_PATH) {
-        return jsonResponse({
-          kind: 'plush.dev-qa-testing-session',
-          apiPath: DEV_TESTING_OPERATION_API_PATH,
-          csrfToken: 's'.repeat(43),
-        })
-      }
-      if (url === DEV_TESTING_OPERATION_ACTION_API_PATH) {
-        return jsonResponse({
-          kind: 'plush.dev-qa-testing-action-result',
-          action: 'fast',
-          reused: false,
-          operation: operation(),
-        })
-      }
       if (url === DEV_TESTING_OPERATION_API_PATH) {
         return jsonResponse({
           kind: 'plush.dev-qa-testing-summary',
@@ -263,31 +245,20 @@ test('testing client posts only action and idempotency key', async () => {
       })
     },
   })
-  const key = createDevTestingIdempotencyKey('fast', {
-    randomUUID: () => ID,
-  })
+  assert.deepEqual(Object.keys(client).sort(), ['plan', 'read', 'summary'])
+  await assert.rejects(client.read('../other'), /标识无效/u)
   await client.summary()
   await client.plan()
-  await client.start('fast', key)
   await client.read(ID)
   assert.deepEqual(
     calls.map(({ url }) => url),
     [
       DEV_TESTING_OPERATION_API_PATH,
       DEV_TESTING_OPERATION_PLAN_API_PATH,
-      DEV_TESTING_OPERATION_SESSION_API_PATH,
-      DEV_TESTING_OPERATION_ACTION_API_PATH,
       `${DEV_TESTING_OPERATION_API_PREFIX}/${ID}`,
     ]
   )
-  assert.deepEqual(JSON.parse(calls[3].options.body), {
-    action: 'fast',
-    payload: { idempotencyKey: key },
-  })
-  const serialized = JSON.stringify(calls[3])
-  assert.equal(serialized.includes('command'), false)
-  assert.equal(serialized.includes('args'), false)
-  assert.equal(serialized.includes('env'), false)
+  assert(calls.every(({ options }) => options.method === 'GET' && !options.body))
 })
 
 test('testing presentation keeps blocked and repository drift distinct', () => {

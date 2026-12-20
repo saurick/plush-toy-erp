@@ -1,8 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Button } from 'antd'
-import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGraph.mjs'
+import { buildResponsibilityGraph } from '../config/devRoleResponsibilities.mjs'
 import { downloadCSVRows } from '../../erp/utils/csvExport.mjs'
-import DevVisualizationMermaid from './DevVisualizationMermaid.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { WorkbenchEmpty, WorkbenchSection } from './WorkbenchPattern.jsx'
 
 export function exportTaskResponsibilityMatrix({ scope, rows, roles }, roleLabel) {
@@ -17,20 +17,46 @@ export function exportTaskResponsibilityMatrix({ scope, rows, roles }, roleLabel
   })
 }
 
-function buildResponsibilityGraph(view, roleLabel) {
-  const nodes = view.roles.map((role) => ({ key: `role/${role}`, label: roleLabel(role) }))
-  const actions = view.rows.flatMap((row) => row.roleKeys.map((role) => ({
-    key: `duty/${role}/${row.key}`,
-    label: row.label,
-    accessibleLabel: `查看 ${roleLabel(role)} ${row.label} 的办理要求`,
-    data: { 'duty-action': row.key, 'duty-role': role },
-  })))
-  const graph = buildBusinessFlowMermaid({
-    direction: 'LR',
-    nodes: [...nodes, ...actions],
-    edges: actions.map(({ key, data }) => ({ from: `role/${data['duty-role']}`, to: key })),
-  }, { nodeLabelWidth: 32 })
-  return { ...graph, nodes: graph.nodes.filter((node) => node.key.startsWith('duty/')) }
+function DutyTable({ roles, roleLabel, children }) {
+  const [hovered, setHovered] = useState(null)
+  const [focused, setFocused] = useState(null)
+  const activeRole = hovered ?? focused
+  const roleAt = (target) => {
+    const cell = target.closest('th, td')
+    return cell && cell.cellIndex >= 2 ? roles[cell.cellIndex - 2] : null
+  }
+  return (
+    <table
+      className="erp-dev-tool-table erp-dev-permission-matrix__table"
+      data-table-lines="appearance"
+      data-role-compare={roles.length > 1 || undefined}
+      style={{ '--duty-role-count': roles.length }}
+      aria-label="岗位与办理事项"
+      onMouseOver={(event) => setHovered(roleAt(event.target))}
+      onMouseLeave={() => setHovered(null)}
+      onFocus={(event) => {
+        setHovered(null)
+        setFocused(roleAt(event.target))
+      }}
+      onBlur={() => setFocused(null)}
+    >
+      <colgroup>
+        <col />
+        <col />
+        {roles.map((role) => <col key={role} data-active={role === activeRole || undefined} />)}
+      </colgroup>
+      <thead>
+        <tr>
+          <th scope="col">办理事项</th>
+          <th scope="col">业务范围</th>
+          {roles.map((role) => (
+            <th key={role} scope="col" data-active={role === activeRole || undefined}>{roleLabel(role)}</th>
+          ))}
+        </tr>
+      </thead>
+      {children}
+    </table>
+  )
 }
 
 export default function DevTaskResponsibilityMatrix({
@@ -48,13 +74,16 @@ export default function DevTaskResponsibilityMatrix({
   }
   return (
     <WorkbenchSection
-      flat
       title={graphView ? '岗位职责图' : '岗位办理责任矩阵'}
-      description="按登记职责查看参与岗位。选择事项可核对办理条件、结果交接和权限依据。"
+      description={graphView
+        ? '选择事项可核对办理条件、结果交接和权限依据。'
+        : '点击「办理」查看条件、交接和权限依据。空白表示该岗位未登记此项职责。'}
+      tools={(
+        <span className="erp-dev-permission-matrix__count" role="status">
+          {roleLabel(view.role)} · {view.rows.length} / {view.total} 项职责
+        </span>
+      )}
     >
-      <p className="erp-dev-permission-matrix__count" role="status">
-        {roleLabel(view.role)} · {view.rows.length} / {view.total} 项职责
-      </p>
       {!view.rows.length ? (
         <WorkbenchEmpty
           title={missingRole ? '未读到所选岗位' : !view.role ? '请选择岗位' : view.total ? '没有匹配的职责' : '当前岗位暂无登记的职责'}
@@ -63,8 +92,9 @@ export default function DevTaskResponsibilityMatrix({
       ) : needsScope ? (
         <WorkbenchEmpty title="请选择一个业务范围或岗位后查看职责图" />
       ) : graph ? (
-        <DevVisualizationMermaid
-          chart={graph.chart}
+        <DiagramViewer
+          responsive
+          graph={graph}
           label="岗位与办理事项关系"
           interactiveNodes={graph.nodes}
           selectedNodeId={graph.ids.get(`duty/${selectedRole}/${selectedAction}`)}
@@ -82,19 +112,7 @@ export default function DevTaskResponsibilityMatrix({
           onScroll={onTableScroll}
         >
           {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
-          <table
-            className="erp-dev-tool-table erp-dev-permission-matrix__table"
-            data-table-lines="appearance"
-            data-role-compare={view.roles.length > 1 || undefined}
-            aria-label="岗位与办理事项"
-          >
-            <thead>
-              <tr>
-                <th scope="col">办理事项</th>
-                <th scope="col">业务范围</th>
-                {view.roles.map((role) => <th key={role} scope="col">{roleLabel(role)}</th>)}
-              </tr>
-            </thead>
+          <DutyTable roles={view.roles} roleLabel={roleLabel}>
             <tbody>
               {view.rows.map((row) => (
                 <tr key={row.key} data-duty-row={row.key}>
@@ -105,22 +123,24 @@ export default function DevTaskResponsibilityMatrix({
                       {row.roleKeys.includes(role) ? (
                         <Button
                           size="small"
-                          type="link"
+                          color="primary"
+                          variant="filled"
+                          aria-haspopup="dialog"
                           aria-label={`查看 ${roleLabel(role)} ${row.label}`}
                           data-duty-role={role}
                           data-duty-action={row.key}
                           aria-pressed={row.key === selectedAction && role === selectedRole}
                           onClick={(event) => onCell(role, row, event.currentTarget)}
                         >
-                          登记办理
+                          办理
                         </Button>
-                      ) : '—'}
+                      ) : null}
                     </td>
                   ))}
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DutyTable>
         </div>
       )}
     </WorkbenchSection>

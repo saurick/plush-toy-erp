@@ -202,7 +202,7 @@ function DeliveryOperationOverview({ summary, error, loading }) {
         <Text type="secondary">
           仅记录工作台发起的制品发布、部署、数据重建与回滚。
           GitLab Pipeline、Package 与 Release
-          在“发布与部署耗时”中查看。
+          从顶栏 GitLab 查看。
         </Text>
       </section>
     </section>

@@ -5,6 +5,7 @@ import BusinessLineTable, { useBusinessLineTable } from '../business-list/Busine
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
 import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
 import BusinessLineItemsFooter, {
+  BusinessLineItemsAddButton,
   BusinessLineItemsHeader,
 } from '../business-list/BusinessLineItemsFooter.jsx'
 import { useLineItemAppendScroll } from '../business-list/useLineItemAppendScroll.mjs'
@@ -15,7 +16,7 @@ import {
 import { withPrimaryContact } from './contactFormRows.mjs'
 import './contactFormList.css'
 import '../business-list/businessLineItemGroups.css'
-import BusinessLineEditor, { BusinessLineEditorInlineActions, BusinessLineEditorRowControls, useBusinessLineEditor, useBusinessLineEditorRow } from '../business-list/BusinessLineEditor.jsx'
+import BusinessLineEditor, { BusinessLineEditorRowControls, useBusinessLineEditorRow } from '../business-list/BusinessLineEditor.jsx'
 
 const contactFields = [
   {
@@ -33,8 +34,7 @@ const contactFields = [
   { name: 'email', label: '邮箱', rules: [optionalContactEmailRule()] },
 ]
 
-function ContactTable({ multiple, label, children }) {
-  const editor = useBusinessLineEditor()
+function ContactTable({ headerActions, multiple, label, children }) {
   const columns = [
     { key: 'sequence', label: '序号', colClassName: 'erp-contact-editor__sequence-column', className: 'erp-contact-editor__sequence' },
     ...contactFields.map(({ name, label: fieldLabel, rules }) => ({
@@ -44,10 +44,9 @@ function ContactTable({ multiple, label, children }) {
       colClassName: ['mobile', 'phone'].includes(name) ? 'erp-contact-editor__phone-column' : undefined,
     })),
     ...(multiple ? [{ key: 'primary', label: '主联系人', colClassName: 'erp-contact-editor__primary-column' }] : []),
-    ...(editor?.compact ? [{ key: 'actions', label: '操作', colClassName: 'erp-contact-editor__actions-column' }] : []),
   ]
   return (
-    <BusinessLineTable className="erp-master-contact-list__items" tableClassName="erp-contact-editor__table" label={label} columns={columns} header={<BusinessLineItemsHeader title="联系人" scrollControls />} scrollControlsInToolbar>
+    <BusinessLineTable className="erp-master-contact-list__items" tableClassName="erp-contact-editor__table" label={label} columns={columns} header={<BusinessLineItemsHeader title="联系人" scrollControls>{headerActions}</BusinessLineItemsHeader>} scrollControlsInToolbar>
       {children}
     </BusinessLineTable>
   )
@@ -122,7 +121,6 @@ function ContactRow({
             />
           </td>
         ) : null}
-        <BusinessLineEditorInlineActions><td className="erp-contact-editor__actions">{actions}</td></BusinessLineEditorInlineActions>
       </tr>
       <tr className="erp-contact-editor__note-editor">
         <td colSpan={table.columnCount - 1}>
@@ -168,7 +166,7 @@ export default function ContactFormList({ form, entityLabel }) {
     >
       {(fields, { add, remove }, { errors }) => (
         <BusinessLineEditor className="erp-master-contact-list erp-contact-editor" compactThreshold={820} data-table-scroll-scope>
-          <ContactTable multiple={fields.length > 1} label={`${entityLabel}联系人`}>
+          <ContactTable headerActions={<BusinessLineItemsAddButton addLabel="添加联系人" addDisabled={componentDisabled} onAdd={() => appendContact(add, fields.length)} />} multiple={fields.length > 1} label={`${entityLabel}联系人`}>
             {fields.map((field, index) => (
               <ContactRow
                 key={field.key}
@@ -207,9 +205,6 @@ export default function ContactFormList({ form, entityLabel }) {
               ))}
           </ContactTable>
           <BusinessLineItemsFooter
-            addLabel="添加联系人"
-            addDisabled={componentDisabled}
-            onAdd={() => appendContact(add, fields.length)}
             stats={[
               {
                 key: 'count',

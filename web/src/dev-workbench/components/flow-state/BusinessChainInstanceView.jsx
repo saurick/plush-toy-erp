@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { Alert, Button, Space, Spin, Tag } from 'antd'
+import { ClockCircleOutlined, ExclamationCircleOutlined, FileTextOutlined } from '@ant-design/icons'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import { WorkflowTaskStatus } from '@/common/consts/statuses.generated.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { DEV_FLOW_STATE_QUERY_KEYS as queryKeys } from '../../pages/devFlowStateQuery.mjs'
 import Select from '@/common/components/select/AppSelect'
@@ -21,7 +23,6 @@ export default function BusinessChainInstanceView({
   taskId,
   onSelectTask,
   onTaskLoaded,
-
 }) {
   const [state, setState] = useState(null)
   const [retry, setRetry] = useState(0)
@@ -75,13 +76,6 @@ export default function BusinessChainInstanceView({
     return () => controller.abort()
   }, [taskId, retry, onTaskLoaded])
 
-  if (!taskId) {
-    return (
-      <Empty
-        description={referenceStage ? `当前参考：${referenceStage.label}。输入单号或任务，查询实际记录。` : '输入单号或任务，查看实际进度与异常'}
-      />
-    )
-  }
   const current = state?.taskId === taskId ? state : null
   if (!current) {
     return (
@@ -117,7 +111,7 @@ export default function BusinessChainInstanceView({
     : null
   const unknownGroup = Boolean(groupKey && !activeGroupKey)
 
-  const pending = (task) => ['ready', 'blocked'].includes(task.task_status_key)
+  const pending = (task) => [WorkflowTaskStatus.READY, WorkflowTaskStatus.BLOCKED].includes(task.task_status_key)
   const filterGroups = (items) =>
     items
       .filter(
@@ -141,6 +135,7 @@ export default function BusinessChainInstanceView({
     ),
     exceptions: current.model.exceptions.length,
   }
+  const visibleStages = current.model.overview.filter((group) => group.tasks.length)
   const renderGroup = (group) => (
     <section
       className="erp-dev-flow-instance-stage"
@@ -163,7 +158,7 @@ export default function BusinessChainInstanceView({
             key={task.id}
             data-task-record={task.id}
             data-pending={pending(task) || undefined}
-            data-blocked={task.task_status_key === 'blocked' || undefined}
+            data-blocked={task.task_status_key === WorkflowTaskStatus.BLOCKED || undefined}
           >
             <button
               type="button"
@@ -197,6 +192,20 @@ export default function BusinessChainInstanceView({
           </span>
         </div>
       </header>
+      {visibleStages.length > 0 && (
+        <ul className="erp-dev-flow-instance-overview" aria-label="已读取任务分布">
+          {visibleStages.map((group) => {
+            const Icon = group.blocked ? ExclamationCircleOutlined : group.open ? ClockCircleOutlined : FileTextOutlined
+            return (
+              <li key={group.key} data-tone={group.tone}>
+                <Icon aria-hidden="true" />
+                <strong>{group.label} · {group.tasks.length}</strong>
+                <span>{group.statusLabel}</span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       <p className="erp-dev-flow-instance-note">
         当前账号可见的已生成任务；任务结束不代替入库、质检或发货结果。
         {current.model.truncated

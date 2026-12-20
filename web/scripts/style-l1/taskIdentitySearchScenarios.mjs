@@ -1,3 +1,5 @@
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { cancelMobileListSearch, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { assertNoHorizontalOverflow } from './pageAssertions.mjs'
 
@@ -96,8 +98,10 @@ export function createTaskIdentitySearchScenarios({ assert }) {
         .waitFor()
       for (const width of mobile ? [320, 390, 1440] : [390, 1440]) {
         await page.setViewportSize({ width, height: 900 })
+        await waitForFiniteAnimations(page)
+        await row.locator('.erp-business-image-thumbnail:visible').waitFor()
         const metrics = await row.evaluate((node) => {
-          const image = node.querySelector('.erp-business-image-thumbnail').getBoundingClientRect()
+          const image = [...node.querySelectorAll('.erp-business-image-thumbnail')].find((item) => item.getClientRects().length > 0).getBoundingClientRect()
           const heading = node.querySelector('.erp-task-identity__card-heading')
           const body = node.querySelector('.erp-task-identity__card-body')
           const status = node.querySelector('.erp-task-identity__status')
@@ -184,10 +188,8 @@ export function createTaskIdentitySearchScenarios({ assert }) {
       await row.waitFor()
       assert.equal(await row.getByText(task.task_no, { exact: true }).filter({ visible: true }).count(), mobile ? 1 : 0, '手机搜索结果标记命中的任务编号')
       await row.getByRole('button', { name: '查看核对产品资料详情', exact: true }).click()
+      await openTaskData(page)
       const info = page.locator('.workflow-task-info-card__details')
-      await info.waitFor()
-      assert.equal(await info.evaluate((node) => node.open), false)
-      await info.locator('summary').click()
       const field = info.locator('.workflow-task-info-card__number')
       assert.equal(await field.locator('dt').textContent(), '任务编号')
       assert.equal(await field.locator('.erp-task-copy-field__value').textContent(), task.task_no)
@@ -195,6 +197,7 @@ export function createTaskIdentitySearchScenarios({ assert }) {
       await field.getByRole('button', { name: '复制任务编号', exact: true }).click()
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), task.task_no)
       await assertNoHorizontalOverflow(page)
+      await returnFromTaskData(page)
       if (mobile) await page.getByRole('button', { name: '返回搜索结果', exact: true }).click()
       else await page.locator('.ant-drawer-close').click()
       await row.waitFor()

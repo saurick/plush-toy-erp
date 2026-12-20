@@ -41,7 +41,7 @@ test('BOM form no longer orchestrates split header and item writes', () => {
 })
 
 test('BOM form is mounted before open handlers initialize its form instance', async (t) => {
-  assert.match(pageSource, /<BOMEditor[\s\S]*open=\{headerModalOpen\}/u)
+  assert.match(pageSource, /<BOMEditor[\s\S]*open=\{headerModalOpen \|\| sourceView\}/u)
   assert.match(editorSource, /<BusinessForm[^>]*form=\{form\}/u)
   const ui = await createReactTestHarness(t)
   const { ERPThemeProvider } = await import('../../common/theme/erpTheme.jsx')

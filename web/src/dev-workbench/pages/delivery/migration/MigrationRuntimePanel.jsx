@@ -1,10 +1,11 @@
-import { List, Tag, Typography } from 'antd'
+import { Tag, Typography } from 'antd'
+import { CheckCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons'
 
 const { Text } = Typography
 
 export function MigrationRuntimePanel({
   activeView,
-  isLatest,
+  versionsMatch,
   pendingFiles,
   runtime,
   runtimeState,
@@ -37,35 +38,25 @@ export function MigrationRuntimePanel({
               <tr>
                 <th scope="row">共享开发库</th>
                 <td>
-                  <Tag color={isLatest ? 'success' : 'warning'}>
-                    {Number.isSafeInteger(pendingFiles)
-                      ? isLatest
-                        ? '已是最新版本'
-                        : `${pendingFiles} 条待执行`
-                      : '状态未证明'}
+                  <Tag color={summaryFresh && versionsMatch ? 'success' : 'warning'}>
+                    {!summaryFresh || !target ? '待核对' : versionsMatch
+                      ? '已是最新版本'
+                      : pendingFiles > 0 ? `${pendingFiles} 条待执行` : '版本待核对'}
                   </Tag>
                 </td>
                 <td>
                   <Text code>{target?.safeTarget || '目标未证明'}</Text>
                   <p>
-                    当前 {target?.currentVersion || '未证明'} · 最新{' '}
-                    {target?.latestVersion || '未证明'}
+                    当前 {target?.currentVersion || '未证明'}
+                    {(!target?.latestVersion || target.currentVersion !== target.latestVersion) &&
+                      ` · 工作区候选 ${target?.latestVersion || '未证明'}`}
                   </p>
                 </td>
               </tr>
               <tr>
                 <th scope="row">日常运行</th>
                 <td>
-                  <Text strong>
-                    {!summaryFresh
-                      ? '状态待刷新核对'
-                      : runtime?.available
-                        ? '本地服务可用'
-                        : '本地服务未恢复'}
-                  </Text>
-                  <div>
-                    <Tag color={runtimeState.color}>{runtimeState.label}</Tag>
-                  </div>
+                  {summaryFresh ? <Tag color={runtimeState.color}>{runtimeState.label}</Tag> : '待核对'}
                 </td>
                 <td>
                   <p>
@@ -83,31 +74,20 @@ export function MigrationRuntimePanel({
               <tr>
                 <th scope="row">迁移准备环境</th>
                 <td>
-                  <Tag color={toolState.color}>{toolState.label}</Tag>
+                  {summaryFresh ? <Tag color={toolState.color}>{toolState.label}</Tag> : '待核对'}
                 </td>
                 <td>
-                  <List
-                    size="small"
-                    dataSource={tools?.checks || []}
-                    locale={{ emptyText: '工具状态未证明' }}
-                    renderItem={(check) => (
-                      <List.Item>
-                        <div>
-                          <Text>{check.label}</Text>{' '}
-                          <Tag
-                            color={
-                              check.status === 'passed' ? 'success' : 'error'
-                            }
-                          >
-                            {check.status === 'passed' ? '已就绪' : '需处理'}
-                          </Tag>
-                          {check.status === 'blocked' ? (
-                            <p>{check.message}</p>
-                          ) : null}
-                        </div>
-                      </List.Item>
-                    )}
-                  />
+                  <div className="erp-migration-line">
+                    {tools?.checks.map((check) => (
+                      check.status === 'passed' ? (
+                        <span key={check.key}><CheckCircleOutlined className="erp-migration-success" aria-label="已就绪" /> {check.label}</span>
+                      ) : (
+                        <span key={check.key} className="erp-migration-warning">
+                          <ExclamationCircleOutlined aria-label="需处理" /> {check.label} · <span>{check.message}</span>
+                        </span>
+                      )
+                    ))}
+                  </div>
                 </td>
               </tr>
             </tbody>

@@ -56,7 +56,7 @@ export function upsertOperation(operations, operation) {
 
 export function runtimePresentation(runtime) {
   if (runtime?.available) {
-    return { color: 'success', label: 'health / ready 通过' }
+    return { color: 'success', label: '本地服务可用' }
   }
   if (
     runtime?.health?.status === 'unavailable' &&
@@ -69,6 +69,6 @@ export function runtimePresentation(runtime) {
 
 export function toolReadinessPresentation(tools) {
   return tools?.status === 'ready'
-    ? { color: 'success', label: '迁移准备环境已就绪' }
-    : { color: 'error', label: '迁移准备环境未就绪' }
+    ? { color: 'success', label: '已就绪' }
+    : { color: 'error', label: '需处理' }
 }

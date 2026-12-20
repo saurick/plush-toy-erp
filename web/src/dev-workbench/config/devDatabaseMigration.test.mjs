@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  buildDatabaseMigrationHandoff,
   createDevDatabaseMigrationClient,
   databaseMigrationPathStatuses,
   databaseMigrationDataScopeText,
@@ -25,6 +24,8 @@ test('an older healthy bundle cannot complete recovery while workspace migration
   value.runtime = { available: true, bundleId: 'previous-runtime' }
   assert.equal(databaseMigrationRecoveryComplete(value), false)
   value.target.pendingFiles = 0
+  assert.equal(databaseMigrationRecoveryComplete(value), false)
+  value.target.currentVersion = value.target.latestVersion
   assert.equal(databaseMigrationRecoveryComplete(value), true)
   value.status = 'blocked'
   assert.equal(databaseMigrationRecoveryComplete(value), false)
@@ -144,24 +145,6 @@ test('an unknown execution stays open after a fresh read shows the latest struct
   assert.equal(databaseMigrationPreparationAvailable(value), false)
 })
 
-test('Codex handoff copies only fixed read-only routes and allowlisted fields', () => {
-  const value = summary()
-  const current = operation('not_proven')
-  value.target.safeTarget = 'postgresql://user:secret@host/customer@example.com'
-  value.target.currentVersion = 'ATLAS-SECRET-TOKEN'
-  value.csrfToken = 'secret-value'
-  current.confirmationPrompt = 'APPLY_DEV_MIGRATIONS:secret'
-  current.issues = [{ code: 'backup_restore_failed', message: 'raw-log-secret' }, { code: 'customer_secret', message: 'secret' }]
-  current.idempotencyKey = 'internal-operation-secret'
-  const text = buildDatabaseMigrationHandoff({ summary: value, operation: current, summaryFresh: true, readbackPending: true })
-  assert.match(text, /共享开发库 \(shared-dev\).*本次读取/u)
-  assert.match(text, /库结构 未证明 · 工作区候选 20260729043852/u)
-  assert.match(text, /备份或隔离恢复、其他阻断，查原操作记录、执行结果待核对/u)
-  assert(text.includes(`/__dev/database-migration?view=history&operation=${OPERATION_ID}`))
-  assert.match(text, /\/__dev\/database-migration\?view=runtime/u)
-  assert.doesNotMatch(text, /secret|customer_secret|token|postgresql:|example.com|APPLY_DEV_MIGRATIONS/iu)
-})
-
 test('busy requests are shown as not started while real blockers retain the blocked label', () => {
   assert.deepEqual(
     databaseMigrationStatusPresentation('blocked', [
@@ -220,6 +203,20 @@ test('live upgraded database and runtime recovery are independent of historical 
   state = databaseMigrationUpgradePresentation(value)
   assert.equal(state.type, 'success')
   assert.match(state.label, /原库已是最新版本/u)
+})
+
+test('zero pending files alone cannot prove matching database versions', () => {
+  const value = summary()
+  value.operations = []
+  value.runtime.available = true
+  value.target.pendingFiles = 0
+  for (const currentVersion of [value.target.currentVersion, '', undefined]) {
+    value.target.currentVersion = currentVersion
+    assert.equal(databaseMigrationUpgradePresentation(value).label, '版本待核对')
+  }
+  value.target.currentVersion = value.target.latestVersion
+  value.status = 'blocked'
+  assert.equal(databaseMigrationUpgradePresentation(value).label, '版本待核对')
 })
 
 test('rehearsal evidence distinguishes empty business data, retained records and unrecorded historical scope', () => {

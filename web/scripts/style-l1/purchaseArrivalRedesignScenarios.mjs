@@ -5,7 +5,7 @@ import { clickLineItemAction } from './lineEditorActions.mjs'
 import { assertCompactLineNoteDisclosure, assertLineItemGroupHeaderInteraction } from './businessLineItemDisclosureAssertions.mjs'
 import { assertBusinessModalViewport } from './modalAssertions.mjs'
 import { assertNoHorizontalOverflow } from './pageAssertions.mjs'
-import { clickERPThemeOption } from './themeAssertions.mjs'
+import { clickERPThemeOption, setERPFormDisplay } from './themeAssertions.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 
@@ -28,6 +28,26 @@ export async function verifyPurchaseArrivalGroupHeaders(page, { outputDir }) {
   await assertLineItemGroupHeaderInteraction(page, dialog)
   await assertArrivalModalViewport(page, dialog, { label: 'purchase-arrival-group-headers-mobile', scrollable: true })
   await page.screenshot({ path: path.join(outputDir, 'purchase-arrival-group-headers-mobile.png') })
+  await dialog.getByRole('button', { name: /^关\s*闭$/u }).click()
+  await page.getByRole('button', { name: '放弃登记', exact: true }).click()
+  await dialog.waitFor({ state: 'hidden' })
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await setERPFormDisplay(page, 'section')
+  await page.locator('[data-business-action-key="generate-inbound"]').click()
+  const tabs = dialog.getByRole('tablist', { name: '表单页签' })
+  await tabs.getByRole('tab', { name: '收货信息' }).click()
+  const receiptNo = dialog.getByRole('textbox', { name: /入库单号/u })
+  await receiptNo.fill('IN-GROUP-NAV')
+  await dialog.getByRole('button', { name: '保存到货并送检', exact: true }).click()
+  await quantity(1).waitFor({ state: 'visible' })
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '第1条实点数量')
+  assert.equal(await tabs.getByRole('tab', { name: '清点明细' }).getAttribute('aria-selected'), 'true')
+  await quantity(1).fill('2')
+  await tabs.getByRole('tab', { name: '收货信息' }).click()
+  assert.equal(await receiptNo.inputValue(), 'IN-GROUP-NAV')
+  await tabs.getByRole('tab', { name: '清点明细' }).click()
+  assert.equal(await quantity(1).inputValue(), '2')
   await dialog.getByRole('button', { name: /^关\s*闭$/u }).click()
   await page.getByRole('button', { name: '放弃登记', exact: true }).click()
   await dialog.waitFor({ state: 'hidden' })
@@ -183,6 +203,7 @@ async function verifyArrival(page, { outputDir }) {
     0,
     '正常登记不展示大面积提示框'
   )
+  assert.equal(await dialog.getByRole('navigation', { name: '表单分区' }).count(), 0, '单物料到货直接填，不占用导航空间')
   assert.equal(
     await dialog.getByRole('combobox', { name: '补充到货材料' }).count(),
     0,

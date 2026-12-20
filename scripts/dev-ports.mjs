@@ -5,12 +5,12 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 const portKeys = Object.freeze([
-  "DEV_WEB_PORT",
   "DEV_HTTP_PORT",
   "DEV_STYLE_PORT",
   "DEV_AUX_PORT_START",
 ]);
 const auxPortRangeSize = 100;
+export const workbenchPortOffset = 2;
 
 function auxPortBounds(devPorts) {
   const start = Number(devPorts?.auxStart);
@@ -98,6 +98,8 @@ export async function findAvailableDevAuxPort(
 
   for (let offset = startOffset; offset <= endOffset; offset += 1) {
     const port = resolveDevAuxPort(devPorts, offset);
+    // 临时验证不能先占用尚未启动的 ERP 和独立工作台。
+    if (port === devPorts.web || offset === workbenchPortOffset) continue;
     if (await isPortAvailable(port)) return port;
   }
 
@@ -149,6 +151,9 @@ export function loadDevPorts(projectRoot, env = process.env) {
 
   const base = parseEnvFile(manifestPath);
   const local = existsSync(localPath) ? parseEnvFile(localPath) : {};
+  if (Object.hasOwn(local, "DEV_WEB_PORT") || String(env.DEV_WEB_PORT || "").trim()) {
+    throw new Error("DEV_WEB_PORT is retired. Use DEV_AUX_PORT_START for the ERP development site.");
+  }
   if (Object.keys(local).length > 0) {
     const missing = portKeys.filter((key) => !Object.hasOwn(local, key));
     if (missing.length > 0) {
@@ -196,7 +201,7 @@ export function loadDevPorts(projectRoot, env = process.env) {
 
   return Object.freeze({
     projectId,
-    web: parsed.DEV_WEB_PORT,
+    web: parsed.DEV_AUX_PORT_START,
     http: parsed.DEV_HTTP_PORT,
     style: parsed.DEV_STYLE_PORT,
     auxStart: parsed.DEV_AUX_PORT_START,

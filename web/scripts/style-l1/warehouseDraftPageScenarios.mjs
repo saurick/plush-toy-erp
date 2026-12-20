@@ -1,4 +1,6 @@
 import { expect } from 'playwright/test'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { assertDocumentHistory } from './documentHistoryAssertions.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { assertBusinessFormPage } from './businessFormPageAssertions.mjs'
 import { installImages } from './productIdentityScenarios.mjs'
@@ -138,11 +140,25 @@ export function createWarehouseDraftPageScenarios(deps) {
           await assertTaskCopy(page, row.getByRole('button', { name: '复制作业单号', exact: true }), record.operation_no, { keyboard: true })
           await page.getByRole('button', { name: '关闭「作业单号已复制」提示', exact: true }).click()
           await expect(row.locator('.erp-product-identity')).toHaveCount(0)
-          await row.getByRole('button', { name: '核对', exact: true }).click()
-          const detail = page.getByRole('dialog', { name: /库存作业明细/ })
-          await expect(detail.getByRole('button', { name: '查看模拟盘点小熊大图' }).locator('img')).toBeVisible()
-          await detail.locator('button.ant-modal-close').click()
         }
+        const openDetail = row.getByRole('button', { name: '核对', exact: true })
+        await openDetail.click()
+        const detail = page.getByRole('dialog', { name: /库存作业明细/ })
+        const directory = detail.getByRole('navigation', { name: '详情目录' })
+        const sections = ['作业信息', '库存明细']
+        await expect(detail.getByRole('heading')).toHaveText(sections)
+        await expect(directory.getByRole('button')).toHaveText(sections)
+        await directory.getByRole('button', { name: '库存明细' }).click()
+        await expect(detail.getByRole('heading', { name: '库存明细' })).toBeFocused()
+        if (kind === 'CYCLE_COUNT') {
+          await expect(detail.getByRole('button', { name: '查看模拟盘点小熊大图' }).locator('img')).toBeVisible()
+        }
+        if (kind === 'MANUAL_ADJUSTMENT') {
+          await assertDocumentHistory(page, detail, 'inventory_operation', record.id)
+          await expect(detail.getByRole('button', { name: '状态记录', exact: true })).toBeFocused()
+        }
+        await detail.getByRole('button', { name: '关闭', exact: true }).click()
+        await expect(detail).toBeHidden()
         await row.getByRole('button', { name: '编辑草稿', exact: true }).click()
         const editor = page.locator(
           '.erp-inventory-operation-modal.erp-business-form-page:not([hidden])'
@@ -163,9 +179,11 @@ export function createWarehouseDraftPageScenarios(deps) {
         await editor
           .getByRole('button', { name: '返回列表', exact: true })
           .click()
-        await page
-          .getByRole('button', { name: '继续编辑', exact: true })
-          .click()
+        const confirmation = page.locator('.ant-modal-confirm:visible')
+        await expect(confirmation).toBeVisible()
+        await waitForFiniteAnimations(page, { selector: '.ant-modal-confirm' })
+        await confirmation.getByRole('button', { name: '继续编辑', exact: true }).click()
+        await expect(confirmation).toBeHidden()
         await expect(
           editor.getByLabel(quantityLabel, { exact: true })
         ).toHaveValue(nextQuantity)
@@ -206,9 +224,10 @@ export function createWarehouseDraftPageScenarios(deps) {
         await editor
           .getByRole('button', { name: '返回列表', exact: true })
           .click()
-        await page
-          .getByRole('button', { name: '放弃修改', exact: true })
-          .click()
+        await expect(confirmation).toBeVisible()
+        await waitForFiniteAnimations(page, { selector: '.ant-modal-confirm' })
+        await confirmation.getByRole('button', { name: '放弃修改', exact: true }).click()
+        await expect(confirmation).toBeHidden()
         await expect(editor).not.toBeVisible()
         await row.getByRole('button', { name: '编辑草稿', exact: true }).click()
         await expect(

@@ -2,26 +2,26 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Button, Input, Space } from 'antd'
 import { Link } from 'react-router-dom'
 import { listFinanceFacts } from '@/common/api/financeReadApi.mjs'
-import { listInventoryTxns } from '@/common/api/inventoryReadApi.mjs'
-import { getPurchaseReceipt, listPurchaseReceipts } from '@/common/api/purchaseReceiptReadApi.mjs'
 import { listWorkflowTaskEvents, listWorkflowTasks } from '@/common/api/workflowReadApi.mjs'
 import { AUTH_SESSION_CHANGED_EVENT, getLoginPath, getToken } from '@/common/auth/auth'
 import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
-import ClipboardCopyButton from '@/common/components/feedback/ClipboardCopyButton.jsx'
 import { BUSINESS_ROUTE_PATHS } from '@/common/consts/businessRoutePaths.mjs'
 import { getWorkflowTaskEventStatusLabel } from '@/common/consts/workflowTaskStatusLabels.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
-import { requireRpcPage } from '@/common/utils/jsonRpc'
 import { workflowTaskLinkPath } from '@/common/utils/workflowTaskLinkPath.mjs'
 import { WorkbenchFacts } from '../WorkbenchPattern.jsx'
 import { PURCHASE_CHAIN_KEY } from '../../config/devPurchaseChainContracts.mjs'
 import { devERPFrontendURL, devFlowExplorerChainURL } from '../../config/devRoutes.mjs'
+import {
+  PURCHASE_RECEIPT_SOURCE as SOURCE,
+  readEvidencePage,
+  readPurchaseReceipt,
+  readPurchaseReceiptInbound,
+} from './purchaseReceiptEvidence.mjs'
 
-const SOURCE = 'PURCHASE_RECEIPT'
 const TASK_SOURCE = 'purchase_receipt'
 const PAGE_LIMIT = 20
 const idle = { status: 'idle' }
-const validID = (value) => Number.isSafeInteger(value) && value > 0
 
 function erpLink(path, params) {
   return `${path}?${new URLSearchParams(params)}`
@@ -31,34 +31,8 @@ function ERPLink({ to, children }) {
   return <Link to={to} target="_blank" rel="noopener noreferrer">{children}</Link>
 }
 
-function readPage(data, key, check) {
-  const page = requireRpcPage({ data }, key, '业务记录返回不完整，请重新核对。')
-  const rows = page[key]
-  if (page.offset !== 0 || rows.length !== Math.min(page.limit, page.total) ||
-    rows.some((row) => !validID(row?.id) || !check(row)) || new Set(rows.map(({ id }) => id)).size !== rows.length) {
-    throw new Error('业务记录与当前收货单无法对应。')
-  }
-  return { rows, total: page.total }
-}
-
-async function readReceipt(value, options) {
-  let id = /^[1-9]\d*$/u.test(value) ? Number(value) : 0
-  if (!validID(id)) {
-    const page = readPage(await listPurchaseReceipts({ keyword: value, limit: PAGE_LIMIT }, options), 'purchase_receipts', () => true)
-    const exact = page.rows.filter((item) => item.receipt_no === value)
-    if (exact.length !== 1) return null
-    id = exact[0].id
-  }
-  const receipt = await getPurchaseReceipt({ id }, options)
-  if (receipt?.id !== id || typeof receipt.receipt_no !== 'string' || !receipt.receipt_no || !Array.isArray(receipt.items) ||
-    ![receipt.posted_lines, receipt.pending_inbound_lines].every((count) => Number.isSafeInteger(count) && count >= 0) ||
-    receipt.items.some((line) => !validID(line?.id) || line.receipt_id !== id) ||
-    new Set(receipt.items.map((line) => line.id)).size !== receipt.items.length) return null
-  return receipt
-}
-
 async function readSourceTask(receipt, group, options) {
-  const page = readPage(await listWorkflowTasks({ source_type: TASK_SOURCE, source_id: receipt.id, task_group: group, limit: 2 }, options), 'tasks', (row) => row.source_type === TASK_SOURCE && row.source_id === receipt.id && row.task_group === group)
+  const page = readEvidencePage(await listWorkflowTasks({ source_type: TASK_SOURCE, source_id: receipt.id, task_group: group, limit: 2 }, options), 'tasks', (row) => row.source_type === TASK_SOURCE && row.source_id === receipt.id && row.task_group === group)
   if (page.total > 1) throw new Error('同一收货单的岗位记录无法唯一对应。')
   const task = page.rows[0]
   if (!task) return null
@@ -74,13 +48,12 @@ async function readSourceTask(receipt, group, options) {
 
 async function readLinkedEvidence(receipt, options) {
   const query = { source_type: SOURCE, source_id: receipt.id, limit: PAGE_LIMIT }
-  const lineIDs = new Set(receipt.items.map(({ id }) => id))
   const matchSource = (row) => row.source_type === SOURCE && row.source_id === receipt.id
   const [warehouse, finance, inventory, payable] = await Promise.allSettled([
     readSourceTask(receipt, 'handoff_receipt_inbound', options),
     readSourceTask(receipt, 'handoff_receipt_payable', options),
-    listInventoryTxns({ ...query, txn_type: 'IN' }, options).then((data) => readPage(data, 'inventory_txns', (row) => matchSource(row) && lineIDs.has(row.source_line_id) && row.txn_type === 'IN')),
-    listFinanceFacts({ ...query, fact_type: 'PAYABLE' }, options).then((data) => readPage(data, 'finance_facts', (row) => matchSource(row) && row.fact_type === 'PAYABLE')),
+    readPurchaseReceiptInbound(receipt, options),
+    listFinanceFacts({ ...query, fact_type: 'PAYABLE' }, options).then((data) => readEvidencePage(data, 'finance_facts', (row) => matchSource(row) && row.fact_type === 'PAYABLE')),
   ])
   return { warehouse, finance, inventory, payable }
 }
@@ -182,7 +155,7 @@ export default function PurchaseChainReceiptReadback({ open, onClose, onAfterOpe
     pending.current = controller
     setReadback({ status: 'loading' })
     try {
-      const receipt = await readReceipt(keyword, options)
+      const receipt = await readPurchaseReceipt(keyword, options)
       if (controller.signal.aborted) return
       if (!receipt) {
         setReadback({ status: 'error', message: '未找到可唯一核对的收货单。请检查完整单号、ID 或账号权限。' })
@@ -219,9 +192,9 @@ export default function PurchaseChainReceiptReadback({ open, onClose, onAfterOpe
             <>
               <Space wrap>
                 <Button href={erpReceipts} target="_blank" rel="noopener noreferrer">打开 ERP 采购入库</Button>
-                <ClipboardCopyButton text={erpExplorer} label="ERP 开发站核对地址" showLabel />
+                <Button href={erpExplorer} target="_blank" rel="noopener noreferrer">在 ERP 开发站核对</Button>
               </Space>
-              <p>把核对地址粘贴到浏览器地址栏，可在 ERP 登录会话中一次查看本单记录。</p>
+              <p>在已登录的 ERP 开发站按当前账号权限核对关联记录。</p>
             </>
           ) : null}
         </>
@@ -237,7 +210,16 @@ export default function PurchaseChainReceiptReadback({ open, onClose, onAfterOpe
               value={value}
               onChange={(event) => { clear(); setValue(event.target.value) }}
             />
-            <Button htmlType="submit" type="primary" loading={readback.status === 'loading'} disabled={!value.trim()}>读取记录</Button>
+            <Button
+              htmlType="submit"
+              type="primary"
+              aria-label="读取记录"
+              aria-busy={readback.status === 'loading'}
+              loading={readback.status === 'loading'}
+              disabled={!value.trim()}
+            >
+              读取记录
+            </Button>
           </Space.Compact>
         </form>
       )}

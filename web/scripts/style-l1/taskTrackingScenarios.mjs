@@ -1,3 +1,4 @@
+import { verifyColumnDivider } from './splitDividerAssertions.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertTaskCopy } from './taskCopyAssertions.mjs'
@@ -47,7 +48,7 @@ export async function assertTrackingExceptionContext(page, assert, drawer, scree
   }
 }
 
-function trackingData() {
+export function trackingData() {
   const now = 1791367200
   const approval = { task_id: 300, task_name: '订单审批', node_instance_id: 20, owner_role_key: 'boss', assignee_name: '审批负责人', status: 'done', created_at: now, completed_at: now + 100, due_at: null }
   const current = { task_id: 301, task_name: '工程资料', node_instance_id: 21, owner_role_key: 'engineering', assignee_name: '', status: 'ready', created_at: now + 100, completed_at: null, due_at: null }
@@ -200,6 +201,8 @@ approval_form: null,
         })
         assert.ok(splitBoxes.listRight < splitBoxes.paneLeft && splitBoxes.topDifference <= 1 && splitBoxes.paneBottom <= splitBoxes.viewportHeight + 1, JSON.stringify(splitBoxes))
         assert.equal(new URL(page.url()).searchParams.has('track_id'), false, '自动预览不改变查询地址')
+        if (images) await verifyColumnDivider(page, list, { right: false })
+        await pane.getByRole('heading', { name: '任务分页记录 1', exact: true }).waitFor()
         assert.match(await pager.innerText(), /第 1-20 条 \/ 共 161 条/)
         assert.equal(await panel.getByRole('button', { name: '加载更多', exact: true }).count(), 0)
         await pager.locator('.ant-pagination-next button').click()
@@ -264,13 +267,12 @@ approval_form: null,
         await assertTaskCopy(page, copy, 'SO-TRACK-001', { fallback: true })
         await assertTaskCopy(page, copy, '', { failure: true })
         assert.equal(await drawer.isVisible(), false, 'copy must not open progress')
-        const association = pane.locator('.erp-workflow-tracking-identity > summary')
-        await association.waitFor()
-        assert.equal(await pane.locator('.erp-workflow-tracking-identity img').count(), 0)
-        assert.equal(await pane.getByText('RABBIT-STYLE', { exact: true }).count(), 0, '打开流程直接看进度，关联资料按需读取')
+        const association = pane.locator('.erp-workflow-tracking-identity')
+        await association.getByRole('heading', { name: /关联产品与物料/u }).waitFor()
+        assert.equal(await association.locator('details, summary').count(), 0, '跟踪详情直接展示可读的关联资料')
+        await association.getByText('RABBIT-STYLE', { exact: true }).waitFor()
         const image = pane.getByRole('button', { name: /^查看.*(?:大图|产品图片)$/u })
         if (images) {
-          await association.click()
           await pane.getByText('RABBIT-STYLE', { exact: true }).waitFor()
           await image.click()
           await page.getByRole('button', { name: '关闭图片预览', exact: true }).waitFor()
@@ -278,7 +280,6 @@ approval_form: null,
           await page.getByRole('button', { name: '关闭图片预览', exact: true }).click()
           await page.locator('.erp-business-image-preview__stage').waitFor({ state: 'detached' })
           assert.equal(await image.evaluate((element) => element === document.activeElement), true)
-          await association.click()
         } else {
           assert.equal(await image.count(), 0)
           assert.equal(imageReads.length, 0, 'a tracking reader without product access must not download images')
@@ -317,14 +318,13 @@ approval_form: null,
         await engineeringStep.press('Enter')
         await current.waitFor()
         const history = pane.locator('.erp-workflow-tracking-history')
-        assert.equal(await history.getAttribute('open'), null)
-        await history.locator('summary').click()
+        await history.getByText('全部节点处理记录', { exact: true }).waitFor()
+        assert.equal(await history.locator('details, summary').count(), 0)
         await pane.getByText('审批已通过', { exact: true }).waitFor()
         assert.equal(await drawer.isVisible(), false)
         await assertTrackingExceptionContext(page, assert, pane, path.join(outputDir, `tracking-exceptions-${themeMode}-4k.png`))
         assert.match(await pane.locator('.erp-workflow-initiator').innerText(), /业务小李.*发起岗位：业务/s)
         await assertTaskCopy(page, pane.getByRole('button', { name: '复制单据编号', exact: true }), 'SO-TRACK-001')
-        await association.click()
         await pane.getByText('RABBIT-STYLE', { exact: true }).waitFor()
         const detailStack = pane.locator('.erp-workflow-tracking-identity .erp-product-gallery__stack')
         assert.equal(await detailStack.count(), images ? 1 : 0)
@@ -339,12 +339,13 @@ approval_form: null,
           await page.locator('.erp-business-image-preview__stage').waitFor({ state: 'detached' })
           assert.equal(await detailGallery.evaluate((button) => document.activeElement === button), true)
         }
-        await pane.getByText('展开其余 1 项关联内容', { exact: true }).click()
+        await association.getByRole('heading', { name: '其余 1 项关联内容', exact: true }).waitFor()
         await pane.getByText('任务识图小熊', { exact: true }).waitFor()
         const imageDescription = images ? '暂无可显示的图片' : '无图片读取权限'
         await pane.getByRole('img', { name: `任务识图小熊：${imageDescription}`, exact: true }).waitFor()
         assert.match(await pane.innerText(), /审批负责人.*老板/s)
         assert.match(await pane.innerText(), /交期和资料已核对/)
+        await pane.getByText('任务状态 · 待处理 → 已完成', { exact: true }).first().waitFor()
         assert.equal(await pane.getByText('流程结束', { exact: true }).count(), 0)
         assert.equal(await pane.locator('[aria-current="step"]').count(), 1)
         assert.equal(await current.getByRole('button').count(), 0)
@@ -384,6 +385,8 @@ approval_form: null,
         assert.equal(await listBody.evaluate((element) => element.scrollTop), listPosition, '从任务返回保留清单滚动位置')
         await pane.getByRole('button', { name: '加载更早记录', exact: true }).click()
         await pane.locator('.ant-timeline').getByText(/业务小李.*业务.*2026/).waitFor()
+        assert.deepEqual(await pane.locator('.erp-workflow-tracking-event .erp-business-state-text').evaluateAll((items) => items.map((item) => item.dataset.businessTone)), ['success', 'info'])
+        assert.equal(await pane.locator('.ant-timeline .erp-business-event-mark svg').count(), 2)
         await waitForFiniteAnimations(page)
         if (images) await page.screenshot({ path: path.resolve(outputDir, `erp-task-tracking-${themeMode}-detail-4k.png`) })
         await assertNoHorizontalOverflow(page)
@@ -452,7 +455,9 @@ approval_form: null,
         const viewFlow = handling.getByRole('button', { name: '查看流程详情', exact: true })
         await viewFlow.press('Enter')
         const flow = handling.getByRole('region', { name: '流程详情', exact: true })
-        await flow.getByRole('group', { name: '当前进度', exact: true }).getByText('下一步', { exact: true }).waitFor()
+        await flow.getByRole('list', { name: '本次流程步骤' }).waitFor()
+        assert.ok(await flow.locator('li[aria-current="step"]').count() > 0)
+        assert.equal(await handling.getByRole('tab', { name: /任务信息/u, selected: true }).count(), 1)
         assert.equal(await drawer.isVisible(), false)
         await page.keyboard.press('Escape')
         await flow.waitFor({ state: 'hidden' })

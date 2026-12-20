@@ -1,5 +1,5 @@
+import { CYCLE_ACTION } from './devFlowProposal.mjs'
 import { pressureDataScale } from './devPressureData.mjs'
-import { createDevOperationUUID } from './devOperationIdentity.mjs'
 import { NAMED_WEB_RULE_ACTION, validateNamedWebRuleId } from '../../../../scripts/qa/lib/named-web-rule-contract.mjs'
 import {
   BUSINESS_CHAIN_RULE_ACTION,
@@ -8,16 +8,14 @@ import {
 
 export const DEV_CHAIN_RULE_ACTION = Object.freeze({
   key: BUSINESS_CHAIN_RULE_ACTION,
-  label: '运行本链规则检查',
+  label: '本链规则检查',
   shortLabel: '本链规则',
   description: '执行所选业务链已登记的后端规则与 SQLite 合同。',
   boundary: '不包含真实 PostgreSQL、岗位浏览器、部署或客户验收。',
 })
 
 export const DEV_TESTING_OPERATION_API_PATH = '/__dev/api/qa/testing'
-export const DEV_TESTING_OPERATION_SESSION_API_PATH = `${DEV_TESTING_OPERATION_API_PATH}/session`
 export const DEV_TESTING_OPERATION_PLAN_API_PATH = `${DEV_TESTING_OPERATION_API_PATH}/plan`
-export const DEV_TESTING_OPERATION_ACTION_API_PATH = `${DEV_TESTING_OPERATION_API_PATH}/actions`
 export const DEV_TESTING_OPERATION_API_PREFIX = `${DEV_TESTING_OPERATION_API_PATH}/operations`
 export const DEV_PRESSURE_REPORTS_API_PATH = `${DEV_TESTING_OPERATION_API_PATH}/pressure-reports`
 export const DEV_TESTING_OPERATION_KIND =
@@ -81,11 +79,6 @@ profile: 'capacity',
     description: '主段持续 10 分钟；构建、造数与清理另计。' }),
 ])
 
-export const DEV_TESTING_GIT_HOOK_PATH_COMMAND =
-  'git config --get core.hooksPath'
-export const DEV_TESTING_PREPARE_PUSH_COMMAND =
-  'bash scripts/qa/prepare-push.sh'
-
 export const DEV_TESTING_GIT_HOOK_CHECKS = Object.freeze([
   Object.freeze({
     key: 'hooks-path',
@@ -124,7 +117,7 @@ export const DEV_TESTING_GIT_HOOK_CHECKS = Object.freeze([
   }),
   Object.freeze({
     key: 'prepare-push',
-    label: '完整门禁与回执入口',
+    label: '推送准备与回执入口',
     sourcePath: 'scripts/qa/prepare-push.sh',
   }),
 ])
@@ -156,10 +149,10 @@ export const DEV_TESTING_GIT_CLOSEOUT_STAGES = Object.freeze([
   }),
   Object.freeze({
     key: 'prepare-push',
-    label: '完整门禁与短期回执',
-    trigger: '准备推送前手动运行',
+    label: '推送准备与短期回执',
+    trigger: '准备推送时核验',
     description:
-      '对干净且已提交的 HEAD 运行完整门禁，并生成与当前仓库身份绑定的短期回执。',
+      '默认推送到 GitLab 主线时核对提交范围并签发短期回执，完整验证由对应提交的 CI 执行。',
     boundary:
       '只准备推送证据，不执行 push，也不替代目标环境、发布回滚或客户 UAT。',
     sources: Object.freeze(['scripts/qa/prepare-push.sh']),
@@ -195,6 +188,8 @@ export const DEV_TESTING_AVAILABLE_ACTIONS = Object.freeze([
   DEV_CHAIN_RULE_ACTION,
 ])
 const ACTION_KEYS = DEV_TESTING_AVAILABLE_ACTIONS.map((action) => action.key)
+// A production exercise needs a specific checked proposal. It is never a standalone menu action.
+const isRecordedAction = (action) => ACTION_KEYS.includes(action) || action === CYCLE_ACTION
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 const COMMIT_PATTERN = /^[0-9a-f]{40,64}$/u
@@ -202,8 +197,6 @@ const HASH_PATTERN = /^[0-9a-f]{64}$/u
 const AFFECTED_SCOPE_PATTERN = /^T[0-8]$/u
 const PLAN_COMMAND_SCOPE_PATTERN = /^(?:T[0-8]|LOCAL_FULL)$/u
 const LOCAL_GATE_VALUES = Object.freeze(['focused', 'full'])
-const IDEMPOTENCY_PATTERN =
-  /^testing:(fast|role-access|field-linkage|business-consistency|rpc-examples|chain-rules|pressure-quick|pressure-capacity):([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u
 const STATUS_META = Object.freeze({
   queued: Object.freeze({ label: '等待启动', tone: 'primary' }),
   running: Object.freeze({ label: '运行中', tone: 'primary' }),
@@ -301,7 +294,7 @@ export function normalizeDevTestingOperation(operation) {
   if (
     operation.kind !== DEV_TESTING_OPERATION_KIND ||
     !UUID_PATTERN.test(operation.id) ||
-    (!ACTION_KEYS.includes(operation.action) && operation.action !== NAMED_WEB_RULE_ACTION) ||
+    (!isRecordedAction(operation.action) && operation.action !== NAMED_WEB_RULE_ACTION) ||
     !Object.hasOwn(STATUS_META, operation.status) ||
     !['queued', 'running', 'identity-check', 'finished'].includes(
       operation.stage
@@ -360,7 +353,7 @@ export function normalizeOptionalDevTestingOperation(operation) {
   }
 }
 
-function normalizeBusy(busy) {
+export function normalizeQaBusy(busy) {
   assertExactKeys(busy, ['active', 'kind', 'profile'], 'testing busy state')
   if (
     typeof busy.active !== 'boolean' ||
@@ -368,7 +361,7 @@ function normalizeBusy(busy) {
     typeof busy.profile !== 'string' ||
     (busy.active &&
       (!['coverage', 'testing', 'quality'].includes(busy.kind) ||
-        !['baseline', ...ACTION_KEYS, NAMED_WEB_RULE_ACTION, 'full', 'strict'].includes(
+        !['baseline', ...ACTION_KEYS, NAMED_WEB_RULE_ACTION, CYCLE_ACTION, 'full', 'strict'].includes(
           busy.profile
         ))) ||
     (!busy.active && (busy.kind || busy.profile))
@@ -432,7 +425,7 @@ export function normalizeDevTestingSummary(summary) {
   assertExactKeys(summary.operations, ACTION_KEYS, 'testing operations')
   return {
     kind: summary.kind,
-    busy: normalizeBusy(summary.busy),
+    busy: normalizeQaBusy(summary.busy),
     hooks: normalizeGitHookGovernance(summary.hooks),
     operations: Object.fromEntries(
       ACTION_KEYS.map((action) => {
@@ -451,6 +444,9 @@ export function normalizeDevTestingSummary(summary) {
 export function getDevTestingGitHookStatusMeta(status) {
   return HOOK_STATUS_META[status] || HOOK_STATUS_META.invalid
 }
+
+// 选测列表可包含完整的分片文件名和分行的专项说明。它们仅用于查证，不是执行参数。
+const PLAN_TEXT_LIMIT = 256 * 1024
 
 function normalizePlanCommand(command) {
   assertExactKeys(
@@ -472,7 +468,7 @@ function normalizePlanCommand(command) {
     scope: command.scope,
     label: safeText(command.label, 'testing plan command label', 200),
     cwd: command.cwd,
-    command: safeText(command.command, 'testing plan command text', 1000),
+    command: safeText(command.command, 'testing plan command text', PLAN_TEXT_LIMIT),
   }
 }
 
@@ -481,10 +477,9 @@ function normalizePlanFollowUp(item) {
   if (!AFFECTED_SCOPE_PATTERN.test(item.scope)) {
     throw new Error('testing plan follow-up is invalid')
   }
-  return {
-    scope: item.scope,
-    text: safeText(item.text, 'testing plan follow-up text', 1000),
-  }
+  if (typeof item.text !== 'string' || item.text.length > PLAN_TEXT_LIMIT) throw new Error('testing plan follow-up is invalid')
+  safeText(item.text.replace(/\r?\n/gu, ' '), 'testing plan follow-up text', PLAN_TEXT_LIMIT)
+  return { ...item }
 }
 
 export function normalizeDevTestingPlan(plan) {
@@ -565,53 +560,13 @@ async function readJsonResponse(response) {
   } catch {
     throw requestError()
   }
-  if (!response.ok) throw requestError()
+  if (!response.ok) throw Object.assign(requestError(), { status: response.status })
   return payload
-}
-
-export function createDevTestingIdempotencyKey(
-  action,
-  { randomUUID = () => createDevOperationUUID() } = {}
-) {
-  if (!ACTION_KEYS.includes(action) && action !== NAMED_WEB_RULE_ACTION) {
-    throw new Error('固定验证动作无效')
-  }
-  const value = randomUUID()
-  if (!UUID_PATTERN.test(value)) {
-    throw new Error('无法生成固定验证请求标识')
-  }
-  return `testing:${action}:${value}`
 }
 
 export function createDevTestingOperationClient({
   fetchImpl = (...args) => globalThis.fetch(...args),
 } = {}) {
-  async function readSession(signal) {
-    const response = await fetchImpl(DEV_TESTING_OPERATION_SESSION_API_PATH, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-      credentials: 'same-origin',
-      signal,
-    })
-    const payload = await readJsonResponse(response)
-    assertExactKeys(
-      payload,
-      ['apiPath', 'csrfToken', 'kind'],
-      'testing session'
-    )
-    if (
-      payload.kind !== 'plush.dev-qa-testing-session' ||
-      payload.apiPath !== DEV_TESTING_OPERATION_API_PATH ||
-      typeof payload.csrfToken !== 'string' ||
-      payload.csrfToken.length < 32 ||
-      payload.csrfToken.length > 128
-    ) {
-      throw requestError()
-    }
-    return payload.csrfToken
-  }
-
   return {
     async summary({ signal } = {}) {
       const response = await fetchImpl(DEV_TESTING_OPERATION_API_PATH, {
@@ -633,51 +588,6 @@ export function createDevTestingOperationClient({
         signal,
       })
       return normalizeDevTestingPlan(await readJsonResponse(response))
-    },
-
-    async start(action, idempotencyKey, { signal, dataScale, chainKey } = {}) {
-      const match = IDEMPOTENCY_PATTERN.exec(String(idempotencyKey || ''))
-      if (!ACTION_KEYS.includes(action) || match?.[1] !== action) {
-        throw new Error('固定验证请求标识无效')
-      }
-      if (action.startsWith('pressure-')) pressureDataScale(dataScale)
-      else if (dataScale !== undefined) { throw new Error('data scale only applies to pressure actions') }
-      if (action === BUSINESS_CHAIN_RULE_ACTION) requireBusinessChainRuleKey(chainKey)
-      else if (chainKey !== undefined) { throw new Error('chain scope only applies to chain rules') }
-      const csrfToken = await readSession(signal)
-      const response = await fetchImpl(DEV_TESTING_OPERATION_ACTION_API_PATH, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken,
-        },
-        body: JSON.stringify({
-          action,
-          payload: { idempotencyKey, ...(action.startsWith('pressure-') ? { dataScale } : {}), ...(action === BUSINESS_CHAIN_RULE_ACTION ? { chainKey } : {}) },
-        }),
-        cache: 'no-store',
-        credentials: 'same-origin',
-        signal,
-      })
-      const payload = await readJsonResponse(response)
-      assertExactKeys(
-        payload,
-        ['action', 'operation', 'reused', 'kind'],
-        'testing action result'
-      )
-      if (
-        payload.kind !== 'plush.dev-qa-testing-action-result' ||
-        payload.action !== action ||
-        typeof payload.reused !== 'boolean'
-      ) {
-        throw requestError()
-      }
-      const operation = normalizeDevTestingOperation(payload.operation)
-      if (operation.action !== action || operation.chainKey !== chainKey) {
-        throw requestError()
-      }
-      return operation
     },
 
     async read(operationId, { signal } = {}) {

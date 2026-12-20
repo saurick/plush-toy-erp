@@ -5,6 +5,7 @@ export const DEV_PRODUCT_ENGINEERING_ROUTE = '/__dev/product-engineering'
 export const DEV_DEVELOPMENT_RESOURCES_ROUTE = '/__dev/development-resources'
 export const DEV_PRODUCT_CORE_ROUTE = '/__dev/product-core'
 export const DEV_INTEGRATION_ROUTE = '/__dev/integration'
+export const DEV_INFRASTRUCTURE_ROUTE = '/__dev/infrastructure'
 export const DEV_INTEGRATION_TITLE = '接口与数据'
 export const DEV_PERMISSION_RELATIONSHIPS_ROUTE =
   '/__dev/permission-relationships'
@@ -16,16 +17,16 @@ export const DEV_PROJECT_SKILLS_ROUTE = '/__dev/project-skills'
 export const DEV_VISUALIZATION_ROUTE = '/__dev/visualization'
 export const DEV_STATUS_FLOWS_ROUTE = '/__dev/status-flows'
 export const DEV_FLOW_EXPLORER_ROUTE = '/__dev/flow-explorer'
+export const DEV_FLOW_DEFAULT_SCENE = 'production_to_inventory'
+export const DEV_FLOW_MODEL_DEFAULT_CHAIN = 'purchase_to_inventory'
 export const DEV_BUSINESS_RULES_ROUTE = '/__dev/business-rules'
 export const DEV_TASK_HANDLING_ROUTE = '/__dev/task-handling'
-export const DEV_BUSINESS_USABILITY_ROUTE = '/__dev/business-usability'
 export const DEV_UI_DESIGN_ROUTE = '/__dev/ui-design'
 export const DEV_CUSTOMER_CONFIG_ROUTE = '/__dev/customer-config'
 export const DEV_DATABASE_MIGRATION_ROUTE = '/__dev/database-migration'
 export const DEV_TESTING_ROUTE = '/__dev/testing'
 export const DEV_BUSINESS_CHAIN_AUDIT_ROUTE = '/__dev/business-chain-audit'
 export const DEV_QUALITY_GATES_ROUTE = '/__dev/quality-gates'
-export const DEV_DATA_PREPARATION_ROUTE = '/__dev/data-preparation'
 export const DEV_VERSION_CENTER_ROUTE = '/__dev/version-center'
 export const DEV_VERSION_GUIDE_ROUTE = '/__dev/version-center/guide'
 export const DEV_DRILL_RECOVERY_ROUTE = '/__dev/drill-recovery'
@@ -58,8 +59,13 @@ export function devFlowExplorerFocusURL(nodeId) {
   return `${DEV_FLOW_EXPLORER_ROUTE}?${new URLSearchParams({ focus: nodeId })}`
 }
 
+export function devFlowModelURL(chain, ref) {
+  const params = new URLSearchParams({ model: chain })
+  if (ref) params.set('ref', ref)
+  return `${DEV_FLOW_EXPLORER_ROUTE}?${params}`
+}
+
 export const DEV_WORKBENCH_AREA_KEYS = Object.freeze({
-  overview: 'overview',
   productEngineering: 'product-engineering',
   developmentResources: 'development-resources',
   quality: 'quality',
@@ -71,17 +77,18 @@ function testingReport(key, label, view = key, query = {}) {
 }
 
 export const DEV_TESTING_NAV_ITEMS = Object.freeze([
-  { key: 'overview', label: '测试总览', route: DEV_QUALITY_ROUTE },
+  { key: 'overview', label: '验证概览', route: DEV_QUALITY_ROUTE },
   { key: 'business-chain-audit', label: '链路实测', route: DEV_BUSINESS_CHAIN_AUDIT_ROUTE },
   testingReport('coverage', '本地覆盖报告'),
   testingReport('full-acceptance', '完整回归'),
   testingReport('pressure', '压力报告'),
-  testingReport('server', 'CI 与服务器'),
+  testingReport('server', '环境核验', 'server', { section: 'targets' }),
   testingReport('archive', '历史验证记录'),
   testingReport('rules', '关键测试用例', 'coverage', { coverage: 'rules' }),
-  testingReport('source-cases', '源码用例'),
+  testingReport('source-cases', '链路用例'),
   testingReport('acceptance-matrix', '验收矩阵'),
-  { key: 'data-preparation', label: '测试数据', route: DEV_DATA_PREPARATION_ROUTE },
+  testingReport('data-coverage', '样本覆盖'),
+  testingReport('data-records', '数据准备记录'),
   testingReport('guide', '测试指引'),
   { key: 'quality-gates', label: '质量门禁', route: DEV_QUALITY_GATES_ROUTE },
 ])
@@ -90,16 +97,10 @@ export const DEV_TESTING_NAV_ITEMS = Object.freeze([
 // 路由和内部 key 不随可见名称调整，避免文案治理扩大为深链迁移。
 export const DEV_WORKSPACE_NAV_ITEMS = Object.freeze([
   Object.freeze({
-    key: DEV_WORKBENCH_AREA_KEYS.overview,
-    route: DEV_HUB_ROUTE,
-    label: '工作总览',
-    description: '入口、真源与边界',
-  }),
-  Object.freeze({
     key: DEV_WORKBENCH_AREA_KEYS.productEngineering,
     route: DEV_PRODUCT_ENGINEERING_ROUTE,
     label: '业务梳理',
-    description: '产品能力、业务链路、流程探索、规则、权限与交互设计',
+    description: '需求变更、业务建模、规则与岗位权限',
   }),
   Object.freeze({
     key: DEV_WORKBENCH_AREA_KEYS.developmentResources,
@@ -111,13 +112,13 @@ export const DEV_WORKSPACE_NAV_ITEMS = Object.freeze([
     key: DEV_WORKBENCH_AREA_KEYS.quality,
     route: DEV_QUALITY_ROUTE,
     label: '质量验证',
-    description: '验证步骤、脚本检查、Codex 走查与实测报告',
+    description: '改动核对、执行与证据、用例与覆盖、质量门禁',
   }),
   Object.freeze({
     key: DEV_WORKBENCH_AREA_KEYS.delivery,
     route: DEV_DELIVERY_ROUTE,
     label: '交付实施',
-    description: '配置、迁移、发布与恢复',
+    description: '交付核对、客户配置、版本与发布、安全与恢复',
   }),
 ])
 
@@ -126,7 +127,7 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
     key: 'product-core',
     areaKey: DEV_WORKBENCH_AREA_KEYS.productEngineering,
     route: DEV_PRODUCT_CORE_ROUTE,
-    label: '产品能力',
+    label: '需求变更',
   }),
   Object.freeze({
     key: 'status-flows',
@@ -138,7 +139,7 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
     key: 'flow-explorer',
     areaKey: DEV_WORKBENCH_AREA_KEYS.productEngineering,
     route: DEV_FLOW_EXPLORER_ROUTE,
-    label: '流程探索',
+    label: '建模工作台',
   }),
   Object.freeze({
     key: 'business-rules',
@@ -171,11 +172,10 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
     label: DEV_INTEGRATION_TITLE,
   }),
   Object.freeze({
-    key: 'business-usability',
-    areaKey: DEV_WORKBENCH_AREA_KEYS.quality,
-    route: DEV_BUSINESS_USABILITY_ROUTE,
-    label: '页面说明检查',
-    showInNavigation: false,
+    key: 'infrastructure',
+    areaKey: DEV_WORKBENCH_AREA_KEYS.developmentResources,
+    route: DEV_INFRASTRUCTURE_ROUTE,
+    label: '网络与存储',
   }),
   Object.freeze({
     key: 'docs',
@@ -208,12 +208,6 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
     route: DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
     label: '链路实测报告',
     showInNavigation: false,
-  }),
-  Object.freeze({
-    key: 'data-preparation',
-    areaKey: DEV_WORKBENCH_AREA_KEYS.quality,
-    route: DEV_DATA_PREPARATION_ROUTE,
-    label: '测试数据',
   }),
   Object.freeze({
     key: 'quality-gates',
@@ -249,9 +243,9 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
 
 export const DEV_PAGE_TITLE_BY_ROUTE = Object.freeze({
   [DEV_HUB_ROUTE]: '研发效能工作台',
-  [DEV_VERSION_GUIDE_ROUTE]: '手动与应急发布指引',
+  [DEV_VERSION_GUIDE_ROUTE]: '发布指引',
   ...Object.fromEntries(
-    DEV_WORKSPACE_NAV_ITEMS.filter((item) => item.route !== DEV_HUB_ROUTE).map(
+    DEV_WORKSPACE_NAV_ITEMS.map(
       (item) => [item.route, item.label]
     )
   ),

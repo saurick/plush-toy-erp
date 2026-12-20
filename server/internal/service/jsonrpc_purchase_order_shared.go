@@ -236,6 +236,7 @@ func purchaseOrderReceiptProgressToMap(progress *biz.PurchaseOrderReceiptProgres
 			"purchased_quantity":             item.PurchasedQuantity.String(),
 			"effective_received_quantity":    item.EffectiveReceivedQuantity.String(),
 			"draft_reserved_quantity":        item.DraftReservedQuantity.String(),
+			"registered_quantity":            item.RegisteredQuantity.String(),
 			"remaining_receivable_quantity":  item.RemainingReceivableQuantity.String(),
 			"remaining_generatable_quantity": item.RemainingGeneratableQuantity.String(),
 			"can_generate":                   item.CanGenerate,
@@ -290,9 +291,32 @@ func purchaseOrdersToAny(items []*biz.PurchaseOrder) []any {
 		if item != nil && item.ItemCount != nil {
 			mapped["item_count"] = *item.ItemCount
 		}
+		if item != nil && item.ReceiptProgressSummary != nil {
+			mapped["receipt_progress"] = purchaseOrderReceiptSummaryToMap(item.ReceiptProgressSummary)
+		}
 		out = append(out, mapped)
 	}
 	return out
+}
+
+func purchaseOrderReceiptSummaryToMap(summary *biz.PurchaseOrderReceiptSummary) map[string]any {
+	mapped := map[string]any{
+		"has_registered":      summary.HasRegistered,
+		"all_registered":      summary.AllRegistered,
+		"has_inbound":         summary.HasInbound,
+		"all_inbound":         summary.AllInbound,
+		"awaiting_inspection": summary.AwaitingInspection,
+		"needs_review":        summary.NeedsReview,
+	}
+	if line := summary.SingleLine; line != nil {
+		mapped["single_line"] = map[string]any{
+			"unit_name":                   line.UnitName,
+			"purchased_quantity":          line.PurchasedQuantity.String(),
+			"registered_quantity":         line.RegisteredQuantity.String(),
+			"effective_received_quantity": line.EffectiveReceivedQuantity.String(),
+		}
+	}
+	return mapped
 }
 
 func purchaseOrderItemToMap(item *biz.PurchaseOrderItem) map[string]any {

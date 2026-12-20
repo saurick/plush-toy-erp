@@ -4,6 +4,7 @@ import { getWorkflowTaskOwnerRoleLabel } from './workflowTaskBoard.mjs'
 import { normalizeWorkCenterPageSize } from './workCenterPagination.mjs'
 import { getWorkflowTaskDisplayName } from './processRuntimePresentation.mjs'
 import { formatBusinessDate } from './businessDate.mjs'
+import { numeric20Scale6AggregateUnits, numeric20Scale6TextFromUnits } from './numeric20Scale6.mjs'
 
 const integer = (value) => Number.isSafeInteger(value) && value >= 0
 const decimal = (value) =>
@@ -384,8 +385,31 @@ const statusLabels = {
   withdrawn: '已撤回',
 }
 export const progressStatusLabel = (status) => statusLabels[status] || '待核对'
-export const progressQuantity = (value) =>
-  value === null || value === undefined || value === '' ? '—' : String(value)
+export function progressQuantity(value) {
+  const units = numeric20Scale6AggregateUnits(String(value ?? ''))
+  return units === null ? '—' : numeric20Scale6TextFromUnits(units)
+}
+
+export function progressProductLine(record) {
+  const sales = record.kind === 'sales_line'
+  // 订单行的工程资料状态由服务端直接给出中文文案，其他状态仍按码表展示。
+  const status = sales && ['待完善工程资料', '工程资料已完成', '已取消'].includes(record.status)
+    ? record.status
+    : record.status && progressStatusLabel(record.status)
+  const quantity = progressQuantity(record.quantity)
+  const withUnit = (value) => value !== '—' && record.unit ? `${value} ${record.unit}` : value
+  // 只格式化出货说明中的数字，不从备注推算已交、待交或交付状态。
+  const note = sales
+    ? record.note.replace(/^已出货 (\d+(?:\.\d+)?)$/u, (_, value) => `已出货 ${withUnit(progressQuantity(value))}`)
+    : record.note
+  return {
+    name: record.label.trim() || '产品名称未填写',
+    status,
+    quantity: `${sales ? '订购' : '计划'} ${withUnit(quantity)}`,
+    note,
+    date: record.date ? `交期 ${record.date}` : sales ? '未排交期' : '',
+  }
+}
 
 export function progressDue(row, snapshotAt) {
   const date = row.due_date || ''

@@ -16,10 +16,6 @@
   height: auto;
 }
 
-.mobile-admin-review .ant-select {
-  height: 44px;
-}
-
 .mobile-task-payment-kind > .ant-select,
 .mobile-task-business__content > label > .ant-select {
   min-height: 44px;
@@ -362,12 +358,6 @@ body
     .ant-picker,
     .ant-select-selector
   ),
-.erp-permission-modal
-  :where(
-    .ant-input:not(:where(.ant-input-affix-wrapper > input)),
-    .ant-input-affix-wrapper,
-    .ant-select-selector
-  ),
 .erp-business-status-reason-modal
   :where(
     .ant-input:not(:where(.ant-input-affix-wrapper > input)),
@@ -385,12 +375,6 @@ body
     .ant-picker,
     .ant-select-selector
   ):hover,
-.erp-permission-modal
-  :where(
-    .ant-input:not(:where(.ant-input-affix-wrapper > input)),
-    .ant-input-affix-wrapper,
-    .ant-select-selector
-  ):hover,
 .erp-business-status-reason-modal
   :where(
     .ant-input:not(:where(.ant-input-affix-wrapper > input)),
@@ -401,8 +385,6 @@ body
 
 .erp-business-entry-form
   :where(.ant-input:not(:where(.ant-input-affix-wrapper > input))),
-.erp-permission-modal
-  :where(.ant-input:not(:where(.ant-input-affix-wrapper > input))),
 .erp-business-status-reason-modal
   :where(.ant-input:not(:where(.ant-input-affix-wrapper > input))) {
   min-height: 32px;
@@ -411,12 +393,6 @@ body
 }
 
 .erp-business-entry-form
-  :where(
-    input.ant-input:not(:where(.ant-input-affix-wrapper > input)):not(
-        [type='hidden']
-      )
-  ),
-.erp-permission-modal
   :where(
     input.ant-input:not(:where(.ant-input-affix-wrapper > input)):not(
         [type='hidden']
@@ -435,8 +411,6 @@ body
 
 .erp-business-entry-form
   :where(.ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper)),
-.erp-permission-modal
-  :where(.ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper)),
 .erp-business-status-reason-modal
   :where(.ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper)) {
   align-items: center;
@@ -444,7 +418,6 @@ body
 }
 
 .erp-business-entry-form .ant-input-affix-wrapper :where(input.ant-input),
-.erp-permission-modal .ant-input-affix-wrapper :where(input.ant-input),
 .erp-business-status-reason-modal
   .ant-input-affix-wrapper
   :where(input.ant-input) {
@@ -454,19 +427,9 @@ body
   line-height: 30px;
 }
 
-.erp-permission-modal .ant-input-affix-wrapper :where(input.ant-input) {
-  height: auto;
-  min-height: 0;
-  padding: 0;
-  border-color: transparent;
-  background-color: transparent;
-}
-
 .erp-business-entry-form .ant-input-number,
 .erp-business-entry-form .ant-picker,
-.erp-business-entry-form .ant-select-selector,
-.erp-permission-modal :where(.ant-input-affix-wrapper),
-.erp-permission-modal .ant-select-selector {
+.erp-business-entry-form .ant-select-selector {
   min-height: 32px;
 }
 

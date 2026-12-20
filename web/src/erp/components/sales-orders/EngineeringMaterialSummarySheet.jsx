@@ -5,6 +5,10 @@ import {
   TableOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons'
+import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
+import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
+import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
+import BusinessLink from '../business-list/BusinessLink.jsx'
 import BusinessModal from '../business-list/BusinessModal.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Table from '@/common/components/table/AppTable'
@@ -25,7 +29,9 @@ import {
   materialSummaryTotals,
 } from '../../utils/engineeringMaterialSummary.mjs'
 
-function MaterialParts({ parts }) {
+function MaterialParts({ parts, mobile }) {
+  const { adminProfile } = useBusinessPageContext() || {}
+  const canViewBOM = !mobile && hasActionPermission(adminProfile || {}, PermissionCode.BOM_READ)
   return (
     <Table
       className="erp-material-parts"
@@ -42,7 +48,19 @@ function MaterialParts({ parts }) {
           render: (_, part) =>
             `${part.product_name || '—'} · 第 ${part.line_no} 行`,
         },
-        { title: 'BOM', dataIndex: 'bom_version', width: 75 },
+        {
+          title: 'BOM',
+          dataIndex: 'bom_version',
+          width: 90,
+          render: (version, part) => canViewBOM && part.bom_id && part.bom_item_id ? (
+            <BusinessLink
+              title="查看当前 BOM 对应部位，审核依据仍以本次用料为准"
+              to={`/erp/purchase/material-bom?source_bom=${encodeURIComponent(part.bom_id)}&source_part=${encodeURIComponent(part.bom_item_id)}`}
+            >
+              {version || '查看明细'}
+            </BusinessLink>
+          ) : (version || '—'),
+        },
         { align: 'left', title: '部位', dataIndex: 'position', width: 110 },
         {
           align: 'right',
@@ -413,7 +431,7 @@ export default function EngineeringMaterialSummarySheet({
         size="recordDetails"
         destroyOnHidden
       >
-        {material ? <MaterialParts parts={material.parts} /> : null}
+        {material ? <MaterialParts parts={material.parts} mobile={mobile} /> : null}
       </BusinessModal>
       <section className="erp-material-sheet__help">
         <h3>

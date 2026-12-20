@@ -73,6 +73,7 @@ export function createAuthenticationEntryScenarios({
   })
   return [
     ...createMobileAdminReviewScenarios({
+      outputDir,
       assert,
       expectText,
       waitForPath,
@@ -126,7 +127,15 @@ export function createAuthenticationEntryScenarios({
             if (mode === 'browser-back') {
               await page.goBack()
             } else {
-              await page.getByRole('button', { name: '返回系统' }).click()
+              const back = page.getByRole('button', { name: '返回系统' })
+              await back.waitFor()
+              const start = await back.boundingBox()
+              const footer = page.getByTestId('legal-document-page').locator('footer')
+              await footer.evaluate((el) => el.scrollIntoView({ block: 'end', behavior: 'instant' }))
+              const end = await back.boundingBox()
+              assert.ok((await footer.boundingBox()).y < page.viewportSize().height, '已滚到文末')
+              assert.equal(end.y, start.y, '读到文末时返回图标仍在原位')
+              await back.click()
             }
             await page.waitForURL(
               (url) => `${url.pathname}${url.search}${url.hash}` === sourcePath
@@ -189,10 +198,51 @@ export function createAuthenticationEntryScenarios({
       path: '/legal/privacy',
       mockAdminRpc: true,
       viewport: { width: 390, height: 844 },
+      beforeNavigate: async (page) => {
+        await page.addInitScript(() => {
+          localStorage.setItem('plush_erp_appearance', JSON.stringify({ accent: 'orange' }))
+          localStorage.setItem('plush_erp_theme_mode', 'system')
+        })
+      },
       verify: async (page) => {
+        const documentPage = page.getByTestId('legal-document-page')
+        const checkAppearance = async (colorScheme) => {
+          await page.emulateMedia({ colorScheme })
+          await page.waitForFunction((scheme) => {
+            const { erpTheme, erpAccent } = document.documentElement.dataset
+            return erpTheme === scheme && erpAccent === 'orange'
+          }, colorScheme)
+          const header = documentPage.locator('header')
+          const back = header.getByRole('button', { name: '返回系统', exact: true })
+          await back.waitFor()
+          assert.equal(await header.getByRole('button').count(), 1, '规则页只保留返回按钮')
+          assert.equal(await back.innerText(), '', '返回只显示图标，保留读屏名称')
+          await back.locator('.anticon-left svg').waitFor()
+          const target = await back.boundingBox()
+          assert.ok(target.width >= 44 && target.height >= 44, '手机返回按钮保留触控面积')
+          const colors = await documentPage.evaluate((root) => {
+            const style = getComputedStyle(root)
+            const probe = document.createElement('span')
+            const token = (name) => {
+              probe.style.color = style.getPropertyValue(name)
+              return probe.style.color
+            }
+            return {
+              accent: token('--erp-primary'),
+              surface: token('--erp-surface-bg'),
+              underline: getComputedStyle(root.querySelector('[aria-current="page"]'), '::after').backgroundColor,
+              background: getComputedStyle(root.querySelector('.legal-document-shell')).backgroundColor,
+            }
+          })
+          assert.equal(colors.underline, colors.accent, '规则页签沿用当前主题色')
+          assert.equal(colors.background, colors.surface, '规则正文沿用当前明暗模式')
+        }
+        await checkAppearance('light')
         await page
           .getByRole('link', { name: '系统使用规则', exact: true })
           .click()
+        await waitForPath(page, '/legal/system-rules')
+        await checkAppearance('dark')
         await page.getByRole('button', { name: '返回系统' }).click()
         await waitForPath(page, '/admin-login')
         await page.getByLabel('账号').waitFor()
@@ -1054,35 +1104,12 @@ export function createAuthenticationEntryScenarios({
           fullPage: true,
         })
         await mobileEntrySwitch.click()
-        await waitForPath(page, '/entry')
-        await page
-          .locator('.erp-entry-card')
-          .waitFor({ state: 'visible', timeout: 10_000 })
-        const entrySelectorEvidence = await page.evaluate(() => ({
-          path: window.location.pathname,
-          text: String(document.body?.innerText || '')
-            .replace(/\s+/gu, ' ')
-            .trim(),
-          storedMenus: JSON.parse(
-            window.localStorage.getItem('admin_menus') || '[]'
-          ).map((item) => item?.path || item),
-          buttons: Array.from(document.querySelectorAll('button')).map(
-            (button) =>
-              String(button.textContent || '')
-                .replace(/\s+/gu, '')
-                .trim()
-          ),
-        }))
-        const desktopEntry = page.getByRole('button', {
-          name: '电脑版',
-          exact: true,
-        })
-        assert.equal(
-          await desktopEntry.count(),
-          1,
-          `统一入口页应保留电脑端入口: ${JSON.stringify(entrySelectorEvidence)}`
-        )
-        await desktopEntry.click()
+        const confirmation = page.getByRole('dialog', { name: '切换至电脑版？' })
+        await confirmation.getByRole('button', { name: /取\s*消/u }).click()
+        await confirmation.waitFor({ state: 'hidden' })
+        await waitForPath(page, '/m/boss/tasks')
+        await mobileEntrySwitch.click()
+        await confirmation.getByRole('button', { name: /切\s*换/u }).click()
         await waitForPath(page, '/erp/dashboard')
         await page.setViewportSize({ width: 1440, height: 900 })
         await expectHeading(page, '工作台')
@@ -1279,18 +1306,19 @@ export function createAuthenticationEntryScenarios({
         await page.locator('#password').fill('style-l1-password')
         await page.getByRole('button', { name: /^登\s*录$/u }).click()
         await waitForPath(page, '/m/all/tasks')
-        await expectText(page, '全部岗位')
-        await expectText(page, '管理员视角')
-        await page.locator('.mobile-admin-review .ant-select-selector').click()
+        await page.getByTestId('mobile-role-nav-mine').click()
+        await page.locator('[aria-label="管理员查看范围"] .mobile-mine-summary').filter({ hasText: '全部岗位' }).waitFor()
+        await page.getByRole('button', { name: /^查看岗位/u }).click()
         await page
-          .locator('.ant-select-item-option')
+          .getByRole('dialog', { name: '查看岗位' }).getByRole('button')
           .filter({ hasText: '仓库' })
           .click()
         await waitForPath(page, '/m/warehouse/tasks')
-        await expectText(page, '管理员视角')
+        await page.getByRole('button', { name: /^查看岗位/u }).waitFor()
         await page.reload()
-        await expectText(page, '管理员视角')
         await waitForPath(page, '/m/warehouse/tasks')
+        await page.getByTestId('mobile-role-nav-mine').click()
+        await page.locator('[aria-label="管理员查看范围"] .mobile-mine-summary').filter({ hasText: /^仓库$/u }).waitFor()
       },
     },
     {
@@ -1301,11 +1329,12 @@ export function createAuthenticationEntryScenarios({
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 390, height: 844 },
       verify: async (page) => {
-        await expectText(page, '管理员视角')
+        await page.getByTestId('mobile-role-nav-mine').click()
+        await page.getByRole('button', { name: /^查看岗位/u }).waitFor()
         await waitForPath(page, '/m/boss/tasks')
-        await page.locator('.mobile-admin-review .ant-select-selector').click()
+        await page.getByRole('button', { name: /^查看岗位/u }).click()
         await page
-          .locator('.ant-select-item-option')
+          .getByRole('dialog', { name: '查看岗位' }).getByRole('button')
           .filter({ hasText: '全部岗位' })
           .click()
         await waitForPath(page, '/m/all/tasks')

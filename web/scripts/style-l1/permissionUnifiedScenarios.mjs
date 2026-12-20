@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
+import { confirmRoleSettings } from './permissionAssertions.mjs'
 
 async function observeSlidingNav(
   page,
@@ -76,6 +78,90 @@ export function createPermissionUnifiedScenarios({
   })
   return [
     {
+      name: 'permission-center-linked-objects',
+      path: '/erp/system/permissions?tab=roles&role=boss',
+      auth: 'admin',
+      viewport: { width: 1920, height: 818 },
+      deviceScaleFactor: 2,
+      verify: async (page) => {
+        const directory = page.getByRole('navigation', { name: '业务域' })
+        const switcher = page.locator('.erp-permission-view')
+        const check = (name) => page.getByRole('checkbox', { name, exact: true })
+        const tab = (name) => page.getByRole('tab', { name, exact: true })
+        const filter = (name) => page.getByRole('switch', { name, exact: true })
+        const drawer = page.getByRole('dialog', { name: /本次岗位调整/ })
+        const current = (key) => page.locator(`[data-permission-module="${key}"][data-current=true]`)
+        let writes = 0
+        page.on('request', (req) => {
+          if (req.url().endsWith('/rpc/admin') &&
+            req.postDataJSON()?.method === 'set_role_settings') writes++
+        })
+        await current('field').waitFor()
+        const initial = await readSelection(page)
+        const warehouse = directory.getByRole('button', { name: /^仓储，/ })
+        await warehouse.click()
+        await current('warehouse').waitFor()
+        await page.evaluate(() => new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        assert.equal(await warehouse.getAttribute('aria-current'), 'true')
+        await directory.getByRole('button', { name: /^财务，/ }).click()
+        await current('finance').waitFor()
+        await verifyMobileNavigationMotion(page, assert, '.erp-permission-view', 1)
+        const objects = page.getByRole('navigation', { name: '业务对象' })
+        await objects.getByRole('button', { name: /^应收，/ }).click()
+        assert.equal(await check('查看应收').isChecked(), false)
+        await check('确认应收').check()
+        assert.equal(await check('查看应收').isChecked(), true)
+        await page.screenshot({ path: 'output/playwright/style-l1/permission-center-linked-objects.png' })
+        await tab('岗位导航').click()
+        await page.getByRole('region', { name: '岗位实际菜单' }).waitFor()
+        assert.equal(await page.getByRole('button', { name: '返回岗位设置' }).count(), 0)
+        await tab('岗位设置').click()
+        assert.equal(await check('确认应收').isChecked(), true)
+        await verifyMobileNavigationMotion(page, assert, '.erp-permission-view', 0, true)
+        await current('finance').waitFor()
+        await filter('本次变更').click()
+        assert.equal(await page.locator('.erp-permission-row').count(), 2)
+        await filter('敏感操作').click()
+        assert.equal(await page.locator('.erp-permission-row').count(), 1)
+        await page.getByRole('button', { name: '保存岗位设置', exact: true }).click()
+        await drawer.getByText(/自动补齐入口/).first().waitFor()
+        assert.equal(await drawer.locator('.erp-role-review__change').count(), 2)
+        assert.equal(writes, 0, '核对不应保存')
+        await drawer.getByRole('button', { name: '撤销调整：查看应收' }).click()
+        await drawer.getByText('暂无功能差异').waitFor()
+        assert(await drawer.getByRole('button', { name: '确认保存' }).isDisabled())
+        await drawer.getByRole('button', { name: '继续编辑' }).click()
+        await page.getByRole('button', { name: '清除筛选', exact: true }).click()
+        assert.deepEqual(await readSelection(page), initial)
+        await page.getByRole('button', { name: '查看敏感字段', exact: true }).click()
+        await page.getByRole('button', { name: '定位财务结算字段', exact: true }).click()
+        await current('field').waitFor()
+        await check('查看财务结算字段').check()
+        await page.getByRole('button', { name: '保存岗位设置', exact: true }).click()
+        await drawer.getByRole('button', { name: '撤销全部' }).click()
+        const reset = page.getByRole('dialog', { name: '撤销本次全部调整？', exact: true })
+        await reset.getByRole('button', { name: '放弃修改', exact: true }).click()
+        await drawer.waitFor({ state: 'hidden' })
+        assert.deepEqual(await readSelection(page), initial)
+        for (const name of ['员工账号', '审批责任', '岗位设置']) {
+          await tab(name).click()
+          assert.equal(await tab(name).getAttribute('aria-selected'), 'true')
+          assert.equal(await page.getByRole('button', { name: '返回岗位设置' }).count(), 0)
+        }
+        await page.setViewportSize({ width: 390, height: 844 })
+        await switcher.getByText('对象联动').click()
+        await page.getByRole('combobox', { name: '选择业务对象' }).waitFor()
+        await check('查看财务结算字段').check()
+        await switcher.getByText('分域矩阵').click()
+        assert(await check('查看财务结算字段').isChecked())
+        await assertNoHorizontalOverflow(page, 'permission-linked-objects-narrow')
+        await check('查看财务结算字段').uncheck()
+        assert.deepEqual(await readSelection(page), initial)
+        assert.equal(writes, 0)
+      },
+    },
+    {
       name: 'permission-center-toolbar-density',
       path: '/erp/system/permissions',
       auth: 'admin',
@@ -95,7 +181,7 @@ export function createPermissionUnifiedScenarios({
             '.erp-permission-checklist-search',
             '.erp-permission-checklist-filter',
             '.erp-permission-capability-toolbar',
-            '.erp-permission-expand-actions',
+            '.erp-permission-view',
           ]
           return {
             workspace: root.getBoundingClientRect().toJSON(),
@@ -403,6 +489,7 @@ export function createPermissionUnifiedScenarios({
             req.postDataJSON()?.method === 'set_role_settings'
         )
         await save.click()
+        await confirmRoleSettings(page)
         const payload = (await request).postDataJSON().params
         assert.deepEqual([...payload.permission_keys].sort(), changed)
         assert.deepEqual(payload.data_scopes, [
@@ -542,7 +629,7 @@ export function createPermissionUnifiedScenarios({
           assert(afterScroll.tableTop > 0, JSON.stringify(afterScroll))
           assert.equal(afterScroll.outerTop, 0, JSON.stringify(afterScroll))
           assert.equal(afterScroll.save.y, beforeScroll.save.y)
-          assert(afterScroll.search.y < beforeScroll.search.y, '明细随正文滚动，保存入口保持固定')
+          assert.equal(afterScroll.search.y, beforeScroll.search.y, '矩阵滚动时搜索、筛选和保存均保持可见')
           assert(
             afterScroll.workspace.bottom <= afterScroll.viewport,
             JSON.stringify(afterScroll)
@@ -677,6 +764,7 @@ export function createPermissionUnifiedScenarios({
         await page
           .getByRole('button', { name: '保存岗位设置', exact: true })
           .click()
+        await confirmRoleSettings(page)
         const payload = (await request).postDataJSON().params
         assert.deepEqual([...payload.permission_keys].sort(), changed)
         await page
@@ -730,6 +818,7 @@ export function createPermissionUnifiedScenarios({
           await page
             .getByRole('button', { name: '保存岗位设置', exact: true })
             .click()
+          await confirmRoleSettings(page)
           const { params } = (await savedRequest).postDataJSON()
           assert.deepEqual(params.data_scopes, [
             { resource_type: 'warehouse', mode, resource_ids: ids },
@@ -835,7 +924,10 @@ export function createPermissionUnifiedScenarios({
           await page
             .getByRole('button', { name: '保存岗位设置', exact: true })
             .click()
+          await confirmRoleSettings(page)
           await page.locator('.ant-message-error').last().waitFor()
+          await page.getByRole('dialog', { name: /本次岗位调整/ })
+            .getByRole('button', { name: '继续编辑' }).click()
           await page.getByText('有未保存调整', { exact: true }).waitFor()
           await scopeTrigger.click()
           await scopeDialog.getByText('指定仓库', { exact: true }).waitFor()
@@ -973,14 +1065,20 @@ export function createPermissionUnifiedScenarios({
               width: rect.width,
               height: rect.height,
               bottom: rect.bottom,
+              right: rect.right,
               columns: getComputedStyle(node).gridTemplateColumns,
             }
           }
           return {
+            pageHeader: box('.erp-business-page-header-card'),
+            operations: box('.erp-permission-section--roles'),
+            content: box('.erp-role-center-content'),
+            pageGap: parseFloat(getComputedStyle(document.querySelector('.erp-role-center-layout')).getPropertyValue('--erp-page-gap')),
             toolbar: box('.erp-permission-checklist-toolbar'),
             tools: box('.erp-role-center-tools'),
             head: box('.erp-role-center-detail__head'),
             sidebar: box('.erp-role-center-sidebar'),
+            domains: box('.erp-permission-directory'),
             groups: box('.erp-permission-checklist'),
             matrix: box('.erp-permission-matrix'),
             matrixColumns: document.querySelectorAll(
@@ -992,7 +1090,9 @@ export function createPermissionUnifiedScenarios({
           }
         })
         assert(
-          geometry.sidebar.width >= 256 && geometry.sidebar.width <= 264,
+          Math.abs(geometry.sidebar.width - 160) <= 1 &&
+            Math.abs(geometry.domains.width - 176) <= 1 &&
+            Math.abs(geometry.domains.x + geometry.domains.width - geometry.matrix.x) <= 1,
           JSON.stringify(geometry)
         )
         assert.equal(geometry.matrixColumns, 5)
@@ -1001,7 +1101,14 @@ export function createPermissionUnifiedScenarios({
           geometry.tools.y >= geometry.head.y &&
             geometry.tools.bottom <= geometry.head.bottom &&
             geometry.toolbar.y >= geometry.head.bottom &&
-            Math.abs(geometry.toolbar.bottom - geometry.groups.y) <= 1 &&
+            geometry.pageGap > 0 &&
+            Math.abs(geometry.operations.y - geometry.pageHeader.bottom - geometry.pageGap) <= 1 &&
+            Math.abs(geometry.content.y - geometry.operations.bottom - geometry.pageGap) <= 1 &&
+            Math.abs(geometry.sidebar.y - geometry.content.y) <= 1 &&
+            Math.abs(geometry.operations.x - geometry.sidebar.x) <= 1 &&
+            Math.abs(geometry.operations.right - geometry.content.right) <= 1 &&
+            Math.abs(geometry.toolbar.bottom - geometry.operations.bottom) <= 1 &&
+            Math.abs(geometry.groups.y - geometry.content.y) <= 1 &&
             geometry.workspace.bottom <= geometry.viewport,
           JSON.stringify(geometry)
         )
@@ -1028,7 +1135,7 @@ export function createPermissionUnifiedScenarios({
         await search.fill('没有这样的功能')
         await search.press('Enter')
         await page
-          .getByText('没有匹配的功能，请调整搜索或关闭只看已选', {
+          .getByText('没有匹配的功能，请调整搜索或筛选条件', {
             exact: true,
           })
           .waitFor()

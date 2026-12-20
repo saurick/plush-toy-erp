@@ -3,6 +3,8 @@ import test from 'node:test'
 import {
   BUSINESS_RULES,
   buildBusinessRuleRows,
+  caseResult,
+  summarizeCaseResults,
   filterBusinessRuleRows,
   normalizeBusinessRuleEvidence,
   parseBusinessRuleSearch,
@@ -12,6 +14,23 @@ import {
   businessConsistencyFastTests,
 } from '../../../../scripts/qa/lib/business-consistency-evidence.mjs'
 import { businessTestKey } from '../../../../scripts/qa/lib/business-rule-catalog.mjs'
+
+test('用例图表保留证据状态，按具名用例查找并排除实现文件检索', () => {
+  const items = ['passed', 'stale', 'failed', 'skipped', 'blocked', 'pending', 'unavailable', 'unknown']
+    .map((status, id) => ({ id, status }))
+  assert.deepEqual(summarizeCaseResults([{ tests: items }, { tests: items.slice(0, 3) }]), {
+    total: 8,
+    counts: { passed: 1, issue: 3, history: 1, pending: 1, unavailable: 1, missing: 1 },
+  })
+  assert.equal(caseResult(undefined), 'missing')
+  const rows = buildBusinessRuleRows({})
+  const ids = new Set(rows.flatMap(({ tests }) => tests.map(({ id }) => id)))
+  const counts = summarizeCaseResults(rows)
+  assert.equal(counts.total, ids.size)
+  assert.equal(counts.counts.passed, 0)
+  assert(filterBusinessRuleRows(rows, { query: rows[0].tests[0].name }).some((entry) => entry.id === rows[0].id))
+  assert.deepEqual(filterBusinessRuleRows(rows, { query: rows[0].tests[0].file }), [])
+})
 
 test('历史数据库报告保留原登记范围，缺项不冒充当前验证', () => {
   const historical = {

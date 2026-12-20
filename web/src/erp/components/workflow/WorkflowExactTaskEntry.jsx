@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import { taskInfoPanel } from '../../config/sidePanelSizes.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { getWorkflowTask } from '../../api/workflowApi.mjs'
 import { taskLinkID } from '../../utils/workflowTaskLink.mjs'
@@ -30,7 +31,7 @@ export default function WorkflowExactTaskEntry({ value, profile, onOpen, onClose
   }, [id, attempt, profile])
   if (state === 'opened') return null
   return (
-    <Drawer title="任务详情" open onClose={onClose}>
+    <Drawer sidePanel={taskInfoPanel} title="任务详情" open onClose={onClose}>
       {!id || state === 'error' ? <Alert
         showIcon
         type="error"

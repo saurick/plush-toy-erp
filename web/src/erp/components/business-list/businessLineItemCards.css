@@ -7,7 +7,6 @@
 .erp-task-line-card__label > span { color: var(--erp-danger); }
 .erp-task-line-card .ant-form-item { margin-bottom: 0; }
 .erp-task-line-card .ant-select, .erp-task-line-card .ant-input-number { width: 100%; max-width: 100%; }
-.erp-task-line-card__actions { display: flex; justify-content: flex-end; }
 
 .erp-task-line-card__field .ant-form-item-label { display: none; }
 

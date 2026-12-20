@@ -4,7 +4,7 @@ import { DEV_FLOW_STATE_CATALOG } from '../../src/dev-workbench/config/devFlowSt
 import { chooseChainScope, chooseGranularity, chooseLayout } from './devFlowExplorerControls.mjs'
 import { assertReadableOnBackground } from './colorAssertions.mjs'
 
-const workingKey = 'plush-workbench:business-chain-design:working'
+const readingKey = 'plush-workbench:business-chain-design:reading'
 const draft = {
   nodes: [
     { id: 'node:sales_order', x: -220, y: -80, manual: true },
@@ -19,14 +19,11 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
   const writes = new WeakMap()
   return {
     name: 'dev-flow-explorer-export-desktop',
-    path: '/__dev/flow-explorer',
+    path: '/__dev/flow-explorer?chain=all',
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 2,
     beforeNavigate: async (page) => {
       startNoWriteAudit(page, writes)
-      await page.addInitScript(({ workingKey, draft }) => {
-        if (!sessionStorage.getItem(workingKey)) sessionStorage.setItem(workingKey, JSON.stringify({ draft }))
-      }, { workingKey, draft })
     },
     verify: async (page) => {
       const tools = page.getByRole('group', { name: '画布视图操作', exact: true })
@@ -34,8 +31,10 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
       await expect(exportButton).toBeEnabled()
       await expect(exportButton).toHaveAttribute('data-diagram-export-action', 'options')
       await expect(exportButton).toHaveAttribute('aria-haspopup', 'dialog')
-      const edit = page.getByRole('tab', { name: '设计草稿', exact: true })
-      await edit.click()
+      // The read-only viewport can restore off-screen nodes without an editing workspace.
+      await expect(page.locator('[data-design-node^="map:"]')).toHaveCount(11)
+      await page.evaluate(({ readingKey, draft }) => sessionStorage.setItem(readingKey, JSON.stringify(draft)), { readingKey, draft })
+      await page.reload()
       await expect(page.locator('[data-design-node]')).toHaveCount(3)
       await expect(page.getByRole('button', { name: '适应画布全图', exact: true })).toHaveAttribute('aria-pressed', 'true')
       await page.getByRole('button', { name: '重置画布为 100%', exact: true }).click()
@@ -43,7 +42,7 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
         working: sessionStorage.getItem(key),
         surface: document.querySelector('.erp-chain-design__surface').style.transform,
         nodes: [...document.querySelectorAll('[data-design-node]')].map((node) => [node.dataset.designNode, node.style.left, node.style.top]),
-      }), workingKey)
+      }), readingKey)
       const dialog = page.getByRole('dialog', { name: '导出当前范围', exact: true })
       const openExport = async () => {
         await exportButton.click()
@@ -93,8 +92,8 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
         working: sessionStorage.getItem(key),
         surface: document.querySelector('.erp-chain-design__surface').style.transform,
         nodes: [...document.querySelectorAll('[data-design-node]')].map((node) => [node.dataset.designNode, node.style.left, node.style.top]),
-      }), workingKey)
-      assert.deepEqual(after, before, '导出不改动草稿、排布与镜头')
+      }), readingKey)
+      assert.deepEqual(after, before, '导出不改动阅读范围、排布与镜头')
       await openExport()
       await page.getByRole('checkbox', { name: '附带图例', exact: true }).uncheck()
       await page.getByRole('checkbox', { name: '附带操作说明', exact: true }).uncheck()
@@ -107,11 +106,10 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
       // without asking the browser to allocate an oversized bitmap.
       await page.evaluate((key) => {
         const value = JSON.parse(sessionStorage.getItem(key))
-        value.draft.nodes[1].y = 20000
+        value.nodes[1].y = 20000
         sessionStorage.setItem(key, JSON.stringify(value))
-      }, workingKey)
+      }, readingKey)
       await page.reload()
-      await edit.click()
       await expect(page.locator('[data-design-node]')).toHaveCount(3)
       await openExport()
       await page.getByRole('button', { name: '导出 PNG', exact: true }).click()
@@ -121,8 +119,7 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
       await openExport()
       await page.getByRole('checkbox', { name: '附带图例', exact: true }).press('Escape')
       await expect(page.getByRole('dialog', { name: '导出当前范围', exact: true })).toBeHidden()
-      await page.goto(new URL('/__dev/flow-explorer?new=blank', page.url()).href)
-      await expect(exportButton).toBeDisabled()
+      await page.goto(new URL('/__dev/flow-explorer?chain=all', page.url()).href)
       await chooseChainScope(page, '销售受理到生产准备')
       await chooseLayout(page, '业务泳道')
       await chooseGranularity(page, '业务步骤')
@@ -197,11 +194,15 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
           })
           assert.equal(fill, color)
         }
-        await expect(edge.locator('text')).toHaveCSS('fill', color)
+        await expect(edge.locator('text[data-route]')).toHaveCSS('fill', color)
       }
       await legend.press('Escape')
       await openExport()
       const financeSvg = (await exportFile('SVG')).toString()
+      const pairs = await page.locator('[data-design-edge][data-continuation]').count()
+      assert(pairs > 0)
+      assert.equal(financeSvg.match(/<circle [^>]*r="11"/gu)?.length, pairs * 2)
+      assert(financeSvg.includes('同号圆标'))
       assert.match(financeSvg, /data-export-edge="correction"[^]*?stroke-dasharray="9 4 2 4" marker-end="url\(#export-arrow-correction\)"/u)
       assert(financeSvg.includes('>过账后纠正</text>'))
       await corrections.uncheck()

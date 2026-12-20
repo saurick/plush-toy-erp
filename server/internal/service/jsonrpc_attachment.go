@@ -319,6 +319,9 @@ func (d *jsonrpcDispatcher) handleBusinessAttachment(
 				"attachment": map[string]any{"id": item.ID, "owner_type": item.OwnerType, "owner_id": item.OwnerID, "mime_type": "image/png", "content_base64": base64.StdEncoding.EncodeToString(thumbnail)},
 			})}, nil
 		}
+		if res := d.auditSensitiveRead(ctx, biz.AuditAttachmentDownload, item.ID, 1); res != nil {
+			return id, res, nil
+		}
 		item.Content = content
 		return id, &v1.JsonrpcResult{Code: errcode.OK.Code, Message: errcode.OK.Message, Data: newDataStruct(map[string]any{
 			"attachment": businessAttachmentToAny(item, true),

@@ -33,9 +33,7 @@ test('drill recovery page leads with the operational conclusion and evidence bou
   assert.doesNotMatch(page, /recentOperations|最近交付记录/u)
   assert.doesNotMatch(page, /查看交付记录|查看版本中心的手动操作指引/u)
   assert.match(page, /核验目标/u)
-  assert.match(page, /<EmergencyPanel\b/u)
-  assert.match(page, /hidden=\{activeView !== 'emergency'\}\s*id="dev-recovery-panel-emergency"\s*role="tabpanel"/u)
-  assert.match(page, /<WorkbenchSection title=\{.*应急检查清单.*\} className="erp-dev-recovery-emergency__content">/u)
+  assert.match(page, /<RestoreEvidence evidence=\{drill\.evidenceState\} stale=\{stale\} refreshing=\{refreshing\}/u)
 })
 
 test('drill recovery page exposes business labels without executable high-risk placeholders', () => {
@@ -43,5 +41,5 @@ test('drill recovery page exposes business labels without executable high-risk p
   assert.match(page, /overview.next/u)
   assert.match(page, /return <Text type="secondary">\{action\.label\}<\/Text>/u)
   assert.match(page, /普通成功部署不自动算作演练/u)
-  assert.match(page, /禁止对当前试用或正式环境临时注入故障/u)
+  assert.doesNotMatch(page, /故障处置|导出检查清单/u)
 })

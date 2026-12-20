@@ -9,7 +9,7 @@ export function resolveBusinessActionAvailability({
   unavailableReason = '当前记录状态暂不支持此操作',
   busyReason = '当前操作完成后可继续',
 } = {}) {
-  if (!authorized || (selected && (!relevant || completed))) {
+  if (!authorized) {
     return {
       visible: false,
       disabled: true,
@@ -25,7 +25,7 @@ export function resolveBusinessActionAvailability({
     }
   }
 
-  if (!applicable) {
+  if (!relevant || completed || !applicable) {
     return {
       visible: true,
       disabled: true,
@@ -48,28 +48,6 @@ export function resolveBusinessActionAvailability({
   }
 }
 
-export function resolveContextualBusinessActionAvailability({
-  authorized = false,
-  selected = false,
-  relevant = true,
-  ...options
-} = {}) {
-  if (!authorized || !selected || !relevant) {
-    return {
-      visible: false,
-      disabled: true,
-      disabledReason: '',
-    }
-  }
-
-  return resolveBusinessActionAvailability({
-    ...options,
-    authorized,
-    selected,
-    relevant,
-  })
-}
-
 export function resolveBusinessLifecycleActions({
   actions = [],
   selected = false,
@@ -87,10 +65,9 @@ export function resolveBusinessLifecycleActions({
     ? authorizedActions.filter((action) => canRun(action))
     : []
   // Lifecycle predicates describe legal transitions, independently of transient loading.
-  const visibleActions = selected ? availableActions : authorizedActions
   const primaryAction =
-    visibleActions.find((action) => isPrimary(action)) || null
-  const secondaryActions = visibleActions.filter(
+    authorizedActions.find((action) => isPrimary(action)) || null
+  const secondaryActions = authorizedActions.filter(
     (action) => action.key !== primaryAction?.key
   )
   const actionStates = Object.fromEntries(
@@ -128,14 +105,46 @@ export function resolveBusinessLifecycleActions({
   }
 }
 
+const INLINE_ACTION_LIMIT = 10
+const INLINE_GROUP_LIMITS = Object.freeze({
+  collaboration: 1,
+  business: 4,
+  query: 3,
+  output: 2,
+  lifecycle: 2,
+  other: 0,
+})
+
+// 先确定宽屏下的固定入口。组合按钮占用实际按钮数，保留或收纳时不拆开。
+function inlineCandidates(actions, buttonCounts) {
+  const used = new Map()
+  let total = 0
+  return actions
+    .filter((item) => !item.moreOnly)
+    .sort((left, right) =>
+      Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) ||
+      (right.score ?? 0) - (left.score ?? 0) ||
+      left.index - right.index
+    )
+    .filter((item) => {
+      const group = item.group ?? 'business'
+      const limit = INLINE_GROUP_LIMITS[group] ?? INLINE_GROUP_LIMITS.other
+      const count = buttonCounts[item.index] || 1
+      const next = (used.get(group) || 0) + count
+      if (next > limit || total + count > INLINE_ACTION_LIMIT) return false
+      used.set(group, next)
+      total += count
+      return true
+    })
+}
+
 export function selectStableBusinessActionIndexes(
   descriptors = [],
-  { availableWidth = Infinity, moreWidth = 0, gap = 8, groupGap = gap, groupMinWidths = {} } = {}
+  { availableWidth = Infinity, moreWidth = 0, gap = 8, groupGap = gap, groupMinWidths = {}, buttonCounts = {} } = {}
 ) {
   const allActions = descriptors.filter((item) => item?.actionable && item.width > 0)
-  const hasMoreOnly = allActions.some((item) => item.moreOnly)
-  const actions = allActions.filter((item) => !item.moreOnly)
-  const grouped = new Set(actions.map((item) => item.group || '')).size > 1
+  const candidates = inlineCandidates(allActions, buttonCounts)
+  const grouped = new Set(allActions.map((item) => item.group || '')).size > 1
   const widthOf = (items) => {
     const widths = new Map()
     for (const item of items) {
@@ -146,21 +155,15 @@ export function selectStableBusinessActionIndexes(
       Math.max(width, grouped ? groupMinWidths[key] || 0 : 0), 0) +
       Math.max(0, widths.size - 1) * groupGap
   }
-  if (widthOf(actions) + (hasMoreOnly ? gap + moreWidth : 0) <= availableWidth) return actions.map((item) => item.index)
+  if (candidates.length === allActions.length && widthOf(allActions) <= availableWidth) {
+    return allActions.map((item) => item.index)
+  }
 
+  // 更多入口本身也占宽度。缩窄时仅从宽屏候选中选取，避免低优先级按钮补位。
   const selected = []
-  return [...actions]
-    .sort(
-      (left, right) =>
-        Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) ||
-        Number(right?.score || 0) - Number(left?.score || 0) ||
-        Number(left?.index || 0) - Number(right?.index || 0)
-    )
-    .filter((item) => {
-      const nextWidth = widthOf([...selected, item]) + gap + moreWidth
-      if (!item.pinned && nextWidth > availableWidth) return false
-      selected.push(item)
-      return true
-    })
-    .map((item) => item.index)
+  for (const item of candidates) {
+    const nextWidth = widthOf([...selected, item]) + gap + moreWidth
+    if (item.pinned || nextWidth <= availableWidth) selected.push(item)
+  }
+  return selected.map((item) => item.index)
 }

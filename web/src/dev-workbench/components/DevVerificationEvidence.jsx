@@ -1,11 +1,12 @@
 import { Button, Tag } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 
 import DevTestingDetails from './DevTestingDetails.jsx'
-import { WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
+import { WorkbenchNotice, WorkbenchSection } from './WorkbenchPattern.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
+import { DEV_INFRASTRUCTURE_ROUTE } from '../config/devRoutes.mjs'
 import DevDeploymentTopology from './DevDeploymentTopology.jsx'
 import { useDevVerificationEvidence } from '../hooks/useDevVerificationEvidence.mjs'
 import {
@@ -13,7 +14,6 @@ import {
   deliveryStatusPresentation,
 } from '../config/devDelivery.mjs'
 import '../styles/dev-verification-evidence.css'
-import { ServerCiEvidencePanel, SERVER_CI_STATUS } from './quality-gates/ServerCiEvidencePanel.jsx'
 
 const CHECK_LABELS = {
   tests: '运行冒烟',
@@ -127,9 +127,9 @@ function TargetRow({ target, loading, failed }) {
             : loading || failed
               ? '上次读取版本 · 本次待核对'
               : target.current
-                ? '与工作台源码一致'
+                ? '与当前工作区版本一致'
                 : target.passed
-                  ? '已验证运行版本 · 与工作台源码不同'
+                  ? '已验证运行版本 · 与当前工作区版本不同'
                   : '运行版本待核实'}
         </div>
       </td>
@@ -166,21 +166,15 @@ function TargetRow({ target, loading, failed }) {
   )
 }
 
-export default function DevVerificationEvidence({ compact = false, targetsOnly = false }) {
+export default function DevVerificationEvidence({ targetsOnly = false, navigation }) {
   const [params, setParams] = useSearchParams()
   const location = useLocation()
-  const { state, loading, failed, refresh: reload } = useDevVerificationEvidence({ targetsOnly })
-  const ciLoading = loading && (!state || state.pending?.ci)
-  const stale = Boolean(state?.ci.evidence && (ciLoading || failed || state?.failed?.ci))
-  const ciResult = <Tag color={ciLoading || stale ? undefined : state?.ci.passed ? 'success' : state?.ci.evidence?.status === 'failed' ? 'error' : 'warning'}>{ciLoading ? '核对中' : stale ? '上次读取' : state?.ci.evidence ? state.ci.passed ? SERVER_CI_STATUS.passed : state.ci.evidence.status === 'passed' ? '历史 CI 通过' : SERVER_CI_STATUS[state.ci.evidence.status] || '未证明' : '未取得证据'}</Tag>
+  const { state, loading, failed, refresh: reload } = useDevVerificationEvidence()
   const targets = (state?.targets || DEV_DELIVERY_TARGETS).map((target) => ({
     target,
     loading: loading && (!state || state.pending?.targets.includes(target.key)),
     failed: failed || state?.failed?.targets.includes(target.key),
   }))
-  const unalignedTargets = targets
-    .filter(({ target }) => target.runtimeSha && !target.current)
-    .map(({ target }) => target.shortLabel)
   const topology = targets.find(({ target }) => target.key === params.get('target')) || targets[0]
   const selectTopology = (key) => {
     const next = new URLSearchParams(params)
@@ -189,59 +183,36 @@ export default function DevVerificationEvidence({ compact = false, targetsOnly =
     setParams(next, { state: location.state, preventScrollReset: true })
   }
   const refresh = <Button icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={reload}>重新核对服务器</Button>
-  const source = <>源码 <code>{state?.repository?.commit?.slice(0, 12) || '未读取'}</code>{state?.repository?.dirty ? ' · 有未提交改动' : ''} · <DevTimestamp value={state?.readAt} action="读取于" missing="尚未取得读取时间" /></>
-  const ciDetails = (
-    <>
-      {stale ? <p role="status">上次读取记录，仅供追溯；本次状态尚未确认。</p> : !state?.ci.passed ? <p>本条是对应提交的 CI 记录，未证明当前工作区通过。</p> : null}
-      {state?.ci.evidence ? <ServerCiEvidencePanel stale={stale} summary={{ repository: state.ciRepository || state.repository, serverEvidence: state.ci.evidence }} /> : <p>尚未取得 GitLab CI 证据。</p>}
-    </>
-  )
+  const readTime = <DevTimestamp value={state?.readAt} action="读取于" missing="尚未取得读取时间" />
   const details = (
-    <>
-      <WorkbenchSection flat title={targetsOnly ? '目标环境证据' : undefined}>
-        <div className="erp-dev-tool-table-wrap">
-          <table className="erp-dev-tool-table erp-dev-verification-evidence__table" data-table-lines="appearance" aria-label="目标服务器验证结果">
-            <thead><tr><th scope="col">来源</th><th scope="col">版本</th><th scope="col">结果</th><th scope="col">详情</th></tr></thead>
-            <tbody>
-              {targetsOnly ? null : (
-                <tr>
-                  <th scope="row">GitLab CI</th>
-                  <td><code>{state?.ci.evidence?.gitSha?.slice(0, 12) || '未读取'}</code></td>
-                  <td>{ciResult}</td>
-                  <td>
-                    <DevTestingDetails id="server-ci" label="查看 CI" title="GitLab CI 证据">
-                      {ciDetails}
-                    </DevTestingDetails>
-                  </td>
-                </tr>
-              )}
-              {targets.map((props) => <TargetRow key={props.target.key} {...props} />)}
-            </tbody>
-          </table>
-        </div>
-      </WorkbenchSection>
-      <DevTestingDetails id="server-context" label="来源信息" title="服务器证据来源">
-        <p>工作台源码：<code>{state?.repository?.commit || '未读取'}</code></p>
-        <p>工作区：{state?.repository ? state.repository.dirty ? '有未提交改动（不在 CI 范围内）' : '干净' : '未读取'}</p>
-        <DevTimestamp value={state?.readAt} action="读取于" missing="尚未取得读取时间" />
-        <p>运行冒烟、迁移、新备份隔离恢复与部署分别留证；本执行端专项报告、客户验收与生产容量另行核验。</p>
-      </DevTestingDetails>
-    </>
+    <WorkbenchSection flat title={targetsOnly ? '目标环境证据' : undefined}>
+      <div className="erp-dev-tool-table-wrap">
+        <table className="erp-dev-tool-table erp-dev-verification-evidence__table" data-table-lines="appearance" aria-label="目标服务器验证结果">
+          <thead><tr><th scope="col">来源</th><th scope="col">版本</th><th scope="col">结果</th><th scope="col">详情</th></tr></thead>
+          <tbody>
+            {targets.map((props) => <TargetRow key={props.target.key} {...props} />)}
+          </tbody>
+        </table>
+      </div>
+    </WorkbenchSection>
   )
   return (
     <WorkbenchSection
+      separate={targetsOnly}
+      description={targetsOnly && readTime}
       className="erp-dev-verification-evidence"
       title={targetsOnly ? '环境读回' : '服务器测试与交付证据'}
       aria-label="服务器测试与交付证据"
       aria-busy={loading}
-      tools={targetsOnly ? undefined : refresh}
+      tools={targetsOnly ? (
+        <>
+          {navigation}
+          <Link className="erp-dev-reading-link" to={DEV_INFRASTRUCTURE_ROUTE}>查看网络架构与故障推演</Link>
+          {refresh}
+        </>
+      ) : refresh}
     >
-      {targetsOnly ? <WorkbenchToolbar tools={refresh}><span className="erp-dev-verification-evidence__source">{source}</span></WorkbenchToolbar> : <p className="erp-dev-verification-evidence__source">{source}</p>}
-      {compact && unalignedTargets.length > 0 ? (
-        <p className="erp-dev-verification-evidence__source">
-          {unalignedTargets.join('、')}的运行版本未证明与工作台源码一致
-        </p>
-      ) : null}
+      {!targetsOnly && <p className="erp-dev-verification-evidence__source">{readTime}</p>}
       {failed ? (
         <WorkbenchNotice
           tone="error"

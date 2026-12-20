@@ -184,8 +184,11 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
         assert.equal(location(page).get('erp'), purchase)
         await tab(page, '组件样例').click()
         await page.getByText('组件使用指南', { exact: true }).first().waitFor()
-        await chooseUIDesignReading(page, '设计说明')
-        await chooseUIDesignReading(page, '设计依据')
+        for (const name of ['设计说明', '设计依据']) {
+          await chooseUIDesignReading(page, name)
+          await page.getByRole('region', { name, exact: true })
+            .locator('.erp-design-document-shell').waitFor()
+        }
         await tab(page, '可交互设计').click()
         await at(frame, purchase)
         const blocked = await frame.locator('html').evaluate(async (node) => {
@@ -446,6 +449,7 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
         await at(frame, warehouse)
         await frame.getByTestId('mobile-role-nav-mine').click()
         await frame.getByTestId('mobile-role-logout-button').click()
+        await frame.getByRole('dialog', { name: '退出登录？' }).getByRole('button', { name: '退出登录' }).click()
         await at(frame, '/admin-login')
         await chooseUIDesignMode(page, '手机版')
         await at(frame, warehouse)

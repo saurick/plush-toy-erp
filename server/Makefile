@@ -372,7 +372,7 @@ DEV_PORTS_FILE ?= $(abspath $(DEV_MAKEFILE_DIR)/../config/dev-ports.env)
 DEV_PORTS_LOCAL_FILE ?= $(abspath $(DEV_MAKEFILE_DIR)/../config/dev-ports.local.env)
 include $(DEV_PORTS_FILE)
 -include $(DEV_PORTS_LOCAL_FILE)
-export DEV_PROJECT_ID DEV_WEB_PORT DEV_HTTP_PORT DEV_STYLE_PORT DEV_AUX_PORT_START
+export DEV_PROJECT_ID DEV_HTTP_PORT DEV_STYLE_PORT DEV_AUX_PORT_START
 
 # Chromium refuses to start as root with its sandbox enabled. Only the local
 # Make entry opts in on Linux root shells; the server re-checks OS and euid.

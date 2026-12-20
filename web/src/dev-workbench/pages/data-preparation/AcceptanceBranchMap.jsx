@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Descriptions, Space, Tag } from 'antd'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGraph.mjs'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import Select from '@/common/components/select/AppSelect.jsx'
@@ -56,7 +56,7 @@ function StepDetails({ step, regression, scenarioLabelByKey }) {
   return <Descriptions size="small" bordered column={1} classNames={{ label: 'erp-dev-data-step-label' }} items={items} />
 }
 
-function buildAcceptanceBranchChart(steps) {
+function buildAcceptanceBranchGraph(steps) {
   const labels = [...new Set(steps.flatMap((step) => [step.fromLabel, step.toLabel]))]
   return buildBusinessFlowMermaid({
     nodes: labels.map((label) => ({ key: label, label })),
@@ -69,21 +69,21 @@ function buildAcceptanceBranchChart(steps) {
       warning: !step.scenarioKinds.includes('happy_path') &&
         step.scenarioKinds.some((kind) => kind === 'interruption_recovery' || kind === 'correction'),
     })),
-  }).chart
+  })
 }
 
 export default function AcceptanceBranchMap({ chain, regression, scenarioLabelByKey }) {
   const [stepKey, setStepKey] = useState(null)
   const [showMap, setShowMap] = useState(false)
   const { steps } = chain
-  const chart = useMemo(() => buildAcceptanceBranchChart(steps), [steps])
+  const graph = useMemo(() => buildAcceptanceBranchGraph(steps), [steps])
   const step = steps.find((entry) => entry.key === stepKey) || steps[0]
   if (!step) return <p>当前业务链尚无办理步骤。</p>
 
   const diagram = (
     <WorkbenchSection flat headingLevel={4} title="办理路径">
-      <MermaidDiagram chart={chart} label="业务步骤分支图" detailed showSourceOnError={false} />
-      <p>箭头标明办理动作和去向，虚线表示正常办理之外的分支，橙色标出阻塞、退回或纠正路径。</p>
+      <DiagramViewer graph={graph} label="业务步骤分支图" detailed showSourceOnError={false} />
+      <p>箭头标明办理动作和去向，虚线表示正常办理之外的分支，红色长短虚线标出中断恢复或纠正场景中的异常路径。</p>
     </WorkbenchSection>
   )
   if (!regression) {

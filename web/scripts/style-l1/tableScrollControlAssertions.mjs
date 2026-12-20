@@ -108,6 +108,7 @@ export async function exerciseTableScrollPagination(
     }
     sample()
     return {
+      loadingFrameCount: () => frames.filter((item) => item.awaitingResponse).length,
       setAwaitingResponse(value) {
         awaitingResponse = value
       },
@@ -121,7 +122,11 @@ export async function exerciseTableScrollPagination(
     await trigger.click()
     await wrapper.locator('.ant-spin-spinning').waitFor()
     await probe.evaluate((value) => value.setAwaitingResponse(true))
-    await page.waitForTimeout(120)
+    // 繁忙时 120ms 内可能只绘制一帧，收齐实际加载帧后再放行模拟响应。
+    await Promise.all([
+      page.waitForTimeout(120),
+      page.waitForFunction((sample) => sample.loadingFrameCount() >= 2, probe, { timeout: 5000 }),
+    ])
     await probe.evaluate((value) => value.setAwaitingResponse(false))
     release()
     await ready.waitFor()

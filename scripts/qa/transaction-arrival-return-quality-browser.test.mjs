@@ -193,6 +193,8 @@ test("receiving CLI refuses ambiguous scopes before creating any resources", () 
   assert.match(invoke(["--help"]), /--receiving/u);
   for (const args of [
     ["--run", "--receiving", "--source-orders"],
+    ["--run", "--receiving", "--quality-handoff"],
+    ["--run", "--quality-handoff", "--purchase-chain"],
     ["--run", "--receiving", "--receiving"],
     ["--run", "--receiving", "--unknown"],
   ])

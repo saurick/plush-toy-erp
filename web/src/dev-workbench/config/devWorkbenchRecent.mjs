@@ -1,9 +1,8 @@
-import { DEV_WORKSPACE_TOOLS } from './devWorkspaceTools.mjs'
+import { DEV_WORKSPACE_TOOLS, workbenchTarget } from './devWorkspaceTools.mjs'
 
 const storageKey = 'plush.dev-workbench.recent'
 const limit = 10
 const views = new Map(DEV_WORKSPACE_TOOLS
-  .filter(({ key }) => key !== 'overview')
   .flatMap((tool) => [...tool.views, ...tool.subviews].map((view) => [view.route + view.search, { tool, view }])))
 
 function recentPosition(destination, search) {
@@ -11,13 +10,13 @@ function recentPosition(destination, search) {
   if (!position) return null
   const params = new URLSearchParams(search)
   const next = new URLSearchParams(position.view.search)
-  if (position.tool.key === 'data-preparation' && next.get('view') === 'coverage') {
+  if (position.view.sourceKey === 'data-coverage') {
     const chain = params.get('planChain')
     if (chain && /^[a-z][a-z_]{1,79}$/u.test(chain)) next.set('planChain', chain)
   }
-  if (position.tool.key === 'version-center') {
-    const target = params.get('target')
-    if (target && /^(?:demo|customer-test|production)-133$/u.test(target)) next.set('target', target)
+  if (position.tool.areaKey === 'delivery') {
+    const target = workbenchTarget(params)
+    if (target) next.set('target', target.key)
   }
   return { ...position, destination: position.view.route + (next.size ? `?${next}` : '') }
 }
@@ -32,7 +31,7 @@ function getEntries() {
 }
 
 export function recordDevWorkbenchVisit(resolved, search = '') {
-  if (!resolved || resolved.tool.key === 'overview') return
+  if (!resolved) return
   const destination = resolved.view.route + resolved.view.search
   const position = recentPosition(destination, search)
   if (!position) return

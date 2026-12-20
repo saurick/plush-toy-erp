@@ -1,5 +1,6 @@
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import { WorkbenchFacts } from '../../../components/WorkbenchPattern.jsx'
+import { devDrillStatusPresentation } from '../../../config/devRecovery.mjs'
 import { DrillDetail } from './shared.jsx'
 
 export function DrillDrawer({
@@ -41,6 +42,7 @@ export function DrillDrawer({
             drill={backup && !backupMatched ? {
               ...drill,
               status: 'guarded',
+              statusPresentation: devDrillStatusPresentation('guarded'),
               evidenceState: { status: 'guarded', note: '该份备份没有匹配的恢复回执。' },
             } : drill}
             refreshing={loading || refreshing}

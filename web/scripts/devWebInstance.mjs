@@ -22,7 +22,9 @@ const RUNTIME_SOURCE_PATHS = [
   'web/scripts/startWorkbenchDev.mjs',
   'web/scripts/startWebDev.mjs',
   'web/scripts/openDevBrowser.js',
-  'web/scripts/startYoyoosunDev.mjs',
+  'web/scripts/devCustomerEntry.mjs',
+  'scripts/dev-ports.mjs',
+  'config/dev-ports.env',
   'web/scripts/devWebInstance.mjs',
   'web/scripts/localPort.mjs',
   'web/scripts/viteParentLifetime.mjs',
@@ -224,11 +226,17 @@ export async function prepareWebInstance(
   } = {}
 ) {
   if (await available(port)) return { reused: false }
+  const instance = !restart || recoveryMode ? await readInstance(port) : null
+  // 预检失败时不能用仅提供恢复页的实例替换现有业务服务。
+  if (recoveryMode && !instance?.recovery && (restart || replaceStale)) {
+    throw new Error(
+      `启动预检未通过，已保留端口 ${port} 的原进程。请使用 pnpm start:isolated 查看迁移恢复页。`
+    )
+  }
   if (restart) {
     await stop(port, path.join(projectRoot, 'web'))
     return { reused: false }
   }
-  const instance = await readInstance(port)
   if (
     instance?.signature === signature &&
     instance.recovery === Boolean(recoveryMode)

@@ -18,6 +18,7 @@ import {
   databaseMigrationPreparationAvailable,
   databaseMigrationReadyPlanStatus,
   databaseMigrationUpgradePresentation,
+  databaseMigrationVersionsMatch,
   isDatabaseMigrationOperationPolling,
   isDatabaseMigrationOperationId,
   selectActiveDatabaseMigrationOperation,
@@ -187,7 +188,7 @@ export function useDatabaseMigration() {
   const performAction = async (key, action) => {
     if (
       !summaryFresh ||
-      summaryRef.current?.readOnly === true ||
+      !recoveryActive || summaryRef.current?.readOnly !== false ||
       readbackId ||
       mutationInFlightRef.current
     ) {
@@ -242,7 +243,7 @@ export function useDatabaseMigration() {
   const target = summary?.target
   const runtime = summary?.runtime
   const tools = summary?.tools
-  const readOnly = summary?.readOnly === true
+  const readOnly = !recoveryActive || summary?.readOnly !== false
   const runtimeState = runtimePresentation(runtime)
   const toolState = toolReadinessPresentation(tools)
   const pendingFiles = target?.pendingFiles
@@ -263,7 +264,7 @@ export function useDatabaseMigration() {
   const latestCandidateOperation = operations.find(({ kind }) => kind === 'migration')
   const readyOperation = !readbackId && planStatus === 'current' ? activeOperation : null
   const canPrepare =
-    summaryFresh && !actionKey && !readbackId && databaseMigrationPreparationAvailable(summary)
+    !readOnly && summaryFresh && !actionKey && !readbackId && databaseMigrationPreparationAvailable(summary)
   const canRestart =
     summaryFresh &&
     !readOnly &&
@@ -277,11 +278,11 @@ export function useDatabaseMigration() {
   const refreshStatusText = initialLoading
     ? '正在读取最新状态'
     : refreshing
-      ? `正在后台核对，当前显示 ${formatDevSummaryCheckedAt(checkedAt)} 的结果`
+      ? `核对中 · 上次 ${formatDevSummaryCheckedAt(checkedAt)}`
       : summaryFresh
         ? `已核对 ${formatDevSummaryCheckedAt(checkedAt)}`
         : summary
-          ? `显示 ${formatDevSummaryCheckedAt(checkedAt)} 的上次结果，写操作暂不可用`
+          ? `上次 ${formatDevSummaryCheckedAt(checkedAt)} · 仅供参考`
           : '尚未取得可用状态'
 
   const columns = buildMigrationColumns({ setOperationDetail })
@@ -317,6 +318,7 @@ export function useDatabaseMigration() {
     hasRunningOperation,
     initialLoading,
     isLatest,
+    versionsMatch: databaseMigrationVersionsMatch(summary),
     loadError,
     migrationFlow,
     operationDetail: knownDetail ?? (loadedDetail?.id === detailId ? loadedDetail.operation : null),

@@ -1,11 +1,11 @@
 import '../mobileTaskPresentation.css'
 import React, { createContext, useContext, useLayoutEffect } from 'react'
 import WorkflowTaskStepNavigation from '../../components/workflow/WorkflowTaskStepNavigation.jsx'
+import { MOBILE_STEP_KEYS } from '../../utils/workflowTaskActionFlow.mjs'
 import MobileDetailHeader from './MobileDetailHeader.jsx'
 
 export const MobileTaskHeaderContext = createContext(null)
 
-const MOBILE_STEP_KEYS = { context: 'detail', action: 'process', confirm: 'result' }
 const WORKFLOW_STEP_KEYS = { detail: 'context', process: 'action', result: 'confirm' }
 
 export function MobileTaskFlowHeaderView({

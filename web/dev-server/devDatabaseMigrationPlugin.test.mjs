@@ -1375,7 +1375,9 @@ function requestMiddleware(
 
 test('database migration writes are loopback, same-origin, CSRF, and fixed-action only', async () => {
   const calls = []
+  let recovering = true
   const middleware = createDevDatabaseMigrationMiddleware({
+    isRuntimeRecoveryActive: () => recovering,
     service: {
       async summary() {
         return { status: 'success' }
@@ -1427,6 +1429,13 @@ test('database migration writes are loopback, same-origin, CSRF, and fixed-actio
     },
   })
   assert.equal(accepted.statusCode, 202)
+  recovering = false
+  assert.equal((await requestMiddleware(middleware)).statusCode, 403)
+  assert.equal((await requestMiddleware(middleware, {
+    method: 'POST',
+    url: DEV_DATABASE_MIGRATION_ACTION_API_PATH,
+    headers: { 'x-csrf-token': 'fixed-csrf-token' },
+  })).statusCode, 403)
   assert.equal(calls.length, 1)
 
   const unrelated = await requestMiddleware(middleware, {
@@ -1435,9 +1444,11 @@ test('database migration writes are loopback, same-origin, CSRF, and fixed-actio
   assert.equal(unrelated.nextCalled, true)
 })
 
-test('LAN can read migration state and obtain a session while invalid writes remain rejected', async () => {
+test('LAN remains read only during recovery and local writes stop after recovery', async () => {
   const calls = []
+  let recovering = true
   const middleware = createDevDatabaseMigrationMiddleware({
+    isRuntimeRecoveryActive: () => recovering,
     service: {
       async summary() {
         calls.push('summary')
@@ -1468,7 +1479,7 @@ test('LAN can read migration state and obtain a session while invalid writes rem
     url: DEV_DATABASE_MIGRATION_SUMMARY_API_PATH,
   })
   assert.equal(summary.statusCode, 200)
-  assert.equal(JSON.parse(summary.body).readOnly, false)
+  assert.equal(JSON.parse(summary.body).readOnly, true)
   assert.equal(summary.headers['cache-control'], 'no-store')
   const operationId = '11111111-1111-4111-8111-111111111111'
   const detail = await requestMiddleware(middleware, {
@@ -1477,7 +1488,7 @@ test('LAN can read migration state and obtain a session while invalid writes rem
   })
   assert.equal(detail.statusCode, 200)
   assert.equal(JSON.parse(detail.body).operation.id, operationId)
-  assert.equal((await requestMiddleware(middleware, lan)).statusCode, 200)
+  assert.equal((await requestMiddleware(middleware, lan)).statusCode, 403)
   for (const action of ['prepare', 'execute', 'restart']) {
     const response = await requestMiddleware(middleware, {
       ...lan,
@@ -1491,7 +1502,7 @@ test('LAN can read migration state and obtain a session while invalid writes rem
         'x-csrf-token': 'fixed-csrf-token',
       },
     })
-    assert.equal(response.statusCode, 400)
+    assert.equal(response.statusCode, 403)
   }
   const foreign = await requestMiddleware(middleware, {
     ...lan,
@@ -1499,11 +1510,12 @@ test('LAN can read migration state and obtain a session while invalid writes rem
     headers: { ...lan.headers, origin: 'http://evil.test' },
   })
   assert.equal(foreign.statusCode, 403)
+  recovering = false
   const local = await requestMiddleware(middleware, {
     url: DEV_DATABASE_MIGRATION_SUMMARY_API_PATH,
   })
   assert.equal(local.statusCode, 200)
-  assert.equal(JSON.parse(local.body).readOnly, false)
+  assert.equal(JSON.parse(local.body).readOnly, true)
   assert.deepEqual(calls, ['summary', 'operation', 'summary'])
 })
 

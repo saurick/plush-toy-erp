@@ -1,33 +1,14 @@
-/* DEV 页面复用业务桌面主题，统一工作台的页面几何、内容层次与阅读密度。 */
-/* 包含挂载到 body 的工作台弹出层。 */
-body:has(.erp-dev-workspace-page) {
-  --erp-font-badge: 0.875rem;
-  --erp-font-tiny: 0.875rem;
-  --erp-font-micro: 0.875rem;
-  --erp-font-caption: 0.875rem;
-  --erp-font-small: 0.875rem;
-  --erp-font-body: 0.875rem;
-  --erp-font-emphasis: 0.9375rem;
-  --erp-line-caption: 1.25rem;
-  --erp-line-body: 1.375rem;
-}
-
 .erp-dev-workspace-page {
-  --dev-workbench-section-gap: 8px;
-  --dev-workbench-panel-padding-inline: 12px;
-  --dev-workbench-panel-padding: 10px var(--dev-workbench-panel-padding-inline);
+  --dev-workbench-section-gap: var(--erp-page-gap);
+  --dev-workbench-panel-padding-inline: var(--erp-panel-padding-inline, 12px);
+  --dev-workbench-panel-padding: var(--erp-panel-padding-block, 8px) var(--dev-workbench-panel-padding-inline);
   min-height: 100vh;
-  gap: var(--dev-workbench-section-gap) 12px;
-  padding: 0 12px 12px 0;
+  gap: var(--dev-workbench-section-gap) var(--erp-page-padding);
+  padding: var(--erp-page-padding) var(--erp-page-padding) var(--erp-page-padding) 0;
   background: var(--erp-page-bg);
   color: var(--erp-text);
   font-size: var(--erp-font-body);
   line-height: 1.5;
-}
-
-body:has(.erp-dev-workspace-page) small,
-body:has(.erp-dev-workspace-page) .ant-typography code {
-  font-size: var(--erp-font-caption);
 }
 
 .erp-dev-workspace-page > :not(.erp-dev-workspace-nav) {
@@ -105,6 +86,18 @@ body:has(.erp-dev-workspace-page) .ant-typography code {
   min-width: 0;
 }
 
+@media (max-width: 480px) {
+  .erp-dev-page-header__pipeline-label {
+    display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .erp-dev-page-header__gitlab-text {
+    display: none;
+  }
+}
+
 .erp-dev-page-header__context {
   display: flex;
   flex: 1 1 100%;
@@ -150,8 +143,12 @@ body:has(.erp-dev-workspace-page) .ant-typography code {
 .erp-dev-workspace-nav__brand {
   min-height: 48px;
   height: 48px;
-  gap: 8px;
-  padding: 0 14px;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.erp-dev-workspace-nav__brand-copy {
+  flex: 1;
 }
 
 .erp-dev-workspace-nav__brand-mark {
@@ -170,13 +167,11 @@ body:has(.erp-dev-workspace-page) .ant-typography code {
   min-height: 32px;
   padding: 5px 10px;
   font: inherit;
-  font-size: var(--erp-font-small);
   font-weight: 600;
 }
 
 .erp-dev-workspace-nav__secondary-route {
   font: inherit;
-  font-size: var(--erp-font-small);
   line-height: 20px;
 }
 
@@ -193,12 +188,6 @@ body:has(.erp-dev-workspace-page) .ant-typography code {
 .erp-dev-workspace-nav__actions {
   gap: 4px;
   padding: 8px;
-}
-
-.erp-dev-workspace-nav__actions .ant-btn {
-  height: 30px;
-  box-shadow: none;
-  font-size: var(--erp-font-caption);
 }
 
 .erp-dev-workspace-page :is(.erp-dev-hub-shell, .erp-dev-testing-shell) {
@@ -246,29 +235,14 @@ body:has(.erp-dev-workspace-page) .ant-typography code {
   overflow-wrap: anywhere;
 }
 
-.erp-dev-workspace-page
-  :is(
-    .erp-dev-version-summary,
-    .erp-dev-database-migration-summary
-  ) {
+.erp-dev-workspace-page .erp-dev-version-summary {
   gap: var(--dev-workbench-section-gap);
-}
-
-.erp-dev-workspace-page .ant-card-head {
-  min-height: 36px;
-  padding-inline: 12px;
-  font-size: var(--erp-font-body);
-}
-
-.erp-dev-workspace-page .ant-card-body {
-  padding: var(--dev-workbench-panel-padding);
 }
 
 .erp-dev-workspace-page :is(
   .erp-dev-hub-shell,
   .erp-dev-product-core-shell,
   .erp-dev-permission-relationships-shell,
-  .erp-dev-business-usability-shell,
   .erp-dev-testing-shell,
   .erp-dev-testing-validation,
   .erp-dev-testing-validation-plan,
@@ -289,12 +263,9 @@ body:has(.erp-dev-workspace-page) .ant-typography code {
 }
 
 .erp-dev-workspace-page :is(
-  .erp-dev-docs-sidebar,
   .erp-permission-relationship,
-  .erp-dev-delivery-decision,
   .erp-dev-quality-server-evidence,
   .erp-dev-quality-status-banner,
-  .erp-dev-overview-guide-intro,
   .erp-dev-area-tools__heading,
   .erp-dev-flow-task-finder,
   .erp-dev-flow-main,
@@ -354,16 +325,8 @@ body:has(.erp-dev-workspace-page) .ant-typography code {
   max-width: 100%;
 }
 
-.erp-dev-workspace-page .erp-dev-product-core-table :is(th, td) {
-  padding-block: var(--erp-table-cell-padding-block);
-}
-
-.erp-dev-workspace-page .erp-dev-flow-task-finder .ant-btn {
-  min-height: 32px;
-}
-
 /* 关系图已有独立内容面，外层不再重复套一层内边距。 */
-.erp-dev-workspace-page .erp-dev-flow-main:has(.erp-dev-fulfillment-guide) {
+.erp-dev-workspace-page .erp-dev-flow-main:has(.erp-dev-fulfillment-guide, .erp-dev-flow-definition-selector) {
   padding: 0;
   border: 0;
   background: transparent;

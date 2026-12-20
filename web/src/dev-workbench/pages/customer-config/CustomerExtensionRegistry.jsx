@@ -8,7 +8,7 @@ import { StatusTag } from './presentation.jsx'
 
 const { Text } = Typography
 
-export function CustomerExtensionRegistry({ summary, disabled = false }) {
+export function CustomerExtensionRegistry({ summary }) {
   const [selectedIndex, select] = useState(null)
   const { extensionRegistryChecks } = summary
   const current = extensionRegistryChecks[selectedIndex]
@@ -27,12 +27,12 @@ export function CustomerExtensionRegistry({ summary, disabled = false }) {
       ) : (
         <div className="erp-dev-tool-table-wrap">
           <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="客户包扩展登记">
-            <thead><tr><th scope="col">扩展候选</th><th scope="col">声明与用途</th><th scope="col">操作</th></tr></thead>
+            <thead><tr><th scope="col">扩展候选</th><th scope="col">声明与用途</th></tr></thead>
             <tbody>
               {extensionRegistryChecks.map((item, index) => (
                 <tr key={`${item.key}:${index}`}>
                   <th scope="row">
-                    {item.label}
+                    <Button type="link" size="small" aria-label="查看来源" onClick={() => select(index)}>{item.label}</Button>
                     <div className="erp-dev-customer-field-ref">扩展标识 <code>{item.key}</code></div>
                   </th>
                   <td>
@@ -41,9 +41,6 @@ export function CustomerExtensionRegistry({ summary, disabled = false }) {
                       状态 <code>{item.declaration?.status}</code> · 运行时 <code>{JSON.stringify(item.declaration?.runtimeEnabled) ?? '未声明'}</code>
                     </div>
                     <Text>{item.note}</Text>
-                  </td>
-                  <td>
-                    <Button size="small" disabled={disabled} onClick={() => select(index)}>查看来源</Button>
                   </td>
                 </tr>
               ))}
@@ -60,12 +57,7 @@ export function CustomerExtensionRegistry({ summary, disabled = false }) {
         destroyOnHidden
       >
         {current ? (
-          <CustomerConfigTrace
-            sourcePath={summary.sourcePath}
-            fieldPath={`extensionPoints[${selectedIndex}]`}
-            trace={customerPackageTraceForItem('extensionPoints', selectedIndex)}
-            declaration={current.declaration}
-          />
+          <CustomerConfigTrace trace={customerPackageTraceForItem('extensionPoints', selectedIndex)} />
         ) : null}
       </AppModal>
     </WorkbenchSection>

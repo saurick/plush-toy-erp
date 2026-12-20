@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react'
 import { Descriptions, Tag } from 'antd'
 import { useNavigate } from 'react-router-dom'
-import { Markdown } from '@/common/components/markdown'
+import WorkbenchMarkdown from './WorkbenchMarkdown.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import BusinessFlowDiagram from './flow-state/BusinessFlowDiagram.jsx'
 import { isDocumentReadingClick } from './useDevDocumentReading.js'
@@ -57,13 +57,13 @@ export function DevIntegrationAccess({ boundary, method = false, guide }) {
           </div>
         </div>
       )}
-      {boundary ? <div className="erp-dev-integration__note" ref={boundaryRef}><Markdown source={boundary} resolveLinkHref={resolveBoundaryHref} /></div> : (
+      {boundary ? <div className="erp-dev-integration__note" ref={boundaryRef}><WorkbenchMarkdown source={boundary} resolveLinkHref={resolveBoundaryHref} /></div> : (
         <p role="status">接入边界说明缺失，请核对正式接口文档。</p>
       )}
       {method && guide ? (
         <section className="erp-dev-reading-section erp-dev-integration__guide-notes">
           <h3>接入方式与规则</h3>
-          {guide.choiceTableSource ? <Markdown source={guide.choiceTableSource} /> : null}
+          {guide.choiceTableSource ? <WorkbenchMarkdown source={guide.choiceTableSource} /> : null}
         </section>
       ) : null}
     </section>

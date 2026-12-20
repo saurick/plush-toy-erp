@@ -140,9 +140,7 @@ export async function assertBusinessViewMotion(page, name, outputDir, { presenta
   )
 }
 
-export async function captureBusinessView(page, panel, name, width, outputDir) {
-  await waitForFiniteAnimations(page)
-  await panel.evaluate((element) => element.scrollIntoView({ block: 'start' }))
+export async function assertBusinessTextContrast(panel, name, width, outputDir) {
   const colors = await panel.evaluate((element) => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 1
@@ -205,6 +203,12 @@ export async function captureBusinessView(page, panel, name, width, outputDir) {
     [],
     `${name}-${width}: 视图文字对比度应达到 4.5:1`
   )
+}
+
+export async function captureBusinessView(page, panel, name, width, outputDir) {
+  await waitForFiniteAnimations(page)
+  await panel.evaluate((element) => element.scrollIntoView({ block: 'start' }))
+  await assertBusinessTextContrast(panel, name, width, outputDir)
   const metrics = await panel.evaluate((element) => {
     const bounds = element.getBoundingClientRect()
     return [

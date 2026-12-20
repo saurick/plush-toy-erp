@@ -91,6 +91,37 @@ test('岗位只影响默认视图，不扩大可见数据范围', () => {
     'orders'
   )
 })
+test('仅具备经营统计权限时不显示手机进度入口', () => {
+  const actions = ['erp.business_dashboard.read', 'finance.receivable.read', 'field.finance_settlement.read']
+  const access = mobileProgressAccess({
+    ...profile,
+    permissions: actions,
+    effective_session: { ...profile.effective_session, actions },
+  })
+  assert.equal(access.finance, true)
+  assert.equal(access.enabled, false)
+  assert.equal(mobileProgressDefaultView('boss', access), '')
+})
+
+test('失效的统计历史恢复到岗位默认视图，不带回统计筛选、详情或位置', () => {
+  const history = { mobileProgress: {
+    scope: 'pmc',
+    query: { view: 'statistics', customer_id: 8 },
+    queries: { production: { due_status: 'overdue' }, statistics: { scope: 'ended' } },
+    statisticsQuery: 'report=receivables',
+    selection: { id: 25, view: 'orders' },
+    scrollTop: 340,
+  } }
+  const restored = readMobileProgressState(history, 'pmc', 'production')
+  assert.deepEqual(Object.keys(restored.queries), ['orders', 'production'])
+  assert.equal(restored.query.view, 'production')
+  assert.equal(restored.query.due_status, 'overdue')
+  assert.equal(restored.query.customer_id, undefined)
+  assert.equal(restored.selection, null)
+  assert.equal(restored.scrollTop, 0)
+  assert.equal('statisticsQuery' in restored, false)
+})
+
 test('返回和刷新恢复查询与选择，账号、权限或岗位改变不复用旧历史', () => {
   const history = {
     mobileProgress: {

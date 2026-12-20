@@ -37,10 +37,11 @@ export function createFlowExplorerApprovalScenario({ assert }) {
             const matrix = path.getScreenCTM()
             const start = path.getPointAtLength(0).matrixTransform(matrix)
             const end = path.getPointAtLength(length).matrixTransform(matrix)
-            const middle = path.getPointAtLength(length / 2).matrixTransform(matrix)
+            const marker = element.querySelector('[data-design-arrow="known"]')
+            const inset = marker.markerWidth.baseVal.value * marker.refX.baseVal.value / marker.viewBox.baseVal.width
+            const middle = path.getPointAtLength((length - inset) / 2).matrixTransform(matrix)
             const horizontal = Math.abs(start.y - end.y) < 0.1
             const clearance = horizontal ? Math.max(end.x - box.right, box.left - end.x) : Math.max(end.y - box.bottom, box.top - end.y)
-            const marker = element.querySelector('[data-design-arrow="known"]')
             const center = new DOMPoint(box.x + box.width / 2, box.y + box.height / 2).matrixTransform(matrix.inverse())
             const card = [...element.querySelectorAll('[data-design-node]')].find((node) => node.dataset.designNode === group.dataset.edgeFrom)
             return {
@@ -52,7 +53,7 @@ export function createFlowExplorerApprovalScenario({ assert }) {
               cardHeight: card.getBoundingClientRect().height,
               midpointDistance: Math.hypot((box.left + box.right) / 2 - middle.x, (box.top + box.bottom) / 2 - middle.y),
               clearance,
-              arrowLength: marker.markerWidth.baseVal.value * parseFloat(getComputedStyle(path).strokeWidth) * scale,
+              arrowLength: inset * scale,
               labelBox: [(box.left - origin.left) / scale, (box.top - origin.top) / scale, box.width / scale, box.height / scale],
               pixels: scale * parseFloat(getComputedStyle(label.querySelector('text')).fontSize),
               height: box.height,
@@ -167,11 +168,7 @@ export function createFlowExplorerApprovalScenario({ assert }) {
         const pairCrosses = (a, b) => a.runs.flatMap((run) => b.runs.map((other) => crosses(run, other)).filter(Boolean))
         const main = routes.find(({ name }) => name === '查看连线：生效销售订单 → 订单评审')
         const engineering = routes.find(({ name }) => name === '查看连线：工程资料 → 订单评审')
-        const crossings = routes.flatMap((route, index) => routes.slice(index + 1).flatMap((other) =>
-          pairCrosses(route, other).map((point) => ({
-            picked: Number(route.hit.isPointInStroke(point)) + Number(other.hit.isPointInStroke(point)),
-            painted: Number(route.paint.isPointInStroke(point)) + Number(other.paint.isPointInStroke(point)),
-          }))))
+        const crossings = routes.flatMap((route, index) => routes.slice(index + 1).flatMap((other) => pairCrosses(route, other)))
         const endpoints = routes.every(({ hit, paint }) => {
           const a = hit.getPointAtLength(hit.getTotalLength())
           const b = paint.getPointAtLength(paint.getTotalLength())
@@ -179,6 +176,8 @@ export function createFlowExplorerApprovalScenario({ assert }) {
         })
         return {
           crossings,
+          continuous: routes.every(({ hit, paint }) => hit.getAttribute('d') === paint.getAttribute('d') &&
+            hit.getAttribute('d').match(/\bM /gu).length === 1),
           endpoints,
           review: pairCrosses(main, engineering).length,
           main: main.tip,
@@ -186,10 +185,10 @@ export function createFlowExplorerApprovalScenario({ assert }) {
           pathData: routes.map(({ paint }) => paint.getAttribute('d')),
         }
       })
-      assert.equal(reviewRoutes.crossings.length, 4)
+      assert.equal(reviewRoutes.crossings.length, 0)
+      assert(reviewRoutes.continuous)
       assert(reviewRoutes.endpoints && reviewRoutes.review === 0, JSON.stringify(reviewRoutes))
-      assert(reviewRoutes.crossings.every(({ picked, painted }) => picked === 2 && painted === 1), JSON.stringify(reviewRoutes.crossings))
-      assert(reviewRoutes.main[0] === reviewRoutes.engineering[0] && reviewRoutes.main[1] < reviewRoutes.engineering[1])
+      assert(reviewRoutes.main[0] < reviewRoutes.engineering[0] && reviewRoutes.main[1] < reviewRoutes.engineering[1])
       const release = viewport.getByRole('button', { name: '查看连线：发布生产订单 → 生产订单', exact: true })
       await release.press('Enter')
       await expect(page.getByRole('dialog', { name: '接入条件', exact: true })).toContainText('生产订单')
@@ -263,7 +262,7 @@ export function createFlowExplorerApprovalScenario({ assert }) {
         const { labels: [label], scale } = await geometry()
         assert.equal(label.text, '通过')
         assert.match(label.d, axis === 'horizontal' ? /^M [\d.]+ [\d.]+ H [\d.]+$/u : /^M [\d.]+ [\d.]+ V [\d.]+$/u)
-        assert(label.mode === 'inline' && label.midpointDistance < 1 && label.leader === 0, JSON.stringify(label))
+        assert(label.mode === 'inline' && label.midpointDistance < 0.255 * scale && label.leader === 0, JSON.stringify(label))
         assert(label.clear && label.inView && Math.abs(label.pixels - 12 * scale) < 0.1 && label.clearance > label.arrowLength, JSON.stringify(label))
         if (folder && screenshot) await viewport.screenshot({ path: `${folder}/${screenshot}` })
         return label

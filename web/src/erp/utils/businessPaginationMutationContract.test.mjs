@@ -222,7 +222,12 @@ test('production order create writes page one while edit refreshes the current q
 })
 
 test('BOM create and copy reset page one while editing refreshes the current page', () => {
-  const mutation = sourceSlice(bomSource, '<BOMEditor', 'actions={headerMode')
+  const editor = bomSource.indexOf('<BOMEditor')
+  assert.ok(editor >= 0)
+  const start = bomSource.indexOf('onSaved={', editor)
+  assert.ok(start > editor)
+  const end = matchingBraceIndex(bomSource, start + 'onSaved='.length)
+  const mutation = bomSource.slice(start, end + 1)
   assert.match(mutation, /onSaved=\{async \(saved\) =>/u)
   assert.match(mutation, /const isCreatingVersion = headerMode !== 'edit'/u)
 

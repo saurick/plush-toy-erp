@@ -9,7 +9,8 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import AppTable from '@/common/components/table/AppTable.jsx'
 import { warningDestinationKeys } from '@/common/components/diagram/mermaidGraph.mjs'
 import { PermissionLabel } from '@/common/consts/permissions.generated.mjs'
-import { WorkbenchEmpty, WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
+import WorkbenchObject from '../WorkbenchObject.jsx'
+import { WorkbenchEmpty, WorkbenchFacts, WorkbenchSection, WorkbenchSurface, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
 import {
   getProcessOwnerPoolLabel,
   BusinessChainProjectionContext,
@@ -94,7 +95,26 @@ export function ProcessDefinitionCard({ definition, selectedNodeKey, onSelectNod
   )
   return (
     <WorkbenchSection flat className="erp-dev-flow-process-definition" aria-label={definition.label}>
-      {onSelectNode ? (
+      {onSelectNode && !printing ? (
+        <WorkbenchObject
+          embedded
+          heading={definition.label}
+          label={selected?.label || definition.label}
+          summary={<><Tag>{definition.processVersion}</Tag><Text type="secondary">正式登记定义 · {definition.variantKey}</Text></>}
+          actions={selected && <Button onClick={() => select(null)}>清除选中</Button>}
+          detail={selected && (
+            <WorkbenchFacts
+              layout="rows"
+              items={[
+                { label: '流程', value: definition.label },
+                { label: '节点类型', value: PROCESS_NODE_TYPES[selected.type] || selected.type },
+                { label: '责任池', value: selected.ownerPool ? getProcessOwnerPoolLabel(selected.ownerPool) : '—' },
+                { label: '权限', value: selected.permission.map((key) => PermissionLabel[key] || key).join('、') || '—' },
+              ]}
+            />
+          )}
+        />
+      ) : onSelectNode ? (
         <header className="erp-dev-rule-heading">
           <h2>{definition.label}</h2>
           <Tag>{definition.processVersion}</Tag>
@@ -105,7 +125,7 @@ export function ProcessDefinitionCard({ definition, selectedNodeKey, onSelectNod
         relationships
         detailed={detailed}
         title={onSelectNode ? '审批流程定义图' : undefined}
-        legend="实线表示办理路径，虚线表示分支或回接，橙色标出驳回路径。"
+        connectionScope={definition.key}
         flow={flow}
         label={`${definition.label}定义图`}
         selectedKey={selectedKey}
@@ -127,7 +147,6 @@ export function ProcessDefinitionCard({ definition, selectedNodeKey, onSelectNod
             ? ` · ${getProcessOwnerPoolLabel(selected.ownerPool)}`
             : ''}
           </p>
-          {onSelectNode ? <Button type="link" size="small" onClick={() => select(null)}>清除选中</Button> : null}
         </div>
       ) : null}
       <details className="erp-dev-process-node-contracts" data-rule-disclosure={onSelectNode ? '节点合同' : undefined}>
@@ -231,7 +250,6 @@ function RuntimeView({
   onOpenState,
   initialGraphViewport,
   graphViewportRef,
-  onBackToChain,
   onClearChainContext,
   onBrowseDefinitions,
   ruleTools,
@@ -253,10 +271,10 @@ function RuntimeView({
   const currentNodes = asArray(runtime.context?.current_nodes)
   return (
     <div className="erp-dev-flow-view-stack">
-      {taskId ? <BusinessChainProjectionContext projection={projection} onBackToChain={onBackToChain} onClearChainContext={onClearChainContext} /> : null}
+      {taskId ? <BusinessChainProjectionContext projection={projection} onClearChainContext={onClearChainContext} /> : null}
       {!taskId ? (
         <>
-          <WorkbenchToolbar className="erp-dev-flow-definition-selector">
+          <WorkbenchToolbar surface className="erp-dev-flow-definition-selector">
             <DefinitionSelect
               id="dev-flow-process-select"
               label="选择流程定义"
@@ -269,14 +287,16 @@ function RuntimeView({
             {onOpenState ? <Button onClick={onOpenState}>查看状态规则</Button> : null}
           </WorkbenchToolbar>
           {definition ? (
-            <ProcessDefinitionCard
-              key={definition.key}
-              definition={definition}
-              selectedNodeKey={selectedNodeKey}
-              onSelectNode={onSelectNode}
-              initialGraphViewport={initialGraphViewport}
-              graphViewportRef={graphViewportRef}
-            />
+            <WorkbenchSurface>
+              <ProcessDefinitionCard
+                key={definition.key}
+                definition={definition}
+                selectedNodeKey={selectedNodeKey}
+                onSelectNode={onSelectNode}
+                initialGraphViewport={initialGraphViewport}
+                graphViewportRef={graphViewportRef}
+              />
+            </WorkbenchSurface>
           ) : <WorkbenchEmpty title={definitions.length ? '请选择流程定义' : '当前范围内没有登记流程定义'} />}
         </>
       ) : null}

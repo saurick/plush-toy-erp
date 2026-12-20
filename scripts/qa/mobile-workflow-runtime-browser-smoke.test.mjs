@@ -33,7 +33,7 @@ const mobileTaskActionHookPath = path.resolve(
 function createMockYoyoosunEntryAuditRuntime() {
   return {
     async fetchText(url) {
-      if (url.includes(":5177/customer-config.js")) {
+      if (url.includes(":15200/customer-config.js")) {
         return {
           ok: true,
           status: 200,
@@ -41,7 +41,7 @@ function createMockYoyoosunEntryAuditRuntime() {
           body: 'window.__PLUSH_ERP_CUSTOMER_CONFIG__ = Object.freeze({ customerKey: "yoyoosun" })',
         };
       }
-      if (url.includes(":5175/customer-config.js")) {
+      if (url.includes(":15201/customer-config.js")) {
         return {
           ok: true,
           status: 200,
@@ -49,7 +49,7 @@ function createMockYoyoosunEntryAuditRuntime() {
           body: "window.__PLUSH_ERP_CUSTOMER_CONFIG__ = window.__PLUSH_ERP_CUSTOMER_CONFIG__ || null",
         };
       }
-      if (url.includes(":5176/customer-config.js")) {
+      if (url.includes(":15203/customer-config.js")) {
         return {
           ok: true,
           status: 200,
@@ -65,7 +65,7 @@ function createMockYoyoosunEntryAuditRuntime() {
       };
     },
     async fetchHead(url) {
-      if (url.includes(":5177/customer-assets/yoyoosun/")) {
+      if (url.includes(":15200/customer-assets/yoyoosun/")) {
         return {
           ok: true,
           status: 200,
@@ -73,7 +73,7 @@ function createMockYoyoosunEntryAuditRuntime() {
           body: "",
         };
       }
-      if (url.includes(":5176/customer-assets/yoyoosun/")) {
+      if (url.includes(":15203/customer-assets/yoyoosun/")) {
         return {
           ok: true,
           status: 200,
@@ -89,11 +89,11 @@ function createMockYoyoosunEntryAuditRuntime() {
       };
     },
     async getPortProcess(port) {
-      if (port === "5177") {
+      if (port === "15200") {
         return {
           listening: true,
-          pid: "5177",
-          command: "node web/scripts/startYoyoosunDev.mjs",
+          pid: "15200",
+          command: "node web/scripts/startWebDev.mjs",
           cwd: repoRoot,
         };
       }
@@ -556,28 +556,22 @@ test("mobile workflow runtime browser smoke preflight report is no-write and red
       true,
     );
     assert.deepEqual(report.yoyoosunEntryAudit.checkedPorts, [
-      "5175",
-      "5176",
-      "5177",
-      "5178",
-      "5179",
       "15200",
       "15201",
-      "15202",
       "15203",
       "15204",
     ]);
-    assert.deepEqual(report.yoyoosunEntryAudit.yoyoosunPorts, ["5177"]);
+    assert.deepEqual(report.yoyoosunEntryAudit.yoyoosunPorts, ["15200"]);
     assert.deepEqual(report.yoyoosunEntryAudit.auditedYoyoosunURLs, [
-      "http://localhost:5177/erp",
+      "http://localhost:15200/erp",
     ]);
     assert.equal(
       report.yoyoosunEntryAudit.suggestedExternalBaseURL,
-      "http://localhost:5177/erp",
+      "http://localhost:15200/erp",
     );
     assert.match(
       report.suggestedRealSmokeCommand,
-      /MOBILE_WORKFLOW_BROWSER_SMOKE_BASE_URL='http:\/\/localhost:5177\/erp'/u,
+      /MOBILE_WORKFLOW_BROWSER_SMOKE_BASE_URL='http:\/\/localhost:15200\/erp'/u,
     );
     assert.match(
       report.suggestedRealSmokeCommand,

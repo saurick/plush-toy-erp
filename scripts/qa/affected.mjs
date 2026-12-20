@@ -95,20 +95,19 @@ const WORK_CENTER_SAMPLE_SOURCES = new Set([
 ]);
 const DEV_DESKTOP_SCENARIOS = Object.freeze([
   "dev-workbench-action-placement-desktop-light",
-  "dev-business-usability-desktop-light",
   "dev-drill-recovery-desktop-light",
   "dev-flow-state-observatory-desktop-light",
   "dev-flow-explorer-navigation-desktop",
   "dev-flow-explorer-reading-desktop",
   "dev-flow-explorer-overview-lanes-desktop",
   "dev-flow-explorer-production-routing",
+  "dev-diagram-geometry",
   "dev-flow-explorer-dense-fit",
   "dev-flow-explorer-export-desktop",
   "dev-business-chain-navigation-desktop",
   "dev-page-task-handling-desktop-light",
   "dev-quality-gates-desktop-light",
   "dev-version-center-tabs-pagination-desktop",
-  "dev-page-overview-desktop-light",
   "dev-page-product-engineering-desktop-light",
   "dev-page-development-resources-desktop-light",
   "dev-page-integration-desktop-light",
@@ -121,7 +120,6 @@ const DEV_DESKTOP_SCENARIOS = Object.freeze([
   "dev-page-testing-desktop-light",
   "dev-pressure-desktop",
   GROWTH_VALIDATION_SCENARIO,
-  "dev-page-data-preparation-desktop-light",
   "dev-page-customer-config-desktop-light",
   "dev-page-database-migration-desktop-light",
 ]);
@@ -601,6 +599,18 @@ function selectPrePushNodeTests(changedFiles, commands, directTests) {
   ) {
     selected.add(GITLAB_CI_TEST);
     selected.add("scripts/qa/ci-job-guide.test.mjs");
+    selected.add("web/dev-server/devCiTopology.test.mjs");
+    selected.add("web/src/dev-workbench/config/devCiJobs.test.mjs");
+  }
+  if (changedFiles.some((file) => [
+    "web/.stylelintrc",
+    "web/scripts/stylelint/styleBoundaries.mjs",
+    "web/scripts/style-l1/pageAssertions.mjs",
+    "web/scripts/style-l1/viewportWidth.mjs",
+    "web/src/dev-workbench/config/devCiStyleExamples.mjs",
+    "web/dev-server/devCiTopology.mjs",
+  ].includes(file))) {
+    selected.add("web/src/dev-workbench/config/devCiJobs.test.mjs");
   }
   return uniqueSorted([...selected]);
 }
@@ -661,6 +671,11 @@ function isDocumentation(file) {
 }
 
 const WORKBENCH_DOCUMENT_SOURCES = new Set([
+  "web/src/dev-workbench/config/devBusinessChainStepContracts.mjs",
+  "web/src/dev-workbench/config/devBusinessChainCatalog.mjs",
+  "web/src/erp/config/businessUsabilityCatalog.mjs",
+  "web/src/erp/config/engineeringMaterialHelp.mjs",
+  "scripts/qa/lib/business-rule-catalog.mjs",
   "scripts/docs/workbench-documents.mjs",
   "web/vite.docs.mjs",
 ]);
@@ -680,19 +695,28 @@ function isPhaseLabelGovernedPath(file) {
   return PHASE_LABEL_TEXT_EXTENSIONS.has(path.posix.extname(file));
 }
 
+const SPLIT_LAYOUT_SOURCE = /^web\/src\/common\/components\/layout\/(?:SplitLayout\.jsx|splitLayout\.css)$/u;
 const DIRECTORY_COMPONENT_SOURCE = /^web\/src\/common\/components\/navigation\/(?:Directory\.jsx|directory\.css|useDirectoryExpansion\.js)$/u;
+
+function touchesConnectionDiagrams(file) {
+  return file === "docs/architecture/业务节点驱动规范.md" ||
+    file === "docs/design/可视化表达规范.md" ||
+    /^web\/src\/dev-workbench\/(?:config\/devBusinessConnectionRule(?:s|Source)\.mjs|components\/flow-state\/(?:BusinessConnection(?:Diagram|Rules)\.jsx|businessConnectionRules\.css|BusinessChainLegend\.jsx))$/u.test(file);
+}
 
 function isDevPageGovernancePath(file) {
   return (
+    touchesConnectionDiagrams(file) ||
+    SPLIT_LAYOUT_SOURCE.test(file) ||
     DIRECTORY_COMPONENT_SOURCE.test(file) ||
     /^web\/src\/dev-workbench\/(?:config\/dev(?:CiWorkflow|QualityGateGuide)\.mjs|components\/DevCiWorkflowGuide\.jsx)$/u.test(file) ||
-    /^web\/src\/dev-workbench\/(?:components\/(?:DevControlStandards|DevProductImagePreviewExample|DevUIDirectoryExample|quality-gates\/ServerCiJobGuideDrawer)\.jsx|hooks\/useDirectoryReading\.js)$/u.test(file) ||
-    /^web\/src\/dev-workbench\/config\/devBusinessChain(?:Design|Exploration|Granularity|NodeCatalog|Map)[^/]*\.mjs$/u.test(file) ||
+    /^web\/src\/dev-workbench\/(?:components\/(?:DevControlStandards|DevProductImagePreviewExample|DevUIDirectoryExample)\.jsx|hooks\/useDirectoryReading\.js)$/u.test(file) ||
+    /^web\/src\/dev-workbench\/config\/devBusiness(?:Composition|Modeling|Chain(?:Design|Exploration|Granularity|NodeCatalog|Map|Projection|Reading))[^/]*\.mjs$/u.test(file) ||
     (file.startsWith("web/") && GROWTH_VALIDATION_EVIDENCE_SOURCES.has(file)) ||
     /^web\/src\/dev-workbench\/(?:DevWorkbenchRoutes\.jsx|pages\/|styles\/)/u.test(
       file,
     ) ||
-    /^web\/src\/dev-workbench\/(?:components\/Dev(?:EnvironmentEvidencePanel|PageHeader|PageNav|PipelineTimingPanel|PressurePanel|PressureDataset|ProductCoreRelations|ReadingNavigation|TaskNav)\.jsx|components\/flow-state\/FlowRuleTables\.jsx|config\/dev(?:BusinessUsability|CustomerConfig|DataPreparation|Delivery|Docs|FactLedgerCatalog|FinanceWorkbench|FlowActionRules|FlowState|BusinessChainCustomerReview|Hub|Integration|Pressure|ProductCore|Prototypes|QualityGates|Routes|RuntimeRecovery|Testing|VersionCenter)[^/]*\.mjs)$/u.test(
+    /^web\/src\/dev-workbench\/(?:components\/Dev(?:EnvironmentEvidencePanel|PageHeader|PageNav|PipelineTimingPanel|PressurePanel|PressureDataset|ProductCoreRelations|ReadingNavigation|TaskNav)\.jsx|components\/flow-state\/FlowRuleTables\.jsx|config\/dev(?:BusinessUsability|ControlUsageLocations|CustomerConfig|DataPreparation|Delivery|Docs|FactLedgerCatalog|FinanceWorkbench|FlowActionRules|FlowState|BusinessChainCustomerReview|Hub|Integration|Pressure|ProductCore|Prototypes|QualityGates|Routes|RuntimeRecovery|Testing|VersionCenter)[^/]*\.mjs)$/u.test(
       file,
     ) ||
     /^web\/scripts\/style-l1\/(?:scenarios|dev[A-Z][^/]*)\.mjs$/u.test(file)
@@ -707,6 +731,9 @@ function isPrivilegedDevServerPath(file) {
 
 function isDevQualityGateProviderBoundaryPath(file) {
   return [
+    "scripts/deploy/gitlab-ci-evidence.mjs",
+    "scripts/deploy/gitlab-release-cli.mjs",
+    "web/dev-server/productChangeTrace.mjs",
     "web/dev-server/devQualityGatePlugin.mjs",
     "web/src/dev-workbench/config/devQualityGates.mjs",
     "web/src/dev-workbench/pages/DevQualityGatesPage.jsx",
@@ -716,6 +743,9 @@ function isDevQualityGateProviderBoundaryPath(file) {
 function devBrowserScenarioNames(file) {
   const growth = GROWTH_VALIDATION_EVIDENCE_SOURCES.has(file)
     ? [GROWTH_VALIDATION_SCENARIO]
+    : [];
+  const testingGuide = /(?:DevTesting(?:Page|ProcessMap|ProcessRoute|StrategyGuide|Walkthrough|BusinessChains)\.jsx|devTesting(?:BusinessChains|GuideScenarios)?\.mjs|devQualityGateGuide\.mjs|dev-testing-(?:strategy-guide|process-map|overview)\.css|自动化测试策略\.md)$/u.test(file)
+    ? ["dev-testing-guide-minimal-desktop-light", "dev-page-testing-desktop-light"]
     : [];
   const relations = /devFulfillmentRelations|BusinessRelationFilters|BusinessActionRelations|businessRelations|devFlowViewContext|devFlowStateQuery|DevFlowStateObservatoryPage|BusinessChainInstanceView|FulfillmentSubflow|TaskFulfillmentGuide/u.test(file)
     ? ["dev-business-relations-desktop", "dev-finished-quality-responsibility"]
@@ -731,18 +761,19 @@ function devBrowserScenarioNames(file) {
     : [];
   const directory = [
     [/dev-workbench-shared\.css|DevUIDesignDocument|dev-ui-design\.css|devUIDesignDetailScenarios/u, "dev-ui-design-directory"],
-    [/dev-workbench-(?:shared|pattern)\.css|WorkbenchPattern|DevProductCorePage|DevProjectRelationships|DevRelationshipCatalog|DevPermissionRelationshipsPage|dev-(?:product-core|project-relationships|permission-relationships)\.css/u, "dev-workbench-reading-directory-states"],
+    [/dev-workbench-(?:shared|pattern)\.css|WorkbenchPattern|DevProjectRelationships|DevRelationshipCatalog|DevPermissionRelationshipsPage|dev-(?:project-relationships|permission-relationships)\.css/u, "dev-workbench-reading-directory-states"],
     [/WorkbenchPattern|dev-workbench-pattern\.css/u, ["dev-data-preparation-workflow-desktop", "dev-data-preparation-4k", "dev-data-preparation-recheck"]],
     [/dev-workbench-shared\.css|DevFlowStateObservatoryPage|FlowTaskContext|DevRPCContractReview|dev-(?:flow-state-observatory|rpc-contract-review)\.css/u, "dev-workbench-flow-and-contract-menus"],
     [/ManualGuidePage|useDirectoryReading|DevDocs(?:Page|Mindmap)|DevWorkspaceDocuments|DevWorkspaceDocumentNav|dev-docs\.css/u, "dev-workbench-document-and-guide-menus"],
     [/DevDocumentFigure\.jsx$|DevDocsPage\.jsx$|DevReadingNavigation\.jsx$|devWorkbenchDirectoryScenarios\.mjs$/u, "dev-document-reading-roundtrip"],
-    [/DevIntegration(?:Architecture|Diagram|Page)\.jsx$|devIntegration(?:ArchitectureSvg|ChainDiagrams|ChainEvidence)|dev-integration-architecture\.css$|DevPageHeader\.jsx$|DevReadingNavigation\.jsx$|DevDataPreparationPage\.jsx$|DevQualityGatesPage\.jsx$|QualityGateRulesView\.jsx$|devWorkbenchDirectoryScenarios\.mjs$/u, "dev-workbench-contextual-reading-desktop"],
+    [/DevIntegration(?:Architecture|Diagram|Page)\.jsx$|devIntegration(?:ArchitectureSvg|ChainDiagrams|ChainEvidence)|dev-integration-architecture\.css$|DevPageHeader\.jsx$|DevReadingNavigation\.jsx$|DataPreparationReport\.jsx$|DevQualityGatesPage\.jsx$|QualityGateRulesView\.jsx$|devWorkbenchDirectoryScenarios\.mjs$/u, "dev-workbench-contextual-reading-desktop"],
     [/DevDocs(?:Page|Mindmap)|devDocs\.mjs|dev-docs\.css|useDevDocumentReading|devWorkbenchDirectoryScenarios/u, "dev-document-directory-structure"],
     [/DevControlStandards|DevUIDirectoryExample|devControlUsageLocations|useDirectoryReading/u, "dev-ui-shared-component-catalog"],
     [/DevControlStandards|DevProductImagePreviewExample|devControlUsageLocations/u, "dev-ui-product-image-preview-example"],
     [/DevControlStandards|DevProductImagePreviewExample|devControlUsageLocations/u, "dev-ui-media-thumbnail-samples"],
     [/DevControlStandards|BusinessChainDesignPicker|DevUISingleControlExamples/u, "dev-ui-shared-control-ownership"],
     [/DevControlStandards|DevSharedComponentGuide|devSharedComponentScenarios|dev-ui-controls\.css/u, "dev-ui-component-directory-search"],
+    [/DevControlStandards|DevUIFeedbackGuide|devControlUsageLocations|devSharedComponentScenarios|dev-ui-(?:controls|feedback)\.css/u, "dev-ui-split-divider"],
     [/DevControlStandards|DevControlUsageTable|DevUI(?:Input|Feedback)Examples|DevSelectValueExample|devControlUsageLocations|dev-ui-controls\.css|devSample(?:Outline|Usage)Assertions/u, "dev-ui-component-usage-catalog"],
     [/DevControlStandards|DevControlUsageTable|devControlUsageLocations|dev-ui-controls\.css|devSample(?:Outline|Usage)Assertions/u, "dev-ui-sample-outline-rendering"],
     [/DevControlStandards|DevControlUsageTable|DevUI(?:Input|Feedback)Examples|devControlUsageLocations|dev-ui-controls\.css|devSample(?:Outline|Usage)Assertions|MobileBackToTop|SupplementalHelp/u, "dev-ui-sample-outline-narrow"],
@@ -756,30 +787,53 @@ function devBrowserScenarioNames(file) {
     [/revealChildInScrollContainer\.mjs/u, "dev-ui-design-directory"],
     [/revealChildInScrollContainer\.mjs/u, "dev-workbench-document-and-guide-menus"],
     [/revealChildInScrollContainer\.mjs/u, "dev-ui-shared-control-ownership"],
-    [/ServerCiJobGuideDrawer/u, "dev-quality-gates-desktop-light"],
   ].flatMap(([pattern, scenario]) => pattern.test(file) ? [scenario] : []);
+  if (SPLIT_LAYOUT_SOURCE.test(file)) directory.push(
+    "dev-flow-explorer-scenes", "dev-ui-split-divider", "dev-workbench-reading-directory-states", "dev-infrastructure-desktop",
+    "dev-ui-component-directory-search", "dev-page-development-resources-desktop-light",
+    "dev-project-skills-guidance-desktop-light", "dev-workbench-contextual-reading-desktop",
+    "dev-flow-explorer-navigation-desktop", "dev-ui-design-directory",
+    "dev-testing-guide-minimal-desktop-light", "dev-delivery-workspace-views-desktop",
+  );
   if (DIRECTORY_COMPONENT_SOURCE.test(file)) directory.push(
     "dev-ui-design-directory", "dev-workbench-reading-directory-states", "dev-workbench-flow-and-contract-menus",
     "dev-workbench-document-and-guide-menus", "dev-ui-shared-component-catalog", "dev-business-chain-design-mainline-desktop",
     "dev-quality-gates-desktop-light",
   );
-  const qualityMenu = /devWorkspaceTools|devRoutes|DevTestingPage|DevTestingSourceCases|DevChainScenarioMatrix|DevBusinessChainAuditPage|DevDataPreparationPage|useDataPreparation|DevQualityGatesPage|QualityGateRulesView|devQualityGateGuide/u.test(file)
+  const qualityMenu = /devWorkspaceTools|devRoutes|DevTestingPage|DevTestingSourceCases|DevChainScenarioMatrix|DevBusinessChainAuditPage|DataPreparationReport|DevQualityGatesPage|QualityGateRulesView|devQualityGateGuide/u.test(file)
     ? ["dev-quality-menu-navigation-desktop-light"]
     : [];
   const staticGuidance = /[dD]evStaticGuidance|styles\/dev-workbench-density\.css$/u.test(file)
-    ? ["dev-page-product-core-desktop-light", "dev-database-migration-workspace-desktop"]
+    ? ["dev-customer-config-workspace-desktop", "dev-database-migration-workspace-desktop"]
     : [];
-  const related = [...growth, ...relations, ...chainNavigation, ...fulfillmentPorts, ...rules, ...directory, ...qualityMenu, ...staticGuidance];
+  const flowScenes = /[Bb]usinessScenarioMap|devBusinessScenes|[Bb]usinessFlowProposal|BusinessFlowReceipt|ProductionCycleCase|PurchaseFlowReceipt|SceneVerification|devFlowProposal|devProductionCycleEvidence|BusinessMapViewSwitch|FlowCheckLink|DevFlowExplorerPage|devFlowExplorerScenarios/u.test(file)
+    ? ["dev-flow-explorer-scenes"] : [];
+  const stepLocation = /[Bb]usinessScenarioMap|devBusinessScenes|DevFlowExplorerPage|devFlowExplorerScenarios/u.test(file)
+    ? ["dev-flow-explorer-step-location"] : [];
+  const flowTracking = /FlowCheckLink|WorkflowTaskEventEntries|BusinessChainInstanceView|DevFlowStateObservatoryPage|devBusinessChainScenarios|DevPageNav|devWorkspaceTools/u.test(file)
+    ? ["dev-flow-state-observatory-instance"] : [];
+  const composition = /[Bb]usinessPathCheck|[Bb]usinessNodeFlow|devBusinessComposition|DevFlowNodeDirectory|devFlowExplorerScenarios|devBusinessChain(?:Design|Projection|Reading|Map)\.mjs/u.test(file)
+    ? ["dev-flow-explorer-composition"] : [];
+  const modeling = /BusinessModeling|business-modeling\.css|BusinessMapViewSwitch|DevFlowNodeDirectory|BusinessNodeFlow|BusinessScenarioMap|[Dd]evFlowExplorer(?:Page|Navigation|Scenarios)/u.test(file)
+    ? ["dev-business-modeling"] : [];
+  const packagingContract = /devBusiness(?:Chain(?:Catalog|Granularity|NodeCatalog|StepContracts)|Scenes)|devFulfillmentRelations|devFlowExplorerScenarios/u.test(file)
+    ? ["dev-production-packaging-contract"] : [];
+  const related = [...growth, ...testingGuide, ...composition, ...modeling, ...packagingContract, ...flowScenes, ...stepLocation, ...flowTracking, ...relations, ...chainNavigation, ...fulfillmentPorts, ...rules, ...directory, ...qualityMenu, ...staticGuidance];
+  if (touchesConnectionDiagrams(file)) {
+    related.push("dev-visualization-standards-desktop", "dev-visualization-interactions", "dev-business-modeling", "dev-flow-explorer-single-chain-layer-focus");
+  }
   const mappings = [
     [/dev-workbench-shared\.css/u, ["dev-workbench-all-page-menus", "dev-workbench-document-and-guide-menus", "dev-ui-shared-component-catalog"]],
-    [/BusinessChain(?:Design|Exploration|Granularity|NodeCatalog|NodeLibrary|NodeFilter|Map|Reading|Employee|Export|EdgeLabel)|businessChain(?:Design|Export)|useBusinessChainDraft|DevFlowExplorer|devFlowExplorer/u, ["dev-flow-explorer-export-desktop", "dev-flow-explorer-overview-lanes-desktop", "dev-flow-explorer-dense-fit", "dev-flow-explorer-production-routing", "dev-flow-explorer-approval-outlets", "dev-flow-explorer-reading-desktop", "dev-flow-explorer-navigation-desktop", "dev-business-chain-design-desktop", "dev-business-chain-design-fullscreen-desktop", "dev-business-chain-design-viewport-desktop", "dev-business-chain-design-mainline-desktop", "dev-business-chain-map-desktop", "dev-business-chain-map-fit-width-desktop"]],
-    [/ProductCoreRelations|ReadingNavigation|dev-reading-navigation/u, ["dev-page-product-core-desktop-light", "dev-business-chain-navigation-desktop", "dev-page-business-chain-audit-desktop-light", "dev-version-center-tabs-pagination-desktop"]],
+    [/BusinessChain(?:Design|Exploration|Granularity|NodeCatalog|NodeLibrary|Map|Reading|Employee|Export|EdgeLabel)|businessChain(?:Design|Export)|DevFlowExplorer|devFlowExplorer/u, ["dev-flow-explorer-export-desktop", "dev-flow-explorer-overview-lanes-desktop", "dev-flow-explorer-dense-fit", "dev-flow-explorer-production-routing", "dev-flow-explorer-approval-outlets", "dev-flow-explorer-reading-desktop", "dev-flow-explorer-navigation-desktop", "dev-business-chain-design-desktop", "dev-business-chain-design-fullscreen-desktop", "dev-business-chain-design-viewport-desktop", "dev-business-chain-design-mainline-desktop", "dev-business-chain-map-desktop", "dev-business-chain-map-fit-width-desktop"]],
+    [/ProductCoreRelations|ReadingNavigation|dev-reading-navigation/u, ["dev-business-navigation-v42-desktop", "dev-page-product-core-desktop-light", "dev-business-chain-navigation-desktop", "dev-page-business-chain-audit-desktop-light", "dev-version-center-tabs-pagination-desktop"]],
     [/DevProductCoreCatalogReader|DevIntegrationArchitecture|DevWorkspaceDocumentNav|DevWorkspaceSearch|devWorkspaceDocumentViews/u, ["dev-workbench-catalog-reading-desktop"]],
-    [/devWorkspaceTools|DevHubPage|DevWorkbenchJourney|devWorkbenchJourneys|devWorkbenchRecent|DeliveryWorkspace|dev-overview-workflow\.css/u, ["dev-page-overview-desktop-light", "dev-workbench-tool-views-desktop", "dev-workbench-journeys-desktop"]],
+    [/DeliveryWorkspace|devDeliveryWorkspaceScenarios/u, ["dev-delivery-task-navigation-desktop"]],
+    [/DevPageNav|devDeliveryWorkspaceScenarios/u, ["dev-recovery-menu-navigation-desktop"]],
     [/BusinessMapViewSwitch/u, ["dev-workbench-tool-views-desktop", "dev-flow-explorer-navigation-desktop"]],
     [/CustomerChainReview|devCustomerChainReview|customerConfigAdminApi/u, ["dev-customer-chain-review"]],
     [/DevPageHeader|styles\/dev-workbench-(?:density|layout)\.css/u, ["dev-workbench-action-placement-desktop-light", "dev-workbench-density-desktop-light", "dev-workbench-all-page-menus", "dev-version-center-tabs-pagination-desktop", "dev-version-center-plan-lifecycle-desktop"]],
-    [/DevSourceReferences|dev-source-references/u, ["dev-workbench-content-desktop-light", "dev-flow-rules-complete", "dev-page-integration-desktop-light", "dev-project-skills-guidance-desktop-light"]],
+    [/components\/WorkbenchRecordList\.jsx$/u, ["dev-page-task-handling-desktop-light", "dev-page-integration-desktop-light", "dev-version-center-tabs-pagination-desktop"]],
+    [/components\/WorkbenchObject\.jsx$/u, ["dev-infrastructure-desktop", "dev-testing-gitlab-entry-desktop-light", "dev-flow-state-details-desktop-light"]],
     [/TaskHandling|taskHandlingMatrix|devTaskHandling/u, ["dev-page-task-handling-desktop-light"]],
     [/FinanceRelationshipsView|FinanceRulesView|devFinanceWorkbench|financeWorkbench\.css/u, ["dev-finance-prototype-alignment", "dev-finance-rules-reading-desktop"]],
     [/BusinessChainStepVerification|DevFlowExplorerPage|BusinessChainDesignCanvas|devFlowExplorerNavigation|TaskFulfillmentGuide|devBusinessChain(?:Catalog|StepContracts|Verification|Audit)|DevBusinessChainAuditPage|businessChainStepVerification|devFlowStateQuery/u, ["dev-purchase-chain-verification"]],
@@ -792,10 +846,6 @@ function devBrowserScenarioNames(file) {
       /pages\/DevFlowStateObservatoryPage\.jsx$|styles\/dev-flow-state-observatory\.css$/u,
       ["dev-business-chain-customer-review-print", "dev-flow-state-observatory-desktop-light"],
     ],
-    [
-      /BusinessUsability|business-usability/u,
-      ["dev-business-usability-desktop-light"],
-    ],
     [/DrillRecovery|drill-recovery/u, ["dev-drill-recovery-desktop-light"]],
     [
       /FlowState|BusinessChain|FactLedger|status-flows|flow-state-observatory/u,
@@ -807,9 +857,10 @@ function devBrowserScenarioNames(file) {
     [/QualityGateRules|dev-quality-guide/u, ["dev-quality-gates-rules-desktop-light"]],
     [/devQualityGateLayoutScenarios/u, ["dev-quality-gates-layout-desktop-light", "dev-quality-gates-local-diagnostics-desktop-light"]],
     [/QualityGateGovernanceViews|QualityGateEvidenceCharts|QualityGateRunView|DevQualityGatesPage/u, ["dev-quality-gates-layout-desktop-light", "dev-quality-gates-desktop-light", "dev-quality-gates-local-diagnostics-desktop-light", "dev-quality-gates-rules-desktop-light"]],
+    [/devWorkspaceTools|DevWorkspaceSearch|devWorkbenchRecent|DeliveryWorkspace|DevWorkbenchRoutes|DevPageNav|devHub/u, ["dev-workbench-tool-views-desktop", "dev-page-product-engineering-desktop-light"]],
     [/DevProjectSkills|devProjectSkills|dev-project-skills/u, ["dev-project-skills-guidance-desktop-light"]],
-    [/DevVisualization|devVisualization|dev-visualization/u, ["dev-visualization-standards-desktop"]],
-    [/DevDataPreparationPage|devDataPreparation|data-preparation(?:\/|\.css)|useDataPreparation/u, ["dev-data-preparation-workflow-desktop", "dev-data-preparation-4k", "dev-data-preparation-recheck", "dev-quality-menu-navigation-desktop-light", "dev-workbench-contextual-reading-desktop"]],
+    [/DevVisualization|devVisualization|dev-visualization|DevInteractionExamples|devWorkspaceDocumentViews/u, ["dev-visualization-standards-desktop", "dev-visualization-interactions"]],
+    [/DataPreparationReport|devDataPreparation|data-preparation(?:\/|\.css)/u, ["dev-data-preparation-workflow-desktop", "dev-data-preparation-4k", "dev-data-preparation-recheck", "dev-quality-menu-navigation-desktop-light", "dev-workbench-contextual-reading-desktop"]],
     [/flow-state\/(?:FactsView|RuntimeView|WorkflowView|StateRulesView)/u, ["dev-flow-state-details-desktop-light", "dev-flow-state-observatory-instance", "dev-flow-rules-complete"]],
     [/devFlowActionRules|flow-state\/FlowRuleTables/u, ["dev-flow-rules-complete", "dev-flow-action-rules-desktop-light", "dev-material-lifecycle-bom-references-desktop", "dev-business-rules-selection-recovery-desktop"]],
     [/QualityGate|quality-gates/u, ["dev-quality-gates-desktop-light"]],
@@ -817,6 +868,7 @@ function devBrowserScenarioNames(file) {
       /VersionCenter|version-center|pages\/delivery\/version|devDelivery(?:\.mjs|BridgePlugin|PlanLifecycle)|delivery-plan-lifecycle/u,
       ["dev-version-center-overview-evidence-desktop", "dev-version-center-release-evidence-desktop", "dev-version-center-tabs-pagination-desktop", "dev-version-center-plan-lifecycle-desktop"],
     ],
+    [/DevProductCoreTrace|DevProductCoreChanges|devProductCoreChangeRecords|productChangeTrace|devProductChangeRecordsPlugin/u, ["dev-business-navigation-v42-desktop"]],
     [/ProductCore(?:Changes|ChangeRecords|ChangeApi|DecisionDiff|DraftScenarios)|product-core-changes/u, ["dev-product-core-change-drafts"]],
     [/ProductCore|product-core/u, ["dev-page-product-core-desktop-light"]],
     [/DevIntegration|devIntegration|dev-integration/u, ["dev-page-integration-desktop-light"]],
@@ -840,7 +892,7 @@ function devBrowserScenarioNames(file) {
     ],
     [
       /DataPreparation|data-preparation/u,
-      ["dev-page-data-preparation-desktop-light"],
+      ["dev-page-testing-desktop-light"],
     ],
     [
       /CustomerConfig|customer-config/u,
@@ -850,7 +902,6 @@ function devBrowserScenarioNames(file) {
       /DatabaseMigration|RuntimeRecovery|database-migration|runtime-recovery/u,
       ["dev-page-database-migration-desktop-light"],
     ],
-    [/DevHub|devHub|dev-overview/u, ["dev-page-overview-desktop-light"]],
     [
       /DevWorkbenchArea|dev-product-engineering-workflow/u,
       [
@@ -941,6 +992,10 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
   };
   const directTests = new Set();
   let selectWebTests;
+  const mcpFiles = changedFiles.filter((file) =>
+    (file.startsWith("tools/plush-erp-mcp/") && !isDocumentation(file)) ||
+    file === "scripts/qa/plush-erp-mcp.mjs",
+  );
 
   addFixed(state, "diff", "所有改动");
   addAffectedPhaseLabelCheck(
@@ -949,11 +1004,35 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
   );
 
   for (const file of changedFiles) {
+    if (/^web\/src\/common\/components\/diagram\//u.test(file) ||
+        /\/(?:devBusinessChainDesignView|devIntegrationArchitectureSvg|devProjectGraphLayout|devBusinessScenes|businessScenarioMapLayout|BusinessScenarioMap|BusinessChain(?:EdgeLabel|DesignCanvas|DesignViewport|HandoffMap)|BusinessConnectionDiagram|BusinessSceneLanes|DevRelationshipCanvas|devDiagramRouting\.test|diagram(?:Geometry\w*|Native\w+|Inventory|FitMeasurements|Measurements|RoutingAssertions)|mermaidGraphAssertions|devBusinessChainScenarios)\.(?:mjs|jsx)$/u.test(file)) {
+      addNodeTests(state, [
+        "web/scripts/style-l1/diagramGeometry.test.mjs",
+        "web/src/common/components/diagram/mermaidFlowLayout.test.mjs",
+        "web/src/dev-workbench/config/devDiagramRouting.test.mjs",
+        "web/src/dev-workbench/config/devBusinessChainDesignView.test.mjs",
+        "web/src/dev-workbench/config/devBusinessChainProductionDetail.test.mjs",
+      ], file, "T5");
+      addFollowUp(state, "diagram-routing-browser", "T5",
+        "运行 STYLE_L1_SCENARIOS=dev-diagram-geometry,dev-ui-component-directory-search,dev-flow-explorer-scenes,dev-flow-explorer-production-routing,permission-relationship-mermaid-tools-desktop,dev-mermaid-state-rule-coverage,dev-mermaid-definition-coverage,dev-mermaid-business-interaction pnpm --dir web style:l1，检查适应全图时可见内容居中、横竖直连、往返分轨、避障、端口及标签两侧留白。", file);
+    }
+    if (/^web\/src\/common\/components\/diagram\/(?:DiagramConnections\.jsx|diagramConnections\.css)$/u.test(file)) {
+      directTests.add("web/src/common/components/diagram/diagramConnections.test.mjs");
+      directTests.add("web/src/common/components/layout/SplitLayout.test.mjs");
+      addFollowUp(state, "diagram-legend-browser", "T5",
+        "运行 STYLE_L1_SCENARIOS=dev-page-development-resources-desktop-light pnpm --dir web style:l1，核对无向关联图调宽后的节点位置和高亮。", file);
+    }
+    if (touchesConnectionDiagrams(file)) {
+      directTests.add("web/src/dev-workbench/config/devBusinessConnectionRules.test.mjs");
+      if (isDocumentation(file)) {
+        addFollowUp(state, "browser-regression", "T5", devBrowserFollowUpText(file), file);
+      }
+    }
     if (/^web\/src\/common\/components\/navigation\/(?:MainSidebarShell\.jsx|main-sidebar-shell\.css)$/u.test(file)) {
       addFollowUp(state, "main-sidebar-browser", "T5",
         "运行 STYLE_L1_SCENARIOS=dev-workbench-sidebar-selection-desktop-light,desktop-sidebar-collapse,sidebar-account-mobile-dark,dev-ui-component-directory-search pnpm --dir web style:l1，核对工作台与 ERP 的菜单切换、折叠、窄屏抽屉、滚动和组件指南入口。", file);
     }
-    if (/^web\/src\/common\/(?:components\/(?:diagram\/(?:diagramSemantics|DiagramNodeIcon|DiagramTypeLegend|[Dd]iagramViewControls|MermaidDiagram|mermaid|useDiagramPan)|markdown\/index\.jsx)|theme\/erpThemePalette)/u.test(file)) {
+    if (/^web\/src\/common\/(?:components\/(?:diagram\/(?:diagramSemantics|DiagramNodeIcon|DiagramTypeLegend|[Dd]iagramViewControls|DiagramViewer|MermaidRenderer|mermaid|useDiagramPan)|markdown\/index\.jsx)|theme\/erpThemePalette)/u.test(file)) {
       addNodeTests(state, [
         "web/src/common/components/diagram/mermaid.test.mjs",
         "web/src/common/components/diagram/mermaidSemantics.test.mjs",
@@ -998,10 +1077,14 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
       addFollowUp(state, "business-toolbar-composition-browser", "T5",
         "运行 STYLE_L1_SCENARIOS=business-toolbar-composition-purchase,business-toolbar-composition-sales,business-toolbar-composition-history,business-toolbar-dynamic-options-growth,business-toolbar-form-entry,warehouse-layout-all-views,warehouse-layout-dark-split,warehouse-workbench-control-parity,warehouse-outbound-cold-entry-stability,inventory-visible-copy-desktop pnpm --dir web style:l1，并分别验证 WebKit 与 Chromium；核对职责分组、稳定挂载、查询恢复、动态名单增长、窄屏、工具菜单、分栏与表头吸顶，设计标注不得进入业务页面。", file);
     }
-    if (/BusinessDetails(?:Modal|Reading)\.jsx|BusinessFormBody\.jsx|BusinessAttachmentPanel\.jsx|components\/navigation\/Directory\.jsx|business-modals\.css|OutsourcingOrdersPage\.jsx|outsourcingReturnProgressScenarios\.mjs/u.test(file)) {
+    if (/BusinessDetails(?:Modal|Reading)\.jsx|BusinessFormBody\.jsx|BusinessAttachmentPanel\.jsx|components\/navigation\/Directory\.jsx|business-(?:modals|attachments)\.css|OutsourcingOrdersPage\.jsx|OutsourcingReturnProgress\.jsx|IncomingCheckItems\.jsx|QualityInspectionsPage\.jsx|OperationalFactsPage\.jsx|(?:businessDetails|outsourcingReturnProgress)Scenarios\.mjs/u.test(file)) {
       addNodeTests(state, ["web/src/erp/components/business-list/BusinessDetailsModal.behavior.test.mjs", "web/src/erp/components/business-list/BusinessFormBody.test.mjs"], file, "T5");
       addFollowUp(state, "business-details-directory-browser", "T5",
-        "运行 STYLE_L1_SCENARIOS=business-details-wide-light,outsourcing-return-progress-desktop,outsourcing-return-progress-limited-warehouse,outsourcing-details-order-only,business-details-permission-hidden-desktop,dev-workbench-document-and-guide-menus pnpm --dir web style:l1，核对一屏详情、宽窄布局、滚动高亮、可见权限和共用目录标题。", file);
+        "运行 STYLE_L1_SCENARIOS=business-details-wide-light,business-details-receivable,business-document-history-quality,outsourcing-return-progress-desktop,outsourcing-return-progress-limited-warehouse,outsourcing-details-order-only,business-details-permission-hidden-desktop,dev-workbench-document-and-guide-menus pnpm --dir web style:l1，核对单区直读、多区宽窄布局、状态记录返回、滚动高亮、可见权限和共用目录标题。", file);
+    }
+    if (/BusinessDetails(?:Modal|Reading)\.jsx|WarehouseProductionWorkPage\.jsx|InventoryOperationDetails\.jsx|InventoryLedgerPage\.jsx|(?:warehouseProductionWork|warehouseDraftPage)Scenarios\.mjs/u.test(file)) {
+      addFollowUp(state, "warehouse-details-browser", "T5",
+        "运行 STYLE_L1_SCENARIOS=warehouse-finished-goods-receipt-desktop,warehouse-finished-goods-receipt-narrow,warehouse-production-return-and-packing-desktop,warehouse-draft-page-cycle_count,warehouse-draft-page-transfer,warehouse-draft-page-manual_adjustment pnpm --dir web style:l1，核对仓库进度弹窗的关闭与焦点恢复，以及库存作业明细和状态记录。", file);
     }
     if (/BusinessListLayout\.jsx|BusinessSwitchContent\.jsx|businessSwitchContent\.css|BusinessVisualizationFrame\.jsx|business-(?:tables|visualizations)\.css|businessTableAssertions\.mjs|businessToolbarCompositionScenarios\.mjs/u.test(file)) {
       addFollowUp(state, "business-list-surface-spacing-browser", "T5",
@@ -1120,6 +1203,8 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     }
     if ([
       "web/src/dev-workbench/components/WorkbenchPattern.jsx",
+      "web/src/dev-workbench/components/WorkbenchRecordList.jsx",
+      "web/src/dev-workbench/components/WorkbenchObject.jsx",
       "web/src/dev-workbench/styles/dev-workbench-pattern.css",
     ].includes(file)) {
       addNodeTests(state, [
@@ -1129,13 +1214,26 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
         "web/src/dev-workbench/styles/dev-quality-gates.test.mjs",
       ], file, "T5");
       addFollowUp(state, "browser-regression", "T5",
-        "运行 STYLE_L1_SCENARIOS=dev-workbench-action-placement-desktop-light,dev-page-product-core-desktop-light,dev-page-integration-desktop-light,dev-page-testing-desktop-light,dev-page-business-chain-audit-desktop-light,dev-pressure-desktop,dev-testing-ci-results-desktop-light,dev-testing-report-layout-desktop-light,dev-quality-gates-layout-desktop-light,dev-server-verification-layout-desktop-light,dev-data-preparation-workflow-desktop,dev-data-preparation-4k,dev-flow-state-details-desktop-light,dev-flow-state-observatory-instance,dev-flow-rules-complete,dev-project-skills-guidance-desktop-light pnpm --dir web style:l1，核对实际页面的搜索恢复、回执轨迹、失败重试、证据时效及桌面布局。",
+        "运行 STYLE_L1_SCENARIOS=dev-workbench-action-placement-desktop-light,dev-page-product-core-desktop-light,dev-page-integration-desktop-light,dev-page-testing-desktop-light,dev-page-business-chain-audit-desktop-light,dev-pressure-desktop,dev-testing-gitlab-entry-desktop-light,dev-testing-report-layout-desktop-light,dev-quality-gates-layout-desktop-light,dev-server-verification-layout-desktop-light,dev-data-preparation-workflow-desktop,dev-data-preparation-4k,dev-flow-state-details-desktop-light,dev-flow-state-observatory-instance,dev-flow-rules-complete,dev-project-skills-guidance-desktop-light pnpm --dir web style:l1，核对实际页面的搜索恢复、回执轨迹、失败重试、证据时效及桌面布局。",
         file);
+    }
+    if (/DevTesting(?:ProcessMap|ProcessRoute|Walkthrough|BusinessChains)\.jsx|devTestingGuideScenarios\.mjs/u.test(file)) {
+      addNodeTests(state, [
+        "web/dev-server/devQaTestingProjectMap.test.mjs",
+        "web/src/dev-workbench/config/devTestingStrategy.test.mjs",
+        "web/src/dev-workbench/config/devTestingBusinessChains.test.mjs",
+      ], file, "T5");
     }
     if (/QualityGateRules|devQualityGateGuide|DevCiWorkflowGuide|devCiWorkflow/u.test(file)) {
       addNodeTests(state, [
         "web/src/dev-workbench/config/devQualityGateGuide.test.mjs",
         "web/src/dev-workbench/config/devCiWorkflow.test.mjs",
+      ], file, "T5");
+    }
+    if (/[Dd]evTestingOverview|devWorkspaceTools|DevEvidenceNavigation|devWorkbenchRecent|useLocalDiagnostics/u.test(file)) {
+      addNodeTests(state, [
+        "web/src/dev-workbench/config/devTestingOverview.test.mjs",
+        "web/src/dev-workbench/config/devHub.test.mjs",
       ], file, "T5");
     }
     if (/devWorkbenchRequest|devQualityGates|DevQualityGatesPage|DevVerificationEvidence|devVerificationEvidence/u.test(file)) {
@@ -1151,9 +1249,14 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
         "web/src/dev-workbench/config/devTesting.test.mjs",
       ], file, "T5");
     }
-    if (/\/(?:DevTestingPage\.jsx|DevTestingOverview\.jsx|DevVerificationArchive\.jsx|ServerCiEvidencePanel\.jsx|devTesting(?:Overview)?\.mjs)$/u.test(file)) {
+    if (/\/(?:DevPageHeader\.jsx|DevTestingPage\.jsx|dev-quality-workflow\.css|devTestingOverviewAssertions\.mjs)$/u.test(file)) {
       addFollowUp(state, "browser-regression", "T5",
-        "运行 STYLE_L1_SCENARIOS=dev-testing-ci-results-desktop-light,dev-testing-report-layout-desktop-light pnpm --dir web style:l1，核对同提交 CI、浏览器回归作业、原位返回和已有专项报告。",
+        "运行 STYLE_L1_SCENARIOS=dev-testing-gitlab-entry-desktop-light pnpm --dir web style:l1，核对统一 GitLab 跳转与验证概览。",
+        file);
+    }
+    if (/\/(?:DevTestingPage\.jsx|DevTestingOverview\.jsx|DevVerificationArchive\.jsx|devTesting(?:Overview)?\.mjs)$/u.test(file)) {
+      addFollowUp(state, "browser-regression", "T5",
+        "运行 STYLE_L1_SCENARIOS=dev-testing-gitlab-entry-desktop-light,dev-testing-report-layout-desktop-light pnpm --dir web style:l1，核对统一入口、原位返回和已有专项报告。",
         file);
     }
     if (/standaloneWorkbench|standalone\.jsx|vite\.workbench|workbench\.html|DevTestingPage|DevQualityGatesPage|DevVerificationEvidence|DevUIBusinessToolbarExample|DevUIBusinessTabComparison|devToolbarExample|dev-ui-toolbar-example\.css/u.test(file)) {
@@ -1272,6 +1375,13 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     if (MIGRATION_CONTRACT_PATHS.has(file)) {
       addFixed(state, "migrationContracts", file);
     }
+    if (/^web\/src\/common\/components\/(?:drawer\/AppDrawer\.jsx|layout\/(?:SidePanelLayout\.jsx|sidePanelLayout\.css))$/u.test(file) || SPLIT_LAYOUT_SOURCE.test(file)) {
+      directTests.add("web/src/common/components/layout/SidePanelLayout.test.mjs");
+      addFollowUp(state, "side-panel-browser", "T5",
+        "运行 STYLE_L1_SCENARIOS=task-side-panel,dev-side-panel,business-split-task-drawer-recovery-light,business-split-overlays-light pnpm --dir web style:l1，核对实时调宽、窄屏恢复、任务草稿与双工作区隔离。", file);
+      directTests.add("web/src/common/components/layout/SplitLayout.test.mjs");
+      directTests.add("web/src/dev-workbench/components/WorkbenchPattern.test.mjs");
+    }
     if (isDevPageGovernancePath(file)) {
       directTests.add(DEV_PAGE_GOVERNANCE_TEST);
     }
@@ -1299,9 +1409,17 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     if (isDocumentation(file)) {
       addFixed(state, "docs", file);
       addFixed(state, "skillHealth", file);
+      if (/^\.agents\/skills\/[^/]+\/SKILL\.md$/u.test(file)) {
+        directTests.add("web/src/dev-workbench/config/devProjectSkills.test.mjs");
+      }
       if (file.startsWith("server/docs/database/")) {
         directTests.add(SCHEMA_DOCS_TEST);
       }
+      continue;
+    }
+
+    if (mcpFiles.includes(file)) {
+      directTests.add("scripts/qa/plush-erp-mcp.test.mjs");
       continue;
     }
 
@@ -1484,6 +1602,10 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
       continue;
     }
 
+    if (/^web\/(?:dev-server\/(?:devProductChange(?:Database|RecordsPlugin)|productChange(?:Cli|Trace))|src\/dev-workbench\/(?:config\/devProductCoreChangeRecords|components\/DevProductCoreTrace|pages\/DevProductCoreChanges))\.(?:mjs|jsx)$/u.test(file)) {
+      directTests.add("web/dev-server/productChangeTrace.test.mjs");
+      directTests.add("web/dev-server/productChangeCli.test.mjs");
+    }
     if (file.startsWith("web/src/")) {
       const isDevWorkbenchSource = file.startsWith("web/src/dev-workbench/");
       if (file.endsWith(".test.mjs")) {
@@ -1542,7 +1664,7 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
           state,
           "browser-regression",
           "T5",
-          isDevWorkbenchSource
+          isDevWorkbenchSource || SPLIT_LAYOUT_SOURCE.test(file)
             ? devBrowserFollowUpText(file)
             : "选择受影响的 STYLE_L1_SCENARIOS 运行浏览器回归；共享布局、全局样式或无法可靠映射场景时扩大到完整 style:l1。",
           file,
@@ -1749,6 +1871,19 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
       }
     }
     addNodeTests(state, directTests, "改动文件或同名实现的直接测试");
+  }
+
+  // The normal full gate runs the portable lock contract, not the isolated adapter suite.
+  if (mcpFiles.length) {
+    const viewer = mcpFiles.some((file) => file.includes("/visualization/") ||
+      /\/(?:package(?:-lock)?\.json|plush-erp-mcp\.mjs)$/u.test(file));
+    const scope = viewer ? "T5" : "T2";
+    const check = command("mcp-integration", scope,
+      viewer ? "隔离安装 MCP 并验证服务和查看器" : "隔离安装 MCP 并验证服务",
+      "node", ["scripts/qa/plush-erp-mcp.mjs", ...(viewer ? ["--viewer"] : [])]);
+    state.affectedScopes.add(scope);
+    state.commands.set(check.id, check);
+    for (const file of mcpFiles) addReason(state, check.id, file);
   }
 
   const commands = [...state.commands.values()]

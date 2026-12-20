@@ -1,6 +1,5 @@
 import { expect as expectLocator } from 'playwright/test'
 import { setERPFormDisplay } from './themeAssertions.mjs'
-import { assertCompactSettingsModal } from './compactSettingsAssertions.mjs'
 import { createBOMToolbarScenarios } from './bomToolbarScenarios.mjs'
 import { clickBOMMaterialAction, clickBOMPartAction } from './bomToolbarActions.mjs'
 import {
@@ -10,8 +9,8 @@ import {
 import { styleRpcResult } from './rpcMockResult.mjs'
 import { createBOMImportWorkbookFixture } from './bomImportWorkbookFixture.mjs'
 import { assertSingleTableScrollbar, tableScrollButtons } from './tableScrollControlAssertions.mjs'
-import { createLineItemUnitAssertions } from './lineItemUnitAssertions.mjs'
-import { assertLineItemGroupHeaderInteraction } from './businessLineItemDisclosureAssertions.mjs'
+import { createBOMImportTypingScenarios } from './bomImportTypingScenarios.mjs'
+import { createBOMEntryScenario, createBOMSourceScenario } from './bomEntryScenario.mjs'
 import { createBOMMaterialMatchingScenarios, installBOMMaterialMatchingMocks } from './bomMaterialMatchingScenarios.mjs'
 import { createBOMMaterialDropdownStabilityScenarios } from './bomMaterialDropdownStabilityScenarios.mjs'
 import { createBOMImportPreviewScenarios } from './bomImportPreviewScenarios.mjs'
@@ -77,7 +76,8 @@ async function dispatchPartsPaste(input, text) {
 
 export async function verifyBOMMaterialGroups(
   page,
-  { assert, expectHeading, expectText }
+  { assert, expectHeading, expectText },
+  { canCreateMaterial = true } = {}
 ) {
   await expectHeading(page, '物料清单（BOM）')
   await expectText(page, 'BOM-STYLE-DRAFT')
@@ -89,10 +89,7 @@ export async function verifyBOMMaterialGroups(
   await modal.waitFor({ state: 'visible' })
   const groups = modal.locator('.erp-bom-material-group')
   await groups.first().waitFor({ state: 'visible' })
-  await createLineItemUnitAssertions({ assert }).assertLineItemFooterFollowsModalScroll(
-    modal,
-    { scenarioName: 'bom-material-groups-desktop' }
-  )
+  await expectLocator(modal.locator('.erp-business-form-page__footer .erp-bom-stats')).toContainText('3 组')
   const partsScroll = modal.locator('.erp-bom-parts-scroll')
   const hasHorizontalOverflow = await partsScroll.evaluate(
     (node) => node.scrollWidth > node.clientWidth + 1
@@ -109,17 +106,17 @@ export async function verifyBOMMaterialGroups(
   }
   assert.equal(await groups.count(), 3)
   await assertBOMEditorDensity(modal)
-  await assertLineItemGroupHeaderInteraction(page, modal)
+  assert.equal(await modal.locator('.erp-line-item-group-heading, .erp-bom-material-group__summary').count(), 0)
   assert.equal(
     await modal.getByRole('button', { name: '新建物料', exact: true }).count(),
-    await modal.getByRole('combobox', { name: /^物料名称 /u }).count(),
-    '每个可见物料选择旁保留一个明确的新建入口'
+    canCreateMaterial ? await modal.locator('input[role="combobox"][aria-label^="物料名称 "]:visible').count() : 0,
+    canCreateMaterial ? '每个可见物料选择旁保留一个明确的新建入口' : '无建档权限时物料名称旁不显示新建入口'
   )
   assert.equal(
     await modal.getByText('生产工序归属', { exact: true }).count(),
     0
   )
-  await modal.locator('input[id$="quantity_text"]').fill('1012')
+  await modal.locator('input[id$="quantity_text"]:visible, input[aria-label="本版计算数量"]:visible').fill('1012')
   const first = groups.first()
   await first.getByLabel('单位用量 1', { exact: true }).fill('0.125')
   await first.getByLabel('损耗 % 1', { exact: true }).fill('10')
@@ -169,7 +166,7 @@ export async function verifyBOMMaterialGroups(
   })
   assert.ok(metrics.scrollWidth <= metrics.editorWidth, JSON.stringify(metrics))
   assert.equal(metrics.tableHeadCount, 1)
-  assert.equal(metrics.materialRowSpan, 4)
+  assert.equal(metrics.materialRowSpan, 3)
   assert.equal(await page.locator('.ant-modal-mask:visible').count(), 0)
   assert.equal(metrics.scrollable, 'auto')
   return modal
@@ -271,7 +268,10 @@ export function createBOMMaterialGroupsScenarios(deps) {
     },
   ]
   return [
+    createBOMEntryScenario(deps, scenarios[0]),
+    createBOMSourceScenario(deps, scenarios[0]),
     ...createBOMImportPreviewScenarios(deps),
+    ...createBOMImportTypingScenarios(scenarios[0]),
     ...createBOMMaterialDropdownStabilityScenarios(deps),
     ...createBOMMaterialMatchingScenarios(deps),
     ...scenarios,
@@ -294,10 +294,8 @@ export function createBOMMaterialGroupsScenarios(deps) {
           name: '添加物料',
           exact: true,
         })
-        await createLineItemUnitAssertions({ assert }).assertLineItemFooterFollowsModalScroll(
-          editor,
-          { scenarioName: 'bom-material-groups-before-selection' }
-        )
+        await expectLocator(editor.locator('.erp-sales-order-lines-form__head').getByRole('button', { name: '添加物料', exact: true })).toBeVisible()
+        await expectLocator(editor.locator('.erp-business-form-page__footer .erp-bom-stats')).toContainText('0 组')
         await addMaterial.click()
         await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '物料名称 1')
         for (let count = 2; count <= 3; count += 1) {
@@ -334,7 +332,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
         )
         assert.equal(
           await first.locator('.erp-bom-material-cell').first().getAttribute('rowspan'),
-          '6'
+          '5'
         )
 
         await addMaterial.click()
@@ -469,10 +467,8 @@ export function createBOMMaterialGroupsScenarios(deps) {
         await page.getByRole('dialog', { name: '从 Excel 新建 BOM', exact: true }).getByRole('button', { name: '带入编辑', exact: true }).click()
         const editor = page.locator('.erp-business-form-page:not([hidden])')
         await editor.waitFor({ state: 'visible' })
-        deps.assert.equal(
-          await editor.locator('tr[data-bom-part-index]').count(),
-          2
-        )
+        await expectLocator(editor).toHaveAttribute('aria-busy', 'false')
+        await expectLocator(editor.locator('tr[data-bom-part-index]')).toHaveCount(2)
         deps.assert.equal(
           await editor.getByLabel('加工基础 1', { exact: true }).inputValue(),
           ''
@@ -699,7 +695,11 @@ export function createBOMMaterialGroupsScenarios(deps) {
         const unresolved = groups.nth(1)
         const parts = unresolved.locator('tr[data-bom-part-index]')
         assert.equal(await parts.count(), 2)
-        await editor.getByRole('button', { name: '展开尚未建档材料', exact: true }).first().click()
+        await expectLocator(unresolved.getByRole('button', { name: '收起第 2 行物料的部位' })).toHaveAttribute('aria-expanded', 'true')
+        await unresolved.getByRole('button', { name: '收起第 2 行物料的部位' }).click()
+        await expectLocator(parts.nth(1)).toBeHidden()
+        await unresolved.getByRole('button', { name: '展开第 2 行物料的部位' }).click()
+        await expectLocator(parts.nth(1)).toBeVisible()
         assert.equal(
           await unresolved
             .getByRole('combobox', { name: /^物料名称 / })
@@ -727,12 +727,12 @@ export function createBOMMaterialGroupsScenarios(deps) {
         )
         assert.ok(
           (await unresolved.innerText()).includes(
-            '总用量：113.58024679'
+            '组计 113.58024679'
           )
         )
         await unresolved.getByLabel('单位用量 3', { exact: true }).fill('0.25')
         await parts.nth(1).getByText('27.5', { exact: true }).waitFor()
-        assert.ok((await unresolved.innerText()).includes('总用量：127.5'))
+        assert.ok((await unresolved.innerText()).includes('组计 127.5'))
 
         await clickBOMMaterialAction(unresolved, '添加部位')
         assert.equal(await groups.count(), 3)
@@ -762,13 +762,13 @@ export function createBOMMaterialGroupsScenarios(deps) {
             contained:
               node.clientWidth <=
               node.closest('.erp-business-form-page').clientWidth,
-            materialRowSpan: node.querySelectorAll('.erp-bom-material-group')[1].querySelector('td').rowSpan,
+            materialRowSpan: node.querySelectorAll('.erp-bom-material-group')[1].querySelector('.erp-bom-material-cell').rowSpan,
             overflowX: getComputedStyle(node).overflowX,
           }))
         assert.deepEqual(metrics, {
           overflow: 0,
           contained: true,
-          materialRowSpan: 3,
+          materialRowSpan: 2,
           overflowX: 'auto',
         })
         await page.screenshot({
@@ -992,7 +992,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
           '0.037'
         )
         await row(0).getByText('78.6324', { exact: true }).waitFor()
-        await group.getByText('0.052', { exact: false }).waitFor()
+        await expectLocator(group.locator('.erp-bom-subtotal')).toHaveAttribute('title', '单位用量合计 0.052')
         deps.assert.equal(
           await group.locator('input[aria-label^="物料名称 "]').count(),
           1
@@ -1239,39 +1239,22 @@ export function createBOMMaterialGroupsScenarios(deps) {
           () => document.activeElement?.textContent.trim() === '新建物料并使用'
         )
         await createButton.press('Enter')
-        const create = page
-          .getByRole('dialog')
-          .filter({ hasText: '新建物料并使用' })
-          .last()
-        await create.waitFor({ state: 'visible' })
-        await assertCompactSettingsModal(page, create, deps.assert, { label: 'material-create-desktop' })
-        deps.assert.equal(await create.getByRole('heading').count(), 0, '快捷建档保持平铺字段')
+        const right = page.locator('[data-erp-split-pane="right"]')
+        const create = right.locator('.erp-business-form-page:not([hidden])')
+        await create.getByRole('button', { name: '保存并使用', exact: true }).waitFor()
+        deps.assert.equal(await page.getByRole('dialog').count(), 0)
         await dropdown.waitFor({ state: 'hidden' })
-        await create.getByRole('button', { name: '新建并使用', exact: true }).click()
+        await create.getByRole('button', { name: '保存并使用', exact: true }).click()
         await create.getByText('请填写名称', { exact: true }).waitFor()
-        await page.waitForFunction(() => document.activeElement?.id === 'name')
+        await expectLocator(create.getByLabel('名称', { exact: true })).toBeFocused()
         deps.assert.equal(await page.locator('.erp-feedback-message').count(), 0)
         await create.getByLabel('名称', { exact: true }).fill('尚未保存的样例物料')
-        await create.locator('.ant-modal-footer .ant-btn-default').click()
-        const discard = page.locator('.ant-modal-confirm:visible')
-        await discard.getByRole('button', { name: '继续编辑', exact: true }).click()
-        await discard.waitFor({ state: 'hidden' })
-        deps.assert.equal(await create.getByLabel('名称', { exact: true }).inputValue(), '尚未保存的样例物料')
-        await create.locator('.ant-modal-footer .ant-btn-default').click()
-        await discard.getByRole('button', { name: '放弃修改', exact: true }).click()
+        await create.getByRole('button', { name: '返回列表', exact: true }).click()
         await create.waitFor({ state: 'hidden' })
-        await page.waitForFunction(
-          () =>
-            document.activeElement?.getAttribute('aria-label') === '物料名称 1'
-        )
         deps.assert.equal(await selectedMaterial.innerText(), originalMaterial)
-        deps.assert.equal(await dropdown.count(), 0)
-        await material.fill('找不到的模拟物料')
-        await expectLocator(dropdown.locator('.ant-select-item-option')).toHaveCount(1)
-        deps.assert.ok((await dropdown.locator('.ant-select-item-option').innerText()).includes(originalMaterial), '无其他搜索结果时保留当前已选档案的显示')
-        await createButton.click()
-        await create.waitFor({ state: 'visible' })
-        await create.locator('input[id="name"]').fill('模拟新建短毛绒')
+        await right.getByRole('button', { name: '继续编辑', exact: true }).click()
+        await expectLocator(create.getByLabel('名称', { exact: true })).toHaveValue('尚未保存的样例物料')
+        await create.getByLabel('名称', { exact: true }).fill('模拟新建短毛绒')
         await create
           .locator('.ant-select')
           .filter({ has: page.getByLabel('库存类别', { exact: true }) })
@@ -1327,15 +1310,15 @@ export function createBOMMaterialGroupsScenarios(deps) {
           .filter({ hasText: 'SUP-STYLE-L1' })
           .filter({ hasText: '样式供应商' })
           .click()
-        await create.locator('input[id="supplier_item_no"]').fill('Q-001')
+        await create.getByLabel('厂商料号', { exact: true }).fill('Q-001')
         await create
           .locator('.erp-material-color-suggested-input input')
           .fill('C01 米白')
-        await create.locator('input[id="spec"]').fill('1.5 米宽')
-        await create.getByLabel('默认单位', { exact: true }).click()
+        await create.getByLabel('规格', { exact: true }).fill('1.5 米宽')
+        await create.getByLabel('默认单位', { exact: true }).focus()
         await create.getByLabel('默认单位', { exact: true }).press('ArrowDown')
         await create.getByLabel('默认单位', { exact: true }).press('Enter')
-        await create.locator('input[id="spec"]').focus()
+        await create.getByLabel('规格', { exact: true }).focus()
         await page.waitForFunction(() =>
           [...document.querySelectorAll('.ant-select-dropdown')].every(
             (node) => getComputedStyle(node).display === 'none'
@@ -1345,7 +1328,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
           path: `${deps.outputDir}/bom-material-classification-form.png`,
           fullPage: true,
         })
-        await create.locator('.ant-modal-footer .ant-btn-primary').click()
+        await create.getByRole('button', { name: '保存并使用', exact: true }).click()
         await create.waitFor({ state: 'hidden', timeout: 10000 })
         const first = modal.locator('.erp-bom-material-group').first()
         await page.screenshot({
@@ -1403,28 +1386,23 @@ export function createBOMMaterialGroupsScenarios(deps) {
       viewport: { width: 390, height: 720 },
       verify: async (page) => {
         await page.getByText('BOM-STYLE-DRAFT', { exact: true }).dblclick()
-        const editor = page.locator('.erp-business-form-page:not([hidden])').last()
+        const editor = page.locator('.erp-bom-editor')
         const material = editor.getByRole('combobox', { name: '物料名称 1', exact: true })
         await material.press('ArrowDown')
         await page.locator('.ant-select-dropdown:visible').getByRole('button', { name: '新建物料并使用', exact: true }).click()
-        const create = page.getByRole('dialog').filter({ hasText: '新建物料并使用' }).last()
-        const metrics = await assertCompactSettingsModal(page, create, deps.assert, { label: 'material-create-narrow' })
-        deps.assert.equal(metrics.fields, 11, '快捷新建保留完整物料字段')
-        deps.assert.equal(await create.getByRole('heading').count(), 0)
+        const right = page.locator('[data-erp-split-pane="right"]')
+        const create = right.locator('.erp-business-form-page:not([hidden])')
+        await create.getByRole('button', { name: '保存并使用', exact: true }).waitFor()
+        deps.assert.equal(await page.getByRole('dialog').count(), 0)
         await create.getByLabel('名称', { exact: true }).fill('尚未保存的窄屏物料')
-        await page.setViewportSize({ width: 360, height: 320 })
-        await assertCompactSettingsModal(page, create, deps.assert, { label: 'material-create-short' })
-        await expectLocator(create.getByRole('button', { name: '新建并使用', exact: true })).toBeInViewport()
+        await page.setViewportSize({ width: 360, height: 480 })
         await create.getByLabel('厂商料号', { exact: true }).fill('LONG-SUPPLIER-'.repeat(10))
-        await expectLocator(create.getByRole('button', { name: '取消', exact: true })).toBeInViewport()
-        await create.screenshot({ path: `${deps.outputDir}/bom-material-create-short.png` })
-        await create.getByRole('button', { name: '取消', exact: true }).click()
-        const discard = page.locator('.ant-modal-confirm:visible')
-        await discard.getByRole('button', { name: '继续编辑', exact: true }).click()
+        await expectLocator(create.getByRole('button', { name: '保存并使用', exact: true })).toBeInViewport()
+        await page.screenshot({ path: `${deps.outputDir}/bom-material-create-short.png` })
+        await create.getByRole('button', { name: '返回列表', exact: true }).click()
+        await right.getByRole('button', { name: '继续编辑', exact: true }).click()
         await expectLocator(create.getByLabel('名称', { exact: true })).toHaveValue('尚未保存的窄屏物料')
-        await create.getByRole('button', { name: '取消', exact: true }).click()
-        await discard.getByRole('button', { name: '放弃修改', exact: true }).click()
-        await expectLocator(create).toBeHidden()
+        await page.locator('.erp-split-switcher').getByText('左栏', { exact: true }).click()
         await expectLocator(editor).toBeVisible()
       },
     },
@@ -1438,7 +1416,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
         ),
       },
       verify: async (page) => {
-        const editor = await verifyBOMMaterialGroups(page, deps)
+        const editor = await verifyBOMMaterialGroups(page, deps, { canCreateMaterial: false })
         const material = editor.getByRole('combobox', {
           name: '物料名称 1',
           exact: true,

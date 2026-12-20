@@ -40,23 +40,19 @@ export function validateTransactionTarget(options) {
     profile: "browser-actions",
     runID: options.runID,
   });
-  for (const key of ["backendURL", "baseURL"]) {
-    assert.equal(
-      browserWriteOrigin(options[key]),
-      options[key],
-      `${key} must be an exact loopback origin`,
-    );
-  }
+  assert.equal(browserWriteOrigin(options.backendURL), options.backendURL, "backendURL must be an exact loopback origin");
   assert.notEqual(
     new URL(options.backendURL).port,
     "8300",
     "shared backend is forbidden",
   );
-  const webPort = Number(new URL(options.baseURL).port);
-  assert.ok(
-    webPort >= 15200 && webPort <= 15299,
-    "use a dedicated auxiliary frontend port",
-  );
+  if (options.apiOnly === true) {
+    assert.equal(options.baseURL, undefined, "API-only acceptance cannot specify a frontend");
+  } else {
+    assert.equal(browserWriteOrigin(options.baseURL), options.baseURL, "baseURL must be an exact loopback origin");
+    const webPort = Number(new URL(options.baseURL).port);
+    assert.ok(webPort >= 15200 && webPort <= 15299, "use a dedicated auxiliary frontend port");
+  }
   assert.match(options.runID, /^[a-z0-9_]{3,24}$/u);
 }
 
@@ -88,7 +84,7 @@ export function createTransactionClient(options) {
     ).trim();
     return value ? JSON.parse(value) : null;
   }
-  async function raw(actor, domain, method, params = {}) {
+  async function raw(actor, domain, method, params = {}, captureHTTP) {
     assert.ok(verified, "verify runtime identity before API access");
     const response = await fetch(`${options.backendURL}/rpc/${domain}`, {
       method: "POST",
@@ -107,8 +103,17 @@ export function createTransactionClient(options) {
         params,
       }),
     });
-    assert.equal(response.status, 200, `${domain}.${method} HTTP status`);
-    const body = await response.json();
+    const requestID = response.headers.get("x-request-id");
+    let body;
+    if (captureHTTP) {
+      const text = await response.text();
+      captureHTTP({ status: response.status, contentType: response.headers.get("content-type"), requestID, body: text });
+      assert.equal(response.status, 200, `${domain}.${method} HTTP status`);
+      body = JSON.parse(text);
+    } else {
+      assert.equal(response.status, 200, `${domain}.${method} HTTP status`);
+      body = await response.json();
+    }
     assert.ok(
       body.result && Number.isInteger(body.result.code),
       `${method} requires a business result`,
@@ -118,7 +123,7 @@ export function createTransactionClient(options) {
       domain,
       method,
       code: body.result.code,
-      requestID: response.headers.get("x-request-id"),
+      requestID,
     });
     return body.result;
   }
@@ -159,6 +164,7 @@ export function createTransactionClient(options) {
     return data;
   }
   async function verifyFrontend() {
+    assert.notEqual(options.apiOnly, true, "API-only acceptance cannot verify a frontend");
     assert.ok(
       verified && tokens.has("admin"),
       "verify and authenticate the isolated backend first",
@@ -220,7 +226,7 @@ export async function prepareTransactionSalesOrder(client, options, fixture) {
     { limit: 100 },
   );
   const product = products.find(
-    (item) => item.is_active && item.default_unit_id,
+    (item) => item.is_active && item.default_unit_id && (!fixture.productID || item.id === fixture.productID),
   );
   assert.ok(product);
   const { product_sku: sku } = await client.rpc(
@@ -290,6 +296,11 @@ export async function prepareTransactionSalesOrder(client, options, fixture) {
 }
 
 export async function prepareTransactionFixture(client, options) {
+  const configHash = await prepareTransactionRoles(client, options);
+  return prepareTransactionPurchase(client, options, configHash);
+}
+
+export async function prepareTransactionRoles(client, options) {
   for (const role of [
     "admin",
     "purchase",
@@ -365,7 +376,7 @@ export async function prepareTransactionFixture(client, options) {
   assert.equal(session.source, "active_customer_config_revision");
   assert.equal(session.configHash, validation.config_hash);
 
-  return prepareTransactionPurchase(client, options, validation.config_hash);
+  return validation.config_hash;
 }
 
 export async function prepareTransactionPurchase(client, options, configHash) {
@@ -708,6 +719,7 @@ export async function prepareTransactionProductionSource(
   options,
   fixture,
 ) {
+  const quantity = fixture.productionQuantity ?? 2;
   const prefix = `${fixture.prefix}-${options.mobile ? "MP" : "DP"}`;
   const salesOrder = await prepareTransactionSalesOrder(client, options, {
     ...fixture,
@@ -733,7 +745,7 @@ export async function prepareTransactionProductionSource(
   assert.ok(warehouse);
   await assignTransactionWarehouseScopes(
     client,
-    [fixture.warehouse.id, warehouse.id],
+    [fixture.warehouse.id, warehouse.id, ...(fixture.extraWarehouseIDs ?? [])],
     ["warehouse", "quality", "sales", "production", "pmc"],
   );
   let bom = (
@@ -747,6 +759,7 @@ export async function prepareTransactionProductionSource(
           loss_rate: "0",
           position: "裁片用料",
         },
+        ...(fixture.extraRequirements ?? []),
       ],
     })
   ).bom_version;
@@ -861,10 +874,10 @@ export async function prepareTransactionProductionSource(
             material_id: fixture.material.id,
             process_id: process.id,
             unit_id: fixture.material.default_unit_id,
-            outsourcing_quantity: "2",
+            outsourcing_quantity: String(quantity),
             processing_item: "裁片加工",
             unit_price: "1",
-            amount: "2",
+            amount: String(quantity),
           },
         ],
       },
@@ -899,7 +912,7 @@ export async function prepareTransactionProductionSource(
     finishedWarehouse: warehouse,
     contract,
     contractItem: contractItems[0],
-    quantity: 2,
+    quantity,
   };
 }
 

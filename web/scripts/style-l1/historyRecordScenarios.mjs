@@ -1,10 +1,13 @@
-import { readFile } from 'node:fs/promises'
+import { verifyColumnDivider } from './splitDividerAssertions.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
-import { openBusinessTableTool } from './businessTableTools.mjs'
+import { openBusinessTableTool, readListWorkbook } from './businessTableTools.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { yoyoosunRoleFlowMatrix } from '../../../config/customers/yoyoosun/roleFlowMatrix.mjs'
 import { businessModuleDefinitions } from '../../src/erp/config/businessModules.mjs'
 import { navigationItemRegistry } from '../../src/erp/config/seedData.mjs'
+import { assertDocumentHistory } from './documentHistoryAssertions.mjs'
+import { clickTaskCardContent } from './taskCopyAssertions.mjs'
+import { assertBusinessTextContrast } from './businessViewDetailAssertions.mjs'
 import { assertGroupedSelectHierarchy } from './groupedSelectAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
@@ -40,10 +43,10 @@ export function createHistoryRecordScenarios(deps) {
     { key: 'warehouse', roles: ['warehouse'], allowed: false, checkModuleHistory: true },
     { key: 'quality', roles: ['quality'], allowed: false },
     { key: 'production-manager', roles: ['production'], allowed: true },
-    { key: 'production-executor', roles: ['production'], allowed: false, actions: ['erp.workbench.read', 'material.read', 'production.wip.read', 'production.wip.execute'] },
+    { key: 'production-executor', taskHome: true, roles: ['production'], allowed: false, actions: ['erp.workbench.read', 'material.read', 'production.wip.read', 'production.wip.execute'] },
     { key: 'multi-role', roles: ['warehouse', 'finance'], allowed: true },
     { key: 'no-source', roles: ['engineering'], allowed: false, noSources: true },
-    { key: 'purpose-revoked', roles: ['engineering'], allowed: false, actions: ['erp.workbench.read', 'material.read', 'product.read', 'product_sku.read', 'process.read', 'sales_order.read', 'bom.read'] },
+    { key: 'purpose-revoked', taskHome: true, roles: ['engineering'], allowed: false, actions: ['erp.workbench.read', 'material.read', 'product.read', 'product_sku.read', 'process.read', 'sales_order.read', 'bom.read'] },
     { key: 'system-admin', roles: [], allowed: false, noSources: true },
   ].map((scenario) => {
     const roles = yoyoosunRoleFlowMatrix.roles.filter((role) => scenario.roles.includes(role.roleKey))
@@ -117,8 +120,14 @@ export function createHistoryRecordScenarios(deps) {
             await editor.getByRole('button', { name: '返回列表', exact: true }).click()
           }
         } else {
-          await page.waitForURL('**/erp/dashboard')
-          await page.getByRole('heading', { name: '工作台', exact: true }).waitFor()
+          // Narrowed sessions with no readable dashboard summary land in the task board.
+          if (scenario.taskHome) {
+            await page.waitForURL((url) => url.pathname === '/erp/task-board')
+            await page.getByRole('heading', { name: '任务管理', exact: true }).waitFor()
+          } else {
+            await page.waitForURL('**/erp/dashboard')
+            await page.getByRole('heading', { name: '工作台', exact: true }).waitFor()
+          }
           assert.equal(await historyMenu.count(), 0, '执行岗位或无来源账号不显示集中入口')
           assert.equal(page.historyAccessReads.length, 0, '拒绝直达时不能先读取历史数据')
         }
@@ -137,13 +146,9 @@ export function createHistoryRecordScenarios(deps) {
   const assertUnselectedActions = async (page) => {
     const actions = page.locator('.erp-business-selection-action-bar')
     await actions.waitFor({ state: 'visible' })
-    for (const name of ['查看详情', '前往所属模块']) {
-      assert.equal(
-        await actions.getByRole('button', { name, exact: true }).isEnabled(),
-        false,
-        '有可选记录但未选择时，保留禁用的记录动作'
-      )
-    }
+    assert.equal(await actions.getByRole('button', { name: '查看详情', exact: true }).count(), 0)
+    assert.equal(await actions.getByRole('button', { name: '前往所属模块', exact: true }).isEnabled(), false)
+    assert.equal(await page.locator('.erp-record-preview').count(), 0)
     assert.equal(await page.locator('.ant-table-row-selected').count(), 0)
   }
   const assertQueryLayout = async (page) => {
@@ -230,10 +235,11 @@ export function createHistoryRecordScenarios(deps) {
       )
       const downloadPromise = page.waitForEvent('download')
       await openBusinessTableTool(page, '导出筛选结果')
-      const csv = await readFile(await (await downloadPromise).path(), 'utf8')
-      assert.equal(csv.trim().split('\n').length, 202)
-      assert(csv.includes('HISTORY-201'))
-      assert(csv.includes('已停用'))
+      const workbookRows = await readListWorkbook(await downloadPromise)
+      const workbookText = workbookRows.flat().join('\n')
+      assert.equal(workbookRows.length, 202)
+      assert(workbookText.includes('HISTORY-201'))
+      assert(workbookText.includes('已停用'))
       assert(
         page.historyRequests.some(
           (params) => params.offset === 200 && params.limit === 200
@@ -242,7 +248,7 @@ export function createHistoryRecordScenarios(deps) {
       await openBusinessTableTool(page, '列设置')
       await page
         .getByRole('dialog')
-        .getByText('编号 / 名称', { exact: true })
+        .getByText('客户编号', { exact: true })
         .waitFor()
       await page.waitForFunction(() =>
         document.querySelector('.ant-modal')?.contains(document.activeElement)
@@ -257,12 +263,18 @@ export function createHistoryRecordScenarios(deps) {
         true,
         '选中记录后可以清空选择'
       )
-      await page.getByRole('button', { name: '查看详情', exact: true }).click()
-      await page
-        .getByRole('dialog')
-        .getByText('HISTORY-051', { exact: true })
-        .waitFor()
-      await page.getByRole('button', { name: '关闭', exact: true }).click()
+      const preview = page.locator('.erp-record-preview')
+      await preview.getByText('HISTORY-051', { exact: true }).waitFor()
+      assert.equal(await page.getByRole('dialog').count(), 0)
+      const reads = page.historyRequests.length
+      await preview.getByRole('button', { name: '下一条' }).click()
+      await preview.getByText('HISTORY-052', { exact: true }).waitFor()
+      await page.keyboard.press('ArrowUp')
+      await preview.getByText('HISTORY-051', { exact: true }).waitFor()
+      assert.equal(page.historyRequests.length, reads)
+      await preview.getByRole('button', { name: '关闭详情' }).click()
+      await preview.waitFor({ state: 'hidden' })
+      assert(await table.locator('tr[data-row-key]').first().evaluate((node) => document.activeElement === node))
       await page
         .getByRole('button', { name: '前往所属模块', exact: true })
         .click()
@@ -274,10 +286,7 @@ export function createHistoryRecordScenarios(deps) {
       await table.getByText('HISTORY-051', { exact: true }).waitFor()
       assert.equal(new URL(page.url()).searchParams.get('page'), '2')
       await table.getByText('HISTORY-051', { exact: true }).click()
-      assert.equal(
-        await page.getByRole('button', { name: '查看详情', exact: true }).isEnabled(),
-        true
-      )
+      await preview.getByText('HISTORY-051', { exact: true }).waitFor()
       const search = page.getByPlaceholder('搜索历史记录', { exact: true })
       await search.fill('读取失败')
       await search.press('Enter')
@@ -300,11 +309,10 @@ export function createHistoryRecordScenarios(deps) {
       await page.getByText('历史记录加载失败', { exact: true }).waitFor({ state: 'hidden' })
       await assertUnselectedActions(page)
       await table.getByText('HISTORY-001', { exact: true }).click()
-      await page.getByRole('button', { name: '查看详情', exact: true }).click()
-      const recoveredDetail = page.getByRole('dialog')
+      const recoveredDetail = preview
       await recoveredDetail.getByText('HISTORY-001', { exact: true }).waitFor()
       assert.equal(await recoveredDetail.getByText('HISTORY-051', { exact: true }).count(), 0)
-      await page.getByRole('button', { name: '关闭', exact: true }).click()
+      await preview.getByRole('button', { name: '关闭详情', exact: true }).click()
       await page.getByRole('button', { name: '清空已选', exact: true }).click()
       await assertUnselectedActions(page)
       await search.fill('没有匹配的历史记录')
@@ -330,9 +338,8 @@ export function createHistoryRecordScenarios(deps) {
       )
       await assertUnselectedActions(page)
       await table.getByText('HISTORY-201', { exact: true }).click()
-      await page.getByRole('button', { name: '查看详情', exact: true }).click()
-      await page.getByRole('dialog').getByText('HISTORY-201', { exact: true }).waitFor()
-      await page.getByRole('button', { name: '关闭', exact: true }).click()
+      await preview.getByText('HISTORY-201', { exact: true }).waitFor()
+      await preview.getByRole('button', { name: '关闭详情', exact: true }).click()
       await search.fill('')
       await search.press('Enter')
       await table.getByText('HISTORY-001', { exact: true }).waitFor()
@@ -389,8 +396,202 @@ export function createHistoryRecordScenarios(deps) {
       assert.deepEqual(await counts(), ['43', '40', '3'])
     },
   }
+  const catalog = [
+    ['sales_orders', '销售订单号', 'order_no', 'sales_order'],
+    ['purchase_orders', '采购订单号', 'purchase_order_no', 'purchase_order'],
+    ['outsourcing_orders', '委外订单号', 'outsourcing_order_no', 'outsourcing_order'],
+    ['production_orders', '生产订单号', 'order_no', 'production_order'],
+    ['customers', '客户编号', 'code'],
+    ['suppliers', '供应商编号', 'code'],
+    ['materials', '材料编号', 'code'],
+    ['products', '产品编号', 'code'],
+    ['product_skus', '规格编号', 'sku_code'],
+    ['processes', '环节编号', 'code'],
+    ['bom_versions', 'BOM 版本号', 'version'],
+  ]
+  const timeline = (themeMode) => ({
+    ...desktop,
+    name: `history-records-timeline-${themeMode}`,
+    path: '/erp/history?source=sales_orders',
+    themeMode,
+    viewport: { width: 1920, height: 1080 },
+    deviceScaleFactor: 2,
+    beforeNavigate: async (page) => {
+      page.statusReads = []
+      await page.route('**/rpc/**', async (route) => {
+        const { id, method, params = {} } = route.request().postDataJSON()
+        const success = (data) => route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
+        if (method === 'list_document_history') {
+          page.statusReads.push(params)
+          const events = params.document_type === 'sales_order'
+            ? [['activate', '订单生效', '演示老板'], ['submit', '提交', '演示业务']].map(([event_key, action_label, actor_name]) => ({
+                event_key,
+                action_label,
+                actor_name,
+                actor_current: true,
+                created_at: 1795746172,
+                origin: 'result',
+              }))
+            : []
+          return success({ events, total: events.length, offset: 0, limit: 10 })
+        }
+        const found = catalog.find(([key]) => method === `list_${key}`)
+        if (!found || params.lifecycle_scope !== 'history') return route.fallback()
+        const [source, , field, documentType] = found
+        const closed = source === 'production_orders' ? 'CLOSED' : 'closed'
+        const row = {
+          id: 45,
+          version: 1,
+          item_count: 1,
+          customer_name: '演示客户',
+          name: '历史资料',
+          sku_name: '历史规格',
+          is_active: false,
+          created_at: 1795746172,
+          updated_at: 1796999600,
+          lifecycle_status: closed,
+          status: source === 'bom_versions' ? 'ARCHIVED' : closed,
+          [field]: 'HIS-20261127-045',
+        }
+        const data = stylePaginatedRpcData([row], source, params)
+        if (documentType) data.status_counts = { [closed]: 1 }
+        return success(data)
+      })
+    },
+    verify: async (page) => {
+      const changed = []
+      for (const [source, heading, , documentType] of themeMode === 'dark' ? catalog.slice(0, 1) : catalog) {
+        if (source !== 'sales_orders') await page.goto(new URL(`/erp/history?source=${source}`, page.url()).href)
+        const row = page.locator(`tr[data-row-key="${source}:45"]`)
+        await row.waitFor({ timeout: 12000 })
+        assert.ok((await page.locator('.ant-table-thead').innerText()).includes(heading), source)
+        const bom = source === 'bom_versions'
+        assert.equal(await row.locator('.ant-tag').innerText(), documentType ? '已关闭' : bom ? '已归档' : '已停用', source)
+        assert.equal(await row.locator('.ant-tag svg').count(), 1)
+        if (documentType || bom) assert.equal(await row.locator('.ant-tag-purple').count(), 1)
+        if (source === 'sales_orders') await assertBusinessTextContrast(row.locator('.ant-tag'), `history-state-${themeMode}`, 1920, deps.outputDir)
+        await row.getByText('HIS-20261127-045', { exact: true }).click()
+        const shortcut = page.locator('[data-business-action-key="history-view-status"]')
+        const dialog = page.locator('.erp-record-preview')
+        await dialog.locator('.ant-descriptions').getByText('HIS-20261127-045', { exact: true }).waitFor()
+        assert.equal(await page.getByRole('dialog').count(), 0)
+        if (documentType) {
+          await shortcut.click()
+          if (source === 'sales_orders') {
+            const trail = page.getByRole('list', { name: '单据状态记录' })
+            await trail.waitFor()
+            const marks = trail.locator('.erp-status-action')
+            assert.deepEqual(await marks.allTextContents(), ['订单生效', '提交'])
+            assert.deepEqual(await marks.evaluateAll((items) => items.map((item) => item.dataset.businessTone)), ['success', 'info'])
+            assert.equal(await trail.locator('.erp-business-event-mark svg').count(), 2)
+            assert.equal(await trail.locator('.erp-status-history__note').count(), 1)
+            assert.match(await trail.innerText(), /以上 2 条历史记录未保存变更前后的状态/u)
+            assert.doesNotMatch(await trail.innerText(), /办理结果|前后状态|→/u)
+            const times = await trail.locator('time').allTextContents()
+            assert.equal(times[0], times[1])
+            assert.match(times[0], /2026.*:\d{2}:\d{2}$/u)
+            await waitForFiniteAnimations(page)
+            await assertBusinessTextContrast(trail, `history-events-${themeMode}`, 1920, deps.outputDir)
+            const metrics = await marks.evaluateAll((items) => items.map((item) => {
+              const time = item.parentElement.querySelector('time').getBoundingClientRect()
+              return { color: getComputedStyle(item.querySelector('strong')).color, right: time.right, top: time.top, actionTop: item.getBoundingClientRect().top }
+            }))
+            assert.notEqual(metrics[0].color, metrics[1].color)
+            assert.ok(Math.abs(metrics[0].right - metrics[1].right) <= 1)
+            assert.ok(metrics.every((item) => Math.abs(item.top - item.actionTop) <= 5))
+            await page.screenshot({ path: deps.path.join(deps.outputDir, `history-timeline-${themeMode}-4k.png`) })
+            await dialog.screenshot({ path: deps.path.join(deps.outputDir, `history-timeline-${themeMode}-detail.png`) })
+            for (const width of [390, 320]) {
+              await page.setViewportSize({ width, height: 844 })
+              await waitForFiniteAnimations(page)
+              await page.getByRole('dialog').getByRole('list', { name: '单据状态记录' }).waitFor()
+              assert.ok(await trail.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+              await assertNoHorizontalOverflow(page, `history-timeline-${width}`)
+              if (width === 390) await page.screenshot({ path: deps.path.join(deps.outputDir, `history-timeline-${themeMode}-390.png`) })
+            }
+            await page.setViewportSize({ width: 1920, height: 1080 })
+          } else {
+            await dialog.getByText('暂无可查看的状态记录', { exact: true }).waitFor({ timeout: 6000 })
+          }
+          changed.push({ document_type: documentType, document_id: 45, offset: 0 })
+          await dialog.getByRole('button', { name: '返回详情', exact: true }).waitFor()
+          if (source === 'production_orders') {
+            await dialog.getByRole('button', { name: '返回详情', exact: true }).press('Escape')
+          } else {
+            await dialog.getByRole('button', { name: '返回详情', exact: true }).click()
+          }
+          await page.waitForFunction(() => document.activeElement?.matches('.erp-record-preview'))
+        } else {
+          assert.equal(await shortcut.count(), 0)
+          assert.equal(await page.getByRole('button', { name: '查看详情' }).count(), 0)
+          assert.equal(await dialog.getByRole('button', { name: '状态记录', exact: true }).count(), 0)
+        }
+        await dialog.locator('.ant-descriptions').getByText('HIS-20261127-045', { exact: true }).waitFor({ timeout: 6000 })
+        assert.deepEqual(page.statusReads, changed)
+        await dialog.getByRole('button', { name: '关闭详情', exact: true }).click()
+        await dialog.waitFor({ state: 'hidden' })
+        assert.equal(new URL(page.url()).searchParams.get('source'), source)
+        assert.equal(await page.getByRole('button', { name: '前往所属模块', exact: true }).isEnabled(), true)
+      }
+    },
+  })
+  const taskHistory = (device, denied = false) => {
+    const base = deps.taskHandlingScenarios.find((scenario) => scenario.name === `task-unified-history-${device}-purchase_receipt`)
+    const task = base.workflowTaskFixtures[0]
+    return {
+      ...base,
+      name: `history-task-receipt-${device}${denied ? '-denied' : ''}`,
+      beforeNavigate: async (page) => {
+        await base.beforeNavigate(page)
+        if (!denied) return
+        await page.route('**/rpc/workflow', (route) => {
+          const { id, method, params = {} } = route.request().postDataJSON()
+          if (method !== 'explain_action_access' || params.task_id !== task.id) return route.fallback()
+          const data = {
+            task_id: task.id,
+            source_access: { applicable: true, resolved: true, allowed: false },
+            actions: ['complete', 'block', 'reject', 'resume', 'urge'].map((action_key) => ({ action_key, allowed: false })),
+          }
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
+        })
+      },
+      verify: async (page) => {
+        if (device === 'mobile') {
+          await page.getByTestId('mobile-role-nav-tasks').click()
+          await page.getByRole('tab', { name: /^已办(?:\s|$)/u }).click()
+          const card = page.locator(`[data-mobile-task-id="${task.id}"]`)
+          await clickTaskCardContent(card, card.getByText(task.task_name, { exact: true }))
+        } else {
+          await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click({ timeout: 8000 })
+        }
+        const originalURL = page.url()
+        const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
+        await steps.getByRole('tab').first().click()
+        const records = page.getByTestId('workflow-task-event-trail').filter({ visible: true })
+        await records.getByRole('button', { name: '展开记录', exact: true }).click()
+        const done = records.locator('.workflow-task-event-trail__item:has([data-event-marker="done"])').first()
+        await done.waitFor({ timeout: 7500 })
+        assert.equal(await done.getAttribute('data-business-tone'), 'success')
+        if (denied) {
+          assert.ok(page.handlingRequests.includes('explain_action_access'))
+          assert.equal(await records.getByRole('button', { name: '查看状态记录' }).count(), 0)
+          assert.equal(page.handlingRequests.includes('list_document_history'), false)
+          return
+        }
+        await assertDocumentHistory(page, records, task.source_type, task.source_id, {
+          inline: true, event: { event_key: 'post', action_label: '过账', from_status: 'DRAFT', to_status: 'POSTED' },
+        })
+        assert.equal(page.url(), originalURL)
+      },
+    }
+  }
   return [
     ...historyAccessScenarios,
+    taskHistory('mobile'),
+    taskHistory('mobile', true),
+    taskHistory('desktop'),
+    timeline('light'),
+    timeline('dark'),
     {
       ...desktop,
       name: 'history-records-source-switch',
@@ -413,7 +614,22 @@ export function createHistoryRecordScenarios(deps) {
         const sourceControl = page.locator('.ant-select').filter({ has: source }).locator('.ant-select-selector')
         const table = page.locator('.ant-table-tbody')
         await table.locator('tr[data-row-key]').first().click()
-        assert.equal(await page.getByRole('button', { name: '查看详情', exact: true }).isEnabled(), true, '切换来源前已选中当前页记录')
+        await page.locator('.erp-record-preview').waitFor()
+        await waitForFiniteAnimations(page)
+        await page.screenshot({ path: deps.path.join(deps.outputDir, 'history-customer-split-4k.png') })
+        const panel = page.locator('.erp-record-preview')
+        const initial = await verifyColumnDivider(page, panel, { keep: true })
+        await panel.getByRole('button', { name: '下一条' }).click()
+        await panel.getByText('HISTORY-052', { exact: true }).waitFor()
+        assert.ok(Math.abs((await panel.boundingBox()).width - initial - 20) < 1)
+        await panel.getByRole('button', { name: '关闭详情' }).click()
+        await table.locator('tr[data-row-key]').first().click()
+        assert.ok(Math.abs((await panel.boundingBox()).width - initial - 20) < 1)
+        await page.reload()
+        await table.getByText('HISTORY-051', { exact: true }).click()
+        await panel.getByText('HISTORY-051', { exact: true }).waitFor()
+        assert.ok(Math.abs((await panel.boundingBox()).width - initial - 20) < 1, '刷新恢复历史详情宽度')
+        await page.getByRole('slider', { name: '调整记录详情宽度' }).dblclick()
         await assertQueryLayout(page)
         await sourceControl.click()
         const options = page.locator('.ant-select-dropdown:visible')
@@ -426,7 +642,7 @@ export function createHistoryRecordScenarios(deps) {
         assert.equal(query.get('source'), 'sales_orders')
         assert.equal(query.has('keyword'), false)
         assert.equal(query.has('page'), false)
-        assert.equal(await page.getByRole('button', { name: '查看详情', exact: true }).isEnabled(), false)
+        await assertUnselectedActions(page)
         await page.getByRole('button', { name: '已取消，共 0 条', exact: true }).click()
         await page.waitForFunction(() => new URL(location.href).searchParams.get('status') === 'canceled' && document.querySelector('[aria-label="历史状态"]')?.getAttribute('aria-busy') === 'false' && document.querySelectorAll('.ant-table-tbody tr[data-row-key]').length === 0)
         assert.equal(await table.locator('tr[data-row-key]').count(), 0)
@@ -466,7 +682,7 @@ export function createHistoryRecordScenarios(deps) {
         await page
           .locator('.ant-table-tbody')
           .getByText('HISTORY-001', { exact: true })
-          .dblclick()
+          .click()
         const dialog = page.getByRole('dialog')
         await dialog.getByText('HISTORY-001', { exact: true }).waitFor()
         await assertNoHorizontalOverflow(

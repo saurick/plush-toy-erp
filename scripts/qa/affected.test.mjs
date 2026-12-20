@@ -22,13 +22,40 @@ function ids(plan) {
   return plan.commands.map((item) => item.id);
 }
 
+test("routing changes select geometry tests and all three rendered graph checks", () => {
+  for (const file of [
+    "web/src/common/components/diagram/diagramRouting.mjs",
+    "web/src/common/components/diagram/mermaidFlowRouting.mjs",
+    "web/src/dev-workbench/config/devBusinessChainDesignView.mjs",
+    "web/src/dev-workbench/components/flow-state/businessScenarioMapLayout.mjs",
+    "web/scripts/style-l1/diagramRoutingAssertions.mjs",
+    "web/scripts/style-l1/diagramGeometryChecks.mjs",
+    "web/scripts/style-l1/diagramFitMeasurements.mjs",
+    "web/scripts/style-l1/diagramNativeViewers.mjs",
+    "web/src/dev-workbench/components/flow-state/BusinessChainDesignViewport.jsx",
+    "web/src/dev-workbench/config/devIntegrationArchitectureSvg.mjs",
+    "web/src/dev-workbench/config/devProjectGraphLayout.mjs",
+    "web/scripts/style-l1/mermaidGraphAssertions.mjs",
+  ]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    const browser = plan.followUps.find(({ id }) => id === "diagram-routing-browser");
+    for (const scenario of ["dev-diagram-geometry", "dev-ui-component-directory-search", "dev-flow-explorer-scenes", "dev-flow-explorer-production-routing", "dev-mermaid-state-rule-coverage", "dev-mermaid-definition-coverage", "dev-mermaid-business-interaction"]) {
+      assert.ok(browser?.text.includes(scenario), file);
+    }
+    for (const suite of ["web/scripts/style-l1/diagramGeometry.test.mjs", "web/src/common/components/diagram/mermaidFlowLayout.test.mjs", "web/src/dev-workbench/config/devDiagramRouting.test.mjs"]) {
+      assert.ok(plan.commands.some(({ args }) => args?.includes(suite)), file);
+    }
+  }
+});
+
 test("shared diagram semantics select workbench and ERP consumer verification", () => {
   for (const file of [
     "web/src/common/components/diagram/diagramSemantics.mjs",
     "web/src/common/components/diagram/DiagramViewControls.jsx",
     "web/src/common/components/diagram/diagramViewControls.css",
     "web/src/common/components/diagram/mermaidIcons.jsx",
-    "web/src/common/components/diagram/MermaidDiagram.jsx",
+    "web/src/common/components/diagram/DiagramViewer.jsx",
+    "web/src/common/components/diagram/MermaidRenderer.jsx",
     "web/src/common/components/markdown/index.jsx",
     "web/src/common/theme/erpThemePalette.mjs",
   ]) {
@@ -50,6 +77,17 @@ test("shared diagram semantics select workbench and ERP consumer verification", 
       assert.ok(plan.commands.some(({ args }) => args?.includes(testFile)), file);
     }
   }
+});
+
+test("详情布局按实际入口选择单区、多区和仓库关闭回归", () => {
+  const checks = (file) => buildAffectedPlan([file], { root: ROOT }).followUps.map(({ text }) => text).join(" ");
+  const shared = checks("web/src/erp/components/business-list/BusinessDetailsReading.jsx");
+  for (const scenario of ["business-details-receivable", "business-document-history-quality", "warehouse-finished-goods-receipt-desktop", "warehouse-draft-page-manual_adjustment"]) {
+    assert.ok(shared.includes(scenario), scenario);
+  }
+  assert.match(checks("web/src/erp/components/quality-inspections/IncomingCheckItems.jsx"), /business-document-history-quality/u);
+  assert.match(checks("web/src/erp/pages/WarehouseProductionWorkPage.jsx"), /warehouse-production-return-and-packing-desktop/u);
+  assert.match(checks("web/src/erp/components/inventory/InventoryOperationDetails.jsx"), /warehouse-draft-page-cycle_count/u);
 });
 
 test("warehouse draft page consumers select source and recovery regression", () => {
@@ -332,6 +370,19 @@ test("work-center sample and shared adapter changes retain isolation checks and 
   assert.doesNotMatch(unrelated.followUps.find(({ id }) => id === "browser-regression")?.text || "", /dev-ui-design-work-center/u);
 });
 
+test("testing guide views select the project map, evidence matrix and interactive checks", () => {
+  for (const component of ["DevTestingProcessRoute", "DevTestingWalkthrough", "DevTestingBusinessChains"]) {
+    const plan = buildAffectedPlan([`web/src/dev-workbench/components/${component}.jsx`], { root: ROOT });
+    const selected = selectedTests(plan);
+    for (const name of ["devQaTestingProjectMap", "devTestingStrategy", "devTestingBusinessChains"]) {
+      assert(selected.some((item) => item.endsWith(`/${name}.test.mjs`)), name);
+    }
+    const text = plan.followUps.find(({ id }) => id === "browser-regression")?.text || "";
+    assert.match(text, /dev-testing-guide-minimal-desktop-light/u);
+    assert.match(text, /dev-page-testing-desktop-light/u);
+  }
+});
+
 test("growth guidance and evidence changes select their real consumers and browser scenario", () => {
   const files = [
     "docs/engineering/testing/自动化测试策略.md",
@@ -499,9 +550,17 @@ test("affected: short push checks retain CI contracts when full subsumes the pla
     "scripts/qa/ci-job-guide.test.mjs",
     "scripts/qa/ci-quality-shard.test.mjs",
     "scripts/qa/gitlab-ci.test.mjs",
+    "web/dev-server/devCiTopology.test.mjs",
+    "web/src/dev-workbench/config/devCiJobs.test.mjs",
   ]);
   assert(ids(plan).includes("full"));
   assert(!ids(plan).some((id) => id.startsWith("node-tests:")));
+});
+
+test("affected: CI examples are rechecked when the illustrated gate changes", () => {
+  for (const file of ["web/.stylelintrc", "web/scripts/stylelint/styleBoundaries.mjs", "web/scripts/style-l1/viewportWidth.mjs"]) {
+    assert(buildAffectedPlan([file], { root: ROOT }).prePushNodeTests.includes("web/src/dev-workbench/config/devCiJobs.test.mjs"), file);
+  }
 });
 
 test("affected: short push checks reuse fast classification and exclude costly groups", () => {
@@ -522,6 +581,9 @@ test("affected: short push checks reuse fast classification and exclude costly g
 test("affected: short push checks retain document links and generated manuals", () => {
   const docs = buildAffectedPlan(["docs/product/产品完成路线图.md"], { root: ROOT });
   assert(docs.prePushNodeTests.includes("scripts/qa/docs-inventory.test.mjs"));
+  for (const file of ["web/src/dev-workbench/config/devBusinessChainStepContracts.mjs", "web/src/erp/config/businessUsabilityCatalog.mjs", "scripts/qa/lib/business-rule-catalog.mjs"]) {
+    assert(buildAffectedPlan([file], { root: ROOT }).prePushNodeTests.includes("scripts/qa/docs-inventory.test.mjs"), file);
+  }
   for (const file of ["web/src/erp/config/roleHelpContent.mjs", "web/src/erp/config/engineeringMaterialHelp.mjs", "docs/manuals/业务使用手册.md"]) {
     assert(buildAffectedPlan([file], { root: ROOT }).prePushNodeTests.includes("scripts/docs/project-manuals.test.mjs"), file);
   }
@@ -697,9 +759,9 @@ test("affected: phase-label gate scans only this change set", () => {
   );
 });
 
-test("affected: project skill changes run the repository skill health gate", () => {
+test("affected: project Skill guides select the workbench route tests once, in addition to document health", () => {
   const plan = buildAffectedPlan(
-    [".agents/skills/plush-test-governance/SKILL.md"],
+    [".agents/skills/plush-test-governance/SKILL.md", ".agents/skills/plush-docs-governance/SKILL.md"],
     { root: ROOT },
   );
 
@@ -708,9 +770,17 @@ test("affected: project skill changes run the repository skill health gate", () 
     "phase-labels:affected",
     "docs-inventory",
     "skill-health",
+    "node-tests:web/src/dev-workbench/config/devProjectSkills.test.mjs",
   ]);
   assert.equal(plan.followUps.length, 0);
-  assert.equal(plan.maxAffectedScope, "T1");
+  assert.equal(plan.maxAffectedScope, "T5");
+  assert.equal(plan.localGate, "focused");
+  const reference = buildAffectedPlan(
+    [".agents/skills/plush-page-design-governance/references/page-semantics.md"],
+    { root: ROOT },
+  );
+  assert.equal(reference.maxAffectedScope, "T1");
+  assert(ids(reference).includes("skill-health"));
 });
 
 test("affected: customer raw-source README selects the fail-closed privacy boundary", () => {
@@ -1190,6 +1260,43 @@ test("affected: DEV 页面改动只选择聚焦合同与受影响桌面 smoke", 
   }
 });
 
+test("affected: 连线规则文档和图形组件同时选择规则与浏览器回归", () => {
+  for (const file of [
+    "docs/architecture/业务节点驱动规范.md",
+    "docs/design/可视化表达规范.md",
+    "web/src/dev-workbench/components/flow-state/BusinessConnectionDiagram.jsx",
+    "web/src/dev-workbench/components/flow-state/businessConnectionRules.css",
+    "web/src/dev-workbench/config/devBusinessConnectionRules.mjs",
+  ]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    assert(selectedTests(plan).includes("web/src/dev-workbench/config/devBusinessConnectionRules.test.mjs"), file);
+    const browser = plan.followUps.find((item) => item.id === "browser-regression");
+    for (const scenario of ["dev-business-modeling", "dev-visualization-standards-desktop", "dev-visualization-interactions", "dev-flow-explorer-single-chain-layer-focus"]) {
+      assert(browser?.text.includes(scenario), file);
+    }
+  }
+});
+
+test("affected: 流程探索保留场景读图、链路导航及按单跟踪", () => {
+  for (const [file, expected] of [
+    ["components/flow-state/BusinessScenarioMap.jsx", ["dev-flow-explorer-scenes"]],
+    ["components/flow-state/ProductionCycleCase.jsx", ["dev-flow-explorer-scenes"]],
+    ["components/flow-state/PurchaseFlowReceipt.jsx", ["dev-flow-explorer-scenes"]],
+    ["components/flow-state/SceneVerification.jsx", ["dev-flow-explorer-scenes"]],
+    ["components/flow-state/BusinessNodeFlow.jsx", ["dev-flow-explorer-composition"]],
+    ["config/devBusinessComposition.mjs", ["dev-flow-explorer-composition"]],
+    ["pages/DevFlowNodeDirectory.jsx", ["dev-flow-explorer-composition"]],
+    ["components/flow-state/BusinessChainInstanceView.jsx", ["dev-flow-state-observatory-instance"]],
+    ["pages/DevFlowExplorerPage.jsx", ["dev-flow-explorer-scenes", "dev-flow-explorer-navigation-desktop"]],
+    ["pages/DevBusinessModeling.jsx", ["dev-business-modeling"]],
+    ["config/devBusinessModeling.mjs", ["dev-business-modeling"]],
+  ]) {
+    const plan = buildAffectedPlan([`web/src/dev-workbench/${file}`], { root: ROOT });
+    const browser = plan.followUps.find((item) => item.id === "browser-regression");
+    for (const scenario of expected) assert.ok(browser?.text.includes(scenario), file);
+  }
+});
+
 test("affected: 业务链导出改动选择专用 PDF 回归", () => {
   for (const file of [
     "web/src/dev-workbench/pages/DevBusinessChainCustomerReviewPrint.jsx",
@@ -1243,7 +1350,7 @@ test("affected: shared DEV navigation expands only to the canonical desktop scen
   );
 
   assert(browser);
-  assert.match(browser.text, /dev-page-overview-desktop-light/u);
+  assert.match(browser.text, /dev-page-product-engineering-desktop-light/u);
   assert.match(browser.text, /dev-page-development-resources-desktop-light/u);
   assert.match(browser.text, /dev-quality-gates-desktop-light/u);
   assert.match(browser.text, /dev-version-center-tabs-pagination-desktop/u);
@@ -1784,6 +1891,19 @@ test("affected: explicit full can only escalate a focused plan", () => {
   assert(selection.reasons.includes("explicit_full"));
 });
 
+test("workbench navigation selects the centralized GitLab entry check", () => {
+  for (const file of [
+    "web/src/dev-workbench/components/DevPageHeader.jsx",
+    "web/src/dev-workbench/pages/DevTestingPage.jsx",
+    "web/src/dev-workbench/styles/dev-quality-workflow.css",
+    "web/scripts/style-l1/devTestingOverviewAssertions.mjs",
+  ]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    const browser = plan.followUps.find(({ id }) => id === "browser-regression");
+    assert.ok(browser?.text.includes("dev-testing-gitlab-entry-desktop-light"), file);
+  }
+});
+
 test('workbench consumers select task regressions directly and independent builds retain artifact acceptance', () => {
   for (const [file, ...scenarios] of [
     ['components/DevVerificationEvidence.jsx', 'dev-server-verification-layout-desktop-light'],
@@ -1794,7 +1914,7 @@ test('workbench consumers select task regressions directly and independent build
     ['pages/DevQualityGatesPage.jsx', 'dev-quality-gates-local-diagnostics-desktop-light', 'dev-quality-menu-navigation-desktop-light'],
     ['pages/DevTestingPage.jsx', 'dev-pressure-desktop', 'dev-quality-menu-navigation-desktop-light'],
     ['components/quality-gates/QualityGateGovernanceViews.jsx', 'dev-quality-gates-layout-desktop-light'],
-    ['pages/DevDataPreparationPage.jsx', 'dev-data-preparation-workflow-desktop'],
+    ['pages/data-preparation/DataPreparationReport.jsx', 'dev-data-preparation-workflow-desktop'],
     ['components/flow-state/RuntimeView.jsx', 'dev-flow-state-details-desktop-light'],
     ['pages/DevProjectSkillsPage.jsx', 'dev-project-skills-guidance-desktop-light'],
   ]) {
@@ -1804,6 +1924,41 @@ test('workbench consumers select task regressions directly and independent build
   }
   for (const file of ['web/vite.workbench.config.mjs', 'web/src/dev-workbench/pages/DevQualityGatesPage.jsx', 'web/scripts/standaloneWorkbenchSmoke.mjs']) {
     assert(buildAffectedPlan([file], { root: ROOT }).followUps.some(({ id }) => id === 'workbench-artifact-browser'), file);
+  }
+});
+
+test("MCP changes select one isolated install, the pin contract and only the needed browser check", () => {
+  const select = (...files) => buildAffectedPlan(files.map((name) => "tools/plush-erp-mcp/" + name), { root: ROOT });
+  const service = select("server.mjs", "gitlab.test.mjs", "macos/install-login-agent.mjs");
+  assert.equal(service.localGate, "focused");
+  assert.ok(service.prePushNodeTests.includes("scripts/qa/plush-erp-mcp.test.mjs"));
+  assert.deepEqual(service.commands.filter(({ id }) => id === "mcp-integration").map(({ args }) => args),
+    [["scripts/qa/plush-erp-mcp.mjs"]]);
+  for (const name of ["package.json", "package-lock.json", "visualization/export.mjs"]) {
+    const plan = select(name, "snapshot.mjs");
+    assert.equal(plan.localGate, "focused");
+    assert.deepEqual(plan.commands.find(({ id }) => id === "mcp-integration").args,
+      ["scripts/qa/plush-erp-mcp.mjs", "--viewer"]);
+  }
+  assert.ok(!ids(select("README.md")).includes("mcp-integration"));
+  const mixed = buildAffectedPlan(["Makefile", "tools/plush-erp-mcp/server.mjs"], { root: ROOT });
+  assert.ok(ids(mixed).includes("mcp-integration"));
+  assert.equal(mixed.localGate, "full");
+});
+
+test("需求交付追踪在存储、接口、命令或页面单侧变化时均核对关联与授权", () => {
+  for (const file of [
+    "web/dev-server/devProductChangeDatabase.mjs",
+    "web/dev-server/devProductChangeRecordsPlugin.mjs",
+    "web/dev-server/productChangeCli.mjs",
+    "web/src/dev-workbench/components/DevProductCoreTrace.jsx",
+    "web/src/dev-workbench/config/devProductCoreChangeRecords.mjs",
+  ]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    const args = plan.commands.flatMap((item) => item.args);
+    for (const name of ["productChangeCli", "productChangeTrace"]) {
+      assert(args.includes(`web/dev-server/${name}.test.mjs`), file);
+    }
   }
 });
 

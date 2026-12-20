@@ -7,11 +7,27 @@ import { DEV_FLOW_STATE_CATALOG as catalog } from '../../config/devFlowStateCata
 
 registerMermaidTestRenderer()
 
+async function toggleFullRule(harness) {
+  await harness.act(() => harness.container.querySelector('.erp-dev-flow-rule-table input[type="checkbox"]').click())
+}
+
+test('各办理、启停规则都有简明的条件、结果、受阻与恢复路径', () => {
+  for (const flow of catalog.flows) {
+    for (const rule of [...flow.actionRules, ...flow.lifecycleRules]) {
+      for (const field of ['condition', 'effect', 'blocked', 'recovery']) {
+        assert(rule.pathLabels[field]?.trim(), `${flow.label} / ${rule.label} / ${field}`)
+      }
+    }
+  }
+})
+
 test('质检纠正只在原判定状态展示，并保留新旧记录与受阻边界', async (t) => {
   const harness = await createReactTestHarness(t)
   const { FlowActionRules } = await import('./FlowRuleTables.jsx')
   const flow = catalog.flows.find((item) => item.key === 'fact.quality_inspection')
   await harness.render(h(FlowActionRules, { flow, stateKey: 'PASSED' }))
+  assert(harness.container.textContent.includes('保留原判定，另开待检单'))
+  await toggleFullRule(harness)
   for (const text of ['纠正原判定并重新检验', '不把原记录改回待检', '生产在制批次检验不适用', '采购行已入库']) {
     assert(harness.container.textContent.includes(text))
   }
@@ -35,9 +51,16 @@ test('逐个办理动作保留条件、阻断、结果与恢复，选中状态�
   await harness.render(h(FlowActionRules, { flow }))
   for (const rule of flow.actionRules) {
     await choose(harness, '办理动作', rule.label)
+    const paths = [...harness.container.querySelectorAll('.erp-dev-flow-rule-detail section')]
+    assert.deepEqual(paths.map((row) => [...row.querySelectorAll(':scope > span:not(.anticon)')].map((item) => item.textContent)), [
+      [rule.pathLabels.condition, rule.pathLabels.effect], [rule.pathLabels.blocked, rule.pathLabels.recovery],
+    ])
+    assert.deepEqual(paths.map((row) => row.hasAttribute('data-blocked')), [false, true])
+    await toggleFullRule(harness)
     for (const field of ['condition', 'blocked', 'effect', 'recovery']) {
       assert(harness.container.textContent.includes(rule[field]))
     }
+    await toggleFullRule(harness)
   }
   await harness.render(h(FlowActionRules, { flow, stateKey: 'SHIPPED' }))
   assert(harness.container.textContent.includes('取消草稿或冲正已出货'))
@@ -50,6 +73,7 @@ test('五类主数据的启停与历史限制仍可逐项核对', async (t) => {
   const { MasterLifecycleRules } = await import('./FlowRuleTables.jsx')
   const flow = catalog.flows.find((item) => item.lifecycleRules.length)
   await harness.render(h(MasterLifecycleRules, { flow }))
+  await toggleFullRule(harness)
   for (const rule of flow.lifecycleRules) {
     await choose(harness, '主数据对象', rule.label)
     for (const field of ['condition', 'blocked', 'effect', 'recovery']) {
@@ -63,6 +87,7 @@ test('明确清空办理动作时保留选择入口，并隐藏上一动作的�
   const { FlowActionRules } = await import('./FlowRuleTables.jsx')
   const flow = catalog.flows.find((item) => item.key === 'fact.shipment')
   await harness.render(h(FlowActionRules, { flow, selectedKey: 'cancel', onSelect: () => {} }))
+  await toggleFullRule(harness)
   assert(harness.container.textContent.includes(flow.actionRules.find((rule) => rule.key === 'cancel').condition))
   await harness.render(h(FlowActionRules, { flow, selectedKey: '', onSelect: () => {} }))
   assert(harness.container.querySelector('input[aria-label="办理动作"]'))

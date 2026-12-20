@@ -1,6 +1,7 @@
 import React from 'react'
-import { Tag } from 'antd'
+import { Button } from 'antd'
 
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import {
   PURCHASE_ORDER_STATUS_COLORS,
   PURCHASE_ORDER_STATUS_LABELS,
@@ -10,6 +11,8 @@ import {
 } from '../../utils/masterDataOrderView.mjs'
 import { formatPaymentCondition } from '../../utils/paymentConditions.mjs'
 import { applyBusinessColumnSorters } from '../../utils/moduleTableColumns.mjs'
+import { purchaseOrderReceiptProgressText } from './purchaseOrderReceiptProgress.mjs'
+import './purchaseOrderReceiptProgress.css'
 
 function compareText(a, b) {
   return String(a || '').localeCompare(String(b || ''))
@@ -22,10 +25,42 @@ function compareNumber(a, b) {
 function statusTag(status) {
   const key = String(status || '').trim()
   return (
-    <Tag color={PURCHASE_ORDER_STATUS_COLORS[key] || 'default'}>
+    <BusinessStatusTag color={PURCHASE_ORDER_STATUS_COLORS[key] || 'default'}>
       {statusText(key, PURCHASE_ORDER_STATUS_LABELS)}
-    </Tag>
+    </BusinessStatusTag>
   )
+}
+
+export function buildPurchaseOrderReceiptProgressColumn(onOpen) {
+  return {
+    defaultPriority: 35,
+    title: '收货进度',
+    dataIndex: 'receipt_progress',
+    width: 272,
+    sortable: false,
+    exportable: false,
+    render: (_value, order) => {
+      const label = purchaseOrderReceiptProgressText(order)
+      if (!label) return '—'
+      return (
+        <Button
+          type="link"
+          size="small"
+          className="erp-purchase-receipt-progress-trigger"
+          title={label}
+          aria-label={`${order.purchase_order_no} 收货进度，${label}`}
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            event.stopPropagation()
+            onOpen(order)
+          }}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          {label}
+        </Button>
+      )
+    },
+  }
 }
 
 export function buildPurchaseOrderColumns({ resolveSupplierName }) {

@@ -18,14 +18,19 @@ export function createCustomerSessionScenarios({
   path,
   outputDir,
   assertNoHorizontalOverflow,
-  clickERPThemeOption,
   assertERPThemeMode,
-  assertDarkThemeContrast,
   customerRuntimeEffectiveSession,
   assertThemeReadable,
   expectNoButton,
   gotoScenarioPath,
 }) {
+  const expectProductionOrderList = async (page) => {
+    // 仅有一个可见业务页时，模块标题下不渲染独立页签。
+    await waitForPath(page, '/erp/production/orders')
+    await expectHeading(page, '生产管理')
+    await page.getByRole('columnheader', { name: /生产单号/u }).first().waitFor()
+    await expectNoButton(page, '导入 Excel')
+  }
   const expectEffectiveSessionMode = async (page, mode) => {
     const layout = page.locator('[data-effective-session-mode]').first()
     await layout.waitFor({ state: 'visible', timeout: 10_000 })
@@ -454,7 +459,8 @@ export function createCustomerSessionScenarios({
       path: '/erp/dashboard',
       auth: 'admin',
       adminProfile: {
-        is_super_admin: false, roles: [{ role_key: 'warehouse' }],
+        is_super_admin: false,
+        roles: [{ role_key: 'warehouse' }],
         permissions: ['workflow.task.read'],
         menus: [{ key: 'task-board', path: '/erp/task-board', required_any: ['workflow.task.read'] }],
       },
@@ -549,8 +555,12 @@ export function createCustomerSessionScenarios({
         { id: 94003, task_name: '常规交接' },
         { id: 94004, task_name: '已办结的催办', task_status_key: 'done', urge_count: 1 },
       ].map((task) => ({
-        version: 1, owner_role_key: 'boss', task_status_key: 'ready',
-        task_code: `STYLE-RISK-${task.id}`, task_group: 'trial_warehouse_work', ...task,
+        version: 1,
+        owner_role_key: 'boss',
+        task_status_key: 'ready',
+        task_code: `STYLE-RISK-${task.id}`,
+        task_group: 'trial_warehouse_work',
+        ...task,
       })),
       verify: async (page) => {
         await page.getByRole('tab', { name: '待我处理', selected: true }).waitFor()
@@ -1040,7 +1050,7 @@ export function createCustomerSessionScenarios({
       },
     },
     {
-      name: 'erp-no-permission-menu-falls-back-history-center',
+      name: 'erp-no-permission-menu-blocks-history-center',
       path: '/erp/system/permissions',
       auth: 'admin',
       adminProfile: {
@@ -1058,11 +1068,24 @@ export function createCustomerSessionScenarios({
         workPools: [],
         source: 'active_customer_config_revision',
       },
-      expectPath: '/erp/history',
+      expectPath: '/erp/system/permissions',
       viewport: { width: 1440, height: 900 },
+      beforeNavigate: async (page) => {
+        page.historyReads = []
+        page.on('request', (request) => {
+          if (!request.url().includes('/rpc/')) return
+          const body = request.postDataJSON()
+          if (body?.params?.lifecycle_scope === 'history' || body?.method === 'list_document_history') page.historyReads.push(body.method)
+        })
+      },
       verify: async (page) => {
-        await expectText(page, '历史记录中心')
-        await expectText(page, '当前账号没有可查询的历史记录类型')
+        await expectText(page, '当前账号暂无可用页面')
+        await assertTextAbsent(page, '历史记录中心')
+        await page.goto(new URL('/erp/history', page.url()).href)
+        await expectText(page, '当前账号暂无可用页面')
+        assert.equal(await page.getByRole('menuitem', { name: '历史记录中心' }).count(), 0)
+        assert.equal(await page.getByRole('combobox', { name: '历史记录类型' }).count(), 0)
+        assert.deepEqual(page.historyReads, [])
         await assertTextAbsent(page, '当前客户有效配置')
         await assertTextAbsent(page, '权限中心')
         await assertTextAbsent(page, '管理员列表')
@@ -1166,7 +1189,11 @@ export function createCustomerSessionScenarios({
         })
       },
       verify: async (page) => {
-        await expectHeading(page, '生产订单')
+        await expectProductionOrderList(page)
+        await page.getByRole('button', { name: '表格工具', exact: true }).click()
+        await page.getByText('导出筛选结果（Excel）', { exact: true }).waitFor()
+        await assertTextAbsent(page, '导出生产明细')
+        await assertTextAbsent(page, '导出生产跟踪表')
         const releaseResult = await page.evaluate(async () => {
           const response = await fetch('/rpc/production_order', {
             method: 'POST',
@@ -1186,7 +1213,7 @@ export function createCustomerSessionScenarios({
         })
         assert.equal(releaseResult?.result?.code, 0)
         await page.reload()
-        await expectHeading(page, '生产订单')
+        await expectProductionOrderList(page)
         await page.getByText('MO-STYLE-L1-20260713', { exact: true }).dblclick()
         const detailModal = page
           .locator('.erp-business-form-page:not([hidden])')
@@ -1273,7 +1300,7 @@ export function createCustomerSessionScenarios({
         })
       },
       verify: async (page) => {
-        await expectHeading(page, '生产订单')
+        await expectProductionOrderList(page)
         await page.getByText('MO-STYLE-L1-20260713', { exact: true }).dblclick()
         await expectText(
           page,

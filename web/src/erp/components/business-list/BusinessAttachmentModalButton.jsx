@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { PaperClipOutlined } from '@ant-design/icons'
-import { Button, Tooltip } from 'antd'
+import { Button } from 'antd'
+import { recordActionIcons } from './recordActionIcons.jsx'
+import BusinessActionTooltip from './BusinessActionTooltip.jsx'
 import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
 
 import { listBusinessAttachments } from '../../api/attachmentApi.mjs'
@@ -90,7 +91,7 @@ export default function BusinessAttachmentModalButton({
   const triggerButton = (
     <Button
       size="small"
-      icon={<PaperClipOutlined aria-hidden="true" />}
+      icon={recordActionIcons.attachment}
       {...buttonProps}
       disabled={actionDisabled}
       onClick={(event) => {
@@ -106,13 +107,9 @@ export default function BusinessAttachmentModalButton({
 
   return (
     <>
-      {actionDisabled ? (
-        <Tooltip title={disabledReason}>
-          <span>{triggerButton}</span>
-        </Tooltip>
-      ) : (
-        triggerButton
-      )}
+      <BusinessActionTooltip disabled={actionDisabled} disabledReason={disabledReason}>
+        {triggerButton}
+      </BusinessActionTooltip>
       <BusinessModal
         centered
         destroyOnHidden
@@ -146,6 +143,7 @@ export default function BusinessAttachmentModalButton({
       </BusinessModal>
       <BusinessModal
         size="confirm"
+        destroyOnHidden
         open={confirmClose}
         title="放弃未上传附件？"
         okText="放弃并关闭"

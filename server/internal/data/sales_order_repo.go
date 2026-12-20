@@ -724,6 +724,11 @@ func (r *salesOrderRepo) SubmitSalesOrderForProcessCommand(
 	if err != nil {
 		return nil, err
 	}
+	if affected == 1 {
+		if err := recordDocumentTransition(ctx, tx.Client(), "sales_order", row.ID, "submit", biz.SalesOrderStatusDraft, row.LifecycleStatus, actorID, ""); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := recordProcessNodeDomainCommandResultWithClient(ctx, tx.Client(), record, actorID); err != nil {
 		return nil, err
 	}
@@ -782,6 +787,9 @@ func (r *salesOrderRepo) ActivateSalesOrderForProcessCommand(
 		return nil, err
 	}
 	if err := r.submitReadyEngineeringMaterials(ctx, tx.Client(), row, actorID); err != nil {
+		return nil, err
+	}
+	if err := recordDocumentTransition(ctx, tx.Client(), "sales_order", row.ID, "activate", current.LifecycleStatus, row.LifecycleStatus, actorID, ""); err != nil {
 		return nil, err
 	}
 	if _, err := recordProcessNodeDomainCommandResultWithClient(ctx, tx.Client(), record, actorID); err != nil {
@@ -865,6 +873,9 @@ func (r *salesOrderRepo) RejectSalesOrderForProcessCommand(
 		reason,
 		actorID,
 	); err != nil {
+		return nil, err
+	}
+	if err := recordDocumentTransition(ctx, tx.Client(), "sales_order", row.ID, "reject", current.LifecycleStatus, row.LifecycleStatus, actorID, reason); err != nil {
 		return nil, err
 	}
 	if _, err := recordProcessNodeDomainCommandResultWithClient(ctx, tx.Client(), record, actorID); err != nil {

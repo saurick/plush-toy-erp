@@ -1,0 +1,200 @@
+.erp-infra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--dev-workbench-section-gap);
+  align-content: start;
+  container-type: inline-size;
+}
+
+.erp-infra-body {
+  display: grid;
+  gap: 12px;
+  padding: var(--dev-workbench-panel-padding);
+}
+
+.erp-infra-body ol {
+  margin: 0;
+  padding-inline-start: 1.5em;
+  line-height: 2;
+}
+
+.erp-infra-detail {
+  flex: 1 1 300px;
+}
+
+:is(.erp-infra, .erp-workbench-check-graph) [data-tone="external"] { --station: var(--erp-primary); }
+:is(.erp-infra, .erp-workbench-check-graph) [data-tone="app"] { --station: light-dark(#08735f, #69d6ba); }
+:is(.erp-infra, .erp-workbench-check-graph) [data-tone="admin"] { --station: light-dark(#7352af, #c6aafa); }
+:is(.erp-infra, .erp-workbench-check-graph) [data-tone="provider"] { --station: light-dark(#98510c, #ffbd79); }
+:is(.erp-infra, .erp-workbench-check-graph) [data-tone="failure"] { --station: light-dark(#b43b33, #ff978d); }
+:is(.erp-infra, .erp-workbench-check-graph) [data-tone="muted"] { --station: var(--erp-text-muted); }
+
+.erp-infra-graph {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--station-columns), minmax(0, 1fr));
+  gap: 54px clamp(68px, 6cqw, 100px);
+  padding: 26px 2cqw;
+}
+
+.erp-infra-graph[data-vertical="true"] {
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  grid-template-rows: repeat(var(--station-columns), 1fr);
+  grid-auto-columns: minmax(0, 1fr);
+  inline-size: min(100%, 1040px);
+  margin-inline: auto;
+}
+
+.erp-infra-graph[data-compact] {
+  gap: 46px 58px;
+  padding: 4px;
+}
+
+.erp-infra-graph [data-station] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 70px;
+  padding: 9px 5px;
+  border: 1px solid color-mix(in srgb, var(--station) 45%, var(--erp-border));
+  border-radius: var(--erp-business-card-radius);
+  background: var(--erp-surface-bg);
+  color: var(--erp-text);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+
+.erp-infra-graph [data-station]:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--station);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--station) 20%, transparent);
+  background: color-mix(in srgb, var(--station) 7%, var(--erp-surface-bg));
+}
+
+.erp-infra-graph [aria-pressed="true"]::after {
+  content: "✓";
+  position: absolute;
+  inset: 3px 3px auto auto;
+  width: 18px;
+  border-radius: 50%;
+  background: var(--station);
+  color: var(--erp-surface-bg);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.erp-infra-graph [data-tone="failure"] {
+  border-style: dashed;
+}
+
+.erp-infra-graph [data-station] > span:last-child {
+  display: grid;
+  color: var(--erp-text-muted);
+}
+
+.erp-infra-graph strong {
+  color: var(--erp-text);
+}
+
+.erp-infra-graph [data-station] > span:first-child {
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--station);
+  background: color-mix(in srgb, currentcolor 9%, var(--erp-surface-bg));
+  font-size: 19px;
+}
+
+.erp-infra-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.erp-infra-lines g,
+.erp-infra-status {
+  color: var(--station);
+}
+
+.erp-infra-lines text {
+  paint-order: stroke;
+  stroke: var(--erp-surface-bg);
+  stroke-width: 6px;
+  stroke-linejoin: round;
+}
+
+.erp-infra-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.erp-infra-table :is(th, td) {
+  padding: var(--dev-workbench-panel-padding);
+  border-bottom: 1px solid var(--erp-border);
+  text-align: start;
+}
+
+.erp-infra-table th {
+  color: var(--erp-text-muted);
+  background: var(--erp-page-bg);
+}
+
+@container (width < 890px) {
+  .erp-infra-graph [data-station] {
+    flex-direction: column;
+    text-align: center;
+    gap: 4px;
+  }
+}
+
+@container (width < 605px) {
+  .erp-infra-table :is(thead, tbody, tr) { display: block; }
+  .erp-infra-table thead { display: none; }
+
+  .erp-infra-table td {
+    display: grid;
+    grid-template-columns: 6em minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    gap: 6px;
+  }
+
+  .erp-infra-table td::before {
+    content: attr(data-label);
+    color: var(--erp-text-muted);
+  }
+}
+
+.erp-dev-check-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-block-start: 12px;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-check-summary > div {
+  padding: 8px 12px;
+  background: var(--erp-surface-bg-soft);
+  border-inline-start: 1px solid var(--erp-border);
+}
+
+.erp-dev-check-summary > div:first-child {
+  border-inline-start: 0;
+}
+
+.erp-dev-check-summary dd {
+  color: var(--erp-text);
+  font-weight: 550;
+}
+
+@media (max-width: 760px) {
+  .erp-dev-check-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

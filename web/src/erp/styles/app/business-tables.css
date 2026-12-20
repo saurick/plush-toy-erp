@@ -3,20 +3,23 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 10px 12px;
+  padding: 6px 12px;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--erp-border);
+  border-top: 1px solid var(--erp-border);
 }
 
 .erp-permission-checklist-search {
-  flex: 1 1 200px;
+  flex: 1 0 200px;
   min-width: 0;
   max-width: 320px;
 }
 
 .erp-permission-capability-toolbar {
   display: flex;
+  flex: 1 0 auto;
   flex-wrap: wrap;
+  justify-content: space-between;
+  max-width: 100%;
   align-items: center;
   gap: 4px 12px;
   min-width: 0;
@@ -35,24 +38,9 @@
   color: var(--erp-text);
 }
 
-.erp-permission-checklist__tools {
-  display: flex;
-  flex-wrap: wrap;
-  margin-left: auto;
-  gap: 8px;
-}
-
-.erp-permission-checklist {
-  min-height: 0;
-  flex: 1;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-
 .erp-permission-matrix {
   width: 100%;
-  min-width: 620px;
+  min-width: 0;
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
@@ -100,13 +88,11 @@
     inset -1px 0 0 var(--erp-border), 0 1px 0 var(--erp-border);
 
   position: sticky;
+  height: 40px;
+  font-size: var(--erp-font-caption);
   top: 0;
   z-index: 2;
-  background: color-mix(
-    in srgb,
-    var(--erp-primary) 8%,
-    var(--erp-surface-bg)
-  );
+  background: var(--erp-surface-bg-soft);
   color: var(--erp-text-muted);
   box-shadow: 0 1px 0 var(--erp-border);
   font-weight: 500;
@@ -117,9 +103,17 @@
   background: var(--erp-interactive-bg-hover);
 }
 
+.erp-permission-matrix__row[data-changed='true'] > th {
+  background: var(--erp-primary-softer);
+}
+
 .erp-permission-matrix thead th:not(:first-child, :last-child),
 .erp-permission-matrix__row td:not(:last-child) {
   text-align: center;
+}
+
+.erp-permission-checklist__section[data-current='true'] .erp-permission-matrix__group > td {
+  background: var(--erp-primary-soft);
 }
 
 .erp-permission-checklist__header {
@@ -136,13 +130,6 @@
   margin: 0;
 }
 
-.erp-permission-checklist__toggle.ant-btn {
-  height: auto;
-  padding: 0;
-  white-space: normal;
-  text-align: left;
-}
-
 .erp-permission-checklist-filter,
 .erp-permission-checklist__title,
 .erp-permission-checklist__actions {
@@ -153,7 +140,16 @@
 }
 
 .erp-permission-checklist-filter {
+  flex-wrap: wrap;
   min-height: 28px;
+  font-size: var(--erp-font-small);
+}
+
+.erp-permission-checklist-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: max(32px, var(--erp-touch-target, 0px));
   color: var(--erp-text);
   cursor: pointer;
 }
@@ -161,6 +157,10 @@
 .erp-permission-checklist__title {
   flex: 1 1 170px;
 }
+.erp-permission-checklist__section[data-current='true'] .erp-permission-checklist__title {
+  color: var(--erp-primary-strong);
+}
+
 .erp-permission-checklist__actions {
   flex-wrap: wrap;
 }
@@ -173,14 +173,24 @@
 
 .erp-permission-list,
 .erp-permission-field-list {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
 }
 
 .erp-permission-list:not(.erp-permission-list--other) {
+  display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+}
+
+.erp-permission-list--other {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 202px), 1fr));
+  justify-items: start;
+}
+
+.erp-permission-list--other > :only-child {
+  grid-column: 1 / -1;
 }
 
 .erp-permission-field-list {
@@ -231,7 +241,8 @@
   overflow-wrap: anywhere;
 }
 .erp-permission-row__note {
-  color: var(--erp-text-muted);
+  color: var(--erp-warning-text);
+  white-space: nowrap;
   font-size: var(--erp-font-caption);
 }
 .erp-permission-row__change {
@@ -256,25 +267,14 @@
 
 .erp-permission-row__content--compact .erp-permission-row__change {
   position: absolute;
-  left: 24px;
-  top: 50%;
-  transform: translateY(-50%);
+  left: 50%;
+  top: calc(50% + 8px);
+  transform: translateX(-50%);
+  line-height: 1.1;
   white-space: nowrap;
 }
 
-.erp-permission-changes {
-  max-width: 360px;
-  max-height: 260px;
-  overflow: auto;
-  margin: 0;
-  padding-left: 18px;
-  line-height: 1.8;
-}
-
 @media (max-width: 800px) {
-  .erp-permission-matrix {
-    min-width: 0;
-  }
   .erp-permission-matrix colgroup {
     display: none;
   }
@@ -380,6 +380,7 @@
 }
 
 .erp-business-operation-panel__command {
+  container: business-command / inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -471,9 +472,9 @@
   );
 }
 
-@media (max-width: 1100px) {
-  .erp-business-operation-panel__toolbar {
-    flex: 1 1 auto;
+@container business-command (max-width: 960px) {
+  .erp-business-operation-panel__search {
+    --erp-business-search-min-width: 248px;
   }
 }
 
@@ -486,11 +487,6 @@
     min-width: 44px;
     min-height: 44px;
   }
-
-  .erp-business-operation-panel__search {
-    flex-basis: 100%;
-  }
-
 }
 
 .erp-business-page-header-card .ant-card-body {
@@ -948,17 +944,26 @@
   font-size: var(--erp-font-body);
 }
 
-.erp-action-button.ant-btn {
-  gap: 8px;
+/* 直显、更多菜单和测宽副本都保留动作索引。 */
+[data-selection-action-index] {
+  --erp-record-icon-size: 0.875rem;
+  --erp-record-icon-gap: 6px;
 }
 
-.erp-action-button.ant-btn > .ant-btn-icon {
+.erp-action-button.ant-btn,
+[data-selection-action-index] .ant-btn {
+  gap: var(--erp-record-icon-gap, 8px);
+}
+
+.erp-action-button.ant-btn > .ant-btn-icon,
+[data-selection-action-index] .ant-btn > .ant-btn-icon {
   display: inline-flex;
   align-items: center;
-  font-size: 16px;
+  font-size: var(--erp-record-icon-size, 16px);
 }
 
-.erp-action-button.ant-btn > .ant-btn-icon > .anticon {
+.erp-action-button.ant-btn > .ant-btn-icon > .anticon,
+[data-selection-action-index] .ant-btn > .ant-btn-icon > .anticon {
   font-size: inherit;
 }
 
@@ -967,7 +972,7 @@
 }
 
 .erp-action-button.ant-btn-sm > .ant-btn-icon {
-  font-size: var(--erp-font-body);
+  font-size: var(--erp-record-icon-size, var(--erp-font-body));
 }
 
 .erp-business-row-item-card {
@@ -1175,14 +1180,11 @@
 .erp-business-date-input.ant-picker {
   width: 100%;
   min-width: 0;
-  border-color: var(--erp-business-control-border);
-  background: var(--erp-surface-bg);
   cursor: pointer;
   box-shadow: none;
 }
 
 .erp-business-date-input.ant-picker:hover {
-  border-color: var(--erp-interactive-border-hover);
   box-shadow: inset 0 0 0 2px rgb(47 125 73 / 0.12);
 }
 
@@ -1228,16 +1230,17 @@
   flex: none;
 }
 
+/* 给输入框与日历之间的间距及视口边缘留空，矮窗只滚动日历内容。 */
+.erp-business-calendar-dropdown .ant-picker-panel-container {
+  max-height: calc(var(--erp-date-popup-space, 100dvh) - 12px);
+  overflow-y: auto;
+}
+
 @media (max-width: 520px) {
   .erp-business-date-picker-dropdown .ant-picker-panel-container,
   .erp-business-date-picker-dropdown .ant-picker-date-panel {
     width: calc(100vw - 16px);
     max-width: calc(100vw - 16px);
-  }
-
-  .erp-business-date-picker-dropdown .ant-picker-panel-container {
-    max-height: calc(100dvh - 16px);
-    overflow-y: auto;
   }
 
   .erp-business-date-picker-dropdown .ant-picker-date-panel .ant-picker-body {
@@ -1447,9 +1450,9 @@
 .erp-business-selection-action-bar__copy {
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   color: #4b5563;
 }
 
@@ -1464,6 +1467,7 @@
 }
 
 .erp-business-selection-action-bar__primary {
+  min-height: 28px;
   max-width: 100%;
   flex-wrap: nowrap;
 }
@@ -1557,8 +1561,7 @@
   outline-offset: 2px;
 }
 
-.erp-business-entry-modal .ant-btn,
-.erp-permission-modal .ant-btn {
+.erp-business-entry-modal .ant-btn {
   border-radius: 10px;
 }
 
@@ -1647,13 +1650,19 @@
   margin: 0;
 }
 
-@media screen {
-  .erp-business-page-layout:has(.erp-business-data-table-card--sticky) {
+/* Short desktop windows keep the page scroller even without sticky headers.
+   On phones the table wrapper owns vertical scrolling. */
+@media screen and (min-width: 761px) {
+  .erp-business-page-layout:not([data-business-form-editing]):has(.erp-business-data-table-card--sticky, .erp-business-module-table-card .ant-table-content) {
     flex: 1 0 auto;
   }
+}
 
-  .erp-business-page-layout:has(.erp-business-data-table-card--sticky)
-    > .erp-business-operation-panel.ant-card,
+@media screen {
+  /* 吸顶取决于操作栏之后的列表，避免编辑明细时从页面根重算所有后代。 */
+  .erp-business-page-layout > .erp-business-operation-panel.ant-card:has(
+    ~ .erp-business-data-table-card--sticky, ~ * .erp-business-data-table-card--sticky
+  ),
   [data-page-table-region]:has(.erp-business-data-table-card--sticky)
     > .erp-business-operation-panel.ant-card,
   [data-page-table-region]:has(.erp-business-data-table-card--sticky, .erp-work-center-table .ant-table-sticky-holder)
@@ -1690,7 +1699,7 @@
 
 /* Side placement keeps the original toolbar and list mounted. The list can
    contain intervening alerts and results without a second scroll container. */
-[data-erp-list-operation-layout='side'] {
+[data-erp-list-operation-layout='side']:not([data-business-form-editing]) {
   --erp-list-rail-width: 246px;
 
   display: flow-root;
@@ -1721,26 +1730,27 @@
   z-index: 1;
   inset-block-start: 0;
   display: flex;
-  justify-content: flex-end;
-  padding-inline: 3px;
+  padding: 2px;
   background: var(--erp-surface-bg);
-}
-
-[data-erp-list-operation-collapsed] > [data-erp-list-operation-rail] > .erp-list-operation-rail__control {
-  justify-content: center;
 }
 
 [data-erp-list-operation-collapsed] > [data-erp-list-operation-rail] > :not(.erp-list-operation-rail__control) {
   display: none;
 }
 
-[data-erp-list-operation-layout='side'] > :not(:first-child) {
+[data-erp-list-operation-layout='side']:not([data-business-form-editing]) > :not(:first-child) {
   margin-block-start: var(--erp-page-gap, 6px);
 }
 
-[data-erp-list-operation-layout='side'] > [data-erp-list-operation-rail] ~ * {
+[data-erp-list-operation-layout='side']:not([data-business-form-editing]) > [data-erp-list-operation-rail] ~ * {
   inline-size: auto;
   margin-inline-start: calc(var(--erp-list-rail-width) + var(--erp-page-gap, 6px));
+}
+
+/* The results already reserve the rail width. Ant's default clear would also
+   push block-layout tables below the entire rail. */
+[data-erp-list-operation-layout='side']:not([data-business-form-editing]) .ant-table-wrapper {
+  clear: none;
 }
 
 [data-erp-list-operation-layout='side'] > [data-erp-list-operation-rail]:first-child + * {

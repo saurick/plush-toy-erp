@@ -36,6 +36,7 @@ import { buildManualAcceptanceBusinessChainContract } from "./manual-acceptance-
 import { PurchaseSourceActions } from "../../web/src/common/consts/purchaseSourceActions.mjs";
 import { PermissionCode } from "../../web/src/common/consts/permissions.generated.mjs";
 import { assertPurchaseSourcePricesOmitted, verifyPurchaseSourceRevocation } from "./purchase-source-permissions-browser.mjs";
+import { assertPurchaseBranches, runPurchaseBranches } from './purchase-branch-browser.mjs'
 import { assertPurchaseRelatedSourceEvidence, runPurchaseRelatedSourcePermissions } from "./purchase-related-source-permissions-browser.mjs";
 import {
   PURCHASE_INBOUND_EXPECTED_STOCK,
@@ -209,6 +210,7 @@ export function assertPurchaseChainBrowserEvidence(report) {
   assert.equal(report.readback.inventoryTransactions, 1);
   assert.equal(report.readback.payableCount, 1);
   assert.equal(report.sourcePermissions?.length, 2);
+  if (report.branchSteps) assertPurchaseBranches(report)
   assertPurchaseRelatedSourceEvidence(report.relatedSourcePermissions, report.browserRPC);
   for (const [role, permission] of [["quality", PermissionCode.PURCHASE_RECEIPT_READ], ["finance", PermissionCode.PURCHASE_RETURN_READ]]) {
     const proof = report.sourcePermissions.find((entry) => entry.role === role);
@@ -237,6 +239,35 @@ export function assertPurchaseChainBrowserEvidence(report) {
   if (report.inboundRecovery) {
     assert.ok(purchaseInboundRecoverySteps(report.inboundRecovery).every(({ status }) => status === "passed"));
   }
+}
+
+async function inspect(page) {
+    await pageAction(page, "判定合格");
+    const quality = await modal(page, "判定合格");
+    const checks = quality.getByLabel("检查结果", { exact: true });
+    assert.equal(await checks.count(), 3);
+    for (let i = 0; i < 3; i++) {
+      await selectOption(page, checks.nth(i), "符合");
+      await selectOption(
+        page,
+        quality.getByLabel("检查范围", { exact: true }).nth(i),
+        "全检",
+      );
+      await quality
+        .getByLabel("实际情况", { exact: true })
+        .nth(i)
+        .fill("模拟逐项检验符合采购约定");
+    }
+    await quality
+      .getByRole("radio", { name: "0%（未发现不良）", exact: true })
+      .check();
+    await quality
+      .getByLabel("判定备注", { exact: true })
+      .fill("模拟采购链来料合格");
+    await clickRPC(page, "pass_quality_inspection", () =>
+      quality.getByRole("button", { name: "确认合格", exact: true }).click(),
+    );
+    await expect(quality).toBeHidden();
 }
 
 export async function runPurchaseChainBrowser(environment) {
@@ -552,32 +583,7 @@ export async function runPurchaseChainBrowser(environment) {
       params: { inspection_no: `${fixture.prefix}-DENIED-QI`, purchase_receipt_id: receipt.id, purchase_receipt_item_id: item.id },
     })];
     page = await open("quality", BUSINESS_ROUTE_PATHS.qualityInspections, inspection.id);
-    await pageAction(page, "判定合格");
-    const quality = await modal(page, "判定合格");
-    const checks = quality.getByLabel("检查结果", { exact: true });
-    assert.equal(await checks.count(), 3);
-    for (let i = 0; i < 3; i++) {
-      await selectOption(page, checks.nth(i), "符合");
-      await selectOption(
-        page,
-        quality.getByLabel("检查范围", { exact: true }).nth(i),
-        "全检",
-      );
-      await quality
-        .getByLabel("实际情况", { exact: true })
-        .nth(i)
-        .fill("模拟逐项检验符合采购约定");
-    }
-    await quality
-      .getByRole("radio", { name: "0%（未发现不良）", exact: true })
-      .check();
-    await quality
-      .getByLabel("判定备注", { exact: true })
-      .fill("模拟采购链来料合格");
-    await clickRPC(page, "pass_quality_inspection", () =>
-      quality.getByRole("button", { name: "确认合格", exact: true }).click(),
-    );
-    await expect(quality).toBeHidden();
+    await inspect(page);
     assert.deepEqual(stock(), { quantity: 0, transactions: 0 });
     report.checks.qualityNoInventory = true;
     await capture(5, "quality", ["pass_quality_inspection"], {
@@ -771,6 +777,9 @@ export async function runPurchaseChainBrowser(environment) {
     await browser.close();
     await writeReport();
     browser = await chromium.launch({ headless: true });
+    await runPurchaseBranches({ client, options, report, fixture, pageFor, open, writeReport, inspect });
+    for (const role of sessions.keys()) await finishRole(role);
+    await writeReport();
     await runPurchaseRelatedSourcePermissions({ client, options, report, fixture, receipt, inspection, open, failed, snapshot });
     for (const role of sessions.keys()) await finishRole(role);
     report.fixtureRPC = client.calls;

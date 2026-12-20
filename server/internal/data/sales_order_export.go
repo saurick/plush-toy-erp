@@ -14,7 +14,7 @@ import (
 
 var _ biz.SalesOrderExportRepo = (*salesOrderRepo)(nil)
 
-func (r *salesOrderRepo) ExportSalesOrders(ctx context.Context, query biz.SalesOrderExportQuery) ([]*biz.SalesOrder, error) {
+func (r *salesOrderRepo) ExportSalesOrders(ctx context.Context, query biz.SalesOrderExportQuery) (*biz.SalesOrderExportResult, error) {
 	if r == nil || r.data == nil || r.data.sqldb == nil {
 		return nil, biz.ErrBadParam
 	}
@@ -39,7 +39,7 @@ func (r *salesOrderRepo) ExportSalesOrders(ctx context.Context, query biz.SalesO
 	if query.ID > 0 && len(ids) == 0 {
 		return nil, biz.ErrSalesOrderNotFound
 	}
-	orders := []*biz.SalesOrder{}
+	result := &biz.SalesOrderExportResult{Orders: []*biz.SalesOrder{}}
 	if len(ids) > 0 {
 		// Check uncompressed stored rows before materializing JSON snapshots in Go.
 		// The final public projection has its own encoded response budget.
@@ -52,9 +52,14 @@ func (r *salesOrderRepo) ExportSalesOrders(ctx context.Context, query biz.SalesO
 		if err != nil {
 			return nil, err
 		}
-		orders = entSalesOrdersToBiz(rows)
-		if err := reader.populateSalesOrderItemCounts(ctx, orders); err != nil {
+		result.Orders = entSalesOrdersToBiz(rows)
+		if err := reader.populateSalesOrderItemCounts(ctx, result.Orders); err != nil {
 			return nil, err
+		}
+		if query.Workbook != "" {
+			if err := readSalesWorkbook(ctx, snapshot.client, ids, rows, result, query.Workbook == biz.SalesWorkbookDelivery); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -63,7 +68,7 @@ func (r *salesOrderRepo) ExportSalesOrders(ctx context.Context, query biz.SalesO
 	if err := snapshot.Commit(); err != nil {
 		return nil, err
 	}
-	return orders, nil
+	return result, nil
 }
 
 func checkSalesOrderExportStoredBytes(ctx context.Context, tx *stdsql.Tx, sqlDialect string, ids []int) error {

@@ -7,7 +7,6 @@ import DevUIDesignCallouts from './DevUIDesignCallouts.jsx'
 import DevUIPageLayoutGuide from './DevUIPageLayoutGuide.jsx'
 import DevUIFeedbackGuide from './DevUIFeedbackGuide.jsx'
 import DevWorkCenterDesign from './DevWorkCenterDesign.jsx'
-import { WORK_CENTER_DESIGN_TOPICS } from '../config/devWorkCenterDesign.mjs'
 
 const SAMPLE_ROWS = [
   ['样例订单 A', '待处理', '1,280'],
@@ -58,12 +57,12 @@ function GuideSection({ id, title, description, children }) {
   )
 }
 
-function LayoutGuide({ active }) {
+function LayoutGuide({ active, rationale }) {
   return (
     <GuideSection
       id="design-layout"
       title="采购订单整页位置图"
-      description="从采购管理进入订单列表。点选图中区域，查看放置理由、对应样例和正式规范。"
+      description={rationale ? '整页操作跟随页面，单条操作贴近记录。固定位置能减少换单时点错对象的风险。' : '点选采购订单列表中的区域，查看对应样例和正式规范。'}
     >
       <DevUIPageLayoutGuide active={active} />
     </GuideSection>
@@ -76,12 +75,12 @@ const TYPE_POINTS = [
   { key: 'related', title: '同一对象的相关信息成组', description: '上行先认出对象，下行补足电话、地址或编号。缺项不留空行，长名称自然换行；精确规则可查复合单元格说明。' },
 ]
 
-function TypographyGuide() {
+function TypographyGuide({ rationale }) {
   return (
     <GuideSection
       id="design-type"
       title="文字与对齐：让眼睛有一条稳定的路径"
-      description="用字号、字重和位置区分主次；先读对象，再比较状态与数值。"
+      description={rationale ? '把同一对象的补充信息排在下方，可以给相邻的数量和金额留出对齐空间。' : '用字号、字重和位置区分主次，先读对象，再比较状态与数值。'}
     >
       <DevUIDesignCallouts points={TYPE_POINTS}>
         {(point) => (
@@ -160,12 +159,12 @@ function SpacingSample({ spacing, label }) {
   )
 }
 
-function SpacingGuide() {
+function SpacingGuide({ rationale }) {
   const [spacing, setSpacing] = useState(24)
   return (
     <GuideSection
       id="design-spacing"
-      title="为什么采用 8 px 的紧凑页面边距？"
+      title={rationale ? '为什么采用 8 px 的紧凑页面边距？' : '页面左右边距与可用宽度'}
       description="保持相同内容，只改变页面左右边距。拖动滑块，观察空隙与可用宽度的变化。"
     >
       <div className="erp-design-spacing-controls">
@@ -233,12 +232,12 @@ const SURFACE_POINTS = [
   { key: 'selected', title: '选中视图', description: '强调色和字重指明正在看的视图；主题改变后选中、焦点和禁用仍能区分。状态始终保留文字。' },
 ]
 
-function SurfaceGuide() {
+function SurfaceGuide({ rationale }) {
   const [layered, setLayered] = useState(true)
   return (
     <GuideSection
       id="design-surfaces"
-      title="为什么以平面为主，还需要层次？"
+      title={rationale ? '为什么以平面为主，还需要层次？' : '页面底色、内容面与选中态'}
       description="边界来自位置、明度和选中态；持续工作页面用少量强调，把注意力留给内容。"
     >
       <div className="erp-design-guide-controls">
@@ -280,14 +279,14 @@ function SurfaceGuide() {
   )
 }
 
-export default function DevUIDesignIllustrations({ topic, chapters, view, active }) {
-  if (WORK_CENTER_DESIGN_TOPICS.some((item) => item.key === topic.key)) return <DevWorkCenterDesign topic={topic} active={active} />
+export default function DevUIDesignIllustrations({ topic, chapters, view, active, initialPoint }) {
+  if (topic.workCenter) return <DevWorkCenterDesign topic={topic} active={active} initialPoint={initialPoint} rationale={view === 'rationale'} />
   if (['forms', 'dialogs', 'feedback', 'submission', 'closing'].includes(topic.key)) {
     return <DevUIFeedbackGuide topic={topic} chapters={chapters} view={view} active={active} />
   }
-  if (topic.key === 'layout') return <LayoutGuide active={active} />
-  if (topic.key === 'type') return <TypographyGuide />
-  if (topic.key === 'spacing') return <SpacingGuide />
-  if (topic.key === 'surfaces') return <SurfaceGuide />
+  if (topic.key === 'layout') return <LayoutGuide active={active} rationale={view === 'rationale'} />
+  if (topic.key === 'type') return <TypographyGuide rationale={view === 'rationale'} />
+  if (topic.key === 'spacing') return <SpacingGuide rationale={view === 'rationale'} />
+  if (topic.key === 'surfaces') return <SurfaceGuide rationale={view === 'rationale'} />
   return <DevUIDesignMechanisms topic={topic} chapters={chapters} />
 }

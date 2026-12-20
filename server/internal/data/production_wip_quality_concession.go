@@ -137,7 +137,7 @@ func prepareProductionWIPConcessionReversal(ctx context.Context, tx *inventoryDB
 		return "", biz.ErrProductionExceptionWIPDependency
 	}
 	if nextDraft != nil {
-		if err := updateQualityInspectionCancelled(ctx, tx, nextDraft.ID, &reason); err != nil {
+		if err := updateQualityInspectionCancelled(ctx, tx, nextDraft, &reason, 0, reason); err != nil {
 			return "", err
 		}
 		cancelled, err := tx.client.QualityInspection.Get(ctx, nextDraft.ID)

@@ -357,6 +357,7 @@ function parseWorkbookSheets(xml) {
     if (attributes.name && attributes['r:id']) {
       sheets.push({
         name: attributes.name,
+        sourceHidden: /^(?:hidden|veryHidden)$/iu.test(attributes.state || ''),
         relationshipId: attributes['r:id'],
       })
     }
@@ -480,7 +481,7 @@ function numberFormatStyles(xml) {
   })
 }
 
-function parseSheetRows(xml, sharedStrings, numberFormats) {
+function parseSheetRows(xml, sharedStrings, numberFormats, literalOnly) {
   const rows = []
   let cellCount = 0
   for (const rowMatch of xml.matchAll(/<row\b([^>]*?)\/>|<row\b([^>]*)>([\s\S]*?)<\/row>/gu)) {
@@ -489,6 +490,9 @@ function parseSheetRows(xml, sharedStrings, numberFormats) {
       fail('Excel 工作表行数过多，请拆分后再导入', 'worksheet_too_large')
     }
     const rowAttributes = parseXmlAttributes(rowMatch[2])
+    if (literalOnly && /^(?:1|true)$/iu.test(rowAttributes.hidden || '')) {
+      fail('请取消隐藏行，核对全部资料后再导入')
+    }
     const rowNumber = Number(rowAttributes.r)
     const values = []
     const formulas = []
@@ -512,9 +516,11 @@ function parseSheetRows(xml, sharedStrings, numberFormats) {
         cellTypes[column - 1] === 'n' &&
         Boolean(numberFormats[Number(attributes.s || 0)]?.percentage)
       cellNumberFormats[column - 1] = numberFormats[Number(attributes.s || 0)]?.format || ''
-      values[column - 1] = normalizeText(
-        extractCellValue(cellMatch[3] ?? '', attributes, sharedStrings)
-      )
+      if (literalOnly && /<f\b/u.test(cellMatch[3] || '')) {
+        fail(`第 ${rowNumber} 行含公式，请粘贴为值后再导入`)
+      }
+      const raw = extractCellValue(cellMatch[3] ?? '', attributes, sharedStrings)
+      values[column - 1] = literalOnly ? raw.trim() : normalizeText(raw)
       const formula = (cellMatch[3] ?? '').match(/<f\b[^>]*>([\s\S]*?)<\/f>/u)
       if (formula) formulas[column - 1] = decodeXml(stripXml(formula[1]))
     }
@@ -551,7 +557,7 @@ function parseMergeRanges(xml) {
 
 export async function readXlsxWorkbook(
   input,
-  { sheetFilter = () => true, includeImages = false } = {}
+  { sheetFilter = () => true, includeImages = false, literalOnly = false } = {}
 ) {
   const zip = parseZip(input)
   const workbookXml = await readZipText(zip, 'xl/workbook.xml')
@@ -653,7 +659,8 @@ export async function readXlsxWorkbook(
     }
     sheets.push({
       name: normalizeText(info.name),
-      rows: parseSheetRows(xml, sharedStrings, numberFormats),
+      sourceHidden: info.sourceHidden,
+      rows: parseSheetRows(xml, sharedStrings, numberFormats, literalOnly),
       mergeRanges: parseMergeRanges(xml),
       imagesByCell,
     })
@@ -703,3 +710,26 @@ const CRC32_TABLE = Uint32Array.from({ length: 256 }, (_, value) => {
   }
   return entry >>> 0
 })
+
+export async function readTemplateRows(input, titles) {
+  const { sheets } = await readXlsxWorkbook(input, { literalOnly: true })
+  const [sheet] = sheets
+  if (sheets.length !== 1 || sheet.sourceHidden || sheet.mergeRanges.length) {
+    throw new XlsxImportError('请仅保留一张可见的资料表，不要合并单元格')
+  }
+  const [header, ...rows] = sheet.rows
+  if (
+    !header ||
+    titles.some((title, i) => header.values[i] !== title) ||
+    sheet.rows.some((row) => row.values.slice(titles.length).some(Boolean))
+  ) {
+    throw new XlsxImportError('表头或列数与当前模板不符，请下载本页模板核对')
+  }
+  if (!rows.length) {
+    throw new XlsxImportError('模板中没有资料，请从第二行开始填写')
+  }
+  if (rows.length > 200) {
+    throw new XlsxImportError('每次最多导入 200 条，请拆分文件后导入')
+  }
+  return rows
+}

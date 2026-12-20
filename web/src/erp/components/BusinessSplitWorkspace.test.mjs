@@ -573,3 +573,121 @@ test('Delete clears an auxiliary title only when its search text is empty and co
   assert.equal(document.querySelectorAll('.erp-split-pane--right .ant-select-clear').length, 0)
   assert.equal(document.querySelectorAll('.erp-split-pane--right button[aria-label="收起分栏"]').length, 1)
 })
+
+test('split preferences keep pages independent, restore after clamping and follow the default after reset', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { useSplitWidth, useWorkspaceWidth } = await import('../../common/components/layout/SplitDivider.jsx')
+  let details
+  let workspace
+  function Example({ storageKey, max, initial }) {
+    details = useSplitWidth({ storageKey, initial, min: 350, max, right: true })
+    workspace = useWorkspaceWidth('test.workspace')
+    return null
+  }
+  const render = (key, max = 800, initial = 440) =>
+    ui.render(h(Example, { key, storageKey: key, max, initial }))
+  await render('test.history')
+  await ui.act(() => {
+    details.commit(601.5)
+    workspace.commit(59)
+  })
+  await render('test.history', 490)
+  assert.equal(details.value, 490)
+  await render('test.audit')
+  assert.equal(details.value, 440)
+  assert.equal(workspace.value, 59)
+  await render('test.history')
+  assert.equal(details.value, 601.5)
+  await ui.act(() => {
+    details.reset()
+    workspace.reset()
+  })
+  await render('test.history', 780, 480)
+  assert.equal(details.value, 480)
+  assert.equal(workspace.value, 50)
+  assert.equal(window.localStorage.getItem('test.history'), null)
+  assert.equal(window.localStorage.getItem('test.workspace'), null)
+})
+
+test('split keyboard sizing still works without browser storage', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { useWorkspaceWidth } = await import('../../common/components/layout/SplitDivider.jsx')
+  const previous = Object.getOwnPropertyDescriptor(window, 'localStorage')
+  Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new Error('denied') } })
+  t.after(() => Object.defineProperty(ui.runtimeWindow, 'localStorage', previous))
+  let size
+  function Example() {
+    size = useWorkspaceWidth('test.disabled')
+    return null
+  }
+  await ui.render(h(Example))
+  const press = (key) => ui.act(() => size.keyDown(new window.KeyboardEvent('keydown', { key })))
+  await press('ArrowLeft')
+  assert.equal(size.value, 49)
+  await press('End')
+  await press('ArrowRight')
+  assert.equal(size.value, 68)
+  await press('Home')
+  assert.equal(size.value, 32)
+  await press('Enter')
+  assert.equal(size.value, 50)
+})
+
+test('实时调宽合并同帧移动，取消和释放不会留下待写入的旧位置', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: SplitDivider, useSplitWidth } = await import('../../common/components/layout/SplitDivider.jsx')
+  let renders = 0
+  function Layout() {
+    renders += 1
+    const size = useSplitWidth({ initial: 400, min: 350, max: 600, right: true, storageKey: 'test.live' })
+    return h('div', { style: { '--app-split-width': `${size.value}px` } }, h(SplitDivider, { size, label: '调宽' }))
+  }
+  await ui.render(h(Layout))
+  const handle = ui.container.querySelector('[role=slider]')
+  const width = () => handle.parentElement.style.getPropertyValue('--app-split-width')
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+  let captured
+  handle.setPointerCapture = (id) => { captured = id }
+  handle.releasePointerCapture = () => { captured = null }
+  handle.hasPointerCapture = (id) => captured === id
+  const pointer = (type, x, id = 1) => {
+    const e = new window.MouseEvent(type, { bubbles: true, clientX: x })
+    Object.defineProperties(e, { isPrimary: { value: true }, pointerId: { value: id } })
+    handle.dispatchEvent(e)
+  }
+  const before = renders
+  await ui.act(async () => {
+    pointer('pointerdown', 500)
+    pointer('pointermove', 470)
+    pointer('pointermove', 420)
+    pointer('pointermove', 410, 2)
+    assert.equal(width(), '400px')
+    await frame()
+    assert.equal(width(), '480px')
+    assert.equal(window.localStorage.getItem('test.live'), null)
+    assert.equal(renders, before)
+    pointer('pointermove', 320)
+    pointer('pointercancel', 320)
+    await frame()
+    assert.equal(width(), '400px')
+    assert.equal(handle.hasAttribute('data-resizing'), false)
+    pointer('pointerdown', 500)
+    pointer('pointermove', 460)
+    pointer('pointerup', 440)
+    await frame()
+  })
+  assert.equal(width(), '460px')
+  assert.equal(window.localStorage.getItem('test.live'), '460')
+  assert.equal(renders, before + 1)
+  await ui.act(async () => {
+    pointer('pointerdown', 500)
+    pointer('pointermove', 300)
+    await frame()
+    assert.equal(width(), '600px')
+    window.dispatchEvent(new window.Event('blur'))
+    pointer('pointerup', 300)
+    await frame()
+  })
+  assert.equal(width(), '460px')
+  assert.equal(window.localStorage.getItem('test.live'), '460')
+})

@@ -3,8 +3,6 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import {
-  DEV_BUSINESS_USABILITY_ROUTE,
-  DEV_DATA_PREPARATION_ROUTE,
   DEV_DRILL_RECOVERY_ROUTE,
   DEV_PRODUCT_ENGINEERING_ROUTE,
   DEV_DEVELOPMENT_RESOURCES_ROUTE,
@@ -20,7 +18,6 @@ import { getDevWorkspaceAreaTools } from '../../src/dev-workbench/config/devWork
 import { createDevWorkbenchDesktopScenarios } from './devWorkbenchDesktopScenarios.mjs'
 
 const SPECIALIZED_ROUTES = new Set([
-  DEV_BUSINESS_USABILITY_ROUTE,
   DEV_DRILL_RECOVERY_ROUTE,
   DEV_QUALITY_GATES_ROUTE,
   DEV_STATUS_FLOWS_ROUTE,
@@ -68,11 +65,11 @@ test('ordinary DEV routes each expose one generated desktop smoke', () => {
   )
 })
 
-test('CI result readback has one targeted desktop scenario', () => {
+test('GitLab external navigation has one targeted desktop scenario', () => {
   const scenarios = createDevWorkbenchDesktopScenarios({ assert })
   const readback = scenarios.filter(({ path }) => path === `${DEV_TESTING_ROUTE}?view=overview`)
   assert.equal(readback.length, 1)
-  assert.equal(readback[0].name, 'dev-testing-ci-results-desktop-light')
+  assert.equal(readback[0].name, 'dev-testing-gitlab-entry-desktop-light')
   assert.equal(typeof readback[0].verify, 'function')
 })
 
@@ -95,12 +92,12 @@ test('ordinary DEV desktop smokes honor route-specific landing contracts', async
     {
       route: DEV_QUALITY_ROUTE,
       finalRoute: DEV_QUALITY_ROUTE,
-      heading: '验证总览',
+      heading: '改动核对',
     },
     {
-      route: DEV_DATA_PREPARATION_ROUTE,
-      finalRoute: DEV_DATA_PREPARATION_ROUTE,
-      heading: '测试数据',
+      route: '/__dev/delivery',
+      finalRoute: '/__dev/delivery',
+      heading: '交付核对',
     },
   ]
   const observedHeadings = new Map()
@@ -171,15 +168,19 @@ test('product, resources and quality area smokes enforce their complete landing 
       emulateMedia: async () => { throw browserMotion },
       route: async () => { throw browserMotion },
       getByRole: (role, options) => {
+        if (route === DEV_PRODUCT_ENGINEERING_ROUTE && role === 'region') {
+          assert.deepEqual(options, { name: '业务交接图', exact: true })
+          throw browserMotion
+        }
         if (role === 'table') {
-          assert.deepEqual(options, { name: '开发资源工具清单' })
+          assert.deepEqual(options, { name: '研发资源工具清单' })
           return { locator: (selector) => {
             assert.equal(selector, 'tbody tr')
             return { count: async () => tools.length }
           } }
         }
         assert.equal(role, 'tablist')
-        assert.deepEqual(options, { name: '开发资源查看方式' })
+        assert.deepEqual(options, { name: '研发资源查看方式' })
         return { count: async () => route === DEV_DEVELOPMENT_RESOURCES_ROUTE ? 1 : 0 }
       },
       locator: (selector) => ({
@@ -200,10 +201,11 @@ test('product, resources and quality area smokes enforce their complete landing 
       }),
       url: () => `http://127.0.0.1${route}`,
     })
-    if (route === DEV_DEVELOPMENT_RESOURCES_ROUTE || route === DEV_QUALITY_ROUTE) {
-      await assert.rejects(verification, (error) => error === browserMotion)
-    } else {
+    if (route === DEV_PRODUCT_ENGINEERING_ROUTE) {
       await verification
+      assert.equal(tools.length, 4)
+    } else {
+      await assert.rejects(verification, (error) => error === browserMotion)
     }
   }
 })

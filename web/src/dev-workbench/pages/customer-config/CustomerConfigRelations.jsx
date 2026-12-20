@@ -3,7 +3,7 @@ import { Button, Space, Typography } from 'antd'
 import AppSelect from '@/common/components/select/AppSelect'
 import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGraph.mjs'
 import { DevReadingLink } from '../../components/DevReadingNavigation.jsx'
-import DevVisualizationMermaid from '../../components/DevVisualizationMermaid.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { WorkbenchFacts, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
 import { DEV_PERMISSION_RELATIONSHIPS_ROUTE } from '../../config/devRoutes.mjs'
 import { CONFIG_DIFFERENCE_LABELS } from './customerConfigFieldRows.mjs'
@@ -28,7 +28,7 @@ function assignmentGraph(row) {
   })
 }
 
-export function CustomerConfigRelations({ route, rows, disabled }) {
+export function CustomerConfigRelations({ route, rows }) {
   const facts = useRef(null)
   const [selected, setSelected] = useState()
   const row = rows.find(({ key }) => key === route.selectedField) ??
@@ -51,15 +51,15 @@ export function CustomerConfigRelations({ route, rows, disabled }) {
           aria-label="图中配置项"
           showSearch
           value={row.key}
-          disabled={disabled}
           options={options}
           filterOption={(input, option) => [option.label, option.path].some((value) => value.toLocaleLowerCase().includes(input.toLocaleLowerCase()))}
           onChange={(key) => route.selectField(key)}
         />
     )}
     >
-      <DevVisualizationMermaid
-        chart={graph.chart}
+      <DiagramViewer
+        responsive
+        graph={graph}
         label="基线与候选配置关系"
         interactiveNodes={graph.nodes}
         interactiveEdges={graph.edges}
@@ -68,13 +68,13 @@ export function CustomerConfigRelations({ route, rows, disabled }) {
       />
       <div tabIndex={-1} ref={facts}>
         <WorkbenchFacts items={[
-          { label: '配置文件位置', value: <code>{row.path}</code> },
+          { label: '配置字段键', value: <code>{row.path}</code> },
           { label: '基线', value: <FieldValue label={row.defaultLabel} value={row.defaultValue} /> },
           { label: '候选', value: <FieldValue label={row.valueLabel} value={row.value} /> },
         ]}
         />
         <Space wrap>
-          <Button onClick={() => route.selectField(row.key, REVIEW_FIELDS)} disabled={disabled}>定位字段</Button>
+          <Button onClick={() => route.selectField(row.key, REVIEW_FIELDS)}>定位字段</Button>
           {row.roleKey ? (
             <DevReadingLink
               fromLabel="客户配置"

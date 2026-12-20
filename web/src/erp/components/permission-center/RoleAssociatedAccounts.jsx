@@ -1,8 +1,9 @@
-import { Typography, Alert, Button, Space, Tag } from 'antd'
+import { Typography, Alert, Space, Tag } from 'antd'
 
 import React from 'react'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Table from '@/common/components/table/AppTable'
+import { ToolbarButton } from '../business-list/BusinessListLayout.jsx'
 import {
   getPermissionCenterRoleKey as getRoleKey,
   getPermissionCenterRoleName as getRoleVisibleName,
@@ -16,7 +17,7 @@ import {
   getAdminDisplayName,
 } from '../../utils/adminIdentity.mjs'
 
-const DEFAULT_TABLE_PAGE_SIZE = 8
+const ASSOCIATED_ACCOUNTS_PAGE_SIZE = 8
 
 const ASSOCIATED_ADMIN_STATUS_ORDER = Object.freeze({
   [ADMIN_ACCOUNT_STATUS.ACTIVE]: 0,
@@ -45,7 +46,7 @@ function compareAssociatedAdmins(left = {}, right = {}) {
   )
 }
 
-function renderAssociatedAdminStatus(admin = {}) {
+function renderAdminStatus(admin = {}) {
   if (admin.is_super_admin) {
     return <Tag color="gold">始终启用</Tag>
   }
@@ -66,7 +67,7 @@ function getAdminPhoneSuffix(phone = '') {
   return digits.length >= 4 ? digits.slice(-4) : ''
 }
 
-function DuplicateAdminNameWarning({ matches = [], style }) {
+function DuplicateAdminNameWarning({ matches = [] }) {
   if (!Array.isArray(matches) || matches.length === 0) {
     return null
   }
@@ -82,7 +83,7 @@ function DuplicateAdminNameWarning({ matches = [], style }) {
     <Alert
       type="warning"
       showIcon
-      style={style}
+      className="erp-business-action-form__field--full"
       message={`发现 ${sortedMatches.length} 个同名账号，请先核对`}
       description={
         <Space direction="vertical" size={6} style={{ width: '100%' }}>
@@ -101,7 +102,7 @@ function DuplicateAdminNameWarning({ matches = [], style }) {
             return (
               <Space key={admin.id || admin.username} wrap size={[4, 4]}>
                 <Text strong>{formatAdminIdentity(admin)}</Text>
-                {renderAssociatedAdminStatus(admin)}
+                {renderAdminStatus(admin)}
                 {roleLabels.map((roleLabel) => (
                   <Tag key={`${admin.id || admin.username}-${roleLabel}`}>
                     {roleLabel}
@@ -157,7 +158,7 @@ function RoleAssociatedAccounts({
       title: '状态',
       dataIndex: 'account_status',
       width: 140,
-      render: (_, record) => renderAssociatedAdminStatus(record),
+      render: (_, record) => renderAdminStatus(record),
     },
     {
       align: 'left',
@@ -191,7 +192,7 @@ function RoleAssociatedAccounts({
           <Text strong>当前岗位账号</Text>
           <Text type="secondary">只读核对；岗位设置保存后对这些账号生效。</Text>
         </div>
-        <Button onClick={onOpenAdminAccounts}>去员工账号管理</Button>
+        <ToolbarButton onClick={onOpenAdminAccounts}>去员工账号管理</ToolbarButton>
       </div>
       <Table
         rowKey="id"
@@ -200,9 +201,9 @@ function RoleAssociatedAccounts({
         dataSource={sortedAdmins}
         size="small"
         pagination={
-          sortedAdmins.length > DEFAULT_TABLE_PAGE_SIZE
+          sortedAdmins.length > ASSOCIATED_ACCOUNTS_PAGE_SIZE
             ? {
-                pageSize: DEFAULT_TABLE_PAGE_SIZE,
+                pageSize: ASSOCIATED_ACCOUNTS_PAGE_SIZE,
                 showSizeChanger: false,
               }
             : false
@@ -221,9 +222,9 @@ function RoleAssociatedAccounts({
 }
 
 export {
-  DEFAULT_TABLE_PAGE_SIZE,
   DuplicateAdminNameWarning,
   RoleAssociatedAccounts,
+  renderAdminStatus,
 }
 
 const { Text } = Typography

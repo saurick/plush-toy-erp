@@ -1,3 +1,4 @@
+import { openMobileDisplaySettings, closeMobileDisplaySettings } from './mobileTaskThemeAssertions.mjs'
 import { mobileListSearchToggle } from './mobileListSearchActions.mjs'
 import { openERPAppearance } from './themeAssertions.mjs'
 import { ERP_ACCENTS } from '../../src/common/theme/erpAppearance.mjs'
@@ -20,8 +21,10 @@ export function mobileAppearanceScenario({
     viewport: { width: 390, height: 844 },
     verify: async (page) => {
       await page.getByTestId('mobile-role-nav-mine').click()
-      const settings = page.locator('.mobile-task-display-settings')
-      await settings.waitFor()
+      const entry = page.getByRole('button', { name: /^显示设置/u })
+      await entry.waitFor()
+      assert.equal(await page.locator('.mobile-task-display-settings').count(), 0)
+      const settings = await openMobileDisplaySettings(page)
       assert.equal(
         await settings.getByText('表格密度', { exact: true }).count(),
         0
@@ -94,6 +97,7 @@ export function mobileAppearanceScenario({
         .waitFor({ state: 'hidden' })
       await page.reload()
       await settings.waitFor()
+      assert.equal(await page.getByTestId('mobile-role-bottom-nav').isVisible(), false)
       assert.equal(
         await settings.getByText('表格密度', { exact: true }).count(),
         0
@@ -157,6 +161,8 @@ export function mobileAppearanceScenario({
         )
       }
       await settings.getByText('浅色', { exact: true }).click()
+      await closeMobileDisplaySettings(page)
+      await entry.getByText(`浅色 · ${ERP_ACCENTS.purple.label}`).waitFor()
       await page.getByTestId('mobile-role-nav-tasks').click()
       assert.equal(
         await page.getByRole('button', { name: /刷新任务|刷新进度/u }).count(),
@@ -194,9 +200,9 @@ export function mobileAppearanceScenario({
         '关闭筛选后再次点击搜索可正常输入'
       )
 
-      for (const [url, surface] of [
-        ['/erp/sales/project-orders/sales-orders', '.erp-admin-sider'],
-        ['/__dev', '.erp-dev-workspace-nav'],
+      for (const [url, surface, expectedAccent] of [
+        ['/erp/sales/project-orders/sales-orders', '.erp-admin-sider', 'purple'],
+        ['/__dev', '.erp-dev-workspace-nav', 'blue'],
       ]) {
         await page.setViewportSize({ width: 1440, height: 900 })
         await page.goto(new URL(url, page.url()).href)
@@ -204,13 +210,14 @@ export function mobileAppearanceScenario({
         await waitForFiniteAnimations(page)
         assert.equal(
           await page.locator('html').getAttribute('data-erp-accent'),
-          'purple',
-          '跨手机、桌面和效能工作台保留外观'
+          expectedAccent,
+          '手机和桌面共用账号偏好，效能工作台使用独立的浏览器偏好'
         )
         await openERPAppearance(page)
         const dialog = page.getByRole('dialog', { name: '外观与密度' })
         await dialog.waitFor()
         await waitForFiniteAnimations(page)
+        assert.equal(await dialog.getByRole('button', { name: ERP_ACCENTS[expectedAccent].label, exact: true }).getAttribute('aria-pressed'), 'true')
         await dialog.getByText('紧凑', { exact: true }).click()
         await dialog.getByText('网格', { exact: true }).click()
         assert.equal(
@@ -224,7 +231,7 @@ export function mobileAppearanceScenario({
         )
         assert.equal(
           await dialog
-            .getByRole('button', { name: ERP_ACCENTS.purple.label, exact: true })
+            .getByRole('button', { name: ERP_ACCENTS[expectedAccent].label, exact: true })
             .getAttribute('aria-pressed'),
           'true'
         )
@@ -232,7 +239,7 @@ export function mobileAppearanceScenario({
           path: path.join(
             outputDir,
             url === '/__dev'
-              ? 'dev-purple-appearance.png'
+              ? 'dev-blue-appearance.png'
               : 'desktop-purple-appearance.png'
           ),
         })
@@ -245,14 +252,17 @@ export function mobileAppearanceScenario({
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto(new URL('/m/boss/tasks', page.url()).href)
       await page.getByTestId('mobile-role-nav-mine').click()
-      await settings.waitFor()
+      await openMobileDisplaySettings(page)
       assert.equal(
         await settings.getByText('表格密度', { exact: true }).count(),
         0
       )
+      assert.equal(await settings.getByRole('button', { name: ERP_ACCENTS.purple.label, exact: true }).getAttribute('aria-pressed'), 'true', '从工作台返回仍使用原手机账号主题色')
       await settings.getByRole('button', { name: '蓝色', exact: true }).click()
+      await settings.locator('.erp-appearance-save-status').waitFor({ state: 'hidden' })
       await page.reload()
       await settings.waitFor()
+      assert.equal(await page.getByTestId('mobile-role-bottom-nav').isVisible(), false)
       assert.equal(
         await page.locator('html').getAttribute('data-erp-density'),
         'compact',

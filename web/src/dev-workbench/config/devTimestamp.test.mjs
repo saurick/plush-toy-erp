@@ -59,7 +59,7 @@ test('workbench runtime evidence pages use semantic source-backed timestamps', (
       ['operation.createdAt', 'operation.finishedAt', 'row.finishedAt'],
     ],
     [
-      '../pages/DevDataPreparationPage.jsx',
+      '../pages/data-preparation/DataPreparationReport.jsx',
       ['operation.createdAt', 'operation.updatedAt', 'at'],
     ],
     [
@@ -75,12 +75,12 @@ test('workbench runtime evidence pages use semantic source-backed timestamps', (
       ['result.generatedAt'],
     ],
     [
-      '../pages/customer-config/TestApplySummary.jsx',
-      ['result.manifestGeneratedAt', 'publish.published_at'],
+      '../pages/customer-config/ReleaseApplySummary.jsx',
+      ['result?.generatedAt || operation.finishedAt'],
     ],
     [
-      '../pages/customer-config/ReleaseApplySummary.jsx',
-      ['result.generatedAt'],
+      '../pages/delivery/recovery/shared.jsx',
+      ['drill.evidenceState.at'],
     ],
   ]
 

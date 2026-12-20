@@ -8,10 +8,7 @@ import { PermissionCode } from '../../../common/consts/permissions.generated.mjs
 import FilterChip from '@/common/components/navigation/FilterChip'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
-import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
-import useAppendPages from '@/common/hooks/useAppendPages.js'
 import SearchInput from '@/common/components/SearchInput'
-import Select from '@/common/components/select/AppSelect'
 import Table from '@/common/components/table/AppTable'
 import { applyBusinessServerColumnSorters, readBusinessServerTableSort } from '../../utils/moduleTableColumns.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
@@ -33,9 +30,7 @@ import {
   STATISTICS_STATUSES,
 } from '../../utils/businessStatistics.mjs'
 import { DateRangeFilter } from '../business-list/BusinessDateInputs.jsx'
-import MobileFilterPopover from '../../mobile/components/MobileFilterPopover.jsx'
 import { BusinessViewSurface, VisualizationPagination } from './BusinessVisualizationFrame.jsx'
-import StatisticsCards from './StatisticsCards.jsx'
 import '../../styles/app/business-statistics.css'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 
@@ -52,7 +47,6 @@ const displayOptions = [
   { label: '表格', value: 'table' },
   { label: '图表', value: 'chart' },
 ]
-const mobileDisplayOptions = [{ label: '列表', value: 'table' }, displayOptions[1]]
 const summaryScrollKey = 'business-statistics:summary-scroll'
 const deliverySegments = [
   ['done', '已交齐'],
@@ -65,7 +59,7 @@ const sourceStatus = (key) => (key === 'unknown_due' ? 'undated' : key)
 const groupValue = (group, key) =>
   key === 'pending_not_late' ? group.pending - group.overdue : group[key]
 
-function StatisticsChart({ groups, report, currency, onDrill, mobile }) {
+function StatisticsChart({ groups, report, currency, onDrill }) {
   const [inspection, setInspection] = useState(null)
   const touchPointer = useRef(false)
   const ages = report === 'receivables'
@@ -112,7 +106,7 @@ function StatisticsChart({ groups, report, currency, onDrill, mobile }) {
       aria-label={ages ? '客户应收账龄图' : '交付订单分布图'}
     >
       <div className="erp-statistics-legend">
-        <span>{mobile ? '已加载分组' : '当前页'} · {ages ? `未结金额（${currency}）` : '订单数（单）'}</span>
+        <span>当前页 · {ages ? `未结金额（${currency}）` : '订单数（单）'}</span>
         {segments.map(([key, label]) => (
           <span key={key}>
             <i className={`erp-statistics-tone-${key}`} />
@@ -239,11 +233,7 @@ export default function useBusinessStatistics({
   onOpenOrder,
   canOpen,
   navigate,
-  allowDocumentNavigation = true,
-  mobileScrollRef,
-  mobilePaused,
 }) {
-  const mobile = Boolean(mobileScrollRef)
   const canSales =
     canOpen('/erp/sales/project-orders/sales-orders') &&
     hasActionPermission(adminProfile, PermissionCode.SALES_ORDER_READ) &&
@@ -282,14 +272,12 @@ export default function useBusinessStatistics({
     sourceTo,
   ])
   const [state, setState] = useState(null)
-  const [desktopLoading, setLoading] = useState(false)
-  const [desktopError, setError] = useState('')
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
   const begin = useLatestRequestCoordinator()
   const bodyRef = useRef(null)
   const backRef = useRef(null)
   const drillOrigin = useRef('')
-  const mobileSummaryPosition = useRef(null)
   const sortHeaderIndex = useRef(null)
   const tableSticky = useMemo(() => ({ getContainer: () => bodyRef.current }), [])
   const ages = query.report === 'receivables'
@@ -305,37 +293,7 @@ export default function useBusinessStatistics({
     limit: sourcePageSize,
     offset,
   }, { signal }), [groupKey, query, sourceFilter, sourceFrom, sourcePageSize, sourceTo])
-  const mobileActive = Boolean(mobile && active && !mobilePaused && allowed && adminProfile?.id)
-  const summaryList = useAppendPages({
-    active: mobileActive && !groupKey,
-    queryKey,
-    slot: query.report,
-    errorLabel: '查询经营统计',
-    loadPage: async ({ cursor = 0, signal }) => {
-      const response = await readSummary(cursor, signal)
-      const next = cursor + response.groups.length
-      return { ...response, items: response.groups, nextCursor: next < response.total ? next : null }
-    },
-  })
-  const sourceList = useAppendPages({
-    active: mobileActive && Boolean(groupKey),
-    queryKey: requestKey,
-    errorLabel: '查询统计来源',
-    loadPage: async ({ cursor = 0, signal }) => {
-      const response = await readSources(cursor, signal)
-      const next = cursor + response.rows.length
-      return { ...response, items: response.rows, nextCursor: next < response.total ? next : null }
-    },
-  })
-  const mobileList = groupKey ? sourceList : summaryList
-  const mobilePage = mobileList.page
-  const data = useMemo(() => {
-    if (!active || !allowed) return null
-    if (mobile) return mobilePage ? { ...mobilePage, [groupKey ? 'rows' : 'groups']: mobilePage.items } : null
-    return state?.key === requestKey && state?.profile === adminProfile ? state.data : null
-  }, [active, adminProfile, allowed, groupKey, mobile, mobilePage, requestKey, state])
-  const loading = mobile ? mobileList.loading : desktopLoading
-  const error = mobile ? mobileList.error : desktopError
+  const data = active && allowed && state?.key === requestKey && state.profile === adminProfile ? state.data : null
   const board = groupKey ? null : data
   useEffect(() => {
     if (error || !active || groupKey) sortHeaderIndex.current = null
@@ -355,28 +313,22 @@ export default function useBusinessStatistics({
     ages || hasActionPermission(adminProfile, PermissionCode.FIELD_SALES_COMMERCIAL_READ)
   const update = useCallback(
     (changes, { resetPage = true, replace = false } = {}) => {
-      if (mobile && resetPage) mobileScrollRef.current?.scrollTo(0, 0)
-      const apply = (previous) => {
-        const next = new URLSearchParams(previous)
-        const fields = typeof changes === 'function' ? changes(next) : changes
-        if (resetPage) {
-          next.delete('stats_page')
-          next.delete('source_page')
-        }
-        for (const [key, value] of Object.entries(fields)) {
-          if (value == null || value === '') next.delete(key)
-          else next.set(key, String(value))
-        }
-        return next
+      const next = new URLSearchParams(window.location.search)
+      const fields = typeof changes === 'function' ? changes(next) : changes
+      if (resetPage) {
+        next.delete('stats_page')
+        next.delete('source_page')
       }
-      // 桌面导航读取实际地址，手机更新进度看板保存的查询。
-      setParams(mobile ? apply : apply(window.location.search), { replace })
+      for (const [key, value] of Object.entries(fields)) {
+        if (value == null || value === '') next.delete(key)
+        else next.set(key, String(value))
+      }
+      setParams(next, { replace })
     },
-    [mobile, mobileScrollRef, setParams]
+    [setParams]
   )
 
   const load = useCallback(async () => {
-    if (mobile) return false
     const request = begin('business-statistics')
     if (!active || !adminProfile?.id || !allowed) {
       setLoading(false)
@@ -410,7 +362,6 @@ export default function useBusinessStatistics({
     allowed,
     begin,
     groupKey,
-    mobile,
     query.offset,
     readSources,
     readSummary,
@@ -425,7 +376,7 @@ export default function useBusinessStatistics({
     return undefined
   }, [active, load, outlet])
   useEffect(() => {
-    if (mobile || !data?.total) return
+    if (!data?.total) return
     const pageSize = groupKey ? sourcePageSize : query.limit
     const offset = groupKey ? sourceOffset : query.offset
     if (offset >= data.total) {
@@ -441,7 +392,6 @@ export default function useBusinessStatistics({
   }, [
     data,
     groupKey,
-    mobile,
     query.offset,
     query.limit,
     sourcePageSize,
@@ -450,15 +400,7 @@ export default function useBusinessStatistics({
   ])
   const drill = (group, status = 'all') => {
     drillOrigin.current = group.key
-    if (mobile) {
-      const open = bodyRef.current?.querySelectorAll('details[open][data-statistics-fields]') || []
-      mobileSummaryPosition.current = {
-        top: mobileScrollRef.current?.scrollTop || 0,
-        expanded: new Set(Array.from(open, (node) => node.dataset.statisticsFields)),
-      }
-    } else {
-      outlet?.pageUIState?.values?.set(summaryScrollKey, bodyRef.current?.scrollTop || 0)
-    }
+    outlet?.pageUIState?.values?.set(summaryScrollKey, bodyRef.current?.scrollTop || 0)
     update(
       {
         group_key: group.key,
@@ -474,25 +416,17 @@ export default function useBusinessStatistics({
   }
   useLayoutEffect(() => {
     if (!active || !groupKey || !drillOrigin.current) return
-    const scroll = mobileScrollRef?.current || bodyRef.current
+    const scroll = bodyRef.current
     scroll?.scrollTo(0, 0)
     backRef.current?.focus({ preventScroll: true })
-  }, [active, groupKey, mobileScrollRef])
+  }, [active, groupKey])
   useLayoutEffect(() => {
     const body = bodyRef.current
     if (!active || loading || groupKey || !data || !body) return
     const values = outlet?.pageUIState?.values
-    const position = mobileSummaryPosition.current
-    if (position) {
-      for (const details of body.querySelectorAll('details[data-statistics-fields]')) {
-        details.open = position.expanded.has(details.dataset.statisticsFields)
-      }
-      mobileSummaryPosition.current = null
-    }
-    const top = position?.top ?? values?.get(summaryScrollKey)
+    const top = values?.get(summaryScrollKey)
     if (top != null) {
-      const scroll = mobileScrollRef?.current || body
-      scroll.scrollTop = top
+      body.scrollTop = top
       values?.delete(summaryScrollKey)
     }
     if (drillOrigin.current) {
@@ -501,10 +435,7 @@ export default function useBusinessStatistics({
         ?.focus({ preventScroll: true })
       drillOrigin.current = ''
     }
-  }, [active, data, groupKey, loading, mobileScrollRef, outlet?.pageUIState])
-  useEffect(() => {
-    if (!active || groupKey) setFiltersOpen(false)
-  }, [active, groupKey])
+  }, [active, data, groupKey, loading, outlet?.pageUIState])
   const switchReport = (report) => {
     const changesGroup = params.get('group') === 'product'
     update({ report, status: '', sort: '', direction: '', ...(changesGroup ? { sq: '' } : {}), ...clearGroup })
@@ -548,15 +479,8 @@ export default function useBusinessStatistics({
     const [sort, direction] = value.split(':')
     update({ sort, direction })
   }
-  const mobileConditions = [
-    !ages && (product ? '按产品' : '按客户'),
-    !ages && ({ all: '全部交期', month: '本月', soon: '未来 7 天', custom: `${startDate || '不限'} 至 ${endDate || '不限'}` })[query.period],
-    query.currency,
-    query.keyword && `搜索 ${query.keyword}`,
-  ].filter(Boolean)
-  const filterCount = Number(!ages && query.period !== 'month') + Number(query.currency !== 'CNY') + Number(params.has('sort'))
   const filters = (
-    <div className={`erp-statistics-filters${mobile ? ' erp-statistics-filters--mobile' : ''}`} role="group" aria-label="统计筛选">
+    <div className="erp-statistics-filters" role="group" aria-label="统计筛选">
       {!ages && (
         <FilterChipGroup
           label="汇总维度"
@@ -601,8 +525,6 @@ export default function useBusinessStatistics({
       />
       <SearchInput
         className="erp-statistics-search"
-        type={mobile ? 'search' : undefined}
-        enterKeyHint={mobile ? 'search' : undefined}
         aria-label={product ? '搜索产品' : '搜索客户'}
         placeholder={product ? '搜索产品' : '搜索客户'}
         value={query.keyword}
@@ -611,31 +533,15 @@ export default function useBusinessStatistics({
         maxLength={100}
         onSearch={(sq) => update({ sq, ...clearGroup })}
       />
-      {mobile ? (
-        <label className="erp-statistics-sort-field">
-          排序
-          <Select
-            aria-label="统计排序"
-            allowClear={false /* 不可清空：统计始终按所选字段和方向排序。 */}
-            value={currentSort}
-            options={sortDefinitions.flatMap(([field, label]) => [
-              { value: `${field}:asc`, label: `${label}升序` },
-              { value: `${field}:desc`, label: `${label}降序` },
-            ])}
-            onChange={changeSort}
-          />
-        </label>
-      ) : (
-        <FilterChipGroup
-          allowClear={false /* 不可清空：默认排序为单数或笔数降序。 */}
-          className="erp-business-filter-control erp-statistics-sort"
-          label="排序"
-          aria-label="统计排序"
-          value={sortOptions.some(({ value }) => value === currentSort) ? currentSort : undefined}
-          options={sortOptions}
-          onChange={changeSort}
-        />
-      )}
+      <FilterChipGroup
+        allowClear={false /* 不可清空：默认排序为单数或笔数降序。 */}
+        className="erp-business-filter-control erp-statistics-sort"
+        label="排序"
+        aria-label="统计排序"
+        value={sortOptions.some(({ value }) => value === currentSort) ? currentSort : undefined}
+        options={sortOptions}
+        onChange={changeSort}
+      />
     </div>
   )
   const scopeHelp = (
@@ -664,7 +570,7 @@ export default function useBusinessStatistics({
               )}
             </>
           )}
-          <p>状态数字按其他查询条件统计。筛选结果合计覆盖选中状态的全部结果，图表显示{mobile ? '已加载分组' : '当前页'}。点击名称或状态数字可查看来源。</p>
+          <p>状态数字按其他查询条件统计。筛选结果合计覆盖选中状态的全部结果，图表显示当前页。点击名称或状态数字可查看来源。</p>
         </div>
       }
     />
@@ -736,7 +642,7 @@ export default function useBusinessStatistics({
           </FilterChip>
         ))}
       </div>
-      {!mobile && snapshot}
+      {snapshot}
     </div>
   )
   const valueLink = (row, key, asMoney = false) => {
@@ -928,7 +834,7 @@ width: 112,
       : []),
     ...(!ages ? [{ title: '业务负责人', dataIndex: 'owner', width: 130 }] : []),
   ]
-  if (allowDocumentNavigation && ages && canOpen('/erp/finance/receivables')) {
+  if (ages && canOpen('/erp/finance/receivables')) {
     sourceColumns[0].render = (_, row) => (
       <Button
         type="link"
@@ -978,13 +884,11 @@ width: 112,
     ages ? '应收来源' : '来源订单',
   ].filter(Boolean).join(' · ')
   const changeSourceStatus = (source_status) => {
-    mobileScrollRef?.current?.scrollTo(0, 0)
     update({ source_status, source_page: '' }, { resetPage: false })
   }
-  const pagination = !mobile && data?.total > 0 && !loading && !error ? (
+  const pagination = data?.total > 0 && !loading && !error ? (
     <VisualizationPagination
-      touch={mobile}
-      sticky={!mobile}
+      sticky
       pageSizeOptions={STATISTICS_PAGE_SIZE_OPTIONS}
       recordLabel={groupKey ? (ages ? '应收来源' : '来源订单') : '统计汇总'}
       pagination={{
@@ -993,7 +897,6 @@ width: 112,
         total: data.total,
       }}
       onChange={(page, size) => {
-        mobileScrollRef?.current?.scrollTo(0, 0)
         update({
           [groupKey ? 'source_page' : 'stats_page']: page,
           [groupKey ? 'source_size' : 'stats_size']: size,
@@ -1004,7 +907,7 @@ width: 112,
   const content = (
     <>
       <BusinessViewSurface
-        className={`erp-statistics-results${mobile ? ' erp-statistics-results--mobile' : ''}`}
+        className="erp-statistics-results"
         activeView={`statistics:${query.report}:${groupKey || query.group_by}:${display}`}
         loading={loading}
       >
@@ -1023,27 +926,16 @@ width: 112,
                 <strong className="erp-statistics-source-title">
                   {sourceTitle}
                 </strong>
-                {mobile ? (
-                  <Select
-                    className="erp-statistics-source-status"
-                    aria-label="来源状态"
-                    value={sourceFilter}
-                    options={statusOptions}
-                    allowClear={false /* 不可清空：不限属于来源状态选项。 */}
-                    onChange={changeSourceStatus}
-                  />
-                ) : (
-                  <FilterChipGroup
-                    allowClear
-                    className="erp-statistics-source-filter"
-                    label="来源状态"
-                    aria-label="来源状态"
-                    emptyValue="all"
-                    value={sourceFilter}
-                    options={statusOptions}
-                    onChange={changeSourceStatus}
-                  />
-                )}
+                <FilterChipGroup
+                  allowClear
+                  className="erp-statistics-source-filter"
+                  label="来源状态"
+                  aria-label="来源状态"
+                  emptyValue="all"
+                  value={sourceFilter}
+                  options={statusOptions}
+                  onChange={changeSourceStatus}
+                />
               </div>
               {contextLine(sourceScope)}
             </>
@@ -1067,51 +959,32 @@ width: 112,
                   )}
                   {scopeHelp}
                 </div>
-                {allowed && !mobile && filters}
-                {allowed && mobile && (
-                  <div className="erp-statistics-mobile-filter">
-                    <MobileFilterPopover
-                      contextLabel="统计"
-                      title="统计条件"
-                      open={filtersOpen && active}
-                      onOpenChange={setFiltersOpen}
-                      count={filterCount}
-                      summary={mobileConditions}
-                      onReset={() => update({ period: '', stfrom: '', stto: '', currency: '', sort: '', direction: '' })}
-                    >
-                      {filters}
-                    </MobileFilterPopover>
-                  </div>
-                )}
+                {allowed && filters}
                 <div className="erp-business-visual-switch">
                   <Segmented
                     aria-label="页面展示方式"
                     value={display}
-                    options={mobile ? mobileDisplayOptions : displayOptions}
+                    options={displayOptions}
                     onChange={(value) =>
                       update({ display: value === 'chart' ? value : '' }, { resetPage: false })
                     }
                   />
                 </div>
               </div>
-              {allowed && mobile && contextLine(mobileConditions.join(' · '))}
               {allowed && metrics}
             </>
           )}
         </div>
         <div className="erp-statistics-body" ref={bodyRef} aria-busy={loading}>
-          {mobile && allowed && data && error && (
-            <Alert type="error" showIcon message={error} action={<Button onClick={mobileList.reload}>重试</Button>} />
-          )}
           {!allowed ? (
             <Empty state="denied" description="当前账号没有此统计的来源查看权限" detail="请联系管理员核对权限。" />
-          ) : error && (!mobile || !data) ? (
+          ) : error ? (
             <Alert
               type="error"
               showIcon
               message={error}
               description="请重试或调整筛选。"
-              action={<Button onClick={mobile ? mobileList.reload : load}>重试</Button>}
+              action={<Button onClick={load}>重试</Button>}
             />
           ) : loading || !data ? (
             <div className="erp-statistics-state" role="status">
@@ -1121,18 +994,7 @@ width: 112,
             <Empty description="当前筛选暂无记录" />
           ) : (
             <>
-              {mobile && (groupKey || display === 'table') && (
-                <StatisticsCards
-                  columns={groupKey ? sourceColumns : summaryColumns}
-                  rows={groupKey ? data.rows : board.groups}
-                  primary={groupKey ? ['due_date', 'status', 'amount'] : ages ? ['balance', 'not_due', 'count'] : ['count', 'pending', 'overdue']}
-                  source={Boolean(groupKey)}
-                  report={query.report}
-                  totals={board?.totals}
-                  renderTotal={statisticsTotalValue}
-                />
-              )}
-              {!mobile && (groupKey || display === 'table') && (
+              {(groupKey || display === 'table') && (
                 <Table
                   sticky={tableSticky}
                   className="erp-statistics-table"
@@ -1177,7 +1039,6 @@ width: 112,
                   report={query.report}
                   currency={query.currency}
                   onDrill={drill}
-                  mobile={mobile}
                 />
               )}
               {!groupKey && display === 'table' &&
@@ -1193,27 +1054,12 @@ width: 112,
                 )}
             </>
           )}
-          {mobile && mobilePage && (
-            <MobileListContinuation
-              scrollRef={mobileScrollRef}
-              active={mobileActive && !error}
-              waiting={loading}
-              loading={mobileList.appending}
-              error={mobileList.appendError}
-              hasMore={mobilePage.nextCursor != null}
-              loaded={mobilePage.items.length}
-              total={mobilePage.total}
-              batchSize={groupKey ? sourcePageSize : query.limit}
-              unit={groupKey ? '条' : '组'}
-              onMore={mobileList.loadMore}
-            />
-          )}
         </div>
       </BusinessViewSurface>
-      {!mobile && pagination}
+      {pagination}
     </>
   )
-  return { canUse: canSales || canFinance, content, ready: Boolean(data) && !loading }
+  return { canUse: canSales || canFinance, content }
 }
 function statisticsTotalValue(row, { key }) {
   return ['ordered', 'shipped', 'remaining'].includes(key)

@@ -199,6 +199,9 @@ func (r *operationalFactRepo) SaveProductionFactDraft(ctx context.Context, in *b
 			return nil, err
 		}
 	case biz.ProductionFactRework:
+		if current.HandoverAt != nil {
+			return nil, biz.ErrProductionReworkHandoverLocked
+		}
 		if err := validateProductionReworkDraftSave(ctx, tx, current, in, sourcePreview); err != nil {
 			return nil, err
 		}
@@ -1929,6 +1932,14 @@ func (r *operationalFactRepo) postProductionFact(ctx context.Context, in *biz.Op
 }
 
 func (r *operationalFactRepo) postProductionReworkFact(ctx context.Context, in *biz.OperationalFactStatusMutation, cancel bool) (*biz.ProductionFact, error) {
+	return r.transitionRework(ctx, in, cancel, nil)
+}
+
+func (r *operationalFactRepo) ConfirmProductionReworkHandover(ctx context.Context, in *biz.ProductionReworkHandover) (*biz.ProductionFact, error) {
+	return r.transitionRework(ctx, &in.OperationalFactStatusMutation, false, in)
+}
+
+func (r *operationalFactRepo) transitionRework(ctx context.Context, in *biz.OperationalFactStatusMutation, cancel bool, handover *biz.ProductionReworkHandover) (*biz.ProductionFact, error) {
 	preview, err := r.data.postgres.ProductionFact.Get(ctx, in.ID)
 	if err != nil {
 		if ent.IsNotFound(err) {
@@ -1984,6 +1995,40 @@ func (r *operationalFactRepo) postProductionReworkFact(ctx context.Context, in *
 	}
 	if source.orderID != orderID || source.itemID != itemID || !operationalFactMutationMatchesProduction(row, source.mutation) {
 		return nil, biz.ErrProductionReworkSourceInvalid
+	}
+	// Warehouse verification must not touch stock or create a replacement batch.
+	if handover != nil {
+		if row.WarehouseID != handover.WarehouseID || row.LotID == nil || *row.LotID != handover.LotID || !row.Quantity.Equal(handover.CountedQuantity) {
+			return nil, biz.ErrProductionReworkHandover
+		}
+		if row.HandoverBy != nil && *row.HandoverBy == in.ActorID && row.Version == in.ExpectedVersion+1 && row.Status == biz.OperationalFactStatusDraft {
+			return commitProductionFact(ctx, tx, row)
+		}
+		if row.HandoverAt != nil || row.Version != in.ExpectedVersion || row.Status != biz.OperationalFactStatusDraft {
+			return nil, biz.ErrOperationalFactVersionConflict
+		}
+		if err := validateProductionReworkQuantity(ctx, tx.client, source.sourceCompletion, row.Quantity, row.ID); err != nil {
+			return nil, err
+		}
+		p := inventorySQLPlaceholders(tx.dialect, 5)
+		now := time.Now()
+		query := fmt.Sprintf("UPDATE production_facts SET handover_by=%s, handover_at=%s, updated_at=%s, version=version+1 WHERE id=%s AND version=%s AND status='DRAFT' AND fact_type='REWORK' AND handover_at IS NULL", p[0], p[1], p[2], p[3], p[4])
+		res, err := tx.sqlTx.ExecContext(ctx, query, in.ActorID, now, now, row.ID, in.ExpectedVersion)
+		if err != nil {
+			return nil, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return nil, err
+		}
+		if n != 1 {
+			return nil, biz.ErrOperationalFactVersionConflict
+		}
+		saved, err := tx.client.ProductionFact.Get(ctx, row.ID)
+		if err != nil {
+			return nil, err
+		}
+		return commitProductionFact(ctx, tx, saved)
 	}
 	reason := ""
 	if row.Note != nil {
@@ -2131,6 +2176,9 @@ func (r *operationalFactRepo) postProductionReworkFact(ctx context.Context, in *
 		}
 		if source.sourceCompletion == nil {
 			return nil, biz.ErrProductionReworkSourceInvalid
+		}
+		if row.HandoverAt == nil || row.HandoverBy == nil || *row.HandoverBy == in.ActorID {
+			return nil, biz.ErrProductionReworkHandover
 		}
 		if err := validateProductionReworkQuantity(ctx, tx.client, source.sourceCompletion, row.Quantity, row.ID); err != nil {
 			return nil, err
@@ -2386,7 +2434,7 @@ func entProductionFactToBiz(row *ent.ProductionFact) *biz.ProductionFact {
 		name := biz.AdminDisplayName(mapEntAdminUser(canceller))
 		cancellerName = &name
 	}
-	out := &biz.ProductionFact{ID: row.ID, FactNo: row.FactNo, FactType: row.FactType, Status: row.Status, Version: row.Version, SubjectType: row.SubjectType, SubjectID: row.SubjectID, ProductSkuID: row.ProductSkuID, WarehouseID: row.WarehouseID, UnitID: row.UnitID, LotID: row.LotID, Quantity: row.Quantity, SourceType: row.SourceType, SourceID: row.SourceID, SourceLineID: row.SourceLineID, ProductionWIPBatchID: row.ProductionWipBatchID, IdempotencyKey: row.IdempotencyKey, OccurredAt: row.OccurredAt, PostedAt: row.PostedAt, PostedBy: row.PostedBy, PostedByName: posterName, CancelledAt: row.CancelledAt, CancelledBy: row.CancelledBy, CancelledByName: cancellerName, CancelReason: row.CancelReason, Note: row.Note, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
+	out := &biz.ProductionFact{ID: row.ID, HandoverAt: row.HandoverAt, HandoverBy: row.HandoverBy, FactNo: row.FactNo, FactType: row.FactType, Status: row.Status, Version: row.Version, SubjectType: row.SubjectType, SubjectID: row.SubjectID, ProductSkuID: row.ProductSkuID, WarehouseID: row.WarehouseID, UnitID: row.UnitID, LotID: row.LotID, Quantity: row.Quantity, SourceType: row.SourceType, SourceID: row.SourceID, SourceLineID: row.SourceLineID, ProductionWIPBatchID: row.ProductionWipBatchID, IdempotencyKey: row.IdempotencyKey, OccurredAt: row.OccurredAt, PostedAt: row.PostedAt, PostedBy: row.PostedBy, PostedByName: posterName, CancelledAt: row.CancelledAt, CancelledBy: row.CancelledBy, CancelledByName: cancellerName, CancelReason: row.CancelReason, Note: row.Note, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 	if row.Edges.Warehouse != nil {
 		out.WarehouseName, out.WarehouseCode = row.Edges.Warehouse.Name, row.Edges.Warehouse.Code
 	}

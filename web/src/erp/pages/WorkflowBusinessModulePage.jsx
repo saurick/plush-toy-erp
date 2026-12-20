@@ -1,14 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  CheckCircleOutlined,
-  EyeOutlined,
-  ExclamationCircleOutlined,
-  RedoOutlined,
-  SendOutlined,
-} from '@ant-design/icons'
 import { Alert, Button, Input, Space, Tag } from 'antd'
 import dayjs from 'dayjs'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
 import { resolveBusinessStatusCounts } from '../utils/businessStatusCounts.mjs'
 import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
@@ -85,6 +79,7 @@ import {
 } from '../utils/workflowTaskBoard.mjs'
 import { resolveReadableWorkflowSourceNo } from '../utils/workflowDocumentRefs.mjs'
 import {
+  WORKFLOW_APPROVAL_CAPABILITY_KEYS,
   canWorkflowTaskStatusRunAction,
   getWorkflowTaskActionPermission,
   isWorkflowApprovalTask,
@@ -242,18 +237,9 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
     adminProfile,
     PermissionCode.WORKFLOW_TASK_COMPLETE
   )
-  const canApproveWorkflowTasks = hasActionPermission(
-    adminProfile,
-    PermissionCode.WORKFLOW_TASK_APPROVE
+  const canApproveAnyTask = WORKFLOW_APPROVAL_CAPABILITY_KEYS.some(
+    (permission) => hasActionPermission(adminProfile, permission)
   )
-  const canCompleteOrApproveWorkflowTasks =
-    canCompleteWorkflowTasks ||
-    canApproveWorkflowTasks ||
-    [
-      PermissionCode.FINANCE_PAYMENT_APPROVE,
-      PermissionCode.WAREHOUSE_ADJUSTMENT_APPROVE,
-      PermissionCode.PRODUCTION_EXCEPTION_APPROVE,
-    ].some((permission) => hasActionPermission(adminProfile, permission))
   const canRejectWorkflowTasks = hasActionPermission(
     adminProfile,
     PermissionCode.WORKFLOW_TASK_REJECT
@@ -500,22 +486,27 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
   const selectedTaskReadonlyReason = selectedTaskActionAccess.loading
     ? '正在确认您是否可以处理当前任务。'
     : selectedTaskActionAccess.readonlyReason
+  const canRunSelectedTask = (mode) =>
+    Boolean(selectedTask) &&
+    canWorkflowTaskStatusRunAction(selectedTask, mode) &&
+    hasActionPermission(adminProfile, getWorkflowTaskActionPermission(mode, selectedTask)) &&
+    selectedTaskActionAccess.canRun(mode)
   const canCompleteSelected =
-    Boolean(selectedTask) && selectedTaskActionAccess.canRun('complete')
+    canRunSelectedTask('complete')
   const canBlockSelected =
-    Boolean(selectedTask) && selectedTaskActionAccess.canRun('block')
+    canRunSelectedTask('block')
   const canRejectSelected =
-    Boolean(selectedTask) && selectedTaskActionAccess.canRun('reject')
+    canRunSelectedTask('reject')
   const canResumeSelected =
-    Boolean(selectedTask) && selectedTaskActionAccess.canRun('resume')
+    canRunSelectedTask('resume')
   const canUrgeSelected =
-    Boolean(selectedTask) && selectedTaskActionAccess.canRun('urge')
+    canRunSelectedTask('urge')
   const workflowActionDisabledReason = (actionMode, actionLabel) => {
     if (!selectedTask) return '请先选择一条任务'
     if (selectedTaskActionAccess.loading) {
       return `正在确认是否可以${actionLabel}`
     }
-    if (!selectedTaskActionAccess.canRun(actionMode)) {
+    if (!canRunSelectedTask(actionMode)) {
       return (
         selectedTaskActionAccess.getReason(actionMode) ||
         `当前任务暂不能${actionLabel}`
@@ -1190,7 +1181,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
           >
             <Button
               size="small"
-              icon={<EyeOutlined />}
+              icon={recordActionIcons.view}
               data-business-action-key="workflow-task-details"
               data-business-action-role="view"
               disabled={!selectedTask}
@@ -1199,64 +1190,36 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
               查看任务
             </Button>
           </BusinessActionTooltip>
-          {canCompleteOrApproveWorkflowTasks ? (
-            <BusinessActionTooltip
-              visible={
-                !selectedTask ||
-                (canWorkflowTaskStatusRunAction(selectedTask, 'complete') &&
-                  hasActionPermission(
-                    adminProfile,
-                    getWorkflowTaskActionPermission('complete', selectedTask)
-                  ))
-              }
-              disabled={
-                !canCompleteSelected ||
-                taskActionLoadingID > 0 ||
-                urgingTaskID > 0
-              }
-              disabledReason={workflowActionDisabledReason(
-                'complete',
-                isWorkflowApprovalTask(selectedTask)
-                  ? '审批通过'
-                  : '完成任务'
-              )}
-            >
-              <Button
-                size="small"
-                type="primary"
-                className="erp-business-module-status-action"
-                icon={<CheckCircleOutlined />}
-                data-business-action-key="workflow-task-complete"
-                data-business-action-role="primary"
-                data-business-action-group="collaboration"
-                loading={taskActionLoadingID === selectedTask?.id}
-                disabled={
-                  !canCompleteSelected ||
-                  taskActionLoadingID > 0 ||
-                  urgingTaskID > 0
-                }
-                onClick={() =>
-                  isWorkflowApprovalTask(selectedTask)
-                    ? openTaskReasonModal('complete')
-                    : completeWorkflowTask(selectedTask)
-                }
-              >
-                {isWorkflowApprovalTask(selectedTask)
-                  ? '审批通过'
-                  : '完成任务'}
-              </Button>
-            </BusinessActionTooltip>
-          ) : null}
+          {[
+            { authorized: canCompleteWorkflowTasks, approval: false, label: '完成任务', key: 'workflow-task-complete' },
+            { authorized: canApproveAnyTask, approval: true, label: '审批通过', key: 'workflow-task-approve' },
+          ].filter(({ authorized }) => authorized).map(({ approval, label, key }) => {
+            const matching = Boolean(selectedTask) && isWorkflowApprovalTask(selectedTask) === approval
+            const disabled = !matching || !canCompleteSelected || taskActionLoadingID > 0 || urgingTaskID > 0
+            const reason = selectedTask && !matching
+              ? approval ? '仅审批任务可以审批通过' : '审批任务需按审批流程办理'
+              : workflowActionDisabledReason('complete', label)
+            return (
+              <BusinessActionTooltip key={key} disabled={disabled} disabledReason={reason}>
+                <Button
+                  size="small"
+                  type="primary"
+                  className="erp-business-module-status-action"
+                  icon={recordActionIcons.confirm}
+                  data-business-action-key={key}
+                  data-business-action-role="primary"
+                  data-business-action-group="collaboration"
+                  loading={matching && taskActionLoadingID === selectedTask?.id}
+                  disabled={disabled}
+                  onClick={() => approval ? openTaskReasonModal('complete') : completeWorkflowTask(selectedTask)}
+                >
+                  {label}
+                </Button>
+              </BusinessActionTooltip>
+            )
+          })}
           {canUpdateWorkflowTasks ? (
             <BusinessActionTooltip
-              visible={
-                !selectedTask ||
-                (canWorkflowTaskStatusRunAction(selectedTask, 'block') &&
-                  hasActionPermission(
-                    adminProfile,
-                    getWorkflowTaskActionPermission('block', selectedTask)
-                  ))
-              }
               disabled={
                 !canBlockSelected || taskActionLoadingID > 0 || urgingTaskID > 0
               }
@@ -1266,7 +1229,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
                 size="small"
                 danger
                 className="erp-business-module-status-action"
-                icon={<ExclamationCircleOutlined />}
+                icon={recordActionIcons.block}
                 data-business-action-key="workflow-task-block"
                 data-business-action-role="danger"
                 data-business-action-group="collaboration"
@@ -1283,14 +1246,6 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
           ) : null}
           {canRejectWorkflowTasks ? (
             <BusinessActionTooltip
-              visible={
-                !selectedTask ||
-                (canWorkflowTaskStatusRunAction(selectedTask, 'reject') &&
-                  hasActionPermission(
-                    adminProfile,
-                    getWorkflowTaskActionPermission('reject', selectedTask)
-                  ))
-              }
               disabled={
                 !canRejectSelected ||
                 taskActionLoadingID > 0 ||
@@ -1305,7 +1260,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
                 size="small"
                 danger
                 className="erp-business-module-status-action"
-                icon={<ExclamationCircleOutlined />}
+                icon={recordActionIcons.withdraw}
                 data-business-action-key="workflow-task-reject"
                 data-business-action-role="danger"
                 data-business-action-group="collaboration"
@@ -1322,14 +1277,6 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
           ) : null}
           {canUpdateWorkflowTasks ? (
             <BusinessActionTooltip
-              visible={
-                !selectedTask ||
-                (canWorkflowTaskStatusRunAction(selectedTask, 'resume') &&
-                  hasActionPermission(
-                    adminProfile,
-                    getWorkflowTaskActionPermission('resume', selectedTask)
-                  ))
-              }
               disabled={
                 !canResumeSelected ||
                 taskActionLoadingID > 0 ||
@@ -1344,7 +1291,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
                 size="small"
                 type="primary"
                 className="erp-business-module-status-action"
-                icon={<RedoOutlined />}
+                icon={recordActionIcons.resume}
                 data-business-action-key="workflow-task-resume"
                 data-business-action-role="primary"
                 data-business-action-group="collaboration"
@@ -1361,14 +1308,6 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
           ) : null}
           {canUpdateWorkflowTasks ? (
             <BusinessActionTooltip
-              visible={
-                !selectedTask ||
-                (canWorkflowTaskStatusRunAction(selectedTask, 'urge') &&
-                  hasActionPermission(
-                    adminProfile,
-                    getWorkflowTaskActionPermission('urge', selectedTask)
-                  ))
-              }
               disabled={
                 !canUrgeSelected || taskActionLoadingID > 0 || urgingTaskID > 0
               }
@@ -1376,7 +1315,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
             >
               <Button
                 size="small"
-                icon={<SendOutlined />}
+                icon={recordActionIcons.urge}
                 data-business-action-key="workflow-task-urge"
                 data-business-action-role="secondary"
                 data-business-action-group="collaboration"

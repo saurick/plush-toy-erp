@@ -3,6 +3,10 @@
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--erp-text);
+  font-size: var(--erp-font-small);
   gap: 8px;
 }
 
@@ -23,6 +27,7 @@
 .erp-diagram-view-controls__button {
   display: inline-flex;
   flex: 0 0 auto;
+  box-sizing: border-box;
   width: 32px;
   height: 32px;
   appearance: none;
@@ -81,6 +86,10 @@
 }
 
 @media (max-width: 480px) {
+  .erp-diagram-view-controls {
+    column-gap: 4px;
+  }
+
   .erp-diagram-view-controls[data-fullscreen='true'] {
     gap: 6px;
   }

@@ -1,6 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { Alert, Button } from 'antd'
+import { Alert, Button, Space } from 'antd'
 import { CalculatorOutlined } from '@ant-design/icons'
+import TemplateDraftImport from '../components/business-list/TemplateDraftImport.jsx'
+import { isEffectiveFieldVisible } from '../utils/adminProfileSync.mjs'
+import { paymentDraft, paymentHeaders } from '../utils/draftWorkbooks.mjs'
+import { paymentSheets } from '../utils/operationWorkbooks.mjs'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import { financePaymentActionPresentation } from '../utils/businessFactActionPresentation.mjs'
@@ -61,6 +66,8 @@ import {
   PAYMENT_STATUS_META,
   PAYMENT_STATUS_OPTIONS,
   PAYMENT_DIRECTION_OPTIONS,
+  paymentStatusLabel,
+  financeFactTypeLabel,
 } from '../components/finance/financePaymentPresentation.jsx'
 import useFinancePaymentCreation from '../components/finance/useFinancePaymentCreation.mjs'
 import useFinancePaymentAllocation from '../components/finance/useFinancePaymentAllocation.mjs'
@@ -263,7 +270,7 @@ function FinancePaymentRecords() {
   const handleTableChange = (_pagination, _filters, sorter, { action }) => {
     if (action === 'sort') changeRecordSort(readBusinessServerTableSort(sorter, PAYMENT_SORT_FIELDS))
   }
-  const { exportingTab, exportPaymentRows } = useFinancePaymentExports({
+  const { exportingTab, exportPaymentRows, loadPaymentRows } = useFinancePaymentExports({
     recordSort,
     paymentKeyword,
     paymentFilters,
@@ -282,6 +289,14 @@ function FinancePaymentRecords() {
     ...customers.map((item) => ({ value: `CUSTOMER:${item.id}`, label: `客户 · ${item.name}` })),
     ...suppliers.map((item) => ({ value: `SUPPLIER:${item.id}`, label: `供应商 · ${item.name}` })),
   ]
+  const balanceReason = !currentPayment ? '请选择一条收付款记录'
+    : currentPayment.status !== FinancePaymentStatus.POSTED ? '请选择已入账的收付款'
+      : currentPayment.kind === FinancePaymentKind.REFUND ? '退款记录不能再次退款或撤销抵扣'
+        : loading ? '请等待当前操作完成' : ''
+  const refundReason = balanceReason || (!isPositiveNumeric20Scale6Units(numeric20Scale6Units(currentPayment?.available_amount)) ? '没有可退余额' : '')
+  const unallocateReason = balanceReason || (!isPositiveNumeric20Scale6Units(numeric20Scale6Units(currentPayment?.allocated_amount)) ? '没有可撤销的抵扣金额' : '')
+  const cashOnly = currentPayment?.status === FinancePaymentStatus.APPROVED &&
+    [FinancePaymentKind.ADVANCE, FinancePaymentKind.REFUND].includes(currentPayment.kind)
   const paymentActionAvailability = {
     allocation: resolveFinancePaymentActionAvailability({
       action: 'allocation',
@@ -409,21 +424,52 @@ function FinancePaymentRecords() {
           </>
         }
         actions={
-          <BusinessListToolbarActions
-            dialogItems={[{
+          <Space wrap>
+            {canCreatePayment && !outletContext?.taskBusiness && (
+            <TemplateDraftImport
+              key={adminID}
+              title="收付款"
+              headers={paymentHeaders}
+              guide="每份文件一笔普通结算。方向填收款或付款，往来方分别填写客户或供应商编号。"
+              action="带入收付款表单"
+              disabled={referenceLoading || paymentOpen}
+              prepare={(rows) => paymentDraft(
+                rows,
+                hasActionPermission(adminProfile, PermissionCode.CUSTOMER_READ) && isEffectiveFieldVisible(adminProfile, 'customers.default', 'customer_code') ? customers : [],
+                hasActionPermission(adminProfile, PermissionCode.SUPPLIER_READ) && isEffectiveFieldVisible(adminProfile, 'suppliers.default', 'supplier_code') ? suppliers : []
+              )}
+              apply={(draft) => {
+                openPayment()
+                paymentForm.setFieldsValue(draft.values)
+              }}
+            />
+          )}
+            <BusinessListToolbarActions
+              dialogItems={[{
               key: 'payment-totals',
               icon: <CalculatorOutlined />,
               label: '查看金额汇总',
               onClick: () => setTotalsOpen(true),
             }]}
-            onExport={exportPaymentRows}
-            exportDisabled={
+              exportItems={!outletContext?.taskBusiness && hasActionPermission(adminProfile, PermissionCode.FINANCE_PAYMENT_READ) ? [{
+              key: 'allocations',
+              label: '导出核销明细',
+              source: loadPaymentRows,
+              note: '收付款金额按单列一次，核销记录按关联单号逐笔列出，冲销记录单独标明。',
+              load: async (signal) => paymentSheets(await loadPaymentRows({ signal }), {
+                paymentStatusLabel,
+                financeFactTypeLabel,
+                directionLabel: (value) => PAYMENT_DIRECTION_OPTIONS.find((item) => item.value === value)?.label,
+              }),
+            }] : []}
+              onExport={exportPaymentRows}
+              exportDisabled={
               tableLoading.payments ||
               referenceLoading ||
               paymentTotal === 0 ||
               Boolean(exportingTab)
             }
-            exportDisabledReason={
+              exportDisabledReason={
               exportingTab
                 ? '正在准备导出，请稍候'
                 : tableLoading.payments
@@ -434,8 +480,9 @@ function FinancePaymentRecords() {
                       ? '当前筛选没有可导出的收付款记录'
                       : ''
             }
-            onOpenColumnOrder={openPaymentColumnOrder}
-          />
+              onOpenColumnOrder={openPaymentColumnOrder}
+            />
+          </Space>
         }
         primaryAction={
           canCreatePayment ? (
@@ -451,6 +498,9 @@ function FinancePaymentRecords() {
       >
         <SelectionActionBar
           embedded
+          nodeHint={paymentActionAvailability.allocation.disabled ? undefined : cashOnly
+            ? financePaymentActionPresentation(currentPayment, 'post', { cashOnly: true }).label
+            : currentPayment?.status === FinancePaymentStatus.POSTED ? '抵扣应收 / 应付' : '选择应收 / 应付核销'}
           selectedCount={currentPayment ? 1 : 0}
           selectedLabel={
             currentPayment
@@ -472,6 +522,7 @@ function FinancePaymentRecords() {
             disabledReason="请先选择一条收付款记录"
           >
             <Button
+              icon={recordActionIcons.view}
               data-business-action-key="payment-details"
               data-business-action-role="view"
               disabled={!currentPayment}
@@ -488,13 +539,13 @@ function FinancePaymentRecords() {
           />
           {canPostPayment ? (
             <BusinessActionTooltip
-              visible={paymentActionAvailability.allocation.visible}
               disabled={paymentActionAvailability.allocation.disabled}
               disabledReason={
                 paymentActionAvailability.allocation.disabledReason
               }
             >
               <Button
+                icon={recordActionIcons.postPayment}
                 type={
                   currentPayment?.status === FinancePaymentStatus.APPROVED
                     ? 'primary'
@@ -504,69 +555,39 @@ function FinancePaymentRecords() {
                 data-business-action-key="payment-allocation"
                 data-business-action-role="primary"
                 disabled={paymentActionAvailability.allocation.disabled}
-                onClick={() =>
-                  currentPayment?.status === FinancePaymentStatus.APPROVED &&
-                  [
-                    FinancePaymentKind.ADVANCE,
-                    FinancePaymentKind.REFUND,
-                  ].includes(currentPayment?.kind)
-                    ? postPayment(true)
-                    : openAllocation()
-                }
+                onClick={() => cashOnly ? postPayment(true) : openAllocation()}
               >
-                {currentPayment?.status === FinancePaymentStatus.APPROVED &&
-                [
-                  FinancePaymentKind.ADVANCE,
-                  FinancePaymentKind.REFUND,
-                ].includes(currentPayment?.kind)
-                  ? financePaymentActionPresentation(currentPayment, 'post', { cashOnly: true }).label
-                  : currentPayment?.status === FinancePaymentStatus.POSTED
-                    ? '抵扣应收 / 应付'
-                    : '选择应收 / 应付核销'}
+                入账与核销
               </Button>
             </BusinessActionTooltip>
           ) : null}
-          {canCreatePayment &&
-          currentPayment?.status === FinancePaymentStatus.POSTED &&
-          currentPayment?.kind !== FinancePaymentKind.REFUND ? (
-            <Button
-              disabled={
-                loading ||
-                !isPositiveNumeric20Scale6Units(
-                  numeric20Scale6Units(currentPayment.available_amount)
-                )
-              }
-              onClick={openRefund}
-            >
-              登记实际退款
-            </Button>
+          {canCreatePayment ? (
+            <BusinessActionTooltip disabled={Boolean(refundReason)} disabledReason={refundReason}>
+              <Button icon={recordActionIcons.refund} disabled={Boolean(refundReason)} onClick={openRefund}>登记实际退款</Button>
+            </BusinessActionTooltip>
           ) : null}
-          {canReversePayment &&
-          currentPayment?.status === FinancePaymentStatus.POSTED &&
-          currentPayment?.kind !== FinancePaymentKind.REFUND ? (
-            <Button
-              data-business-action-group="lifecycle"
-              disabled={
-                loading ||
-                !isPositiveNumeric20Scale6Units(
-                  numeric20Scale6Units(currentPayment.allocated_amount)
-                )
-              }
-              onClick={() => {
-                unallocateForm.resetFields()
-                setUnallocateOpen(true)
-              }}
-            >
-              撤销抵扣
-            </Button>
+          {canReversePayment ? (
+            <BusinessActionTooltip selectionActionPriority={5} disabled={Boolean(unallocateReason)} disabledReason={unallocateReason}>
+              <Button
+                icon={recordActionIcons.reverse}
+                data-business-action-group="lifecycle"
+                disabled={Boolean(unallocateReason)}
+                onClick={() => {
+                  unallocateForm.resetFields()
+                  setUnallocateOpen(true)
+                }}
+              >
+                撤销抵扣
+              </Button>
+            </BusinessActionTooltip>
           ) : null}
           {canCreatePayment ? (
             <BusinessActionTooltip
-              visible={paymentActionAvailability.approval.visible}
               disabled={paymentActionAvailability.approval.disabled}
               disabledReason={paymentActionAvailability.approval.disabledReason}
             >
               <Button
+                icon={recordActionIcons.approve}
                 data-business-action-key="payment-approval"
                 data-business-action-role="primary"
                 data-business-action-group="collaboration"
@@ -580,28 +601,28 @@ function FinancePaymentRecords() {
           ) : null}
           {canCancelPayment ? (
             <BusinessActionTooltip
-              visible={paymentActionAvailability.cancel.visible}
               disabled={paymentActionAvailability.cancel.disabled}
               disabledReason={paymentActionAvailability.cancel.disabledReason}
             >
               <Button
+                icon={recordActionIcons.cancel}
                 danger
                 data-business-action-key="payment-cancel"
                 data-business-action-role="danger"
                 disabled={paymentActionAvailability.cancel.disabled}
                 onClick={openCancel}
               >
-                {financePaymentActionPresentation(currentPayment, 'cancel').label}
+                取消收付款登记
               </Button>
             </BusinessActionTooltip>
           ) : null}
           {canReversePayment ? (
             <BusinessActionTooltip
-              visible={paymentActionAvailability.reverse.visible}
               disabled={paymentActionAvailability.reverse.disabled}
               disabledReason={paymentActionAvailability.reverse.disabledReason}
             >
               <Button
+                icon={recordActionIcons.reverse}
                 danger
                 className="erp-business-module-status-action"
                 data-business-action-key="payment-reverse"
@@ -613,7 +634,7 @@ function FinancePaymentRecords() {
                   setReverseOpen(true)
                 }}
               >
-                {financePaymentActionPresentation(currentPayment, 'reverse').label}
+                冲销收付款入账
               </Button>
             </BusinessActionTooltip>
           ) : null}
@@ -621,7 +642,7 @@ function FinancePaymentRecords() {
             <ExceptionProcessRecoveryButton
               canRecover={canRecoverProcess}
               disabled={!currentPayment || loading}
-              disabledReason="请先选择一条收付款记录"
+              disabledReason={currentPayment ? '当前操作完成后可核对异常流程' : '请先选择一条收付款记录'}
               loadProcess={() =>
                 getFinancePaymentApprovalProcess({
                   ...(customerKey ? { customer_key: customerKey } : {}),
@@ -641,6 +662,7 @@ function FinancePaymentRecords() {
             }
           >
             <Button
+              icon={recordActionIcons.reload}
               data-business-action-key="payment-reload"
               data-business-action-role="recovery"
               data-business-action-group="query"

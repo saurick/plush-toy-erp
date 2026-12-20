@@ -51,6 +51,9 @@ func (d *jsonrpcDispatcher) handleWorkflowHandlingChain(ctx context.Context, id 
 		return id, d.mapWorkflowError(ctx, err), nil
 	}
 	items := workflowHandlingChainItems(chain)
+	for index, item := range chain.Items {
+		items[index].(map[string]any)["completed_at"] = optionalTimeUnix(item.CompletedAt)
+	}
 	sources := make([]any, 0, len(chain.Sources))
 	for _, source := range chain.Sources {
 		sources = append(sources, map[string]any{"key": source.Key, "kind": source.Kind, "no": source.No})

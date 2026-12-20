@@ -1,10 +1,11 @@
+import { statusTagColor } from './businessStatusTone.mjs'
 import { ShipmentFinanceReleaseStatus } from '../../common/consts/statuses.generated.mjs'
 import { trackingURL } from './workflowTracking.mjs'
 
 const APPROVAL_STATES = Object.freeze({
-  [ShipmentFinanceReleaseStatus.PENDING]: { label: '待放行', color: 'gold' },
-  [ShipmentFinanceReleaseStatus.APPROVED]: { label: '已放行', color: 'green' },
-  [ShipmentFinanceReleaseStatus.REJECTED]: { label: '已退回', color: 'red' },
+  [ShipmentFinanceReleaseStatus.PENDING]: { label: '待放行', color: statusTagColor('release', ShipmentFinanceReleaseStatus.PENDING) },
+  [ShipmentFinanceReleaseStatus.APPROVED]: { label: '已放行', color: statusTagColor('release', ShipmentFinanceReleaseStatus.APPROVED) },
+  [ShipmentFinanceReleaseStatus.REJECTED]: { label: '已退回', color: statusTagColor('release', ShipmentFinanceReleaseStatus.REJECTED) },
 })
 
 export function shipmentApprovalState(shipment = {}) {

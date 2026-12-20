@@ -59,14 +59,19 @@ export function createWorkCenterSplitWidthScenarios({ assert, outputDir }) {
         const panels = page.locator('.erp-split-panels')
         const rect = await panels.boundingBox()
         const handle = await panels.locator(':scope > .ant-splitter-bar .ant-splitter-bar-dragger').boundingBox()
-        const originalWidth = (await left.boundingBox()).width
         await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
         await page.mouse.down()
         await page.mouse.move(rect.x + rect.width * ratio, handle.y + handle.height / 2, { steps: 20 })
-        assert(Math.abs((await left.boundingBox()).width - originalWidth) <= 1, '拖动中继续只更新预览线')
+        // 分栏比例作用在外层面板，内容区还要扣除面板两侧的内边距。
+        const physicalLeft = panels.locator(state === 'swapped' ? '.erp-split-panel--right' : '.erp-split-panel--left')
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        const actual = (await physicalLeft.boundingBox()).width
+        const expected = rect.width * ratio
+        assert(Math.abs(actual - expected) <= 1, `拖动中工作中心随指针调宽 ${state} 实测 ${actual}，期望 ${expected}`)
         await page.mouse.up()
         await waitForFiniteAnimations(page)
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        assert(Math.abs((await physicalLeft.boundingBox()).width - actual) <= 1, '松手后宽度保持稳定')
         await measure(`${state}-${ratio}`)
       }
       try {

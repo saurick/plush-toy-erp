@@ -100,12 +100,7 @@ export function createOutsourcingFormFieldsScenarios({
       },
       verify: async (page) => {
         const selectOption = async (input, text) => {
-          await input
-            .locator(
-              'xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]'
-            )
-            .locator('.ant-select-selector')
-            .click()
+          await input.press('ArrowDown')
           await page
             .locator(
               '.ant-select-dropdown:visible .ant-select-item-option-content'
@@ -133,16 +128,16 @@ export function createOutsourcingFormFieldsScenarios({
         await assertBusinessFormPage(page, editor)
         const price = editor.locator('input#outsourcing-order-editor_items_0_unit_price')
         const quantity = editor.locator('input#outsourcing-order-editor_items_0_outsourcing_quantity')
-        const amount = editor.getByRole('textbox', { name: '第 1 行加工金额' })
-        assert.equal(Number(await amount.inputValue()), 36)
+        const amount = editor.getByRole('status', { name: '第 1 行加工金额' })
+        assert.equal(Number(await amount.textContent()), 36)
         await price.fill('')
-        assert.equal(await amount.inputValue(), '')
+        assert.equal(await amount.textContent(), '待补齐')
         await price.fill('-1')
         await editor
           .getByText('请输入不小于 0 的单价，最多 6 位小数', { exact: true })
           .waitFor()
         await price.fill('0')
-        assert.equal(Number(await amount.inputValue()), 0)
+        assert.equal(Number(await amount.textContent()), 0)
         await quantity.fill('0')
         await editor
           .getByText('请输入大于 0 的数量，最多 6 位小数', { exact: true })
@@ -153,6 +148,8 @@ export function createOutsourcingFormFieldsScenarios({
         await editor
           .getByLabel('行备注', { exact: true })
           .fill('保留的逐行备注')
+        const expandDetails = editor.getByRole('button', { name: '展开第 1 行资料', exact: true })
+        if (await expandDetails.isVisible()) await expandDetails.click()
         await clearSelect(editor.locator('input#outsourcing-order-editor_items_0_product_sku_id'))
         assert.equal(await unit.isDisabled(), false)
         const product = editor.locator('input#outsourcing-order-editor_items_0_product_id')
@@ -257,7 +254,7 @@ export function createOutsourcingFormFieldsScenarios({
           ''
         )
         await editor.locator('input#outsourcing-order-editor_payment_term_days').fill('45')
-        assert.equal(await editor.locator('.erp-line-item-details').first().getByLabel('行备注', { exact: true }).inputValue(), '保留的逐行备注')
+        assert.equal(await editor.getByLabel('行备注', { exact: true }).inputValue(), '保留的逐行备注')
         await assertNoHorizontalOverflow(page)
         await page.screenshot({
           path: path.join(outputDir, `${name}-editor.png`),

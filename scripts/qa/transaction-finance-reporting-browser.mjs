@@ -1,5 +1,5 @@
+import { readListWorkbook } from '../../web/scripts/style-l1/businessTableTools.mjs';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { login, navigate, selectOption, selectRow, pageAction, modal, clickRPC, closePage } from './transaction-browser-ui.mjs';
@@ -79,10 +79,10 @@ export async function financeReportingEvidenceFlow(browser, options, client, fix
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: '导出对账单', exact: true }).click();
     const download = await downloadPromise;
-    const csvPath = path.join(options.outputDir, 'finance-statement.csv');
-    await download.saveAs(csvPath);
-    const csv = await fs.readFile(csvPath, 'utf8');
-    for (const label of ['期初余额', '本期增加', '本期减少', '期末余额']) assert.ok(csv.includes(label));
+    const workbookPath = path.join(options.outputDir, 'finance-statement.xlsx');
+    await download.saveAs(workbookPath);
+    const cells = (await readListWorkbook(download)).flat();
+    for (const label of ['期初余额', '本期增加', '本期减少', '期末余额']) assert.ok(cells.includes(label));
     await page.screenshot({ path: path.join(options.outputDir, 'finance-statement.png'), fullPage: true });
 
     const evidenceRef = `${fixture.prefix}-duplicate-evidence`;

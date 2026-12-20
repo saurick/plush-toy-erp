@@ -1,5 +1,5 @@
 .workflow-task-info-card {
-  --workflow-task-section-inset: 16px;
+  --workflow-task-section-inset: 12px;
   --workflow-task-section-radius: 12px;
   min-width: 0;
   padding: var(--workflow-task-section-inset);
@@ -10,29 +10,44 @@
 }
 .workflow-task-info-card__heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .workflow-task-info-card__heading h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--workflow-task-section-title-size, var(--erp-font-emphasis)); font-weight: var(--workflow-task-section-title-weight, 600); }
-.workflow-task-info-card__title { min-width: 0; margin: 10px 0 0; font-size: 20px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.workflow-task-info-card__headline { display: flex; gap: 5px 10px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.workflow-task-info-card__title { min-width: 0; margin: 0; font-size: var(--task-info-title-size, 20px); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .workflow-task-info-card__badges .ant-tag { margin: 0; }
+.workflow-task-info-card__plan:not(:empty) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 6px; color: var(--erp-text-muted); }
+.workflow-task-info-card__plan > span { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; }
+.workflow-task-info-card__plan strong { color: var(--erp-text); }
 .workflow-task-info-card__badges { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
-.workflow-task-info-card__identity { min-width: 0; margin-top: 12px; }
-.workflow-task-info-card__identity .erp-task-identity__summary { padding: 0; border: 0; flex-wrap: wrap; }
+.workflow-task-info-card__identity { min-width: 0; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--erp-border); }
+.workflow-task-info-card__identity .erp-task-identity__summary { padding: 0; border: 0; }
+.workflow-task-info-card__identity .erp-task-identity__name { gap: 2px 5px; }
+.workflow-task-info-card__identity .erp-task-identity__field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.workflow-task-info-card__identity .erp-task-identity__summary .erp-task-identity__row { gap: 6px; }
+.workflow-task-info-card__identity .erp-task-identity__summary .erp-task-identity__code { font-size: var(--erp-font-caption); }
 .workflow-task-info-card__identity .erp-business-image-thumbnail { width: 52px; height: 52px; flex-basis: 52px; }
 .workflow-task-info-card__identity .erp-task-source-link { max-width: 100%; height: auto; padding: 0; white-space: normal; text-align: left; }
-.workflow-task-info-card__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 14px; }
-.workflow-task-info-card__actions:has(> .erp-task-action-drawer__resources:empty) { display: none; }
-.workflow-task-info-card__actions .ant-btn { min-height: 32px; box-shadow: none; }
-.mobile-role-tasks-page--task-info .workflow-task-info-card { --workflow-task-section-inset: 14px; }
-.mobile-role-tasks-page--task-info .workflow-task-info-facts { grid-template-columns: 1fr; }
-.mobile-role-tasks-page--task-info .workflow-task-info-facts > div + div { border-inline-start: 0; border-top: 1px solid var(--erp-border); }
-.mobile-role-tasks-page--task-info .workflow-task-info-card__actions .ant-btn { min-height: 44px; height: auto; }
+.mobile-role-tasks-page--task-info .workflow-task-info-card { --task-info-title-size: 18px; --workflow-task-section-inset: 8px; }
+.mobile-role-tasks-page--task-info .workflow-task-info-card__heading .ant-btn-link { min-height: 44px; }
 .mobile-role-tasks-page--task-info .workflow-task-info-card__identity .erp-task-source-link { min-height: 32px; }
-.mobile-role-tasks-page--task-info .workflow-task-info-card__actions .mobile-detail-inline-actions { margin: 0; }
-@media (max-width: 480px) {
-  .workflow-task-info-facts { grid-template-columns: 1fr; }
-  .workflow-task-info-facts > div + div { border-inline-start: 0; border-top: 1px solid var(--erp-border); }
+.mobile-role-tasks-page--task-info .workflow-task-info-card__plan:has(> span + span) .workflow-task-info-card__quantity-label { display: none; }
+.workflow-task-info-card__identity .erp-task-identity__summary .erp-task-identity__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 5px;
+}
+.workflow-task-info-card__identity .erp-task-identity__summary :is(.erp-task-action-drawer__source, .mobile-detail-source) {
+  flex-basis: 100%;
+  order: 1;
+  min-width: 0;
 }
 
-.mobile-role-tasks-page--task-info .mobile-detail-content { gap: 12px; background: var(--erp-surface-bg-soft); }
-.workflow-task-info-card--records.workflow-task-event-trail { --workflow-task-section-inset: 14px; }
+.mobile-role-tasks-page--task-info .mobile-detail-content { gap: 12px; }
+.workflow-task-info-card--records.workflow-task-event-trail { --workflow-task-section-inset: 10px; }
 
 .workflow-task-info-card__details { margin-top: 12px; border-top: 1px solid var(--erp-border); }
 .workflow-task-info-card__details > h3 { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 10px; color: var(--erp-text-muted); }
@@ -43,3 +58,34 @@
 .workflow-task-info-card__number { align-items: center; font-variant-numeric: tabular-nums; }
 .mobile-role-tasks-page--task-info .workflow-task-info-card__details > h3 { min-height: 44px; }
 @media (pointer: coarse) { .workflow-task-info-card__details > h3 { min-height: 44px; } }
+
+@media (max-width: 767px) {
+  .workflow-task-info-card__identity .erp-task-identity__summary .erp-task-identity__row {
+    gap: 4px;
+  }
+
+  .workflow-task-info-card__identity .erp-task-identity__summary .erp-task-identity__item {
+    column-gap: 3px;
+    flex: 1;
+  }
+
+  .workflow-task-info-card__identity .erp-task-identity__summary .erp-task-identity__name {
+    flex-wrap: nowrap;
+    column-gap: 2px;
+  }
+
+  .workflow-task-info-card__identity .erp-task-identity__count.ant-btn {
+    min-width: 44px;
+    padding-inline: 0;
+    column-gap: 1px;
+  }
+
+  .workflow-task-info-card__identity .erp-task-identity__count > span:first-child {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .workflow-task-info-card__identity .erp-task-identity__count::before {
+    content: attr(data-count);
+  }
+}

@@ -13,7 +13,7 @@ import {
   releaseDevQaExecutionLock,
 } from '../../scripts/qa/dev-qa-execution-lock.mjs'
 import { DEV_TESTING_ACTIONS, resolveDevTestingOperationStore } from '../../scripts/qa/dev-testing-operation-store.mjs'
-import { DEV_PRESSURE_ACTIONS, DEV_TESTING_FIXED_ACTIONS, DEV_TESTING_AVAILABLE_ACTIONS, normalizeDevTestingPlan, normalizeDevTestingSummary } from '../src/dev-workbench/config/devTestingOperation.mjs'
+import { DEV_TESTING_AVAILABLE_ACTIONS, normalizeDevTestingPlan, normalizeDevTestingSummary } from '../src/dev-workbench/config/devTestingOperation.mjs'
 import {
   buildDevQaTestingCommand,
   DEV_QA_PRESSURE_REPORTS_API_PATH,
@@ -26,11 +26,11 @@ import {
 
 const ID = '123e4567-e89b-42d3-a456-426614174000'
 test('testing action keys stay aligned between the authoritative store and frontend consumers', () => {
-  assert.deepEqual(DEV_TESTING_AVAILABLE_ACTIONS.map((action) => action.key).sort(), DEV_TESTING_ACTIONS.filter((action) => action !== 'named-web').sort())
+  assert.deepEqual(DEV_TESTING_AVAILABLE_ACTIONS.map((action) => action.key).sort(), DEV_TESTING_ACTIONS.filter((action) => !['named-web', 'production-cycle'].includes(action)).sort())
 })
 const ID_TWO = '123e4567-e89b-42d3-a456-426614174001'
 test('chain checks accept only registered chain scope and a fixed script with an operation-bound batch', () => {
-  const payload = { idempotencyKey: 'testing:chain-rules:' + ID, chainKey: 'production_exception' }
+  const payload = { idempotencyKey: `testing:chain-rules:${ID}`, chainKey: 'production_exception' }
   assert.equal(validateDevQaTestingAction({ action: 'chain-rules', payload }).payload.chainKey, payload.chainKey)
   for (const invalid of [
     { ...payload, chainKey: 'unknown' },
@@ -39,7 +39,7 @@ test('chain checks accept only registered chain scope and a fixed script with an
     { ...payload, projectRoot: '/other' },
   ]) assert.throws(() => validateDevQaTestingAction({ action: 'chain-rules', payload: invalid }))
   const command = buildDevQaTestingCommand({ action: 'chain-rules', chainKey: payload.chainKey, operationId: ID, nodeRuntime: '/runtime/node', projectRoot: '/project' })
-  assert.deepEqual(command.args, ['scripts/qa/business-chain-rule-check.mjs', '--chain', payload.chainKey, '--batch', 'rules-' + ID, '--run'])
+  assert.deepEqual(command.args, ['scripts/qa/business-chain-rule-check.mjs', '--chain', payload.chainKey, '--batch', `rules-${ID}`, '--run'])
   assert.equal(command.env.GIT_OPTIONAL_LOCKS, '0')
 })
 const REPOSITORY = Object.freeze({
@@ -57,26 +57,31 @@ test('chain operation completion needs a readable manifest, exact counts and mat
     const root = await project(t)
     const completion = deferred()
     const service = createDevQaTestingService({
-      projectRoot: root, randomOperationId: () => ID,
+      projectRoot: root,
+randomOperationId: () => ID,
       readRepositoryState: async () => REPOSITORY,
       resolveNodeRuntime: () => '/pinned/node',
       launchProcess: () => ({ pid: 321, completion: completion.promise }),
     })
-    const payload = { idempotencyKey: 'testing:chain-rules:' + ID, chainKey: 'production_exception' }
+    const payload = { idempotencyKey: `testing:chain-rules:${ID}`, chainKey: 'production_exception' }
     await service.act({ action: 'chain-rules', payload })
     await assert.rejects(() => service.act({ action: 'chain-rules', payload: { ...payload, chainKey: 'purchase_to_inventory' } }), /intent mismatch/u)
     if (mode !== 'missing') {
       const plan = planChainRuleCheck(payload.chainKey)
       const runs = plan.commands.map((command) => ({
-        ...command, status: 0,
-        stdout: plan.tests.filter((test) => test.gate === 'server' && command.args.includes('./' + test.package.slice('server/'.length)))
+        ...command,
+status: 0,
+        stdout: plan.tests.filter((test) => test.gate === 'server' && command.args.includes(`./${test.package.slice('server/'.length)}`))
           .flatMap((test) => ['run', 'pass'].map((Action) => JSON.stringify({ Package: test.package, Test: test.name, Action }))).join('\n'),
       }))
       const value = buildChainRuleCheckReport({
-        plan, runs, repositoryBefore: REPOSITORY, repositoryAfter: REPOSITORY,
+        plan,
+runs,
+repositoryBefore: REPOSITORY,
+repositoryAfter: REPOSITORY,
         generatedAt: '2026-11-03T00:00:00.000Z',
       })
-      const directory = path.join(root, 'output/qa/business-chain-audit', 'rules-' + ID)
+      const directory = path.join(root, 'output/qa/business-chain-audit', `rules-${ID}`)
       await mkdir(directory, { recursive: true })
       const files = {
         'report.json': JSON.stringify(value.report),

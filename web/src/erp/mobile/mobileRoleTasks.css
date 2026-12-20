@@ -1,8 +1,13 @@
 .mobile-task-workbench {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 6px;
-  padding: 6px 10px 12px;
+  gap: var(--task-list-gap);
+  padding-bottom: 12px;
+}
+
+.mobile-task-workbench > :where(.mobile-task-list, .mobile-task-workbench__card, p) {
+  margin-inline: var(--task-list-inset);
 }
 
 .mobile-task-workbench[hidden] {
@@ -10,28 +15,46 @@
 }
 
 .mobile-task-workbench__navigation {
-  display: grid;
+  display: flex;
   flex: none;
+  flex-wrap: wrap;
+  align-items: center;
   min-width: 0;
-  gap: 6px;
-  padding: 6px 10px 0;
+  gap: 2px 6px;
+  padding: 3px var(--task-list-inset);
+}
+
+.mobile-task-workbench__navigation > .erp-sliding-segmented {
+  flex: 1 1 222px;
+  min-width: 0;
+}
+
+.mobile-task-workbench__head > span {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+}
+
+.mobile-task-workbench__summary-tabs {
+  flex-basis: 100%;
+  min-width: 0;
 }
 
 .mobile-task-workbench__summary-tabs.erp-sliding-tab-list > [role='tab'] {
   min-height: 44px;
 }
 
-.mobile-task-workbench__head,
-.mobile-task-workbench__shortcuts {
+.mobile-task-workbench__head {
   display: flex;
-  gap: 6px;
   align-items: center;
   justify-content: space-between;
-}
-
-.mobile-task-workbench__head {
+  gap: 6px;
   padding-inline: 6px;
   min-height: 44px;
+}
+
+.mobile-task-workbench__navigation > .mobile-task-workbench__head {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .mobile-task-workbench__head h2,
@@ -41,8 +64,7 @@
   font-weight: 600;
 }
 
-.mobile-task-workbench__head button,
-.mobile-task-workbench__shortcuts button {
+.mobile-task-workbench__head button {
   min-height: 44px;
   color: var(--erp-primary-strong);
   font: inherit;
@@ -51,19 +73,54 @@
   padding: 2px 4px;
 }
 
-.mobile-task-workbench__shortcuts > button,
+.mobile-task-workbench__shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline: var(--task-list-inset);
+}
+
+.mobile-task-workbench__shortcuts button {
+  display: flex;
+  position: relative;
+  flex: 1 0 auto;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  height: var(--erp-mobile-row-control-height);
+  padding: 0 6px;
+  color: var(--erp-control-text);
+  background: var(--erp-control-surface);
+  border: 1px solid var(--erp-control-border);
+  border-radius: var(--erp-control-radius);
+  font-size: var(--erp-font-small);
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.mobile-task-workbench__shortcuts strong {
+  padding-inline: 3px;
+  border-radius: 4px;
+  background: var(--erp-control-track);
+  color: var(--workbench-count-color, var(--erp-primary-strong));
+  font-variant-numeric: tabular-nums;
+}
+
 .mobile-workbench-risk {
-  flex: 1 1 auto;
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-business-card-radius);
-  background: var(--erp-surface-bg);
-  color: var(--erp-text);
+  display: contents;
+}
+
+.mobile-workbench-risk[data-attention] {
+  --workbench-count-color: var(--erp-warning-text);
+}
+
+.mobile-workbench-overdue {
+  --workbench-count-color: var(--erp-visual-danger-text);
 }
 
 .mobile-task-workbench__section {
-  border: 1px solid var(--erp-border);
-  border-radius: 10px;
-  background: var(--erp-primary-soft);
+  border-top: 1px solid var(--erp-border);
   padding-inline: 10px;
 }
 
@@ -72,34 +129,19 @@
   color: var(--erp-primary-strong);
 }
 
-.mobile-task-workbench__shortcuts strong {
-  color: var(--workbench-count-color, var(--erp-primary-strong));
-  font-variant-numeric: tabular-nums;
+@media (max-width: 359px) {
+  .mobile-task-workbench__navigation > .mobile-task-workbench__head {
+    flex-direction: column;
+    align-items: flex-start;
+    padding-inline: 0;
+    gap: 0;
+  }
 }
 
-.mobile-workbench-risk {
-  display: flex;
-  align-items: center;
-  justify-content: space-evenly;
-  min-width: 0;
-}
-
-.mobile-workbench-risk[data-attention] {
-  --workbench-count-color: var(--erp-warning-text);
-  border-color: color-mix(in srgb, var(--erp-warning-text) 34%, var(--erp-border));
-  background: color-mix(in srgb, var(--erp-warning-text) 6%, var(--erp-surface-bg));
-}
-
-.mobile-workbench-risk button {
-  flex: 1 1 auto;
-  min-width: 44px;
-  color: var(--workbench-count-color, var(--erp-text));
-  font-size: var(--erp-font-small);
-}
-
-.mobile-workbench-risk .mobile-workbench-overdue {
-  --workbench-count-color: var(--erp-visual-danger-text);
-  border-inline-start: 1px solid var(--erp-border);
+@media (max-width: 389px) {
+  .mobile-task-workbench__shortcuts .anticon {
+    display: none;
+  }
 }
 
 .mobile-task-risk-count {
@@ -122,19 +164,66 @@
 .mobile-workspace-primary-tabs.erp-sliding-tab-list {
   display: flex;
   align-items: center;
-  min-height: 46px;
-}
-
-.mobile-workspace-task-views {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 2px 12px 0;
-}
-.mobile-workspace-task-views .erp-sliding-tab-list {
   min-width: 0;
+  min-height: 46px;
   flex: 1 1 0;
 }
+
+.mobile-workspace-task-views,
+.mobile-progress-views {
+  display: flex;
+  padding-inline: var(--task-list-inset);
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.mobile-workspace-task-views,
+.mobile-progress-views,
+.mobile-task-workbench__navigation {
+  position: relative;
+}
+
+/* 分隔线贯穿搜索入口，下沿覆盖吸顶行 1px，避免缩放滚动时露出列表。 */
+.mobile-workspace-task-views::after,
+.mobile-progress-views::after,
+.mobile-task-workbench__navigation::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  z-index: 5;
+  box-sizing: border-box;
+  height: 2px;
+  border-top: 1px solid var(--erp-border);
+  background: var(--erp-surface-bg);
+  pointer-events: none;
+}
+
+/* 顶栏铺满手机视口，横向留白只放在控件内部和下方的列表。 */
+.mobile-workspace-task-views,
+.mobile-progress-views,
+.mobile-task-workbench__navigation,
+.mobile-task-list-toolbar,
+.mobile-progress-controls,
+.mobile-task-workbench__actions,
+.mobile-task-workbench__query,
+.mobile-workflow-tracking-controls {
+  background: var(--erp-surface-bg);
+}
+
+.mobile-task-list-toolbar,
+.mobile-progress-controls,
+.mobile-task-workbench__actions,
+.mobile-task-workbench__query,
+.mobile-workflow-tracking-controls {
+  border-bottom: 1px solid var(--erp-border);
+}
+
+.mobile-task-workbench__query {
+  min-width: 0;
+  padding: 3px var(--task-list-inset) 5px;
+}
+
 .mobile-workspace-task-search {
   margin-inline-start: auto;
 }
@@ -143,7 +232,7 @@
   min-height: 44px;
   padding-inline: 4px;
 }
-.mobile-workspace-task-views .erp-sliding-tab-list > [role='tab'] {
+.mobile-workspace-primary-tabs.erp-sliding-tab-list > [role='tab'] {
   min-height: 44px;
   min-inline-size: max-content;
   display: flex;
@@ -155,7 +244,7 @@
 }
 
 @media (max-width: 350px) {
-  .mobile-workspace-task-views .erp-sliding-tab-list > [role='tab'] {
+  .mobile-workspace-primary-tabs.erp-sliding-tab-list > [role='tab'] {
     padding-inline: 3px;
   }
 }
@@ -181,12 +270,6 @@
 .mobile-task-list-row__meta {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
-}
-
-.mobile-task-list-row__business {
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
-  overflow-wrap: anywhere;
 }
 
 .mobile-task-list-business-value,
@@ -274,10 +357,6 @@
   font-size: var(--erp-font-caption);
 }
 
-.mobile-task-display-settings .erp-theme-toggle {
-  width: 100%;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .mobile-task-pull-refresh {
     --mobile-pull-return-duration: 0ms;
@@ -309,6 +388,11 @@
   overflow: hidden;
   background: var(--erp-page-bg);
   color: var(--erp-text);
+}
+
+.mobile-role-tasks-page--tabs {
+  --task-list-inset: 6px;
+  --task-list-gap: 6px;
 }
 
 .mobile-role-tasks-page--tabs[hidden] {
@@ -386,7 +470,7 @@
   align-content: start;
   gap: 10px;
   min-width: 0;
-  padding: 12px;
+  padding: 7px 12px;
 }
 
 .mobile-detail-section,
@@ -441,7 +525,6 @@
 }
 
 .mobile-detail-source {
-  margin: 5px 0 12px;
   color: var(--erp-text-muted);
   font-size: var(--erp-font-small);
 }
@@ -475,7 +558,7 @@
   margin: 0;
 }
 
-.mobile-role-tasks-page--task-info .mobile-role-action-bar--with-resources > .mobile-detail-attachment-button,
+.mobile-role-tasks-page--task-info .mobile-role-action-bar--with-resources > .erp-business-action-tooltip-anchor > .mobile-detail-attachment-button,
 .mobile-detail-footer-resources .ant-btn {
   display: inline-flex;
   flex: 0 1 auto;
@@ -609,7 +692,7 @@
   border-top: 1px solid var(--erp-border);
   background: var(--erp-surface-bg);
   box-shadow: none;
-  padding: 5px 7px max(5px, env(safe-area-inset-bottom));
+  padding: 3px 7px max(3px, env(safe-area-inset-bottom));
   backdrop-filter: blur(16px);
 }
 
@@ -618,7 +701,7 @@
   z-index: 1;
   display: grid;
   min-width: 0;
-  min-height: 50px;
+  min-height: 55px;
   place-items: center;
   align-content: center;
   gap: 3px;
@@ -652,16 +735,16 @@
 
 .mobile-role-messages {
   min-width: 0;
-  padding: 8px 12px 18px;
 }
 
 .mobile-role-message-section {
   display: grid;
   min-width: 0;
-  gap: 8px;
+  gap: 4px;
 }
 
-.mobile-role-task-filters {
+.mobile-role-task-filters,
+.mobile-progress-risks {
   --erp-mobile-filter-chip-padding-inline: 4px;
   --erp-mobile-filter-chip-count-padding: 1px;
   --erp-mobile-filter-chip-gap: 3px;
@@ -671,10 +754,6 @@
   overflow-x: auto;
   padding: 0;
   min-width: 0;
-}
-
-.mobile-role-risk-filters {
-  --erp-mobile-filter-chip-inset-block: 2px;
 }
 
 .mobile-role-count-tag {
@@ -939,11 +1018,18 @@
 
 .mobile-task-flow-topbar {
   display: grid;
-  min-height: 58px;
+  min-height: 48px;
   grid-template-columns: 44px minmax(0, 1fr) 70px;
   align-items: center;
   gap: 5px;
-  padding: 6px 9px;
+  padding: 3px 4px;
+}
+
+.mobile-subpage .mobile-task-flow-topbar {
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+}
+.mobile-subpage .mobile-role-tasks-page__detail-main {
+  padding: 14px 12px max(18px, env(safe-area-inset-bottom));
 }
 
 .mobile-task-flow-back {
@@ -985,6 +1071,14 @@
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+:where(.mobile-task-flow-topbar:has(.mobile-task-flow-steps:not([hidden]))) .mobile-task-flow-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  inset-inline-start: 50%;
+  clip-path: inset(50%);
 }
 
 .mobile-task-flow-title:focus {
@@ -1112,13 +1206,18 @@
   width: 100%;
   min-width: 0;
   padding: 10px;
-  border: 1px solid var(--erp-border-strong);
+  border: 1px solid var(--erp-field-border);
   border-radius: 11px;
   outline: 0;
-  background: var(--erp-surface-bg);
+  background: var(--erp-field-bg);
   color: var(--erp-text);
   font-size: 16px;
   line-height: 1.55;
+}
+
+.mobile-task-action-field .mobile-task-action-input::placeholder {
+  color: var(--erp-text-subtle);
+  opacity: 1;
 }
 
 .mobile-task-action-field textarea.mobile-task-action-input {
@@ -1194,9 +1293,9 @@
   place-content: center;
   margin: 1px 0 0;
   appearance: none;
-  border: 2px solid var(--erp-border-strong);
+  border: 2px solid var(--erp-field-border);
   border-radius: 999px;
-  background: var(--erp-surface-bg);
+  background: var(--erp-field-bg);
   transition:
     border-color 160ms ease,
     background-color 160ms ease;
@@ -1235,9 +1334,10 @@
 
 .mobile-task-flow-steps:not([hidden]) {
   display: grid;
+  min-width: 0;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
-  padding: 6px 9px 10px;
+  gap: 2px;
+  --erp-slider-radius: 8px;
 }
 
 .mobile-task-flow-step {
@@ -1246,19 +1346,15 @@
   min-height: 44px;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  border: 1px solid var(--erp-border);
-  border-radius: 11px;
-  background: var(--erp-surface-bg);
-  padding: 5px;
-  color: var(--erp-text-muted);
+  gap: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 2px;
+  color: var(--erp-text);
   cursor: pointer;
   text-align: center;
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease,
-    color 160ms ease,
-    transform 160ms ease;
+  transition: color 160ms ease, background-color 160ms ease;
 }
 
 .mobile-task-flow-step:focus-visible {
@@ -1271,29 +1367,27 @@
 }
 
 .mobile-task-flow-step[data-state='current'] {
-  border-color: var(--erp-primary);
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text-muted);
+  background: var(--erp-primary-soft);
+  color: var(--erp-primary-strong);
   cursor: default;
 }
 
-.mobile-task-flow-step[data-state='available'] {
-  border-color: color-mix(in srgb, var(--erp-primary) 38%, var(--erp-border));
-  color: var(--erp-primary-strong);
-}
-
 .mobile-task-flow-step[data-state='locked'] {
-  border-color: var(--erp-border);
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text-subtle);
+  color: var(--erp-text-muted);
   cursor: not-allowed;
   opacity: 1;
 }
 
+@media (max-width: 354px) {
+  .mobile-task-flow-step > .mobile-task-flow-step__number {
+    display: none;
+  }
+}
+
 .mobile-task-flow-step__number {
   display: inline-flex;
-  width: 23px;
-  height: 23px;
+  width: 19px;
+  height: 19px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
@@ -1642,21 +1736,6 @@
   background: var(--erp-surface-bg-muted);
 }
 
-[data-erp-theme='dark'] .mobile-app-layout textarea,
-[data-erp-theme='dark']
-  .mobile-app-layout
-  input:not(:where(.ant-input-affix-wrapper > input, .erp-control-field)),
-[data-erp-theme='dark'] .mobile-app-layout select:not(.erp-control-field) {
-  border-color: var(--erp-border-strong);
-  background: var(--erp-surface-bg);
-  color: var(--erp-text);
-}
-
-[data-erp-theme='dark'] .mobile-app-layout textarea::placeholder,
-[data-erp-theme='dark'] .mobile-app-layout input::placeholder {
-  color: var(--erp-text-subtle);
-}
-
 [data-erp-theme='dark'] .erp-mobile-warning-item {
   border-color: var(--erp-warning-border);
   background: var(--erp-warning-bg);
@@ -1688,11 +1767,50 @@
 }
 .mobile-task-card-list {
   display: grid;
-  gap: var(--erp-work-item-gap);
+  min-width: 0;
+  gap: 6px;
 }
 
 .mobile-role-tasks-page .mobile-task-list-row {
-  padding: var(--erp-work-item-padding);
+  padding: 5px 10px;
+  border: 1px solid var(--erp-border);
+  border-radius: 11px;
+  background: var(--erp-surface-bg);
+}
+
+.mobile-task-list-row .erp-task-identity__card-body,
+.mobile-task-list-row .erp-task-identity__content,
+.mobile-task-list-row .erp-task-identity__content > .erp-task-identity__item {
+  row-gap: 0;
+  line-height: 1.4;
+}
+
+.mobile-task-list-row .erp-task-identity__card-heading {
+  min-height: 22px;
+}
+
+.mobile-task-list-row .erp-task-identity__metadata {
+  display: contents;
+}
+
+.mobile-task-list-row .erp-task-identity__content .erp-task-identity__product {
+  flex-basis: auto;
+}
+
+.mobile-task-list-row .erp-task-identity__field-label {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+}
+
+.mobile-task-list-row .erp-task-identity__content .erp-task-identity__source {
+  flex-basis: 100%;
+  font-size: var(--erp-font-caption);
+}
+
+.mobile-task-card-list .mobile-task-list-row > .erp-task-card__content {
+  gap: 0;
 }
 
 .mobile-task-list-row--selected {
@@ -1709,8 +1827,13 @@
   font-weight: 500;
 }
 
-.mobile-task-list-row__footer {
+.mobile-task-list-row__footer.erp-task-card__footer {
   align-items: baseline;
+  column-gap: 20px;
+  border-top: 0;
+  min-height: 20px;
+  padding-top: 0;
+  line-height: 1.4;
 }
 
 .mobile-task-list-row__footer > * {
@@ -1722,16 +1845,16 @@
   font-size: var(--erp-font-caption);
 }
 
-.mobile-task-list-toolbar {
+.mobile-task-list-toolbar,
+.mobile-progress-controls {
   display: grid;
   row-gap: 4px;
   position: sticky;
   top: 0;
   z-index: 4;
-  padding-block: 4px;
   pointer-events: auto;
-  /* 吸顶时保持页面底色不透出下方卡片；控件各自提供内容面。 */
-  background: var(--erp-page-bg);
+  padding-inline: var(--task-list-inset);
+  box-shadow: 0 var(--task-list-gap) var(--erp-page-bg);
 }
 
 .mobile-scroll-edge {
@@ -1769,8 +1892,9 @@
   }
 }
 
-.mobile-task-results {
-  margin: 8px 12px 0;
+.mobile-task-results,
+.mobile-role-messages {
+  margin: var(--task-list-gap) var(--task-list-inset) 0;
   padding-bottom: 12px;
 }
 
@@ -1837,9 +1961,15 @@
   white-space: normal;
 }
 
-.mobile-role-tasks-page--detail .mobile-role-action-bar > .mobile-detail-attachment-button {
+.mobile-role-tasks-page--detail .mobile-role-action-bar > .erp-business-action-tooltip-anchor:has(> .mobile-detail-attachment-button) {
+  min-width: 0;
+  align-items: stretch;
+}
+
+.mobile-role-tasks-page--detail .mobile-role-action-bar > .erp-business-action-tooltip-anchor > .mobile-detail-attachment-button {
   flex: 0 1 auto;
-  max-width: 50%;
+  height: auto;
+  min-height: 44px;
   padding-inline: 12px;
 }
 
@@ -1847,7 +1977,7 @@
   flex-wrap: wrap;
 }
 
-.mobile-role-tasks-page--task-info .mobile-role-action-bar--with-resources > button:not(.mobile-detail-attachment-button) {
+.mobile-role-tasks-page--task-info .mobile-role-action-bar--with-resources > button {
   flex-basis: 104px;
   min-height: 48px;
 }
@@ -1863,30 +1993,38 @@
 }
 
 
-.mobile-role-tasks-page--task-info .mobile-role-action-bar--with-resources > .mobile-detail-attachment-button {
+.mobile-role-tasks-page--task-info .mobile-role-action-bar--with-resources > .erp-business-action-tooltip-anchor > .mobile-detail-attachment-button {
   max-width: none;
   padding-inline: 6px;
 }
 
-.mobile-role-tasks-page--detail .mobile-role-action-bar > .mobile-detail-attachment-button:only-child {
+.mobile-role-tasks-page--detail .mobile-role-action-bar > .erp-business-action-tooltip-anchor:only-child:has(> .mobile-detail-attachment-button),
+.mobile-role-tasks-page--detail .mobile-role-action-bar > .erp-business-action-tooltip-anchor:only-child > .mobile-detail-attachment-button {
   flex: 1 1 0;
   max-width: none;
 }
 
 .mobile-role-task-query {
   display: flex;
-  gap: 6px;
+  gap: 3px;
   align-items: center;
   justify-content: flex-end;
   min-width: 0;
-  margin: 0 12px;
 }
 
 .mobile-task-layout-toggle.ant-btn {
   flex: 0 0 auto;
   width: 44px;
-  height: 46px;
+  height: var(--erp-mobile-row-control-height);
   padding: 0;
+}
+
+/* 向上下扩展按钮的命中范围，保持与快捷筛选一致的 44px 触区。 */
+.mobile-task-workbench__shortcuts button::before,
+.mobile-task-layout-toggle.ant-btn::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1px - var(--erp-mobile-filter-chip-inset-block)) 0;
 }
 
 .mobile-task-workbench__summary :where(button) {
@@ -1894,7 +2032,7 @@
 }
 
 .mobile-task-workbench__summary p {
-  margin: 4px 0;
+  margin-block: 4px;
 }
 
 .mobile-task-workbench__row {

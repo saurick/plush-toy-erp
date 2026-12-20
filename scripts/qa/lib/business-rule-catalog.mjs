@@ -8,12 +8,13 @@ export const BUSINESS_RULE_CATEGORIES = Object.freeze([
   { value: "growth", label: "数据增长与资源边界" },
 ]);
 
-const source = (file, name, gate = "postgres") =>
+const source = (file, name, gate = "postgres", reading) =>
   Object.freeze({
     file: `server/internal/${file}`,
     package: `server/internal/${file.slice(0, file.lastIndexOf("/"))}`,
     name,
     gate,
+    ...reading,
   });
 const rule = (id, label, category, domain, standard, tests) =>
   Object.freeze({
@@ -31,6 +32,7 @@ const web = (file, name, directory = "utils") => {
     package: testPath,
     name,
     gate: "web",
+    ...(/\p{Script=Han}/u.test(name) ? { purpose: name } : {}),
   });
 };
 
@@ -101,10 +103,35 @@ export const BUSINESS_RULES = Object.freeze([
   ),
   rule(
     "production-material-preparation", "物料齐套与计划调整", "quantity", "fact-production",
-    "按当前有效用料、正式领料与正常委外发料核对剩余；可领和缺口受仓库范围约束。未开工的计划调整保留以前的用料、采购和领料记录。",
+    "按当前有效用料、正式领料与正常委外发料核对剩余；可领和缺口受仓库范围约束。领料或分派后由 PMC 提交、生产经理复核未投入余量，批准后保留已购已领和已做的依据，按新版本复查。",
     [
       source("data/production_material_lifecycle_test.go", "TestProductionOrderPreparationGroupsDemandAndRespectsWarehouseScope", "server"),
       source("data/production_material_lifecycle_test.go", "TestProductionOrderAdjustmentReplaysAndUsesReplacementInWIPAndIssue", "server"),
+      source("data/production_plan_review_test.go", "TestProductionPlanReviewApprovesOnlyRemainingDemand", "server"),
+      source("data/production_plan_review_test.go", "TestProductionReplanPreservesAssignedClothAndChangesOnlyUnusedTrim", "server"),
+    ],
+  ),
+  rule(
+    "production-material-issue", "普通领料与批次扣账", "quantity", "fact-production",
+    "按生产行和有效需求登记普通领料。仓库确认后按所选批次扣账，与委外合同发料共用额度。",
+    [
+      source("data/production_order_material_issue_test.go", "TestProductionMaterialIssueFromOrderLifecycleDerivesSourceAndReversesInventory", "server", {
+        purpose: "核对领料是否继承生产单用料。确认后扣减指定批次并更新已领量，超领时草稿和库存流水不变，冲正后恢复库存和剩余用料额度。",
+        scope: "内存 SQLite · 后端业务与库存读回",
+      }),
+      source("data/production_material_usage_postgres_test.go", "TestProductionMaterialIssuePostgresConcurrentCrossChainIssue", "postgres", {
+        purpose: "普通领料与委外发料同时占用同一笔用料额度时，只允许一笔过账。核对已领量、剩余量和生产进度一致。",
+        scope: "隔离 PostgreSQL · 两笔并发过账",
+      }),
+    ],
+  ),
+  rule(
+    "production-rework-receipt", "按原收仓返工与补制", "quantity", "fact-production",
+    "生产发起返工，仓库核对原仓、原批与实点数。另一位生产人员确认才扣回原批一次并建立补制批。各收仓单分开计算可包装量，补制另行检验与收仓。",
+    [
+      source("data/production_rework_source_test.go", "TestProductionReworkFromCompletionOwnsSourceQuantityAndReversal", "server"),
+      source("data/production_rework_source_test.go", "TestProductionReworkPackagingHandoffUsesNetHandworkQuantity", "server"),
+      source("data/production_rework_source_postgres_test.go", "TestProductionReworkPostgresConcurrentQuantityAndSourceCancellation"),
     ],
   ),
   rule(
@@ -274,7 +301,10 @@ export const BUSINESS_RULES = Object.freeze([
       source("biz/customer_config_approval_settings_test.go", "TestDisabledApprovalBlocksNewRuntimeBeforeProcessCreation", "server"),
       source("biz/order_approval_condition_test.go", "TestOrderApprovalDecisionThresholdAndDurableBranch", "server"),
       source("biz/order_approval_condition_test.go", "TestApprovalSettingsConditionPreviewAndFrozenContract", "server"),
-      source("data/order_approval_condition_test.go", "TestOrderApprovalConditionSourceTransactionAndRouting", "server"),
+      source("data/order_approval_condition_test.go", "TestOrderApprovalConditionSourceTransactionAndRouting", "server", {
+        purpose: "核对销售单和采购单按金额与币种进入免审或人工审批。审批回执写入失败时，订单保留草稿，流程节点无成功回执。",
+        scope: "内存 SQLite · 订单与审批事务",
+      }),
     ],
   ),
   rule(
@@ -287,10 +317,11 @@ export const BUSINESS_RULES = Object.freeze([
   ),
   rule(
     "purchase-source-order", "采购批准与订单快照", "boundary", "source-documents",
-    "订单按来源和生命周期办理；收货引用已批准订单，币种与付款条件保持订单快照。",
+    "收货引用已批准订单，币种和付款条件保持订单快照。维护交期保留原价和缺价状态，按采购行独立核对。",
     [
       source("biz/purchase_order_test.go", "TestPurchaseOrderUsecaseLifecycleGuards", "server"),
       source("biz/purchase_order_test.go", "TestPurchaseOrderCurrencyAndPaymentTermSnapshotContract", "server"),
+      source("data/purchase_order_delivery_test.go", "TestPurchaseOrderDeliveryPreservesMissingPricesAndUsesIndependentReceipt", "server"),
     ],
   ),
   rule(
@@ -307,7 +338,10 @@ export const BUSINESS_RULES = Object.freeze([
     [
       source("biz/incoming_acceptance_test.go", "TestIncomingAcceptanceExplicitQuantitiesAndIntent", "server"),
       source("data/purchase_receipt_order_quantity_test.go", "TestMaterialSupplyReceiptCreatesLineQualityGateBeforeInventoryPost", "server"),
-      source("data/incoming_acceptance_test.go", "TestPurchaseReceiptPostgresIncomingAcceptance"),
+      source("data/incoming_acceptance_test.go", "TestPurchaseReceiptPostgresIncomingAcceptance", "postgres", {
+        purpose: "核对分行实收和检验记录。实点与标示不符时普通合格受阻，凭异常证据仍可让步。未检不能入库，已完成的检验记录不能被重试改写。入库后可按实收行办理退货和调整。",
+        scope: "隔离 PostgreSQL · 到货、检验与库存读回",
+      }),
       source("data/purchase_receipt_handoff_guards_postgres_test.go", "TestPurchaseReceiptPostgresMixedQualityPreservesAggregateOutcome"),
     ],
   ),
@@ -316,6 +350,7 @@ export const BUSINESS_RULES = Object.freeze([
     "仓库只过账本次允许入库且尚未过账的行。验收用例中，同张收货单数量 4 合格、数量 6 拒收，过账及重复确认后均只有一条数量 4 的入库流水。多行过账失败一并回滚；其余行继续待检或办理拒收处置。",
     [
       source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptMixedQualityPostsOnlyPassedLinesAndSettlesIndependently", "server"),
+      source("data/purchase_order_receipt_progress_repo_test.go", "TestPurchaseOrderReceiptProgressAcrossInspectedAndPendingLots", "server"),
       source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptReadyLinesRollbackTogetherAndRetry", "server"),
       source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptPendingLineCanPassAndPostAfterPartialInbound", "server"),
       source("data/purchase_receipt_handoff_guards_postgres_test.go", "TestPurchaseReceiptPostgresInboundCommandCompletesWithDisposedRejection"),

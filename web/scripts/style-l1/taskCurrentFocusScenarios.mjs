@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import { assertTaskCopy, assertTaskMenuCopy } from './taskCopyAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { summaryFixture } from './materialSummaryScenarios.mjs'
+import { assertTaskEventTrailMarkers } from './taskEventTrailAssertions.mjs'
 
 export function createTaskCurrentFocusScenarios({ assert, path, outputDir, customerRuntimeEffectiveSession }) {
   return ['desktop', 'mobile'].flatMap((surface) => ['light', 'dark'].map((themeMode) => {
@@ -38,6 +39,7 @@ assignee_id: null,
 source_id: 701,
 source_no: sourceNo,
 created_at: 1790085600,
+      due_at: Math.floor(Date.now() / 1000) + (blocked ? -3600 : 3600),
       required_capability_key: 'workflow.task.complete',
 process_instance_id: 710,
 process_node_instance_id: current.id,
@@ -62,7 +64,7 @@ actions,
     }
     let processReads = 0
     let failProcessRead = !blocked
-    let handlingReads = 0
+    const handlingReads = []
     let summaryReads = 0
     const summaryWrites = []
     return {
@@ -77,7 +79,7 @@ deviceScaleFactor: mobile ? 1 : 2,
       adminProfile: { id: 1, username: 'style-l1-current-focus', is_super_admin: false, roles: [{ role_key: 'engineering', name: '工程' }], permissions: actions, menus: [{ key: 'task-board', label: '任务管理', path: '/erp/task-board', required_any: ['workflow.task.read'], required_all: [] }, { key: 'sales-orders', label: '销售订单', path: '/erp/sales/project-orders/sales-orders', required_any: ['sales_order.read'], required_all: [] }] },
       workflowTaskFixtures: [fixture],
       beforeNavigate: async (page) => {
-        processReads = 0; handlingReads = 0; failProcessRead = !blocked
+        processReads = 0; handlingReads.length = 0; failProcessRead = !blocked
         summaryReads = 0; summaryWrites.length = 0
         await page.route('**/rpc/sales_order', async (route) => {
           const body = route.request().postDataJSON()
@@ -110,8 +112,8 @@ deviceScaleFactor: mobile ? 1 : 2,
             return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: { process_context: context } } } })
           }
           if (body?.method === 'get_task_handling_chain') {
-            handlingReads++
-            return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: { items: [fixture], truncated: false, ...(body.params.view === 'order' ? workflowOrderScopeFixture(sourceNo) : {}) } } } })
+            handlingReads.push(body.params.view)
+            return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: { items: [fixture, { ...fixture, id: fixture.id + 1, task_name: '核对工艺资料', task_status_key: 'ready', blocked_reason: '' }], truncated: false, ...(body.params.view === 'order' ? workflowOrderScopeFixture(sourceNo) : {}) } } } })
           }
           return route.fallback()
         })
@@ -133,6 +135,12 @@ deviceScaleFactor: mobile ? 1 : 2,
         assert.equal(await chain.locator('.workflow-process-stage__list').count(), 0, '任务详情仅显示查看流程的入口')
         if (!blocked) assert.equal(processReads, 2, '进度读取失败后只重读进度')
         const currentStep = currentSummary.locator('.workflow-task-info-step')
+        const deadline = currentSummary.locator('[data-task-time="due"]')
+        assert.equal(await deadline.getAttribute('data-tone'), blocked ? 'danger' : 'warning')
+        assert.match(await deadline.innerText(), blocked ? /已超时/u : /即将到期/u)
+        const colors = await deadline.evaluate((el) => ['dt svg', 'time'].map((selector) => getComputedStyle(el.querySelector(selector)).color))
+        assert.equal(colors[0], colors[1])
+        assert.equal(await currentSummary.locator('dt [data-icon="team"]').count(), 1)
         assert.equal(await currentStep.textContent(), '业务流程：第3步')
         const currentStepStyle = await currentStep.locator('.workflow-task-current__step-number').evaluate((el) => {
           const rect = el.getBoundingClientRect()
@@ -143,15 +151,20 @@ deviceScaleFactor: mobile ? 1 : 2,
         const { centerOffset, ...circleStyle } = currentStepStyle
         assert.deepEqual(circleStyle, { width: 20, height: 20, borderWidth: '1px', borderStyle: 'solid', radius: '50%', themed: true })
         assert.ok(centerOffset <= 1, JSON.stringify(currentStepStyle))
-        assert.equal(handlingReads, 0, '默认详情不请求整单任务链')
+        await chain.getByRole('button', { name: '展开相关工作' }).waitFor()
+        assert.equal(await chain.locator('[data-task-row]').count(), 0)
+        assert.equal(await openTracking.getAttribute('aria-expanded'), 'false')
+        assert.deepEqual([...new Set(handlingReads)].sort(), ['order', 'task'])
+        const readsAtOpen = handlingReads.length
         const records = detail.getByTestId('workflow-task-event-trail')
         await records.getByRole('heading', { name: '本任务处理记录', exact: true }).waitFor()
         assert.equal(await records.locator('details, summary').count(), 0)
+        await records.getByRole('button', { name: '展开记录', exact: true }).click()
         assert.match(await records.locator('.workflow-task-event-trail__head').innerText(), /2 条/u)
         assert.doesNotMatch(await records.locator('.workflow-task-event-trail__head').innerText(), /最近在前|从早到晚/u)
         assert.equal(await records.locator('select, [role="combobox"]').count(), 0)
         assert.equal(await records.locator('.workflow-task-event-trail__latest').count(), 0)
-        assert.match(await records.locator('li').first().innerText(), blocked ? /任务已阻塞/u : /任务信息已更新/u)
+        assert.match(await records.locator('li').first().innerText(), blocked ? /任务受阻/u : /任务信息已更新/u)
         assert.match(await records.locator('li').last().innerText(), /任务已创建/u)
         await waitForFiniteAnimations(page)
         await detail.locator('.workflow-task-info-card[aria-label="任务信息"]').scrollIntoViewIfNeeded()
@@ -167,7 +180,7 @@ deviceScaleFactor: mobile ? 1 : 2,
           const buttons = [...el.querySelectorAll('.ant-drawer-footer button, .mobile-role-action-bar button')].map((button) => button.getBoundingClientRect().toJSON())
           const image = info.querySelector('.erp-business-image-thumbnail').getBoundingClientRect()
           const source = info.querySelector('.erp-task-action-drawer__source, .mobile-detail-source').getBoundingClientRect()
-          const guide = el.querySelector('.erp-task-action-drawer__navigation, .mobile-task-flow-steps').getBoundingClientRect()
+          const guide = document.querySelector('[role="tablist"][aria-label="任务处理步骤"]').getBoundingClientRect()
           const facts = info.querySelectorAll('.workflow-task-info-facts > div').length
           return { card: card.toJSON(), current: current.toJSON(), currentStyle: { background: currentStyle.backgroundColor, padding: currentStyle.padding }, chain: chain.toJSON(), footer: footer.toJSON(), buttons, facts, sourceAfterImage: source.left >= image.right, guideVisible: guide.height >= 38, overflow: main.scrollWidth - main.clientWidth }
         })
@@ -176,7 +189,7 @@ deviceScaleFactor: mobile ? 1 : 2,
         assert.equal(geometry.facts, 2, '原任务信息保留责任、截止两行')
         assert.deepEqual(geometry.currentStyle, { background: 'rgba(0, 0, 0, 0)', padding: '0px' }, '信息卡事实行不叠加旧的当前办理高亮容器')
         assert.ok(geometry.sourceAfterImage, '来源和产品图片在同一行内组织')
-        assert.ok(geometry.buttons.length >= 3, '材料汇总与附件、主操作集中到底栏')
+        assert.equal(geometry.buttons.length, 2, '工程资料任务底栏只显示附件和主操作')
         assert.ok(geometry.buttons.every((button) => button.height >= (mobile ? 44 : 32) - 1), JSON.stringify(geometry.buttons))
         assert.ok(geometry.buttons.every((button) => Math.abs(button.top - geometry.buttons[0].top) <= 1 && Math.abs(button.height - geometry.buttons[0].height) <= 1), '底栏按钮同高、同基线')
         assert.equal(await detail.locator('.workflow-task-info-card[aria-label="任务信息"]').getByRole('button', { name: '查看材料汇总', exact: true }).count(), 0)
@@ -198,9 +211,9 @@ deviceScaleFactor: mobile ? 1 : 2,
           assert.equal(await detail.getByRole('button', { name: '进入单据办理', exact: true }).count(), 0)
           assert.equal(await detail.locator('.mobile-detail-source a, .mobile-detail-source .erp-task-source-link').count(), 0)
           assert.equal(await detail.locator('.mobile-detail-source button').count(), 1, '手机来源只提供编号复制')
-          assert.equal(await footer.getByRole('button', { name: '选择处理方式', exact: true }).count(), 1)
+          assert.equal(await footer.getByRole('button', { name: '查看办理资料', exact: true }).count(), 1)
           const buttons = await footer.locator('button').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
-          assert.equal(buttons.length, 3, '附件、材料汇总与任务主操作在同一底栏')
+          assert.equal(buttons.length, 2, '附件与任务主操作在同一底栏')
           assert.ok(buttons.every((button) => button.width >= 44 && button.height >= 44))
           assert.ok(Math.abs(buttons[0].top - buttons[1].top) <= 1 && Math.abs(buttons[0].height - buttons[1].height) <= 1)
         }
@@ -211,10 +224,12 @@ deviceScaleFactor: mobile ? 1 : 2,
         await page.locator('.workflow-task-event-trail__audit:visible').waitFor()
         await recordDetails.press('Escape')
         await page.locator('.workflow-task-event-trail__audit:visible').waitFor({ state: 'hidden' })
-        assert.equal(await recordDetails.evaluate((el) => document.activeElement === el), true)
+        await recordDetails.and(page.locator(':focus')).waitFor()
         await records.scrollIntoViewIfNeeded()
+        await assertTaskEventTrailMarkers(records, `task-current-focus-${surface}-${themeMode}`)
         await page.screenshot({ path: path.resolve(outputDir, `task-history-${surface}-${themeMode}.png`) })
-        const more = detail.getByRole('button', { name: '更多操作', exact: true })
+        const header = mobile ? page.locator('.mobile-task-flow-header') : detail
+        const more = header.getByRole('button', { name: '更多操作', exact: true })
         await more.click()
         const menu = page.locator('.erp-task-copy-menu .ant-dropdown-menu')
         await menu.waitFor()
@@ -238,10 +253,10 @@ deviceScaleFactor: mobile ? 1 : 2,
         await products.waitFor({ state: 'hidden' })
         await waitForFiniteAnimations(page)
         assert.equal(await productsTrigger.evaluate((node) => node === document.activeElement), true, '关闭关联产品后焦点返回数量入口')
-        await assertTaskMenuCopy(page, detail, '任务信息', ['工程资料', sourceNo, '海盐企鹅'], { keyboard: true })
-        await assertTaskMenuCopy(page, detail, '产品信息', ['27007#', '27007-GJ'])
-        await assertTaskMenuCopy(page, detail, '任务链接', '', { failure: true })
-        await assertTaskMenuCopy(page, detail, '任务链接', `${new URL(page.url()).origin}/task-link/714`, { fallback: true })
+        await assertTaskMenuCopy(page, header, '任务信息', ['工程资料', sourceNo, '海盐企鹅'], { keyboard: true })
+        await assertTaskMenuCopy(page, header, '产品信息', ['27007#', '27007-GJ'])
+        await assertTaskMenuCopy(page, header, '任务链接', '', { failure: true })
+        await assertTaskMenuCopy(page, header, '任务链接', `${new URL(page.url()).origin}/task-link/714`, { fallback: true })
         await assertTaskCopy(page, sourceCopy, sourceNo, { keyboard: true })
         await assertTaskCopy(page, productCopy, productCode)
         await assertTaskCopy(page, sourceCopy, sourceNo, { keyboard: true, fallback: true })
@@ -249,7 +264,7 @@ deviceScaleFactor: mobile ? 1 : 2,
         await assertTaskCopy(page, productCopy, '', { keyboard: true, failure: true })
         assert.equal(await infoCard.isVisible(), true, '复制不进入来源单据或关闭任务信息')
         if (!blocked) {
-          const image = detail.getByRole('button', { name: '查看海盐企鹅大图', exact: true })
+          const image = detail.getByRole('button', { name: `查看${sourceNo}的 2 款产品图片`, exact: true })
           await image.click()
           const preview = page.getByRole('dialog', { name: '海盐企鹅图片预览', exact: true })
           await preview.waitFor()
@@ -265,9 +280,9 @@ deviceScaleFactor: mobile ? 1 : 2,
         await attachments.waitFor({ state: 'hidden' })
         await waitForFiniteAnimations(page)
         assert.equal(await attachmentButton.evaluate((el) => document.activeElement === el), true, '附件关闭后焦点回到底栏入口')
-        const tree=chain.getByRole('region',{name:'任务进度',exact:true})
+        const tree = chain.getByRole('region', { name: '本次流程', exact: true })
         await tree.waitFor()
-        assert.equal(handlingReads >= 1,true)
+        assert.equal(handlingReads.length, readsAtOpen, '查阅记录和附件不重复请求任务清单')
         await records.scrollIntoViewIfNeeded()
         assert.equal(await records.locator('li').first().isVisible(),true)
         if (mobile) {
@@ -279,39 +294,14 @@ deviceScaleFactor: mobile ? 1 : 2,
           await detail.screenshot({ path: path.resolve(outputDir, `task-current-focus-${surface}-${themeMode}-320.png`) })
           await page.setViewportSize({ width: 390, height: 844 })
         }
-        const resources = detail.locator(mobile ? '.mobile-detail-footer-resources' : '.erp-task-action-drawer__resources')
-        const summaryButton = resources.getByRole('button', { name: '查看材料汇总', exact: true })
-        assert.equal(await summaryButton.evaluate((el) => Boolean(el.closest('.mobile-role-action-bar, .ant-drawer-footer'))), true)
-        assert.equal(summaryReads, 0, '详情和追踪不提前读取材料汇总')
-        const taskBody = detail.locator(mobile ? '.mobile-role-tasks-page__detail-main' : '.ant-drawer-body')
-        const savedScroll = await taskBody.evaluate((el) => el.scrollTop)
-        const savedURL = page.url()
-        for (const keyboard of [false, true]) {
-          if (keyboard) { await summaryButton.focus(); await summaryButton.press('Enter') }
-          else await summaryButton.click()
-          const summary = page.locator('.erp-material-summary-modal')
-          await (mobile ? summary.getByRole('heading', { name: /米白短毛绒$/u }) : summary.getByText('米白短毛绒', { exact: true })).waitFor()
-          await waitForFiniteAnimations(page)
-          await summary.locator('.ant-modal-close').focus()
-          assert.equal(page.url(), savedURL, '材料汇总在当前任务内打开')
-          assert.equal(await summary.getByRole('button', { name: /提交老板审核|批准并生成采购订单|退回工程/u }).count(), 0)
-          if (keyboard) await page.keyboard.press('Escape')
-          else await summary.locator('.ant-modal-close').click()
-          await summary.waitFor({ state: 'hidden' })
-          await waitForFiniteAnimations(page)
-          assert.equal(await summaryButton.evaluate((el) => el === document.activeElement), true, '关闭汇总后焦点回到底栏')
-          assert.ok(Math.abs(await taskBody.evaluate((el) => el.scrollTop) - savedScroll) <= 1, '关闭汇总后保留任务滚动位置')
-          assert.equal(page.url(), savedURL)
-        }
-        assert.equal(summaryReads, 2)
-        assert.deepEqual(summaryWrites, [], '查看汇总不提交业务')
-        const action = detail.getByRole('button', { name: '选择处理方式', exact: true })
-        await action.click()
-        const handling = mobile ? page.getByTestId('mobile-task-action-screen') : detail
-        if (mobile) await handling.waitFor()
-        else await handling.locator('.erp-task-action-drawer__action-prompt').waitFor()
-        if (mobile) await handling.getByRole('button', { name: '返回任务详情', exact: true }).click()
-        else await handling.getByRole('tab', { name: /核对任务/u }).click()
+        assert.equal(await detail.getByRole('button', { name: '查看材料汇总', exact: true }).count(), 0, '普通工程资料任务没有审核专用入口')
+        assert.equal(summaryReads, 0)
+        assert.deepEqual(summaryWrites, [])
+        const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
+        const handling = steps.getByRole('tab', { name: /任务办理/u })
+        await handling.click()
+        assert.equal(await handling.getAttribute('aria-selected'), 'true')
+        await steps.getByRole('tab', { name: /任务信息/u }).click()
         await detail.locator('.workflow-task-current').waitFor()
         assert.match(await currentSummary.innerText(), /工程/u)
       },
@@ -320,7 +310,7 @@ deviceScaleFactor: mobile ? 1 : 2,
 }
 
 export function createTaskProgressHelpScenarios(deps) {
-  const { assert } = deps
+  const { assert, outputDir, path } = deps
   return createTaskCurrentFocusScenarios(deps).map((scenario) => ({
     ...scenario,
     name: scenario.name.replace('task-current-focus', 'task-progress-help'),
@@ -331,21 +321,19 @@ export function createTaskProgressHelpScenarios(deps) {
       const chain = detail.getByTestId(mobile ? 'mobile-task-process-context' : 'workflow-task-handling-chain')
       const flowSection = chain.getByRole('region', { name: '本次流程', exact: true })
       const tracking = flowSection.getByRole('button', { name: '查看流程详情', exact: true })
-      const progress = chain.getByRole('region', { name: '任务进度', exact: true })
+      const progress = chain.getByRole('region', { name: '相关工作', exact: true })
       const flow = detail.getByRole('region', { name: '流程详情', exact: true })
       if (scenario.themeMode === 'light') {
         await detail.getByText('暂时无法读取任务处理链，请重新读取。', { exact: true }).waitFor()
-        await tracking.click({ position: { x: 8, y: 20 } })
-        await flow.getByText('暂时无法读取流程详情', { exact: true }).waitFor()
-        await flow.getByRole('button', { name: '重新读取', exact: true }).waitFor()
+        assert.equal(await tracking.count(), 0)
+        assert.equal(await flow.count(), 0)
         assert.equal(await page.locator('.erp-workflow-tracking-drawer:visible').count(), 0)
-        await page.getByRole('button', { name: '返回任务信息', exact: true }).first().click()
-        await flow.waitFor({ state: 'hidden' })
-        assert.equal(await tracking.evaluate((node) => document.activeElement === node), true)
+        await page.screenshot({ path: path.resolve(outputDir, `${scenario.name}-progress-retry.png`), animations: 'disabled' })
         await detail.getByRole('button', { name: '重新读取', exact: true }).click()
         await detail.getByText('暂时无法读取任务处理链，请重新读取。', { exact: true }).waitFor({ state: 'hidden' })
       }
       await tracking.waitFor()
+      await progress.getByRole('button', { name: '展开相关工作' }).click()
       const checkRows = async () => {
         assert.equal(await chain.getByRole('heading',{name:'任务进度',exact:true}).count(),1)
         assert.equal(await chain.getByRole('region',{name:'订单任务进度',exact:true}).count(),0)
@@ -354,15 +342,15 @@ export function createTaskProgressHelpScenarios(deps) {
         assert.equal(new Set(ids).size,ids.length)
       }
       const checkHelp = async (label, description) => {
-        const openGroups = () => progress.locator('[data-group-key] > button[aria-expanded="true"]').count()
-        const before = await openGroups()
+        const activeList = () => progress.getByRole('tab', { selected: true }).innerText()
+        const before = await activeList()
         const trigger = chain.getByRole('button', { name: `查看${label}说明`, exact: true })
         const help = page.getByRole('region', { name: `${label}说明`, exact: true })
-        if (mobile || label === '任务进度') await trigger.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+        if (mobile || label === '相关工作') await trigger.evaluate((node) => node.scrollIntoView({ block: 'center' }))
         await waitForFiniteAnimations(page)
-        if (label === '任务进度') {
+        if (label === '相关工作') {
           const geometry = await trigger.evaluate((button) => {
-            const title = button.closest('.workflow-task-progress__title, .workflow-task-section-heading').querySelector('h3').getBoundingClientRect()
+            const title = button.closest('.workflow-task-progress__title').querySelector('h4').getBoundingClientRect()
             const target = button.getBoundingClientRect()
             return { gap: target.left - title.right, centerDelta: Math.abs(title.top + title.height / 2 - target.top - target.height / 2), width: target.width, height: target.height }
           })
@@ -372,10 +360,10 @@ export function createTaskProgressHelpScenarios(deps) {
         if (mobile) await trigger.tap()
         else await trigger.click()
         await help.getByText(description, { exact: true }).waitFor()
-        const other = label === '本次流程' ? '同一份清单' : '来源单据已记录的流程'
+        const other = label === '本次流程' ? '待办、已处理和受阻' : '来源单据已记录的流程'
         assert.equal((await help.innerText()).includes(other), false)
         assert.equal(await help.locator('figure, dl, ul, ol').count(), 0)
-        assert.equal(await openGroups(), before)
+        assert.equal(await activeList(), before)
         assert.equal(await flow.isVisible(), false)
         await waitForFiniteAnimations(page)
         const popup = await help.evaluate((node) => {
@@ -384,7 +372,7 @@ export function createTaskProgressHelpScenarios(deps) {
         })
         assert.ok(popup.left >= 0 && popup.right <= page.viewportSize().width + 1 && popup.width <= 301, JSON.stringify(popup))
         if (label !== '本次流程') {
-          const boundary = help.getByText('只显示当前账号有权查看的任务。', { exact: true })
+          const boundary = help.getByText(/只显示当前账号有权查看的任务。.*以对应单据为准/u)
           await boundary.waitFor()
         }
         const close = help.getByRole('button', { name: `关闭${label}说明`, exact: true })
@@ -411,14 +399,14 @@ export function createTaskProgressHelpScenarios(deps) {
         assert.equal(await trigger.evaluate((node) => document.activeElement === node), true)
       }
       const flowHelp = /本任务所处的流程.*来源单据已记录的流程和步骤/u
-      const progressHelp = /同一份清单.*多个环节可以同时展开/u
+      const progressHelp = /待办、已处理和受阻分别统计.*环节与岗位.*不代表办理先后/u
       await checkRows()
       await checkHelp('本次流程', flowHelp)
-      await checkHelp('任务进度', progressHelp)
+      await checkHelp('相关工作', progressHelp)
       if (mobile) {
         await page.setViewportSize({ width: 320, height: 720 })
         await checkRows()
-        await checkHelp('任务进度', progressHelp)
+        await checkHelp('相关工作', progressHelp)
       }
     },
   }))

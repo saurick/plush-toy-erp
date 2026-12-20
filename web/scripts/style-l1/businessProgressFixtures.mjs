@@ -79,7 +79,7 @@ function sortedProgressRows(rows, params) {
 
 export function progressFixtureData(
   params = {},
-  { restricted = false, detail = false } = {}
+  { restricted = false, detail = false, boardRows } = {}
 ) {
   const view = params.view || 'orders'
   const access = {
@@ -208,9 +208,10 @@ export function progressFixtureData(
       },
     }
   }
-  const base = Array.from({ length: 25 }, (_, i) =>
+  const records = boardRows ?? Array.from({ length: 25 }, (_, i) =>
     ({ ...progressFixtureRow(i, view), ...(view === 'orders' && i===2 ? { delivered_line_count: 0 } : {}) })
-  ).filter(
+  )
+  const base = records.filter(
     (row) =>
       (!params.id || params.id === row.id) &&
       (params.scope === 'all' ||

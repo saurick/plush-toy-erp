@@ -18,10 +18,13 @@ function addSelectionRing(layer, shape, box, { terminal, subtle }) {
 
   if (geometry && !terminal) {
     const attributes = Object.fromEntries(
-      ['d', 'points', 'cx', 'cy', 'r', 'rx', 'ry', 'transform']
+      ['d', 'points', 'cx', 'cy', 'r', 'rx', 'ry']
         .filter((name) => geometry.hasAttribute(name))
         .map((name) => [name, geometry.getAttribute(name)])
     )
+    if (geometry !== shape && geometry.hasAttribute('transform')) {
+      attributes.transform = geometry.getAttribute('transform')
+    }
     const scaleX = 1 + 2 * selectionGap / width
     const scaleY = 1 + 2 * selectionGap / height
     const expanded = svgPart(layer, 'g', {
@@ -50,7 +53,10 @@ function decorateMermaidItem(element, shape, { selected, terminal = false, subtl
   const layer = element.ownerDocument.createElementNS(element.namespaceURI, 'g')
   layer.setAttribute('class', 'erp-mermaid-interaction')
   layer.setAttribute('aria-hidden', 'true')
-  layer.setAttribute('transform', element.getAttribute('transform') || '')
+  // getBBox() 使用形状的局部坐标。让选框和焦点共用该坐标系，避免放大菱形自身的平移。
+  const transforms = [element.getAttribute('transform')]
+  if (shape !== element) transforms.push(shape.getAttribute('transform'))
+  layer.setAttribute('transform', transforms.filter(Boolean).join(' '))
   if (selected) addSelectionRing(layer, shape, box, { terminal, subtle })
 
   const center = box.x + box.width / 2
@@ -67,7 +73,7 @@ export function bindMermaidNodeActions(
   nodes,
   onSelect,
   selectedId,
-  { edges = [], onInspect } = {}
+  { edges = [], onInspect, selectableWires = false } = {}
 ) {
   if (!canvas || !nodes?.length) {
     return () => {}
@@ -208,7 +214,7 @@ export function bindMermaidNodeActions(
         { ...edge, data: { ...edge.data, 'graph-wire': edge.key } },
         undefined,
         undefined,
-        false
+        selectableWires && !edge.description
       )
     }
     const label = labels.find(
@@ -216,6 +222,7 @@ export function bindMermaidNodeActions(
         element.getAttribute('data-id') === edge.id ||
         element.querySelector('[data-id]')?.getAttribute('data-id') === edge.id
     )
+    if (selectableWires && label && !edge.description) bind(label, edge, undefined, undefined, false)
     if (canSelect && label && edge.description) {
       const pressed = edge.selectId === edge.id ? edge.id === selectedId : undefined
       bind(label, edge, edge.selectId, pressed)

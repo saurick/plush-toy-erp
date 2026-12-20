@@ -1,8 +1,9 @@
-import { readFile } from 'node:fs/promises'
+import { verifyColumnDivider } from './splitDividerAssertions.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
+import { assertBusinessTextContrast } from './businessViewDetailAssertions.mjs'
 import { dateFilterButton, manualDateInputs, openDateFilter } from './dateFilterActions.mjs'
 import { currentBusinessDate } from '../../src/erp/utils/businessDate.mjs'
-import { openBusinessTableTool } from './businessTableTools.mjs'
+import { openBusinessTableTool, readListWorkbook } from './businessTableTools.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 
 const events = Array.from({ length: 201 }, (_, index) => ({
@@ -100,10 +101,39 @@ events[195] = {
   },
 }
 
+const documentTypes = [
+  { value: 'purchase_receipt', label: '收货单', actions: [{ value: 'post', label: '过账' }] },
+  { value: 'sales_order', label: '销售订单', actions: [{ value: 'cancel', label: '手工取消' }, { value: 'reject', label: '审批退回' }] },
+  { value: 'shipment', label: '出货单', actions: [{ value: 'finance_release', label: '财务放行' }] },
+]
+const businessEvents = [
+  ['sales_order', 'cancel', '手工取消', 'SO-018', 18, 'active', 'canceled', '订单撤回'],
+  ['sales_order', 'reject', '审批退回', 'SO-021', 21, '', '', '需补充资料'],
+  ['shipment', 'finance_release', '财务放行', 'SH-018', 18, 'PENDING', 'APPROVED', ''],
+  ['purchase_receipt', 'post', '过账', 'GR-112', 112, 'DRAFT', 'POSTED', ''],
+].map(([kind, action, label, no, id, from, to, reason], index) => ({
+  id: 1,
+  source: 'business',
+  event_type: kind,
+  event_key: action,
+  action_label: label,
+  risk_level: index === 0 || action === 'post' ? 'high' : 'warning',
+  created_at: 1796999600 - index,
+  payload: {
+    origin: ['order', 'result', 'transition', 'transition'][index],
+    actor: { id: 14, display_name: '经办人甲' },
+    target: { type: kind, id, key: no, name: `${documentTypes.find((item) => item.value === kind).label} · ${no}` },
+    from_status: from,
+    to_status: to,
+    reason,
+  },
+}))
+
 export async function installAuditRoute(page) {
   page.auditRequests = []
   let failureConsumed = false
   let firstTrackingRead = true
+  let firstDocumentRead = true
   await page.route('**/rpc/workflow', (route) => {
     const { id, method, params = {} } = route.request().postDataJSON()
     let result
@@ -134,9 +164,32 @@ export async function installAuditRoute(page) {
         },
       })
     }
-    const filtered = events.filter(
+    if (params.document_id && firstDocumentRead) {
+      firstDocumentRead = false
+      return route.fulfill({
+        json: { jsonrpc: '2.0', id, result: { code: 50000, message: '单据记录读取失败' } },
+      })
+    }
+    const candidates = params.document_id ? [
+      ...businessEvents,
+      ...[['activate', '订单生效'], ['submit', '提交']].map(([event_key, action_label], index) => ({
+        ...businessEvents[0],
+        id: index + 2,
+        event_key,
+        action_label,
+        created_at: 1795746172,
+        risk_level: 'normal',
+        payload: { ...businessEvents[0].payload, origin: 'result', from_status: '', to_status: '', reason: '' },
+      })),
+    ] : params.source === 'business' ? businessEvents : events
+    const filtered = candidates.filter(
       (event) =>
         (!params.source || params.source === event.source) &&
+        (!params.risk_level || params.risk_level === event.risk_level) &&
+        (!params.target_type || params.target_type === event.event_type) &&
+        (!params.document_id || params.document_id === event.payload.target.id) &&
+        (!params.target_key || params.target_key === event.payload.target.key) &&
+        (!params.actor_key || params.actor_key === event.payload.actor.display_name) &&
         (!params.event_key || params.event_key === event.event_key) &&
         (!params.event_type || params.event_type === event.event_type) &&
         (!params.keyword ||
@@ -148,7 +201,7 @@ export async function installAuditRoute(page) {
         jsonrpc: '2.0',
         id,
         result: styleRpcResult(
-          stylePaginatedRpcData(filtered, 'events', params)
+          { ...stylePaginatedRpcData(filtered, 'events', params), document_types: documentTypes }
         ),
       },
     })
@@ -156,11 +209,68 @@ export async function installAuditRoute(page) {
 }
 
 export function createAuditLogScenarios({
+  path,
+  outputDir,
   expectHeading,
   assertTextAbsent,
   assertNoHorizontalOverflow,
   assert,
 }) {
+  const verifyPageHelp = async (page) => {
+    const header = page.locator('.erp-audit-records-page .erp-business-page-header-card')
+    const trigger = header.getByRole('button', { name: '查看系统操作记录页面说明' })
+    const compact = page.viewportSize().width < 768
+    const requests = page.auditRequests.length
+    const hint = page.locator('.erp-supplemental-help-popover:visible')
+    const example = hint.getByRole('button', { name: '这页怎么用' })
+    assert.equal(await trigger.locator('[data-icon="info-circle"]').count(), 1)
+    assert.equal(await header.locator('.erp-business-page-help-trigger').count(), 0)
+    const bounds = await trigger.boundingBox()
+    assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width)
+    if (compact) {
+      assert(bounds.width >= 44 && bounds.height >= 44)
+      await trigger.click()
+      await example.waitFor()
+      await trigger.click()
+      await hint.waitFor({ state: 'hidden' })
+      await trigger.click()
+    } else {
+      await trigger.hover()
+      await hint.getByText(/按账号、姓名或单号查找记录/u).waitFor()
+      await page.keyboard.press('Escape')
+      await hint.waitFor({ state: 'hidden' })
+      await trigger.press('Enter')
+    }
+    await example.waitFor()
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'true')
+    assert.equal(await page.getByRole('dialog', { name: '系统操作记录怎么用' }).count(), 0)
+    if (compact) await example.click()
+    else {
+      await trigger.press('Tab')
+      assert(await example.evaluate((el) => el === document.activeElement))
+      await page.keyboard.press('Enter')
+    }
+    const guide = page.getByRole('dialog', { name: '系统操作记录怎么用' })
+    const sources = guide.getByRole('table', { name: '这里可以查什么？' })
+    const changes = guide.getByRole('table', { name: '变更前后对照示例' })
+    await sources.waitFor()
+    await hint.waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => Boolean(document.activeElement?.closest('.erp-business-page-help-modal')))
+    assert.equal(await sources.locator('tbody tr').count(), 6)
+    await guide.getByText(/查看该单全部操作/u).waitFor()
+    assert.deepEqual(await changes.locator('tbody tr').first().locator('th, td').allTextContents(), ['手工取消销售订单', '已生效', '已取消'])
+    assert.equal(await guide.getByText('完成后交给谁').count(), 0)
+    await guide.getByText(/「未记录」/u).scrollIntoViewIfNeeded()
+    assert(await guide.locator('.ant-modal-body, table').evaluateAll((nodes) => nodes.every((el) => el.scrollWidth <= el.clientWidth + 1)))
+    if (compact) await guide.getByRole('button', { name: '我知道了' }).click()
+    else await page.keyboard.press('Escape')
+    await guide.waitFor({ state: 'hidden', timeout: 5000 })
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '查看系统操作记录页面说明')
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
+    assert.equal(await hint.count(), 0)
+    assert.equal(page.auditRequests.length, requests, '打开和关闭帮助不重新查询操作记录')
+  }
+
   const verifyDetailSections = async (drawer) => {
     const sections = await drawer.locator('.erp-audit-record-detail > section').evaluateAll((nodes) =>
       nodes.slice(1).map((section, index) => {
@@ -182,37 +292,92 @@ export function createAuditLogScenarios({
       assert.ok(section.inset >= 12 && section.gap >= 14, JSON.stringify(section))
     }
   }
-  const verifyDrawer = async (page, width) => {
+  const detailRegion = (page) => page.locator(page.viewportSize().width >= 1440
+    ? '.erp-audit-records-page .erp-record-preview'
+    : '.erp-audit-detail-drawer')
+  const verifyDetail = async (page, width) => {
     const firstRow = page.locator('.ant-table-tbody tr[data-row-key]').first()
-    const trigger = firstRow.getByRole('button', { name: '查看详情' })
+    const trigger = firstRow
+    const selectedRows = page.locator('tr[data-row-key].ant-table-row-selected')
+    const checked = page.locator('tr[data-row-key] input[type="radio"]:checked')
+    const verifySelection = async (row) => {
+      assert.equal(await checked.count(), row ? 1 : 0)
+      assert.equal(await selectedRows.count(), row ? 1 : 0)
+      if (row) {
+        assert.equal(await row.locator('input[type="radio"]').isChecked(), true)
+        assert.equal(await selectedRows.getAttribute('data-row-key'), await row.getAttribute('data-row-key'))
+      }
+    }
+    await verifySelection(null)
+    assert.equal(await trigger.getAttribute('tabindex'), '0')
+    assert.equal(await page.getByRole('button', { name: '查看详情', exact: true }).count(), 0)
     await trigger.press('Enter')
-    const drawer = page.locator('.erp-audit-detail-drawer')
+    const drawer = detailRegion(page)
     await drawer.getByRole('heading', { name: '字段变化' }).waitFor()
-    await drawer.getByRole('rowheader', { name: '岗位信息' }).waitFor()
+    await verifySelection(firstRow)
+    await drawer.getByRole('rowheader', { name: '岗位信息版本' }).waitFor()
     assert.equal(await drawer.locator('tbody tr').count(), 6)
     await verifyDetailSections(drawer)
     await assertTextAbsent(page, '13812345678')
     await assertTextAbsent(page, '不可暴露的内部诊断')
-    const metrics = await drawer.evaluate((node) => {
-      const panel = node.querySelector('.ant-drawer-content-wrapper')
-      const body = node.querySelector('.ant-drawer-body')
-      return {
-        width: panel.getBoundingClientRect().width,
-        scroll: body.scrollWidth,
-        client: body.clientWidth,
-      }
-    })
-    assert(Math.abs(metrics.width - width) < 2, JSON.stringify(metrics))
-    assert(metrics.scroll <= metrics.client + 1, JSON.stringify(metrics))
+    if (page.viewportSize().width >= 1440) {
+      const list = page.locator('.erp-audit-records-page .erp-business-data-table-card')
+      const [left, right] = await Promise.all([list.boundingBox(), drawer.boundingBox()])
+      assert(left.width >= 680 && left.x + left.width <= right.x && right.width >= 350)
+      assert.equal(await page.getByRole('dialog').count(), 0)
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true')
+      assert.equal(await drawer.getByRole('button', { name: '上一条' }).isDisabled(), true)
+      const reads = page.auditRequests.length
+      await verifyColumnDivider(page, drawer)
+      await drawer.getByRole('button', { name: '下一条' }).click()
+      const second = list.locator('tr[data-row-key]').nth(1)
+      assert.equal(await second.getAttribute('aria-expanded'), 'true')
+      await verifySelection(second)
+      await page.keyboard.press('ArrowUp')
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true')
+      await verifySelection(firstRow)
+      await second.getByRole('radio').click()
+      await verifySelection(second)
+      await firstRow.getByRole('cell').nth(1).click()
+      await verifySelection(firstRow)
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true')
+      assert.equal(page.auditRequests.length, reads)
+      const theme = await page.locator('html').getAttribute('data-erp-theme')
+      await page.screenshot({ path: path.join(outputDir, `audit-preview-${theme}.png`), animations: 'disabled' })
+    } else {
+      const panel = drawer.locator('.ant-drawer-content-wrapper')
+      assert(Math.abs((await panel.boundingBox()).width - width) < 2)
+    }
+    const body = drawer.locator('.ant-drawer-body, .erp-record-preview__body')
+    assert(await body.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
     await assertNoHorizontalOverflow(page, 'audit-detail')
     await page.keyboard.press('Escape')
     await drawer.waitFor({ state: 'hidden' })
     await page.waitForFunction(() =>
-      document.activeElement?.textContent?.includes('查看详情')
+      document.activeElement?.matches('tr[data-row-key]')
     )
+    await verifySelection(null)
+    await firstRow.getByRole('radio', { name: /查看/ }).click()
+    await drawer.getByRole('heading', { name: '字段变化' }).waitFor()
+    await verifySelection(firstRow)
+    await page.keyboard.press('Escape')
+    await drawer.waitFor({ state: 'hidden' })
+    await verifySelection(null)
+  }
+  const selectOption = async (page, name, label) => {
+    const combo = page.getByRole('combobox', { name, exact: true })
+    await page.locator('.ant-select-selector').filter({ has: combo }).click()
+    await page.locator('.ant-select-dropdown:visible').getByText(label, { exact: true }).click()
+  }
+  const selectSource = async (page, label) => {
+    if (page.viewportSize().width >= 768) {
+      await page.getByRole('group', { name: '操作来源' }).getByRole('button', { name: label, exact: true }).click()
+      return
+    }
+    await selectOption(page, '操作来源', label)
   }
   const verifyProcessInitiationAudit = async (page) => {
-    const drawer = page.locator('.erp-audit-detail-drawer')
+    const drawer = detailRegion(page)
     const sources = page.getByRole('group', { name: '操作来源' })
     const types = page.getByRole('group', { name: '操作类型' })
     const search = page.getByPlaceholder('搜索操作记录', { exact: true })
@@ -220,7 +385,7 @@ export function createAuditLogScenarios({
     await search.fill('流程发起人')
     await search.press('Enter')
     await page.locator('tr[data-row-key="200"]').waitFor({ state: 'hidden' })
-    await allowedRow.getByRole('cell').first().click()
+    await allowedRow.getByRole('cell').nth(1).click()
     const initiation = drawer.getByRole('region', { name: '操作概况' })
     const result = drawer.getByRole('region', { name: '发起结果' })
     for (const field of ['发起时间', '发起人', '流程发起人（账号 #14）', '发起时岗位', '业务']) {
@@ -242,17 +407,19 @@ export function createAuditLogScenarios({
     const { length: readsBeforeReturn } = page.auditRequests
     await drawer.getByRole('button', { name: '返回记录', exact: true }).click()
     await page.waitForFunction(() => document.activeElement?.textContent === '查看流程')
-    await drawer.getByRole('button', { name: '完成', exact: true }).click()
+    await drawer.getByRole('button', { name: page.viewportSize().width >= 1440 ? '关闭详情' : '完成', exact: true }).click()
     await drawer.waitFor({ state: 'hidden' })
-    await page.waitForFunction(() => document.activeElement?.textContent === '查看详情')
+    await page.waitForFunction(() => document.activeElement?.dataset.rowKey === '198')
     assert.equal(await search.inputValue(), '流程发起人')
-    assert.equal(await sources.getByRole('button', { name: '流程与任务', pressed: true }).count(), 1)
-    assert.equal(await types.getByRole('button', { name: '发起流程', pressed: true }).count(), 1)
+    if (page.viewportSize().width >= 768) assert.equal(await sources.getByRole('button', { name: '流程与任务', pressed: true }).count(), 1)
+    else await page.locator('.erp-business-operation-panel__content-switch').getByText('流程与任务', { exact: true }).waitFor()
+    if (page.viewportSize().width >= 768) assert.equal(await types.getByRole('button', { name: '发起流程', pressed: true }).count(), 1)
+    else await page.locator('.ant-select-selection-item[title="发起流程"]').waitFor()
     assert.equal(page.auditRequests.length, readsBeforeReturn)
 
     await search.fill('')
     await search.press('Enter')
-    await page.locator('tr[data-row-key="200"]').getByRole('button', { name: '查看详情' }).click()
+    await page.locator('tr[data-row-key="200"]').press('Enter')
     await initiation.getByText('未记录', { exact: true }).waitFor()
     await result.getByText('当前无权查看该流程详情。', { exact: true }).waitFor()
     assert.equal(await flowLink.count(), 0)
@@ -260,8 +427,7 @@ export function createAuditLogScenarios({
     await drawer.waitFor({ state: 'hidden' })
   }
   const verifyApprovalSettingsAudit = async (page) => {
-    const source = page.getByRole('group', { name: '操作来源' })
-    await source.getByRole('button', { name: '客户业务设置', exact: true }).click()
+    await selectSource(page, '客户业务设置')
     const action = page
       .getByRole('group', { name: '操作类型' })
       .getByRole('button', { name: '审批责任保存并生效', exact: true })
@@ -270,7 +436,7 @@ export function createAuditLogScenarios({
         response.url().endsWith('/rpc/admin') &&
         response.request().postDataJSON()?.params?.event_key === approvalSettingsAuditAction
       ),
-      action.click(),
+      page.viewportSize().width < 768 ? selectOption(page, '操作类型', '审批责任保存并生效') : action.click(),
     ])
     const { params } = read.request().postDataJSON()
     assert.equal(params.source, 'customer_config')
@@ -278,8 +444,8 @@ export function createAuditLogScenarios({
     assert.equal(params.offset, 0)
     const row = page.locator('.ant-table-tbody tr[data-row-key="196"]')
     await row.getByText('高风险', { exact: true }).waitFor()
-    await row.getByRole('button', { name: '查看详情' }).click()
-    const drawer = page.locator('.erp-audit-detail-drawer')
+    await row.press('Enter')
+    const drawer = detailRegion(page)
     const versions = drawer.getByRole('region', { name: '版本证据' })
     for (const text of ['前一版', '生效版', previousApprovalRevision, activeApprovalRevision]) {
       await versions.getByText(text, { exact: true }).waitFor()
@@ -292,7 +458,7 @@ export function createAuditLogScenarios({
     assert.equal(versionCards.length, 2)
     const [previous, active] = versionCards
     assert.ok(versionCards.every((card) => card.overflow <= 1), JSON.stringify(versionCards))
-    if (page.viewportSize().width < 768) {
+    if ((await versions.boundingBox()).width <= 440) {
       assert.ok(Math.abs(previous.x - active.x) < 1 && previous.bottom < active.y)
     } else {
       assert.ok(Math.abs(previous.y - active.y) < 1 && previous.right < active.x)
@@ -300,11 +466,97 @@ export function createAuditLogScenarios({
     await assertTextAbsent(page, 'approval-hash-fixture')
     await page.keyboard.press('Escape')
     await drawer.waitFor({ state: 'hidden' })
-    assert.equal(await action.getAttribute('aria-pressed'), 'true')
+    if (page.viewportSize().width < 768) await page.locator('.ant-select-selection-item[title="审批责任保存并生效"]').waitFor()
+    else assert.equal(await action.getAttribute('aria-pressed'), 'true')
     await page.waitForFunction(() =>
-      document.activeElement?.textContent?.includes('查看详情')
+      document.activeElement?.matches('tr[data-row-key]')
     )
     await assertNoHorizontalOverflow(page, 'approval-settings-audit')
+  }
+  const verifyDocumentAudit = async (page) => {
+    await selectSource(page, '业务单据')
+    const table = page.locator('.ant-table-tbody')
+    const drawer = detailRegion(page)
+    await table.getByText('手工取消', { exact: true }).waitFor()
+    const posted = table.locator('tr[data-row-key]').filter({ hasText: 'GR-112' })
+    await posted.locator('.erp-status-action[data-business-tone="success"]').getByText('过账', { exact: true }).waitFor()
+    assert.equal(await posted.locator('.ant-tag-red').textContent(), '高风险')
+    const { width } = page.viewportSize()
+    const mode = await page.locator('html').getAttribute('data-erp-theme') || 'light'
+    await assertBusinessTextContrast(posted.locator('.ant-tag-red'), `audit-risk-${mode}`, width, outputDir)
+    await table.getByText('审批退回', { exact: true }).click()
+    await drawer.getByText('未记录', { exact: true }).waitFor()
+    await drawer.getByText('需补充资料', { exact: true }).waitFor()
+    assert.equal(await drawer.locator('.erp-status-action').getAttribute('data-business-tone'), 'warning')
+    assert.equal(await drawer.locator('.erp-business-state-text[data-business-tone="danger"]').textContent(), '单据已取消')
+    await page.keyboard.press('Escape')
+    await drawer.waitFor({ state: 'hidden' })
+    await table.getByText('财务放行', { exact: true }).click()
+    await drawer.getByText('已放行', { exact: true }).waitFor()
+    assert.equal(await drawer.getByText('已出货', { exact: true }).count(), 0)
+    await page.keyboard.press('Escape')
+    await drawer.waitFor({ state: 'hidden' })
+    await selectOption(page, '单据类型', '销售订单')
+    await table.getByText('财务放行', { exact: true }).waitFor({ state: 'hidden' })
+    await table.getByText('手工取消', { exact: true }).waitFor()
+    const label = page.locator('.erp-audit-records-page__documents .ant-select-selection-item').first()
+    assert.equal(await label.innerText(), '销售订单')
+    assert.ok(await label.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
+    assert.equal(page.auditRequests.at(-1).target_type, 'sales_order')
+    const filters = page.locator('.erp-business-filter-popover__content')
+    await page.getByRole('button', { name: '筛选', exact: true }).click()
+    const actor = filters.getByPlaceholder('完整账号或姓名')
+    const number = filters.getByPlaceholder('完整单号')
+    await actor.fill('经办人甲')
+    await actor.press('Enter')
+    await number.fill('SO-018')
+    await number.press('Enter')
+    await table.getByText('审批退回', { exact: true }).waitFor({ state: 'hidden' })
+    await table.getByText('手工取消', { exact: true }).waitFor()
+    assert.equal(page.auditRequests.at(-1).actor_key, '经办人甲')
+    assert.equal(page.auditRequests.at(-1).target_key, 'SO-018')
+    await filters.getByRole('button', { name: '清空筛选', exact: true }).click()
+    await table.getByText('审批退回', { exact: true }).waitFor()
+    assert.equal(await number.inputValue(), '')
+    assert.equal(await actor.inputValue(), '')
+    await filters.getByRole('button', { name: '高风险', exact: true }).click()
+    await filters.getByRole('button', { name: '收起', exact: true }).click()
+    await table.getByText('手工取消', { exact: true }).waitFor()
+    assert.equal(page.auditRequests.at(-1).risk_level, 'high')
+    assert.equal(await table.locator('tr[data-row-key]').count(), 1)
+    await table.getByText('手工取消', { exact: true }).click()
+    await drawer.getByText('已生效', { exact: true }).waitFor()
+    await drawer.getByRole('button', { name: '查看该单全部操作' }).click()
+    const retry = drawer.getByRole('button', { name: '重试' })
+    await retry.waitFor()
+    assert.equal(await drawer.getByText('订单撤回', { exact: true }).count(), 0)
+    await retry.click()
+    await drawer.getByText('手工取消', { exact: true }).waitFor()
+    const trail = drawer.getByRole('list', { name: '该单操作记录' })
+    assert.deepEqual(await trail.locator('.erp-status-action').allTextContents(), ['手工取消', '订单生效', '提交'])
+    assert.equal(await trail.locator('.erp-status-history__note').count(), 1)
+    assert.equal(await trail.locator('.erp-business-status-tag').first().textContent(), '高风险')
+    assert.match(await trail.innerText(), /以上 2 条历史记录未保存变更前后的状态/u)
+    assert.doesNotMatch(await trail.innerText(), /办理结果|前后状态/u)
+    assert.ok(await trail.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    await assertBusinessTextContrast(trail, `audit-trail-${mode}`, width, outputDir)
+    await drawer.screenshot({ path: path.join(outputDir, `audit-trail-${mode}-${width}.png`), animations: 'disabled' })
+    assert.equal(page.auditRequests.at(-1).document_id, 18)
+    assert.equal(page.auditRequests.at(-1).risk_level, undefined)
+    await drawer.getByRole('button', { name: '返回记录' }).click()
+    await drawer.getByText('订单撤回', { exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    await drawer.waitFor({ state: 'hidden' })
+    assert.equal(await table.locator('tr[data-row-key]').count(), 1)
+    await assertNoHorizontalOverflow(page, `audit-document-${page.viewportSize().width}`)
+    if (page.viewportSize().width >= 1024) {
+      const download = page.waitForEvent('download')
+      await openBusinessTableTool(page, '导出筛选结果')
+      const workbookRows = await readListWorkbook(await download)
+      const workbookText = workbookRows.flat().join('\n')
+      assert(workbookText.includes('SO-018') && workbookText.includes('已生效 → 已取消') && !workbookText.includes('SO-021'))
+      assert.equal(page.auditRequests.at(-1).risk_level, 'high')
+    }
   }
   const desktop = {
     name: 'system-audit-logs-desktop',
@@ -339,6 +591,9 @@ export function createAuditLogScenarios({
       await page.setViewportSize(originalViewport)
       await page.locator('.ant-pagination-next button').click()
       await rows.getByText('历史员工101', { exact: false }).first().waitFor()
+      await verifyPageHelp(page)
+      assert.equal(await page.locator('.ant-pagination-item-active').innerText(), '2')
+      assert.equal(await sourceButton('系统管理').getAttribute('aria-pressed'), 'true')
       await typeButton('员工岗位变更').press('Enter')
       await page.locator('tr[data-row-key="1"]').waitFor()
       assert.equal(page.auditRequests.at(-1).offset, 0)
@@ -362,9 +617,10 @@ export function createAuditLogScenarios({
       assert.equal(page.auditRequests.at(-1).event_key, undefined)
       const filteredDownload = page.waitForEvent('download')
       await openBusinessTableTool(page, '导出筛选结果')
-      const initiatedCsv = await readFile(await (await filteredDownload).path(), 'utf8')
-      assert.equal(initiatedCsv.trim().split('\n').length, 3)
-      assert(initiatedCsv.includes('流程实例 #1048') && initiatedCsv.includes('流程实例 #1049'))
+      const initiatedRows = await readListWorkbook(await filteredDownload)
+      const initiatedText = initiatedRows.flat().join('\n')
+      assert.equal(initiatedRows.length, 3)
+      assert(initiatedText.includes('流程实例 #1048') && initiatedText.includes('流程实例 #1049'))
       await verifyProcessInitiationAudit(page)
       await page.getByRole('button', { name: '筛选', exact: true }).click()
       assert.equal(await filters.getByRole('combobox', { name: '操作类型' }).count(), 0)
@@ -400,15 +656,17 @@ export function createAuditLogScenarios({
         await page.waitForFunction((expected) => document.querySelectorAll('.ant-table-tbody tr[data-row-key]').length === expected, size)
         assert.equal(await pager.locator('.ant-pagination-prev button').isDisabled(), true)
       }
-      await verifyDrawer(page, 640)
+      await verifyDetail(page, 640)
       // Full filtered export must read beyond the first server page.
       const downloadPromise = page.waitForEvent('download')
       await openBusinessTableTool(page, '导出筛选结果')
-      const csv = await readFile(await (await downloadPromise).path(), 'utf8')
-      assert.equal(csv.trim().split('\n').length, 202)
-      assert(csv.includes('历史员工201'))
-      assert(csv.includes('岗位信息'))
-      assert(!csv.includes('13812345678'))
+      const workbookRows = await readListWorkbook(await downloadPromise)
+      const workbookText = workbookRows.flat().join('\n')
+      assert.equal(workbookRows.length, 202)
+      assert.equal(workbookRows[0][0], '发生时间')
+      assert(workbookText.includes('历史员工201'))
+      assert(workbookText.includes('岗位信息'))
+      assert(!workbookText.includes('13812345678'))
       assert(
         page.auditRequests.some(
           (params) => params.offset === 200 && params.limit === 200
@@ -425,12 +683,16 @@ export function createAuditLogScenarios({
       const group = await sources.elementHandle()
       const before = await sources.boundingBox()
       const system = sources.getByRole('button', { name: '系统管理', exact: true })
+      await rows.first().getByRole('radio').click()
+      await detailRegion(page).waitFor()
       await system.click()
       await sources.getByRole('button', { name: '系统管理', pressed: true }).waitFor()
       await page.waitForFunction(() =>
         document.querySelector('.ant-pagination-total-text')?.textContent?.includes('101')
       )
       assert.equal(await sources.evaluate((node, original) => node === original, group), true)
+      assert.equal(await detailRegion(page).count(), 0)
+      assert.equal(await rows.locator('input[type="radio"]:checked').count(), 0)
       const after = await sources.boundingBox()
       for (const key of ['x', 'y', 'width', 'height']) {
         assert.ok(Math.abs(before[key] - after[key]) <= 1, `操作来源切换时保持筛选位置：${key}`)
@@ -477,7 +739,7 @@ export function createAuditLogScenarios({
         .allTextContents()
       assert.deepEqual(
         headers.map((text) => text.trim()),
-        ['发生时间', '操作人', '动作', '业务对象', '风险', '操作来源', '详情']
+        ['', '发生时间', '操作人', '动作', '业务对象', '风险', '操作来源']
       )
       await page.getByRole('button', { name: '筛选', exact: true }).click()
       const dates = await openDateFilter(page, filters)
@@ -501,6 +763,7 @@ export function createAuditLogScenarios({
       await filters.getByRole('button', { name: '操作时间：不限', exact: true }).waitFor()
       await filters.getByRole('button', { name: '收起', exact: true }).click()
       await assertNoHorizontalOverflow(page, 'system-audit-logs-desktop')
+      await verifyDocumentAudit(page)
     },
   }
   return [
@@ -520,26 +783,35 @@ export function createAuditLogScenarios({
           .locator('.ant-table-tbody tr[data-row-key]')
           .first()
           .waitFor()
-        await verifyDrawer(page, width >= 768 ? 640 : width)
-        const sources = page.getByRole('group', { name: '操作来源' })
-        await sources.getByRole('button', { name: '系统管理' }).click()
+        await verifyDetail(page, width >= 768 ? 640 : width)
+        await verifyPageHelp(page)
+        await selectSource(page, '系统管理')
         const types = page.getByRole('group', { name: '操作类型' })
-        const buttons = types.getByRole('button')
-        const bounds = await buttons.evaluateAll((nodes) => nodes.map((node) => {
-          const { left, right, height } = node.getBoundingClientRect()
-          return { left, right, height }
-        }))
-        assert(bounds.length > 1)
-        assert(bounds.every(({ left, right, height }) => left >= 0 && right <= width + 1 && height >= (width < 768 ? 44 : 32)), '操作类型按钮应在视口内换行并可点选')
-        await types.getByRole('button', { name: '员工岗位变更' }).click()
-        await types.getByRole('button', { name: '员工岗位变更', pressed: true }).waitFor()
+        if (width < 768) {
+          const input = page.getByRole('combobox', { name: '操作类型', exact: true })
+          const box = await page.locator('.ant-select-selector').filter({ has: input }).boundingBox()
+          assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1 && box.height >= 44)
+          await selectOption(page, '操作类型', '员工岗位变更')
+          await page.locator('.ant-select-selection-item[title="员工岗位变更"]').waitFor()
+        } else {
+          const buttons = types.getByRole('button')
+          const bounds = await buttons.evaluateAll((nodes) => nodes.map((node) => {
+            const { left, right, height } = node.getBoundingClientRect()
+            return { left, right, height }
+          }))
+          assert(bounds.length > 1)
+          assert(bounds.every(({ left, right, height }) => left >= 0 && right <= width + 1 && height >= (width < 768 ? 44 : 32)), '操作类型按钮应在视口内换行并可点选')
+          await types.getByRole('button', { name: '员工岗位变更' }).click()
+          await types.getByRole('button', { name: '员工岗位变更', pressed: true }).waitFor()
+        }
         await verifyApprovalSettingsAudit(page)
         if (name === 'phone-390') {
-          await sources.getByRole('button', { name: '流程与任务', exact: true }).click()
-          await types.getByRole('button', { name: '发起流程', exact: true }).click()
+          await selectSource(page, '流程与任务')
+          await selectOption(page, '操作类型', '发起流程')
           await verifyProcessInitiationAudit(page)
         }
         await assertNoHorizontalOverflow(page, `audit-${name}`)
+        await verifyDocumentAudit(page)
       },
     })),
   ]

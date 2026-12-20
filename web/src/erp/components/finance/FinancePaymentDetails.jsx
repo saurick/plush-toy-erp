@@ -65,6 +65,8 @@ export function FinancePaymentDetails({
 
   return (
     <BusinessDetailsModal
+      documentType="finance_payment"
+      documentNumber={paymentDetail?.payment_no}
       descriptionInHelp
       open={Boolean(paymentDetail)}
       title="收付款详情"

@@ -1,3 +1,4 @@
+import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -600,6 +601,7 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
           .filter(isVisible)
           .find((node) => String(node.textContent || '').includes(taskText))
         const scopeRect = rectOf(drawerElement)
+        const panelRect = rectOf(drawerElement?.closest('.app-side-content'))
         const rectInDrawer = (selector) =>
           drawerElement instanceof HTMLElement
             ? rectOf(drawerElement.querySelector(selector))
@@ -657,6 +659,7 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
             clientWidth: document.documentElement.clientWidth,
           },
           scopeRect,
+          panelRect,
           summary,
           metaGrid,
           guide,
@@ -682,6 +685,9 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
               '.erp-task-action-drawer__footer button'
             ) || []
           ).filter((button) => /查看/.test(button.textContent || '')).length,
+          hasChainContent: Boolean(drawerElement?.querySelector(
+            '[aria-label="任务处理链"] :is(.workflow-task-progress, .workflow-task-progress-tree)'
+          )),
           visibleChains: Array.from(
             drawerElement?.querySelectorAll('[aria-label="任务处理链"]') || []
           ).filter(isVisible).length,
@@ -705,7 +711,8 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
       `${scenarioName} 任务处理抽屉不可见: ${JSON.stringify(metrics)}`
     )
     assert(
-      Math.abs(metrics.scopeRect.width - Math.min(720, metrics.viewport.width - 24)) <= 2,
+      metrics.panelRect?.width > 0 && Math.abs(metrics.scopeRect.width - metrics.panelRect.width) <= 1 &&
+        Math.abs(metrics.scopeRect.left - metrics.panelRect.left) <= 1,
       `${scenarioName} 任务处理抽屉宽度超出预期: ${JSON.stringify(metrics)}`
     )
     assert(
@@ -723,11 +730,14 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
         metrics.metaGrid?.height > 0 && metrics.metaItems >= 1,
         `${scenarioName} 核对任务和办理回执应直接显示责任岗位与当前处理信息: ${JSON.stringify(metrics)}`
       )
-      assert(
-        metrics.timingKeys.includes('arrived') &&
-          metrics.timingKeys.includes('due'),
-        `${scenarioName} 核对任务和办理回执应保留入岗与截止时间，入岗可从任务信息展开: ${JSON.stringify(metrics)}`
-      )
+      assert(metrics.timingKeys.includes('due'), `${scenarioName} 核对任务和办理回执应保留截止时间`)
+      if (isContext) {
+        await openTaskData(page)
+        await drawer.locator('.workflow-task-info-card__details [data-task-time="arrived"]').waitFor()
+        await returnFromTaskData(page)
+      } else {
+        assert(metrics.timingKeys.includes('arrived'), `${scenarioName} 回执应保留入岗时间`)
+      }
     } else {
       assert.equal(
         metrics.metaItems,
@@ -742,8 +752,8 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
     }
     assert.equal(
       metrics.visibleChains,
-      isContext ? 1 : 0,
-      `${scenarioName} 任务处理链只在核对任务步骤展示`
+      isContext && metrics.hasChainContent ? 1 : 0,
+      `${scenarioName} 核对任务时展示有内容的任务处理链，省去空白分区`
     )
     if (!isContext) {
       assert.equal(

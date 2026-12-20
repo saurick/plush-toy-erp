@@ -7,12 +7,13 @@ import BusinessChainDesignPopover from './BusinessChainDesignPopover.jsx'
 
 const pickers = {
   scope: { label: '流程范围', title: '选择流程范围', closeLabel: '关闭范围面板', first: { value: 'all', label: '业务全流程地图' } },
+  chain: { label: '业务链路', title: '选择业务链路', closeLabel: '关闭链路面板' },
   role: { label: '岗位高亮', title: '选择高亮岗位', closeLabel: '关闭岗位面板' },
 }
 
 export default function BusinessChainDesignPicker({ kind, value, groups, onChange, hint, open, onOpenChange }) {
   const { label, title, closeLabel, first } = pickers[kind]
-  const singleChoice = kind === 'scope'
+  const singleChoice = kind !== 'role'
   const options = groups.flatMap((group) => group.options)
   if (first) options.unshift(first)
   const picked = options.find((option) => option.value === (singleChoice ? value : value[0]))
@@ -21,13 +22,14 @@ export default function BusinessChainDesignPicker({ kind, value, groups, onChang
     current = value.length === 0 ? '全链路视角' : `已选 ${value.length} 个岗位`
     if (value.length === 1 && picked) current = `${picked.label} · ${picked.count ?? 0} 个节点`
   }
-  const scopeChoice = (option, dismiss) => (
+  const chainChoice = (option, dismiss) => (
     <FilterChip
       key={option.value}
       selected={value === option.value}
       aria-label={option.label}
       onClick={() => {
-        onChange(option.value)
+        // 链路图可通过重选当前链路恢复整图。场景和用例保留当前阅读位置。
+        if (kind !== 'chain' || option.value !== value) onChange(option.value)
         dismiss()
       }}
     >
@@ -61,15 +63,17 @@ export default function BusinessChainDesignPicker({ kind, value, groups, onChang
     >
       {(dismiss) => (
         <>
-          <div className="erp-filter-chip-group">
-            {singleChoice ? scopeChoice(first, dismiss) : (
-              <Button size="small" aria-pressed={!value.length} onClick={() => onChange([])}>全链路视角</Button>
-            )}
-          </div>
+          {(first || !singleChoice) && (
+            <div className="erp-filter-chip-group">
+              {first ? chainChoice(first, dismiss) : (
+                <Button size="small" aria-pressed={!value.length} onClick={() => onChange([])}>全链路视角</Button>
+              )}
+            </div>
+          )}
           {groups.map((group) => (
             <FilterField key={group.key} label={group.label}>
               <div className={singleChoice ? 'erp-filter-chip-group' : 'erp-chain-design__role-options'} role="group" aria-label={group.label}>
-                {singleChoice ? group.options.map((option) => scopeChoice(option, dismiss)) : group.options.map(roleChoice)}
+                {singleChoice ? group.options.map((option) => chainChoice(option, dismiss)) : group.options.map(roleChoice)}
               </div>
             </FilterField>
           ))}

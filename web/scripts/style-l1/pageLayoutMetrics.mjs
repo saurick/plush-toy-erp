@@ -1,0 +1,108 @@
+// 在当前浏览器内比较实际盒模型。令牌取自根节点，防止页面局部覆写后与自身比较。
+export function measurePageMetrics(root, selectors) {
+  const errors = []
+  const visible = (node) => node.offsetHeight > 0 && getComputedStyle(node).visibility === 'visible' && !node.closest('[role="dialog"]')
+  const find = (selector) => [...root.querySelectorAll(selector)].find(visible)
+  const [title, operations, content] = selectors.map(find)
+  const workbench = root.matches('.erp-dev-workspace-page')
+  const probe = document.createElement('span')
+  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none'
+  document.documentElement.append(probe)
+  const px = (key) => {
+    probe.style.paddingTop = `var(--erp-${key})`
+    const value = parseFloat(getComputedStyle(probe).paddingTop)
+    if (!(value > 0)) errors.push(`缺少尺寸变量 --erp-${key}`)
+    return value
+  }
+  const outer = px('page-padding')
+  const gap = px('page-gap')
+  const block = px('panel-padding-block')
+  const inline = px('panel-padding-inline')
+  const radius = px('business-card-radius')
+  const control = px('business-control-height')
+  const text = px('font-body')
+  const topbar = px('topbar-height')
+  probe.remove()
+  const check = (value, expected, label, tolerance = 0.5) => {
+    if (!(Math.abs(value - expected) <= tolerance)) errors.push(`${label} 实测 ${value}，应为 ${expected}`)
+  }
+  const padding = (node, label, y, x, left = x) => {
+    const style = getComputedStyle(node)
+    const actual = ['Top', 'Right', 'Bottom', 'Left'].map((side) => parseFloat(style[`padding${side}`]))
+    actual.forEach((n, i) => check(n, [y, x, y, left][i], `${label}内边距${'上右下左'[i]}`))
+    return actual
+  }
+  const shell = workbench ? root : root.closest('.erp-admin-content')
+  if (!shell || !title) throw new Error('缺少桌面工作区或页头')
+  const page = padding(shell, '页面', outer, outer, workbench ? 0 : outer)
+  const box = title.getBoundingClientRect()
+  if (workbench) {
+    const nav = find('.erp-dev-workspace-nav')
+    check(box.left - (nav?.getBoundingClientRect().right ?? 0), outer, '侧栏与页头距离', 1)
+    check(root.getBoundingClientRect().right - box.right, outer, '页头右边距', 1)
+    check(box.top - root.getBoundingClientRect().top, outer, '页头上边距', 1)
+    check(parseFloat(getComputedStyle(root).fontSize), text, '正文字号')
+    check(parseFloat(getComputedStyle(root).lineHeight), text * 1.5, '正文行高')
+    const tabs = title.matches('[data-business-tool-header], [data-quality-tool-header]')
+    padding(title, '页头', tabs ? 0 : 4, inline)
+    check(parseFloat(getComputedStyle(title).minHeight), topbar, '页头最小高度')
+  } else {
+    const body = title.querySelector(':scope > .ant-card-body')
+    if (body) padding(body, '页头', block, inline)
+  }
+  const heading = title.querySelector('h1')
+  if (heading) {
+    check(parseFloat(getComputedStyle(heading).fontSize), 18, '标题字号')
+    check(parseFloat(getComputedStyle(heading).lineHeight), 22.5, '标题行高')
+  }
+  const panels = []
+  for (const [label, node] of [['页头', title], ['操作区', operations], ['正文', content]]) {
+    if (!node) continue
+    // 只让目录内部的面板缩进，承载分栏的整个外框仍需与页头对齐。
+    const split = node.parentElement.closest('.app-split-layout, .erp-design-document-shell')
+    const rect = (split && root.contains(split) ? split : node).getBoundingClientRect()
+    check(rect.right, box.right, `${label}右边缘`, 1)
+    if (node.matches('.erp-role-center-content')) {
+      const sidebar = node.closest('.erp-role-center-layout').querySelector('.erp-role-center-sidebar').getBoundingClientRect()
+      check(sidebar.left, box.left, '岗位目录左边缘', 1)
+      check(sidebar.top, rect.top, '岗位目录与正文顶部', 1)
+      check(rect.left - sidebar.right, gap, '岗位目录与正文间距', 1)
+    } else {
+      check(rect.left, box.left, `${label}左边缘`, 1)
+    }
+    const style = getComputedStyle(node)
+    if (workbench && [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft].some((value) => parseFloat(value) !== 0)) {
+      errors.push(`${label}存在额外外边距 ${style.margin}`)
+    }
+    if (node.matches('.erp-dev-page-header, .erp-workbench-surface, .erp-business-operation-panel, .erp-business-page-header-card, .erp-business-data-table-card')) {
+      check(parseFloat(style.borderTopLeftRadius), radius, `${label}圆角`)
+    }
+    if (node.matches('.erp-workbench-surface--flush, .erp-dev-integration__surface, .erp-dev-visualization__directory, .erp-business-operation-panel, .erp-business-data-table-card')) {
+      padding(node, label, 0, 0)
+    } else if (node.matches('.erp-workbench-surface, .erp-workbench-section')) {
+      padding(node, label, block, inline)
+    }
+    panels.push({ padding: style.padding, radius: style.borderRadius })
+  }
+  const controls = new Set()
+  const standardControls = [
+    '.erp-dev-workspace-search__trigger',
+    '.erp-search-input.ant-input-affix-wrapper',
+    '.ant-select-single:not(.ant-select-sm,.ant-select-lg) .ant-select-selector',
+    '.erp-workbench-toolbar__tools > .ant-btn-default:not(.ant-btn-sm,.ant-btn-lg)',
+    '.erp-business-page-header-card .ant-btn-default:not(.ant-btn-sm,.ant-btn-lg)',
+  ].join(',')
+  for (const area of [title, operations]) {
+    if (!area) continue
+    for (const item of area.querySelectorAll(standardControls)) {
+      if (!visible(item)) continue
+      const { height } = item.getBoundingClientRect()
+      const expected = item.matches('.erp-search-input')
+        ? parseFloat(getComputedStyle(document.body).getPropertyValue('--erp-form-control-height'))
+        : control
+      check(height, expected, `${item.classList[0]}控件高度`, 1)
+      controls.add(height)
+    }
+  }
+  return { page, panels, controls: [...controls], errors }
+}

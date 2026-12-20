@@ -53,6 +53,7 @@ export default function BusinessModuleTabs({ workspace, cache, onNavigate, helpK
       className="erp-business-module-header"
       title={split?.open ? activeTab?.label || workspace.group.label : workspace.group.label}
       helpKey={helpKey || workspace.activeKey}
+      helpViewKey={workspace.secondaryNavigation?.activeKey}
       viewSwitch={
         workspace.tabs.length > 1 || workspace.group.key !== 'production' ? (
           <Tabs

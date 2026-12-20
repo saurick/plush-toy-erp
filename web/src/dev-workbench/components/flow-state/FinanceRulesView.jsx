@@ -394,7 +394,7 @@ function RuleFacts({ rule }) {
   return <WorkbenchFacts items={rule.facts.map(([label, value]) => ({ label, value }))} />
 }
 
-export default function FinanceRulesView({ ruleKey, onSelectRule }) {
+export default function FinanceRulesView({ ruleKey, onSelectRule, recordsAction }) {
   const [source, setSource] = useState('sales')
   const [purchaseSelection, setPurchaseSelection] = useState({ stage: 'posted', change: 'return', balance: 'short' })
   const [date, setDate] = useState(DEFAULT_DATE)
@@ -431,7 +431,7 @@ export default function FinanceRulesView({ ruleKey, onSelectRule }) {
 
   return (
     <div ref={root} className="erp-dev-finance erp-dev-finance-rules" data-finance-rules>
-      <WorkbenchToolbar className="erp-dev-flow-definition-selector">
+      <WorkbenchToolbar surface className="erp-dev-flow-definition-selector">
         <Select
           aria-label="财务口径类型"
           placeholder={OVERVIEW_OPTION.label}
@@ -442,9 +442,10 @@ export default function FinanceRulesView({ ruleKey, onSelectRule }) {
           value={rule?.key}
           onChange={(key) => onSelectRule(key ?? '')}
         />
+        {recordsAction}
       </WorkbenchToolbar>
       {rule ? (
-        <WorkbenchSection className="erp-dev-finance-rules__guide" data-finance-rule-detail={rule.key} aria-label={rule.label} flat>
+        <WorkbenchSection className="erp-dev-finance-rules__guide" data-finance-rule-detail={rule.key} aria-label={rule.label}>
           <div className="erp-dev-finance-rules__heading">
             <h2 ref={heading} tabIndex={-1}>{guide.title}</h2>
             {rule.key === 'terms' ? <span>模拟 · 中国自然日</span> : null}
@@ -464,7 +465,7 @@ export default function FinanceRulesView({ ruleKey, onSelectRule }) {
           </details>
         </WorkbenchSection>
       ) : (
-        <WorkbenchSection className="erp-dev-finance-rules__guide" title="财务口径图解" titleId={overviewId} data-finance-rule-overview flat>
+        <WorkbenchSection className="erp-dev-finance-rules__guide" title="财务口径图解" titleId={overviewId} data-finance-rule-overview>
           <div className="erp-dev-finance-rules__cards">
             {FINANCE_RULES.map((item) => (
               <button

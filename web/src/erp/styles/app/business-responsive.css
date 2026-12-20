@@ -23,15 +23,69 @@
 
 .erp-business-selection-action-bar__copy {
   max-width: 36%;
-  flex: 0 1 auto;
+  flex: 0 1 clamp(180px, 23%, 288px);
+}
+
+.erp-record-action-context {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 6px;
+  font-size: var(--erp-font-caption);
+  color: var(--erp-text-muted);
+}
+
+.erp-record-action-summary.ant-btn {
+  flex: none;
+  max-width: 100%;
+  height: 24px;
+  padding-inline: 12px;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+}
+
+.erp-record-action-summary__hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.erp-record-action-guide {
+  display: grid;
+  gap: 8px;
+  width: min(420px, calc(var(--erp-overlay-width, 100vw) - 56px));
+  max-height: min(460px, 58dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.erp-record-action-guide__item {
+  display: grid;
+  grid-template-columns: 38% 1fr;
+  column-gap: 8px;
+  padding-block: 3px;
+  border-bottom: 1px solid var(--erp-border);
+}
+
+.erp-business-action-tooltip-anchor[aria-disabled="true"] button:disabled {
+  pointer-events: none;
+}
+
+.erp-business-action-tooltip-anchor[aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 [data-erp-list-operation-rail] .erp-business-selection-action-bar__copy {
+  flex-basis: auto;
   max-width: 100%;
 }
 
 [data-erp-list-operation-rail] .erp-business-selection-action-bar__actions--responsive {
   justify-content: flex-start;
+}
+
+[data-erp-list-operation-rail] .erp-business-operation-panel__search {
+  --erp-search-submit-inset: 6px;
 }
 
 .erp-business-selection-action-bar__compact-context {
@@ -42,12 +96,13 @@
 }
 
 .erp-business-selection-action-bar__compact-visible {
+  --erp-action-group-gap: 16px;
   display: flex;
   min-width: 0;
   flex: 0 1 auto;
   align-items: flex-end;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: var(--erp-action-group-gap);
 }
 
 .erp-business-selection-action-bar__group {
@@ -62,7 +117,7 @@
 .erp-business-selection-action-bar__group + .erp-business-selection-action-bar__group::before {
   position: absolute;
   inset-block: 0;
-  inset-inline-start: -8px;
+  inset-inline-start: calc(var(--erp-action-group-gap) / -2);
   width: 1px;
   background: var(--erp-border);
   content: '';
@@ -120,11 +175,27 @@
 
 .erp-business-selection-action-menu {
   display: grid;
-  min-width: 200px;
-  max-width: min(320px, calc(100vw - 24px));
-  max-height: min(480px, 65vh);
-  overflow-y: auto;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  min-width: min(200px, calc(var(--erp-overlay-width, 100vw) - 24px));
+  max-width: min(320px, calc(var(--erp-overlay-width, 100vw) - 24px));
+  max-height: var(--erp-action-menu-space, calc(100dvh - 16px));
   border: 1px solid;
+}
+
+.erp-business-selection-action-submenu {
+  padding-block: 8px;
+}
+
+.erp-business-selection-action-submenu .ant-dropdown-menu {
+  max-height: calc(var(--erp-overlay-height, 100dvh) - 16px);
+}
+
+.erp-business-selection-action-menu,
+.erp-business-selection-action-submenu .ant-dropdown-menu {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
 }
 
 .erp-business-selection-action-menu__item {
@@ -164,6 +235,18 @@
 }
 
 @media screen and (max-width: 600px) {
+  .erp-permission-checklist-search {
+    flex-basis: 100%;
+  }
+
+  .erp-more-suffix {
+    display: none;
+  }
+
+  .erp-record-action-summary__hint {
+    display: none;
+  }
+
   .erp-business-selection-action-bar__row {
     align-items: stretch;
     flex-direction: column;
@@ -181,6 +264,17 @@
 
   .erp-business-selection-action-bar__copy {
     max-width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .erp-business-selection-action-bar__primary {
+    flex: 1 1 0;
+  }
+
+  .erp-record-action-summary.ant-btn {
+    height: 44px;
   }
 
   .erp-business-selection-action-bar__record-actions {
@@ -207,6 +301,9 @@
     display: none;
   }
 
+  .erp-business-selection-action-bar__compact-visible {
+    --erp-action-group-gap: 12px;
+  }
 }
 
 .erp-business-entry-form {
@@ -567,28 +664,6 @@ body
     display: none;
   }
 
-  .erp-permission-modal__fields {
-    grid-template-columns: 1fr;
-  }
-
-  .erp-approval-responsibility__header,
-  .erp-approval-responsibility__actions {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .erp-approval-responsibility__actions .ant-btn {
-    width: 100%;
-  }
-
-  .erp-approval-responsibility-form__tier {
-    grid-template-columns: 1fr;
-  }
-
-  .erp-approval-responsibility-form__pool-note {
-    margin-top: 0;
-  }
-
   .erp-permission-checklist__actions {
     align-items: center;
     flex-wrap: nowrap;
@@ -604,8 +679,7 @@ body
 
   .erp-role-center-layout,
   .erp-role-capability-overview__grid,
-  .erp-role-navigation-preview__grid,
-  .erp-role-policy-boundary__grid {
+  .erp-role-navigation-preview__grid {
     grid-template-columns: 1fr;
   }
 
@@ -620,18 +694,6 @@ body
 
   .erp-role-template-card {
     flex: 0 0 220px;
-  }
-
-  .erp-role-navigation-workspace-tabs > .ant-tabs-nav .ant-tabs-nav-list {
-    width: 100%;
-  }
-
-  .erp-role-navigation-workspace-tabs > .ant-tabs-nav .ant-tabs-tab {
-    flex: 1 1 0;
-    justify-content: center;
-    min-width: 0;
-    margin: 0;
-    padding-inline: 8px;
   }
 
   .erp-role-effective-access__toolbar {
@@ -668,18 +730,7 @@ body
     flex: 1 1 180px;
   }
 
-  .erp-permission-list-toolbar__filters {
-    flex-basis: 100%;
-  }
-
-  .erp-permission-list-toolbar__filters .erp-permission-list-toolbar__search,
-  .erp-permission-list-toolbar__filters .ant-select {
-    width: 100%;
-  }
-
   .erp-business-filter-panel__grid,
-  .erp-business-operation-panel__actions,
-  .erp-business-operation-panel__primary,
   .erp-business-filter-panel__aside,
   .erp-business-filter-panel__actions {
     width: 100%;
@@ -698,14 +749,7 @@ body
     max-width: none;
   }
 
-  .erp-business-operation-panel__primary {
-    justify-content: flex-start;
-    margin-left: 0;
-  }
-
   .erp-business-filter-panel__actions,
-  .erp-business-operation-panel__actions,
-  .erp-business-operation-panel__primary,
   .erp-business-list-toolbar__actions,
   .erp-business-selection-action-bar__actions {
     width: 100%;
@@ -713,15 +757,11 @@ body
   }
 
   .erp-business-filter-panel__actions .ant-btn,
-  .erp-business-operation-panel__actions .ant-btn,
-  .erp-business-operation-panel__primary .ant-btn,
   .erp-business-list-toolbar__actions .ant-btn {
     flex: 1 1 auto;
   }
 
   .erp-business-filter-panel__actions .ant-btn,
-  .erp-business-operation-panel__actions .ant-btn,
-  .erp-business-operation-panel__primary .ant-btn,
   .erp-business-list-toolbar__actions .ant-btn,
   .erp-business-module-status-action.ant-btn {
     width: 100%;
@@ -764,7 +804,7 @@ body
 
 @media (max-width: 1280px) {
   .erp-role-center-layout {
-    grid-template-columns: 210px minmax(0, 1fr);
+    grid-template-columns: 148px minmax(0, 1fr);
   }
 }
 
@@ -777,11 +817,6 @@ body
     padding-inline: 8px;
     font-size: var(--erp-font-caption);
   }
-  .erp-permission-section--roles.ant-card .ant-card-body {
-    height: auto;
-    min-height: 0;
-    overflow: visible;
-  }
   .erp-role-center-layout {
     display: flex;
     flex-direction: column;
@@ -791,23 +826,24 @@ body
     display: flex;
     flex: 0 0 auto;
     overflow-x: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--erp-border);
   }
   .erp-role-template-card {
     flex-basis: 150px;
   }
   .erp-role-center-detail,
+  .erp-role-center-content,
   .erp-role-settings-workspace,
   .erp-role-policy-tab-content {
     overflow: visible;
   }
+  .erp-role-center-detail:not(.erp-role-center-detail--fullscreen) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--erp-page-gap);
+  }
   .erp-role-center-detail__head {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
-  }
-  .erp-permission-checklist {
-    overflow: visible;
   }
   .erp-role-center-actions {
     grid-column: 1;
@@ -822,12 +858,9 @@ body
     flex: 1 1 auto;
   }
   .erp-permission-checklist-search {
-    flex-basis: 100%;
     max-width: none;
   }
-  .erp-role-navigation-workspace-tabs,
-  .erp-role-navigation-menu-tab,
-  .erp-role-navigation-workspace-tabs > .ant-tabs-content-holder {
+  .erp-role-navigation-menu-tab {
     overflow: visible;
   }
 }

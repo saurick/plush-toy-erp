@@ -1,5 +1,7 @@
 import React from 'react'
-import { Space, Tag, Typography } from 'antd'
+import { Space, Typography } from 'antd'
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
+import { statusTagColors } from '../../utils/businessStatusTone.mjs'
 import { QualityInspectionStatus } from '../../../common/consts/statuses.generated.mjs'
 import ProductIdentity from '../master-data/ProductIdentity.jsx'
 import { QUALITY_RESULT_OPTIONS } from './qualityInspectionResultOptions.mjs'
@@ -47,19 +49,9 @@ export const QUALITY_DATE_FILTER_OPTIONS = [
   { label: '质检日期', value: 'inspected_at' },
 ]
 
-const QUALITY_STATUS_COLORS = Object.freeze({
-  [QualityInspectionStatus.DRAFT]: 'default',
-  [QualityInspectionStatus.SUBMITTED]: 'gold',
-  [QualityInspectionStatus.PASSED]: 'green',
-  [QualityInspectionStatus.REJECTED]: 'red',
-  [QualityInspectionStatus.CANCELLED]: 'default',
-})
+const QUALITY_STATUS_COLORS = statusTagColors('quality_inspection')
 
-const QUALITY_RESULT_COLORS = Object.freeze({
-  PASS: 'green',
-  CONCESSION: 'blue',
-  REJECT: 'red',
-})
+const QUALITY_RESULT_COLORS = statusTagColors('quality_result')
 
 function lotStatusText(status) {
   return inventoryLotStatusLabel(status)
@@ -68,9 +60,9 @@ function lotStatusText(status) {
 function qualityStatusTag(status) {
   const key = String(status || '').trim()
   return (
-    <Tag color={QUALITY_STATUS_COLORS[key] || 'default'}>
+    <BusinessStatusTag color={QUALITY_STATUS_COLORS[key] || 'default'}>
       {QUALITY_STATUS_LABELS[key] || (key ? '质检状态' : '-')}
-    </Tag>
+    </BusinessStatusTag>
   )
 }
 
@@ -78,9 +70,9 @@ function qualityResultTag(result) {
   const key = String(result || '').trim()
   if (!key) return '-'
   return (
-    <Tag color={QUALITY_RESULT_COLORS[key] || 'default'}>
+    <BusinessStatusTag color={QUALITY_RESULT_COLORS[key] || 'default'}>
       {QUALITY_RESULT_LABELS[key] || '质检结果'}
-    </Tag>
+    </BusinessStatusTag>
   )
 }
 
@@ -96,7 +88,7 @@ function qualityInspectionListStatusTag(_value, record) {
   const color = record?.superseded_at ? 'default' : record?.status === QualityInspectionStatus.PASSED
     ? QUALITY_RESULT_COLORS[record?.result]
     : QUALITY_STATUS_COLORS[record?.status]
-  return <Tag color={color || 'default'}>{qualityInspectionListStatusText(record)}</Tag>
+  return <BusinessStatusTag color={color || 'default'}>{qualityInspectionListStatusText(record)}</BusinessStatusTag>
 }
 
 function renderStackCell(primary, secondaryItems = []) {
@@ -459,18 +451,6 @@ export function buildQualityInspectionDataColumns({
       sortValue: qualityInspectionListStatusText,
       exportValue: (record) => qualityInspectionListStatusText(record, { emptyText: '' }),
       render: qualityInspectionListStatusTag,
-    },
-    {
-      defaultPriority: 30,
-      defaultHidden: true,
-      title: '判定',
-      exportTitle: '判定',
-      dataIndex: 'result',
-      width: 120,
-      exportValue: (record) =>
-        QUALITY_RESULT_LABELS[record?.result] ||
-        (record?.result ? '质检结果' : ''),
-      render: qualityResultTag,
     },
     {
       align: 'right',

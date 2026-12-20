@@ -196,6 +196,17 @@ export async function saveProductionReworkFromCompletionDraft(
   )
 }
 
+export async function confirmProductionReworkHandover(params) {
+  const result = await operationalFactRpc.call(RpcMethod.operational_fact.CONFIRM_PRODUCTION_REWORK_HANDOVER, params)
+  const row = dataOf(result)?.production_fact
+  if (row?.id !== params.id || row.fact_type !== 'REWORK' || row.status !== 'DRAFT' ||
+      row.warehouse_id !== params.warehouse_id || row.lot_id !== params.lot_id ||
+      row.version !== params.expected_version + 1 || !row.handover_at || !row.handover_by) {
+    throw Object.assign(new Error('实物交接结果待核对，请刷新生产记录'), { isInvalidResponse: true })
+  }
+  return row
+}
+
 export async function postProductionFact(params = {}) {
   return runOperationalFactLifecycle({
     method: 'post_production_fact',

@@ -8,7 +8,6 @@ import { MOBILE_MAIN_TAB_KEYS } from './mobileRoleTaskModel.mjs'
 export const MOBILE_TASK_HISTORY_SCREEN_KEY = 'mobileRoleTasksScreen'
 export const MOBILE_TASK_HISTORY_DEPTH_KEY = 'mobileRoleTasksDepth'
 export const MOBILE_TASK_HISTORY_TASK_KEY = 'mobileRoleTasksTaskID'
-export const MOBILE_TASK_HISTORY_PROGRESS_KEY = 'mobileRoleTasksProgressPosition'
 export const MOBILE_TASK_HISTORY_LINKED_KEY = 'mobileRoleTasksLinkedTaskID'
 export const MOBILE_TASK_HISTORY_ACTION_KEY = 'mobileRoleTasksAction'
 export const MOBILE_TASK_HISTORY_FACT_FORM_KEY = 'mobileRoleTasksFactForm'
@@ -35,7 +34,7 @@ const MOBILE_TASK_DRAFT_STORAGE_PREFIX = 'plush-toy-erp:mobile-task-draft:v1:'
 
 export const MOBILE_TASK_HISTORY_SCREENS = new Set([
   'detail',
-  'flow',
+  'task-data',
   'action',
   'receipt',
 ])
@@ -142,7 +141,6 @@ export function mobileTaskHistoryChoice(value, choices, fallback) {
 export function isLinkedTaskTab(tab) {
   return [
     MOBILE_MAIN_TAB_KEYS.PROGRESS,
-    MOBILE_MAIN_TAB_KEYS.DOCUMENTS,
     MOBILE_MAIN_TAB_KEYS.SOURCE_TRACKING,
   ].includes(tab)
 }

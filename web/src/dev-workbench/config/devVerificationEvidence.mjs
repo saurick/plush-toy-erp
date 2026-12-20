@@ -2,7 +2,6 @@ import {
   createDevDeliveryClient,
   DEV_DELIVERY_TARGETS,
 } from './devDelivery.mjs'
-import { createDevQualityGateClient } from './devQualityGates.mjs'
 
 const SHA = /^[0-9a-f]{40}$/u
 const HASH = /^[0-9a-f]{64}$/u
@@ -28,28 +27,11 @@ export function selectTargetVerificationOperation(summary, target) {
 }
 
 export function buildDevVerificationEvidence({
-  quality,
   delivery,
   operations = {},
   errors = [],
 } = {}) {
-  const repository = delivery?.repository || quality?.repository || null
-  const sameRepository =
-    SHA.test(repository?.commit || '') &&
-    repository.dirty === false &&
-    quality?.repository?.commit === repository.commit &&
-    quality.repository.dirty === false &&
-    quality.repository.fingerprint === repository.fingerprint
-  const server = quality?.serverEvidence
-  const ciPassed =
-    sameRepository &&
-    server?.status === 'passed' &&
-    server.current === true &&
-    server.coversWorkingTree === true &&
-    server.jobs?.length > 0 &&
-    server.jobs.every(
-      (job) => job.status === 'completed' && job.conclusion === 'success'
-    )
+  const repository = delivery?.repository || null
   const targets = DEV_DELIVERY_TARGETS.map((definition) => {
     const target = delivery?.targets?.find(
       (item) => item.key === definition.key
@@ -128,55 +110,47 @@ export function buildDevVerificationEvidence({
     repository,
     deliveryRead: Boolean(delivery),
     versions: delivery?.versions || [],
-    readAt: delivery?.generatedAt || quality?.generatedAt,
+    readAt: delivery?.generatedAt,
     errors,
-    ci: { passed: Boolean(ciPassed), evidence: server || null },
     targets,
-    passed:
-      Boolean(ciPassed) &&
-      targets.every((target) => target.passed && target.current),
+    targetsVerified: targets.every((target) => target.passed && target.current),
+  }
+}
+
+// 按选择的目标归集读回。其他环境失败不影响这里的证据，也不能替代本目标缺少的回执。
+export function targetVerificationState(evidence, key, loading, failed) {
+  const target = evidence?.targets.find((entry) => entry.key === key)
+  const pending = loading && (!evidence || evidence.pending.targets.includes(key))
+  const unavailable = failed || (!loading && !target) || Boolean(evidence?.failed.targets.includes(key))
+  return {
+    target,
+    pending,
+    failed: unavailable,
+    verified: (field) => Boolean(!pending && !unavailable && target?.current && target.verification[field]),
   }
 }
 
 export async function readDevVerificationEvidence({
   signal,
   onUpdate,
-  includeCi = true,
   deliveryClient = createDevDeliveryClient(),
-  qualityClient = createDevQualityGateClient(),
 } = {}) {
   let delivery = null
-  let quality = null
-  let ciPending = includeCi
-  let ciFailed = false
   const pendingTargets = new Set(DEV_DELIVERY_TARGETS.map(({ key }) => key))
   const failedTargets = new Set()
   const operations = {}
   const errors = []
   const snapshot = () => ({
     ...buildDevVerificationEvidence({
-      quality,
       delivery,
       operations,
       errors: [...errors],
     }),
-    ciRepository: quality?.repository || null,
-    pending: { ci: ciPending, targets: [...pendingTargets] },
-    failed: { ci: ciFailed, targets: [...failedTargets] },
+    pending: { targets: [...pendingTargets] },
+    failed: { targets: [...failedTargets] },
   })
   const publish = () => {
     if (!signal?.aborted) onUpdate?.(snapshot())
-  }
-  const readCI = async () => {
-    try {
-      quality = await qualityClient.summary({ signal })
-    } catch {
-      ciFailed = true
-      errors.push('GitLab CI 状态读取失败，请重新读取。')
-    } finally {
-      ciPending = false
-      publish()
-    }
   }
   const readTargets = async () => {
     try {
@@ -238,7 +212,7 @@ export async function readDevVerificationEvidence({
       publish()
     }
   }
-  await Promise.all([includeCi ? readCI() : undefined, readTargets()])
+  await readTargets()
   signal?.throwIfAborted()
   return snapshot()
 }

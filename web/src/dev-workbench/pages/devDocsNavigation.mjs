@@ -139,6 +139,25 @@ export function resolveDevDocsMarkdownHref(href = '', currentPath = '') {
   return target && /\.md$/iu.test(target.path) ? target : null
 }
 
+const WORKBENCH_IMPLEMENTATION_FILE = /\.(?:[cm]?[jt]sx?|go|css|scss|less|sql|py|sh|bash|zsh|c|h|cpp|hpp|rb|rs|java|kt|swift|vue|svelte|ya?ml|toml|jsonc)$/iu
+
+export function isWorkbenchImplementationLink(href = '') {
+  let url
+  try {
+    url = new URL(href, DEV_DOCS_ORIGIN)
+  } catch {
+    return false
+  }
+  const path = decodeUrlPart(url.pathname)
+  const requestedPath = url.searchParams.get('path') || path
+  return ['file:', 'vscode:', 'zed:'].includes(url.protocol)
+    || WORKBENCH_IMPLEMENTATION_FILE.test(requestedPath)
+    || /(?:^|\/)(?:Makefile|Dockerfile(?:\.[^/]+)?|\.githooks\/[^/]+)$/iu.test(requestedPath)
+    || url.hostname === 'raw.githubusercontent.com'
+    || /\/-\/(?:blob|raw|tree|compare)\/|\/-\/commit\/[^/]+\/?$/u.test(path)
+    || (url.hostname === 'github.com' && /\/(?:blob|raw|tree|compare)\/|\/commit\/[^/]+\/?$/u.test(path))
+}
+
 export function resolveDevDocsReaderHref(href, currentPath) {
   const target = resolveDevDocsMarkdownHref(href, currentPath)
   if (!target) return href
@@ -151,4 +170,38 @@ export function resolveDevDocsBookmark(documents, path, headingId = '') {
   if (!document?.bookmarks || !Object.hasOwn(document.bookmarks, headingId)) return null
   const target = resolveDevDocsMarkdownHref(document.bookmarks[headingId], path)
   return target && documents.some((item) => item.path === target.path && !item.bookmarks) ? target : null
+}
+
+// Keep IDs from the full document, including repeated headings and explicit aliases.
+export function focusDevDocsSection(source, headings, anchor, focus = 'section') {
+  if (focus === 'full') return null
+  const automatic = focus !== 'section'
+  if (automatic && (source.length < 12000 || headings.filter((heading) => heading.level === 2).length < 2)) return null
+  if (automatic && !anchor && headings[0]?.level === 1) {
+    // Retain the document introduction. If it only has a title, include the first chapter.
+    const lines = source.split('\n')
+    const chapters = headings.filter(({ level }) => level === 2)
+    const intro = lines.slice(1, chapters[0].sourceLine).join('\n')
+    const end = intro.includes('<!-- dev-docs:overview -->') ? chapters[0] : chapters[1]
+    return { source: lines.slice(0, end.sourceLine).join('\n'), headings: headings.slice(0, headings.indexOf(end)) }
+  }
+  const index = headings.findIndex(({ id, aliases }) => id === anchor || aliases.includes(anchor))
+  if (index < 0 || headings[index].level === 1) return null
+  const start = headings[index]
+  const lines = source.split('\n')
+  const stop = headings.findIndex((heading, i) => i > index && heading.level <= start.level)
+  const members = headings.slice(index, stop < 0 ? undefined : stop)
+  const body = lines.slice(start.sourceLine, headings[stop]?.sourceLine).join('\n')
+  const children = members.filter(({ level }) => level === start.level + 1)
+  // Split only on real heading boundaries, never inside instructions, a table or a diagram.
+  if (body.length > 1200 && children.length >= 4) {
+    const next = lines.slice(start.sourceLine, children[1].sourceLine).join('\n').length > 600
+      ? children[1] : children[2]
+    return {
+      headings: members.slice(0, members.indexOf(next)),
+      source: lines.slice(start.sourceLine, next.sourceLine).join('\n'),
+      next,
+    }
+  }
+  return { source: body, headings: members, next: start.level > 2 ? headings[stop] : undefined }
 }

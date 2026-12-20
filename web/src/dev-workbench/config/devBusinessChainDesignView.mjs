@@ -1,3 +1,6 @@
+import { alignedTrack, PORT_ALIGNMENT_TOLERANCE, visibleRun } from '../../common/components/diagram/diagramRouting.mjs'
+import { planBusinessChainTracks } from './devBusinessChainTracks.mjs'
+
 // Presentation only: every condensed path retains its original draft edges.
 export const CHAIN_DISPLAY_OPTIONS = {
   overview: { label: '链路概览', description: '每条链路一张卡' },
@@ -10,11 +13,14 @@ export const CHAIN_LAYOUT_OPTIONS = {
 }
 
 export const CHAIN_DESIGN_NODE_SIZE = Object.freeze({ width: 176, height: 88 })
+export const CHAIN_ARROW_SIZE = 10.5
 export const CHAIN_EDGE_LABEL_SIZE = Object.freeze({ height: 28, horizontalPadding: 10 })
 
 export const CHAIN_CANVAS_RELATIONS = Object.freeze({
   known: '办理 / 推进',
+  crossLane: '跨泳道办理',
   exception: '异常分支',
+  resume: '回接 / 重新办理',
   correction: '过账后纠正',
   unknown: '待核对的参考线',
   supplies: '供给关系',
@@ -47,6 +53,7 @@ export function businessChainNodeOutline(type, terminal = false) {
 export const CHAIN_TERMINAL_LEGEND = '胶囊 · 本次流程结束'
 export const CHAIN_RECORD_END_LEGEND = '双框带终止标记 · 本次流程在此记录结束'
 export const CHAIN_OUTLET_LEGEND = '连线条件 · 点选可查看完整说明'
+export const CHAIN_CONTINUATION_LEGEND = '同号圆标接续同一条线，箭头指向下一步。点选任一端可查看两端。'
 
 export function businessChainSystemOutlinePath({ x = 0, y = 0, width, height }, inset = 0) {
   const left = x + inset
@@ -237,6 +244,97 @@ export function businessChainNodeContext(library, nodeId) {
     for (const part of library.byId.get(id).splitInto || []) ids.add(part)
   }
   return [...ids].map((id) => library.byId.get(id))
+}
+
+// 只在所属对象中选状态。创建其他单据时先看新单据，原单仍可单独查看。
+export function businessNodeStatePreview(catalog, node, context) {
+  const associated = !node.machineKeys.length
+  const keys = associated ? [...new Set(context.flatMap((item) => item.machineKeys))] : node.machineKeys
+  const flows = keys.map((key) => catalog.flows.find((flow) => flow.key === key)).filter(Boolean)
+  const own = node.steps.filter((step) => step.toNodeKey === node.source.key)
+  const transitions = node.steps.flatMap((step) => step.stateTransitionRefs)
+  const results = (own.length ? own : node.steps).flatMap((step) => step.resultStateRefs)
+  const inputs = node.steps.flatMap((step) => step.preconditionStateRefs)
+  const changes = transitions.map(({ machineKey, from }) => ({ machineKey, stateKey: from }))
+  const candidates = own.length || node.type === 'system' ? [...results, ...changes, ...inputs] : [...changes, ...results, ...inputs]
+  const initial = (flow) => {
+    if (flow.states.some(({ key }) => key === node.statePreviewStart)) return node.statePreviewStart
+    return candidates.find(({ machineKey }) => machineKey === flow.key)?.stateKey || flow.initialStates[0] || flow.states[0].key
+  }
+  const candidate = candidates.find(({ machineKey }) => keys.includes(machineKey))
+  const first = flows.find((flow) => flow.states.some(({ key }) => key === node.statePreviewStart)) ||
+    flows.find((flow) => flow.key === candidate?.machineKey) ||
+    flows[0]
+  return { flows, first, initial, associated }
+}
+
+const relationGroups = [
+  { category: 'tasks', label: '岗位任务', types: ['task'] },
+  { category: 'documents', label: '单据与记录', types: ['document', 'master', 'record', 'process'] },
+  { category: 'actions', label: '办理步骤', types: ['business_action', 'system'] },
+]
+
+// Context membership alone never establishes an order. Only use registered edges
+// around the selection, keeping alternate names on the action they represent.
+export function businessNodeRelations(library, node, context) {
+  const peers = context.filter((item) => item.id !== node.id && relationGroups.some((group) => group.types.includes(item.type)))
+  const visible = new Map([node, ...peers].map((item) => [item.id, { node: item, aliases: [] }]))
+  for (const item of peers) {
+    const action = visible.get(item.representedBy)
+    if (!action) continue
+    action.aliases.push(item)
+    visible.delete(item.id)
+  }
+  const current = visible.get(node.id)
+  visible.delete(node.id)
+  const take = (id, upstream) => {
+    const row = []
+    for (const edge of library.explorationRelations) {
+      if ((upstream ? edge.to : edge.from) !== id) continue
+      const key = upstream ? edge.from : edge.to
+      if (!visible.has(key)) continue
+      row.push({ ...visible.get(key), edge })
+      visible.delete(key)
+    }
+    return row
+  }
+  const above = take(node.id, true)
+  const below = take(node.id, false)
+  // A second row is unambiguous only when it connects to one common node.
+  const extend = (row, upstream) => row.length === 1 && !row[0].edge.dependency
+    ? take(row[0].node.id, upstream) : []
+  const before = extend(above, true)
+  const after = extend(below, false)
+  // Keep a decision's own handoff under its branch. Shared or ambiguous
+  // successors stay in the directory instead of being attributed to one outcome.
+  const exits = (id) => library.explorationRelations.filter((edge) => edge.from === id && !edge.dependency)
+  for (const branch of below.filter((item) => item.edge.branchLabel)) {
+    const edges = exits(branch.node.id)
+    if (branch.node.rejectionCommand) {
+      const end = edges.map((edge) => library.byId.get(edge.to))
+        .find((target) => target.terminal && target.processNode?.definitionKey === branch.node.processNode?.definitionKey)
+      branch.end = end?.label
+      continue
+    }
+    const links = edges.filter((edge) => visible.has(edge.to))
+    if (links.length !== 1 || below.some((peer) => peer !== branch &&
+      exits(peer.node.id).some((edge) => edge.to === links[0].to))) continue
+    const [link] = links
+    branch.next = [{ ...visible.get(link.to), edge: link }]
+    visible.delete(link.to)
+    const records = exits(link.to).filter((edge) => ['document', 'record'].includes(visible.get(edge.to)?.node.type))
+    if (records.length === 1) {
+      const [record] = records
+      branch.next.push({ ...visible.get(record.to), edge: record })
+      visible.delete(record.to)
+    }
+  }
+  const related = relationGroups.map(({ category, label, types }) => ({
+    category,
+    label,
+    items: [...visible.values()].filter((item) => types.includes(item.node.type)),
+  })).filter((group) => group.items.length)
+  return { current, above, below, before, after, related }
 }
 
 export function businessChainNeighbors(library, nodeId, direction) {
@@ -545,6 +643,13 @@ function routeBetweenCards(space, from, to, { sideLanes = 8, outside = false } =
     if (start.y === end.y) {
       consider([start, end])
     } else {
+      const top = Math.max(from.y, to.y) + routeClearance
+      const bottom = Math.min(from.y, to.y) + height - routeClearance
+      const track = alignedTrack(start.y, end.y, top, bottom)
+      if (track !== null) {
+        consider([{ x: startX, y: track }, { x: endX, y: track }])
+        if (best?.cost === gap) return best
+      }
       const middle = (start.x + end.x) / 2
       const bends = [middle]
       if (gap >= routeLaneGap * 2) bends.push(start.x + routeLaneGap, end.x - routeLaneGap)
@@ -658,29 +763,17 @@ export function roundedBusinessChainRoute(points) {
 }
 
 // Both axes use the same upright label centered over the straight run.
-export function placeBusinessChainLabel(segments, width, height, obstacles) {
+export function placeBusinessChainLabel(segments, width, height, obstacles, arrow = 0) {
   const gap = 4
   for (const segment of [...segments].sort((a, b) => b.length - a.length)) {
-    const { start, end, horizontal, length } = segment
-    const span = horizontal ? width : height
-    const endMargin = 12
-    if (length < span + 2 * endMargin) continue
-    const low = Math.min(horizontal ? start.x : start.y, horizontal ? end.x : end.y) + endMargin
-    const high = low + length - span - 2 * endMargin
-    const near = horizontal ? start.y - height / 2 : start.x - width / 2
-    const blocked = obstacles.filter((box) => box.segment !== segment && (horizontal
-      ? box.top < near + height + gap && box.bottom > near - gap
-      : box.left < near + width + gap && box.right > near - gap))
-      .map((box) => horizontal ? [box.left, box.right] : [box.top, box.bottom])
-    const middle = (low + high) / 2
-    const candidates = [middle, ...blocked.flatMap(([a, b]) => [a - gap - span, b + gap])]
-      .filter((pos) => pos >= low && pos <= high)
-      .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))
-    const pos = candidates.find((value) => blocked.every(([a, b]) => value + span + gap <= a || value >= b + gap))
-    if (pos === undefined) continue
-    const left = horizontal ? pos : near
-    const top = horizontal ? near : pos
-    return { left, top, right: left + width, bottom: top + height }
+    const run = visibleRun(segment, 0, segment === segments.at(-1) ? arrow : 0)
+    if (!run || run.length < (segment.horizontal ? width : height) + 2 * gap) continue
+    const left = run.x - width / 2
+    const top = run.y - height / 2
+    const right = left + width
+    const bottom = top + height
+    if (obstacles.every((box) => box.segment === segment || box.top >= bottom + gap || box.bottom <= top - gap ||
+      box.left >= right + gap || box.right <= left - gap)) return { left, top, right, bottom }
   }
   return null
 }
@@ -751,7 +844,7 @@ export function placeBusinessChainOutlet(segments, width, height, obstacles, { e
 const routingRank = (edge) => edge.loopDirection === 'return' ? 2 : edge.kind === 'known' ? 0 : 1
 
 // Choose gaps in the saved coordinate system so both directions use the same route.
-export function businessChainRoutePoints({ nodes, edges, routePoints = new Map(), nodeSize = CHAIN_DESIGN_NODE_SIZE }) {
+export function businessChainRoutePoints({ nodes, edges, routePoints = new Map(), nodeSize = CHAIN_DESIGN_NODE_SIZE, stageCaptions }) {
   const remaining = edges.filter((edge) => !routePoints.has(edge.key))
   if (!remaining.length) return routePoints
   const { width, height } = nodeSize
@@ -765,8 +858,14 @@ export function businessChainRoutePoints({ nodes, edges, routePoints = new Map()
     const to = forward.positions.get(edge.to)
     return Math.abs(from.x - to.x) + Math.abs(from.y - to.y)
   }
-  // Reserve short mainline connections before placing branches; preserve SVG and keyboard order.
-  const order = remaining.sort((a, b) => routingRank(a) - routingRank(b) || span(a) - span(b))
+  // Reserve aligned ports first so a diagonal approach cannot force a straight
+  // continuation off its track. The original order still controls the keyboard.
+  const rank = (edge) => {
+    const from = forward.positions.get(edge.from)
+    const to = forward.positions.get(edge.to)
+    return stageCaptions?.length && from.y === to.y && edge.loopDirection !== 'return' ? -1 : routingRank(edge)
+  }
+  const order = remaining.sort((a, b) => rank(a) - rank(b) || span(a) - span(b))
   const routes = new Map(routePoints)
   for (const points of routes.values()) reserveRoute(points, forward)
   for (const edge of order) {
@@ -787,7 +886,7 @@ export function businessChainRoutePoints({ nodes, edges, routePoints = new Map()
       if (!route) return null
       return { ...route, points: (reverse ? route.points.toReversed() : route.points).map(sideways) }
     }
-    const sameColumn = from.x === to.x && Math.abs(to.y - from.y) >= height
+    const sameColumn = Math.abs(from.x - to.x) <= PORT_ALIGNMENT_TOLERANCE && Math.abs(to.y - from.y) >= height
     let route = sameColumn ? across() : along()
     if (!route || route.overlap || route.crossings || (outside && !route.outer)) {
       const alternate = sameColumn ? along() : across()
@@ -1026,15 +1125,71 @@ function drawSeparatedStroke({ parts, length, gaps }) {
 }
 
 export function routeBusinessChainEdges(graph, direction = 'LR') {
-  const points = businessChainRoutePoints(graph)
-  const routes = graph.edges.map((edge) => ({
-    ...edge,
-    ...roundedBusinessChainRoute(points.get(edge.key).map((point) => orientBusinessChainPoint(point, direction, graph.nodeSize))),
-  }))
+  // Overview cards are much wider than they are tall. Route them in display
+  // coordinates so rotating a narrow overview still leaves room at the ports.
+  const oriented = graph.nodeSize && graph.separateTracks && direction === 'TB'
+  const nodes = oriented
+    ? graph.nodes.map((node) => ({ ...node, ...orientBusinessChainPoint(node, direction, graph.nodeSize) }))
+    : graph.nodes
+  const preferred = businessChainRoutePoints(oriented ? { ...graph, nodes } : graph)
+  const { routes: points, continuations } = graph.separateTracks
+    ? planBusinessChainTracks(nodes, graph.edges, graph.nodeSize || CHAIN_DESIGN_NODE_SIZE, preferred, Boolean(graph.nodeSize))
+    : { routes: preferred, continuations: graph.continuations }
+  let number = 0
+  const routes = graph.edges.map((edge) => {
+    const path = points.get(edge.key).map((point) => oriented ? point : orientBusinessChainPoint(point, direction, graph.nodeSize))
+    if (!continuations?.has(edge.key)) return { ...edge, ...roundedBusinessChainRoute(path) }
+    const start = roundedBusinessChainRoute(path.slice(0, 2))
+    const end = roundedBusinessChainRoute(path.slice(2))
+    return {
+      ...edge,
+d: `${start.d} ${end.d}`,
+segments: [...start.segments, ...end.segments],
+corners: new Map(),
+      continuation: { number: ++number, ports: path.slice(1, 3) },
+    }
+  })
   const openings = businessChainCrossingGaps(routes, points)
   return routes.map(({ corners: _corners, ...edge }) => {
     const stroke = openings.get(edge.key)
     // The hit area and label placement still use the continuous route.
     return stroke ? { ...edge, paintD: drawSeparatedStroke(stroke) } : edge
   })
+}
+
+function directPorts(library, node) {
+  const upstream = businessChainNeighbors(library, node.id, 'upstream')
+  const downstream = businessChainNeighbors(library, node.id, 'downstream')
+  // A requirement pointing to a business object describes a use of that object.
+  const movesReference = (edge) => node.id.startsWith('node:') && edge.dependency
+  return {
+    inputs: upstream.filter((edge) => !movesReference(edge)),
+    outputs: [...downstream, ...upstream.filter(movesReference).map((edge) => ({ ...edge, from: edge.to, to: edge.from }))],
+  }
+}
+
+function portGraph(library, node, relations) {
+  const edges = relations.map((edge) => ({
+    from: edge.from,
+    to: edge.to,
+    label: edge.branchLabel || edge.readingLabel || (edge.dependency ? '引用' : undefined),
+    condition: edge.evidence.condition,
+    branch: Boolean(edge.dependency || edge.branchLabel || edge.kind === 'exception' || edge.kind === 'correction'),
+  }))
+  const nodeIDs = new Set([node.id, ...edges.flatMap(({ from, to }) => [from, to])])
+  return {
+    direction: 'LR',
+    nodes: [...nodeIDs].map((id) => {
+      const item = library.byId.get(id)
+      return { key: id, label: item.label, diagramType: item.type, domain: item.domain, terminal: item.terminal }
+    }),
+    edges,
+  }
+}
+
+export function businessChainPorts(library, node) {
+  if (node.splitInto?.length) return null
+  const { inputs, outputs } = directPorts(library, node)
+  const relations = [...inputs, ...outputs]
+  return { inputs, outputs, graph: relations.length ? portGraph(library, node, relations) : null }
 }

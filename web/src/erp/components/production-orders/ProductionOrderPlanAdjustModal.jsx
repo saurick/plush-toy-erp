@@ -6,7 +6,7 @@ import BusinessModal from '../business-list/BusinessModal.jsx'
 import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
 import { materialOption } from '../../utils/referenceSelectOptions.mjs'
 
-export default function ProductionOrderPlanAdjustModal({ aggregate, canReplace, loading, onCancel, onSubmit }) {
+export default function ProductionOrderPlanAdjustModal({ aggregate, review = false, canReplace, loading, onCancel, onSubmit }) {
   const [form] = Form.useForm()
   const mode = Form.useWatch('mode', form) || 'quantity'
   const itemID = Form.useWatch('production_order_item_id', form)
@@ -18,6 +18,7 @@ export default function ProductionOrderPlanAdjustModal({ aggregate, canReplace, 
   const submit = async () => {
     const values = await form.validateFields()
     const payload = {
+      ...(review ? { review_action: 'submit' } : {}),
       production_order_item_id: values.production_order_item_id,
       reason: values.reason.trim(),
       ...(mode === 'quantity'
@@ -29,15 +30,22 @@ export default function ProductionOrderPlanAdjustModal({ aggregate, canReplace, 
   return (
     <BusinessModal
       open={Boolean(aggregate)}
-      title="调整生产计划"
+      title={review ? '申请在制变更' : '调整生产计划'}
       form={form}
       onOk={submit}
       onCancel={onCancel}
-      okText="保存并重新核对"
+      okText={review ? '提交生产经理审批' : '保存并重新核对'}
       confirmLoading={loading}
       destroyOnHidden
     >
       <BusinessForm form={form} preserve={false} layout="vertical" initialValues={{ mode: 'quantity', production_order_item_id: items.length === 1 ? items[0].id : undefined }}>
+        <Alert
+          type="info"
+          showIcon
+          message={review
+          ? '生产经理批准后才生效。仅能调整尚未投入的数量或更换未占用的材料。'
+          : '开工前且未领料时可直接调整。领料或分派后，请由 PMC 申请在制变更。'}
+        />
         {canReplace ? (
           <Form.Item name="mode" label="调整内容">
             <Radio.Group options={[{ label: '改计划数量', value: 'quantity' }, { label: '换料', value: 'material' }]} />
@@ -45,7 +53,7 @@ export default function ProductionOrderPlanAdjustModal({ aggregate, canReplace, 
         ) : null}
         <Form.Item name="production_order_item_id" label="生产明细" rules={[{ required: true }]}>
           <Select
-            placeholder="选择还未分派、未开工的明细"
+            placeholder={review ? '选择已领料或已安排的明细' : '选择还未领料、未分派的明细'}
             options={items.map((line) => ({ value: line.id, label: `${line.line_no}. ${line.product_name_snapshot || line.product_code_snapshot} · ${line.sku_code_snapshot || line.planned_quantity}` }))}
             onChange={() => form.resetFields(['material_requirement_id', 'replacement_material_id', 'planned_quantity'])}
           />

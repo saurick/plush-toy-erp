@@ -2,11 +2,35 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { openDateFilter } from './dateFilterActions.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
+import { progressTrackingScenario } from './progressTrackingScenario.mjs'
 import { progressFixtureData } from './businessProgressFixtures.mjs'
-import { assertBusinessModalViewport } from './modalAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertTaskCopy } from './taskCopyAssertions.mjs'
-import { isTransparentColor } from './colorAssertions.mjs'
+
+async function assertProgressPanel(drawer, assert, narrow) {
+  const layout = await drawer.evaluate((panel) => {
+    const host = panel.closest('.app-side-layout')
+    const list = host.querySelector('.app-side-source')
+    const body = panel.querySelector('.ant-drawer-body')
+    const rect = panel.getBoundingClientRect()
+    const content = body.getBoundingClientRect()
+    return {
+      mode: host.dataset.splitLayout,
+      modal: panel.getAttribute('aria-modal'),
+      mask: Boolean(host.querySelector('.ant-drawer-mask')),
+      listAccessible: !list.inert && list.getBoundingClientRect().width > 0 && list.getBoundingClientRect().right <= rect.left,
+      fits: rect.left >= 0 && rect.right <= innerWidth + 1 && rect.top >= 0 && rect.bottom <= innerHeight + 1,
+      fixed: panel.querySelector('.ant-drawer-header').getBoundingClientRect().bottom <= content.top + 1 &&
+        panel.querySelector('.ant-drawer-footer').getBoundingClientRect().top >= content.bottom - 1,
+      overflow: body.scrollWidth - body.clientWidth,
+    }
+  })
+  assert.equal(layout.mode, narrow ? 'stack' : 'right')
+  assert.equal(layout.modal, 'false')
+  assert.equal(layout.mask, false)
+  assert.equal(layout.listAccessible, !narrow)
+  assert(layout.fits && layout.fixed && layout.overflow <= 1, JSON.stringify(layout))
+}
 
 async function verifyProgressMotion(page, assert, reduced) {
   const selector = '[aria-label="进度查看方式"]'
@@ -35,6 +59,7 @@ export function createBusinessProgressScenarios({
       path: '/erp/business-dashboard?view=orders',
       auth: 'admin',
       themeMode: dark ? 'dark' : 'light',
+      ...(['erp-business-dashboard-desktop', 'order-process-tracking-desktop'].includes(name) ? { adminProfile: { erp_preferences: { appearance: { accent: 'mauve' } } } } : {}),
       viewport: narrow
         ? { width: 390, height: 844 }
         : { width: 1440, height: 900 },
@@ -142,6 +167,9 @@ export function createBusinessProgressScenarios({
             restricted,
             detail: method === 'get_progress',
           })
+          if (name === 'progress-fast-resize' && data.counts) {
+            Object.assign(data.counts, { total: 305, overdue: 305, due_soon: 0, blocked: 9 })
+          }
           if (!restricted) {
             const rows = data.rows || [data.row]
             for (const row of rows) {
@@ -157,7 +185,14 @@ export function createBusinessProgressScenarios({
             }
             if (data.sections?.batches && data.row.id === 2) {
               const batch = data.sections.batches[0]
-              data.sections.batches = Array.from({ length: 12 }, (_, index) => ({ ...batch, id: 1000 + index, number: `BATCH-LONG-${index + 1}` }))
+              data.row.rejected_batches = 10
+              data.sections.batches = Array.from({ length: 12 }, (_, index) => ({
+                ...batch,
+                id: 1000 + index,
+                number: `BATCH-LONG-${index + 1}`,
+                status: index === 11 ? 'IN_PROGRESS' : index === 10 ? 'WAITING_QUALITY' : 'REJECTED',
+                note: index === 0 ? '缝线松脱' : '',
+              }))
             }
             if (data.sections?.tasks) {
               data.sections.tasks[0].label = 'order_approval'
@@ -195,7 +230,7 @@ export function createBusinessProgressScenarios({
           const dialog = page.getByRole('dialog')
           await dialog.getByRole('heading', { name: orderNo, exact: true }).waitFor()
           await dialog.locator('.erp-progress-detail-header').waitFor()
-          await page.waitForFunction(() => document.activeElement?.closest('.erp-progress-modal[role="dialog"]'), null, { timeout: 10000 }).catch(async (failure) => {
+          await page.waitForFunction(() => document.activeElement?.closest('.erp-progress-drawer--desktop[role="dialog"]'), null, { timeout: 10000 }).catch(async (failure) => {
             const focus = await page.evaluate(() => ({ active: document.activeElement?.outerHTML?.slice(0, 600), dialogs: [...document.querySelectorAll('[role="dialog"]')].map((node) => ({ className: node.className, visible: Boolean(node.getClientRects().length), focused: node.contains(document.activeElement) })) }))
             throw new Error(`${failure.message}\n${JSON.stringify(focus)}`)
           })
@@ -229,7 +264,8 @@ export function createBusinessProgressScenarios({
           assert.equal(calls.filter((call) => call.method === 'list_progress').length, listReads, '查看详情不重新读取列表')
           await page.keyboard.press('Escape')
           await dialog.waitFor({ state: 'hidden' })
-          assert(await entry.evaluate((node) => node === document.activeElement), '关闭后焦点返回本行查看进度按钮')
+          await waitForFiniteAnimations(page, { selector: '.erp-progress-list' })
+          assert(await entry.evaluate((node) => node === document.activeElement), '关闭后焦点返回本行产品名称')
           assert(Math.abs(await board.locator('.erp-progress-list').evaluate((node) => node.scrollTop) - scrollTop) <= 1, '关闭后保留列表滚动位置')
           const restoredQuery = new URL(page.url()).searchParams
           const initialQuery = new URL(initialURL).searchParams
@@ -247,7 +283,7 @@ export function createBusinessProgressScenarios({
         }
         await progressCard('SO-0001').waitFor()
         const table = board.locator('.erp-progress-table')
-        assert.deepEqual(await table.locator('th').allTextContents(), ['订单 / 产品', '订单状态', '交期', '交付进度 按待交量', '当前关注 / 处理人', '操作'])
+        assert.deepEqual(await table.locator('th').allTextContents(), ['订单 / 产品', '订单状态', '交期', '交付进度 按待交量', '当前关注 / 处理人'])
         const deliveryCell = (id) => table.locator(`tr[data-progress-order-id="${id}"] td[data-label="交付进度"]`)
         assert.match(await deliveryCell(1).textContent(), /订购 800 只.*已出 400 只.*待交 400 只/u)
         assert.match(await deliveryCell(3).textContent(), /已交齐 0 \/ 3 条明细.*查看逐款明细/u)
@@ -258,7 +294,7 @@ export function createBusinessProgressScenarios({
           assert(Math.abs(ratio - expected / 100) < 0.01)
         }
         assert(await table.locator('tbody tr').evaluateAll((rows) => rows.every((row) =>
-          row.cells.length === 6 && Array.from(row.cells).every((cell) => cell.colSpan === 1))))
+          row.cells.length === 5 && Array.from(row.cells).every((cell) => cell.colSpan === 1))))
         assert.equal(await board.getByRole('button', { name: '查看任务', exact: true }).count(), 0)
         const firstCells = table.locator('tbody tr').first().getByRole('cell')
         if (name === 'erp-business-dashboard-desktop') {
@@ -272,30 +308,9 @@ export function createBusinessProgressScenarios({
         }
         assert.equal(await firstCells.nth(1).getByText('已生效', { exact: true }).count(), 1, '订单状态独立展示')
         assert.equal(await firstCells.first().getByText('已生效', { exact: true }).count(), 0)
-        const firstProgressEntry = firstCells.last()
-          .getByRole('button', { name: '查看进度：SO-0001', exact: true })
-        assert.equal(await firstProgressEntry.innerText(), '查看进度')
-        const buttonStyle = await firstProgressEntry.evaluate((button) => {
-          const { borderTopColor, borderTopStyle, borderTopWidth, paddingInlineStart } = getComputedStyle(button)
-          const cell = button.closest('td')
-          const centerX = ({ left, right }) => (left + right) / 2
-          const buttonOffset = centerX(button.getBoundingClientRect()) - centerX(cell.getBoundingClientRect())
-          return { borderTopColor, borderTopStyle, borderTopWidth, paddingInlineStart, buttonOffset }
-        })
-        assert.equal(buttonStyle.borderTopStyle, 'solid')
-        assert(!isTransparentColor(buttonStyle.borderTopColor) && parseFloat(buttonStyle.borderTopWidth) > 0, '初始态显示进度按钮描边')
-        assert(parseFloat(buttonStyle.paddingInlineStart) > 0, '进度按钮文字与边框保有间距')
-        assert(Math.abs(buttonStyle.buttonOffset) <= 1, '查看进度按钮在操作列内居中')
-        if (!narrow) {
-          const headerOffset = await table.locator('th').last().evaluate((header) => {
-            const label = document.createRange()
-            label.selectNodeContents(header)
-            const textBounds = label.getBoundingClientRect()
-            const cellBounds = header.getBoundingClientRect()
-            return (textBounds.left + textBounds.right - cellBounds.left - cellBounds.right) / 2
-          })
-          assert(Math.abs(headerOffset) <= 1, '操作表头在列内居中')
-        }
+        assert.equal(await table.getByText('查看进度', { exact: true }).count(), 0)
+        const productEntry = firstCells.first().getByRole('button', { name: '查看进度：SO-0001', exact: true })
+        assert.equal(await productEntry.innerText(), '云朵小熊')
         assert.equal(await board.locator('.erp-progress-summary').count(), 0)
         const firstImage = board.locator('.erp-progress-row').first().locator('.erp-product-identity img')
         await firstImage.waitFor()
@@ -324,9 +339,13 @@ export function createBusinessProgressScenarios({
           await progressCard('SO-0001').click()
           const detail = page.getByRole('dialog')
           const concerns = detail.getByRole('region', { name: '本单卡点' })
+          assert.equal(await detail.getByRole('tab', { name: '流程跟踪' }).count(), 0)
+          await detail.getByRole('tab', { name: '当前关注' }).click()
           await concerns.getByText('无任务查看权限', { exact: true }).waitFor()
-          assert.equal(await concerns.getByRole('button', { name: /查看任务/ }).count(), 0)
-          await concerns.getByRole('button', { name: '阶段追踪', exact: true }).click()
+          assert.equal(await detail.getByRole('region', { name: '本单流程跟踪' }).count(), 0)
+          assert.equal(await concerns.getByRole('button', { name: /关联任务|查看任务/ }).count(), 0)
+          await detail.getByRole('tab', { name: '阶段进度' }).click()
+          assert.equal(await detail.getByRole('region', { name: '阶段进度', exact: true }).isVisible(), true)
           await detail.getByRole('button', { name: '查看生产明细' }).waitFor()
           assert(await detail.getByRole('button', { name: '查看生产明细' }).isDisabled())
           await page.keyboard.press('Escape')
@@ -344,7 +363,8 @@ export function createBusinessProgressScenarios({
         const singleTask = board.locator('.erp-progress-attention-cell').getByRole('button', { name: '工程资料（SO-0002）', exact: true })
         assert.equal(await singleTask.innerText(), '工程资料')
         const listMetric = board.locator('.erp-progress-row').filter({ hasText: 'SO-0002' }).getByRole('button', { name: '查看已出货 / 订购数值与口径', exact: true })
-        await listMetric.hover()
+        if (narrow) await listMetric.tap()
+        else await listMetric.hover()
         await page.locator('.ant-popover:visible .erp-progress-metric-hint').getByText('400 / 800 只', { exact: true }).waitFor()
         await listMetric.focus()
         await listMetric.press('Escape')
@@ -353,6 +373,8 @@ export function createBusinessProgressScenarios({
         await listMetric.click()
         assert.equal(await page.getByRole('dialog').count(), 0)
         await listMetric.press('Escape')
+        // 切换为键盘操作前移出数值区，避免窄屏面板展开时指针落在另一项指标上。
+        await page.mouse.move(0, 0)
         await openFromRow('SO-0002')
         let drawer = page.getByRole('dialog')
         await waitForDetail('SO-0002')
@@ -364,55 +386,129 @@ export function createBusinessProgressScenarios({
         }
         const orderDetailURL = page.url()
         assert.equal(calls.filter((call) => call.method === 'list_progress').length, listReadCount)
-        await drawer.getByRole('tab', { name: '进度总览', exact: true, selected: true }).waitFor()
+        const stage = (label) => drawer.getByRole('button', { name: `查看${label}明细`, exact: true })
+        const tasks = drawer.getByRole('region', { name: '关联任务', exact: true })
+        const tabs = drawer.getByRole('tablist', { name: '进度明细分类' })
+        const orderTab = (label) => tabs.getByRole('tab', { name: label, exact: true })
+        assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['阶段进度', '当前关注', '流程跟踪'])
+        assert.equal(await orderTab('阶段进度').getAttribute('aria-selected'), 'true')
+        assert.equal(await drawer.getByRole('region', { name: '本单卡点' }).count(), 0)
+        assert.equal(await stage('质检').getAttribute('aria-expanded'), 'true')
+        assert.equal(await drawer.locator('.erp-order-quality tbody tr').count(), 3)
+        await orderTab('阶段进度').press('ArrowRight')
+        assert.equal(await orderTab('当前关注').getAttribute('aria-selected'), 'true')
+        assert.equal(await stage('质检').count(), 0)
         const concernRows = drawer.locator('.erp-progress-concern-row')
         await concernRows.first().getByText('面料交期尚未确认', { exact: true }).waitFor()
         assert.equal(await concernRows.locator('button, a').count(), 0, '卡点行只展示进度信息')
-        assert.equal(await drawer.getByRole('button', { name: '查看全部关联任务', exact: true }).count(), 0)
+        await concernRows.first().click()
+        await drawer.getByText('任务编号 TASK-0100', { exact: true }).waitFor()
+        await concernRows.first().click()
+        await orderTab('当前关注').press('ArrowLeft')
+        assert.equal(await stage('质检').getAttribute('aria-expanded'), 'true')
+        assert.equal(page.url(), orderDetailURL)
         assert.deepEqual(await drawer.locator('.erp-progress-detail-actions button').allTextContents(), ['返回进度看板'])
         if (name === 'erp-business-dashboard-desktop') {
-          await waitForFiniteAnimations(page, { selector: '.erp-progress-modal' })
+          await waitForFiniteAnimations(page, { selector: '.erp-progress-drawer--desktop' })
           await page.screenshot({ path: path.join(outputDir, 'order-progress-overview.png') })
+          await assertProgressPanel(drawer, assert, false)
+          const grip = page.getByRole('slider', { name: '调整右侧面板宽度' })
+          const reads = calls.filter((call) => call.method === 'get_progress').length
+          const { width } = await drawer.boundingBox()
+          await grip.press('Home')
+          assert((await drawer.boundingBox()).width < width)
+          await assertProgressPanel(drawer, assert, false)
+          await grip.press('Enter')
+          assert.equal((await drawer.boundingBox()).width, width)
+          const viewport = page.viewportSize()
+          await page.setViewportSize({ width: 1920, height: 876 })
+          await waitForFiniteAnimations(page)
+          await assertProgressPanel(drawer, assert, false)
+          await assertNoHorizontalOverflow(page, 'order-progress-wide')
+          await page.screenshot({ path: path.join(outputDir, 'order-progress-wide.png') })
+          const toolbar = board.locator('.erp-progress-toolbar')
+          const handle = await grip.boundingBox()
+          const shift = 988 - (await toolbar.boundingBox()).width
+          await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+          await page.mouse.down()
+          await page.mouse.move(handle.x + handle.width / 2 + shift, handle.y + handle.height / 2, { steps: 6 })
+          await page.mouse.up()
+          await waitForFiniteAnimations(page)
+          await page.screenshot({ path: path.join(outputDir, 'order-progress-toolbar.png') })
+          const row = await toolbar.evaluate((bar) => {
+            const box = (selector) => bar.querySelector(selector).getBoundingClientRect()
+            const search = box('.erp-progress-search')
+            const quick = box('.erp-progress-metric-row')
+            const centers = ['.erp-sliding-segmented', '.erp-progress-metric-row', '.erp-progress-search', '[aria-label^="筛选进度"]']
+              .map(box).map((rect) => rect.top + rect.height / 2)
+            return { width: bar.clientWidth, search: search.width, gap: search.left - quick.right, centers }
+          })
+          assert(Math.abs(row.width - 988) <= 1 && row.search >= 248 && Math.abs(row.gap - 8) <= 1 &&
+            Math.max(...row.centers) - Math.min(...row.centers) <= 1, JSON.stringify(row))
+          await grip.press('Enter')
+          await page.setViewportSize(viewport)
+          await waitForFiniteAnimations(page)
+          assert.equal(calls.filter((call) => call.method === 'get_progress').length, reads)
+          await progressCard('SO-0001').click()
+          await waitForDetail('SO-0001')
+          assert.equal(await drawer.getByRole('heading', { name: 'SO-0002', exact: true }).count(), 0)
+          await progressCard('SO-0002').press('Enter')
+          await waitForDetail('SO-0002')
+          assert.equal(calls.filter((call) => call.method === 'get_progress').length, reads + 2)
+          assert.equal(calls.filter((call) => call.method === 'list_progress').length, listReadCount)
         }
-        const stageMetric = drawer.getByRole('button', { name: '查看已出货 / 订购数值与口径', exact: true })
-        await stageMetric.focus()
+        const stageMetric = drawer.getByRole('region', { name: '阶段进度' }).getByRole('button', { name: '查看已出货 / 订购数值与口径', exact: true })
+        await stage('出货').press('Tab')
+        assert(await stageMetric.evaluate((node) => node === document.activeElement))
         await page.locator('.ant-popover:visible .erp-progress-metric-hint').getByText('400 / 800 只', { exact: true }).waitFor()
         await stageMetric.press('Escape')
         await page.locator('.ant-popover:visible .erp-progress-metric-hint').waitFor({ state: 'hidden' })
         assert(await drawer.isVisible(), '关闭提示不关闭详情')
-        const stageToggle = drawer.getByRole('button', { name: '阶段追踪', exact: true })
-        assert.equal(await stageToggle.getAttribute('aria-expanded'), 'false', '下钻前默认收起阶段追踪')
-        await stageToggle.click()
+        assert.equal(await drawer.getByRole('button', { name: '阶段追踪' }).count(), 0, '总览直接展示阶段进度')
         await drawer.getByRole('region', { name: '阶段进度', exact: true }).waitFor()
-        assert.equal(await drawer.getByRole('tab', { name: '进度总览', exact: true }).getAttribute('aria-selected'), 'true')
-        assert.equal(page.url(), orderDetailURL)
-        await drawer.getByRole('button', { name: '查看质检明细', exact: true }).click()
-        await drawer.getByRole('tab', { name: '工序批次', exact: true, selected: true }).waitFor()
         const detailScroll = drawer.locator('.erp-progress-detail-scroll')
+        const heading = drawer.locator('.erp-progress-detail-header')
+        const top = (await heading.boundingBox()).y
+        const quality = drawer.getByRole('table', { name: '待检与不合格批次' })
+        await quality.getByText('返工原因：缝线松脱').waitFor()
+        await drawer.getByRole('button', { name: '展开其余 8 批' }).click()
+        assert.equal(await quality.locator('tbody tr').count(), 11)
+        assert.equal(await quality.getByText('不合格', { exact: true }).count(), 10)
+        assert.equal(await quality.getByText('待检', { exact: true }).count(), 1)
+        assert.equal(await quality.getByText('BATCH-LONG-12', { exact: true }).count(), 0)
         assert.equal(await detailScroll.locator('.erp-progress-record-actions button, .erp-progress-record-actions a').count(), 0)
-        const navTop = await drawer.getByRole('tablist', { name: '进度明细分类' }).evaluate((node) => node.getBoundingClientRect().top)
         await detailScroll.evaluate((node) => { node.scrollTop = node.scrollHeight })
-        const shell = await drawer.evaluate((root) => {
-          const scroll = root.querySelector('.erp-progress-detail-scroll')
-          const last = scroll.querySelector('.erp-progress-record:last-child')
-          const box = scroll.getBoundingClientRect()
-          const tail = last.getBoundingClientRect()
-          return { top: scroll.scrollTop, navTop: root.querySelector('.erp-progress-detail-tabs').getBoundingClientRect().top, bottomGap: box.bottom - tail.bottom, rightGap: box.right - tail.right, overflow: scroll.scrollWidth - scroll.clientWidth }
+        const shell = await detailScroll.evaluate((node) => {
+          const box = node.getBoundingClientRect()
+          const tail = node.querySelector('.erp-progress-overview-stages').getBoundingClientRect()
+          return { top: node.scrollTop, bottomGap: box.bottom - tail.bottom, rightGap: box.right - tail.right, overflow: node.scrollWidth - node.clientWidth }
         })
-        assert(shell.top > 0 && Math.abs(shell.navTop - navTop) <= 1 && shell.bottomGap >= 0 && shell.rightGap >= 28 && shell.overflow <= 1, JSON.stringify(shell))
-        await drawer.getByRole('tab', { name: '产品明细', exact: true }).click()
-        await drawer.getByRole('tab', { name: '工序批次', exact: true }).click()
-        await page.waitForFunction((top) => Math.abs(document.querySelector('.erp-progress-detail-scroll').scrollTop - top) <= 1, shell.top)
-        assert.equal(page.url(), orderDetailURL)
+        assert(shell.top > 0 && Math.abs((await heading.boundingBox()).y - top) <= 1 && shell.bottomGap >= 0 && shell.rightGap >= 28 && shell.overflow <= 1, JSON.stringify(shell))
         await page.screenshot({ path: path.join(outputDir, `${name}-detail-scroll.png`) })
-        await assertBusinessModalViewport(page, drawer, { label: name })
+        await orderTab('当前关注').click()
+        await orderTab('阶段进度').click()
+        await page.waitForFunction((pos) => Math.abs(document.querySelector('.erp-progress-detail-scroll').scrollTop - pos) <= 1, shell.top)
+        await stage('质检').click()
+        await stage('质检').press('Enter')
+        assert.equal(await quality.locator('tbody tr').count(), 11)
+        await stage('出货').click()
+        assert.equal(await stage('质检').getAttribute('aria-expanded'), 'true')
+        await drawer.locator('[data-progress-stage="shipment"]').getByText('已出货 400 只', { exact: true }).waitFor()
+        await drawer.getByRole('button', { name: '全部展开', exact: true }).click()
+        assert.equal(await drawer.locator('.erp-order-stage-toggle[aria-expanded="true"]').count(), 5)
+        await drawer.locator('[data-progress-stage="production"]').getByText(/^BATCH-LONG-12 · 200 只$/u).waitFor()
+        await drawer.getByRole('button', { name: '全部收起', exact: true }).click()
+        assert.equal(await drawer.locator('.erp-order-stage-toggle[aria-expanded="true"]').count(), 0)
+        assert.equal(page.url(), orderDetailURL)
+        await assertProgressPanel(drawer, assert, narrow)
         await page.keyboard.press('Escape')
         await drawer.waitFor({ state: 'hidden' })
         assert(await progressCard('SO-0002').evaluate((node) => node === document.activeElement))
         await progressCard('SO-0001').focus()
         await page.keyboard.press('Space')
         await waitForDetail('SO-0001')
-        await drawer.getByRole('tab', { name: '关联任务', exact: true }).click()
+        await orderTab('当前关注').click()
+        await drawer.getByRole('button', { name: '关联任务', exact: true }).click()
         await drawer.getByRole('button', { name: '打开任务详情 TASK-0100', exact: true }).waitFor()
         const numberCopy = drawer.locator('.erp-progress-record').filter({ hasText: 'TASK-0100' })
           .getByRole('button', { name: '复制任务编号', exact: true })
@@ -469,7 +565,8 @@ export function createBusinessProgressScenarios({
         const taskReadsBeforeSelection = calls.filter((call) => call.method === 'get_task').length
         await board.getByRole('button', { name: '2 项待办（SO-0001）', exact: true }).click()
         drawer = page.getByRole('dialog')
-        await drawer.getByRole('tab', { name: '关联任务', exact: true, selected: true }).waitFor()
+        await tasks.waitFor()
+        assert.equal(await orderTab('当前关注').getAttribute('aria-selected'), 'true')
         await drawer.getByRole('button', { name: '待处理', exact: true, pressed: true }).waitFor()
         await drawer.getByRole('button', { name: '打开任务详情 TASK-0100', exact: true }).waitFor()
         const tasksDetailURL = page.url()
@@ -484,21 +581,26 @@ export function createBusinessProgressScenarios({
           assert.equal(calls.filter((call) => call.method === 'get_task').length, taskReadsBeforeSelection + 1)
           await page.getByRole('button', { name: '返回关联任务', exact: true }).click()
           await page.waitForURL(tasksDetailURL)
-          await drawer.getByRole('tab', { name: '关联任务', exact: true, selected: true }).waitFor()
+          await tasks.waitFor()
           await drawer.getByRole('button', { name: '已结束', exact: true, pressed: true }).waitFor()
           await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '打开任务详情 TASK-0102')
           await drawer.getByRole('button', { name: '全部任务', exact: true }).click()
         }
-        await drawer.getByRole('tab', { name: '产品明细', exact: true }).click()
-        await drawer.getByText('已出货 400', { exact: true }).waitFor()
-        await drawer.getByRole('tab', { name: '进度总览', exact: true }).click()
+        await orderTab('阶段进度').click()
+        await stage('资料').click()
+        const productLine = drawer.locator('[data-progress-detail-line]').first()
+        await productLine.getByText('订购 800 只', { exact: true }).waitFor()
+        await productLine.getByText('已确认', { exact: true }).waitFor()
+        assert.equal(await productLine.getByText('已出货 400 只', { exact: true }).count(), 0)
+        await productLine.getByText('交期 2026-09-26', { exact: true }).waitFor()
+        await stage('资料').click()
         const stageLabels = await drawer.locator('[data-progress-stage]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-progress-stage')))
         assert.deepEqual(stageLabels, ['engineering', 'materials', 'production', 'quality', 'shipment'])
-        await drawer.getByRole('tab', { name: '领料', exact: true }).click()
+        await stage('领料').press('Space')
         await drawer.getByText('短毛绒面料', { exact: true }).waitFor()
-        await drawer.getByRole('tab', { name: '领料', exact: true }).focus()
-        await page.keyboard.press('ArrowRight')
-        await drawer.getByRole('tab', { name: '关联任务', exact: true, selected: true }).waitFor()
+        assert.equal(await stage('领料').getAttribute('aria-expanded'), 'true')
+        await orderTab('当前关注').click()
+        await tasks.waitFor()
         await drawer.getByRole('button', { name: '打开任务详情 TASK-0100', exact: true }).waitFor()
         assert.equal(await drawer.getByText('order_approval', { exact: true }).count(), 0)
         if (name === 'erp-business-dashboard-desktop') {
@@ -507,7 +609,8 @@ export function createBusinessProgressScenarios({
           await drawer.getByRole('button', { name: '已结束', exact: true }).click()
           await drawer.getByText('TASK-0102', { exact: true }).waitFor()
           assert(calls.some((call) => call.method === 'list_progress_tasks' && call.params.task_status === 'ended' && call.params.id === 1))
-          await drawer.getByRole('tab', { name: '生产单', exact: true }).click()
+          await orderTab('阶段进度').click()
+          await stage('生产').click()
           const productionEntry = drawer.getByRole('button', { name: '查看生产单进度 MO-0010', exact: true })
           await productionEntry.click()
           await waitForDetail('MO-0010')
@@ -515,14 +618,15 @@ export function createBusinessProgressScenarios({
           assert.equal(await drawer.getByRole('button', { name: '查看任务', exact: true }).count(), 0)
           await drawer.getByRole('button', { name: '返回订单进度', exact: true }).click()
           await waitForDetail('SO-0001')
-          await drawer.getByRole('tab', { name: '生产单', selected: true }).waitFor()
+          await drawer.getByRole('button', { name: '查看生产明细', expanded: true }).waitFor()
           assert(await productionEntry.evaluate((node) => node === document.activeElement))
-          await drawer.getByRole('tab', { name: '关联任务', exact: true }).click()
-          await drawer.getByRole('tab', { name: '关联任务', selected: true }).waitFor()
+          assert.equal(await stage('领料').getAttribute('aria-expanded'), 'true')
+          await orderTab('当前关注').click()
+          await tasks.waitFor()
           await drawer.getByRole('button', { name: '已结束', pressed: true }).waitFor()
         }
         assert.equal(page.url(), tasksDetailURL, '浏览明细期间保留看板地址和筛选')
-        await assertBusinessModalViewport(page, drawer, { label: name })
+        await assertProgressPanel(drawer, assert, narrow)
         await page.screenshot({ path: path.join(outputDir, `${name}-complete-progress.png`) })
         await page.keyboard.press('Escape')
         await drawer.waitFor({ state: 'hidden' })
@@ -561,7 +665,9 @@ export function createBusinessProgressScenarios({
           const readsBeforeOpen = detailReadCount()
           const listURL = page.url()
           await assertTaskCopy(page, line.getByRole('button', { name: '复制订单号', exact: true }), 'SO-0001')
+          await page.getByRole('button', { name: '关闭「订单号已复制」提示', exact: true }).click()
           await assertTaskCopy(page, line.getByRole('button', { name: '复制客户款号', exact: true }), 'STYLE-0001')
+          await page.getByRole('button', { name: '关闭「客户款号已复制」提示', exact: true }).click()
           await secondLine.getByRole('button', { name: /查看.+大图/u }).click()
           const closePreview = page.getByRole('button', { name: '关闭图片预览', exact: true })
           await closePreview.waitFor()
@@ -582,7 +688,7 @@ export function createBusinessProgressScenarios({
           assert.equal(await due.evaluate((node) => getComputedStyle(node).cursor), 'pointer')
           await due.click()
           await waitForDetail('SO-0001')
-          await drawer.getByRole('tab', { name: '产品明细', exact: true, selected: true }).waitFor()
+          await drawer.getByRole('button', { name: '查看出货明细', expanded: true }).waitFor()
           const selectedLine = drawer.locator('[data-progress-line-selected]')
           await selectedLine.getByText('星星挂兔', { exact: true }).waitFor()
           assert.equal(await selectedLine.getAttribute('data-progress-detail-line'), '102')
@@ -591,10 +697,17 @@ export function createBusinessProgressScenarios({
           assert.equal(detailReadCount(), readsBeforeOpen + 1, '单击第 2 行只读取一次对应订单进度')
           await drawer.getByRole('button', { name: '返回进度看板', exact: true }).click()
           await drawer.waitFor({ state: 'hidden' })
+          await waitForFiniteAnimations(page, { selector: '.erp-progress-list' })
           assert(await entry.evaluate((node) => node === document.activeElement), '关闭后焦点回到第 2 行查看进度')
           assert(Math.abs(await board.locator('.erp-progress-list').evaluate((node) => node.scrollTop) - scrollTop) <= 1, '关闭后保留产品明细列表滚动位置')
           await entry.press('Space')
           await selectedLine.getByText('星星挂兔', { exact: true }).waitFor()
+          const beforeSwitch = detailReadCount()
+          await stage('出货').click()
+          await line.locator('td[data-label="交付日期"]').click()
+          await drawer.getByRole('button', { name: '查看出货明细', expanded: true }).waitFor()
+          assert.equal(await selectedLine.getAttribute('data-progress-detail-line'), '101')
+          assert.equal(detailReadCount(), beforeSwitch, '同单换行复用进度详情')
           await page.keyboard.press('Escape')
           await drawer.waitFor({ state: 'hidden' })
           await switcher.getByText('整单', { exact: true }).click()
@@ -603,14 +716,22 @@ export function createBusinessProgressScenarios({
         await verifyProgressMotion(page, assert, false)
         await progressCard('MO-0001').waitFor()
         const productionTable = board.locator('table[aria-label="生产执行紧凑总览"]')
-        assert.deepEqual(await productionTable.locator('th').allTextContents(), ['生产单 / 产品', '生产单状态', '计划结束', '当前工序', '计划数量', '有效完工', '当前关注 / 处理人', '操作'])
+        assert.deepEqual(await productionTable.locator('th').allTextContents(), ['生产单 / 产品', '生产单状态', '计划结束', '当前工序', '有效完工 / 计划', '当前关注 / 处理人'])
         const productionCells = productionTable.locator('tbody tr').first().getByRole('cell')
         if (name === 'erp-business-dashboard-desktop') {
           await assertTaskCopy(page, productionCells.first().getByRole('button', { name: '复制生产单号', exact: true }), 'MO-0001')
+          await page.getByRole('button', { name: '关闭「生产单号已复制」提示', exact: true }).click()
           assert.equal(await page.getByRole('dialog').count(), 0)
         }
         assert.equal(await productionCells.nth(1).getByText('已下达', { exact: true }).count(), 1)
-        await productionCells.last().getByRole('button', { name: '查看进度：MO-0001', exact: true }).waitFor()
+        assert(await productionTable.locator('tbody tr').evaluateAll((rows) => rows.every((row) =>
+          row.cells.length === 6 && Array.from(row.cells).every((cell) => cell.colSpan === 1))))
+        assert.equal(await productionTable.getByText('查看进度', { exact: true }).count(), 0)
+        const productionEntry = productionCells.first().getByRole('button', { name: '查看进度：MO-0001', exact: true })
+        assert.equal(await productionEntry.innerText(), '云朵小熊')
+        assert.equal(await productionTable.locator('button button').count(), 0)
+        await assertNoHorizontalOverflow(page, `${name}-production-list`)
+        await page.screenshot({ path: path.join(outputDir, `${name}-production-list.png`) })
         await board.getByRole('button', { name: '2 项待办（MO-0001）', exact: true }).click()
         await waitForDetail('MO-0001')
         await drawer.getByRole('tab', { name: '关联任务', exact: true, selected: true }).waitFor()
@@ -662,7 +783,7 @@ export function createBusinessProgressScenarios({
           await waitForFiniteAnimations(page)
           const bounds = await pane.boundingBox()
           const detail = await drawer.boundingBox()
-          assert(bounds && detail && detail.x >= bounds.x - 1 && detail.x + detail.width <= bounds.x + bounds.width + 1, '进度弹窗保持在触发行所属栏')
+          assert(bounds && detail && detail.x >= bounds.x - 1 && detail.x + detail.width <= bounds.x + bounds.width + 1, '进度面板保持在触发行所属栏')
           await page.keyboard.press('Escape')
           await drawer.waitFor({ state: 'hidden' })
           assert(await line.getByRole('button', { name: /^查看进度：/u }).evaluate((node) => node === document.activeElement), '分栏内关闭时焦点回到触发行按钮')
@@ -671,7 +792,72 @@ export function createBusinessProgressScenarios({
     }
   }
   return [
+    {
+      ...make('progress-fast-resize'),
+      viewport: { width: 1920, height: 876 },
+      deviceScaleFactor: 2,
+      verify: async (page) => {
+        await page.getByRole('button', { name: '查看进度：SO-0002', exact: true }).click()
+        await page.locator('.erp-progress-detail-header').waitFor()
+        await waitForFiniteAnimations(page)
+        const grip = page.getByRole('slider', { name: '调整右侧面板宽度' })
+        const host = page.locator('.app-side-layout[data-split-layout="right"]')
+        const available = (await host.boundingBox()).width - (await grip.boundingBox()).width
+        assert.equal(Number(await grip.getAttribute('aria-valuenow')), Math.round(available * 0.45))
+        await page.screenshot({ path: path.join(outputDir, 'progress-default.png') })
+        const bar = page.locator('.erp-progress-toolbar')
+        const measure = () => bar.evaluate((node) => {
+          const centers = [...node.querySelectorAll('.erp-sliding-segmented, .erp-progress-metric-row, .erp-progress-search, [aria-label^="筛选进度"]')]
+            .map((el) => el.getBoundingClientRect()).map((box) => box.top + box.height / 2)
+          return {
+            width: node.clientWidth,
+            overflow: node.scrollWidth - node.clientWidth,
+            centers,
+          }
+        })
+        const dragTo = async (width, { loseCapture = false, cancel = false, clickCount = 1 } = {}) => {
+          const box = await grip.boundingBox()
+          const x = box.x + box.width / 2
+          const y = box.y + box.height / 2
+          const before = await measure()
+          const delta = width - before.width
+          await page.mouse.move(x, y)
+          await page.mouse.down({ clickCount })
+          if (loseCapture) {
+            // 捕获提前丢失，最后一次移动和松手实际落在相邻栏内。
+            await grip.evaluate((node) => {
+              node.addEventListener('pointermove', (event) => node.releasePointerCapture(event.pointerId), { once: true })
+            })
+            await page.mouse.move(x + delta / 2, y)
+          }
+          await page.mouse.move(x + delta, y)
+          if (cancel) await page.keyboard.press('Escape')
+          await page.mouse.up({ clickCount })
+          const expected = cancel ? before.width : width
+          assert.equal((await measure()).width, expected, '松手时立即应用最终宽度')
+          await page.mouse.move(x + delta + 90, y)
+          await waitForFiniteAnimations(page)
+          const result = await measure()
+          assert.equal(result.width, expected, '移开鼠标后不能回弹或继续调宽')
+          assert.equal(await grip.getAttribute('data-resizing'), null)
+          assert.ok(result.overflow <= 1, JSON.stringify(result))
+          if (expected >= 988) {
+            assert.equal(result.centers.length, 4)
+            assert.ok(Math.max(...result.centers) - Math.min(...result.centers) <= 1, JSON.stringify(result))
+          }
+        }
+        await dragTo(988)
+        await dragTo(832, { loseCapture: true, clickCount: 2 })
+        await dragTo(760)
+        await page.screenshot({ path: path.join(outputDir, 'progress-drag-compact.png') })
+        await dragTo(1240, { cancel: true })
+        await dragTo(435)
+        await dragTo(988, { clickCount: 2 })
+        await page.screenshot({ path: path.join(outputDir, 'progress-after-drag.png') })
+      },
+    },
     make('erp-business-dashboard-desktop'),
+    progressTrackingScenario(make('order-process-tracking-desktop'), { assert, outputDir, mobile: false }),
     make('erp-business-dashboard-dark-desktop', { dark: true }),
     make('erp-business-dashboard-stats-unavailable-desktop', { failed: true }),
     make('erp-business-dashboard-workflow-unavailable-desktop', {

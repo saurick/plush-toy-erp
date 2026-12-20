@@ -10,7 +10,8 @@ const source = readFileSync(
 test('business list export loads the complete filtered result before downloading', () => {
   assert.match(source, /await loadRows\(\{ signal: request\.signal \}\)/u)
   assert.match(source, /if \(!Array\.isArray\(rows\)\)/u)
-  assert.match(source, /downloadBusinessListCSV\(\{[\s\S]*?columns,[\s\S]*?rows,/u)
+  assert.doesNotMatch(source, /\bcsv\b|\bformat\b/iu)
+  assert.match(source, /downloadBusinessList\(\{[\s\S]*?columns,[\s\S]*?rows,/u)
 })
 
 test('business list export is single-flight and ignores stale or aborted requests', () => {

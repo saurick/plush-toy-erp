@@ -147,6 +147,7 @@ export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, mobi
   )
   return (
     <Drawer
+      sidePanel={{ purpose: 'task-link' }}
       title="任务链"
       open={open}
       onClose={close}

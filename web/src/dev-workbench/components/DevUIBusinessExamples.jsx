@@ -159,7 +159,7 @@ export default function DevUIBusinessExamples({ active, discardOnLeave = false, 
                   title="材料明细"
                   columns={LINE_COLUMNS}
                   emptyDescription="暂无演示明细，可添加一条继续操作"
-                  footerProps={({ add, fields }) => ({
+                  lineControls={({ add, fields }) => ({
                     onAdd: () => add({ name: '', quantity: 1, note: '' }),
                     addButtonProps: { 'data-sample-part': 'form-add-line' },
                     stats: [

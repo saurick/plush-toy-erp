@@ -1,4 +1,5 @@
 import { warningDestinationKeys } from '../../common/components/diagram/mermaidGraph.mjs'
+import { WorkflowBusinessStatus as progress } from '../../common/consts/statuses.generated.mjs'
 
 const PATH_GROUP_ORDER = Object.freeze([
   'normal',
@@ -304,18 +305,31 @@ export function getDevFlowStateTransitionDiagramLabel(transition) {
 
 const STATE_RULE_CAUTION_PATHS = new Set(['blocked', 'rejected', 'cancelled', 'reversed', 'reopened', 'rework'])
 
+// 进度只按查阅主题分组。Mermaid 从右向左摆放无连接的分组，反转声明以保持目录阅读顺序。
+const progressGroups = [
+  { label: '立项与准备', nodeKeys: [progress.PROJECT_PENDING, progress.PROJECT_APPROVED, progress.ENGINEERING_PREPARING, progress.MATERIAL_PREPARING] },
+  { label: '生产与检验', nodeKeys: [progress.PRODUCTION_READY, progress.PRODUCTION_PROCESSING, progress.QC_PENDING, progress.IQC_PENDING, progress.QC_FAILED] },
+  { label: '仓库与入库', nodeKeys: [progress.WAREHOUSE_PROCESSING, progress.WAREHOUSE_INBOUND_PENDING, progress.INBOUND_DONE] },
+  { label: '出货', nodeKeys: [progress.SHIPMENT_PENDING, progress.SHIPPING_RELEASED, progress.SHIPPED] },
+  { label: '对账与结算', nodeKeys: [progress.RECONCILING, progress.SETTLED] },
+  { label: '阻塞与结束', nodeKeys: [progress.BLOCKED, progress.CANCELLED, progress.CLOSED] },
+].toReversed().map((group) => ({ ...group, direction: 'LR' }))
+
 export function buildDevFlowStateRuleGraph(flow) {
   const edges = flow.transitions.map((transition) => ({
     ...transition,
     label: getDevFlowStateTransitionDiagramLabel(transition),
     condition: transition.guard,
     branch: hasExceptionalPath(transition),
+    returnPath: !hasStandardPath(transition) && asArray(transition.pathKinds).some((kind) => ['resumed', 'reopened'].includes(kind)),
     warning: !hasStandardPath(transition) && asArray(transition.pathKinds).some((kind) => STATE_RULE_CAUTION_PATHS.has(kind)),
   }))
   const warningDestinations = warningDestinationKeys(edges, flow.initialStates)
   return {
     direction: flow.transitions.length > 0 ? 'LR' : 'TB',
-    curve: 'basis',
+    groups: flow.key === 'workflow.business_projection' ? progressGroups : undefined,
+    nodeLabelWidth: flow.key === 'workflow.business_projection' ? 24 : 20,
+    curve: 'step',
     rankSpacing: 52,
     edgeLabelWidth: 30,
     nodes: flow.states.map((state) => ({
@@ -329,8 +343,9 @@ export function buildDevFlowStateRuleGraph(flow) {
 
 export function buildDevFlowStateNodeSummary(flow, state) {
   const transitions = asArray(flow?.transitions)
-  const incoming = transitions.filter((item) => item.to === state?.key)
-  const outgoing = transitions.filter((item) => item.from === state?.key)
+  const incoming = transitions.filter((item) => item.to === state?.key && item.from !== item.to)
+  const outgoing = transitions.filter((item) => item.from === state?.key && item.from !== item.to)
+  const retained = transitions.filter((item) => item.from === state?.key && item.to === item.from)
   const initial = asArray(flow?.initialStates).includes(state?.key)
   const terminal = asArray(flow?.terminalStates).includes(state?.key)
   const positionLabel =
@@ -347,6 +362,7 @@ export function buildDevFlowStateNodeSummary(flow, state) {
     initial,
     outgoing: Object.freeze(outgoing),
     outgoingExceptionalCount: outgoing.filter(hasExceptionalPath).length,
+    retained: Object.freeze(retained),
     positionLabel,
     terminal,
   })

@@ -1,8 +1,10 @@
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { forwardRef, useCallback, useContext, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import Select from '@/common/components/select/AppSelect'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import Directory, { DirectoryHeader, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
+import { ERPThemeContext } from '@/common/theme/erpThemeContext.jsx'
 import { activeFormSectionIndex } from '../../utils/businessFormSections.mjs'
 import { BusinessFormSectionContext } from './BusinessFormSectionContext.js'
 
@@ -34,7 +36,36 @@ function revealFocusedFormControl({ currentTarget: body, target }) {
   })
 }
 
-const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, busy, children, navigation = true, formDisplay = 'all', readOnly = false }, ref) => {
+function ownedSections(body) {
+  return Array.from(body.querySelectorAll('[data-form-section]')).filter((section) => {
+    const hiddenAncestor = section.parentElement.closest('[hidden]')
+    return section.closest('[data-business-form-body]') === body &&
+      !body.contains(hiddenAncestor) &&
+      (!section.hidden || section.getAttribute('role') === 'tabpanel')
+  })
+}
+
+const BusinessFormBody = forwardRef(({
+  open,
+  initialSection,
+  tabHost,
+  active: presented = true,
+  loading,
+  busy,
+  children,
+  navigation = true,
+  formDisplay: displayOverride,
+  readOnly = false,
+  minimumSections = readOnly ? 1 : 2,
+  navigationLabel = '表单分区',
+  tabsLabel = '表单页签',
+  bodyClassName,
+  onNavigationChange,
+  hidden,
+  dialog = false,
+}, ref) => {
+  const appearance = useContext(ERPThemeContext)?.appearance
+  const formDisplay = displayOverride ?? appearance?.formDisplay ?? 'all'
   const bodyRef = useRef(null)
   const navigationAnchor = useRef(null)
   const rememberedScroll = useRef(0)
@@ -42,8 +73,9 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
   const positionKeyRef = useRef('all')
   const [sections, setSections] = useState([])
   const [active, setActive] = useState('')
+  const [stackedDirectory, setStackedDirectory] = useState(false)
   const [scrollArea, setScrollArea] = useState({ shared: false, top: 0, height: 0, readingTop: 0 })
-  const showNavigation = navigation && open && !loading && sections.length >= (readOnly ? 1 : 3)
+  const showNavigation = navigation && open && !loading && sections.length >= minimumSections
   const sectionMode = showNavigation && formDisplay === 'section'
   const activeRef = useRef(active)
   activeRef.current = active
@@ -63,19 +95,50 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
     navigationAnchor.current = { id, top: scroller.scrollTop }
     setActive(id)
   }, [rememberPosition])
+  const revealSection = useCallback((section) => {
+    if (!section || section.closest('[data-business-form-body]') !== bodyRef.current) return
+    if (section.hidden) {
+      // 字段定位是原生操作，须等 React 先显示目标页签。
+      flushSync(() => activateSection(section.id))
+    } else {
+      activateSection(section.id)
+    }
+  }, [activateSection])
   const sectionNavigation = useMemo(() => ({
     activeSectionID: open && presented && !loading ? active : '',
-    activateSection: open && presented && !loading ? activateSection : null,
+    activateSection: open && presented && !loading && !busy ? activateSection : null,
     sectionMode: sectionMode && presented,
-  }), [active, activateSection, loading, open, presented, sectionMode])
+  }), [active, activateSection, busy, loading, open, presented, sectionMode])
 
   useImperativeHandle(ref, () => ({
-    revealValidationErrors() {
-      const firstError = bodyRef.current?.querySelector('.ant-form-item-has-error')
-      const section = firstError?.closest('[data-form-section]')
-      if (section) activateSection(section.id)
+    getScroller() {
+      return bodyRef.current ? formSectionScroller(bodyRef.current) : null
     },
-  }), [activateSection])
+    restoreScroll({ top, left }) {
+      const scroller = bodyRef.current && formSectionScroller(bodyRef.current)
+      if (!scroller) return
+      rememberedScroll.current = top
+      sectionPositions.current.set(positionKeyRef.current, top)
+      scroller.scrollTo({ top, left, behavior: 'instant' })
+      navigationAnchor.current = { id: activeRef.current, top: scroller.scrollTop }
+    },
+    revealSection,
+    revealValidationErrors(form, name) {
+      const body = bodyRef.current
+      if (!body) return
+      const instance = name != null ? form?.getFieldInstance?.(name) : null
+      const element = instance?.nativeElement ?? instance
+      const target = element instanceof Element && body.contains(element)
+        ? element
+        : body.querySelector('.ant-form-item-has-error')
+      revealSection(target?.closest('[data-form-section]'))
+    },
+  }), [revealSection])
+
+  const visibleSection = sectionMode ? active : ''
+  useLayoutEffect(() => {
+    if (open && presented && !loading) onNavigationChange?.({ showNavigation, visibleSection })
+  }, [loading, onNavigationChange, open, presented, showNavigation, visibleSection])
 
   const positionKey = sectionMode ? active : 'all'
   useLayoutEffect(() => {
@@ -106,7 +169,7 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
     navigationAnchor.current = { id: activeRef.current, top: scroller.scrollTop }
   }, [open, positionKey, presented])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) {
       rememberedScroll.current = 0
       sectionPositions.current.clear()
@@ -114,13 +177,16 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
     }
     if (!open || !presented || loading || !navigation) return undefined
     const body = bodyRef.current
+    const layout = body.parentElement
     const page = body.closest('[data-business-form-page]')
     const scroller = formSectionScroller(body)
     let frame = 0
     const update = () => {
       frame = 0
+      const width = layout.clientWidth
+      setStackedDirectory(width > 0 && width <= (dialog ? 1440 : 1080))
       const workspaceNavigation = page?.closest('[data-business-editor-workspace]')?.querySelector(':scope > [data-business-editor-navigation]')
-      const top = (scroller.querySelector('.erp-task-action-drawer__navigation')?.offsetHeight || 0) + (scroller !== body ? workspaceNavigation?.offsetHeight || 0 : 0)
+      const top = scroller !== body ? workspaceNavigation?.offsetHeight || 0 : 0
       const height = Math.max(0, scroller.clientHeight - top)
       const shared = scroller !== body
       const sectionNavigation = body.parentElement.querySelector(':scope > .erp-business-form-page__navigation')
@@ -128,12 +194,10 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
       const navigationHeight = shared && horizontalNavigation ? sectionNavigation?.offsetHeight || 0 : 0
       const readingInset = shared ? top + navigationHeight : 0
       setScrollArea((previous) => previous.shared === shared && previous.top === top && previous.height === height && previous.readingTop === readingInset ? previous : { shared, top, height, readingTop: readingInset })
-      const nodes = [...body.querySelectorAll('[data-form-section]')].filter((node) =>
-        node.closest('[data-business-form-page]') === page
-      )
+      const nodes = ownedSections(body)
       const next = nodes.map((node) => ({
         id: node.id,
-        title: node.dataset.formSection,
+        title: node.dataset.formNavigationTitle || node.dataset.formSection,
         errors: node.querySelectorAll('.ant-form-item-has-error').length,
       }))
       setSections((previous) =>
@@ -145,8 +209,10 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
           ? previous
           : next
       )
-      if (sectionModeRef.current) {
-        if (!next.some((section) => section.id === activeRef.current)) setActive(next[0]?.id || '')
+      if (formDisplay === 'section' && next.length >= minimumSections) {
+        if (!next.some((section) => section.id === activeRef.current)) {
+          setActive(next.find((section) => section.title === initialSection)?.id || next[0]?.id || '')
+        }
         return
       }
       const scrollerTop = scroller.getBoundingClientRect().top
@@ -160,7 +226,7 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
         readingInset
       )
       const anchor = navigationAnchor.current
-      if (anchor && Math.abs(scroller.scrollTop - anchor.top) <= 2) {
+      if (anchor && next.some((section) => section.id === anchor.id) && Math.abs(scroller.scrollTop - anchor.top) <= 2) {
         setActive(anchor.id)
       } else {
         navigationAnchor.current = null
@@ -180,9 +246,10 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['hidden', 'class', 'data-form-section'],
+      attributeFilter: ['hidden', 'role', 'class', 'data-form-section', 'data-form-navigation-title'],
     })
     const resize = new ResizeObserver(schedule)
+    resize.observe(layout)
     resize.observe(body)
     if (scroller !== body) resize.observe(scroller)
     const sectionNavigation = body.parentElement.querySelector(':scope > .erp-business-form-page__navigation')
@@ -198,18 +265,17 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
       scroller.removeEventListener('scroll', onScroll)
       window.cancelAnimationFrame(frame)
     }
-  }, [loading, open, presented, navigation, formDisplay, rememberPosition])
+  }, [dialog, loading, open, presented, navigation, formDisplay, initialSection, minimumSections, rememberPosition])
 
   const navigate = (id, focusHeading = true) => {
     const body = bodyRef.current
     const scroller = formSectionScroller(body)
-    const section = [...body.querySelectorAll('[data-form-section]')].find(
-      (node) => node.id === id
-    )
+    const section = ownedSections(body).find((node) => node.id === id)
     if (!section) return
+    const focusOrigin = document.activeElement
     activateSection(id)
     window.requestAnimationFrame(() => {
-      if (!section.isConnected) return
+      if (!section.isConnected || (focusHeading && document.activeElement !== focusOrigin && document.activeElement !== document.body)) return
       if (sectionModeRef.current) {
         if (focusHeading) {
           const heading = section.querySelector('[role="heading"][tabindex]') || section
@@ -217,12 +283,11 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
         }
         return
       }
-      const navigation = scroller.querySelector('.erp-task-action-drawer__navigation')
       const workspaceNavigation = body.closest('[data-business-editor-workspace]')?.querySelector(':scope > [data-business-editor-navigation]')
       const sectionNavigation = body.parentElement.querySelector(':scope > .erp-business-form-page__navigation')
       const picker = sectionNavigation?.querySelector('.erp-business-form-page__section-picker')
       const pickerHeight = scroller !== body && picker?.getClientRects().length ? sectionNavigation.offsetHeight : 0
-      const fixedBottom = Math.max(navigation?.getBoundingClientRect().bottom || 0, scroller !== body ? workspaceNavigation?.getBoundingClientRect().bottom || 0 : 0)
+      const fixedBottom = scroller !== body ? workspaceNavigation?.getBoundingClientRect().bottom || 0 : 0
       const offset = Math.max(12, fixedBottom ? fixedBottom - scroller.getBoundingClientRect().top + pickerHeight + 12 : pickerHeight + 12)
       const top = Math.max(
         0,
@@ -244,44 +309,51 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
       heading?.focus({ preventScroll: true })
     })
   }
+  const tabs = showNavigation && (
+    <SlidingTabList
+      className="erp-navigation-tabs erp-business-form-page__section-tabs"
+      aria-label={tabsLabel}
+      hidden={!sectionMode}
+    >
+      {sections.map((section) => (
+        <button
+          key={section.id}
+          id={`${section.id}-tab`}
+          type="button"
+          role="tab"
+          aria-selected={section.id === active}
+          aria-controls={section.id}
+          disabled={busy}
+          onClick={() => navigate(section.id, false)}
+        >
+          {section.title}
+          {section.errors > 0 ? <span className="erp-business-form-page__section-errors">{section.errors} 项待修改</span> : null}
+        </button>
+      ))}
+    </SlidingTabList>
+  )
+  const inlineTabs = sectionMode && tabHost
   return (
     <div
       className="erp-business-form-page__main"
+      hidden={hidden}
+      data-tabs-inline={inlineTabs ? 'true' : undefined}
       data-section-navigation={showNavigation ? 'true' : undefined}
+      data-stacked-directory={stackedDirectory && !sectionMode ? 'true' : undefined}
       data-shared-scroll={scrollArea.shared ? 'true' : undefined}
       data-form-display={sectionMode ? 'section' : 'all'}
       style={scrollArea.shared ? { '--erp-form-section-top': `${scrollArea.top}px`, '--erp-form-section-height': `${scrollArea.height}px`, '--erp-form-reading-top': `${scrollArea.readingTop}px` } : undefined}
     >
-      {showNavigation ? (
+      {inlineTabs ? createPortal(tabs, tabHost) : showNavigation ? (
         <Directory
           className="erp-business-form-page__navigation"
-          aria-label="表单分区"
+          aria-label={navigationLabel}
           title={null}
           inert={busy ? '' : undefined}
         >
           <div className="erp-business-form-page__navigation-content">
             {sectionMode ? null : <DirectoryHeader />}
-            <SlidingTabList
-              className="erp-navigation-tabs erp-business-form-page__section-tabs"
-              aria-label="表单页签"
-              hidden={!sectionMode}
-            >
-              {sections.map((section) => (
-                <button
-                  key={section.id}
-                  id={`${section.id}-tab`}
-                  type="button"
-                  role="tab"
-                  aria-selected={section.id === active}
-                  aria-controls={section.id}
-                  disabled={busy}
-                  onClick={() => navigate(section.id, false)}
-                >
-                  {section.title}
-                  {section.errors > 0 ? <span className="erp-business-form-page__section-errors">{section.errors} 项待修改</span> : null}
-                </button>
-              ))}
-            </SlidingTabList>
+            {tabs}
             <div className="erp-directory-list erp-business-form-page__section-links" hidden={sectionMode}>
               {sections.map((section) => (
                 <DirectoryItem
@@ -319,14 +391,15 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
       ) : null}
       <div
         ref={bodyRef}
-        className="erp-business-form-page__body"
+        className={['erp-business-form-page__body', bodyClassName].filter(Boolean).join(' ')}
+        data-business-form-body=""
         onFocusCapture={revealFocusedFormControl}
         inert={busy || loading ? '' : undefined}
       >
         <BusinessFormSectionContext.Provider value={sectionNavigation}>
           {children}
         </BusinessFormSectionContext.Provider>
-        <MobileBackToTop mobileOnly enabled={open && !loading && !busy} />
+        {dialog ? null : <MobileBackToTop mobileOnly enabled={open && !loading && !busy} />}
       </div>
     </div>
   )

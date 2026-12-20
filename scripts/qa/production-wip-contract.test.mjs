@@ -26,20 +26,28 @@ test("production route review fixes sewing before handwork and keeps every quali
       'cuts --> sew["车缝"]',
       'sew --> shell["皮套检验"]',
       'shell --> hand["手工"]',
-      'hand --> inbound["正式成品入库<br/>待检、待包装"]',
+      'hand --> done["手工完工<br/>进入收仓与检验"]',
     ],
     [
-      'inbound["正式成品入库"] --> quality["成品检验"]',
+      'done["手工完工"] --> inbound["成品收仓已过账"]',
+      'done --> quality["成品检验"]',
       'quality --> needle["针检"]',
       'needle --> sample["抽检"]',
       'sample --> gate{"订单要求客户验货？"}',
       'gate -->|是| customer["客户验货"]',
-      'gate -->|否| pack["查货与包装"]',
-      "customer --> pack",
-      'pack --> ready["可发货"]',
+      'gate -->|否| accepted["手工批已接收"]',
+      "customer -->|合格| accepted",
+      'accepted --> transfer["按同批收仓单移交包装<br/>收仓与质量两项齐备"]',
+      "inbound --> transfer",
+    ],
+    [
+      'transfer["按同批收仓单移交包装"] --> pack["本厂查货包装开工"]',
+      'version["同一生产行包材要求与版本已确认"] --> pack',
+      'pack --> packed["仓库确认包装完成<br/>包装批已接收"]',
+      'packed --> ready["释放可发货数量"]',
     ],
   ]);
-  assert.match(mainLine, /车缝和手工依次进行，各自选择本厂或外发/u);
+  assert.match(mainLine, /车缝在前，手工在后，各自可选本厂或外发/u);
   for (const gate of [
     "主辅料 IQC",
     "裁片检验",

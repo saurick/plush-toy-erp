@@ -77,30 +77,33 @@ export function usePersistentPrintWorkspaceDraft(
     [writer]
   )
 
+  // 纸面输入先静默更新草稿。离开字段时公布最新值，即使格式化没有触发第二次写入。
+  const syncDraftView = useCallback(() => setDraftState(draftRef.current), [])
+
   const setDraft = useCallback(
     (nextDraft) => {
       draftRef.current = resolveNextDraft(nextDraft, draftRef.current)
       const saved = writer.save(draftRef.current)
-      if (silentDraftUpdateDepth === 0) setDraftState(draftRef.current)
+      if (silentDraftUpdateDepth === 0) syncDraftView()
       return saved
     },
-    [writer]
+    [writer, syncDraftView]
   )
 
   const flushDraft = useMemo(
     () =>
       Object.assign(
         async () => {
-          setDraftState(draftRef.current)
+          syncDraftView()
           if (writer.unsaved && !writer.pending) writer.save(draftRef.current)
           return writer.flush()
         },
         { hasPending: () => writer.unsaved }
       ),
-    [writer]
+    [writer, syncDraftView]
   )
 
-  return [draft, setDraft, flushDraft, draftRef, persistenceStatus]
+  return [draft, setDraft, flushDraft, draftRef, persistenceStatus, syncDraftView]
 }
 
 export function useFlushPrintWorkspaceDraftOnPageExit(flushDraft) {

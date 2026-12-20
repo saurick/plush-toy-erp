@@ -19,7 +19,11 @@ test('all actual Git Hook entrypoints have an index and valid flow destinations'
     QUALITY_GATE_HOOK_GROUPS.map((hook) => hook.name).sort(),
     readdirSync(path.join(root, '.githooks')).sort()
   )
+  const hookLabels = Object.values(QUALITY_GATE_HOOK_FILES).map(({ label }) => label)
+  assert.equal(new Set(hookLabels).size, hookLabels.length)
   for (const [file, hook] of Object.entries(QUALITY_GATE_HOOK_FILES)) {
+    assert.match(hook.label, /\p{Script=Han}/u)
+    assert.doesNotMatch([hook.label, ...hook.steps].join(' '), /\.(?:sh|py|mjs)\b/u)
     assert(existsSync(path.join(root, file)), file)
     if (hook.flow)
       { assert(

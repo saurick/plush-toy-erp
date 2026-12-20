@@ -1,6 +1,6 @@
 import { DIAGRAM_DOMAINS } from '../../common/components/diagram/diagramSemantics.mjs'
 import { ERP_LIGHT_PALETTE } from '../../common/theme/erpThemePalette.mjs'
-import { CHAIN_OUTLET_LEGEND, CHAIN_RELATION_CUES, businessChainNodeOutline, businessChainSystemOutlinePath } from './devBusinessChainDesignView.mjs'
+import { CHAIN_ARROW_SIZE, CHAIN_CONTINUATION_LEGEND, CHAIN_OUTLET_LEGEND, CHAIN_RELATION_CUES, businessChainNodeOutline, businessChainSystemOutlinePath } from './devBusinessChainDesignView.mjs'
 import { businessChainLegend, readBusinessChainDiagram } from './devBusinessChainLegend.mjs'
 
 export const CHAIN_CANVAS_OPERATIONS = '拖空白平移 · Ctrl / ⌘ + 滚轮缩放。全流程地图和阶段排布可切换横竖方向。'
@@ -10,9 +10,9 @@ const ink = '#24302b'
 const muted = '#526259'
 const escape = (value) => String(value).replace(/[&<>"']/gu, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char])
 const number = (value) => Math.round(value * 1000) / 1000
-const styledArrows = ['known', 'exception', 'correction', ...Object.keys(CHAIN_RELATION_CUES)]
+const styledArrows = ['known', 'exception', 'resume', 'correction', 'crossLane', ...Object.keys(CHAIN_RELATION_CUES)]
 const relationStyle = (kind) => ({
-  color: ({ exception: ERP_LIGHT_PALETTE.warning, correction: ERP_LIGHT_PALETTE.info, handoff: ERP_LIGHT_PALETTE.info, continuation: ERP_LIGHT_PALETTE.success })[kind] || muted,
+  color: ({ resume: ERP_LIGHT_PALETTE.success, exception: ERP_LIGHT_PALETTE.warning, correction: ERP_LIGHT_PALETTE.info, handoff: ERP_LIGHT_PALETTE.info, crossLane: ERP_LIGHT_PALETTE.info, continuation: ERP_LIGHT_PALETTE.success })[kind] || muted,
   arrow: styledArrows.includes(kind) ? kind : 'known',
   dash: ({ exception: '8 5', correction: '9 4 2 4', unknown: '2 5', supplies: '5 4', cross_cuts: '2 4', reference: '5 4' })[kind] || '',
   width: kind === 'continuation' ? 2.2 : 1.5,
@@ -20,7 +20,8 @@ const relationStyle = (kind) => ({
 const exceptionNodeStroke = `stroke="${relationStyle('exception').color}" stroke-width="3" stroke-dasharray="9 6"`
 const tint = (hex, amount = 0.16) => `#${hex.slice(1).match(/../gu).map((part) => Math.round(parseInt(part, 16) * amount + 255 * (1 - amount)).toString(16).padStart(2, '0')).join('')}`
 const exportLabelPaint = (kind) => {
-  const accent = kind === 'correction' ? ERP_LIGHT_PALETTE.info
+  const accent = kind === 'resume' ? ERP_LIGHT_PALETTE.success
+    : kind === 'correction' ? ERP_LIGHT_PALETTE.info
     : kind === 'exception' ? ERP_LIGHT_PALETTE.warning : null
   return { fill: accent ? tint(accent, 0.08) : 'white', border: accent || ERP_LIGHT_PALETTE.border, color: accent || ink }
 }
@@ -108,7 +109,10 @@ export function captureBusinessChainExport(surface, scale) {
       y2: y + leader.y2.baseVal.value * factor,
     } : null
     const pathStyle = window.getComputedStyle(path)
+    const ports = [...element.querySelectorAll('.erp-chain-design__continuation circle')].map((circle) => box(circle.getBoundingClientRect()))
+    bounds.push(...ports)
     return {
+      ports,
       from: element.dataset.edgeFrom,
       to: element.dataset.edgeTo,
       ...semantics,
@@ -213,6 +217,12 @@ function exportGraph(snapshot) {
     const type = edge.neighbors ? 'data-export-neighbor-edge' : 'data-export-edge'
     const transform = edge.transform ? ` transform="${edge.transform}"` : ''
     graph.push(`<g ${type}="${escape(edge.kind)}"><title>${escape(edge.title)}</title><path d="${escape(edge.d)}"${transform} fill="none" stroke="${style.color}" stroke-width="${escape(width)}" stroke-dasharray="${escape(dash || 'none')}" stroke-linecap="round" stroke-linejoin="round"${edge.kind !== 'unknown' ? ` marker-end="url(#export-arrow-${style.arrow})"` : ''}/>`)
+    for (const port of edge.ports || []) {
+      const cx = number(port.x + port.width / 2)
+      const cy = number(port.y + port.height / 2)
+      graph.push(`<circle cx="${cx}" cy="${cy}" r="11" fill="white" stroke="${style.color}" stroke-width="1.5"/>`,
+        `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" fill="${style.color}" font-size="12" font-weight="600">${escape(edge.continuation)}</text>`)
+    }
     if (edge.labelBox) {
       const paint = exportLabelPaint(edge.kind)
       const { outlet } = edge
@@ -318,6 +328,7 @@ export function renderBusinessChainExport(snapshot, { title, context, exportedAt
       paragraph(label, 13, '400', muted, 62)
     }
     if (legend.relations.length || legend.caption) paragraph('业务关系', 13, '600', ink)
+    if (legend.continuation) paragraph(CHAIN_CONTINUATION_LEGEND, 13, '400', muted)
     if (legend.caption) {
       blocks.push(rectSvg({ x: padding, y: cursor, width: 40, height: 18 }, `data-export-legend-caption="true" rx="9" fill="white" stroke="${muted}"`),
         textSvg({ x: padding + 8, y: cursor + 1, text: '条件', size: 12, weight: '600' }))
@@ -334,10 +345,10 @@ export function renderBusinessChainExport(snapshot, { title, context, exportedAt
     paragraph('操作说明（在流程探索页面使用）', 16, '600', ink)
     paragraph('点击节点或连线查看说明。可展开分支或切换展示粒度。', 13)
     paragraph(CHAIN_CANVAS_OPERATIONS, 13)
-    paragraph('适应全图可查看当前范围；跨链查看后，“返回来处”恢复原有选择并适应全图。', 13)
+    paragraph('适应全图可查看当前范围；跨链查看后，使用浏览器后退恢复原有选择和画布位置。', 13)
   }
   const height = Math.ceil(cursor + padding)
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${escape(font)}"><title>${escape(title || '流程探索')}</title><desc>当前范围的规则示意，保留排布；不代表某笔业务的实际进度。</desc><defs>${styledArrows.map((kind) => `<marker id="export-arrow-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="${relationStyle(kind).color}"/></marker>`).join('')}</defs><rect width="100%" height="100%" fill="white"/>${blocks.join('')}</svg>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${escape(font)}"><title>${escape(title || '流程探索')}</title><desc>当前范围的规则示意，保留排布；不代表某笔业务的实际进度。</desc><defs>${styledArrows.map((kind) => `<marker id="export-arrow-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="${CHAIN_ARROW_SIZE}" markerHeight="${CHAIN_ARROW_SIZE}" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="${relationStyle(kind).color}"/></marker>`).join('')}</defs><rect width="100%" height="100%" fill="white"/>${blocks.join('')}</svg>`
   return { svg, width, height }
 }
 

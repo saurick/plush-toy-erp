@@ -145,7 +145,6 @@ function SearchResults({ keyword, filters, loadPage, renderPage, refreshKey, get
 export default function MobileListSearch({
   triggerContainer,
   active = true,
-  suspended = false,
   disabled,
   scope,
   browseFilters,
@@ -186,11 +185,11 @@ export default function MobileListSearch({
     if (open) return () => changeOpen?.(false)
   }, [changeOpen, open])
   useEffect(() => {
-    if (active || suspended || !open) return
+    if (active || !open) return
     historyEntry.current = null
     cancelPending.current = false
     setOpen(false)
-  }, [active, open, suspended])
+  }, [active, open])
   useLayoutEffect(() => {
     if (open) changeOpen?.(true, visible)
   }, [changeOpen, open, visible])

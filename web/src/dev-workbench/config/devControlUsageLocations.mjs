@@ -30,6 +30,8 @@ const formFieldHeadings = ':is(thead th[scope="col"]:not(.erp-line-item-table__d
 const narrowFormFields = ':is(.erp-compact-field-table__row:first-of-type .erp-compact-field-table__fields, .erp-master-contact-list__row:first-of-type :is(.erp-contact-editor__name, .erp-contact-editor__title))'
 const narrowFormFieldHeadings = `${form} ${narrowFormFields} .ant-form-item-label`
 const phoneLoading = `${part('page-loading')} :is(.mobile-role-skeleton__row:first-child, .mobile-task-list-loading)`
+// Mark the terminal's text so its closed warning stroke remains independently visible.
+const terminalLabel = '[data-mermaid-node-id="closed"] > g.label'
 
 // Each check names its own visible parts. A missing part must not select a generic container.
 export const CONTROL_USAGE_LOCATIONS = {
@@ -115,6 +117,15 @@ export const CONTROL_USAGE_LOCATIONS = {
     每页条数: preview('pagination-size', `${named('每页示例条数')} .ant-select-selector`),
     加载与失败: preview('pagination-error', named('分页读取状态'), part('pager-error')),
   },
+  'mobile-menu-item': {
+    菜单摘要: at(`${part('mobile-menu-item')} button`),
+  },
+  'mobile-subpage': {
+    进入与返回: at(part('mobile-subpage')),
+  },
+  'mobile-picker': {
+    当前选择: at(`${part('mobile-picker')} button`),
+  },
   'mobile-list-continuation': {
     点击追加: at('.erp-mobile-list-continuation'),
     读取与重试: at('.erp-control-mobile-list-failure-toggle'),
@@ -124,11 +135,16 @@ export const CONTROL_USAGE_LOCATIONS = {
     层级与归类: inVariant('nested', at(part('directory-prepare'))),
     章节定位: inVariant('nested', preview('directory-submit', '[data-directory-example-chapter="submit"]', part('directory-submit-content'))),
   },
-  'mermaid-diagram': {
-    图表名称与方向: at('.erp-markdown-mermaid__viewport'),
-    异常用色与线型: at('.erp-markdown-mermaid__canvas'),
-    选中与键盘焦点: at('[data-mermaid-node-id]'),
+  'diagram-viewer': {
+    图表名称与方向: at('.erp-markdown-mermaid__heading', '[data-diagram-layout-action="toggle"]'),
     默认适应全图: at('[data-diagram-zoom-action="fit-all"]', '[data-diagram-layout-action="toggle"]'),
+    交互图与详细样式: {
+      ...at('[data-mermaid-detailed="true"] [data-mermaid-node-id="review"]', 'g.edgeLabel:has(> [data-id="approved"])'),
+      reveal: '.erp-markdown-mermaid__canvas',
+    },
+    连线图例: at('.erp-connections__legend'),
+    异常用色与线型: at('g.edgeLabel[data-flow-wire-role="condition"]', terminalLabel),
+    选中与键盘焦点: at('[data-mermaid-node-id]:not(.diagramBranchTerminal)', terminalLabel),
     查看细节: at('[data-diagram-zoom-action="fit"]', '[data-diagram-zoom-action="zoom-in"]', '[data-diagram-fullscreen-action="open"]'),
     '导出 SVG': at('[data-diagram-export-action="svg"]'),
   },
@@ -144,7 +160,7 @@ export const CONTROL_USAGE_LOCATIONS = {
   },
   'task-steps': {
     步骤与正文对应: at(`${named('任务处理步骤')} ${currentTab}`, '[role="tabpanel"]:not([hidden])'),
-    回执开放条件: at(`${named('任务处理步骤')} [data-step-key="confirm"]`),
+    回执开放条件: at(`${named('任务处理步骤')} :is([data-step-key="confirm"], [data-step-key="result"])`),
   },
   segmented: {
     互斥选项与当前值: at(named('登录工作入口样例')),
@@ -232,6 +248,17 @@ export const CONTROL_USAGE_LOCATIONS = {
       focus: `${form} [data-form-section="备注"] textarea`,
     }),
     失败与离开: inVariant('form', preview('form-failure', `${form} ${part('form-save-simulation')}`, `${form} ${part('form-save')}`, `${form} ${part('form-failure')}`)),
+  },
+  'split-divider': {
+    可拖动分栏: inVariant('docs', at(named('文档目录'), named('文档正文'))),
+    固定分栏: inVariant('fixed', at(named('文档目录'), named('文档正文'))),
+    列表与详情: inVariant('records', at(named('采购记录示例'))),
+    页头分栏: inVariant('workspace', at('.erp-feedback-workspace-pane > .ant-input-affix-wrapper')),
+  },
+  'workbench-layout': {
+    页头: at('.erp-workbench-layout-example [data-workbench-area="title"]'),
+    操作区: at('.erp-workbench-layout-example [data-workbench-area="operations"]'),
+    内容区: at('.erp-workbench-layout-example [data-workbench-area="content"]'),
   },
   'business-toolbar': {
     入口层级: preview('toolbar-entry', `${named('采购对照查询视角')} ${currentTab}`, `${named('生产对照办理入口')} ${currentTab}`),

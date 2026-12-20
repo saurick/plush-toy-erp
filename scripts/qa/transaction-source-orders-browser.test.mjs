@@ -22,7 +22,7 @@ function completed() {
   const engineering = ["desktop", "mobile"].map(surface => ({ surface, preparationSurface: "desktop", passed: true, staleSourceRejected: true, permissionDenied: true, rejectReasonRequired: true, rejectedResubmitted: true, approvalOrdered: true, financeRecovered: true, replayExact: true, changedReviewRejected: true, purchaseSourceVerified: true, factsUnchanged: true, purchaseOrders: 1, financeFault: { injected: true, backendCode: 0, requestID: `finance-${surface}` } }));
   const tables = ["inventory_txns", "inventory_balances", "inventory_lots", "inventory_operations", "inventory_operation_items", "stock_reservations", "purchase_receipts", "purchase_receipt_items", "purchase_returns", "purchase_return_items", "purchase_receipt_adjustments", "purchase_receipt_adjustment_items", "outsourcing_facts", "quality_inspections", "finance_facts", "finance_payments", "finance_allocations", "finance_credit_notes", "production_facts", "production_wip_batches", "production_wip_events", "production_order_operations", "production_packaging_confirmations", "shipments", "shipment_items"];
   const factsBefore = Object.fromEntries(tables.map(table => [table, "frozen"]));
-  return { flows, engineering, pageErrors: [], expectedFailures, browserRPC, unexpectedRPC: [], factsBefore, factsAfter: structuredClone(factsBefore) };
+  return { flows, engineering, audit: { singleCancellation: true, exactOrderEvents: 3, orderApprovalReadback: true, unauthorizedReadDenied: true, businessReader: true, historyDetail: true }, pageErrors: [], expectedFailures, browserRPC, unexpectedRPC: [], factsBefore, factsAfter: structuredClone(factsBefore) };
 }
 
 test("source-order evidence requires all six real permission, recovery and lifecycle paths", () => {
@@ -41,6 +41,10 @@ test("source-order evidence requires all six real permission, recovery and lifec
 test("a missed backend fault, unexpected rejection or duplicate failure cannot be a pass", () => {
   for (const mutate of [
     report => report.flows.pop(),
+    report => { report.audit.exactOrderEvents = 4; },
+    report => { report.audit.businessReader = false; },
+    report => { report.audit.historyDetail = false; },
+    report => { report.audit.unauthorizedReadDenied = false; },
     report => { report.flows[0].sourceID = 0; },
     report => { report.flows[0].saveFault.backendCode = CODE.INVALID_PARAM; },
     report => { report.flows[0].submitFault.injected = false; },

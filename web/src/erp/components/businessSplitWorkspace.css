@@ -3,7 +3,7 @@
   min-height: 0;
 }
 
-/* 拖动预览高于栏内浮层，结束后沿用组件原层级。 */
+/* 拖动手柄高于栏内浮层，结束后沿用组件原层级。 */
 .erp-split-panels > .ant-splitter-bar:has(> .ant-splitter-bar-dragger-active) {
   z-index: 1002;
 }
@@ -112,6 +112,15 @@
   border-radius: var(--erp-business-card-radius, 8px);
   padding: 10px;
   background: var(--erp-surface-bg);
+}
+
+/* 两个栏内浮层都以面板边界定位，各退半个手柄，避免下一次按下命中单据遮罩。 */
+.erp-split-pane[data-divider-edge='right'] {
+  margin-right: 6px;
+}
+
+.erp-split-pane[data-divider-edge='left'] {
+  margin-left: 6px;
 }
 
 .erp-split-workspace[data-active-pane='left'] .erp-split-pane--left,

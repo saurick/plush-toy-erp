@@ -1,5 +1,6 @@
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ConfigProvider, Modal } from 'antd'
+import { deferSplitMeasure } from '../layout/splitMeasure.mjs'
 import { canRestoreOverlayFocus, OverlayScopeContext } from './OverlayScopeContext.mjs'
 import ScopedOverlayDialog from './ScopedOverlayDialog.jsx'
 import { createCenteredModalApi } from '../../utils/antdApp.js'
@@ -81,8 +82,8 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
   }, [host, chromeHost, portalContainer])
   useLayoutEffect(() => {
     const pane = containerRef.current
-    const setGeometry = (name, value) => {
-      for (const target of [host, pane, chromeHost]) {
+    const setGeometry = (name, value, includePane = true) => {
+      for (const target of [host, includePane ? pane : null, chromeHost]) {
         if (!target) continue
         const property = `--app-overlay-${name}`
         if (value === undefined) target.style.removeProperty(property)
@@ -97,8 +98,13 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
       return undefined
     }
     let frame = 0
+    let disposed = false
     const measure = () => {
       frame = 0
+      const resizing = deferSplitMeasure(pane, schedule)
+      // 只有栏内全屏内容需要逐帧继承坐标。挂在独立容器的弹层和收起按钮单独跟随。
+      const inlineSurface = resizing && pane.querySelector('[role="dialog"], [popover="manual"]')
+      if (resizing && !inlineSurface && !host.childElementCount && !chromeControls.current.size) return
       const rect = enabled && pane ? pane.getBoundingClientRect() : { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
       const controls = [...chromeControls.current].filter(({ anchor }) => anchor.isConnected && anchor.getClientRects().length).map((entry) => ({ ...entry, rect: entry.anchor.getBoundingClientRect(), boundaryRect: entry.boundary?.getBoundingClientRect() }))
       let chromeHeight = 0
@@ -110,7 +116,7 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
       }
       host.hidden = !visible
       for (const [name, value] of Object.entries({ left: rect.x, top: rect.y, width: rect.width, height: rect.height })) {
-        setGeometry(name, `${value}px`)
+        setGeometry(name, `${value}px`, !resizing || Boolean(inlineSurface))
       }
       const height = `${Math.min(rect.height, chromeHeight)}px`
       if (host.style.getPropertyValue('--app-overlay-chrome-height') !== height) host.style.setProperty('--app-overlay-chrome-height', height)
@@ -120,7 +126,7 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
         }
       }
     }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(measure) }
+    const schedule = () => { if (!disposed && !frame) frame = requestAnimationFrame(measure) }
     const flush = () => {
       cancelAnimationFrame(frame)
       measure()
@@ -141,6 +147,7 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
     window.addEventListener('resize', schedule)
     window.addEventListener('scroll', scroll, true)
     return () => {
+      disposed = true
       resize.disconnect()
       window.removeEventListener('resize', schedule)
       window.removeEventListener('scroll', scroll, true)

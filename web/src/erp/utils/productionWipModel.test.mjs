@@ -28,9 +28,30 @@ import {
   productionWipOrderItem,
   productionWipOutsourcingCandidateMatches,
   productionWipPackagingConfirmationForBatch,
+  productionWipTransferRemainingQuantity,
   productionWipQualitySummary,
   validateProductionWipAggregate,
 } from './productionWipModel.mjs'
+
+test('包装移交只扣本手工批已过账收仓的返工量，补制批另算', () => {
+  const source = { id: 1, quantity: '100' }
+  const packaging = { id: 7, operation_code: 'PACKAGING' }
+  const original = { id: 3, quantity: '100', production_wip_batch_id: 1, status: 'POSTED', reworked_quantity: '3' }
+  const packed = { source_batch_id: 1, finished_goods_receipt_id: 3, production_order_operation_id: 7, flow_type: 'NORMAL', status: 'PLANNED', quantity: '96' }
+  const aggregate = {
+    batches: [packed, { ...packed, status: 'CANCELLED' }],
+    finishedGoodsReceipts: [original, { ...original, status: 'CANCELLED' }, { ...original, production_wip_batch_id: 2 }],
+  }
+  assert.equal(productionWipTransferRemainingQuantity(aggregate, source, packaging), '1')
+  packed.quantity = '97'
+  assert.equal(productionWipTransferRemainingQuantity(aggregate, source, packaging), '0')
+  original.quantity = '97'
+  packed.status = 'ACCEPTED'
+  aggregate.finishedGoodsReceipts.push({ ...original, id: 4, quantity: '3', reworked_quantity: '0' })
+  assert.equal(productionWipTransferRemainingQuantity(aggregate, source, packaging), '3')
+  original.reworked_quantity = '0'
+  assert.equal(productionWipTransferRemainingQuantity(aggregate, source, packaging), '3')
+})
 
 test('WIP actions follow the batch stage and execution mode without hiding pending prerequisites', () => {
   const visible = (action, batch, extra = {}) =>

@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Card, Space } from 'antd'
 import { DesktopOutlined, UnorderedListOutlined } from '@ant-design/icons'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { RpcDomain } from '../../common/consts/rpcMethods.generated.mjs'
 import { AUTH_SCOPE, getStoredAdminProfile, logout } from '@/common/auth/auth'
 import { getActiveERPBrand } from '@/common/consts/brand'
@@ -21,6 +21,8 @@ import { getAllowedMobileRoleKeys } from '../utils/mobileRolePermissions.mjs'
 export default function EntrySelectionPage({ legalNotice }) {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const { state } = useLocation()
+  const confirmedDesktopSwitch = state?.confirmedDesktopSwitch === true
   const [loggingOut, setLoggingOut] = useState(false)
   const adminProfile = getStoredAdminProfile()
   const entryConfig = useMemo(() => getEntryConfig(), [])
@@ -54,10 +56,10 @@ export default function EntrySelectionPage({ legalNotice }) {
     []
   )
 
-  const enterDesktop = () => {
+  const enterDesktop = useCallback(() => {
     rememberEntryChoice(ENTRY_TARGET.DESKTOP)
     navigate('/erp/dashboard', { replace: true })
-  }
+  }, [navigate])
 
   const enterMobileRole = (roleKey) => {
     const path = resolveMobileTasksPath(roleKey)
@@ -88,11 +90,15 @@ export default function EntrySelectionPage({ legalNotice }) {
   }
 
   useEffect(() => {
-    if (preferredTarget === ENTRY_TARGET.MOBILE_TASKS && mobileVisible) {
+    if (confirmedDesktopSwitch && desktopVisible) {
+      enterDesktop()
+    } else if (preferredTarget === ENTRY_TARGET.MOBILE_TASKS && mobileVisible) {
       rememberEntryChoice(ENTRY_TARGET.MOBILE_TASKS)
       navigate(resolveMobileTasksPath(defaultMobileRoleKey), { replace: true })
     }
-  }, [defaultMobileRoleKey, mobileVisible, navigate, preferredTarget])
+  }, [confirmedDesktopSwitch, desktopVisible, enterDesktop, defaultMobileRoleKey, mobileVisible, navigate, preferredTarget])
+
+  if (confirmedDesktopSwitch && desktopVisible) return null
 
   return (
     <div className="erp-login-page erp-entry-page">

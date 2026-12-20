@@ -3,10 +3,10 @@ import test from 'node:test'
 import { isCodexDevSession, selectWebDevPort } from './localPort.mjs'
 import { parseStartWebDevArgs } from './startWebDev.mjs'
 
-const ports = { web: 5175, style: 6175, auxStart: 15200 }
+const ports = { web: 15200, style: 6175, auxStart: 15200 }
 
 test('人工启动固定主端口；Codex 和显式临时验证走已登记辅助端口', async () => {
-  assert.equal(await selectWebDevPort({ ports, env: {} }), 5175)
+  assert.equal(await selectWebDevPort({ ports, env: {} }), 15200)
   const findPort = async (actual) => {
     assert.equal(actual, ports)
     return 15207
@@ -15,7 +15,7 @@ test('人工启动固定主端口；Codex 和显式临时验证走已登记辅�
     assert.equal(await selectWebDevPort({ ports, env, findPort }), 15207)
     assert.equal(
       await selectWebDevPort({ ports, env, isolated: false, findPort }),
-      5175
+      15200
     )
   }
   assert.equal(isCodexDevSession({ CODEX_CI: '0' }), false)
@@ -33,10 +33,9 @@ test('显式端口保持严格校验，辅助端口耗尽不越界占用主入�
     }),
     15240
   )
-  await assert.rejects(
-    selectWebDevPort({ ports, env: { ERP_VITE_PORT: '5177' } }),
-    /auxiliary range/u
-  )
+  for (const ERP_VITE_PORT of ['5175', '5177']) {
+    await assert.rejects(selectWebDevPort({ ports, env: { ERP_VITE_PORT } }), /auxiliary range/u)
+  }
   await assert.rejects(
     selectWebDevPort({
       ports,

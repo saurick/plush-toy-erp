@@ -31,43 +31,20 @@
   overflow-wrap: anywhere;
 }
 
-.erp-dev-testing-surface {
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-business-card-radius);
-  background: var(--erp-surface-bg);
-}
-
-.erp-dev-testing-surface:not(.erp-dev-testing-surface--table) {
-  padding: var(--dev-workbench-panel-padding);
-}
-
-.erp-dev-testing-surface--table {
-  overflow: clip;
-}
-
-.erp-dev-testing-report-toolbar {
-  margin-block-end: 2px;
-}
-
-.erp-dev-testing-surface--table > .erp-dev-testing-report-toolbar {
-  margin-block-end: 0;
-  padding: var(--dev-workbench-panel-padding);
-  padding-block: 4px;
-  border-bottom: 1px solid var(--erp-border);
-}
-
-.erp-dev-testing-ci-job-search.erp-search-input {
-  width: 288px;
-  max-width: 100%;
-}
-
 .erp-dev-page-header .erp-dev-testing-mobile-menu-trigger {
   display: none;
 }
 
 @media (width <= 980px) {
+  .erp-dev-workspace-page:where(:has(.erp-dev-page-header__title[data-tool-menu])) > .erp-dev-workspace-nav,
   .erp-dev-testing-page--local > .erp-dev-workspace-nav {
     display: none;
+  }
+
+  .erp-dev-page-header__title[data-tool-menu] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
   .erp-dev-page-header .erp-dev-testing-mobile-menu-trigger {

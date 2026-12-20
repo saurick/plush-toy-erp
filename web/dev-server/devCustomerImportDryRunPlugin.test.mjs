@@ -22,6 +22,7 @@ import {
   listReleaseBatches,
 } from './devCustomerImportDryRunPlugin.mjs'
 import {
+  DEV_CUSTOMER_CONFIG_OPERATION_SCHEMA,
   createOrReuseDevCustomerConfigOperation,
   readDevCustomerConfigOperation,
   recoverInterruptedDevCustomerConfigOperations,
@@ -608,7 +609,6 @@ test('LAN history and fixed actions share the protected workbench session', asyn
   assert.equal(session.body.csrfToken, CSRF_TOKEN)
   for (const endpoint of [
     '/__dev/api/customer-import/dry-run',
-    '/__dev/api/customer-config/runtime-manifest',
     '/__dev/api/customer-config/release-readiness',
     '/__dev/api/customer-config/operations',
   ]) {
@@ -631,7 +631,7 @@ test('LAN history and fixed actions share the protected workbench session', asyn
       endpoint
     )
   }
-  assert.equal(actions, 3)
+  assert.equal(actions, 2)
   const crossOrigin = await invoke(middleware, {
     ...lan,
     url: '/__dev/api/customer-config/operations?customerKey=yoyoosun',
@@ -770,59 +770,39 @@ test('service reload freezes an unowned running operation without replaying it',
   assert.equal(runs, 0)
 })
 
-test('runtime manifest only compiles for the matching loopback customer context', async (t) => {
+test('the former local manifest action cannot create an operation', async (t) => {
   const root = await temporaryRoot(t)
-  const calls = []
-  let revision = 'runtime-v1'
-  const service = createDevCustomerConfigService({
-    projectRoot: root,
-    apiOrigin: 'http://127.0.0.1:8300',
-    devCustomerKey: 'yoyoosun',
-    runtimeManifestCompiler: async (projectRoot, customerKey) => {
-      calls.push({ projectRoot, customerKey })
-      return {
-        status: 'success',
-        customerKey,
-        manifest: { customer_key: customerKey, revision },
-        manifestPath: 'output/runtime.json',
-        generatedAt: '2026-09-25T01:00:00.000Z',
-        summary: { revision },
-      }
-    },
-  })
-  const result = await service.act('runtime-manifest', {
-    customerKey: 'yoyoosun',
-    idempotencyKey: IDEMPOTENCY.runtimeManifest,
-  })
-  assert.equal(result.payload.manifest.customer_key, 'yoyoosun')
-  assert.equal(result.payload.operation.status, 'passed')
-  assert.deepEqual(calls, [{ projectRoot: root, customerKey: 'yoyoosun' }])
-  revision = 'runtime-v2'
-  const newer = await service.act('runtime-manifest', {
-    customerKey: 'yoyoosun',
-    idempotencyKey: 'customer-config:runtime-manifest:yoyoosun:33333333-3333-4333-8333-333333333333',
-  })
-  assert.notEqual(newer.payload.manifestPath, result.payload.manifestPath)
-  const replay = await service.act('runtime-manifest', {
-    customerKey: 'yoyoosun',
-    idempotencyKey: IDEMPOTENCY.runtimeManifest,
-  })
-  assert.equal(replay.payload.reused, true)
-  assert.equal(replay.payload.manifest.revision, 'runtime-v1')
-  assert.equal(replay.payload.summary.revision, 'runtime-v1')
 
-  const blocked = createDevCustomerConfigService({
-    projectRoot: await temporaryRoot(t),
-    apiOrigin: 'https://erp.example.com',
-    devCustomerKey: 'yoyoosun',
-  })
-  await assert.rejects(
-    blocked.act('runtime-manifest', {
-      customerKey: 'yoyoosun',
-      idempotencyKey: IDEMPOTENCY.runtimeManifest,
-    }),
-    /context/u
-  )
+  const service = createDevCustomerConfigService({ projectRoot: root })
+  await assert.rejects(service.act('runtime-manifest', {
+    customerKey: 'yoyoosun',
+    idempotencyKey: IDEMPOTENCY.runtimeManifest,
+  }), /unsupported customer config action/u)
+  assert.deepEqual(service.operations('yoyoosun'), [])
+  const store = resolveDevCustomerConfigOperationStore(root)
+  const previous = {
+    action: 'runtime-manifest',
+    customerKey: 'yoyoosun',
+    idempotencyKey: IDEMPOTENCY.runtimeManifest,
+  }
+  assert.throws(() => createOrReuseDevCustomerConfigOperation(store, previous), /request is invalid/u)
+  const id = '22222222-2222-4222-8222-222222222222'
+  const at = '2026-09-25T03:00:02.000Z'
+  const receipt = {
+    ...previous,
+    schemaVersion: DEV_CUSTOMER_CONFIG_OPERATION_SCHEMA,
+    id,
+    requestFingerprint: 'a'.repeat(64),
+    input: {},
+    status: 'passed',
+    revision: 2,
+    createdAt: at,
+    updatedAt: at,
+    events: [{ at, status: 'passed', message: '已完成' }],
+    result: null,
+  }
+  await writeFile(path.join(store, 'operations', `${id}.json`), JSON.stringify(receipt), { mode: 0o600 })
+  assert.equal(service.operations('yoyoosun')[0].id, id)
 })
 
 test('middleware returns registered batches and operation history without raw process output', async () => {

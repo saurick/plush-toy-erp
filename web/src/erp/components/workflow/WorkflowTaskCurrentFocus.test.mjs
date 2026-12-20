@@ -33,38 +33,32 @@ const stageModel = {
   ],
 }
 
-test('current task and parallel active work stay ahead of always-visible completed steps', async (t) => {
-  const { container, render } = await mount(t, 'WorkflowProcessStageTrack', { model: stageModel, focusCurrent: true })
-  const track = container.firstElementChild
-  const visible = track.querySelector(':scope > ol')
-  assert.equal(visible.children.length, 2)
-  assert.match(visible.textContent, /工程资料.*财务核对用料/u)
-  assert.doesNotMatch(visible.textContent, /订单审批/u)
-  assert.equal(visible.querySelectorAll('[aria-current="step"]').length, 2)
-  const history = track.querySelector('.workflow-process-stage__history')
-  assert.equal(history.tagName, 'DIV')
-  assert.equal(history.querySelectorAll('summary').length, 0)
-  assert.match(history.querySelector('.workflow-process-stage__history-heading').textContent, /前序 2 步已完成/u)
-  assert.equal(history.querySelectorAll('li').length, 2)
-  await render({ model: { ...stageModel, handoffLabel: '等待工程补齐规格。' }, focusCurrent: true })
-  assert.equal(container.querySelector('.workflow-process-stage__history') === history, true)
-  assert.equal(history.querySelectorAll('li').length, 2, '刷新后前序步骤仍直接可见')
-  await render({ model: stageModel, focusCurrent: false })
-  assert.equal(container.querySelector('details'), null)
-  assert.equal(container.querySelectorAll('li').length, 4, 'full tracking retains the chronological execution trace')
-  await render({ model: stageModel, focusCurrent: true, compact: true, hideLinkedCurrent: true })
-  assert.match(container.querySelector(':scope > div > ol').textContent, /财务核对用料/u)
-  assert.doesNotMatch(container.querySelector(':scope > div > ol').textContent, /工程资料/u)
-  assert.equal(container.querySelectorAll('[aria-current="step"]').length, 1, 'parallel work stays visible when this task is already summarized above')
-})
-
-test('ended selected tasks retain their result and do not hide active or unconfirmed nodes', async (t) => {
-  const model = { ...stageModel, items: stageModel.items.map((item) => item.linked ? { ...item, current: false, tone: 'completed', statusLabel: '已完成' } : item).concat({ key: 'checking', label: '责任尚在确认的节点', tone: 'active', statusLabel: '待确认' }) }
-  const { container } = await mount(t, 'WorkflowProcessStageTrack', { model, focusCurrent: true })
-  const visible = container.querySelector(':scope > div > ol')
-  assert.match(visible.textContent, /工程资料.*已完成.*财务核对用料.*责任尚在确认/u)
-  assert.equal(visible.querySelector('[data-linked-task="true"]').hasAttribute('aria-current'), false)
-  assert.doesNotMatch(container.querySelector('.workflow-process-stage__history').textContent, /责任尚在确认/u)
+test('流程查询保留所有前序步骤，按实际节点选择并行事项并恢复焦点目标', async (t) => {
+  const selections = []
+  const props = { model: stageModel, stepDetailID: 'node-detail', onSelectStep: (id) => selections.push(id) }
+  const { container, render } = await mount(t, 'WorkflowProcessStageTrack', props)
+  const ordered = container.querySelector('ol[data-short-track]')
+  const parallel = container.querySelector('ol[data-parallel]')
+  assert.equal(ordered.children.length, 2)
+  assert.match(ordered.textContent, /提交销售订单.*订单审批/u)
+  assert.equal(parallel.children.length, 2)
+  assert.equal(parallel.querySelectorAll('[aria-current="step"]').length, 2)
+  assert.match(parallel.textContent, /工程资料.*受阻.*财务核对用料.*办理中/u)
+  assert.equal(parallel.hasAttribute('data-short-track'), false)
+  assert.equal(container.querySelectorAll('li').length, stageModel.items.length)
+  const selected = parallel.querySelector('button')
+  await act(async () => selected.click())
+  assert.deepEqual(selections, ['engineering'])
+  await render({ ...props, selectedStepID: 'engineering' })
+  assert.equal(selected.isConnected, true)
+  assert.equal(selected.getAttribute('aria-pressed'), 'true')
+  assert.equal(selected.getAttribute('aria-controls'), 'node-detail')
+  const items = stageModel.items.map((item) => item.linked ? { ...item, current: false, tone: 'completed', statusLabel: '已完成' } : item)
+  await render({ ...props, model: { ...stageModel, items } })
+  assert.equal(container.querySelectorAll('ol').length, 1)
+  assert.equal(container.querySelectorAll('[aria-current="step"]').length, 1)
+  assert.match(container.querySelector('[aria-current="step"]').textContent, /财务核对用料/u)
+  assert.equal(container.querySelectorAll('li').length, items.length)
 })
 
 test('processing records stay visible across refresh, task changes, loading and failure', async (t) => {
@@ -89,6 +83,32 @@ test('processing records stay visible across refresh, task changes, loading and 
     await render({ ...props, variant })
     assert.match(container.querySelector('ol').textContent, /任务已创建/u)
   }
+})
+
+test('timeline keeps the business transition visible, leaves exact task states in details and distinguishes outcomes', async (t) => {
+  const events = [
+    { id: 8, event_type: 'status_changed', from_status_key: 'ready', to_status_key: 'done', reason: '已复核' },
+    { id: 7, event_type: 'reassigned' },
+    { id: 6, event_type: 'status_changed', to_status_key: 'rejected', reason: '缺少附件' },
+    { id: 5, event_type: 'status_changed', to_status_key: 'withdrawn' },
+    { id: 4, event_type: 'source_state_changed', payload: { from_business_status_key: 'project_pending', to_business_status_key: 'project_approved' } },
+    { id: 3, event_type: 'escalate_to_pmc' },
+    { id: 2, event_type: 'payload_refreshed', to_status_key: 'ready' },
+    { id: 1, event_type: 'created' },
+  ]
+  const { container } = await mount(t, 'WorkflowTaskEventTrail', { task: { id: 6 }, events, approvalTask: true, showResponsibility: false })
+  const rows = [...container.querySelectorAll('.workflow-task-event-trail__item')]
+  assert.ok(rows.every((row) => row.querySelectorAll('.workflow-task-event-trail__meta').length === 1))
+  assert.deepEqual(rows.map((row) => row.querySelector('[data-event-marker] svg')?.dataset.icon), [
+    'check', 'swap', 'rollback', 'undo', undefined, 'arrow-up', undefined, 'file-add',
+  ])
+  assert.match(rows[0].textContent, /审批已通过.*已复核/u)
+  assert.match(rows[2].textContent, /审批已退回.*缺少附件/u)
+  assert.doesNotMatch(rows[0].textContent, /待处理 → 已完成/u)
+  assert.match(rows[4].querySelector('.workflow-task-event-trail__transition').textContent, /→/u)
+  assert.equal(rows[6].querySelector('.workflow-task-event-trail__transition'), null)
+  await act(async () => rows[0].querySelector('button').click())
+  assert.match(document.querySelector('.workflow-task-event-trail__audit').textContent, /待处理 → 已完成/u)
 })
 
 test('processing record details retain exact audit evidence on desktop and mobile', async (t) => {
@@ -168,54 +188,22 @@ test('shared current summary keeps cause, responsibility and lifecycle time with
   assert.doesNotMatch(container.textContent, /由岗位人员处理|物料规格待补齐|当前卡点/u)
 })
 
-test('numbered previous steps show recorded times and retain their nodes on refresh', async (t) => {
-  const model = {
-    ...stageModel,
-    items: stageModel.items.map((item, index) => ({
-      ...item,
-id: index + 1,
-key: `${index + 1}:1`,
-      ...(index === 0 ? { startedAtLabel: '2026/09/28 02:12:44', completedAtLabel: '2026/09/28 02:12:45' } : {}),
-    })),
-  }
-  const props = { model, focusCurrent: true, compact: true, hideLinkedCurrent: true }
+test('流程查询按节点标识保留同名的退回、撤回和再办理记录', async (t) => {
+  const items = [
+    { id: 61, label: '订单审批', statusLabel: '已退回', tone: 'rejected' },
+    { id: 64, label: '订单审批', statusLabel: '已撤回', tone: 'withdrawn', attemptLabel: '第 2 次' },
+    { id: 65, label: '订单审批', statusLabel: '办理中', tone: 'active', current: true, attemptLabel: '第 3 次' },
+  ]
+  const selected = []
+  const props = { model: { processLabel: '销售订单受理', items }, selectedStepID: 64, onSelectStep: (id) => selected.push(id) }
   const { container, render } = await mount(t, 'WorkflowProcessStageTrack', props)
-  const history = container.querySelector('.workflow-process-stage__history')
-  assert.match(history.querySelector('.workflow-process-stage__history-heading').textContent, /前序 2 步已完成/u)
-  assert.doesNotMatch(history.querySelector('.workflow-process-stage__history-heading').textContent, /从早到晚|最近在前/u)
-  assert.deepEqual([...history.querySelectorAll('.workflow-process-stage__marker')].map((node) => node.textContent), ['2', '1'])
-  const details = [...history.querySelectorAll('.workflow-process-stage__step')]
-  assert.ok(details.every((node) => node.querySelector('dl')))
-  assert.match(details[1].querySelector('dl').textContent, /开始时间2026\/09\/28 02:12:44结束时间2026\/09\/28 02:12:45/u)
-  await render({ ...props, model: { ...model, items: model.items.map((item) => ({ ...item, key: `${item.id}:2` })) } })
-  assert.equal(container.querySelectorAll('.workflow-process-stage__step')[1] === details[1], true)
-  assert.match(details[0].querySelector('dl').textContent, /处理时间时间未记录/u)
-  await render(props, 'another-task')
-  assert.ok([...container.querySelectorAll('.workflow-process-stage__step')].every((node) => !node.open))
-  assert.equal(container.querySelector('.workflow-process-stage__history').tagName, 'DIV')
-})
-
-test('previous steps use recorded end times, retain step numbers and leave the full execution trace unchanged', async (t) => {
-  const model = {
-    ...stageModel,
-    items: [
-      { id: 11, key: '11:1', label: '先创建后结束', tone: 'completed', completedAt: 1800000200 },
-      { id: 12, key: '12:1', label: '同刻撤回', tone: 'withdrawn', completedAt: 1800000300 },
-      { id: 13, key: '13:1', label: '后创建先结束', tone: 'completed', completedAt: 1800000100 },
-      { id: 14, key: '14:1', label: '同刻退回', tone: 'rejected', completedAt: 1800000300 },
-      { id: 15, key: '15:1', label: '结束时间未记录', tone: 'completed' },
-      { id: 16, key: '16:1', label: '当前办理', tone: 'active', linked: true, current: true },
-    ],
-  }
-  const originalKeys = model.items.map((item) => item.key)
-  const { container, render } = await mount(t, 'WorkflowProcessStageTrack', { model, focusCurrent: true, compact: true, hideLinkedCurrent: true })
-  const history = container.querySelector('.workflow-process-stage__history')
-  assert.deepEqual([...history.querySelectorAll('.workflow-process-stage__label')].map((node) => node.textContent), ['同刻退回', '同刻撤回', '先创建后结束', '后创建先结束', '结束时间未记录'])
-  assert.deepEqual([...history.querySelectorAll('.workflow-process-stage__marker')].map((node) => node.textContent), ['4', '2', '1', '3', '5'])
-  assert.deepEqual(model.items.map((item) => item.key), originalKeys)
-  assert.equal(history.querySelectorAll(':scope > summary, .workflow-process-stage__history-toggle').length, 0)
-  await render({ model })
-  assert.deepEqual([...container.querySelectorAll('.workflow-process-stage__label')].map((node) => node.textContent), model.items.map((item) => item.label))
+  const buttons = [...container.querySelectorAll('button')]
+  assert.deepEqual(buttons.map((button) => button.querySelector('.workflow-process-stage__meta').textContent), ['已退回', '已撤回 · 第 2 次', '办理中 · 第 3 次'])
+  assert.equal(buttons[1].getAttribute('aria-pressed'), 'true')
+  for (const button of buttons) await act(async () => button.click())
+  assert.deepEqual(selected, [61, 64, 65])
+  await render({ ...props, model: { ...props.model, items: items.map((item) => ({ ...item, key: `${item.id}:2` })) } })
+  assert.ok(buttons.every((node) => node.isConnected))
 })
 
 test('records keep the newest event first with only a count in the heading', async (t) => {
@@ -266,6 +254,9 @@ approval_form: null,
   const props = { task, processContext, roleLabel: '老板' }
   const { container, render } = await mount(t, 'WorkflowTaskCurrentSummary', props)
   assert.equal(container.querySelector('.workflow-task-current__step-number').textContent, '2')
+  const other = { ...current, id: 13, node_key: 'engineering_data', node_type: 'human_task' }
+  await render({ ...props, processContext: { ...processContext, nodes: [completed, current, other], current_nodes: [current, other] } })
+  assert.equal(container.querySelector('.workflow-task-current__step-number'), null, '并行环节不能标成单一顺序')
   await render({ ...props, task: { ...task, process_node_instance_id: 99 } })
   assert.equal(container.querySelector('.workflow-task-current__step-number'), null)
   await render({ ...props, task: { ...task, task_status_key: 'done' } })
@@ -276,16 +267,27 @@ approval_form: null,
 test('fused task information preserves role and deadline rows, cause and lifecycle truth', async (t) => {
   const props = { task: { id: 33, task_status_key: 'blocked', owner_role_key: 'sales', created_at: 1800000000 }, roleLabel: '业务', assigneeLabel: '由岗位人员处理', appearance: 'facts', reason: '等待客户确认' }
   const { container, render } = await mount(t, 'WorkflowTaskCurrentSummary', props)
-  assert.deepEqual([...container.querySelectorAll('dt')].map((el) => el.textContent), ['负责岗位', '处理截止'])
-  assert.match(container.querySelector('.workflow-task-info-cause').textContent, /阻塞原因：等待客户确认/u)
-  assert.match(container.textContent, /业务.*未设置截止/u)
+  assert.deepEqual([...container.querySelectorAll('dt')].map((el) => el.textContent), ['负责岗位', '截止'])
+  assert.match(container.querySelector('.workflow-task-info-cause').textContent, /受阻原因：等待客户确认/u)
+  assert.match(container.querySelector('.workflow-task-info-facts').textContent, /业务.*未指派.*截止未设置/su)
+  assert.deepEqual([...container.querySelectorAll('dt svg')].map((icon) => icon.dataset.icon), ['team', 'clock-circle'])
+  const now = Math.floor(Date.now() / 1000)
+  for (const [offset, tone, copy] of [[300, 'warning', '即将到期'], [-300, 'danger', '已超时']]) {
+    await render({ ...props, task: { ...props.task, task_status_key: 'ready', due_at: now + offset } })
+    const due = container.querySelector('[data-task-time="due"]')
+    assert.equal(due.dataset.tone, tone)
+    assert.ok(due.querySelector('time').textContent.includes(copy))
+  }
+  await render({ ...props, task: { ...props.task, due_at: 'bad-date' } })
+  assert.match(container.querySelector('[data-task-time="due"]').textContent, /时间待核对/u)
   await render({ ...props, task: { ...props.task, id: 34, task_status_key: 'done' }, assigneeLabel: '由岗位人员处理', reason: '' })
   assert.equal(container.querySelector('.workflow-task-info-cause'), null)
+  assert.equal(container.querySelector('[data-task-time="due"] dt').textContent, '处理截止')
   assert.doesNotMatch(container.textContent, /等待客户确认|由岗位人员处理/u)
 })
 
 test('fused information card uses the same identity and recorded lifecycle on both surfaces', async (t) => {
-  const props = { task: { id: 8, task_status_key: 'ready', created_at: 1800000000, owner_role_key: 'engineering', display_context: { available: true, items: [{ kind: 'product', name: '海盐企鹅', code: '27007#' }] } }, title: '核对资料', source: createElement('span', {}, '销售订单 SO-8'), status: '可执行' }
+  const props = { view: { showData: true }, task: { id: 8, task_status_key: 'ready', created_at: 1800000000, owner_role_key: 'engineering', display_context: { available: true, items: [{ kind: 'product', name: '海盐企鹅', code: '27007#' }] } }, title: '核对资料', source: createElement('span', {}, '销售订单 SO-8'), status: '可执行' }
   const { container, render } = await mount(t, 'WorkflowTaskInfoCard', props)
   assert.match(container.querySelector('.erp-task-identity__item').textContent, /销售订单 SO-8.*海盐企鹅/u)
   assert.equal(container.querySelectorAll('[aria-label="复制任务信息"]').length, 0)

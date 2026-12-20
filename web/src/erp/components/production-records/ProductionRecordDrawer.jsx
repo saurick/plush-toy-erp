@@ -1,5 +1,6 @@
 import React from 'react'
 import { Button } from 'antd'
+import DocumentStatusHistory from '../business-list/DocumentStatusHistory.jsx'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import BusinessRecordDetails from '../business-list/BusinessRecordDetails.jsx'
 import BusinessCopyButton from '../business-list/BusinessCopyButton.jsx'
@@ -7,18 +8,8 @@ import BusinessFormPage from '../business-list/BusinessFormPage.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import './productionRecords.css'
 
-export default function ProductionRecordDrawer({
-  open,
-  onClose,
-  title,
-  record,
-  columns,
-  summary,
-  actions,
-  loading = false,
-}) {
-  const taskBusiness = useBusinessPageContext()?.taskBusiness
-  const content = (
+export function ProductionRecordContent({ record, columns, summary, documentType, open, preview = false }) {
+  return (
     <>
       <section
         className="erp-production-record-drawer__summary"
@@ -35,15 +26,36 @@ export default function ProductionRecordDrawer({
         </div>
         <h3>{summary.title}</h3>
         <p>{summary.next}</p>
+        {record?.fact_type === 'REWORK' && record.handover_at ? (
+          <p>仓库核对人编号 {record.handover_by} · {new Date(record.handover_at * 1000).toLocaleString()} · {record.quantity} {record.unit_name}</p>
+        ) : null}
       </section>
       <BusinessRecordDetails
         columns={columns.filter(
           (column) => !['fact_no', 'decision_no'].includes(column.dataIndex)
         )}
         record={record}
-        column={{ xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 }}
+        column={preview ? 1 : { xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 }}
       />
+      {open && documentType && <DocumentStatusHistory type={documentType} id={record?.id} inline />}
     </>
+  )
+}
+
+export default function ProductionRecordDrawer({
+  open,
+  onClose,
+  title,
+  record,
+  columns,
+  summary,
+  documentType,
+  actions,
+  loading = false,
+}) {
+  const taskBusiness = useBusinessPageContext()?.taskBusiness
+  const content = (
+    <ProductionRecordContent {...{ record, columns, summary, documentType, open }} />
   )
   if (taskBusiness) {
     return (
@@ -60,6 +72,7 @@ export default function ProductionRecordDrawer({
   }
   return (
     <Drawer
+      sidePanel={{ purpose: 'production-record' }}
       rootClassName="erp-production-record-drawer"
       title={title}
       open={open}

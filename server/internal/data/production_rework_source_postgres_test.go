@@ -82,6 +82,7 @@ func TestProductionReworkPostgresConcurrentQuantityAndSourceCancellation(t *test
 		if err != nil {
 			t.Fatalf("create rework %s: %v", suffix, err)
 		}
+		row = verifyReworkForTest(t, ctx, f.factUC, row, f.actorID)
 		return row
 	}
 	first, second := createRework("A"), createRework("B")
@@ -132,6 +133,7 @@ func TestProductionReworkPostgresConcurrentQuantityAndSourceCancellation(t *test
 	if err != nil {
 		t.Fatalf("create cancellation-race rework: %v", err)
 	}
+	raceRework = verifyReworkForTest(t, ctx, f.factUC, raceRework, f.actorID)
 	postRequest := operationalFactStatusMutation(raceRework.ID, raceRework.Version, f.actorID, "")
 	cancelRequest := operationalFactStatusMutation(raceCompletion.ID, raceCompletion.Version, f.actorID, "并发撤销返工来源完工")
 	start = make(chan struct{})

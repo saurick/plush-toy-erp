@@ -1,5 +1,6 @@
 import React from 'react'
-import { Tag } from 'antd'
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
+import { statusTagColors } from '../../utils/businessStatusTone.mjs'
 import BusinessCellStack from '../business-list/BusinessCellStack.jsx'
 import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
 import DeliveryInfoCell from '../business-list/DeliveryInfoCell.jsx'
@@ -32,11 +33,7 @@ export const SHIPMENT_STATUS_LABELS = Object.freeze({
   [ShipmentStatus.CANCELLED]: '已取消',
 })
 
-const SHIPMENT_STATUS_COLORS = Object.freeze({
-  [ShipmentStatus.DRAFT]: 'default',
-  [ShipmentStatus.SHIPPED]: 'blue',
-  [ShipmentStatus.CANCELLED]: 'red',
-})
+const SHIPMENT_STATUS_COLORS = statusTagColors('shipment')
 
 export function shipmentStatusText(status, { emptyText = '-' } = {}) {
   const key = String(status || '').trim()
@@ -46,9 +43,9 @@ export function shipmentStatusText(status, { emptyText = '-' } = {}) {
 export function shipmentStatusTag(status) {
   const key = String(status || '').trim()
   return (
-    <Tag color={SHIPMENT_STATUS_COLORS[key] || 'default'}>
+    <BusinessStatusTag color={SHIPMENT_STATUS_COLORS[key] || 'default'}>
       {shipmentStatusText(key)}
-    </Tag>
+    </BusinessStatusTag>
   )
 }
 
@@ -141,7 +138,7 @@ export function buildShipmentColumns({ salesOrdersByID }) {
       sortValue: (record) => shipmentApprovalState(record).label,
       render: (_, record) => {
         const state = shipmentApprovalState(record)
-        return <Tag color={state.color}>{state.label}</Tag>
+        return <BusinessStatusTag color={state.color}>{state.label}</BusinessStatusTag>
       },
       exportValue: (record) => shipmentApprovalState(record).label,
     },

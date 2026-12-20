@@ -64,33 +64,50 @@ func (r *productionOrderRepo) AdjustProductionOrderPlan(ctx context.Context, in 
 			if err != nil {
 				return nil, err
 			}
-			quantityChanged := in.PlannedQuantity != nil && !in.PlannedQuantity.Equal(item.PlannedQuantity)
-			if !quantityChanged && in.RequirementID == 0 {
-				return nil, biz.ErrProductionOrderPlanUnchanged
-			}
-			root, err := adjustableProductionRoot(ctx, client, item)
-			if err != nil {
-				return nil, err
-			}
-			if err := r.lockProductionWIPRows(ctx, tx, "production_wip_batches", []int{root.ID}); err != nil {
-				return nil, err
-			}
-			if quantityChanged {
-				if err := r.adjustProductionLineQuantity(ctx, client, tx, item, root, *in.PlannedQuantity); err != nil {
+			update := client.ProductionOrder.UpdateOneID(in.ID).Where(productionorder.Version(in.ExpectedVersion)).AddVersion(1)
+			if in.ReviewAction != "" {
+				review, err := r.reviewProductionLine(ctx, client, tx, item, before, in)
+				if err != nil {
 					return nil, err
 				}
-			}
-			if in.RequirementID > 0 {
-				if err := replaceProductionLineMaterial(ctx, client, in.ItemID, in.RequirementID, in.ReplacementMaterialID); err != nil {
+				update.SetPlanReview(review)
+			} else {
+				if before.Order.PlanReview != nil && before.Order.PlanReview.Decision == "" {
+					return nil, biz.ErrProductionReviewPending
+				}
+				quantityChanged := in.PlannedQuantity != nil && !in.PlannedQuantity.Equal(item.PlannedQuantity)
+				if !quantityChanged && in.RequirementID == 0 {
+					return nil, biz.ErrProductionOrderPlanUnchanged
+				}
+				for _, req := range before.MaterialRequirements {
+					if req.ProductionOrderItemID == item.ID && req.IssuedQuantity.IsPositive() {
+						return nil, biz.ErrProductionOrderPlanAlreadyCommitted
+					}
+				}
+				root, err := adjustableProductionRoot(ctx, client, item)
+				if err != nil {
 					return nil, err
 				}
-				if !quantityChanged {
-					if _, err := client.ProductionWIPBatch.UpdateOneID(root.ID).AddVersion(1).Save(ctx); err != nil {
+				if err := r.lockProductionWIPRows(ctx, tx, "production_wip_batches", []int{root.ID}); err != nil {
+					return nil, err
+				}
+				if quantityChanged {
+					if err := r.adjustProductionLineQuantity(ctx, client, tx, item, root, *in.PlannedQuantity); err != nil {
 						return nil, err
 					}
 				}
+				if in.RequirementID > 0 {
+					if err := replaceProductionLineMaterial(ctx, client, in.ItemID, in.RequirementID, in.ReplacementMaterialID); err != nil {
+						return nil, err
+					}
+					if !quantityChanged {
+						if _, err := client.ProductionWIPBatch.UpdateOneID(root.ID).AddVersion(1).Save(ctx); err != nil {
+							return nil, err
+						}
+					}
+				}
 			}
-			if _, err := client.ProductionOrder.UpdateOneID(in.ID).Where(productionorder.Version(in.ExpectedVersion)).AddVersion(1).Save(ctx); err != nil {
+			if _, err := update.Save(ctx); err != nil {
 				return nil, err
 			}
 			after, err := loadProductionOrderAggregate(ctx, client, in.ID)
@@ -149,6 +166,23 @@ func adjustableProductionRoot(ctx context.Context, client *ent.Client, item *ent
 }
 
 func (r *productionOrderRepo) adjustProductionLineQuantity(ctx context.Context, client *ent.Client, tx *stdsql.Tx, item *ent.ProductionOrderItem, root *ent.ProductionWIPBatch, quantity decimal.Decimal) error {
+	if err := r.checkRevisedProductionQuantity(ctx, client, tx, item, quantity); err != nil {
+		return err
+	}
+	if err := replanProductionMaterialQuantities(ctx, client, item, quantity); err != nil {
+		return err
+	}
+	if _, err := client.ProductionOrderItem.UpdateOneID(item.ID).SetPlannedQuantity(quantity).Save(ctx); err != nil {
+		return err
+	}
+	_, err := client.ProductionWIPBatch.UpdateOneID(root.ID).SetQuantity(quantity).AddVersion(1).Save(ctx)
+	return err
+}
+
+func (r *productionOrderRepo) checkRevisedProductionQuantity(ctx context.Context, client *ent.Client, tx *stdsql.Tx, item *ent.ProductionOrderItem, quantity decimal.Decimal) error {
+	if err := validateUnitQuantities(ctx, client, item.UnitID, quantity); err != nil {
+		return err
+	}
 	items, err := loadProductionOrderDraftItems(ctx, client, item.ProductionOrderID)
 	if err != nil {
 		return err
@@ -161,17 +195,7 @@ func (r *productionOrderRepo) adjustProductionLineQuantity(ctx context.Context, 
 	if err := r.lockProductionOrderSalesSources(ctx, tx, items); err != nil {
 		return err
 	}
-	if err := validateProductionOrderSalesPlanning(ctx, client, item.ProductionOrderID, items); err != nil {
-		return err
-	}
-	if err := replanProductionMaterialQuantities(ctx, client, item, quantity); err != nil {
-		return err
-	}
-	if _, err := client.ProductionOrderItem.UpdateOneID(item.ID).SetPlannedQuantity(quantity).Save(ctx); err != nil {
-		return err
-	}
-	_, err = client.ProductionWIPBatch.UpdateOneID(root.ID).SetQuantity(quantity).AddVersion(1).Save(ctx)
-	return err
+	return validateProductionOrderSalesPlanning(ctx, client, item.ProductionOrderID, items)
 }
 
 func replanProductionMaterialQuantities(ctx context.Context, client *ent.Client, item *ent.ProductionOrderItem, quantity decimal.Decimal) error {
@@ -207,17 +231,22 @@ func replanProductionMaterialQuantities(ctx context.Context, client *ent.Client,
 		if revised.LessThan(committed) {
 			return biz.ErrProductionOrderPlanBelowIssue
 		}
-		update := client.ProductionOrderMaterialRequirement.UpdateOneID(requirement.ID)
-		if revised.Equal(requirement.PlannedQuantity) {
-			update.ClearRevisedQuantity()
-		} else {
-			update.SetRevisedQuantity(revised)
-		}
-		if _, err := update.Save(ctx); err != nil {
+		if err := setRevisedDemand(ctx, client, requirement, revised); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func setRevisedDemand(ctx context.Context, client *ent.Client, requirement *ent.ProductionOrderMaterialRequirement, revised decimal.Decimal) error {
+	update := client.ProductionOrderMaterialRequirement.UpdateOneID(requirement.ID)
+	if revised.Equal(requirement.PlannedQuantity) {
+		update.ClearRevisedQuantity()
+	} else {
+		update.SetRevisedQuantity(revised)
+	}
+	_, err := update.Save(ctx)
+	return err
 }
 
 func validateProductionAmendmentDependencies(ctx context.Context, client *ent.Client, requirement *ent.ProductionOrderMaterialRequirement, replace bool) error {
@@ -247,6 +276,9 @@ func productionMaterialPlanIssuePredicates(requirement *ent.ProductionOrderMater
 }
 
 func replaceProductionLineMaterial(ctx context.Context, client *ent.Client, itemID, requirementID, replacementID int) error {
+	return checkOrReplaceProductionMaterial(ctx, client, itemID, requirementID, replacementID, true)
+}
+func checkOrReplaceProductionMaterial(ctx context.Context, client *ent.Client, itemID, requirementID, replacementID int, apply bool) error {
 	requirement, err := client.ProductionOrderMaterialRequirement.Query().Where(
 		productionordermaterialrequirement.ID(requirementID), productionordermaterialrequirement.ProductionOrderItemID(itemID),
 	).Only(ctx)
@@ -282,6 +314,9 @@ func replaceProductionLineMaterial(ctx context.Context, client *ent.Client, item
 	}
 	if !replacement.IsActive || replacement.DefaultUnitID != requirement.UnitID || replacement.StockCategory != original.StockCategory {
 		return biz.ErrProductionOrderReplacementInvalid
+	}
+	if !apply {
+		return nil
 	}
 	update := client.ProductionOrderMaterialRequirement.UpdateOneID(requirement.ID)
 	if replacementID == original.ID {

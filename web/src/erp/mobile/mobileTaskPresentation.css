@@ -37,13 +37,22 @@
 }
 
 .mobile-task-screen .mobile-detail-content {
-  gap: 10px;
-  padding: 12px;
-  background: var(--erp-surface-bg-soft);
+  background: var(--erp-page-bg);
 }
 
-.mobile-task-screen .workflow-task-info-card,
-.mobile-task-screen .mobile-detail-section {
+/* 允许最后一条记录的详情滚到悬浮按钮上方。 */
+.mobile-task-screen:has(> .erp-mobile-back-top) > .mobile-detail-content:has(.workflow-task-event-trail__list)::after {
+  content: '';
+  min-height: 60px;
+}
+
+.mobile-task-device-notice {
+  margin: 6px 0 0;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+}
+
+.mobile-task-screen .mobile-detail-section:not(.workflow-task-info-card) {
   min-width: 0;
   padding: 14px;
   border: 1px solid var(--erp-border);
@@ -56,12 +65,7 @@
   flex-wrap: nowrap;
 }
 
-.mobile-task-screen .workflow-task-info-card__heading h2 {
-  flex: 1;
-  font-size: 20px;
-}
-
-.mobile-task-screen .workflow-task-info-card__heading .mobile-task-flow-status {
+.mobile-task-screen .workflow-task-info-card__headline .mobile-task-flow-status {
   flex: 0 0 auto;
   padding: 2px 7px;
   border: 1px solid var(--erp-border);
@@ -70,9 +74,6 @@
   line-height: 1.5;
 }
 
-.mobile-task-screen .workflow-task-info-card__identity {
-  margin-top: 8px;
-}
 
 .mobile-task-screen .mobile-detail-facts {
   margin-top: 8px;
@@ -117,44 +118,8 @@
   margin: 0;
 }
 
-.mobile-task-screen .workflow-task-event-trail__audit-trigger {
-  flex: 0 0 auto;
-  min-width: 44px;
-  min-height: 44px;
-}
-
-.mobile-task-screen .workflow-task-event-trail__meta {
-  margin-top: 0;
-}
-
-.mobile-task-screen .workflow-task-event-trail__reason {
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
 .mobile-task-screen .mobile-task-receipt-footer {
   flex-wrap: wrap;
-}
-
-.mobile-task-screen .workflow-task-current--facts {
-  margin-top: 8px;
-}
-
-.mobile-task-screen .workflow-task-info-facts {
-  margin-top: 0;
-  border: 0;
-  border-radius: 0;
-  overflow: visible;
-}
-
-.mobile-task-screen .workflow-task-info-facts > div {
-  gap: 10px;
-  padding: 4px 0;
-}
-
-.mobile-task-screen .workflow-task-info-facts > div + div {
-  border: 0;
 }
 
 .mobile-task-screen .workflow-task-info-cause {

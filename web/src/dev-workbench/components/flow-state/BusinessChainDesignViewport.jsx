@@ -1,6 +1,5 @@
 import React, { forwardRef, useLayoutEffect, useSyncExternalStore } from 'react'
 import { CHAIN_DESIGN_NODE_SIZE, CHAIN_EDGE_LABEL_SIZE } from '../../config/devBusinessChainDesignView.mjs'
-import DiagramViewControls from '@/common/components/diagram/DiagramViewControls.jsx'
 import { DEFAULT_DIAGRAM_ZOOM_MODE } from '@/common/components/diagram/mermaidViewport.mjs'
 
 export const INITIAL_BUSINESS_CHAIN_VIEW = Object.freeze({ x: 0, y: 0, scale: 1, mode: DEFAULT_DIAGRAM_ZOOM_MODE })
@@ -21,8 +20,8 @@ export function createBusinessChainViewport() {
   const flush = () => {
     cancelFrame()
     if (snapshot === view) return
-    if (snapshot.scale !== view.scale || snapshot.mode !== view.mode) {
-      zoomState = { zoom: view.scale, zoomMode: view.mode }
+    if (snapshot.scale !== view.scale || snapshot.mode !== view.mode || snapshot.fitSize !== view.fitSize) {
+      zoomState = { zoom: view.scale, zoomMode: view.mode, fitSize: view.fitSize }
     }
     snapshot = view
     listeners.forEach((notify) => notify())
@@ -62,18 +61,21 @@ const panOffsets = {
   ArrowDown: [0, -40],
 }
 
+export function businessChainLabelDetail(denseSections, scale) {
+  const nodeHeight = CHAIN_DESIGN_NODE_SIZE.height * scale
+  if (!denseSections || nodeHeight >= CHAIN_EDGE_LABEL_SIZE.height * 1.5) return 'full'
+  return nodeHeight < CHAIN_EDGE_LABEL_SIZE.height ? 'structure' : 'inline'
+}
+
 // The scene is supplied by the parent and does not subscribe to the camera.
 export const BusinessChainDesignViewport = forwardRef(({
-  camera, panTarget, surface, width, height, children, style, layoutRouteLabels, denseSections, editingView, readingHint, ...regionProps
+  camera, panTarget, surface, width, height, children, style, layoutRouteLabels, denseSections, readingHint, ...regionProps
 }, ref) => {
   const { x, y, scale, mode } = useSyncExternalStore(camera.subscribe, camera.getSnapshot)
-  const nodeHeight = CHAIN_DESIGN_NODE_SIZE.height * scale
-  const labelDetail = !denseSections ? 'full'
-    : nodeHeight < CHAIN_EDGE_LABEL_SIZE.height ? 'structure'
-      : nodeHeight < CHAIN_EDGE_LABEL_SIZE.height * 1.5 ? 'inline' : 'full'
+  const labelDetail = businessChainLabelDetail(denseSections, scale)
   useLayoutEffect(() => {
     layoutRouteLabels(surface.current)
-  }, [surface, layoutRouteLabels, editingView])
+  }, [surface, layoutRouteLabels])
   return (
     <div
       {...regionProps}
@@ -103,7 +105,7 @@ export const BusinessChainDesignViewport = forwardRef(({
       </div>
       {labelDetail === 'structure' && (
         <span className="erp-chain-design__structure-hint">
-          {editingView ? '放大查看节点和连线条件' : '点链路名称查看明细，或放大查看连线条件'}
+          点链路名称查看明细，或放大查看连线条件
         </span>
       )}
       {readingHint && mode === 'fit-width' && <span className="erp-chain-design__structure-hint">在画布内向下滚动查看后续步骤</span>}
@@ -112,7 +114,10 @@ export const BusinessChainDesignViewport = forwardRef(({
 })
 BusinessChainDesignViewport.displayName = 'BusinessChainDesignViewport'
 
-export function BusinessChainDesignViewportControls({ camera, ...props }) {
-  const zoom = useSyncExternalStore(camera.subscribe, camera.getZoomSnapshot)
-  return <DiagramViewControls {...props} {...zoom} minZoom={BUSINESS_CHAIN_ZOOM.min} maxZoom={BUSINESS_CHAIN_ZOOM.max} />
+export function BusinessChainDesignViewportControls({ ViewControls, camera, viewportSize, ...props }) {
+  const { zoom, zoomMode, fitSize } = useSyncExternalStore(camera.subscribe, camera.getZoomSnapshot)
+  // The inspector preserves the camera. Its old fit only applies at the original viewport size.
+  const resized = fitSize && (fitSize.width !== viewportSize.width || fitSize.height !== viewportSize.height)
+  const mode = zoomMode.startsWith('fit-') && resized ? 'manual' : zoomMode
+  return <ViewControls {...props} zoom={zoom} zoomMode={mode} minZoom={BUSINESS_CHAIN_ZOOM.min} maxZoom={BUSINESS_CHAIN_ZOOM.max} />
 }

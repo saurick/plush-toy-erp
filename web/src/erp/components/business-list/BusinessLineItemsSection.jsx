@@ -4,6 +4,7 @@ import { BusinessLineItemsEmpty } from './BusinessCompactFieldTable.jsx'
 
 import BusinessLineItemsFooter, {
   BusinessLineItemsHeader,
+  BusinessLineItemsAddButton,
 } from './BusinessLineItemsFooter.jsx'
 import BusinessLineItemsTable from './BusinessLineItemsTable.jsx'
 import BusinessGroupedLineItems from './BusinessGroupedLineItems.jsx'
@@ -19,7 +20,7 @@ export default function BusinessLineItemsSection({
   columns,
   description,
   emptyDescription = '暂无明细',
-  footerProps,
+  lineControls,
   name = 'items',
   renderBeforeHeader,
   headerActions,
@@ -33,14 +34,17 @@ export default function BusinessLineItemsSection({
       <Form.List name={name}>
         {(fields, operations, meta) => {
           const context = { fields, ...operations, meta }
-          const normalizedFooterProps =
-            typeof footerProps === 'function'
-              ? footerProps(context)
-              : footerProps
+          const { stats, ...addProps } = lineControls(context)
+          const actions = (
+            <>
+              {headerActions}
+              <BusinessLineItemsAddButton {...addProps} />
+            </>
+          )
 
           const header = (
             <BusinessLineItemsHeader title={title} description={description} notice={headerNotice} scrollControls>
-              {headerActions ?? normalizedFooterProps?.children}
+              {actions}
             </BusinessLineItemsHeader>
           )
 
@@ -52,7 +56,7 @@ export default function BusinessLineItemsSection({
                   title={title}
                   description={description}
                   notice={headerNotice}
-                  headerActions={headerActions ?? normalizedFooterProps?.children}
+                  headerActions={actions}
                   fields={fields}
                   form={grouping.form}
                   getGroup={grouping.getGroup}
@@ -75,9 +79,7 @@ export default function BusinessLineItemsSection({
                   )}
                 </BusinessLineEditor>
               )}
-              {normalizedFooterProps ? (
-                <BusinessLineItemsFooter {...normalizedFooterProps} />
-              ) : null}
+              <BusinessLineItemsFooter stats={stats} />
             </>
           )
         }}

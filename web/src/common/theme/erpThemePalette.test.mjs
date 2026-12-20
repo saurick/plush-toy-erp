@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { theme } from 'antd'
 import { ERP_ACCENTS } from './erpAppearance.mjs'
+import { createERPAntdTheme } from './erpAntdTheme.mjs'
 import { ERP_DARK_PALETTE, ERP_LIGHT_PALETTE, getERPAccentTokens, getERPSurfaceTokens, getERPThemeScopeStyle } from './erpThemePalette.mjs'
 
 const themeCSS = readFileSync(
@@ -52,6 +53,32 @@ test('visual status colors stay readable and match CSS and isolated previews', (
       }
       assertVariable(isDark ? themeCSS : lightCSS, variable, palette[key], '可视化语义色')
       assert.equal(preview[`--${variable}`], palette[key])
+    }
+  }
+})
+
+test('录入框边界与表格分隔线分开，明暗主题、弹窗和局部预览均清晰可辨', () => {
+  const lightCSS = readFileSync(new URL('../../erp/styles/app/design-tokens.css', import.meta.url), 'utf8')
+  for (const isDark of [false, true]) {
+    const palette = isDark ? ERP_DARK_PALETTE : ERP_LIGHT_PALETTE
+    const accent = ERP_ACCENTS.pink
+    const config = createERPAntdTheme({ isDark, accent, density: 'compact' })
+    assert.equal(config.token.colorBorder, palette.border)
+    assert.equal(getERPThemeScopeStyle(isDark, accent)['--erp-field-border'], palette.fieldBorder)
+    assertVariable(isDark ? themeCSS : lightCSS, 'erp-field-border', palette.fieldBorder, '输入边界')
+    const toggle = config.components.Switch
+    assert.equal(toggle.colorTextQuaternary, palette.fieldBorder)
+    assert.ok(contrast(toggle.handleBg, toggle.colorTextQuaternary) >= 3)
+    for (const type of ['Checkbox', 'Radio']) {
+      assert.equal(config.components[type].colorBorder, palette.fieldBorder)
+    }
+    for (const type of ['Input', 'InputNumber', 'Select', 'DatePicker']) {
+      const field = config.components[type]
+      assert.equal(field.colorBorder, palette.fieldBorder)
+      for (const bg of [field.colorBgContainer, palette.surface, palette.surfaceSoft, palette.surfaceRaised]) {
+        assert.ok(contrast(field.colorBorder, bg) >= 3, `${type} 的边界与 ${bg} 对比不足`)
+      }
+      assert.ok(contrast(field.colorTextPlaceholder, field.colorBgContainer) >= 4.5, `${type} 的提示文字过浅`)
     }
   }
 })
@@ -132,6 +159,7 @@ test('runtime CSS matches the dark palette', () => {
     'erp-text': ERP_DARK_PALETTE.text,
     'erp-text-muted': ERP_DARK_PALETTE.textMuted,
     'erp-text-subtle': ERP_DARK_PALETTE.textSubtle,
+    'erp-on-accent': ERP_DARK_PALETTE.onAccent,
   }
   for (const [variable, value] of Object.entries(runtimeVariables)) {
     assertVariable(themeCSS, variable, value, '运行时暗色主题')

@@ -1,11 +1,31 @@
 import assert from 'node:assert/strict'
+import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { createBusinessFormPagesScenarios } from './businessFormPagesScenarios.mjs'
 import { assertEditorTableHeadersCentered, assertSharedLineTableSurface, assertSharedLineActions } from './businessFormPageAssertions.mjs'
-import { assertBusinessLineItemsFooterSpacing, assertBusinessSectionTitleBands, assertCurrentBusinessSection } from './businessFormSectionAssertions.mjs'
+import { assertLineToolbarHeight, assertBusinessLineItemsFooterSpacing, assertBusinessSectionTitleBands, assertCurrentBusinessSection } from './businessFormSectionAssertions.mjs'
 import { clickLineItemAction, revealLineItemDetails, selectLineItem } from './lineEditorActions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertCompactLineNoteDisclosure, assertIndependentLineDetails } from './businessLineItemDisclosureAssertions.mjs'
 import { assertVisibleControlPlaceholdersFit } from './inputControlAssertions.mjs'
+
+async function assertEditorActions(editor) {
+  await assertLineToolbarHeight(editor)
+  const metrics = await editor.evaluate((root) => {
+    const toolbar = root.querySelector('.erp-sales-order-lines-form__head')
+    const heights = (nodes) => [...nodes].filter((button) => button.getClientRects().length).map((button) => [button.innerText, button.getBoundingClientRect().height])
+    return {
+      added: toolbar.querySelectorAll('.erp-line-items-form__add-button').length,
+      total: root.querySelectorAll('.erp-line-items-form__add-button').length,
+      actions: heights(toolbar.querySelectorAll('button')),
+      page: heights([...root.querySelectorAll('button')].filter((button) => /^(分栏|全屏编辑)$/u.test(button.innerText))),
+      mobile: innerWidth < 768,
+    }
+  })
+  assert.equal(metrics.added, 1)
+  assert.equal(metrics.total, 1)
+  for (const [, height] of metrics.actions) assert.equal(height, metrics.mobile ? 44 : 34, JSON.stringify(metrics))
+  if (metrics.page.length) assert.equal(new Set(metrics.page.map(([, height]) => height)).size, 1, JSON.stringify(metrics))
+}
 
 const editors = [
   ['sales', '新建订单', '新建销售订单', '添加订货明细', '.erp-sales-order-lines-form__row', '订单数量'],
@@ -25,6 +45,32 @@ export function createLineEditorsToolbarScenarios(deps) {
     name: `line-editor-toolbar-${key}`,
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 2,
+    // 有采购入库行的来料质检走专用逐项判定；这里覆盖共用检查明细表。
+    beforeNavigate: key === 'quality' ? async (page) => {
+      const inspection = {
+        id: 701,
+        inspection_no: 'QI-STYLE-L1',
+        inspection_type: 'INCOMING',
+        source_type: 'PURCHASE_RECEIPT',
+        source_id: 601,
+        purchase_receipt_id: 601,
+        subject_type: 'MATERIAL',
+        subject_id: 1,
+        material_id: 1,
+        inventory_lot_id: 401,
+        warehouse_id: 1,
+        status: 'SUBMITTED',
+        original_lot_status: 'HOLD',
+      }
+      await page.route('**/rpc/quality', async (route) => {
+        const { id, method, params } = route.request().postDataJSON()
+        if (!['list_quality_inspections', 'get_quality_inspection'].includes(method)) return route.fallback()
+        const data = method === 'get_quality_inspection'
+          ? { quality_inspection: inspection }
+          : stylePaginatedRpcData([inspection], 'quality_inspections', params)
+        await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
+      })
+    } : undefined,
     verify: async (page) => {
       if (key === 'quality') {
         const record = page.getByRole('row').filter({ has: page.getByText('QI-STYLE-L1', { exact: true }) })
@@ -37,6 +83,7 @@ export function createLineEditorsToolbarScenarios(deps) {
       const rows = editor.locator(rowSelector)
       while (await rows.count() < 2) await editor.getByRole('button', { name: add, exact: true }).click()
       await waitForFiniteAnimations(page)
+      await assertEditorActions(editor)
       await assertBusinessLineItemsFooterSpacing(editor)
       await assertSharedLineTableSurface(editor)
       await assertSharedLineActions(editor)
@@ -66,8 +113,8 @@ export function createLineEditorsToolbarScenarios(deps) {
       const value = ['customers', 'suppliers', 'quality'].includes(key) ? '操作区核对条目' : '12'
       await fields.fill(value)
       if (key === 'sales') {
-        const amount = first.locator('.erp-line-item-field--money input[readonly]')
-        assert.equal(await amount.getAttribute('placeholder'), '待核对', '金额栏使用短状态提示')
+        const amount = first.getByLabel('第 1 行金额', { exact: true })
+        assert.equal(await amount.innerText(), '待核对', '金额栏使用短状态提示')
         await first.getByText('请先选择已配置精度的单位', { exact: true }).waitFor()
         await assertVisibleControlPlaceholdersFit(page, 'line-editor-toolbar-sales-invalid-unit')
         const unitSelector = first.getByLabel('单位', { exact: true }).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]')
@@ -75,8 +122,8 @@ export function createLineEditorsToolbarScenarios(deps) {
         await page.locator('.ant-select-dropdown:visible .ant-select-item-option[title="个"]').click()
         await first.getByText('请先选择已配置精度的单位', { exact: true }).waitFor({ state: 'hidden' })
         await first.getByLabel('单价', { exact: true }).fill('2.5')
-        assert.equal(await amount.getAttribute('placeholder'), '自动计算')
-        assert.equal(Number(await amount.inputValue()), 30, '补齐合法单位后仍按原数量和单价计算金额')
+        assert.equal(await amount.getAttribute('data-empty'), null)
+        assert.equal(Number(await amount.innerText()), 30, '补齐合法单位后仍按原数量和单价计算金额')
       }
       if (key === 'quality') {
         await assertVisibleControlPlaceholdersFit(page, 'line-editor-toolbar-quality-empty-fields')
@@ -92,7 +139,7 @@ export function createLineEditorsToolbarScenarios(deps) {
       assert.equal(await scope.locator('.erp-line-editor__row-marker input').count(), 0, '行选择不增加圆圈或独立控件')
       assert.match(await host.locator('[data-line-editor-selected="true"]').innerText(), /第 1 行/u)
       await assertIndependentLineDetails(page, editor, rows.nth(1))
-      await revealLineItemDetails(rows.nth(1))
+      if (key !== 'quality') await revealLineItemDetails(rows.nth(1))
       await selectLineItem(rows.nth(1))
       assert.match(await host.locator('[data-line-editor-selected="true"]').innerText(), /第 2 行/u, '点击另一行后操作跟随所在行')
       await fields.focus()
@@ -130,7 +177,8 @@ export function createLineEditorsToolbarScenarios(deps) {
         await clickLineItemAction(rows.last(), /移除/u)
         while (await rows.count() < 8) await clickLineItemAction(first, '复制第 1 行')
         assert.equal(await rows.count(), 8)
-        assert.equal(await scope.locator('.erp-line-item-table__details-row:visible').count(), 8)
+        assert.equal(await scope.locator('.erp-line-item-table__details-row').count(), 8)
+        assert.equal(await scope.locator('.erp-line-editor__details-toggle').count(), 8)
         await selectLineItem(rows.nth(2))
         await scope.locator('.erp-line-editor__heading').scrollIntoViewIfNeeded()
       } else await selectLineItem(first)
@@ -140,6 +188,7 @@ export function createLineEditorsToolbarScenarios(deps) {
       }
       await waitForFiniteAnimations(page)
       await assertBusinessSectionTitleBands(editor)
+      await assertEditorActions(editor)
       await assertBusinessLineItemsFooterSpacing(editor)
       await assertEditorTableHeadersCentered(editor)
       await assertSharedLineTableSurface(editor)
@@ -158,7 +207,7 @@ export function createLineEditorsToolbarScenarios(deps) {
     themeMode: 'dark',
     verify: async (page) => {
       await page.getByRole('row').filter({ hasText: 'PAY-STYLE-L1' }).first().click()
-      await page.getByRole('button', { name: /选择应收 \/ 应付核销/u }).click()
+      await page.getByRole('button', { name: '入账与核销', exact: true }).click()
       const dialog = page.getByRole('dialog').filter({ hasText: '选择核销记录' })
       await dialog.waitFor()
       assert.match(await dialog.getByLabel('应收 / 应付', { exact: true }).inputValue(), /AR-STYLE-L1/u)
@@ -187,13 +236,14 @@ export function createLineEditorsToolbarScenarios(deps) {
       const field = cards.first().locator('textarea').first()
       await field.fill('手机订货要求')
       const original = await field.elementHandle()
-      await cards.first().getByRole('button', { name: /^复制/u }).click()
+      await clickLineItemAction(cards.first(), /^复制/u)
       assert.equal(await cards.count(), 3)
-      await cards.nth(1).getByRole('button', { name: /移除/u }).click()
+      await clickLineItemAction(cards.nth(1), /移除/u)
       assert.equal(await cards.count(), 2)
       assert.equal(await field.inputValue(), '手机订货要求')
       assert.equal(await field.evaluate((node, previous) => node === previous, original), true)
       await assertBusinessSectionTitleBands(editor)
+      await assertEditorActions(editor)
       await assertBusinessLineItemsFooterSpacing(editor)
       await assertSharedLineTableSurface(editor)
       await assertSharedLineActions(editor)

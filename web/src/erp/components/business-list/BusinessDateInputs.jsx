@@ -1,6 +1,7 @@
 import React from 'react'
 import { CalendarOutlined } from '@ant-design/icons'
 import { Button, DatePicker, Form } from 'antd'
+import useAnchoredPopupSpace from '@/common/components/overlay/useAnchoredPopupSpace.js'
 import {
   DATE_INPUT_DISPLAY_FORMAT,
   DATE_INPUT_VALUE_FORMAT,
@@ -9,6 +10,7 @@ import {
   parseDateInputValue,
   parseDateTimeInputValue,
 } from '../../utils/dateRange.mjs'
+import useDatePopup from './useDatePopup.js'
 
 export { default as DateRangeFilter } from './DateRangeFilter.jsx'
 
@@ -25,6 +27,8 @@ const BusinessDatePicker = React.forwardRef(
       valueFormat,
       displayFormat,
       className = '',
+      classNames,
+      popupRootClass,
       disabled,
       placeholder,
       allowClear = true,
@@ -39,11 +43,18 @@ const BusinessDatePicker = React.forwardRef(
       quickOptionsLabel = '快捷选择',
       renderExtraFooter,
       popupAlign,
+      styles,
       ...restProps
     },
     ref
   ) => {
     const [open, setOpen] = React.useState(defaultOpen)
+    const pickerRef = React.useRef(null)
+    const triggerRef = React.useRef(null)
+    React.useImperativeHandle(ref, () => pickerRef.current)
+    React.useImperativeHandle(triggerRef, () => pickerRef.current?.nativeElement)
+    const space = useAnchoredPopupSpace(open, triggerRef)
+    const { align, getPopupContainer } = useDatePopup(popupAlign)
     const pickerValue = parseValue(value)
     const handleChange = React.useCallback(
       (nextValue) => {
@@ -157,19 +168,24 @@ const BusinessDatePicker = React.forwardRef(
 
     return (
       <DatePicker
+        getPopupContainer={getPopupContainer}
         {...restProps}
-        popupAlign={{
-          offset: [0, 0],
-          ...popupAlign,
-          overflow: {
-            adjustX: true,
-            adjustY: true,
-            shiftX: true,
-            shiftY: true,
-            ...popupAlign?.overflow,
+        popupAlign={align}
+        classNames={{
+          ...classNames,
+          popup: {
+            ...classNames?.popup,
+            root: joinClassNames('erp-business-calendar-dropdown', popupRootClass, classNames?.popup?.root),
           },
         }}
-        ref={ref}
+        styles={{
+          ...styles,
+          popup: {
+            ...styles?.popup,
+            root: { ...styles?.popup?.root, '--erp-date-popup-space': space && `${space.height}px` },
+          },
+        }}
+        ref={pickerRef}
         needConfirm={false}
         showTime={showTime}
         allowClear={allowClear}
@@ -200,16 +216,7 @@ export const DateInput = React.forwardRef((props, ref) => (
   <BusinessDatePicker
     {...props}
     ref={ref}
-    classNames={{
-      ...props.classNames,
-      popup: {
-        ...props.classNames?.popup,
-        root: joinClassNames(
-          'erp-business-date-picker-dropdown',
-          props.classNames?.popup?.root || ''
-        ),
-      },
-    }}
+    popupRootClass="erp-business-date-picker-dropdown"
     displayFormat={DATE_INPUT_DISPLAY_FORMAT}
     parseValue={parseDateInputValue}
     placeholder={props.placeholder || '选择日期'}
@@ -307,16 +314,7 @@ export const DateTimeInput = React.forwardRef((props, ref) => (
       'erp-business-date-time-input',
       props.className || ''
     )}
-    classNames={{
-      ...props.classNames,
-      popup: {
-        ...props.classNames?.popup,
-        root: joinClassNames(
-          'erp-business-date-time-picker-dropdown',
-          props.classNames?.popup?.root || ''
-        ),
-      },
-    }}
+    popupRootClass="erp-business-date-time-picker-dropdown"
     displayFormat={DATE_TIME_INPUT_DISPLAY_FORMAT}
     inputReadOnly={props.inputReadOnly ?? false}
     parseValue={parseDateTimeInputValue}

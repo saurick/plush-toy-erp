@@ -21,6 +21,11 @@ export function projectGraphLineKind(edge, highlightReturns) {
   return 'base'
 }
 
+export function projectGraphFlowLineKind(edge, highlightReturns) {
+  const kind = projectGraphLineKind(edge, highlightReturns)
+  return kind === 'return' && edge.flowRole === 'return' ? 'resume' : kind
+}
+
 export function resolveProjectGraphSelection(search) {
   const params = new URLSearchParams(search)
   const requestedModel = singleValue(params, 'model')
@@ -152,15 +157,22 @@ const escapeLabel = (value) => String(value)
 
 export function buildProjectGraphChart({ direction, nodes, edges, directed }, { highlightReturns = true } = {}) {
   const lines = [`flowchart ${direction}`]
-  for (const node of nodes) lines.push(`  ${mermaidFlowNode(node.id, escapeLabel(node.label), node.shape)}`)
-  for (const edge of edges) {
+  for (const node of nodes) {
+    lines.push(`  ${mermaidFlowNode(node.id, escapeLabel(node.label), node.shape)}`)
+    if (node.flowRole === 'condition') lines.push(`  class ${node.id} diagramBranch`)
+  }
+  for (const [index, edge] of edges.entries()) {
     let connector = directed ? '-->' : '---'
     if (edge.kind === 'reference') connector = directed ? '-.->' : '-.-'
+    const flowRole = highlightReturns && edge.flowRole
+    const id = flowRole ? `ProjectEdge${index}` : ''
+    if (flowRole === 'condition') connector = '-.->'
     if (edge.label) connector = `${connector}|"${escapeLabel(edge.label)}"|`
-    lines.push(`  ${edge.from} ${connector} ${edge.to}`)
+    lines.push(`  ${edge.from} ${id ? `${id}@` : ''}${connector} ${edge.to}`)
+    if (id) lines.push(`  class ${id} ${flowRole === 'return' ? 'diagramReturnWire' : 'diagramConditionWire'}`)
   }
   const returns = edges.flatMap((edge, index) => edge.kind === 'return' ? [index] : [])
-  if (highlightReturns && returns.length) lines.push(`  linkStyle ${returns.join(',')} stroke-width:3px,stroke-dasharray:5 4`)
+  if (highlightReturns && returns.length) lines.push(`  linkStyle ${returns.join(',')} stroke-width:1.5px`)
   return lines.join('\n')
 }
 

@@ -587,6 +587,11 @@ export const businessPageFlowDefinitions = Object.freeze(
         [
           'production-progress',
           'production-progress',
+          'confirm_production_rework_handover',
+        ],
+        [
+          'production-progress',
+          'production-progress',
           'cancel_production_fact',
         ],
         [

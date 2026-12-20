@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { EditOutlined } from '@ant-design/icons'
 import { Alert, Button, Radio, Space } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import BusinessModal from '../business-list/BusinessModal.jsx'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
@@ -15,7 +15,7 @@ function productDrafts(records, productID) {
 }
 
 // Existing drafts belong to the product; no copy-origin relationship is inferred.
-export default function BOMRevisionAction({ record, canCreate, disabled, onEdit }) {
+export default function BOMRevisionAction({ record, canCreate, disabled, onEdit, listEntry = false }) {
   const [catalog, setCatalog] = useState(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -152,21 +152,22 @@ export default function BOMRevisionAction({ record, canCreate, disabled, onEdit 
     }
   }
 
-  if (!active) return null
+  if (!active && !listEntry) return null
+  const label = listEntry ? '修订草稿' : actionLabel
   return (
     <>
       <Button
         size="small"
         type="primary"
-        icon={<EditOutlined aria-hidden="true" />}
+        icon={recordActionIcons.edit}
         data-business-action-key="revise-bom"
-        aria-label={actionLabel}
-        aria-busy={busy || !current}
+        aria-label={label}
+        aria-busy={busy || (active && !current)}
         disabled={disabled}
-        loading={busy || !current}
+        loading={busy || (active && !current)}
         onClick={showDialog}
       >
-        {actionLabel}
+        {label}
       </Button>
       <BusinessModal
         size="confirm"
@@ -195,7 +196,7 @@ export default function BOMRevisionAction({ record, canCreate, disabled, onEdit 
         }
       >
         {error ? <Alert type="error" showIcon message={error} /> : null}
-        <p>当前查看：<strong>{record.version}</strong> · 已启用（只读）</p>
+        {active && <p>当前查看：<strong>{record.version}</strong> · 已启用（只读）</p>}
         {drafts.length ? (
           <>
             <p>以下为同产品的草稿，请核对版本号后选择。当前启用版本保持不变。</p>

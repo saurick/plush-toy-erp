@@ -271,6 +271,10 @@ func (d *jsonrpcDispatcher) operationalFactErrorResult(ctx context.Context, err 
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "本次完工将超过生产订单明细剩余可完工数量"}
 	case errors.Is(err, biz.ErrProductionReworkSourceInvalid):
 		return &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "返工来源与原完工记录不一致，请刷新后重试"}
+	case errors.Is(err, biz.ErrProductionReworkHandover):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "请由仓库核对原仓、批次和实物数量，再由另一位生产人员确认返工"}
+	case errors.Is(err, biz.ErrProductionReworkHandoverLocked):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "仓库已核对实物，需要修改请先取消返工草稿，再重新发起"}
 	case errors.Is(err, biz.ErrProductionReworkSourceState):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "原完工记录尚未过账或已取消，不能办理返工"}
 	case errors.Is(err, biz.ErrProductionReworkQuantityExceeded):

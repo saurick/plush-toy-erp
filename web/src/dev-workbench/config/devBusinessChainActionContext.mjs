@@ -1,6 +1,6 @@
 import { databaseDictionaryTable } from './devDatabaseDictionary.mjs'
 import { businessChainHandoffDestination, businessChainHandoffs, businessChainRelationLayer } from './devBusinessChainReading.mjs'
-import { assessBusinessChainActionHandoff, describeDevBusinessChainStep } from './devBusinessChainProjection.mjs'
+import { assessBusinessChainActionHandoff, businessChainStepStates } from './devBusinessChainProjection.mjs'
 
 const objectKinds = {
   source_document: '来源单据',
@@ -69,6 +69,6 @@ export function describeBusinessChainActionContext(catalog, chain, step) {
       definitions.has(canonicalProcessDefinition?.key))
     return selected.length ? [{ overlay, selected }] : []
   })
-  const description = describeDevBusinessChainStep(catalog, step)
-  return { input, output, upstream, downstream, handoffs, scenarios, customerPackages, description }
+  const states = businessChainStepStates(catalog, step)
+  return { input, output, upstream, downstream, handoffs, scenarios, customerPackages, states }
 }

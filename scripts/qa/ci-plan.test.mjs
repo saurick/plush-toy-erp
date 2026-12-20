@@ -34,6 +34,15 @@ test("ordinary Markdown runs the document gate without installing Web dependenci
   assert(!plan.affected.commands.some((command) => command.args.includes(CUSTOMER_ROLE_HANDBOOK_TEST)));
 });
 
+test("a Skill guide alone needs the Web parser but no browser or database", () => {
+  const plan = buildCIPlan({ files: [".agents/skills/plush-test-governance/SKILL.md"], mode: "docs", root: ROOT });
+  assert.equal(plan.effectiveMode, "docs");
+  assert.equal(plan.flags.needsWeb, true);
+  assert.equal(plan.flags.needsChromium, false);
+  assert.equal(plan.flags.needsPostgres, false);
+  assert(plan.affected.commands.some(({ args }) => args.includes("web/src/dev-workbench/config/devProjectSkills.test.mjs")));
+});
+
 test("customer role handbook inputs select its contract and locked Web dependencies", () => {
   for (const [file, mode] of [
     ["docs/customers/yoyoosun/客户交付矩阵.md", "docs"],
@@ -213,6 +222,17 @@ test("CI plan keeps local full independent from the T8 release scope", () => {
   assert.deepEqual(plan.affectedScopes, ["T0"]);
   assert.equal(plan.maxAffectedScope, "T0");
   assert.equal(plan.affected.commands.at(-1)?.scope, "LOCAL_FULL");
+});
+
+test("MCP CI prepares the viewer only when the viewer or its dependency changes", () => {
+  for (const [file, browser] of [["package-lock.json", true], ["visualization/check-browser.mjs", true], ["server.mjs", false]]) {
+    const plan = buildCIPlan({ files: ["tools/plush-erp-mcp/" + file], mode: "affected", root: ROOT });
+    assert.equal(plan.effectiveMode, "affected");
+    assert.equal(plan.flags.needsChromium, browser);
+    assert.equal(plan.flags.needsWeb, browser);
+    assert.equal(plan.flags.needsSystemTools, true);
+    assert.equal(plan.flags.needsPostgres, false);
+  }
 });
 
 test("manual full includes earlier migrations even if the last commit only changes docs", (t) => {

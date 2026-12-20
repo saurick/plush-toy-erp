@@ -359,7 +359,7 @@ const evidence = (kind, ref, summary) =>
     status: 'current_source',
   })
 
-const state = (key, label, summary) => ({ key, label, summary })
+const state = (key, label, summary, diagramCaption) => ({ key, label, summary, diagramCaption })
 
 const transition = (
   from,
@@ -486,9 +486,9 @@ const RULE_DIMENSIONS = Object.freeze({
     guard: '用料依据由生产单明细、绑定的物料清单和已保存的用量逐项核对。',
     contractRef: goConstContract('server/internal/biz/production_order.go', 'ProductionOrderMaterialRequirements'),
     states: [
-      state('NOT_REQUIRED', '无需用料快照', '这张生产单的明细都没有绑定物料清单。'),
-      state('READY', '用料依据齐全', '已保存的用料与各行绑定的物料清单对应，可以据此核对领料。'),
-      state('NEEDS_REVIEW', '用料依据待核对', '用料和生产单或物料清单对不上，需要先查清再办理领料。'),
+      state('NOT_REQUIRED', '无需用料快照', '所有明细均未绑定物料清单。'),
+      state('READY', '用料依据齐全', '用料匹配各行清单，可核对领料。'),
+      state('NEEDS_REVIEW', '用料依据待核对', '用料与生产单或清单不符，领料前先核对。'),
     ],
   }],
   'fact.production_wip_batch': [{
@@ -497,24 +497,24 @@ const RULE_DIMENSIONS = Object.freeze({
     guard: '仓库结合回货批次、入库单、待检数量和待包装数量判断当前要办的事。',
     contractRef: goConstContract('server/internal/biz/warehouse_production_work.go', 'WarehouseProductionStage'),
     states: [
-      state('AWAITING_RETURN', warehouseProductionStageLabels.AWAITING_RETURN, '外发加工的货要由仓库清点并登记收回数量。'),
-      state('AWAITING_INBOUND', warehouseProductionStageLabels.AWAITING_INBOUND, '成品入库单已开好，等仓库核对实物并入库。'),
-      state('AWAITING_QUALITY', warehouseProductionStageLabels.AWAITING_QUALITY, '还有待品质人员判定的数量。'),
-      state('AWAITING_PACKAGING', warehouseProductionStageLabels.AWAITING_PACKAGING, '还有待查货包装的数量，可查看包材是否已经确认。'),
-      state('READY', warehouseProductionStageLabels.READY, '当前没有待检或待包装数量，可以核对出货条件。'),
-      state('COMPLETED', warehouseProductionStageLabels.COMPLETED, '成品入库已办完，或这批回货已走完当前仓库步骤。'),
-      state('REJECTED', warehouseProductionStageLabels.REJECTED, '关联批次未通过检验，等核对异常处置。'),
-      state('CANCELLED', warehouseProductionStageLabels.CANCELLED, '对应的回货批次或成品入库记录已取消。'),
+      state('AWAITING_RETURN', warehouseProductionStageLabels.AWAITING_RETURN, '仓库清点并登记回货量。'),
+      state('AWAITING_INBOUND', warehouseProductionStageLabels.AWAITING_INBOUND, '已开单，待仓库核实入库。'),
+      state('AWAITING_QUALITY', warehouseProductionStageLabels.AWAITING_QUALITY, '仍有数量待品质判定。'),
+      state('AWAITING_PACKAGING', warehouseProductionStageLabels.AWAITING_PACKAGING, '待查货包装，可查包材确认情况。'),
+      state('READY', warehouseProductionStageLabels.READY, '无待检、待包装数量，可核对出货条件。'),
+      state('COMPLETED', warehouseProductionStageLabels.COMPLETED, '成品已入库或本批回货仓库步骤已完成。'),
+      state('REJECTED', warehouseProductionStageLabels.REJECTED, '批次检验未通过，待核对处置。'),
+      state('CANCELLED', warehouseProductionStageLabels.CANCELLED, '回货批次或成品入库已取消。'),
     ],
   }],
   'process.instance': [{
     key: 'resolution_kind',
     label: '流程结束结果',
     states: [
-      state('succeeded', '成功结束', '这次流程按预期办完。'),
-      state('rejected', '驳回结束', '审批人驳回了本次申请，流程已经结束。'),
-      state('cancelled', '取消结束', '来源业务取消，这次流程随之结束。'),
-      state('compensated', '补偿结束', '先前生效的业务影响已经抵消，流程据此结束。'),
+      state('succeeded', '成功结束', '流程按预期完成。'),
+      state('rejected', '驳回结束', '审批人已驳回申请。'),
+      state('cancelled', '取消结束', '随来源业务取消。'),
+      state('compensated', '补偿结束', '已抵消先前的业务影响。'),
     ],
     guard: '实例 completed 必须结合结束结果、原因和时间阅读。来源取消或正式补偿可更新已结束实例的结果，不重开或重放领域副作用。',
     contractRef: entCheckContract('server/internal/data/model/schema/process_instance.go', 'process_instances_resolution_allowed', 'resolution_kind'),
@@ -526,16 +526,16 @@ const RULE_DIMENSIONS = Object.freeze({
     contractRef: goConstContract('server/internal/biz/process_runtime.go', 'ProcessBlockKind'),
     states: [
       state('manual', '人工暂停', '经办人主动暂停了这一步。'),
-      state('domain_command', '业务操作受阻', '系统办理关联单据时遇到阻碍，需要查对应记录。'),
+      state('domain_command', '业务操作受阻', '关联单据办理失败，查对应记录。'),
       state('overdue', '超过期限', '已超过这一步的办理期限。'),
-      state('rejection_without_route', '退回后无去向', '审批已拒绝，当前流程没有可接着走的退回步骤。'),
+      state('rejection_without_route', '退回后无去向', '审批已拒绝，流程无退回路径。'),
     ],
   }, {
     key: 'domain_command_result_state',
     label: '领域命令执行结果',
     states: [
-      state('succeeded', '执行成功', '系统已记下这次办理成功的结果。'),
-      state('blocked', '执行受阻', '这次办理遇到问题，需要查明原因后再处理。'),
+      state('succeeded', '执行成功', '已记录成功回执。'),
+      state('blocked', '执行受阻', '查清阻碍后再处理。'),
     ],
     guard: '结果属于一次节点尝试的持久回执；受阻恢复不删除旧回执或假定副作用未发生。',
     contractRef: goConstContract('server/internal/biz/process_runtime.go', 'ProcessDomainCommandResultState'),
@@ -544,10 +544,10 @@ const RULE_DIMENSIONS = Object.freeze({
     key: 'domain_command_effect_state',
     label: '领域副作用与补偿',
     states: [
-      state('unknown', '影响待确认', '还需要查证这次操作是否影响了业务。'),
-      state('none', '没有业务副作用', '已确认这次尝试没有改变业务记录。'),
-      state('applied', '业务影响已生效', '这次操作已经改变了对应业务记录。'),
-      state('compensated', '业务影响已补偿', '先前生效的操作已通过正式的撤销或冲销抵消。'),
+      state('unknown', '影响待确认', '待查证实际业务影响。'),
+      state('none', '没有业务副作用', '已确认业务记录未变。'),
+      state('applied', '业务影响已生效', '业务记录已变更。'),
+      state('compensated', '业务影响已补偿', '已通过撤销或冲销抵消影响。'),
     ],
     guard: '这些是结果维度，不是顺序步骤。已生效影响经正式取消或冲正、精确回执校验后才能记为已补偿；恢复必须验证下游安全并撤回受影响任务，不能重放原命令。',
     contractRef: goConstContract('server/internal/biz/process_runtime.go', 'ProcessDomainCommandEffectState'),
@@ -558,8 +558,8 @@ const RULE_DIMENSIONS = Object.freeze({
     label: '质检判定结果',
     states: [
       state('PASS', '合格', '检验达到接收标准。'),
-      state('REJECT', '不合格', '本次检验判定不符合接收要求。'),
-      state('CONCESSION', '让步接收', '存在偏差，已按让步条件同意接收。'),
+      state('REJECT', '不合格', '未达接收标准。'),
+      state('CONCESSION', '让步接收', '存在偏差，按让步条件接收。'),
     ],
     guard: '检验生命周期与判定结果分开：PASSED 可对应 PASS 或 CONCESSION，不能把让步接收显示成普通合格；无结论时不推测结果。',
     contractRef: entCheckContract('server/internal/data/model/schema/quality_inspection.go', 'quality_inspections_result_allowed', 'result'),
@@ -568,7 +568,7 @@ const RULE_DIMENSIONS = Object.freeze({
     key: 'module_availability',
     label: '模块可用状态',
     states: [
-      state('enabled', '可读写', '该模块允许按岗位权限查看和办理业务。'),
+      state('enabled', '可读写', '按岗位权限查阅和办理。'),
       state('read_only', '只读', '该模块只开放查看。'),
       state('disabled', '停用', '当前配置已停用该模块。'),
     ],
@@ -642,6 +642,7 @@ function normalizeFlow(definition) {
         key: item.key,
         label: item.label,
         summary: item.summary || '',
+        diagramCaption: item.diagramCaption,
         initial: initialStates.includes(item.key),
         terminal: terminalStates.includes(item.key),
         sourceRefs: freezeStrings(
@@ -861,15 +862,15 @@ function draftPostedCancelledDefinition({
     label,
     summary: `${label}从草稿过账；取消会保留正式冲销或处置证据。`,
     states: [
-      state('DRAFT', '草稿', `这张${label}单已经填写，等核对后办理。`),
+      state('DRAFT', '草稿', '已填单，待核对办理。'),
       state('POSTED', '已过账', postedMeaning),
-      state('CANCELLED', '已取消', `这张${label}单已经撤销，可查原记录和撤销依据。`),
+      state('CANCELLED', '已取消', '原记录与撤销依据可查。'),
     ],
     initialStates: ['DRAFT'],
     terminalStates: ['CANCELLED'],
     transitions: [
       transition('DRAFT', 'POSTED', {
-        guard: '来源、数量、版本和幂等条件由领域 usecase 校验。',
+        guard: '核对来源、数量、版本和重复请求。',
         action: postAction,
         permission: [postPermission],
         factBoundary: 'fact_ledger',
@@ -913,7 +914,7 @@ function immutableRedEntryDefinition({ key, label, sourceRefs, summary, postedMe
     terminalStates: ['POSTED', 'REVERSED'],
     transitions: [],
     transitionAuthority: 'object-specific',
-    guard: '原记录不可变；REVERSED 是引用原记录的新反向事实，不是原行改状态。',
+    guard: '反向记录引用原记录，不修改原行状态。',
     factBoundary: 'immutable_red_entry_fact',
     sourceRefs,
     evidence: [
@@ -930,13 +931,14 @@ const FLOW_DEFINITIONS = [
     scopeKey: 'source_document',
     kind: 'state_machine',
     label: '工程用料审批',
+    guard: '按订单和已确认 BOM 冻结应需数量，库存与在途不自动抵扣。',
     summary:
       '按订单和已确认 BOM 冻结应需数量，老板、财务两级审核后按厂商生成采购订单；库存与在途不自动抵扣。',
     states: [
-      state('SUBMITTED', '待老板审核', '工程已提交用料，等老板核准。'),
-      state('BOSS_APPROVED', '待财务审核', '老板已经同意，轮到财务核对用料。'),
-      state('APPROVED', '已批准采购', '财务已批准，系统按供应商生成对应采购单。'),
-      state('REJECTED', '已退回', '审核人退回用料，工程要按原因修改后再提交。'),
+      state('SUBMITTED', '待老板审核', '工程已提交用料。', '工程提交用料'),
+      state('BOSS_APPROVED', '待财务审核', '老板已核准，财务复核。'),
+      state('APPROVED', '已批准采购', '财务批准后按供应商分单。', '按供应商生成采购单'),
+      state('REJECTED', '已退回', '工程按退回原因修改后重提。', '工程修改后重提'),
     ],
     initialStates: ['SUBMITTED'],
     terminalStates: ['APPROVED', 'REJECTED'],
@@ -992,11 +994,11 @@ const FLOW_DEFINITIONS = [
     label: '销售订单',
     summary: '销售承诺从草稿、提交、生效到关闭或取消。',
     states: [
-      state('draft', '草稿', '销售正在整理客户要什么、多少件、何时交货。'),
-      state('submitted', '已提交', '订单已交给相关岗位受理，等待生效。'),
-      state('active', '已生效', '订单已经确认，可以按单准备生产和交付。'),
-      state('closed', '已关闭', '这张订单的后续履约已结束，记录可供查阅。'),
-      state('canceled', '已取消', '这张订单已撤销，后续不再按它办理。'),
+      state('draft', '草稿', '销售填写产品、数量和交期。'),
+      state('submitted', '已提交', '等待受理生效。'),
+      state('active', '已生效', '可按单准备生产和交付。', '准备生产与交付'),
+      state('closed', '已关闭', '履约结束，记录可查。'),
+      state('canceled', '已取消', '停止按本单办理。'),
     ],
     initialStates: ['draft'],
     terminalStates: ['closed', 'canceled'],
@@ -1008,37 +1010,37 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'source_document_only',
       }),
       transition('submitted', 'active', {
-        guard: '销售审批节点完成后，由 ProcessRuntime 白名单命令生效。',
+        guard: '审批节点完成后，由流程中获准的命令生效。',
         action: 'SalesOrderUsecase.ActivateSalesOrderForProcessCommand',
         permission: [PermissionCode.SALES_ORDER_ACTIVATE, PermissionCode.WORKFLOW_TASK_APPROVE],
         factBoundary: 'source_document_only',
       }),
       transition('draft', 'canceled', {
-        guard: '仅允许通过销售订单取消 usecase。',
+        guard: '仅从销售订单办理取消。',
         action: 'cancel_sales_order',
         permission: [PermissionCode.SALES_ORDER_CANCEL],
         factBoundary: 'source_document_only',
       }),
       transition('submitted', 'canceled', {
-        guard: '仅允许通过销售订单取消 usecase。',
+        guard: '仅从销售订单办理取消。',
         action: 'cancel_sales_order',
         permission: [PermissionCode.SALES_ORDER_CANCEL],
         factBoundary: 'source_document_only',
       }),
       transition('active', 'closed', {
-        guard: '关闭条件由销售订单领域 usecase 校验。',
+        guard: '按销售关单规则核对履约量与关联单据。',
         action: 'close_sales_order',
         permission: [PermissionCode.SALES_ORDER_CLOSE],
         factBoundary: 'source_document_only',
       }),
       transition('active', 'canceled', {
-        guard: '取消条件由销售订单领域 usecase 校验。',
+        guard: '按销售取消规则核对出货、生产与预留。',
         action: 'cancel_sales_order',
         permission: [PermissionCode.SALES_ORDER_CANCEL],
         factBoundary: 'source_document_only',
       }),
     ],
-    guard: '只有 draft 可编辑；状态变化不能证明任何 Fact 已过账。',
+    guard: '仅草稿可编辑，过账结果另查业务单据。',
     factBoundary: 'source_document_only',
     sourceRefs: [
       'server/internal/core/status/sales_order.go',
@@ -1061,11 +1063,11 @@ const FLOW_DEFINITIONS = [
     label: '销售订单余量改期',
     summary: '同一订单明细可保留多次余量改期申请，确认后按当时实际尚待交付的数量调整交期承诺。',
     states: [
-      state('pending', '待确认', '保留当前承诺，等待有权限的其他经办人核对待交数量。'),
-      state('confirmed', '已生效', '新日期适用于确认当时的待交余量。'),
-      state('no_remainder', '已交齐', '明细已无待交数量，结束这次申请。'),
-      state('source_closed', '来源已结束', '订单或明细已结束，记录这次申请的结案依据。'),
-      state('quantity_reopened', '待交范围扩大', '待交数量增加或发生出货冲正，按最新范围重新申请。'),
+      state('pending', '待确认', '保留原承诺，待其他授权人核对余量。'),
+      state('confirmed', '已生效', '新交期仅适用确认时的待交量。', '仅调整待交余量'),
+      state('no_remainder', '已交齐', '余量为零，申请结束。'),
+      state('source_closed', '来源已结束', '按订单或明细的结束依据结案。'),
+      state('quantity_reopened', '待交范围扩大', '增量或出货冲正后按新范围重新申请。', '按新余量重新申请'),
     ],
     initialStates: ['pending'],
     terminalStates: ['confirmed', 'no_remainder', 'source_closed', 'quantity_reopened'],
@@ -1097,10 +1099,10 @@ const FLOW_DEFINITIONS = [
     label: '采购订单',
     summary: '采购承诺从草稿、提交、批准到关闭或取消。',
     states: [
-      state('draft', '草稿', '采购正在填写要买的材料、数量和供应商。'),
-      state('submitted', '已提交', '采购要求已经提交，等审批。'),
-      state('approved', '已批准', '采购已获准，可以按仍开放的明细收货。'),
-      state('closed', '已关闭', '这张采购单已经收尾，剩余明细不再继续收货。'),
+      state('draft', '草稿', '采购填写材料、数量和供应商。'),
+      state('submitted', '已提交', '等待采购审批。'),
+      state('approved', '已批准', '可按开放明细收货。', '按开放明细收货'),
+      state('closed', '已关闭', '剩余明细停止收货。'),
       state('canceled', '已取消', '这张采购单已撤销。'),
     ],
     initialStates: ['draft', 'approved'],
@@ -1119,25 +1121,25 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'source_document_only',
       }),
       transition('draft', 'canceled', {
-        guard: '取消条件由采购订单领域 usecase 校验。',
+        guard: '按采购取消规则核对关联收货单。',
         action: 'cancel_purchase_order',
         permission: [PermissionCode.PURCHASE_ORDER_UPDATE],
         factBoundary: 'source_document_only',
       }),
       transition('submitted', 'canceled', {
-        guard: '取消条件由采购订单领域 usecase 校验。',
+        guard: '按采购取消规则核对关联收货单。',
         action: 'cancel_purchase_order',
         permission: [PermissionCode.PURCHASE_ORDER_UPDATE],
         factBoundary: 'source_document_only',
       }),
       transition('approved', 'closed', {
-        guard: '关闭条件由采购订单领域 usecase 校验。',
+        guard: '按采购关单规则核对有效收货量与供应流程。',
         action: 'close_purchase_order',
         permission: [PermissionCode.PURCHASE_ORDER_UPDATE],
         factBoundary: 'source_document_only',
       }),
       transition('approved', 'canceled', {
-        guard: '取消条件由采购订单领域 usecase 校验。',
+        guard: '按采购取消规则核对关联收货单。',
         action: 'cancel_purchase_order',
         permission: [PermissionCode.PURCHASE_ORDER_UPDATE],
         factBoundary: 'source_document_only',
@@ -1166,10 +1168,10 @@ const FLOW_DEFINITIONS = [
     label: '委外订单',
     summary: '委外承诺从草稿、提交、确认到关闭或取消。',
     states: [
-      state('draft', '草稿', '正在拟定外发给哪家工厂、做什么和做多少。'),
-      state('submitted', '已提交', '加工合同已提交，等确认。'),
-      state('confirmed', '已确认', '合同已确认，可按合同办理发料或工序外发。'),
-      state('closed', '已关闭', '这份合同的后续加工业务已经收尾。'),
+      state('draft', '草稿', '填写加工厂、加工内容和数量。'),
+      state('submitted', '已提交', '等待确认加工合同。'),
+      state('confirmed', '已确认', '可按合同发料或外发工序。', '可发料或外发'),
+      state('closed', '已关闭', '合同加工已结束。'),
       state('canceled', '已取消', '这份加工合同已撤销。'),
     ],
     initialStates: ['draft'],
@@ -1188,25 +1190,25 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'source_document_only',
       }),
       transition('draft', 'canceled', {
-        guard: '取消条件由委外订单 usecase 校验。',
+        guard: '按委外取消规则核对发料、回货和在制批次。',
         action: 'cancel_outsourcing_order',
         permission: [PermissionCode.OUTSOURCING_ORDER_UPDATE],
         factBoundary: 'source_document_only',
       }),
       transition('submitted', 'canceled', {
-        guard: '取消条件由委外订单 usecase 校验。',
+        guard: '按委外取消规则核对发料、回货和在制批次。',
         action: 'cancel_outsourcing_order',
         permission: [PermissionCode.OUTSOURCING_ORDER_UPDATE],
         factBoundary: 'source_document_only',
       }),
       transition('confirmed', 'closed', {
-        guard: '关闭条件由委外订单 usecase 校验。',
+        guard: '按委外关单规则核对批次、发料与结清量。',
         action: 'close_outsourcing_order',
         permission: [PermissionCode.OUTSOURCING_ORDER_UPDATE],
         factBoundary: 'source_document_only',
       }),
       transition('confirmed', 'canceled', {
-        guard: '取消条件由委外订单 usecase 校验。',
+        guard: '按委外取消规则核对发料、回货和在制批次。',
         action: 'cancel_outsourcing_order',
         permission: [PermissionCode.OUTSOURCING_ORDER_UPDATE],
         factBoundary: 'source_document_only',
@@ -1234,10 +1236,10 @@ const FLOW_DEFINITIONS = [
     label: '生产订单',
     summary: '生产承诺从草稿发布，随后关闭或受事实门禁取消。',
     states: [
-      state('DRAFT', '草稿', '正在准备生产任务，尚未下达。'),
-      state('RELEASED', '已发布', '生产任务已经下达，可以安排工序和批次。'),
-      state('CLOSED', '已关闭', '这张生产单已经收尾。'),
-      state('CANCELLED', '已取消', '生产安排已撤销，该单停止执行。'),
+      state('DRAFT', '草稿', '生产任务尚未下达。'),
+      state('RELEASED', '已发布', '可安排工序和批次。', '可排工序与批次'),
+      state('CLOSED', '已关闭', '本单生产结束。'),
+      state('CANCELLED', '已取消', '停止执行生产安排。'),
     ],
     initialStates: ['DRAFT'],
     terminalStates: ['CLOSED', 'CANCELLED'],
@@ -1250,25 +1252,25 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'source_document_only',
       }),
       transition('RELEASED', 'CLOSED', {
-        guard: '关闭前校验 WIP、事实和关联任务门禁。',
+        guard: '关闭前核对在制批次、业务记录和关联任务。',
         action: 'close_production_order',
         permission: [PermissionCode.PMC_PLAN_UPDATE],
         factBoundary: 'source_document_only',
       }),
       transition('DRAFT', 'CANCELLED', {
-        guard: '取消必须提供正式原因并走生产订单 receipt。',
+        guard: '取消须填写原因并留存生产订单回执。',
         action: 'cancel_production_order',
         permission: [PermissionCode.PMC_PLAN_UPDATE],
         factBoundary: 'source_document_only',
       }),
       transition('RELEASED', 'CANCELLED', {
-        guard: '存在生效事实、WIP 或关联任务时失败关闭。',
+        guard: '有生效记录、在制批次或关联任务时禁止取消。',
         action: 'cancel_production_order',
         permission: [PermissionCode.PMC_PLAN_UPDATE],
         factBoundary: 'source_document_only',
       }),
     ],
-    guard: '状态变化受 version、幂等 receipt 和事实关联门禁约束。',
+    guard: '变更前核对版本、重复请求回执和关联业务记录。',
     factBoundary: 'source_document_only',
     sourceRefs: [
       'server/internal/biz/production_order.go',
@@ -1296,16 +1298,16 @@ const FLOW_DEFINITIONS = [
     label: '销售 / 采购 / 委外订单行',
     summary: '订单行共享开放、关闭、取消词汇，但不存在跨源单的通用迁移器。',
     states: [
-      state('open', '开放', '这行商品或材料还可按剩余数量继续办理。'),
-      state('closed', '已关闭', '这行已经收尾，余量不再继续履行。'),
-      state('canceled', '已取消', '这一行已撤销，请按单上其他有效明细办理。'),
+      state('open', '开放', '可按本行余量办理。'),
+      state('closed', '已关闭', '剩余数量停止履行。'),
+      state('canceled', '已取消', '本行撤销，其他有效行可继续办理。'),
     ],
     initialStates: ['open'],
     terminalStates: ['closed', 'canceled'],
     transitions: [],
     transitionAuthority: 'object-specific',
     linearLifecycle: false,
-    guard: '行状态由所属源单 usecase 维护；目录不得伪造统一行级动作。',
+    guard: '每行按所属单据的规则办理。',
     factBoundary: 'source_document_item_only',
     sourceRefs: [
       'server/internal/core/status/sales_order.go',
@@ -1333,9 +1335,9 @@ const FLOW_DEFINITIONS = [
     label: 'BOM 版本',
     summary: 'BOM 版本可以从草稿激活或归档，并允许归档版本重新激活。',
     states: [
-      state('DRAFT', '草稿', '工程正在编制这版产品用料。'),
-      state('ACTIVE', '生效', '这版用料清单已生效，可供业务选用。'),
-      state('ARCHIVED', '已归档', '这版清单已收存，历史用料仍可追查。'),
+      state('DRAFT', '草稿', '工程编制用料。'),
+      state('ACTIVE', '生效', '业务可选用此版本。'),
+      state('ARCHIVED', '已归档', '保留历史用料供追查。', '保留历史用料'),
     ],
     initialStates: ['DRAFT'],
     terminalStates: [],
@@ -1393,15 +1395,15 @@ const FLOW_DEFINITIONS = [
     label: '主数据启停规则',
     summary: '材料、产品、客户、供应商与仓库按各自后端规则启停；BOM 归档见 BOM 版本规则。',
     states: [
-      state('active', '启用', '办理新业务时，可按使用条件选用这条资料。'),
-      state('inactive', '停用', '这条资料已停止供新业务选用，旧单仍可查。'),
+      state('active', '启用', '新业务可按条件选用。'),
+      state('inactive', '停用', '停止新引用，旧单可查。'),
     ],
     initialStates: [],
     terminalStates: [],
     transitions: [],
     transitionAuthority: 'object-specific',
     linearLifecycle: false,
-    guard: '启停保留历史引用；仓库另查库存与默认仓依赖。按对象查看启停条件，本页不提供启停操作。',
+    guard: '停用保留历史引用，仓库另查库存和默认仓设置。',
     factBoundary: 'master_data_only',
     sourceRefs: [STATUS_INDEX_DOC],
     evidence: [
@@ -1415,35 +1417,35 @@ const FLOW_DEFINITIONS = [
     label: 'Workflow 协同任务',
     summary: '任务表达可执行、阻塞、完成、退回或系统撤回；任务完成不替代业务事实。',
     states: [
-      state('ready', '可执行', '已经轮到对应岗位办理这件事。'),
-      state('blocked', '阻塞', '暂时还办不了，例如正在等来料检验结果。'),
-      state('done', '已完成', '岗位已经办完这件事，实际入库、出货或账款到对应单据查看。'),
-      state('rejected', '已退回', '经办人退回了这件事，可以查看退回原因。'),
-      state('withdrawn', '已撤回', '来源业务或流程已收回这件待办。'),
+      state('ready', '可执行', '轮到责任岗位办理。'),
+      state('blocked', '阻塞', '等待条件满足，如来料检验完成。'),
+      state('done', '已完成', '岗位已办完，入库、出货和账款另查单据。', '业务结果另查单据'),
+      state('rejected', '已退回', '经办人已退回，原因可查。'),
+      state('withdrawn', '已撤回', '来源业务或流程已撤回待办。'),
     ],
     initialStates: ['ready', 'blocked'],
     terminalStates: ['done', 'rejected', 'withdrawn'],
     transitions: [
       transition('ready', 'blocked', {
-        guard: '必须提供非空阻塞原因、version 和幂等键。',
+        guard: '须提供受阻原因、当前版本和幂等键。',
         action: 'block_task_action',
         permission: [PermissionCode.WORKFLOW_TASK_UPDATE],
         factBoundary: 'workflow_only',
       }),
       transition('ready', 'done', {
-        guard: '同时校验任务类型、责任池、owner/assignee、version 和幂等。',
+        guard: '核对任务类型、责任池、负责人、办理人、版本和幂等键。',
         action: 'complete_task_action',
         permission: [PermissionCode.WORKFLOW_TASK_COMPLETE, PermissionCode.WORKFLOW_TASK_APPROVE],
         factBoundary: 'workflow_only',
       }),
       transition('ready', 'rejected', {
-        guard: '必须提供非空退回原因、version 和幂等键。',
+        guard: '须提供退回原因、当前版本和幂等键。',
         action: 'reject_task_action',
         permission: [PermissionCode.WORKFLOW_TASK_REJECT],
         factBoundary: 'workflow_only',
       }),
       transition('blocked', 'ready', {
-        guard: '处理说明选填；校验责任权限、version 和幂等键，清理当前阻塞原因并保留历史记录；仅恢复任务待处理。',
+        guard: '核对责任权限、版本和幂等键，说明选填。仅恢复待处理，清除当前受阻原因并保留历史。',
         action: 'resume_task_action',
         permission: [PermissionCode.WORKFLOW_TASK_UPDATE],
         factBoundary: 'workflow_only',
@@ -1465,7 +1467,7 @@ const FLOW_DEFINITIONS = [
       })),
     ],
     guard:
-      '岗位待办显示谁还需要处理这件事。由单据派发的待办随来源重新核对，图中标有专用恢复动作。库存和欠款分别查看对应单据。',
+      '单据待办随来源重新核对，库存和欠款另查对应单据。',
     factBoundary: 'workflow_only',
     sourceRefs: [
       'server/internal/biz/workflow_metadata.go',
@@ -1499,7 +1501,7 @@ const FLOW_DEFINITIONS = [
     transitions: [],
     transitionAuthority: 'derived-only',
     linearLifecycle: false,
-    guard: '只有受控任务动作、ProcessRuntime 或领域 usecase 可以生产投影。',
+    guard: '各来源共用进度名称，实际顺序取决于业务。',
     factBoundary: 'read_only_projection',
     schemaStatusRefs: [
       schemaStatusRef(
@@ -1537,9 +1539,9 @@ const FLOW_DEFINITIONS = [
     label: 'ProcessRuntime 实例',
     summary: '流程受阻可恢复；结束时另记成功、驳回、取消或补偿结果。',
     states: [
-      state('active', '运行中', '这次流程正在推进，可查看目前轮到哪一步。'),
-      state('completed', '已结束', '这次流程已经结束，具体是办成、驳回、取消还是抵消后结束，要看结束结果。'),
-      state('blocked', '已阻塞', '流程遇到了阻碍，等负责岗位处理后继续。'),
+      state('active', '运行中', '可查看当前步骤。'),
+      state('completed', '已结束', '另查成功、驳回、取消或补偿结果。', '另查结束结果'),
+      state('blocked', '已阻塞', '待责任岗位排除阻碍。'),
     ],
     initialStates: ['active'],
     terminalStates: ['completed'],
@@ -1548,19 +1550,19 @@ const FLOW_DEFINITIONS = [
         label: '结束流程',
         outcomeDimensionKey: 'resolution_kind',
         outcomeKeys: ['succeeded', 'rejected', 'cancelled', 'compensated'],
-        guard: '选定路径按冻结流程合同结算后结束；来源取消或补偿恢复也可终止。必须同时读取 resolution_kind、原因与时间，completed 不表示一定成功。',
+        guard: '按冻结路径结算、来源取消或补偿恢复后结束。须查结束结果、原因与时间。',
         action: 'ProcessRuntimeUsecase.CompleteProcessInstance',
         permission: [],
         factBoundary: 'orchestration_only',
       }),
       transition('active', 'blocked', {
-        guard: '节点或领域命令失败关闭时，runtime 原子阻塞实例。',
+        guard: '节点或业务命令失败且须停止时，同一事务阻塞流程。',
         action: 'ProcessRuntimeUsecase.BlockProcessInstance',
         permission: [],
         factBoundary: 'orchestration_only',
       }),
       transition('blocked', 'active', {
-        guard: '仅受控恢复动作，校验实例、节点和任务版本并记录非空恢复原因；保留原 attempt。',
+        guard: '恢复须核对实例、节点与任务版本，填写原因并保留原尝试。',
         action: 'ProcessRuntimeUsecase.ResumeBlockedProcess',
         permission: [],
         factBoundary: 'orchestration_only',
@@ -1576,7 +1578,7 @@ const FLOW_DEFINITIONS = [
         sourceRefs: ['server/internal/data/process_runtime_source_resolution.go', 'server/internal/data/process_runtime_repo.go'],
       }),
     ],
-    guard: '实例状态由 runtime 内部推进，外部没有通用 set_status。',
+    guard: '流程自动推进，结束时另查结果、原因和时间。',
     factBoundary: 'orchestration_only',
     sourceRefs: [
       'server/internal/biz/process_runtime.go',
@@ -1605,33 +1607,33 @@ const FLOW_DEFINITIONS = [
     states: [
       state('waiting', '等待中', '前面的步骤还没走到这里。'),
       state('active', '运行中', '当前轮到这一步办理。'),
-      state('completed', '已完成', '这一步已办完，后续走向取决于办理结果。'),
-      state('blocked', '已阻塞', '这一步遇到了问题，原因和处理进展可查。'),
+      state('completed', '已完成', '按办理结果决定后续路径。', '按结果分流'),
+      state('blocked', '已阻塞', '可查受阻原因和处理进度。'),
       state('withdrawn', '已撤回', '流程已收回这一步待办。'),
     ],
     initialStates: ['waiting'],
     terminalStates: ['completed', 'withdrawn'],
     transitions: [
       transition('waiting', 'active', {
-        guard: '由 runtime 根据上游结果和冻结定义激活。',
+        guard: '按上游结果和冻结的流程定义激活。',
         action: 'ProcessRuntimeUsecase.ActivateProcessNodeInstance',
         permission: [],
         factBoundary: 'orchestration_only',
       }),
       transition('active', 'completed', {
-        guard: '必须具备节点 outcome；领域命令还需 durable result 证据。',
+        guard: '须有节点结果，业务命令另需已保存的执行回执。',
         action: 'ProcessRuntimeUsecase.CompleteProcessNodeInstance',
         permission: [],
         factBoundary: 'orchestration_only',
       }),
       transition('active', 'blocked', {
-        guard: '阻塞原因、version 与领域命令 fingerprint 必须一致。',
+        guard: '受阻原因、版本与业务命令指纹须一致。',
         action: 'ProcessRuntimeUsecase.BlockProcessNodeAndInstance',
         permission: [],
         factBoundary: 'orchestration_only',
       }),
       transition('blocked', 'active', {
-        guard: '仅恢复原 attempt；必须记录恢复原因、操作者和 version。',
+        guard: '仅恢复原尝试，须记录原因、操作者和版本。',
         action: 'ProcessRuntimeUsecase.ResumeBlockedProcess',
         permission: [],
         factBoundary: 'orchestration_only',
@@ -1658,7 +1660,7 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'orchestration_only',
       }),
     ],
-    guard: 'node completed 只表示节点结算，不替代领域 Fact。',
+    guard: '节点完成仅表示本步结算，业务结果另查单据。',
     factBoundary: 'orchestration_only',
     sourceRefs: [
       'server/internal/biz/process_runtime.go',
@@ -1679,6 +1681,7 @@ const FLOW_DEFINITIONS = [
       key: 'fact.purchase_receipt',
       label: '采购入库',
       postedMeaning: '实际接收入库的数量已加入库存。',
+      postedCaption: '实收计入库存',
       schemaPath: 'server/internal/data/model/schema/purchase_receipt.go',
       postAction: 'post_purchase_receipt',
       firstPostGuard: '首次确认仅入账已通过检验或获准接收的明细；未决行留在原单。',
@@ -1692,7 +1695,8 @@ const FLOW_DEFINITIONS = [
     {
       key: 'fact.purchase_return',
       label: '采购退货',
-      postedMeaning: '已经按退货明细从采购库存中扣回相应数量。',
+      postedMeaning: '按退货明细扣回库存。',
+      postedCaption: '扣回退货数量',
       schemaPath: 'server/internal/data/model/schema/purchase_return.go',
       postAction: 'post_purchase_return',
       cancelAction: 'cancel_purchase_return',
@@ -1702,7 +1706,8 @@ const FLOW_DEFINITIONS = [
     {
       key: 'fact.purchase_receipt_adjustment',
       label: '采购入库调整',
-      postedMeaning: '入库数量的差额已计入库存，可查到关联的原入库单。',
+      postedMeaning: '差额已入账，可追溯原入库单。',
+      postedCaption: '差额计入库存',
       schemaPath:
         'server/internal/data/model/schema/purchase_receipt_adjustment.go',
       postAction: 'post_purchase_receipt_adjustment',
@@ -1717,9 +1722,9 @@ const FLOW_DEFINITIONS = [
     label: item.label,
     summary: `${item.label}使用草稿、过账和取消的正式事实生命周期。`,
     states: [
-      state('DRAFT', '草稿', `这张${item.label}单已经填写，等核对后办理。`),
-      state('POSTED', '已过账', item.postedMeaning),
-      state('CANCELLED', '已取消', `这张${item.label}单已经撤销，可查原记录和撤销依据。`),
+      state('DRAFT', '草稿', '已填单，待核对办理。'),
+      state('POSTED', '已过账', item.postedMeaning, item.postedCaption),
+      state('CANCELLED', '已取消', '原记录与撤销依据可查。'),
     ],
     initialStates: ['DRAFT'],
     terminalStates: ['CANCELLED'],
@@ -1748,7 +1753,7 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'fact_ledger',
       }),
       transition('POSTED', 'CANCELLED', {
-        guard: '取消已过账事实必须在同一事实链写 REVERSAL。',
+        guard: '取消已过账记录须在原业务链追加冲正。',
         action: item.cancelAction,
         permission: item.cancelPermission,
         factBoundary: 'fact_ledger',
@@ -1783,10 +1788,10 @@ const FLOW_DEFINITIONS = [
     summary:
       '来料登记自动建立待检记录；IQC 逐项记录要求、实测、全检或抽检与结果，再办理判定。',
     states: [
-      state('DRAFT', '草稿', '已经开了检验单，等补齐并提交。'),
-      state('SUBMITTED', '已提交', '检验单已提交，等品质人员给出结论。'),
-      state('PASSED', '已通过', '品质已同意接收，具体看结果是合格还是让步接收。'),
-      state('REJECTED', '不通过', '品质判定无法接收，按来源办理退货、返工等处置。'),
+      state('DRAFT', '草稿', '待补齐并提交检验单。'),
+      state('SUBMITTED', '已提交', '待品质判定。'),
+      state('PASSED', '已通过', '核对合格或让步接收。', '合格或让步接收'),
+      state('REJECTED', '不通过', '按来源办理退货、返工等处置。', '按来源处置'),
       state('CANCELLED', '已取消', '这次检验已撤销。'),
     ],
     initialStates: ['DRAFT', 'SUBMITTED'],
@@ -1824,7 +1829,7 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'fact_ledger',
       }),
     ],
-    guard: 'Workflow 质检任务完成不等于 Quality Fact 已判定。',
+    guard: '质检结论以检验单判定为准。',
     factBoundary: 'fact_ledger',
     schemaStatusRefs: [
       schemaStatusRef(
@@ -1852,9 +1857,9 @@ const FLOW_DEFINITIONS = [
     label: '出货单',
     summary: '出货单由草稿确认出货；取消时写库存 REVERSAL。',
     states: [
-      state('DRAFT', '草稿', '仓库已开出货单，等核对货物和放行条件。'),
-      state('SHIPPED', '已出货', '货物已按这张单出库，出货数量和库存扣减已登记。'),
-      state('CANCELLED', '已取消', '这次出货已撤销，若已出库则会留下库存冲回记录。'),
+      state('DRAFT', '草稿', '待核对货物与放行条件。'),
+      state('SHIPPED', '已出货', '出库数量和库存扣减已登记。', '扣减库存'),
+      state('CANCELLED', '已取消', '已出库部分保留冲回记录。'),
     ],
     initialStates: ['DRAFT'],
     terminalStates: ['CANCELLED'],
@@ -1872,13 +1877,13 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'fact_ledger',
       }),
       transition('SHIPPED', 'CANCELLED', {
-        guard: '取消已出货单必须在同一事务写库存 REVERSAL。',
+        guard: '取消已出货单须在同一事务冲回库存。',
         action: 'cancel_shipment',
         permission: [PermissionCode.SHIPMENT_CANCEL],
         factBoundary: 'fact_ledger',
       }),
     ],
-    guard: 'shipping_released 只是协同投影，不是 SHIPPED。',
+    guard: '放行后仍需仓库确认出货。',
     factBoundary: 'fact_ledger',
     schemaStatusRefs: [
       schemaStatusRef('server/internal/data/model/schema/shipment.go'),
@@ -1907,7 +1912,8 @@ const FLOW_DEFINITIONS = [
       key: 'fact.production',
       usecaseSource: 'server/internal/biz/operational_fact_production.go',
       label: '生产事实',
-      postedMeaning: '本次领料、余料退仓、完工入库或返工已按单据类型过账，可查到对应数量和批次。',
+      postedMeaning: '领料、退仓、完工入库或返工已过账，可查批次与数量。',
+      postedCaption: '可查数量与批次',
       postAction: 'post_production_fact',
       cancelAction: 'cancel_production_fact',
       postPermission: [PermissionCode.PRODUCTION_FACT_POST],
@@ -1917,7 +1923,8 @@ const FLOW_DEFINITIONS = [
       key: 'fact.outsourcing',
       usecaseSource: 'server/internal/biz/operational_fact_outsourcing.go',
       label: '委外事实',
-      postedMeaning: '本次委外发料或回货已经登记，相关数量和批次可追查。',
+      postedMeaning: '发料或回货已登记，可查批次与数量。',
+      postedCaption: '登记发料或回货',
       postAction: 'post_outsourcing_fact',
       cancelAction: 'cancel_outsourcing_fact',
       postPermission: [PermissionCode.OUTSOURCING_FACT_POST],
@@ -1930,9 +1937,9 @@ const FLOW_DEFINITIONS = [
     label: item.label,
     summary: `${item.label}使用草稿、过账和取消生命周期。`,
     states: [
-      state('DRAFT', '草稿', `这张${item.label}单已经填写，等核对后办理。`),
-      state('POSTED', '已过账', item.postedMeaning),
-      state('CANCELLED', '已取消', `这张${item.label}单已经撤销，可查原记录和撤销依据。`),
+      state('DRAFT', '草稿', '已填单，待核对办理。'),
+      state('POSTED', '已过账', item.postedMeaning, item.postedCaption),
+      state('CANCELLED', '已取消', '原记录与撤销依据可查。'),
     ],
     initialStates: ['DRAFT'],
     terminalStates: ['CANCELLED'],
@@ -1951,13 +1958,13 @@ const FLOW_DEFINITIONS = [
         sourceRefs: ['server/internal/data/operational_fact_draft_cancellation_test.go'],
       }),
       transition('POSTED', 'CANCELLED', {
-        guard: '取消通过对应领域 usecase 保留冲正与审计证据。',
+        guard: '按所属业务规则取消，保留冲正与审计记录。',
         action: item.cancelAction,
         permission: item.cancelPermission,
         factBoundary: 'fact_ledger',
       }),
     ],
-    guard: 'Fact 不能由 Workflow payload 或页面状态补造。',
+    guard: '实际数量与批次以过账记录为准。',
     factBoundary: 'fact_ledger',
     sourceRefs: [
       item.usecaseSource,
@@ -1979,9 +1986,9 @@ const FLOW_DEFINITIONS = [
     label: '库存预留',
     summary: 'ACTIVE 预留只能释放、消费或取消。',
     states: [
-      state('ACTIVE', '生效', '库存中的这部分数量已留给指定业务。'),
-      state('RELEASED', '已释放', '原先留用的数量已解除占用。'),
-      state('CONSUMED', '已消耗', '这份预留已用于实际出库。'),
+      state('ACTIVE', '生效', '为指定业务保留库存。'),
+      state('RELEASED', '已释放', '解除原预留占用。', '解除占用'),
+      state('CONSUMED', '已消耗', '这份预留已用于实际出库。', '已用于出库'),
       state('CANCELLED', '已取消', '这笔预留安排已撤销。'),
     ],
     initialStates: ['ACTIVE'],
@@ -1989,14 +1996,14 @@ const FLOW_DEFINITIONS = [
     transitions: [
       transition('ACTIVE', 'RELEASED', {
         label: '释放预留库存',
-        guard: '释放必须走预留领域 usecase。',
+        guard: '仅通过预留释放动作办理。',
         action: 'release_stock_reservation',
         permission: [PermissionCode.STOCK_RESERVATION_RELEASE],
         factBoundary: 'fact_ledger',
       }),
       transition('ACTIVE', 'CONSUMED', {
         label: '出库使用预留量',
-        guard: '仅正式出货事务可以消费匹配的 ACTIVE 预留。',
+        guard: '仅正式出货事务可消耗匹配的生效预留。',
         action: 'OperationalFactUsecase.ConsumeStockReservationForShipment',
         permission: [PermissionCode.SHIPMENT_SHIP],
         factBoundary: 'fact_ledger',
@@ -2008,7 +2015,7 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'fact_ledger',
       }),
     ],
-    guard: '预留影响可用量，但不替代追加式 inventory_txns。',
+    guard: '预留影响可用量，实际出入库查库存流水。',
     factBoundary: 'fact_ledger',
     sourceRefs: [
       'server/internal/biz/operational_fact_reservation.go',
@@ -2032,10 +2039,10 @@ const FLOW_DEFINITIONS = [
     summary:
       '财务事实从草稿过账或取消；对账可显式完成，应收应付由收付款核销、红冲或冲正派生结清，也会在反向动作恢复未结余额后重开。',
     states: [
-      state('DRAFT', '草稿', '财务已开单，金额和来源等财务核对。'),
-      state('POSTED', '已过账', '这笔财务记录已正式入账，应收或应付从此计入账款。'),
-      state('SETTLED', '已结清', '应收或应付的剩余金额是 0 元，单笔核对单上的这个状态表示核对完成。'),
-      state('CANCELLED', '已取消', '财务已取消这张单，仍可查到原记录和取消原因。'),
+      state('DRAFT', '草稿', '待财务核对金额和来源。'),
+      state('POSTED', '已过账', '已入账，计入相应账款。'),
+      state('SETTLED', '已结清', '应收应付余额为 0 元，或单笔核对完成。'),
+      state('CANCELLED', '已取消', '原记录与取消原因可查。'),
     ],
     initialStates: ['DRAFT'],
     terminalStates: ['CANCELLED'],
@@ -2100,7 +2107,7 @@ const FLOW_DEFINITIONS = [
       }),
     ],
     guard:
-      '这张图包括应收、应付、发票和单笔核对。看欠款是否结清时，查应收或应付的剩余金额。实际收了或付了多少钱，看收付款单。',
+      '欠款看应收应付余额，实际收付看收付款单。',
     factBoundary: 'fact_ledger',
     sourceRefs: [
       'server/internal/biz/operational_fact_finance.go',
@@ -2128,9 +2135,9 @@ const FLOW_DEFINITIONS = [
     label: '库存批次',
     summary: '批次可用、冻结、拒收和停用受余额门禁约束。',
     states: [
-      state('ACTIVE', '可用', '这批货可以按库位、可用数量等条件使用。'),
-      state('HOLD', '冻结', '这批货已被暂时冻结，等检验或处理。'),
-      state('REJECTED', '拒收', '这批货已被拒收，等按原因处置。'),
+      state('ACTIVE', '可用', '按库位和可用量使用。'),
+      state('HOLD', '冻结', '等待检验或处理。'),
+      state('REJECTED', '拒收', '按拒收原因处置。'),
       state('DISABLED', '停用', '这个库存批次已停止使用。'),
     ],
     initialStates: ['ACTIVE'],
@@ -2201,31 +2208,31 @@ const FLOW_DEFINITIONS = [
     summary: '在制批次由命名工序动作和正式质量关口推进。',
     states: [
       state('PLANNED', '待安排', '这批在制品等安排到工序。'),
-      state('SPLIT', '已拆分', '原批次已拆为子批，进度看各个子批。'),
+      state('SPLIT', '已拆分', '分别查看子批进度。', '分批跟进'),
       state('IN_PROGRESS', '本厂加工中', '这批正在本厂的工序加工。'),
-      state('OUTSOURCED', '委外加工中', '这批已经外发，等加工厂回货。'),
-      state('WAITING_QUALITY', '待质量判定', '本工序已交回或完工，等品质给出结论。'),
-      state('ACCEPTED', '已接收', '这批可以交下一步，需检的已判定合格或办妥让步接收。'),
-      state('REJECTED', '不通过', '这批未通过检验，等处理质量问题。'),
-      state('CANCELLED', '已取消', '这批因撤销、报废、返工或重做而停止办理。'),
+      state('OUTSOURCED', '委外加工中', '等待加工厂回货。'),
+      state('WAITING_QUALITY', '待质量判定', '已交回或完工，待品质判定。'),
+      state('ACCEPTED', '已接收', '可交下一步，需检批次已合格或让步接收。'),
+      state('REJECTED', '不通过', '待处置质量问题。'),
+      state('CANCELLED', '已取消', '因撤销、报废、返工或重做终止。'),
     ],
     initialStates: ['PLANNED'],
     terminalStates: ['SPLIT'],
     transitions: [
       transition('PLANNED', 'SPLIT', {
-        guard: '拆分数量、来源批次和幂等 receipt 必须通过领域校验。',
+        guard: '核对拆分数量、来源批次和幂等回执。',
         action: 'execute_production_wip_action:SPLIT_BATCH',
         permission: [PermissionCode.PRODUCTION_WIP_ASSIGN],
         factBoundary: 'production_wip',
       }),
       transition('PLANNED', 'IN_PROGRESS', {
-        guard: '执行模式必须为 IN_HOUSE，包材和工序前置条件均满足。',
+        guard: '本厂加工，包材和工序条件均满足。',
         action: 'execute_production_wip_action:START_OPERATION',
         permission: [PermissionCode.PRODUCTION_WIP_EXECUTE],
         factBoundary: 'production_wip',
       }),
       transition('PLANNED', 'OUTSOURCED', {
-        guard: '执行模式必须为 OUTSOURCED 且存在合法委外分配。',
+        guard: '委外加工，已有有效委外分配。',
         action: 'execute_production_wip_action:START_OPERATION',
         permission: [PermissionCode.PRODUCTION_WIP_EXECUTE],
         factBoundary: 'production_wip',
@@ -2283,7 +2290,7 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'production_wip_batch_and_event',
       })),
       transition('WAITING_QUALITY', 'ACCEPTED', {
-        guard: '品质完成全部适用的冻结质量关口并正式判定 PASS 后，由质检事务自动回写为已接收；没有额外的手工接收步骤。',
+        guard: '全部适用的冻结质检关口判定合格后，由质检事务自动回写接收，无需手工接收。',
         action: 'updateProductionWIPBatchQualityStatus',
         responsibilityMode: 'system',
         permission: [PermissionCode.QUALITY_INSPECTION_UPDATE],
@@ -2298,7 +2305,7 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'production_wip_batch_and_event',
       }),
     ],
-    guard: '图中每个节点都指同一批在制品。拆分、返工或重做产生的新批次各自记录进度。',
+    guard: '每图一批，拆分、返工或重做的新批次分别跟进。',
     factBoundary: 'production_wip',
     sourceRefs: [
       'server/internal/biz/production_wip.go',
@@ -2330,13 +2337,13 @@ const FLOW_DEFINITIONS = [
     summary: '包材版面确认只允许从待确认推进为已确认。',
     states: [
       state('PENDING', '待确认', '业务还要核对这批货使用的包材。'),
-      state('CONFIRMED', '已确认', '所用包材已经确认，实际包装进度另看仓库办理记录。'),
+      state('CONFIRMED', '已确认', '包材已定，包装进度查仓库记录。', '包装进度另查'),
     ],
     initialStates: ['PENDING'],
     terminalStates: ['CONFIRMED'],
     transitions: [
       transition('PENDING', 'CONFIRMED', {
-        guard: '包材版本快照、生产订单行、version 和 receipt 必须匹配。',
+        guard: '核对包材版本快照、生产订单行、版本和回执。',
         action: 'execute_production_wip_action:CONFIRM_PACKAGING_MATERIAL',
         permission: [PermissionCode.PRODUCTION_PACKAGING_MATERIAL_CONFIRM],
         factBoundary: 'production_confirmation',
@@ -2366,7 +2373,7 @@ const FLOW_DEFINITIONS = [
     summary: '异常申请在来源单据上记录正式批准、拒绝或取消决定。',
     states: [
       state('SUBMITTED', '已提交', '异常处理方案已提交，等审批。'),
-      state('APPROVED', '已批准', '方案已获准，可按批准的数量和方式办理。'),
+      state('APPROVED', '已批准', '按获批数量和方式执行。', '按批准方案办理'),
       state('REJECTED', '已拒绝', '审批人已拒绝这次方案。'),
       state('CANCELLED', '已取消', '申请人在审批完成前收回了方案。'),
     ],
@@ -2375,7 +2382,7 @@ const FLOW_DEFINITIONS = [
     transitions: [
       transition('SUBMITTED', 'APPROVED', {
         guard:
-          '审批人不得为申请人；批准数量、当前 version、流程节点和原因必须合法。',
+          '申请人不可自批，须核对批准数量、当前版本、流程节点和原因。',
         action:
           'OperationalFactUsecase.ApproveProductionExceptionForProcessCommand',
         permission: [PermissionCode.PRODUCTION_EXCEPTION_APPROVE, PermissionCode.WORKFLOW_TASK_APPROVE],
@@ -2383,20 +2390,20 @@ const FLOW_DEFINITIONS = [
       }),
       transition('SUBMITTED', 'REJECTED', {
         guard:
-          '审批人不得为申请人；拒绝必须提供正式原因并匹配当前 version 和流程节点。',
+          '申请人不可自审，拒绝须填写原因并匹配当前版本与流程节点。',
         action:
           'OperationalFactUsecase.RejectProductionExceptionForProcessCommand',
         permission: [PermissionCode.PRODUCTION_EXCEPTION_APPROVE, PermissionCode.WORKFLOW_TASK_REJECT],
         factBoundary: 'source_document_decision_only',
       }),
       transition('SUBMITTED', 'CANCELLED', {
-        guard: '取消必须提供正式原因并匹配当前 version；生产只能撤回超领，销售只能撤回质量异常方案。',
+        guard: '取消须填写原因并匹配版本。生产仅可撤回超领，销售仅可撤回质量异常方案。',
         action: 'cancel_production_exception',
         permission: [PermissionCode.PRODUCTION_EXCEPTION_SUBMIT, PermissionCode.PRODUCTION_OVER_ISSUE_SUBMIT],
         factBoundary: 'source_document_decision_only',
       }),
     ],
-    guard: 'APPROVED 只表示决策完成，不证明异常影响已执行。',
+    guard: '批准后仍需核对执行记录。',
     factBoundary: 'source_document_decision_only',
     sourceRefs: [
       'server/internal/biz/production_exception_decision.go',
@@ -2421,8 +2428,8 @@ const FLOW_DEFINITIONS = [
       '同一来源单据记录质量处置是否执行，以及超领额度是否仍有效或已撤销。',
     states: [
       state('PENDING', '待执行或额度有效', '待批准后执行质量处置，超领按获批额度办理。'),
-      state('APPLIED', '处置已执行', '已按批准的方案办理报废、让步接收、返工或重做。'),
-      state('REVERSED', '已冲正', '这次处置的影响已抵消，或未使用的超领额度已撤销。'),
+      state('APPLIED', '处置已执行', '已办理报废、让步接收、返工或重做。'),
+      state('REVERSED', '已冲正', '处置已抵消或未用超领额度已撤销。', '抵消或撤销额度'),
     ],
     initialStates: ['PENDING'],
     terminalStates: ['REVERSED'],
@@ -2437,7 +2444,7 @@ const FLOW_DEFINITIONS = [
       }),
       transition('PENDING', 'REVERSED', {
         guard:
-          '仅未被正常领料消费的超领额度可直接撤销；必须匹配当前 version、actor 和非空原因。',
+          '仅可直接撤销正常领料未用的超领额度，须核对版本、操作者和非空原因。',
         action: 'reverse_production_exception',
         permission: [PermissionCode.PRODUCTION_FACT_POST],
         factBoundary: 'source_document_allowance_reversal_only',
@@ -2451,7 +2458,7 @@ const FLOW_DEFINITIONS = [
       }),
     ],
     guard:
-      'execution_status 是生产异常来源单据的子状态；它不能冒充 Fact，也不能由决策状态或 Workflow task 状态替代。',
+      '仅展示异常单的执行与额度，审批、任务和业务事实分别核对。',
     factBoundary: 'source_document_execution_status_only',
     sourceRefs: [
       'server/internal/biz/production_exception_decision.go',
@@ -2470,7 +2477,7 @@ const FLOW_DEFINITIONS = [
   draftPostedCancelledDefinition({
     key: 'fact.purchase_rejection_disposition',
     label: '采购拒收处置',
-    postedMeaning: '本次退厂或补换处置已按拒收行登记，可查看相应的剩余待处理量。',
+    postedMeaning: '已登记退厂或补换，可查拒收行余量。',
     sourceRefs: [
       'server/internal/biz/purchase_rejection_disposition.go',
       'server/internal/data/purchase_rejection_disposition_repo.go',
@@ -2484,7 +2491,7 @@ const FLOW_DEFINITIONS = [
   draftPostedCancelledDefinition({
     key: 'fact.outsourcing_return_disposition',
     label: '委外回货处置',
-    postedMeaning: '委外回货的异常处置已登记，可从回货记录追查处理结果。',
+    postedMeaning: '回货记录可查异常处置结果。',
     sourceRefs: [
       'server/internal/biz/outsourcing_return_disposition.go',
       'server/internal/data/outsourcing_return_disposition_repo.go',
@@ -2503,29 +2510,29 @@ const FLOW_DEFINITIONS = [
     summary: '收付款单先审批或退回，批准后过账并生成核销，已过账单只能冲正。',
     states: [
       state('DRAFT', PAYMENT_STATUS_META.DRAFT[0], '收款或付款已登记，等审批。'),
-      state('APPROVED', PAYMENT_STATUS_META.APPROVED[0], '审批已通过，等财务确认实际收付并入账。'),
+      state('APPROVED', PAYMENT_STATUS_META.APPROVED[0], '待财务确认收付并入账。'),
       state('REJECTED', PAYMENT_STATUS_META.REJECTED[0], '审批人已退回这张收付款单。'),
-      state('POSTED', PAYMENT_STATUS_META.POSTED[0], '财务已把实际收款或付款记入账中。'),
-      state('REVERSED', PAYMENT_STATUS_META.REVERSED[0], '财务已抵消这笔登记的影响，原单和冲销记录都可追查。'),
+      state('POSTED', PAYMENT_STATUS_META.POSTED[0], '财务已把实际收款或付款记入账中。', '按收付类型入账'),
+      state('REVERSED', PAYMENT_STATUS_META.REVERSED[0], '已抵消原影响，原单和冲销记录可查。'),
       state('CANCELLED', PAYMENT_STATUS_META.CANCELLED[0], '尚未入账的收付款单已经撤销。'),
     ],
     initialStates: ['DRAFT'],
     terminalStates: ['REJECTED', 'REVERSED', 'CANCELLED'],
     transitions: [
       transition('DRAFT', 'APPROVED', {
-        guard: '审批人不得为创建人，流程节点、原因和 version 必须匹配。',
+        guard: '创建人不可自审，须核对流程节点、原因和版本。',
         action: 'approve_finance_payment',
         permission: [PermissionCode.FINANCE_PAYMENT_APPROVE, PermissionCode.WORKFLOW_TASK_APPROVE],
         factBoundary: 'source_document_only',
       }),
       transition('DRAFT', 'REJECTED', {
-        guard: '审批人不得为创建人，必须提供退回原因并匹配当前 version。',
+        guard: '创建人不可自审，退回须填写原因并匹配当前版本。',
         action: 'reject_finance_payment',
         permission: [PermissionCode.FINANCE_PAYMENT_APPROVE, PermissionCode.WORKFLOW_TASK_REJECT],
         factBoundary: 'source_document_only',
       }),
       transition('APPROVED', 'POSTED', {
-        guard: '往来方、币种、金额、核销目标和 version 必须一致。',
+        guard: '往来方、币种、金额、核销目标和版本须一致。',
         action: 'post_finance_payment',
         permission: [PermissionCode.FINANCE_PAYMENT_POST],
         factBoundary: 'finance_fact',
@@ -2546,7 +2553,7 @@ const FLOW_DEFINITIONS = [
       }),
     ],
     guard:
-      '审批不生成财务事实；只有批准后的过账命令写核销，过账后不允许取消或回到 DRAFT。',
+      '批准后过账才写核销，过账后只可冲正。',
     factBoundary: 'finance_fact',
     sourceRefs: [
       'server/internal/biz/finance_payment.go',
@@ -2565,8 +2572,8 @@ const FLOW_DEFINITIONS = [
   immutableRedEntryDefinition({
     key: 'fact.finance_allocation',
     label: '财务核销记录',
-    postedMeaning: '这笔收付款中的一部分已分到指定账单上，抵掉相应的欠款。',
-    reversedMeaning: '系统另记一笔，撤销原来的抵扣并重新计算欠款。',
+    postedMeaning: '分配收付款，抵扣对应欠款。',
+    reversedMeaning: '另记一笔撤销抵扣，重算欠款。',
     summary: 'POSTED 核销与 REVERSED 反向核销是两条不可变记录，不是单行迁移。',
     sourceRefs: [
       'server/internal/biz/finance_payment.go',
@@ -2577,8 +2584,8 @@ const FLOW_DEFINITIONS = [
   immutableRedEntryDefinition({
     key: 'fact.finance_credit_note',
     label: '财务红冲单',
-    postedMeaning: '财务已登记这笔账款调整，余额按调整方向增加或减少。',
-    reversedMeaning: '系统另记一笔，抵消原来那次调整。',
+    postedMeaning: '按调整方向增减账款余额。',
+    reversedMeaning: '另记一笔抵消原调整。',
     summary:
       'POSTED 红冲与 REVERSED 反向红冲是两条不可变记录，原红冲保持不变。',
     sourceRefs: [
@@ -2595,7 +2602,7 @@ const FLOW_DEFINITIONS = [
     summary: '出货单财务放行字段与真实 SHIPPED 状态分开。',
     states: [
       state('PENDING', '待放行', '出货前的财务放行还待确认。'),
-      state('APPROVED', '已放行', '财务已同意放行，实际出库要看仓库的出货单。'),
+      state('APPROVED', '已放行', '财务已放行，出库另查出货单。', '出库另查出货单'),
       state('REJECTED', '已拒绝', '财务已拒绝这次出货放行。'),
     ],
     initialStates: ['PENDING'],
@@ -2615,7 +2622,7 @@ const FLOW_DEFINITIONS = [
       }),
     ],
     guard:
-      '财务审批由命名领域命令记录放行或驳回；两者均不等于实际出货，当前没有驳回后直接改成放行的通用动作。',
+      '财务放行与仓库出货分开记录，驳回后不可直接改为放行。',
     factBoundary: 'shipment_release_not_shipped',
     sourceRefs: [
       'server/internal/biz/process_runtime.go',
@@ -2639,53 +2646,53 @@ const FLOW_DEFINITIONS = [
     label: '库存操作单',
     summary: '调拨核对后直接过账；盘点与人工调整必须先提交、由他人复核，再过账。',
     states: [
-      state('DRAFT', '草稿', '仓库已填写本次作业，等核对数量和库位。'),
+      state('DRAFT', '草稿', '待核对数量和库位。'),
       state('SUBMITTED', '已提交', '盘点或人工库存调整已提交复核。'),
-      state('APPROVED', '已批准', '盘点或人工调整已获准，等仓库确认结果。'),
+      state('APPROVED', '已批准', '待仓库确认盘点或调整结果。'),
       state('REJECTED', '已退回', '审批人已退回本次盘点或人工调整。'),
-      state('POSTED', '已过账', '仓库已确认结果，有差额就计入库存，零差异盘点只记完成。'),
-      state('CANCELLED', '已取消', '这次库存作业已撤销，已记入库存的变动通过反向记录抵消。'),
+      state('POSTED', '已过账', '差额计入库存，零差异盘点只记完成。', '按差额记库存'),
+      state('CANCELLED', '已取消', '已入账变动由反向记录抵消。'),
     ],
     initialStates: ['DRAFT'],
     terminalStates: ['REJECTED', 'CANCELLED'],
     transitions: [
       transition('DRAFT', 'SUBMITTED', {
         guard:
-          '仅 CYCLE_COUNT 或 MANUAL_ADJUSTMENT 可提交，且创建人、version 与流程节点必须匹配。',
+          '仅盘点或人工调整可提交，须核对创建人、版本和流程节点。',
         action: 'submit_inventory_adjustment',
         permission: [PermissionCode.WAREHOUSE_ADJUSTMENT_CREATE],
         factBoundary: 'source_document_only',
       }),
       transition('SUBMITTED', 'APPROVED', {
         guard:
-          '仅 CYCLE_COUNT 或 MANUAL_ADJUSTMENT 可批准，审批人不得为创建人并必须匹配 version。',
+          '仅盘点或人工调整可批准，创建人不可自审，版本须匹配。',
         action: 'approve_inventory_adjustment',
         permission: [PermissionCode.WAREHOUSE_ADJUSTMENT_APPROVE, PermissionCode.WORKFLOW_TASK_APPROVE],
         factBoundary: 'source_document_only',
       }),
       transition('SUBMITTED', 'REJECTED', {
         guard:
-          '仅 CYCLE_COUNT 或 MANUAL_ADJUSTMENT 可退回，必须提供原因且审批人不得为创建人。',
+          '仅盘点或人工调整可退回，须填写原因，创建人不可自审。',
         action: 'reject_inventory_adjustment',
         permission: [PermissionCode.WAREHOUSE_ADJUSTMENT_APPROVE, PermissionCode.WORKFLOW_TASK_REJECT],
         factBoundary: 'source_document_only',
       }),
       transition('DRAFT', 'POSTED', {
         guard:
-          '仅 TRANSFER 从草稿直接过账，并原子写调出、调入流水与余额。',
+          '仅调拨可从草稿直接过账，同一事务写入调出和调入流水与余额。',
         action: 'post_inventory_operation',
         permission: [PermissionCode.WAREHOUSE_ADJUSTMENT_CREATE],
         factBoundary: 'inventory_fact',
       }),
       transition('APPROVED', 'POSTED', {
-        guard: '仅已批准 CYCLE_COUNT 或 MANUAL_ADJUSTMENT 可过账；盘点账面数必须仍匹配，零差异不生成流水。',
+        guard: '盘点与人工调整须已批准。盘点账面数须匹配，零差异不生成流水。',
         action: 'post_inventory_adjustment',
         permission: [PermissionCode.WAREHOUSE_ADJUSTMENT_CREATE],
         factBoundary: 'inventory_fact',
       }),
       ...['DRAFT', 'SUBMITTED', 'APPROVED'].map((from) =>
         transition(from, 'CANCELLED', {
-          guard: '未过账单由创建人提供原因并匹配 version 后取消。',
+          guard: '未过账单由创建人填写原因并核对版本后取消。',
           action: 'cancel_inventory_operation',
           permission: [PermissionCode.WAREHOUSE_ADJUSTMENT_CREATE],
           factBoundary: 'source_document_only',
@@ -2699,7 +2706,7 @@ const FLOW_DEFINITIONS = [
       }),
     ],
     guard:
-      '提交或批准不写库存事实；POSTED 才改变库存，POSTED 后取消必须反向原影响。',
+      '过账才影响库存，过账后取消须冲回原影响。',
     factBoundary: 'source_and_inventory_fact',
     sourceRefs: [
       'server/internal/biz/inventory_operation.go',
@@ -2723,8 +2730,8 @@ const FLOW_DEFINITIONS = [
     label: '客户配置 Revision',
     summary: '配置 revision 经事务内构建、发布、激活和被后续 revision 替代。',
     states: [
-      state('building', '构建中', '正在整理这个客户要启用的功能和岗位配置。'),
-      state('published', '已发布', '配置版本已经发布，可以按条件切换使用。'),
+      state('building', '构建中', '整理客户功能和岗位配置。'),
+      state('published', '已发布', '满足条件后可切换使用。'),
       state('active', '已激活', '系统正在使用这版客户配置。'),
       state('superseded', '已被替代', '已有其他配置版本接替了这一版。'),
     ],
@@ -2734,7 +2741,7 @@ const FLOW_DEFINITIONS = [
     transitions: [],
     transitionAuthority: 'object-specific',
     guard:
-      'activate / rollback 会锁定同一客户的全部 revisions，并在同一事务切换 active 与 superseded；不得画成单 revision 万能回退。',
+      '激活或回滚时锁定同一客户的全部版本，在同一事务内切换新旧版本。',
     factBoundary: 'customer_config_control_plane',
     sourceRefs: [
       'server/internal/biz/customer_config.go',
@@ -3550,7 +3557,7 @@ function flowSearchText(flow) {
     flow.factBoundary,
     flow.guard,
     ...flow.sourceRefs,
-    ...flow.states.flatMap((item) => [item.key, item.label, item.summary]),
+    ...flow.states.flatMap((item) => [item.key, item.label, item.summary, item.diagramCaption]),
     ...flow.transitions.flatMap((item) => [
       item.key,
       item.label,

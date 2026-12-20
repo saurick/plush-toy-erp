@@ -1,21 +1,15 @@
 import { QUALITY_GATE_RULE_VIEWS } from './devQualityGateGuide.mjs'
+import { normalizeQaBusy } from './devTestingOperation.mjs'
 import { requestWorkbenchJson } from './devWorkbenchRequest.mjs'
-import { createDevOperationUUID } from './devOperationIdentity.mjs'
 import { DEV_QUALITY_GATES_ROUTE } from './devRoutes.mjs'
 
 export { DEV_QUALITY_GATES_ROUTE }
 
 export const DEV_QUALITY_GATE_API_PATH = '/__dev/api/qa/quality-gates'
-export const DEV_QUALITY_GATE_SESSION_API_PATH = `${DEV_QUALITY_GATE_API_PATH}/session`
-export const DEV_QUALITY_GATE_ACTION_API_PATH = `${DEV_QUALITY_GATE_API_PATH}/actions`
 export const DEV_QUALITY_GATE_GOVERNANCE_API_PATH = `${DEV_QUALITY_GATE_API_PATH}/governance`
 export const DEV_QUALITY_GATE_GAPS_API_PATH = `${DEV_QUALITY_GATE_API_PATH}/gaps`
-export const DEV_QUALITY_GATE_OPERATION_API_PREFIX = `${DEV_QUALITY_GATE_API_PATH}/operations`
 export const DEV_QUALITY_GATE_OPERATION_KIND =
   'plush.dev-quality-gate-operation-public'
-export const DEV_QUALITY_GATE_SERVER_EVIDENCE_KIND =
-  'plush.dev-quality-gate-server-evidence'
-
 export const QUERY_KEYS = Object.freeze({
   view: 'view',
   guide: 'guide',
@@ -28,16 +22,10 @@ export const QUERY_KEYS = Object.freeze({
 })
 export const VIEW_ITEMS = Object.freeze([
   Object.freeze({
-    value: 'server',
-    label: 'CI 结果',
-    description:
-      '查看当前提交的 GitLab CI 结论与报告入口；本地诊断记录单独保留。',
-  }),
-  Object.freeze({
     value: 'run',
     label: '本机诊断',
     description:
-      '按需运行本机 full 或 strict 诊断；正式主路径以当前 SHA 的 GitLab CI Gate 为准。',
+      '核对选测范围、本机诊断进度和历史回执。提交结果以对应的 GitLab CI Gate 为准。',
   }),
   Object.freeze({
     value: 'governance',
@@ -51,30 +39,18 @@ export const VIEW_ITEMS = Object.freeze([
   }),
 ])
 export const VIEW_KEYS = Object.freeze(VIEW_ITEMS.map((item) => item.value))
-export const WORKSPACE_VIEW_ITEMS = Object.freeze(
-  VIEW_ITEMS.filter(({ value }) => value === 'run' || value === 'gaps')
-)
-
 export function getQualityGateViewGroup(view) {
-  return view === 'run' || view === 'gaps' ? 'workspace' : view
+  return view === 'run' ? 'workspace' : view
 }
 
 export function getQualityGateViewGroups(standalone = false) {
   return [
     { value: 'workspace', label: standalone ? '服务端检查' : '本地检查' },
-    { value: 'server', label: '服务器 CI' },
-    { value: 'governance', label: '门禁规则' },
+    { value: 'closeout', label: 'Git 收口检查' },
   ]
 }
 
 export function getQualityGateEnvironment(view, standalone = false) {
-  if (view === 'server') {
-    return {
-      kind: 'server',
-      label: '服务器 · GitLab Runner',
-      detail: 'CI 验证已提交版本；工作区的未提交改动不包含在内。',
-    }
-  }
   if (view === 'governance') {
     return {
       kind: 'reference',
@@ -88,18 +64,17 @@ export function getQualityGateEnvironment(view, standalone = false) {
     detail: view === 'gaps'
       ? `分析${standalone ? '服务端' : '本地'}工作区的当前或已暂存改动，列出待补证据。`
       : standalone
-        ? '查看本服务保存的诊断历史；full / strict 请在本地开发机执行。'
-        : 'full / strict 在本机隔离环境执行，结果保存在本机。',
+        ? '仅显示本服务保存的诊断历史。本机诊断记录保存在开发机。'
+        : '查看本机隔离环境的诊断进度和结果。验证由 Codex 在会话中按授权执行。',
   }
 }
 
 export const VIEW_QUERY_KEYS = Object.freeze({
-  server: Object.freeze(['view']),
   run: Object.freeze(['view', 'profile', 'operation']),
   governance: Object.freeze(['view', 'q', 'filter', 'guide']),
   gaps: Object.freeze(['view', 'range', 'risk']),
 })
-export const DEFAULT_VIEW = 'server'
+export const DEFAULT_VIEW = 'run'
 export const DEV_QUALITY_GATE_PROFILES = Object.freeze(['full', 'strict'])
 export const DEV_QUALITY_GATE_GOVERNANCE_FILTERS = Object.freeze([
   'relevant',
@@ -121,8 +96,6 @@ const HASH_PATTERN = /^[0-9a-f]{64}$/u
 const STRUCTURED_ID_PATTERN = /^[a-z][a-z0-9_]{1,63}$/u
 const AFFECTED_SCOPE_PATTERN = /^T[0-8]$/u
 const LOCAL_GATE_VALUES = Object.freeze(['focused', 'full'])
-const IDEMPOTENCY_PATTERN =
-  /^quality-gate:(full|strict):([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u
 const OPERATION_STATUSES = Object.freeze([
   'queued',
   'running',
@@ -135,54 +108,6 @@ const OPERATION_STATUSES = Object.freeze([
   'not_proven',
 ])
 const STAGE_STATUSES = Object.freeze(['pending', 'running', 'passed', 'failed'])
-const SERVER_EVIDENCE_STATUSES = Object.freeze([
-  'passed',
-  'docs_passed',
-  'running',
-  'failed',
-  'missing',
-  'unavailable',
-])
-const PIPELINE_STATUSES = Object.freeze([
-  'queued',
-  'in_progress',
-  'completed',
-  'waiting',
-  'requested',
-  'pending',
-])
-const PIPELINE_CONCLUSIONS = Object.freeze([
-  '',
-  'success',
-  'failure',
-  'cancelled',
-  'skipped',
-])
-const SERVER_HISTORY_RESULTS = Object.freeze([
-  'queued',
-  'running',
-  'success',
-  'failed',
-  'cancelled',
-  'skipped',
-])
-const SERVER_JOB_ROLES = Object.freeze([
-  'orchestration',
-  'execution',
-  'aggregate',
-  'terminal',
-])
-const SERVER_JOB_GROUPS = Object.freeze([
-  'pipeline',
-  'static',
-  'node',
-  'resource',
-  'web',
-  'server',
-  'browser',
-  'security',
-  'other',
-])
 const STATUS_META = Object.freeze({
   queued: Object.freeze({ label: '等待启动', tone: 'processing' }),
   running: Object.freeze({ label: '正在运行', tone: 'processing' }),
@@ -393,37 +318,12 @@ function normalizeProof(proof, profile) {
     proof.profile !== profile ||
     !['missing', 'passed', 'failed'].includes(proof.status) ||
     typeof proof.current !== 'boolean' ||
-    typeof proof.releaseEligible !== 'boolean' ||
+    proof.releaseEligible !== false ||
     typeof proof.reused !== 'boolean'
   ) {
     throw new Error('quality gate proof is invalid')
   }
   return { ...proof, receipt: normalizeReceipt(proof.receipt) }
-}
-
-function normalizeBusy(busy) {
-  assertExactKeys(busy, ['active', 'kind', 'profile'], 'quality gate busy')
-  if (
-    typeof busy.active !== 'boolean' ||
-    typeof busy.kind !== 'string' ||
-    typeof busy.profile !== 'string' ||
-    (busy.active &&
-      (!['coverage', 'testing', 'quality'].includes(busy.kind) ||
-        ![
-          'baseline',
-          'fast',
-          'role-access',
-          'field-linkage',
-          'pressure-quick',
-          'pressure-capacity',
-          'full',
-          'strict',
-        ].includes(busy.profile))) ||
-    (!busy.active && (busy.kind || busy.profile))
-  ) {
-    throw new Error('quality gate busy state is invalid')
-  }
-  return { ...busy }
 }
 
 function normalizeProfiles(profiles) {
@@ -520,337 +420,6 @@ function normalizeProfiles(profiles) {
   )
 }
 
-function normalizeServerEvidenceDuration(value, field) {
-  if (value === null) return null
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new Error(`${field} is invalid`)
-  }
-  return value
-}
-
-function normalizeServerEvidenceJob(job) {
-  assertExactKeys(
-    job,
-    [
-      'attemptCount',
-      'conclusion',
-      'durationMs',
-      'finishedAt',
-      'group',
-      'id',
-      'name',
-      'queueMs',
-      'role',
-      'startedAt',
-      'status',
-      'url',
-    ],
-    'quality server evidence job'
-  )
-  if (
-    !Number.isSafeInteger(job.id) ||
-    job.id < 1 ||
-    !Number.isSafeInteger(job.attemptCount) ||
-    job.attemptCount < 1 ||
-    !PIPELINE_STATUSES.includes(job.status) ||
-    !PIPELINE_CONCLUSIONS.includes(job.conclusion) ||
-    !SERVER_JOB_ROLES.includes(job.role) ||
-    !SERVER_JOB_GROUPS.includes(job.group) ||
-    (job.startedAt !== null && !isIsoDate(job.startedAt)) ||
-    (job.finishedAt !== null && !isIsoDate(job.finishedAt)) ||
-    (job.startedAt !== null &&
-      job.finishedAt !== null &&
-      Date.parse(job.finishedAt) < Date.parse(job.startedAt)) ||
-    job.url !==
-      `https://gitlab.saurick.me/saurick/plush-toy-erp/-/jobs/${String(job.id)}`
-  ) {
-    throw new Error('quality server evidence job is invalid')
-  }
-  return {
-    ...job,
-    name: safeText(job.name, 'quality server evidence job name', { max: 120 }),
-    durationMs: normalizeServerEvidenceDuration(
-      job.durationMs,
-      'quality server evidence job duration'
-    ),
-    queueMs: normalizeServerEvidenceDuration(
-      job.queueMs,
-      'quality server evidence job queue duration'
-    ),
-  }
-}
-
-function normalizeJobDiagnostics(diagnostics) {
-  if (diagnostics === null) return null
-  assertExactKeys(
-    diagnostics,
-    ['entry', 'environment', 'steps', 'evidence', 'sources', 'triage'],
-    'quality job diagnostics'
-  )
-  const result = {
-    entry: safeText(diagnostics.entry, 'quality job entry', { max: 240 }),
-    environment: safeText(diagnostics.environment, 'quality job environment', {
-      max: 500,
-    }),
-  }
-  for (const field of ['steps', 'evidence', 'sources', 'triage']) {
-    if (
-      !Array.isArray(diagnostics[field]) ||
-      diagnostics[field].length < 1 ||
-      diagnostics[field].length > 8
-    ) {
-      throw new Error('quality job diagnostics is invalid')
-    }
-    result[field] = diagnostics[field].map((value) =>
-      safeText(value, `quality job ${field}`, { max: 500 })
-    )
-  }
-  return result
-}
-
-function normalizeServerEvidenceJobGuide(guide) {
-  assertExactKeys(
-    guide,
-    [
-      'checks',
-      'diagnostics',
-      'label',
-      'name',
-      'outcome',
-      'registered',
-      'summary',
-    ],
-    'quality server evidence job guide'
-  )
-  if (
-    typeof guide.registered !== 'boolean' ||
-    !Array.isArray(guide.checks) ||
-    guide.checks.length < 1 ||
-    guide.checks.length > 8
-  ) {
-    throw new Error('quality server evidence job guide is invalid')
-  }
-  return {
-    name: safeText(guide.name, 'quality server evidence job guide name', {
-      max: 120,
-    }),
-    label: safeText(guide.label, 'quality server evidence job guide label', {
-      max: 80,
-    }),
-    summary: safeText(
-      guide.summary,
-      'quality server evidence job guide summary',
-      { max: 240 }
-    ),
-    checks: guide.checks.map((item) =>
-      safeText(item, 'quality server evidence job guide check', { max: 120 })
-    ),
-    outcome: safeText(
-      guide.outcome,
-      'quality server evidence job guide outcome',
-      { max: 240 }
-    ),
-    registered: guide.registered,
-    diagnostics: normalizeJobDiagnostics(guide.diagnostics),
-  }
-}
-
-function normalizeServerEvidencePipeline(pipeline) {
-  if (pipeline === null) return null
-  assertExactKeys(
-    pipeline,
-    [
-      'attempt',
-      'conclusion',
-      'durationMs',
-      'finishedAt',
-      'id',
-      'queueMs',
-      'status',
-      'url',
-    ],
-    'quality server evidence pipeline'
-  )
-  if (
-    !Number.isSafeInteger(pipeline.id) ||
-    pipeline.id < 1 ||
-    !Number.isSafeInteger(pipeline.attempt) ||
-    pipeline.attempt < 1 ||
-    !PIPELINE_STATUSES.includes(pipeline.status) ||
-    !PIPELINE_CONCLUSIONS.includes(pipeline.conclusion) ||
-    (pipeline.finishedAt !== null && !isIsoDate(pipeline.finishedAt)) ||
-    pipeline.url !==
-      `https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/${String(pipeline.id)}`
-  ) {
-    throw new Error('quality server evidence pipeline is invalid')
-  }
-  return {
-    ...pipeline,
-    queueMs: normalizeServerEvidenceDuration(
-      pipeline.queueMs,
-      'quality server evidence pipeline queue duration'
-    ),
-    durationMs: normalizeServerEvidenceDuration(
-      pipeline.durationMs,
-      'quality server evidence pipeline duration'
-    ),
-  }
-}
-
-function normalizeServerEvidenceHistory(history) {
-  if (!Array.isArray(history) || history.length > 20) {
-    throw new Error('quality server evidence history is invalid')
-  }
-  const normalized = history.map((run) => {
-    assertExactKeys(run, ['gitSha', 'id', 'result', 'url'], 'quality server evidence history run')
-    if (
-      !Number.isSafeInteger(run.id) || run.id < 1 ||
-      !SERVER_HISTORY_RESULTS.includes(run.result) ||
-      !COMMIT_PATTERN.test(run.gitSha) ||
-      run.url !== `https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/${String(run.id)}`
-    ) throw new Error('quality server evidence history run is invalid')
-    return { ...run }
-  })
-  if (
-    new Set(normalized.map((run) => run.id)).size !== normalized.length ||
-    normalized.some((run, index) => index > 0 && run.id >= normalized[index - 1].id)
-  ) throw new Error('quality server evidence history order is invalid')
-  return normalized
-}
-
-function normalizeServerReports(reports, evidence) {
-  if (reports === null) return null
-  assertExactKeys(reports, ['status', 'gitSha', 'pipelineId', 'tests', 'testsUrl', 'coverage'], 'quality server reports')
-  if (
-    !evidence.pipeline ||
-    reports.gitSha !== evidence.gitSha ||
-    reports.pipelineId !== evidence.pipeline.id ||
-    !['available', 'missing', 'invalid', 'unavailable'].includes(reports.status) ||
-    !Array.isArray(reports.coverage) || reports.coverage.length > 100
-  ) throw new Error('quality server reports identity is invalid')
-  if (reports.status === 'unavailable') {
-    if (reports.tests !== null || reports.testsUrl !== null || reports.coverage.length !== 0) {
-      throw new Error('quality unavailable reports must not retain stale results')
-    }
-    return reports
-  }
-  const counts = ['count', 'success', 'failed', 'skipped', 'error']
-  assertExactKeys(reports.tests, counts, 'quality server report counts')
-  if (
-    !counts.every((key) => Number.isSafeInteger(reports.tests[key]) && reports.tests[key] >= 0) ||
-    reports.tests.count !== reports.tests.success + reports.tests.failed + reports.tests.skipped + reports.tests.error ||
-    (reports.status === 'available' && reports.tests.count === 0) ||
-    (reports.status === 'missing' && reports.tests.count !== 0) ||
-    reports.testsUrl !== (reports.tests.count > 0 ? `${evidence.pipeline.url}/test_report` : null)
-  ) throw new Error('quality server report counts or link are invalid')
-  const seen = new Set()
-  for (const item of reports.coverage) {
-    assertExactKeys(item, ['job', 'percent', 'url', 'artifactUrl'], 'quality server coverage')
-    const job = evidence.jobs.find((entry) => entry.name === item.job && entry.url === item.url)
-    if (
-      !job || seen.has(item.job) || !Number.isFinite(item.percent) || item.percent < 0 || item.percent > 100 ||
-      (item.artifactUrl !== null && item.artifactUrl !== `${job.url}/artifacts/browse/output/ci/reports/coverage/`)
-    ) throw new Error('quality server coverage job or link is invalid')
-    seen.add(item.job)
-  }
-  return reports
-}
-
-function normalizeServerEvidence(evidence) {
-  assertExactKeys(
-    evidence,
-    [
-      'coversWorkingTree',
-      'current',
-      'gitSha',
-      'history',
-      'historyStatus',
-      'jobGuides',
-      'jobs',
-      'message',
-      'notProven',
-      'pipeline',
-      'reports',
-      'kind',
-      'status',
-      ...(evidence?.topology === undefined ? [] : ['topology']),
-      ...(evidence?.releaseValidUntil === undefined ? [] : ['releaseValidUntil']),
-    ],
-    'quality server evidence'
-  )
-  if (
-    evidence.kind !== DEV_QUALITY_GATE_SERVER_EVIDENCE_KIND ||
-    !SERVER_EVIDENCE_STATUSES.includes(evidence.status) ||
-    !['available', 'unavailable'].includes(evidence.historyStatus) ||
-    (evidence.historyStatus === 'unavailable' && evidence.history?.length !== 0) ||
-    typeof evidence.current !== 'boolean' ||
-    typeof evidence.coversWorkingTree !== 'boolean' ||
-    (evidence.releaseValidUntil !== undefined &&
-      (!Number.isSafeInteger(evidence.releaseValidUntil) || !evidence.coversWorkingTree || !evidence.current)) ||
-    !Array.isArray(evidence.jobs) ||
-    evidence.jobs.length > 100 ||
-    !Array.isArray(evidence.jobGuides) ||
-    evidence.jobGuides.length > 100 ||
-    !Array.isArray(evidence.notProven) ||
-    evidence.notProven.length > 20 ||
-    (evidence.gitSha !== '' && !COMMIT_PATTERN.test(evidence.gitSha))
-  ) {
-    throw new Error('quality server evidence is invalid')
-  }
-  const pipeline = normalizeServerEvidencePipeline(evidence.pipeline)
-  const history = normalizeServerEvidenceHistory(evidence.history)
-  const jobs = evidence.jobs.map(normalizeServerEvidenceJob)
-  const jobGuides = evidence.jobGuides.map(normalizeServerEvidenceJobGuide)
-  if (evidence.topology !== undefined) {
-    const { topology } = evidence
-    assertExactKeys(topology, ['status', 'jobs', 'scope'], 'CI topology')
-    const configured = topology.scope === 'configuration'
-    if ((!configured && (topology.scope !== 'observed' || !pipeline)) ||
-      !['available', 'partial', 'unavailable'].includes(topology.status) || !Array.isArray(topology.jobs) || topology.jobs.length > 100) {
-      throw new Error('CI topology is invalid')
-    }
-    const names = new Set((configured ? topology.jobs : jobs).map(({ name }) => safeText(name, 'CI topology job name', { max: 120 })))
-    if (
-      (topology.status === 'unavailable' ? topology.jobs.length !== 0 : topology.jobs.length !== names.size) ||
-      new Set(topology.jobs.map(({ name }) => name)).size !== topology.jobs.length) {
-      throw new Error('CI topology is invalid')
-    }
-    for (const item of topology.jobs) {
-      assertExactKeys(item, ['name', 'known', 'needs'], 'CI job dependencies')
-      if (!names.has(item.name) || typeof item.known !== 'boolean' || !Array.isArray(item.needs) ||
-        (!item.known && item.needs.length > 0) || (topology.status === 'available' && !item.known) ||
-        new Set(item.needs).size !== item.needs.length || item.needs.some((name) => !names.has(name) || name === item.name)) {
-        throw new Error('CI job dependencies are invalid')
-      }
-    }
-  }
-  if (
-    (['passed', 'docs_passed', 'running', 'failed'].includes(evidence.status) &&
-      !pipeline) ||
-    (['missing', 'unavailable'].includes(evidence.status) && pipeline) ||
-    (evidence.coversWorkingTree && evidence.status !== 'passed') ||
-    new Set(jobs.map((job) => job.id)).size !== jobs.length ||
-    new Set(jobs.map((job) => job.name)).size !== jobs.length ||
-    new Set(jobGuides.map((guide) => guide.name)).size !== jobGuides.length ||
-    jobGuides.length !== jobs.length ||
-    jobGuides.some((guide) => !jobs.some((job) => job.name === guide.name))
-  ) {
-    throw new Error('quality server evidence state is inconsistent')
-  }
-  return {
-    ...evidence,
-    pipeline,
-    history,
-    jobs,
-    jobGuides,
-    reports: normalizeServerReports(evidence.reports, { ...evidence, pipeline, jobs }),
-    message: safeText(evidence.message, 'quality server evidence message'),
-    notProven: evidence.notProven.map((item) =>
-      safeText(item, 'quality server evidence missing item', { max: 200 })
-    ),
-  }
-}
-
 export function normalizeDevQualityGateSummary(summary) {
   assertExactKeys(
     summary,
@@ -864,7 +433,6 @@ export function normalizeDevQualityGateSummary(summary) {
       'proofs',
       'repository',
       'kind',
-      'serverEvidence',
       'status',
     ],
     'quality gate summary'
@@ -894,6 +462,7 @@ export function normalizeDevQualityGateSummary(summary) {
     ],
     'quality status'
   )
+  if (summary.status.releaseEligible !== false) throw new Error('local diagnostics cannot authorize release')
   const operations = summary.operations.map(normalizeDevQualityGateOperation)
   const currentOperation = summary.currentOperation
     ? normalizeDevQualityGateOperation(summary.currentOperation)
@@ -907,14 +476,13 @@ export function normalizeDevQualityGateSummary(summary) {
   return {
     ...summary,
     repository: normalizeRepository(summary.repository),
-    serverEvidence: normalizeServerEvidence(summary.serverEvidence),
     environment: {
       disposableDatabaseReady: Boolean(
         summary.environment.disposableDatabaseReady
       ),
       message: safeText(summary.environment.message, 'quality environment'),
     },
-    busy: normalizeBusy(summary.busy),
+    busy: normalizeQaBusy(summary.busy),
     profiles: normalizeProfiles(summary.profiles),
     operations,
     currentOperation,
@@ -939,7 +507,6 @@ export function normalizeDevQualityGateSummary(summary) {
         summary.status.recommendation,
         'quality recommendation'
       ),
-      releaseEligible: Boolean(summary.status.releaseEligible),
       notProven: Array.isArray(summary.status.notProven)
         ? summary.status.notProven.map((item) =>
             safeText(item, 'quality not proven item')
@@ -1077,6 +644,10 @@ export function parseQualityGateSearch(search, { operationIds = null } = {}) {
       issues.push(`参数“${key}”重复出现`)
     }
   }
+  if (params.size === 1 && params.get(QUERY_KEYS.view) === 'server') {
+    params.set(QUERY_KEYS.view, DEFAULT_VIEW)
+    canonicalSearch = `?${params.toString()}`
+  }
   const requestedView = params.get(QUERY_KEYS.view) || DEFAULT_VIEW
   const view = VIEW_KEYS.includes(requestedView) ? requestedView : DEFAULT_VIEW
   if (!VIEW_KEYS.includes(requestedView)) {
@@ -1161,18 +732,6 @@ export function buildQualityGateViewSearch(view, values = {}) {
   return parsed.canonicalSearch || `?${params.toString()}`
 }
 
-export function createQualityGateIdempotencyKey(
-  profile,
-  { randomUUID = () => createDevOperationUUID() } = {}
-) {
-  if (!DEV_QUALITY_GATE_PROFILES.includes(profile)) {
-    throw new Error('质量门禁类型无效')
-  }
-  const value = randomUUID()
-  if (!UUID_PATTERN.test(value)) throw new Error('无法生成运行请求标识')
-  return `quality-gate:${profile}:${value}`
-}
-
 export function getQualityGateStatusMeta(status) {
   return STATUS_META[status] || STATUS_META.not_proven
 }
@@ -1252,131 +811,6 @@ export function getQualityGateFlowSegments(profiles, profile) {
     })
   }
   return segments
-}
-
-export function buildQualityGateStageDurationComposition(stages) {
-  const recorded = (Array.isArray(stages) ? stages : []).filter(
-    (stage) => Number.isFinite(stage?.durationMs) && stage.durationMs >= 0
-  )
-  const totalDurationMs = recorded.reduce(
-    (total, stage) => total + stage.durationMs,
-    0
-  )
-  if (totalDurationMs <= 0) {
-    return { totalDurationMs: 0, hasParallel: false, items: [] }
-  }
-  const longestDurationMs = Math.max(
-    ...recorded.map((stage) => stage.durationMs)
-  )
-  return {
-    totalDurationMs,
-    hasParallel: recorded.some((stage) => stage.parallel === true),
-    items: recorded.map((stage) => ({
-      id: stage.id,
-      label: stage.label,
-      durationMs: stage.durationMs,
-      sharePercent: Number(
-        ((stage.durationMs / totalDurationMs) * 100).toFixed(1)
-      ),
-      parallel: stage.parallel === true,
-      longest: stage.durationMs === longestDurationMs,
-    })),
-  }
-}
-
-const PENDING_SERVER_JOB_STATUSES = Object.freeze([
-  'queued',
-  'waiting',
-  'requested',
-  'pending',
-])
-
-function projectServerPipelineJobStatus(job, evidenceStatus) {
-  if (!job) {
-    if (evidenceStatus === 'running') return 'pending'
-    if (evidenceStatus === 'missing') return 'missing'
-    if (evidenceStatus === 'failed') return 'not_run'
-    return 'unavailable'
-  }
-  if (job.conclusion === 'success') return 'passed'
-  if (job.conclusion === 'failure') return 'failed'
-  if (job.conclusion === 'cancelled') return 'cancelled'
-  if (job.conclusion === 'skipped') return 'skipped'
-  if (PENDING_SERVER_JOB_STATUSES.includes(job.status)) return 'pending'
-  if (job.status === 'in_progress') return 'running'
-  return 'unavailable'
-}
-
-export function buildQualityGateServerJobGuide(evidence) {
-  const flowJobs = (Array.isArray(evidence?.jobs) ? evidence.jobs : []).map((job) => ({
-    ...job,
-    status: projectServerPipelineJobStatus(job, evidence?.status),
-  }))
-  const flowGroups = [
-    'preparation', 'static', 'node', 'resource', 'web', 'server',
-    'browser', 'security', 'other', 'closeout',
-  ].map((key) => ({
-    key,
-    jobs: flowJobs.filter((job) => {
-      if (key === 'preparation') return job.role === 'orchestration'
-      if (key === 'closeout') return job.group === 'pipeline' && job.role !== 'orchestration'
-      return job.group === key
-    }),
-  })).filter((group) => group.jobs.length > 0)
-  return { flowJobs, flowGroups }
-}
-
-export function buildQualityGateHistoryTrend(operations, referenceOperation) {
-  const referenceReceipt = referenceOperation?.receipt
-  if (
-    !DEV_QUALITY_GATE_PROFILES.includes(referenceOperation?.profile) ||
-    !referenceReceipt ||
-    !HASH_PATTERN.test(referenceReceipt.environmentFingerprint) ||
-    !['clean', 'dirty'].includes(referenceReceipt.treeState)
-  ) {
-    return {
-      profile: '',
-      treeState: '',
-      environmentFingerprint: '',
-      sampleCount: 0,
-      enoughSamples: false,
-      maxDurationMs: 0,
-      samples: [],
-    }
-  }
-  const samples = (Array.isArray(operations) ? operations : [])
-    .filter(
-      (operation) =>
-        operation?.profile === referenceOperation.profile &&
-        operation.status === 'passed' &&
-        operation.receipt?.status === 'passed' &&
-        operation.receipt.environmentFingerprint ===
-          referenceReceipt.environmentFingerprint &&
-        operation.receipt.treeState === referenceReceipt.treeState &&
-        Number.isFinite(operation.receipt.durationMs) &&
-        operation.receipt.durationMs >= 0 &&
-        isIsoDate(operation.receipt.finishedAt)
-    )
-    .sort(
-      (left, right) =>
-        Date.parse(left.receipt.finishedAt) -
-        Date.parse(right.receipt.finishedAt)
-    )
-    .slice(-8)
-    .map((operation) => ({
-      id: operation.id,
-      finishedAt: operation.receipt.finishedAt,
-      durationMs: operation.receipt.durationMs,
-    }))
-  return {
-    profile: referenceOperation.profile,
-    treeState: referenceReceipt.treeState,
-    environmentFingerprint: referenceReceipt.environmentFingerprint,
-    sampleCount: samples.length,
-    enoughSamples: samples.length >= 3,
-    maxDurationMs: Math.max(0, ...samples.map((sample) => sample.durationMs)),
-    samples,
-  }
 }
 
 export function buildQualityGateCoverageMatrix(categories) {
@@ -1521,10 +955,6 @@ export function selectDisplayedQualityGateOperation(
   return historical ? projectHistoricalQualityGateOperation(historical) : null
 }
 
-function requestError() {
-  return new Error('质量门禁接口暂时不可用')
-}
-
 export function createDevQualityGateClient({
   fetchImpl = (...args) => globalThis.fetch(...args),
   timeoutMs = 30_000,
@@ -1532,31 +962,6 @@ export function createDevQualityGateClient({
   const requestJson = (url, options) => requestWorkbenchJson(fetchImpl, url, {
     ...options, timeoutMs, failureMessage: '质量门禁接口暂时不可用',
   })
-  async function readSession(signal) {
-    const payload = await requestJson(DEV_QUALITY_GATE_SESSION_API_PATH, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-      credentials: 'same-origin',
-      signal,
-    })
-    assertExactKeys(
-      payload,
-      ['apiPath', 'csrfToken', 'kind'],
-      'quality gate session'
-    )
-    if (
-      payload.kind !== 'plush.dev-quality-gate-session' ||
-      payload.apiPath !== DEV_QUALITY_GATE_API_PATH ||
-      typeof payload.csrfToken !== 'string' ||
-      payload.csrfToken.length < 32 ||
-      payload.csrfToken.length > 128
-    ) {
-      throw requestError()
-    }
-    return payload.csrfToken
-  }
-
   return {
     async summary({ signal } = {}) {
       const payload = await requestJson(DEV_QUALITY_GATE_API_PATH, {
@@ -1596,77 +1001,6 @@ export function createDevQualityGateClient({
         }
       )
       return normalizeDevQualityGateGaps(payload)
-    },
-    async start(profile, idempotencyKey, { signal } = {}) {
-      const match = IDEMPOTENCY_PATTERN.exec(String(idempotencyKey || ''))
-      if (
-        !DEV_QUALITY_GATE_PROFILES.includes(profile) ||
-        match?.[1] !== profile
-      ) {
-        throw new Error('质量门禁运行请求无效')
-      }
-      const csrfToken = await readSession(signal)
-      const payload = await requestJson(DEV_QUALITY_GATE_ACTION_API_PATH, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken,
-        },
-        body: JSON.stringify({
-          action: 'run',
-          payload: { profile, idempotencyKey },
-        }),
-        cache: 'no-store',
-        credentials: 'same-origin',
-        signal,
-      })
-        assertExactKeys(
-        payload,
-        ['operation', 'profile', 'reused', 'kind'],
-        'quality gate action result'
-      )
-      if (
-        payload.kind !== 'plush.dev-quality-gate-action-result' ||
-        payload.profile !== profile ||
-        typeof payload.reused !== 'boolean'
-      ) {
-        throw requestError()
-      }
-      return {
-        operation: normalizeDevQualityGateOperation(payload.operation),
-        reused: payload.reused,
-      }
-    },
-    async cancel(operationId, { signal } = {}) {
-      if (!UUID_PATTERN.test(String(operationId || ''))) {
-        throw new Error('质量门禁运行记录无效')
-      }
-      const csrfToken = await readSession(signal)
-      const payload = await requestJson(
-        `${DEV_QUALITY_GATE_OPERATION_API_PREFIX}/${operationId}/cancel`,
-        {
-          method: 'POST',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': csrfToken,
-          },
-          body: JSON.stringify({ action: 'cancel' }),
-          cache: 'no-store',
-          credentials: 'same-origin',
-          signal,
-        }
-      )
-        assertExactKeys(
-        payload,
-        ['operation', 'kind'],
-        'quality gate cancel result'
-      )
-      if (payload.kind !== 'plush.dev-quality-gate-cancel-result') {
-        throw requestError()
-      }
-      return normalizeDevQualityGateOperation(payload.operation)
     },
   }
 }

@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
-import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { assertBusinessAttachmentFooter } from './businessAttachmentAssertions.mjs'
 import { createAttachmentNarrowScenarios } from './attachmentNarrowScenarios.mjs'
 
@@ -167,7 +166,7 @@ export function createBusinessAttachmentScenarios({
           .getByText('style-l1-attachment-review', { exact: true })
           .first()
           .click()
-        const openManager = async () => {
+        const openManager = async (expected = '产品正面图.png') => {
           let trigger = page.locator(
             '[data-business-action-key="workflow-task-attachments"]:visible'
           )
@@ -183,11 +182,17 @@ export function createBusinessAttachmentScenarios({
             exact: true,
           })
           await dialog.waitFor()
-          await dialog.getByText('产品正面图.png', { exact: true }).waitFor()
+          await dialog.getByText(expected, { exact: true }).waitFor()
           await waitForFiniteAnimations(page)
           return dialog
         }
         const modal = await openManager()
+        const reopenEmpty = async () => {
+          await modal.getByRole('button', { name: '关闭', exact: true }).click()
+          await modal.waitFor({ state: 'hidden' })
+          files = []
+          await openManager('暂无附件')
+        }
         const panel = modal.locator('.business-attachment-panel')
         const geometry = async () => {
           await waitForFiniteAnimations(page)
@@ -203,12 +208,7 @@ export function createBusinessAttachmentScenarios({
             const toolbar = node.querySelector(
               '.business-attachment-panel__toolbar'
             )
-            const category = toolbar
-              .querySelector('.erp-sliding-segmented')
-              .getBoundingClientRect()
-            const refresh = toolbar
-              .querySelector('button')
-              .getBoundingClientRect()
+            const category = toolbar.querySelector('.erp-filter-chip-group')
             const selection = node.querySelector(
               '.business-attachment-panel__upload-actions .ant-btn-primary'
             )
@@ -220,13 +220,9 @@ export function createBusinessAttachmentScenarios({
               footerTop: footer.top,
               viewport: innerHeight,
               toolbarOverflow: toolbar.scrollWidth - toolbar.clientWidth,
-              categoryRight: category.right,
-              categoryBottom: category.bottom,
-              categoryCenter: category.top + category.height / 2,
-              refreshTop: refresh.top,
-              refreshLeft: refresh.left,
-              refreshCenter: refresh.top + refresh.height / 2,
-              refreshHeight: refresh.height,
+              toolbarHeight: toolbar.getBoundingClientRect().height,
+              categoryHeight: category.getBoundingClientRect().height,
+              categoryButtons: [...category.querySelectorAll('button')].map((button) => button.getBoundingClientRect().height),
               selectionHeight: selection?.getBoundingClientRect().height || 0,
               photoActions: [...node.querySelectorAll('.business-attachment-panel__mobile-action')].map((button) => { const box = button.getBoundingClientRect(); return { top: box.top, width: box.width, height: box.height } }),
               dragHintVisible:
@@ -241,17 +237,11 @@ export function createBusinessAttachmentScenarios({
           )
           assert(metrics.overflow <= 1, JSON.stringify(metrics))
           assert(metrics.toolbarOverflow <= 1, JSON.stringify(metrics))
+          assert.equal(await panel.getByRole('button', { name: /刷新|重新核对/u }).count(), 0)
+          assert.equal(metrics.categoryButtons.length, 3)
+          assert(Math.abs(metrics.toolbarHeight - metrics.categoryHeight) <= 1, JSON.stringify(metrics))
           if (width <= 640) {
-            assert(metrics.categoryBottom <= metrics.refreshTop + 1, `窄屏分类独占首行，刷新在下一行：${JSON.stringify(metrics)}`)
-          } else {
-            assert(
-              metrics.categoryRight <= metrics.refreshLeft + 1 &&
-              Math.abs(metrics.categoryCenter - metrics.refreshCenter) <= 1,
-              `宽屏分类与刷新应保持同一行且不重叠: ${JSON.stringify(metrics)}`
-            )
-          }
-          if (width <= 640) {
-            assert(metrics.refreshHeight >= 44, JSON.stringify(metrics))
+            assert(metrics.categoryButtons.every((height) => height >= 44), JSON.stringify(metrics))
             if (!readonly) {
               assert(
                 metrics.selectionHeight >= 44 && !metrics.dragHintVisible && metrics.photoActions.length === 2 && metrics.photoActions.every((box) => box.height >= 44) && Math.abs(metrics.photoActions[0].top - metrics.photoActions[1].top) <= 1 && Math.abs(metrics.photoActions[0].width - metrics.photoActions[1].width) <= 1,
@@ -284,38 +274,20 @@ export function createBusinessAttachmentScenarios({
           await withdrawn.getByRole('button', { name: '预览附件' }).count(),
           0
         )
-        const filename = modal.getByRole('button', {
-          name: LONG_NAME,
-          exact: true,
-        })
-        await filename.press('Enter')
-        assert.equal(await filename.getAttribute('aria-expanded'), 'true')
-        await geometry()
-        await filename.press('Enter')
-        if (key === 'desktop') {
-          await verifyMobileNavigationMotion(
-            page,
-            assert,
-            '.business-attachment-panel .erp-sliding-segmented',
-            1
-          )
-          assert.equal(
-            await modal.locator('.business-attachment-panel__row').count(),
-            1
-          )
-          await verifyMobileNavigationMotion(
-            page,
-            assert,
-            '.business-attachment-panel .erp-sliding-segmented',
-            2,
-            true
-          )
-        } else await modal.getByText('文件 2', { exact: true }).click()
-        assert.equal(
-          await modal.locator('.business-attachment-panel__row').count(),
-          2
-        )
-        await modal.getByText('全部 3', { exact: true }).click()
+        const filename = modal.getByText(LONG_NAME, { exact: true })
+        await filename.waitFor()
+        assert(await filename.evaluate((node) =>
+          node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1
+        ), '长文件名应完整换行显示')
+        const categories = modal.getByRole('group', { name: '附件分类' })
+        for (const [label, count] of [['图片', 1], ['文件', 2], ['全部', 3]]) {
+          const button = categories.getByRole('button', { name: new RegExp(`^${label}`, 'u') })
+          assert.equal((await button.textContent()).trim(), `${label}${count}`)
+          await button.click()
+          assert.equal(await button.getAttribute('aria-pressed'), 'true')
+          assert.equal(await categories.locator('[aria-pressed="true"]').count(), 1)
+          assert.equal(await modal.locator('.business-attachment-panel__row').count(), count)
+        }
         if (readonly) {
           assert.equal(await modal.locator('input[type="file"]').count(), 0)
           assert.equal(
@@ -334,11 +306,7 @@ export function createBusinessAttachmentScenarios({
           path: path.join(outputDir, `attachment-manager-${key}.png`),
         })
         if (width <= 640 || readonly) {
-          files = []
-          await modal
-            .getByRole('button', { name: '刷新列表', exact: true })
-            .click()
-          await modal.getByText('暂无附件', { exact: true }).waitFor()
+          await reopenEmpty()
           await geometry()
           await modal.screenshot({
             path: path.join(outputDir, `attachment-manager-${key}-empty.png`),
@@ -671,33 +639,33 @@ export function createBusinessAttachmentScenarios({
           1,
           '再次选择不能把结果待确认的附件变成新的待上传项'
         )
+        const recheck = uncertain.getByRole('button', { name: '重新核对', exact: true })
         failList = true
-        await modal
-          .getByRole('button', { name: '刷新列表', exact: true })
-          .click()
+        await recheck.click()
         await modal.getByText('附件列表加载失败', { exact: true }).waitFor()
         assert.equal(
           await modal.getByText('暂无附件', { exact: true }).count(),
           0
         )
+        assert.equal(await recheck.count(), 0, '读取失败时统一从错误提示重试')
+        files.push(row(901, '核对时新增.txt', 'text/plain'))
         await modal
           .getByRole('button', { name: '重试加载', exact: true })
           .click()
         await modal
           .getByText('附件列表加载失败', { exact: true })
           .waitFor({ state: 'hidden' })
-        assert.equal(calls.length, 4, '刷新核对不会重复写入')
+        await panel.locator('[aria-label="附件列表"][aria-busy="false"]').waitFor({ state: 'attached' })
+        await modal.getByText('核对时新增.txt', { exact: true }).waitFor()
+        await recheck.waitFor()
+        assert.equal(calls.length, 4, '重新核对与重试加载不会重复写入')
         await uncertain.getByRole('button', { name: '移除待上传附件' }).click()
         await geometry()
         await page.screenshot({
           path: path.join(outputDir, 'attachment-manager-recovered.png'),
         })
 
-        files = []
-        await modal
-          .getByRole('button', { name: '刷新列表', exact: true })
-          .click()
-        await modal.getByText('暂无附件', { exact: true }).waitFor()
+        await reopenEmpty()
         await page.screenshot({
           path: path.join(outputDir, 'attachment-manager-empty.png'),
         })
@@ -713,10 +681,12 @@ export function createBusinessAttachmentScenarios({
           .dispatchEvent('drop', { dataTransfer: transfer })
         await transfer.dispose()
         await modal.getByText('拖拽文件.txt', { exact: true }).waitFor()
+        await modal.getByRole('button', { name: '上传 1 个文件', exact: true }).waitFor()
+        await geometry()
         assert.equal(calls.length, 4)
         await modal.getByRole('button', { name: '关闭', exact: true }).click()
-        await page
-          .getByRole('dialog', { name: '放弃未上传附件？', exact: true })
+        await closeDialog.waitFor({ timeout: 5000 })
+        await closeDialog
           .getByRole('button', { name: '放弃并关闭', exact: true })
           .click()
         await modal.waitFor({ state: 'hidden' })
@@ -726,7 +696,7 @@ export function createBusinessAttachmentScenarios({
 
   let releaseFormUpload
   let releaseOldList
-  let holdList = false
+  let holdList
   let uploaded = []
   const formBusyScenario = {
     name: 'business-attachment-form-busy',
@@ -736,16 +706,12 @@ export function createBusinessAttachmentScenarios({
     viewport: { width: 1440, height: 900 },
     beforeNavigate: async (page) => {
       uploaded = []
-      holdList = false
+      holdList = null
       await page.route('**/rpc/attachment', async (route) => {
         const { id, method, params = {} } = route.request().postDataJSON()
         let data
         if (method === 'list_attachments') {
-          if (holdList) {
-            await new Promise((resolve) => {
-              releaseOldList = resolve
-            })
-          }
+          if (holdList) await holdList
           data = { attachments: uploaded }
         } else if (method === 'upload_attachment') {
           await new Promise((resolve) => {
@@ -786,6 +752,7 @@ export function createBusinessAttachmentScenarios({
       const editor = page.locator('.erp-business-form-page:not([hidden])')
       const panel = editor.locator('.business-attachment-panel')
       const theme = await page.locator('html').getAttribute('data-erp-theme')
+      await panel.getByText('暂无附件', { exact: true }).waitFor()
       const emptyPanel = await panel.boundingBox()
       assert(emptyPanel.height <= 190, `空附件区复用同排工具和紧凑空态，不堆叠重复说明：${JSON.stringify(emptyPanel)}`)
       assert.equal(await panel.locator('.business-attachment-panel__footer').count(), 0, '没有待处理附件或动作时不保留空底栏')
@@ -898,19 +865,17 @@ export function createBusinessAttachmentScenarios({
       if (!(await edit.count())) {
         await page.getByRole('button', { name: /^更多操作，共/u }).click()
       }
-      await edit.click()
-      await editor.waitFor({ state: 'visible' })
-      await assertInlineAttachmentsVisible(editor)
-      holdList = true
+      holdList = new Promise((resolve) => { releaseOldList = resolve })
       const oldListStarted = page.waitForRequest(
         (request) =>
           request.url().endsWith('/rpc/attachment') &&
           request.postDataJSON()?.method === 'list_attachments'
       )
-      await editor
-        .getByRole('button', { name: '刷新列表', exact: true })
-        .click()
+      await edit.click()
+      await editor.waitFor({ state: 'visible' })
+      await assertInlineAttachmentsVisible(editor)
       await oldListStarted
+      await panel.locator('[aria-label="附件列表"][aria-busy="true"]').waitFor({ state: 'attached' })
       await editor
         .getByRole('button', { name: '返回列表', exact: true })
         .click()
@@ -932,7 +897,7 @@ export function createBusinessAttachmentScenarios({
         0,
         '切换到新建记录要结束上一条记录的加载态'
       )
-      holdList = false
+      holdList = null
       releaseOldList()
       await page.waitForLoadState('networkidle')
       assert.equal(
@@ -1020,7 +985,7 @@ export function createBusinessAttachmentScenarios({
         assert.equal(
           await panel.locator('.ant-btn-loading').count(),
           0,
-          '请求结束后附件列表和刷新按钮都退出加载状态'
+          '请求结束后附件区退出加载状态'
         )
       }
       const closeEditor = async () => {
@@ -1054,6 +1019,7 @@ export function createBusinessAttachmentScenarios({
       await panel.getByText('草稿工艺说明.txt', { exact: true }).waitFor()
       await assertSettled()
 
+      await closeEditor()
       delayNextDraftList = true
       try {
         await Promise.all([
@@ -1065,7 +1031,7 @@ export function createBusinessAttachmentScenarios({
             },
             { timeout: 5000 }
           ),
-          panel.getByRole('button', { name: '刷新列表', exact: true }).click(),
+          page.getByTitle('BOM-STYLE-DRAFT', { exact: true }).dblclick(),
         ])
         await closeEditor()
         failNextList = true
@@ -1221,6 +1187,8 @@ export function createBusinessAttachmentScenarios({
         errorLayout.alertWidth >= errorLayout.parentWidth - 2,
         JSON.stringify(errorLayout)
       )
+      const expandDetails = editor.getByRole('button', { name: '展开第 1 行资料', exact: true })
+      await expandDetails.click()
       const sourceButton = editor.getByRole('button', {
         name: '核对原表：订单 第 2 行',
         exact: true,
@@ -1250,7 +1218,7 @@ export function createBusinessAttachmentScenarios({
       await page.setViewportSize({ width: 390, height: 844 })
       await waitForFiniteAnimations(page)
       if (!await evidence.isVisible()) {
-        if (await detailsToggle.count() && await detailsToggle.getAttribute('aria-expanded') === 'false') await detailsToggle.click()
+        if (await expandDetails.isVisible()) await expandDetails.click()
         await sourceButton.click()
         await evidence.locator('img[alt="订单产品原表图片"]').waitFor()
       }

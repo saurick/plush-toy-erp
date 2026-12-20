@@ -30,7 +30,10 @@ test('BOM 点击部位或聚焦字段后从顶部操作，复制保留源快照�
   assert.equal([...document.querySelectorAll('thead th')].some((node) => node.textContent === '操作'), false)
   assert.equal(document.querySelectorAll('.erp-bom-part-actions').length, 0)
   assert.equal(document.querySelectorAll('input[type="radio"], .erp-bom-selection-cell').length, 0)
-  assert.equal(document.querySelectorAll('thead th').length, 12)
+  assert.equal(document.querySelectorAll('thead th').length, 14)
+  assert.equal(document.querySelectorAll('tbody tr').length, form.getFieldValue('items').length)
+  assert.equal(document.querySelectorAll('.erp-bom-subtotal').length, 1)
+  assert.equal(part(1).querySelector('.erp-bom-material-cell').rowSpan, 2)
   assert.equal(ui.button('复制部位').disabled, true)
   const first = document.querySelector('textarea[aria-label="部位 1"]')
   await ui.click(part(1))
@@ -61,6 +64,14 @@ test('BOM 点击部位或聚焦字段后从顶部操作，复制保留源快照�
   assert.equal(form.getFieldValue('items').length, 3)
   assert.equal(form.getFieldValue(['items', 0, 'position']), '左耳片')
   assert.equal(status(), '点击物料或部位后操作')
+})
+
+test('BOM 校验提交保留每个部位的原始身份、同组物料与单位及导入快照', async (t) => {
+  const { ui, form, items } = await example(t)
+  await ui.fill(document.querySelector('textarea[aria-label="备注 2"]'), '修改后的说明')
+  let submitted
+  await act(async () => { submitted = await form.validateFields() })
+  assert.deepEqual(submitted.items, items.map((item, index) => index === 1 ? { ...item, note: '修改后的说明' } : item))
 })
 
 test('BOM 物料动作只影响本组，确认显示部位数量；切换对象会关闭旧确认', async (t) => {
@@ -110,14 +121,14 @@ test('单组 BOM 仍能选择物料并移除整组，添加物料恢复原字段
   await ui.click(ui.button('添加物料'))
   assert.equal(form.getFieldValue('items').length, 1)
   assert.equal(document.querySelectorAll('input[aria-label^="物料名称 "]').length, 1)
-  assert.equal(document.querySelectorAll('thead th').length, 12)
+  assert.equal(document.querySelectorAll('thead th').length, 14)
 })
 
 test('只读 BOM 不提供选择和业务动作，各分组直接显示原字段', async (t) => {
   const { form } = await example(t, { readOnly: true })
   assert.equal(document.querySelectorAll('input[type="radio"]').length, 0)
   assert.equal(document.querySelectorAll('.erp-bom-selection-actions').length, 0)
-  assert.equal(document.querySelectorAll('thead th').length, 12)
+  assert.equal(document.querySelectorAll('thead th').length, 14)
   assert.equal(document.querySelector('textarea[aria-label="部位 3"]').disabled, true)
   assert.equal(form.getFieldValue('items').length, 3)
 })

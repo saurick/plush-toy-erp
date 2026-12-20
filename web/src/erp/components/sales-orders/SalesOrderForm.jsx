@@ -28,6 +28,8 @@ import FieldWithUnitSuffix, {
   unitSuffixTextFromOptions,
 } from '../business-list/FieldWithUnitSuffix.jsx'
 import BusinessLineItemsFooter, {
+  BusinessLineItemsAddButton,
+  BusinessLineAmountDetails,
   BusinessLineItemsHeader,
 } from '../business-list/BusinessLineItemsFooter.jsx'
 import BusinessLineItemsSummaryValue from '../business-list/BusinessLineItemsSummaryValue.jsx'
@@ -63,6 +65,7 @@ import {
 } from '../../utils/numeric20Scale6.mjs'
 import {
   BusinessLineItemRow,
+  BusinessLineResult,
 } from '../business-list/BusinessLineItemsTable.jsx'
 import BusinessGroupedLineItems from '../business-list/BusinessGroupedLineItems.jsx'
 import { salesOrderLineGroupKey } from '../../utils/sourceDocumentLineGroupKeys.mjs'
@@ -76,7 +79,9 @@ import { unitQuantityRule } from '../../utils/unitQuantity.mjs'
 const SALES_ORDER_COLUMNS = [
 { label: '订货产品 / 客户款号', width: 240, flexible: true },
 { label: '订单数量 / 单位', width: 200, required: true },
-{ label: '单价', width: 125 },
+{ label: '船头版', width: 90 },
+{ label: '生产数量', width: 112 },
+{ label: '单价', width: 100 },
 {
     label: (
       <BusinessHelpLabel
@@ -87,7 +92,8 @@ const SALES_ORDER_COLUMNS = [
     ),
     width: 144,
   },
-{ label: '计划交付日期', width: 160 }
+{ label: '计划交付日期', width: 166 },
+{ label: '备注', width: 148 }
 ]
 
 function contactOptionLabel(contact = {}) {
@@ -618,6 +624,50 @@ export function SalesOrderItemsFormSection({
     requestLineItemScroll(currentLines.length)
   }
 
+  const lineActions = (add) => (
+    <>
+      <BusinessLineAmountDetails
+        stats={[
+          {
+            key: 'goods-amount',
+            label: '货款金额',
+            value:
+              numeric20Scale6Units(commercialAmounts.goodsAmount) !== null
+                ? `${currency || ''} ${formatNumeric20Scale6Summary(
+                    commercialAmounts.goodsAmount,
+                    2
+                  )}`.trim()
+                : '待补齐',
+          },
+          {
+            key: 'quoted-freight-amount',
+            label: '报价运费',
+            value:
+              freightTerms === 'INCLUDED'
+                ? '已含在单价'
+                : freightTerms === 'EXCLUDED' &&
+                    numeric20Scale6Units(quotedFreightAmount) !== null
+                  ? `${currency || ''} ${formatNumeric20Scale6Summary(
+                      quotedFreightAmount,
+                      2
+                    )}`.trim()
+                  : '待补齐',
+          },
+          {
+            key: 'tax-amount',
+            label: '税额',
+            value: commercialAmounts.complete
+              ? `${currency || ''} ${formatNumeric20Scale6Summary(
+                  commercialAmounts.taxAmount,
+                  2
+                )}`.trim()
+              : '待补齐',
+          },
+        ]}
+      />
+      <BusinessLineItemsAddButton addLabel="添加订货明细" addDisabled={!canCreateItem} onAdd={() => appendSalesOrderLine(add)} />
+    </>
+  )
   return (
     <section className="erp-sales-order-lines-form erp-line-editor-surface">
       <Form.List name="items">
@@ -625,7 +675,7 @@ export function SalesOrderItemsFormSection({
           <>
             {fields.length === 0 ? (
               <BusinessLineEditor rowActions={false}>
-                <BusinessLineItemsHeader title="订货明细" description="单价可暂缺，提交前须补齐；生产数量＝订单数量＋船头版。" />
+                <BusinessLineItemsHeader title="订货明细" description="单价可暂缺，提交前须补齐；生产数量＝订单数量＋船头版。">{lineActions(add)}</BusinessLineItemsHeader>
                 <BusinessLineItemsEmpty>
                   暂无订货明细，可先保存订单草稿
                 </BusinessLineItemsEmpty>
@@ -633,6 +683,7 @@ export function SalesOrderItemsFormSection({
             ) : (
               <BusinessGroupedLineItems
                 title="订货明细"
+                headerActions={lineActions(add)}
                 description="单价可暂缺，提交前须补齐；生产数量＝订单数量＋船头版。"
                 fields={fields}
                 form={form}
@@ -651,6 +702,7 @@ export function SalesOrderItemsFormSection({
 
                   return (
                     <BusinessLineItemRow
+                      collapsibleDetails
                       key={field.key}
                       index={index}
                       rowRef={(node) => registerLineItemRow(index, node)}
@@ -665,7 +717,7 @@ export function SalesOrderItemsFormSection({
                           />
                         </Form.Item>
                       }
-                      detailsLabel="规格、船头版与补充说明"
+                      detailsLabel="类别、规格与工艺要求"
                       actions={
                         <Space
                           className="erp-sales-order-lines-form__row-actions"
@@ -833,104 +885,10 @@ export function SalesOrderItemsFormSection({
                           </Form.Item>
                         </div>,
                         <Form.Item
-                          className="erp-line-item-field erp-line-item-field--money"
-                          label="单价"
-                          name={[field.name, 'unit_price']}
-                          rules={[optionalMoneyRule('单价')]}
-                        >
-                          <Input
-                            allowClear
-                            autoComplete="off"
-                            disabled={!canEditLine}
-                            placeholder="填写单价"
-                          />
-                        </Form.Item>,
-                        <Form.Item
-                          noStyle
-                          shouldUpdate={(previous, current) =>
-                            previous?.items?.[field.name]?.ordered_quantity !==
-                              current?.items?.[field.name]?.ordered_quantity ||
-                            previous?.items?.[field.name]?.unit_price !==
-                              current?.items?.[field.name]?.unit_price ||
-                            previous?.items?.[field.name]?.unit_id !==
-                              current?.items?.[field.name]?.unit_id ||
-                            previous?.items?.[field.name]?.amount !==
-                              current?.items?.[field.name]?.amount
-                          }
-                        >
-                          {({ getFieldValue }) => {
-                            const line = getFieldValue(['items', field.name])
-                            const quantityValid =
-                              isOrderLineQuantityValidForUnit(
-                                line,
-                                'ordered_quantity',
-                                unitOptions
-                              )
-                            return (
-                              <Form.Item
-                                className="erp-line-item-field erp-line-item-field--money"
-                                label="金额"
-                              >
-                                <Input
-                                  value={
-                                    quantityValid
-                                      ? deriveSalesOrderItemAmount(line) || ''
-                                      : ''
-                                  }
-                                  disabled
-                                  readOnly
-                                  placeholder={
-                                    quantityValid
-                                      ? '自动计算'
-                                      : '待核对'
-                                  }
-                                />
-                              </Form.Item>
-                            )
-                          }}
-                        </Form.Item>,
-                        <Form.Item
-                          className="erp-line-item-field erp-line-item-field--date"
-                          label="计划交付日期"
-                          name={[field.name, 'planned_delivery_date']}
-                          dependencies={['order_date']}
+                          className="erp-line-item-field erp-line-item-field--snapshot-small"
+                          label="船头版数量"
+                          name={[field.name, 'pre_shipment_sample_quantity']}
                           rules={[
-                            dateInputNotBeforeRule({
-                              getStartValue: () =>
-                                form.getFieldValue('order_date'),
-                              message: '明细交付日期不能早于下单日期',
-                            }),
-                          ]}
-                        >
-                          <InheritedDateInput
-                            inheritedValue={plannedDeliveryDate}
-                            label="计划交付日期"
-                            disabled={!canEditLine}
-                            disabledDate={
-                              orderDate
-                                ? disablePlannedDeliveryBeforeOrderDate
-                                : undefined
-                            }
-                          />
-                        </Form.Item>
-]}
-                    >
-                      <Form.Item
-                        className="erp-line-item-field erp-line-item-field--snapshot-small"
-                        label="类别"
-                        name={[field.name, 'order_category']}
-                      >
-                        <Select
-                          placeholder="类别"
-                          disabled={!canEditLine}
-                          options={SALES_ORDER_CATEGORY_OPTIONS}
-                        />
-                      </Form.Item>
-                      <Form.Item
-                        className="erp-line-item-field erp-line-item-field--snapshot-small"
-                        label="船头版数量"
-                        name={[field.name, 'pre_shipment_sample_quantity']}
-                        rules={[
                           {
                             validator: async (_, value) => {
                               const quantity = value || '0'
@@ -961,24 +919,110 @@ export function SalesOrderItemsFormSection({
                             },
                           },
                         ]}
-                      >
-                        <Input disabled={!canEditLine} placeholder="0" />
-                      </Form.Item>
-                      <Form.Item noStyle shouldUpdate>
-                        {({ getFieldValue }) => (
-                          <Form.Item
-                            className="erp-line-item-field erp-line-item-field--snapshot-small"
-                            label="生产数量"
-                          >
-                            <Input
+                        >
+                          <Input disabled={!canEditLine} placeholder="0" />
+                        </Form.Item>,
+                        <Form.Item noStyle shouldUpdate={(before, after) => before.items?.[field.name] !== after.items?.[field.name]}>
+                          {({ getFieldValue }) => (
+                            <BusinessLineResult
+                              label={`第 ${index + 1} 行生产数量`}
                               value={salesOrderProductionQuantity(
                                 getFieldValue(['items', field.name]) || {}
                               )}
-                              readOnly
-                              placeholder="自动计算"
+                              emptyLabel="自动计算"
                             />
-                          </Form.Item>
                         )}
+                        </Form.Item>,
+                        <Form.Item
+                          className="erp-line-item-field erp-line-item-field--money"
+                          label="单价"
+                          name={[field.name, 'unit_price']}
+                          rules={[optionalMoneyRule('单价')]}
+                        >
+                          <Input
+                            allowClear
+                            autoComplete="off"
+                            disabled={!canEditLine}
+                            placeholder="待补价"
+                          />
+                        </Form.Item>,
+                        <Form.Item
+                          noStyle
+                          shouldUpdate={(previous, current) =>
+                            previous?.items?.[field.name]?.ordered_quantity !==
+                              current?.items?.[field.name]?.ordered_quantity ||
+                            previous?.items?.[field.name]?.unit_price !==
+                              current?.items?.[field.name]?.unit_price ||
+                            previous?.items?.[field.name]?.unit_id !==
+                              current?.items?.[field.name]?.unit_id ||
+                            previous?.items?.[field.name]?.amount !==
+                              current?.items?.[field.name]?.amount
+                          }
+                        >
+                          {({ getFieldValue }) => {
+                            const line = getFieldValue(['items', field.name])
+                            const quantityValid =
+                              isOrderLineQuantityValidForUnit(
+                                line,
+                                'ordered_quantity',
+                                unitOptions
+                              )
+                            return (
+                              <BusinessLineResult
+                                label={`第 ${index + 1} 行金额`}
+                                value={quantityValid ? deriveSalesOrderItemAmount(line) : null}
+                                emptyLabel={quantityValid ? '待补齐' : '待核对'}
+                              />
+                            )
+                          }}
+                        </Form.Item>,
+                        <Form.Item
+                          className="erp-line-item-field erp-line-item-field--date"
+                          label="计划交付日期"
+                          name={[field.name, 'planned_delivery_date']}
+                          dependencies={['order_date']}
+                          rules={[
+                            dateInputNotBeforeRule({
+                              getStartValue: () =>
+                                form.getFieldValue('order_date'),
+                              message: '明细交付日期不能早于下单日期',
+                            }),
+                          ]}
+                        >
+                          <InheritedDateInput
+                            inheritedValue={plannedDeliveryDate}
+                            label="计划交付日期"
+                            disabled={!canEditLine}
+                            disabledDate={
+                              orderDate
+                                ? disablePlannedDeliveryBeforeOrderDate
+                                : undefined
+                            }
+                          />
+                        </Form.Item>,
+                        <Form.Item
+                          className="erp-line-item-field erp-line-item-field--note"
+                          label="备注"
+                          name={[field.name, 'note']}
+                        >
+                          <BusinessTextArea
+                            minRows={2}
+                            maxLength={BusinessTextPolicy.noteMaxCharacters}
+                            disabled={!canEditLine}
+                          />
+                        </Form.Item>,
+                      ]}
+                    >
+                      <Form.Item
+                        className="erp-line-item-field erp-line-item-field--snapshot-small"
+                        label="类别"
+                        name={[field.name, 'order_category']}
+                      >
+                        <Select
+                          placeholder="类别"
+                          disabled={!canEditLine}
+                          options={SALES_ORDER_CATEGORY_OPTIONS}
+                        />
                       </Form.Item>
                       {isExistingLine ? (
                         <>
@@ -1098,18 +1142,6 @@ export function SalesOrderItemsFormSection({
                             placeholder="客户要求或工艺说明"
                           />
                         </Form.Item>
-                        <Form.Item
-                          className="erp-sales-order-lines-form__field--full erp-line-item-field erp-line-item-field--note"
-                          label="备注"
-                          name={[field.name, 'note']}
-                        >
-                          <BusinessTextArea
-                            allowClear
-                            showCount
-                            maxLength={BusinessTextPolicy.noteMaxCharacters}
-                            disabled={!canEditLine}
-                          />
-                        </Form.Item>
                       </div>
                     </BusinessLineItemRow>
                   )
@@ -1117,9 +1149,6 @@ export function SalesOrderItemsFormSection({
               </BusinessGroupedLineItems>
             )}
             <BusinessLineItemsFooter
-              addLabel="添加订货明细"
-              addDisabled={!canCreateItem}
-              onAdd={() => appendSalesOrderLine(add)}
               stats={[
                 {
                   key: 'count',
@@ -1142,44 +1171,6 @@ export function SalesOrderItemsFormSection({
                       select={(text) => text}
                     />
                   ),
-                },
-                {
-                  key: 'goods-amount',
-                  detail: true,
-                  label: '货款金额',
-                  value:
-                    numeric20Scale6Units(commercialAmounts.goodsAmount) !== null
-                      ? `${currency || ''} ${formatNumeric20Scale6Summary(
-                          commercialAmounts.goodsAmount,
-                          2
-                        )}`.trim()
-                      : '待补齐',
-                },
-                {
-                  key: 'quoted-freight-amount',
-                  detail: true,
-                  label: '报价运费',
-                  value:
-                    freightTerms === 'INCLUDED'
-                      ? '已含在单价'
-                      : freightTerms === 'EXCLUDED' &&
-                          numeric20Scale6Units(quotedFreightAmount) !== null
-                        ? `${currency || ''} ${formatNumeric20Scale6Summary(
-                            quotedFreightAmount,
-                            2
-                          )}`.trim()
-                        : '待补齐',
-                },
-                {
-                  key: 'tax-amount',
-                  detail: true,
-                  label: '税额',
-                  value: commercialAmounts.complete
-                    ? `${currency || ''} ${formatNumeric20Scale6Summary(
-                        commercialAmounts.taxAmount,
-                        2
-                      )}`.trim()
-                    : '待补齐',
                 },
                 {
                   key: 'order-total',

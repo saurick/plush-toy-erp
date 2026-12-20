@@ -40,6 +40,8 @@ import {
 import './purchaseOrderArrival.css'
 import BusinessForm from '../business-list/BusinessForm.jsx'
 import BusinessLineEditor from '../business-list/BusinessLineEditor.jsx'
+import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
+import { focusBusinessFormField } from '../../utils/businessFormSections.mjs'
 
 function ArrivalRecord({
   field,
@@ -82,7 +84,6 @@ function ArrivalRecord({
       className="erp-purchase-arrival__record"
       label={`第${number}条到货记录`}
       sequence={number}
-      identity={row.material}
       lineItemIndex={field.name}
       actions={
         <Popconfirm
@@ -96,7 +97,6 @@ function ArrivalRecord({
         >
           <Button
             type="text"
-            size="small"
             danger
             aria-label={`移除第${number}条到货记录`}
             disabled={disabled}
@@ -219,7 +219,10 @@ export default function PurchaseOrderInboundDraftModal({
   const confirmingRef = useRef(false)
   const initialFocusRef = useRef(false)
   const materialPickerRef = useRef(null)
+  const sectionBodyRef = useRef(null)
+  const detailSectionRef = useRef(null)
   const disabled = loading || !!loadError || !referenceDataReady || submitting
+  const sectionNavigation = !mobileTask && rows.filter((row) => row.canGenerate).length > 1
   const showGroupControls = !loading && !loadError && hasRemaining && disclosureGroups.length > 1
   const enteredCount = values.filter(arrivalItemHasInput).length
 
@@ -247,14 +250,12 @@ export default function PurchaseOrderInboundDraftModal({
   }, [disabled, form, open, values.length])
 
   const focusQuantity = (index, { highlight = false } = {}) => {
-    window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(async () => {
       if (index < 0) {
-        materialPickerRef.current?.focus()
+        sectionBodyRef.current?.revealSection(detailSectionRef.current)
+        window.requestAnimationFrame(() => materialPickerRef.current?.focus())
       } else {
-        form.scrollToField(['arrival_items', index, 'quantity'], {
-          block: 'nearest',
-          focus: true,
-        })
+        await focusBusinessFormField(form, ['arrival_items', index, 'quantity'], sectionBodyRef.current, detailSectionRef.current)
         if (highlight) {
           window.requestAnimationFrame(() => {
             const row = document.activeElement?.closest(
@@ -315,10 +316,7 @@ export default function PurchaseOrderInboundDraftModal({
       if (!Array.isArray(error?.errorFields)) throw error
       errors = error.errorFields
     }
-    if (errors?.length) {
-      await new Promise((resolve) => window.requestAnimationFrame(resolve))
-      form.scrollToField(errors[0].name, { block: 'nearest', focus: true })
-    }
+    if (errors?.length) await focusBusinessFormField(form, errors[0].name, sectionBodyRef.current)
   }
 
   return (
@@ -329,6 +327,9 @@ export default function PurchaseOrderInboundDraftModal({
       title="登记采购到货"
       open={open}
       size="lineItems"
+      sectionNavigation={sectionNavigation}
+      sectionBodyRef={sectionBodyRef}
+      initialSection="清点明细"
       className="erp-purchase-arrival"
       okText="保存到货并送检"
       cancelText="关闭"
@@ -380,244 +381,243 @@ export default function PurchaseOrderInboundDraftModal({
           initialFocusRef.current = true
         }}
       >
-        <section
-          className="erp-purchase-arrival__receipt"
-          aria-label="收货信息"
-          data-stacked={mobileTask ? '' : undefined}
-        >
-          <Form.Item
-            name="received_at"
-            label="收货日期"
-            rules={[{ required: true, message: '请选择收货日期' }]}
+        <BusinessFormSection title="收货信息" showHeading={sectionNavigation} layout="content">
+          <div className="erp-purchase-arrival__receipt" data-stacked={mobileTask ? '' : undefined}>
+            <Form.Item
+              name="received_at"
+              label="收货日期"
+              rules={[{ required: true, message: '请选择收货日期' }]}
+            >
+              <DateInput disabled={disabled} />
+            </Form.Item>
+            <Form.Item
+              name="receipt_no"
+              label="入库单号"
+              rules={[
+                { required: true, whitespace: true, message: '请输入入库单号' },
+              ]}
+            >
+              <Input maxLength={64} />
+            </Form.Item>
+            <Form.Item name="note" label="到货备注">
+              <BusinessTextArea
+                showCount
+                minRows={2}
+                maxLength={BusinessTextPolicy.noteMaxCharacters}
+                placeholder="填写送货备注"
+              />
+            </Form.Item>
+          </div>
+        </BusinessFormSection>
+        <BusinessFormSection title="清点明细" showHeading={false} layout="content" sectionRef={detailSectionRef}>
+          <BusinessLineEditor
+            as="section"
+            className="erp-purchase-arrival__items"
+            aria-label="采购到货清点明细"
+            compactThreshold={880}
+            data-table-scroll-scope
           >
-            <DateInput disabled={disabled} />
-          </Form.Item>
-          <Form.Item
-            name="receipt_no"
-            label="入库单号"
-            rules={[
-              { required: true, whitespace: true, message: '请输入入库单号' },
-            ]}
-          >
-            <Input maxLength={64} />
-          </Form.Item>
-          <Form.Item name="note" label="到货备注">
-            <BusinessTextArea
-              showCount
-              minRows={2}
-              maxLength={BusinessTextPolicy.noteMaxCharacters}
-              placeholder="填写送货备注"
+            <BusinessLineItemsHeader
+              title="清点明细"
+              description="按采购单位填写，空白记录不保存"
+              groupCount={showGroupControls ? disclosureGroups.length : undefined}
+              groupActions={showGroupControls ? <BusinessLineItemGroupControls controller={disclosure} form={form} label="采购到货清点明细" /> : null}
+              scrollControls={!mobileTask}
             />
-          </Form.Item>
-        </section>
-        <BusinessLineEditor
-          as="section"
-          className="erp-purchase-arrival__items"
-          aria-label="采购到货清点明细"
-          data-table-scroll-scope
-        >
-          <BusinessLineItemsHeader
-            title="清点明细"
-            description="按采购单位填写，空白记录不保存"
-            groupCount={showGroupControls ? disclosureGroups.length : undefined}
-            groupActions={showGroupControls ? <BusinessLineItemGroupControls controller={disclosure} form={form} label="采购到货清点明细" /> : null}
-            scrollControls={!mobileTask}
-          />
-          {loadError ? (
-            <Alert
-              type="error"
-              showIcon
-              message={loadError}
-              action={
-                <Button
-                  size="small"
-                  disabled={loading || submitting}
-                  onClick={onRetry}
-                >
-                  重新加载
-                </Button>
-              }
-            />
-          ) : !loading && !hasRemaining ? (
-            <Empty
-              description="当前订单没有可登记的剩余材料"
-            />
-          ) : (
-            <Spin spinning={loading}>
-              <Form.List name="arrival_items">
-                {(fields, { add, remove }) => {
-                  const groups = rows.map((row) => ({
-                    row,
-                    fields: fields.filter(
-                      (field) =>
-                        Number(values[field.name]?.purchase_order_item_id) ===
-                        Number(row.key)
-                    ),
-                  }))
-                  const missing = groups.filter(
-                    (group) => group.row.canGenerate && !group.fields.length
-                  )
-                  const addRecord = (row, warehouse, index = fields.length) => {
-                    add(
-                      {
-                        purchase_order_item_id: row.key,
-                        warehouse_id: warehouse,
-                      },
-                      index
+            {loadError ? (
+              <Alert
+                type="error"
+                showIcon
+                message={loadError}
+                action={
+                  <Button
+                    size="small"
+                    disabled={loading || submitting}
+                    onClick={onRetry}
+                  >
+                    重新加载
+                  </Button>
+                }
+              />
+            ) : !loading && !hasRemaining ? (
+              <Empty
+                description="当前订单没有可登记的剩余材料"
+              />
+            ) : (
+              <Spin spinning={loading}>
+                <Form.List name="arrival_items">
+                  {(fields, { add, remove }) => {
+                    const groups = rows.map((row) => ({
+                      row,
+                      fields: fields.filter(
+                        (field) =>
+                          Number(values[field.name]?.purchase_order_item_id) ===
+                          Number(row.key)
+                      ),
+                    }))
+                    const missing = groups.filter(
+                      (group) => group.row.canGenerate && !group.fields.length
                     )
-                    markChanged()
-                    focusQuantity(index, { highlight: true })
-                  }
-                  return (
-                    <div className="erp-purchase-arrival__materials" ref={disclosure.rootRef}>
-                      {groups
-                        .filter((group) => group.fields.length)
-                        .map(({ row, fields: materialFields }) => {
-                          const total = sumNumeric20Scale6Values(
-                            materialFields.map(
-                              (field) => values[field.name]?.quantity
+                    const addRecord = (row, warehouse, index = fields.length) => {
+                      add(
+                        {
+                          purchase_order_item_id: row.key,
+                          warehouse_id: warehouse,
+                        },
+                        index
+                      )
+                      markChanged()
+                      focusQuantity(index, { highlight: true })
+                    }
+                    return (
+                      <div className="erp-purchase-arrival__materials" ref={disclosure.rootRef}>
+                        {missing.length > 0 && (
+                          <Form.Item label="添加本次到货材料">
+                            <Select
+                              ref={materialPickerRef}
+                              aria-label="补充到货材料"
+                              value={undefined}
+                              showSearch
+                              optionFilterProp="label"
+                              placeholder="选择采购材料"
+                              disabled={disabled || fields.length >= 200}
+                              options={missing.map(({ row }) => ({
+                                value: row.key,
+                                label: `${row.lineNo} · ${row.material}`,
+                              }))}
+                              onChange={(key) => {
+                                const row = rows.find((item) => item.key === key)
+                                addRecord(row, row.defaultWarehouseID)
+                              }}
+                            />
+                          </Form.Item>
+                        )}
+                        {groups
+                          .filter((group) => group.fields.length)
+                          .map(({ row, fields: materialFields }) => {
+                            const total = sumNumeric20Scale6Values(
+                              materialFields.map(
+                                (field) => values[field.name]?.quantity
+                              )
                             )
-                          )
-                          const lastField =
-                            materialFields[materialFields.length - 1]
-                          return (
-                            <section
-                              className="erp-purchase-arrival__material"
-                              key={row.key}
-                              aria-label={row.material}
-                            >
-                              <BusinessLineItemGroupHeading
-                                standalone
-                                count={materialFields.length}
-                                countLabel="条记录"
-                                controller={disclosure}
-                                groupId={String(row.key)}
+                            const lastField =
+                              materialFields[materialFields.length - 1]
+                            return (
+                              <section
+                                className="erp-purchase-arrival__material"
+                                key={row.key}
+                                aria-label={row.material}
                               >
-                                <div className="erp-purchase-arrival__material-head">
-                                  <div className="erp-purchase-arrival__material-name">
-                                    <span>采购第 {row.lineNo} 行</span>
-                                    <strong>{row.material}</strong>
-                                  </div>
-                                  <div className="erp-purchase-arrival__material-quantity">
-                                    <span>
-                                      可登记{' '}
-                                      {formatQuantity(
-                                        row.remainingGeneratableQuantity
-                                      )}{' '}
-                                      {row.unit}
-                                    </span>
-                                    <strong>
-                                      本次实点{' '}
-                                      {materialFields.some((field) =>
-                                        normalizePositiveNumeric20Scale6(
-                                          values[field.name]?.quantity
-                                        )
-                                      )
-                                        ? `${formatNumeric20Scale6Summary(total)} ${row.unit}`
-                                        : '待填写'}
-                                    </strong>
-                                  </div>
-                                </div>
-                              </BusinessLineItemGroupHeading>
-                              <div className="erp-purchase-arrival__records">
-                                <BusinessCompactFieldTable
-                                  scrollControlsInToolbar
-                                  stickyHeader={false}
-                                  showSequence
-                                  label={`${row.material}到货记录`}
-                                  className="erp-purchase-arrival__table"
-                                  columns={[
-                                  {
-                                    label: `实点数量（${row.unit}）`,
-                                    width: 144,
-                                  },
-                                  {
-                                    label: `送货标示（${row.unit}）`,
-                                    width: 144,
-                                  },
-                                  { label: '入库仓库' },
-                                  { label: '批次 / 卷包编号' },
-                                  { label: '差异', width: 112 },
-                                  { actions: true, label: '操作', width: 52 },
-                                ]}
+                                <BusinessLineItemGroupHeading
+                                  standalone
+                                  count={materialFields.length}
+                                  countLabel="条记录"
+                                  controller={disclosure}
+                                  groupId={String(row.key)}
                                 >
-                                  {materialFields.map((field) => (
-                                    <ArrivalRecord
-                                      key={field.key}
-                                      field={field}
-                                      item={values[field.name] || {}}
-                                      row={row}
-                                      quantityUnitOptions={quantityUnitOptions}
-                                      form={form}
-                                      disabled={disabled}
-                                      onRemove={() => {
-                                      remove(field.name)
-                                      markChanged()
-                                      focusQuantity(
-                                        Math.min(field.name, fields.length - 2)
+                                  <div className="erp-purchase-arrival__material-head">
+                                    <div className="erp-purchase-arrival__material-name">
+                                      <span>采购第 {row.lineNo} 行</span>
+                                      <strong>{row.material}</strong>
+                                    </div>
+                                    <div className="erp-purchase-arrival__material-quantity">
+                                      <span>
+                                        可登记{' '}
+                                        {formatQuantity(
+                                          row.remainingGeneratableQuantity
+                                        )}{' '}
+                                        {row.unit}
+                                      </span>
+                                      <strong>
+                                        本次实点{' '}
+                                        {materialFields.some((field) =>
+                                          normalizePositiveNumeric20Scale6(
+                                            values[field.name]?.quantity
+                                          )
+                                        )
+                                          ? `${formatNumeric20Scale6Summary(total)} ${row.unit}`
+                                          : '待填写'}
+                                      </strong>
+                                    </div>
+                                    <Button
+                                      className="erp-line-items-form__add-button"
+                                      icon={<PlusOutlined />}
+                                      disabled={disabled || fields.length >= 200}
+                                      onClick={() =>
+                                      addRecord(
+                                        row,
+                                        values[lastField.name]?.warehouse_id,
+                                        lastField.name + 1
                                       )
-                                    }}
-                                    />
-                                ))}
-                                </BusinessCompactFieldTable>
-                                <div className="erp-purchase-arrival__add-record">
-                                  <Button
-                                    className="erp-line-items-form__add-button"
-                                    icon={<PlusOutlined />}
-                                    disabled={disabled || fields.length >= 200}
-                                    onClick={() =>
-                                    addRecord(
-                                      row,
-                                      values[lastField.name]?.warehouse_id,
-                                      lastField.name + 1
-                                    )
-                                  }
+                                    }
+                                    >
+                                      增加一卷 / 包
+                                    </Button>
+                                  </div>
+                                </BusinessLineItemGroupHeading>
+                                <div className="erp-purchase-arrival__records">
+                                  <BusinessCompactFieldTable
+                                    scrollControlsInToolbar
+                                    stickyHeader={false}
+                                    showSequence
+                                    label={`${row.material}到货记录`}
+                                    className="erp-purchase-arrival__table"
+                                    columns={[
+                                    {
+                                      label: `实点数量（${row.unit}）`,
+                                      width: 144,
+                                    },
+                                    {
+                                      label: `送货标示（${row.unit}）`,
+                                      width: 144,
+                                    },
+                                    { label: '入库仓库', width: 192 },
+                                    { label: '批次 / 卷包编号', width: 216 },
+                                    { label: '差异', width: 112 },
+                                    { actions: true, label: '操作', width: 52 },
+                                  ]}
                                   >
-                                    增加一卷 / 包
-                                  </Button>
+                                    {materialFields.map((field) => (
+                                      <ArrivalRecord
+                                        key={field.key}
+                                        field={field}
+                                        item={values[field.name] || {}}
+                                        row={row}
+                                        quantityUnitOptions={quantityUnitOptions}
+                                        form={form}
+                                        disabled={disabled}
+                                        onRemove={() => {
+                                        remove(field.name)
+                                        markChanged()
+                                        focusQuantity(
+                                          Math.min(field.name, fields.length - 2)
+                                        )
+                                      }}
+                                      />
+                                  ))}
+                                  </BusinessCompactFieldTable>
                                 </div>
-                              </div>
-                            </section>
-                          )
-                        })}
-                      {!loading && !fields.length && (
-                        <Empty
-                          description="选择本次到货的材料后开始清点"
-                        />
-                      )}
-                      {missing.length > 0 && (
-                        <Form.Item label="添加本次到货材料">
-                          <Select
-                            ref={materialPickerRef}
-                            aria-label="补充到货材料"
-                            value={undefined}
-                            showSearch
-                            optionFilterProp="label"
-                            placeholder="选择采购材料"
-                            disabled={disabled || fields.length >= 200}
-                            options={missing.map(({ row }) => ({
-                              value: row.key,
-                              label: `${row.lineNo} · ${row.material}`,
-                            }))}
-                            onChange={(key) => {
-                              const row = rows.find((item) => item.key === key)
-                              addRecord(row, row.defaultWarehouseID)
-                            }}
+                              </section>
+                            )
+                          })}
+                        {!loading && !fields.length && (
+                          <Empty
+                            description="选择本次到货的材料后开始清点"
                           />
-                        </Form.Item>
-                      )}
-                    </div>
-                  )
-                }}
-              </Form.List>
-            </Spin>
-          )}
-          {emptyError && (
-            <p className="erp-purchase-arrival__error" role="alert">
-              请至少填写一条实点数量；未到货的材料可留空。
-            </p>
-          )}
-        </BusinessLineEditor>
+                        )}
+                      </div>
+                    )
+                  }}
+                </Form.List>
+              </Spin>
+            )}
+            {emptyError && (
+              <p className="erp-purchase-arrival__error" role="alert">
+                请至少填写一条实点数量；未到货的材料可留空。
+              </p>
+            )}
+          </BusinessLineEditor>
+        </BusinessFormSection>
       </BusinessForm>
       <p className="erp-purchase-arrival__help">
         数量差异只比较本次送货标示与实点；保存后送检，仓库确认入库后才增加库存。

@@ -186,7 +186,13 @@ test('有筛选的独立深链直接打开，动作清空不回选且保留环�
   assert(v.container.querySelector('[data-task-detail]'))
   assert.equal(v.container.querySelector('.erp-dev-task-catalog'), null)
   assert.equal(v.container.querySelector('[data-relation-action]'), null)
-  await v.go(`/__dev/task-handling?${v.params()}`)
+  await v.go(-1)
+  await v.flush()
+  assert.equal(v.params().get('view'), 'rules')
+  await v.go(-1)
+  await v.flush()
+  assert.equal(v.params().toString(), savedSearch)
+  await v.go(`/__dev/task-handling?${savedSearch}`)
   await v.flush()
   assert.equal(v.container.querySelector('[data-relation-action]'), null)
 })
@@ -266,7 +272,7 @@ test('审核清单展示具体事项及办理岗位，岗位和类型组合筛�
       dataRows.every(
         (row) =>
           row.querySelector('[data-col="roles"]')?.textContent.startsWith(role) ||
-          row.children[1]?.textContent.startsWith(role)
+          row.children[2]?.textContent.startsWith(role)
       )
     )
     assert(v.button(label))

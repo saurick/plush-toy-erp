@@ -1,12 +1,10 @@
 import './delivery/delivery-workflow.css'
 import {
-  CopyOutlined,
   DatabaseOutlined,
   ReloadOutlined,
 } from '@ant-design/icons'
 import { Alert, Button, Space, Typography } from 'antd'
-import { copyTextToClipboard } from '@/common/utils/clipboard.mjs'
-import { message } from '@/common/utils/antdApp'
+import { WorkbenchSurface } from '../components/WorkbenchPattern.jsx'
 import { useDatabaseMigration } from './delivery/migration/useDatabaseMigration.jsx'
 import { MigrationOperationDrawer } from './delivery/migration/MigrationOperationDrawer.jsx'
 import { MigrationConfirmation } from './delivery/migration/MigrationConfirmation.jsx'
@@ -21,10 +19,8 @@ import {
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
-import DevStaticGuidance from '../components/DevStaticGuidance.jsx'
 import DevVerificationEvidence from '../components/DevVerificationEvidence.jsx'
 import {
-  buildDatabaseMigrationHandoff,
   createDatabaseMigrationIdempotencyKey,
   databaseMigrationRecoveryComplete,
 } from '../config/devDatabaseMigration.mjs'
@@ -38,9 +34,9 @@ export default function DevDatabaseMigrationPage() {
         <DevPageNav />
         <DevPageHeader
           className="erp-dev-hub-header"
-          title={<Title level={1}>数据库迁移</Title>}
+          title={<Title level={1}>交付核对</Title>}
         />
-        <p>133 各环境的迁移随固定版本发布执行，下面保留实际版本、恢复核验与完整回执。本机开发库的迁移准备请在本机工作台办理。</p>
+        <p>133 各环境的迁移随固定版本发布执行，下面保留实际版本、恢复核验与完整回执。本机开发库的迁移通过本机迁移命令办理。</p>
         <DevVerificationEvidence />
       </div>
     )
@@ -92,25 +88,28 @@ function LocalDatabaseMigrationPage() {
     toolState,
     tools,
     upgradeState,
+    versionsMatch,
   } = useDatabaseMigration()
 
-  const copyHandoff = async () => {
-    const operation = operationDetail || (readbackId ? operations.find(({ id }) => id === readbackId) : pathOperation) || latestCandidateOperation
-    try {
-      await copyTextToClipboard(buildDatabaseMigrationHandoff({
-        summary, operation, summaryFresh, planStatus, readbackPending: Boolean(readbackId),
-      }))
-      message.success('已复制 Codex 排障交接')
-    } catch {
-      message.error('未能复制交接，请检查浏览器的剪贴板权限')
-    }
-  }
+  const migrationTabs = (
+    <DevTaskNav
+      compact
+      wrap
+      idPrefix="dev-migration"
+      ariaLabel="数据库迁移视图"
+      className="erp-dev-delivery-taskbar"
+      items={MIGRATION_VIEW_ITEMS}
+      value={activeView}
+      onChange={selectView}
+    />
+  )
   const start = (action) => performAction(action, { action, idempotencyKey: createDatabaseMigrationIdempotencyKey(action) })
 
   return (
     <div className="erp-dev-hub-page erp-dev-workspace-page erp-dev-tool-page erp-dev-database-migration-page erp-dev-delivery-workspace">
       <DevPageNav />
       <DevPageHeader
+        primaryNavigation={recoveryActive}
         className="erp-dev-hub-header"
         title={
           <div className="erp-dev-hub-header__copy">
@@ -118,33 +117,20 @@ function LocalDatabaseMigrationPage() {
               <DatabaseOutlined aria-hidden="true" />
             </span>
             <Title level={1} className="erp-dev-hub-title">
-              数据库迁移
+              {recoveryActive ? '数据库迁移' : '交付核对'}
             </Title>
           </div>
         }
-        navigation={
-          <DevTaskNav
-            compact
-            idPrefix="dev-migration"
-            ariaLabel="数据库迁移视图"
-            className="erp-dev-delivery-taskbar"
-            items={MIGRATION_VIEW_ITEMS}
-            value={activeView}
-            onChange={selectView}
-          />
-        }
+        navigation={recoveryActive ? migrationTabs : null}
         tools={
           <Space className="erp-dev-workbench-tools" direction="vertical" size={4}>
-            <Space wrap>
-              <Button
-                icon={<ReloadOutlined aria-hidden="true" />}
-                loading={refreshBusy}
-                onClick={refresh}
-              >
-                刷新状态
-              </Button>
-              <Button icon={<CopyOutlined aria-hidden="true" />} onClick={copyHandoff}>复制 Codex 排障交接</Button>
-            </Space>
+            <Button
+              icon={<ReloadOutlined aria-hidden="true" />}
+              loading={refreshBusy}
+              onClick={refresh}
+            >
+              刷新状态
+            </Button>
             <Text type="secondary" role="status" aria-live="polite">
               {refreshStatusText}
             </Text>
@@ -152,7 +138,8 @@ function LocalDatabaseMigrationPage() {
         }
       />
 
-      <main className="erp-dev-hub-shell erp-dev-database-migration-shell">
+      <main className="erp-workbench-stack">
+        {!recoveryActive && <WorkbenchSurface kind="operations">{migrationTabs}</WorkbenchSurface>}
         {recoveryActive ? (
           summaryFresh && !readbackId && databaseMigrationRecoveryComplete(summary) ? (
             <Alert
@@ -169,14 +156,6 @@ function LocalDatabaseMigrationPage() {
               description="可切换左侧菜单查阅文档、设计和其他本地资料。业务请求及其他工作台接口暂不可用；请按下方提示恢复服务并刷新状态。"
             />
           )
-        ) : null}
-        {readOnly ? (
-          <Alert
-            type="info"
-            showIcon
-            message="局域网只读查看"
-            description="可刷新状态和查看操作记录；准备迁移、升级与重启须在运行开发服务的本机执行。"
-          />
         ) : null}
         {loadError ? (
           <Alert
@@ -198,7 +177,7 @@ function LocalDatabaseMigrationPage() {
             description={issueText(summary.issues)}
           />
         ) : null}
-        {tools?.status === 'blocked' && !isLatest ? (
+        {tools?.status === 'blocked' && !isLatest && activeView !== 'runtime' ? (
           <Alert
             type="warning"
             showIcon
@@ -208,13 +187,7 @@ function LocalDatabaseMigrationPage() {
               .map((check) => check.label)
               .join('、')}；请在运行检查处理后刷新。`}
             action={
-              activeView !== 'runtime' ? (
-                <Button
-                  onClick={() => selectView('runtime')}
-                >
-                  查看运行检查
-                </Button>
-              ) : null
+              <Button onClick={() => selectView('runtime')}>查看运行检查</Button>
             }
           />
         ) : null}
@@ -248,7 +221,6 @@ function LocalDatabaseMigrationPage() {
           onPrepare={() => start('prepare')}
           onRestart={() => start('restart')}
           onReadback={readbackOperation}
-          onViewRuntime={() => selectView('runtime')}
           onViewOperation={setOperationDetail}
           pathOperation={pathOperation}
           currentExecutionVerified={currentExecutionVerified}
@@ -262,10 +234,11 @@ function LocalDatabaseMigrationPage() {
           summary={summary}
           summaryFresh={summaryFresh}
           upgradeState={upgradeState}
+          versionsMatch={versionsMatch}
         />
         <MigrationRuntimePanel
           activeView={activeView}
-          isLatest={isLatest}
+          versionsMatch={versionsMatch}
           pendingFiles={pendingFiles}
           runtime={runtime}
           runtimeState={runtimeState}
@@ -275,17 +248,13 @@ function LocalDatabaseMigrationPage() {
           tools={tools}
         />
         <MigrationHistoryPanel
+          onOpen={setOperationDetail}
           activeView={activeView}
           columns={columns}
           initialLoading={initialLoading}
           operations={operations}
         />
-        {detailUnavailable ? <Alert type="warning" showIcon message="这条操作记录暂不可读" action={<Button onClick={() => setOperationDetail(null)}>返回操作记录</Button>} /> : null}
-
-        <DevStaticGuidance title="固定安全边界" hint="数据库目标与执行限制">
-          仅允许开发服务的本机或内网 DEV 页面和登记的
-          shared-dev；浏览器不能提交数据库地址、账号、SQL、命令、路径或生产目标。准备与执行分开，中断后只记录结果待核对，禁止自动重试。
-        </DevStaticGuidance>
+        {detailUnavailable ? <Alert type="warning" showIcon message="这条操作记录暂不可读" /> : null}
       </main>
 
       <MigrationConfirmation

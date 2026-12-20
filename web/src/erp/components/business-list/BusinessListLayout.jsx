@@ -2,13 +2,9 @@ import React from 'react'
 import { createPortal } from 'react-dom'
 
 import {
-  CheckCircleOutlined,
-  CheckSquareOutlined,
   CloseOutlined,
   DownOutlined,
   EllipsisOutlined,
-  SendOutlined,
-  StopOutlined,
 } from '@ant-design/icons'
 import {
   Button,
@@ -23,8 +19,12 @@ import {
   Typography,
   theme,
 } from 'antd'
+import { deferSplitMeasure } from '@/common/components/layout/splitMeasure.mjs'
+import { recordActionIcons } from './recordActionIcons.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import AnchoredControlPopover, { FilterPopoverButton } from '@/common/components/overlay/AnchoredControlPopover.jsx'
+import useAnchoredPopupSpace from '@/common/components/overlay/useAnchoredPopupSpace.js'
+import { useOverlayPopupAlign } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import Select from '@/common/components/select/AppSelect'
 import FilterSelect from '@/common/components/select/FilterSelect'
@@ -39,6 +39,8 @@ import { shouldUseDirectFilterChoices } from '../../utils/businessFilterPresenta
 import BusinessFilterPopoverContent from './BusinessFilterPopoverContent.jsx'
 import { BusinessFilterPanelContext } from './BusinessFilterPanelContext.mjs'
 import './businessFilterChoices.css'
+import BusinessActionTooltip from './BusinessActionTooltip.jsx'
+import RecordActionGuide, { readRecordActions } from './RecordActionGuide.jsx'
 import BusinessCopyButton from './BusinessCopyButton.jsx'
 import {
   describeSelectionActions,
@@ -69,6 +71,7 @@ const BusinessToolbarContext = React.createContext(null)
 const BUSINESS_TABLE_DEFAULT_SCROLL_X = 960
 const BUSINESS_TABLE_DEFAULT_COLUMN_WIDTH = 160
 const BUSINESS_TABLE_MIN_COLUMN_WIDTH = 88
+const MORE_ACTIONS_ALIGN = { overflow: { adjustX: true, shiftX: true, adjustY: false, shiftY: false } }
 function joinClassNames(...items) {
   return items.filter(Boolean).join(' ')
 }
@@ -131,7 +134,19 @@ function wrapSelectionAction(action, close, onOverlayChange) {
 
   if (action.type === Dropdown) {
     const menu = action.props.menu || {}
+    const { align, overlayClassName } = action.props
     return React.cloneElement(action, {
+      // Submenus render in their own portal. Let long ones shift within it.
+      ...(close && {
+        // Plain command lists reopen at the first item. Keep custom popup state.
+        destroyOnHidden: action.props.destroyOnHidden ?? Boolean(menu.items && !action.props.popupRender),
+        overlayClassName: joinClassNames(overlayClassName, 'erp-business-selection-action-submenu'),
+        align: {
+          offset: [0, 0],
+          ...align,
+          overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true, ...align?.overflow },
+        },
+      }),
       onOpenChange: (open, info) => {
         onOverlayChange(open)
         action.props.onOpenChange?.(open, info)
@@ -188,12 +203,14 @@ function disableUnselectedAction(action) {
   if (!React.isValidElement(action)) return action
   const props = typeof action.type === 'string' ? {} : { disabled: true }
   if (action.type === BusinessActionTooltip) props.disabledReason = '请先选择一条记录'
-  return React.cloneElement(action, props, action.props.children
-    ? React.Children.map(action.props.children, disableUnselectedAction)
-    : action.props.children)
+  // Dropdown 等控件要求唯一触发元素，Children.map 会把单个元素也转为数组。
+  const { children } = action.props
+  return React.cloneElement(action, props, React.isValidElement(children)
+    ? disableUnselectedAction(children)
+    : React.Children.map(children, disableUnselectedAction))
 }
 
-function ResponsiveSelectionActions({ children, compact = false, selectActions = partitionSelectionActions }) {
+function ResponsiveSelectionActions({ children, onActionsChange, compact = false, selectActions = partitionSelectionActions }) {
   const { token } = theme.useToken()
   const [space, setSpace] = React.useState(null)
   const [measurementRevision, setMeasurementRevision] = React.useState(0)
@@ -206,7 +223,16 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
   const measureMoreRef = React.useRef(null)
   const moreActionsListRef = React.useRef(null)
   const moreActionsTriggerRef = React.useRef(null)
+  const focusOnOpen = React.useRef(false)
   const moreActionsId = React.useId()
+  const popupSpace = useAnchoredPopupSpace(moreActionsOpen, moreActionsTriggerRef, '[data-erp-list-operation-rail]')
+  const besideRail = popupSpace?.sideOffset != null
+  const popupAlign = useOverlayPopupAlign(besideRail ? {
+    points: ['cl', 'cr'],
+    offset: [popupSpace.sideOffset + token.marginXS, 0],
+    overflow: { adjustX: true, shiftX: true, adjustY: false, shiftY: true },
+  } : MORE_ACTIONS_ALIGN)
+  const menuHeight = popupSpace && Math.max(1, popupSpace.height - token.marginXS - (besideRail ? token.marginXS : token.marginXXS))
   const actionsBusy = React.Children.toArray(children).some(isSelectionActionLoading)
   // Moving a stateful action between the toolbar and menu unmounts its dialog.
   // Let the dialog adapt to the viewport before regrouping its trigger on close.
@@ -217,6 +243,7 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
     () => selectActions(children, partitionSpace),
     [children, partitionSpace, selectActions]
   )
+  const moreCount = overflow.reduce((count, item) => count + (partitionSpace?.buttonCounts?.[item.index] || 1), 0)
   const overflowRenderKey = React.useMemo(
     () => overflow.map((item) => selectionActionRenderState(item.node)).join('|'),
     [overflow]
@@ -256,6 +283,11 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
         ...visibleActionsRef.current.querySelectorAll('[data-selection-action-index]'),
         ...(moreActionsListRef.current?.querySelectorAll('[data-selection-action-index]') || []),
       ]
+      if (onActionsChange) {
+        // Include the mounted overflow menu, never the inert measurement rail.
+        const nextActions = readRecordActions(nodes)
+        onActionsChange((current) => JSON.stringify(current) === JSON.stringify(nextActions) ? current : nextActions)
+      }
       // Measure inert DOM copies in toolbar styles, including actions in the hidden menu.
       // Business components are never duplicated just to discover their natural width.
       const nextTemplates = nodes.map((node) => node.outerHTML)
@@ -285,6 +317,9 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
         })
         rail.replaceChildren(...clones, ...headings)
       }
+      const buttonCounts = Object.fromEntries(nodes.map((node) => [
+        node.dataset.selectionActionIndex, node.querySelectorAll('button').length,
+      ]))
       const widths = Object.fromEntries(clones.map((node) => [
         node.dataset.selectionActionIndex,
         Math.ceil(node.getBoundingClientRect().width),
@@ -298,19 +333,22 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
         gap,
         groupGap,
         groupMinWidths,
+        buttonCounts,
         widths,
       }
       setSpace((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next)
     }
     const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(measure)
+      if (!stopped && !frame && !deferSplitMeasure(root, schedule)) frame = requestAnimationFrame(measure)
     }
-    schedule()
+    // Settle the first partition before paint. When selection changes, a
+    // transient extra row can move the record between the two native clicks.
+    measure()
     const resizeObserver = new ResizeObserver(schedule)
     resizeObserver.observe(root)
     resizeObserver.observe(visibleActionsRef.current)
     const mutationObserver = new MutationObserver(schedule)
-    const options = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] }
+    const options = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'disabled', 'aria-disabled', 'aria-label', 'title'] }
     mutationObserver.observe(visibleActionsRef.current, options)
     if (moreActionsListRef.current) mutationObserver.observe(moreActionsListRef.current, options)
     window.addEventListener('resize', schedule)
@@ -323,7 +361,7 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
       window.removeEventListener('resize', schedule)
       document.fonts?.removeEventListener('loadingdone', schedule)
     }
-  }, [measurementRevision])
+  }, [measurementRevision, onActionsChange])
   const closeMoreActions = React.useCallback(() => {
     setMoreActionsOpen(false)
   }, [])
@@ -334,6 +372,14 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
       trigger?.focus({ preventScroll: true })
     })
   }, [])
+  React.useLayoutEffect(() => {
+    const list = moreActionsListRef.current
+    const focused = document.activeElement
+    if (moreActionsOpen && list?.contains(focused) && focused.matches(':focus-visible')) {
+      revealChildInScrollContainer(list, focused)
+    }
+  }, [menuHeight, moreActionsOpen])
+
   const focusMoreAction = React.useCallback((event) => {
     const list = moreActionsListRef.current
     if (!list?.contains(event.target)) return
@@ -356,6 +402,8 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
       event.stopPropagation()
       const target = actions[index]
       target.focus({ preventScroll: true })
+      if (index === 0) list.scrollTop = 0
+      else if (index === last) list.scrollTop = list.scrollHeight
       revealChildInScrollContainer(list, target)
     }
   }, [])
@@ -371,6 +419,7 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
         id={moreActionsId}
         className="erp-business-selection-action-menu"
         style={{
+          '--erp-action-menu-space': menuHeight && `${menuHeight}px`,
           background: token.colorBgElevated,
           color: token.colorText,
           borderColor: token.colorBorderSecondary,
@@ -380,7 +429,11 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
         aria-label="更多操作"
         tabIndex={-1}
         onFocus={(event) => {
-          if (event.target === event.currentTarget) {
+          // WebKit also focuses the list on pointer down. Moving the list then
+          // would put a different action under the pointer before release.
+          if (event.target === event.currentTarget && focusOnOpen.current) {
+            focusOnOpen.current = false
+            event.currentTarget.scrollTop = 0
             moreActionsListRef.current
               ?.querySelector(
                 'button:not(:disabled), .erp-business-action-tooltip-anchor[tabindex="0"]'
@@ -405,6 +458,7 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
               <div
                 key={action?.key || `selection-overflow-action-${index}`}
                 data-selection-action-index={index}
+                data-action-category={group.key}
                 className="erp-business-selection-action-menu__item"
                 onClick={(event) => {
                   const button = event.target.closest('button')
@@ -430,14 +484,15 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
       attachMoreActionsList,
       closeMoreActionsAndRestoreFocus,
       focusMoreAction,
+      menuHeight,
       moreActionsId,
       overflowGroups,
       token,
     ]
   )
 
-  const renderVisibleAction = ({ node, index }) => (
-    <div key={node?.key || `selection-action-${index}`} data-selection-action-index={index} className="erp-business-selection-action-bar__action-item">
+  const renderVisibleAction = ({ node, index, group }) => (
+    <div key={node?.key || `selection-action-${index}`} data-selection-action-index={index} data-action-category={group} className="erp-business-selection-action-bar__action-item">
       {wrapSelectionAction(node, undefined, setActionOverlayOpen)}
     </div>
   )
@@ -468,11 +523,15 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
           <Dropdown
             key={overflowRenderKey}
             trigger={['click']}
-            placement="bottomRight"
+            placement={popupSpace?.upwards ? 'topRight' : 'bottomRight'}
+            align={popupAlign}
+            overlayStyle={besideRail ? { paddingBlock: token.marginXS } : undefined}
             open={moreActionsOpen}
-            onOpenChange={setMoreActionsOpen}
+            onOpenChange={(open) => {
+              focusOnOpen.current = open
+              setMoreActionsOpen(open)
+            }}
             autoFocus
-            autoAdjustOverflow
             // Stateful actions own dialogs and drawers that must outlive the menu.
             // The render key still rebuilds them when external action state changes.
             forceRender
@@ -485,16 +544,16 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
               className="erp-business-selection-action-bar__compact-more erp-action-button"
               size="small"
               disabled={false}
-              aria-label={`更多操作，共 ${overflow.length} 项`}
+              aria-label={`更多操作，共 ${moreCount} 项`}
               aria-expanded={moreActionsOpen}
               aria-controls={moreActionsId}
             >
-              更多操作 <DownOutlined />
+              <span>更多<span className="erp-more-suffix">操作</span> {moreCount}</span> <DownOutlined aria-hidden="true" />
             </Button>
           </Dropdown>
         ) : null}
         <div className="erp-business-selection-action-bar__measure" aria-hidden="true" inert="" data-scroll-edges="off">
-          <Button ref={measureMoreRef} href="#" tabIndex={-1} size="small" className="erp-action-button">{compact ? <EllipsisOutlined aria-hidden="true" /> : <>更多操作 <DownOutlined /></>}</Button>
+          <Button ref={measureMoreRef} href="#" tabIndex={-1} size="small" className="erp-action-button">{compact ? <EllipsisOutlined aria-hidden="true" /> : <><span>更多<span className="erp-more-suffix">操作</span> 99</span> <DownOutlined aria-hidden="true" /></>}</Button>
           <div ref={measureItemsRef} />
         </div>
       </div>
@@ -645,6 +704,7 @@ export function BusinessPageLayout({ children, className = '', inWorkspace = fal
 export function PageHeaderCard({
   title,
   helpKey = '',
+  helpViewKey = '',
   compact = false,
   viewSwitch = null,
   className = '',
@@ -669,7 +729,7 @@ export function PageHeaderCard({
             <div>
               <div className="erp-business-page-header-card__title-row">
                 <h1 aria-label={typeof title === 'string' ? title : undefined}><BusinessSplitPageTitle title={title} /></h1>
-                <BusinessPageHelpTrigger pageKey={helpKey} />
+                <BusinessPageHelpTrigger pageKey={helpKey} viewKey={helpViewKey} />
               </div>
             </div>
           </div>
@@ -924,6 +984,7 @@ export function BusinessToolbarWorkspace({ contentSwitch, children, compact = tr
 
 export function BusinessOperationPanel({
   filters,
+  commandSummary,
   contentSwitch,
   viewSwitch,
   inWorkspace = false,
@@ -989,6 +1050,7 @@ export function BusinessOperationPanel({
     <>
       {contentSwitch ? <div className="erp-business-operation-panel__content-switch" role="group" aria-label="内容分类">{contentSwitch}</div> : null}
       {viewSwitch ? <div className="erp-business-operation-panel__view-switch" role="group" aria-label="展示方式">{viewSwitch}</div> : null}
+      {commandSummary}
       {quickFilters.length ? (
         <div className="erp-business-operation-panel__quick" role="group" aria-label="快捷筛选">
           {quickFilters}
@@ -1122,10 +1184,12 @@ export function SelectionActionBar({
   selectedItems = [],
   summaryItems = [],
   collaborationItems = [],
+  nodeHint,
   children,
   embedded = false,
 }) {
   const { taskBusiness } = useBusinessPageContext() || {}
+  const [actions, setActions] = React.useState([])
   const selectionAvailability = React.useContext(BusinessSelectionAvailabilityContext)
   const hasSelection = Number(selectedCount) > 0
   const actionNodes = flattenSelectionActions(children)
@@ -1145,7 +1209,17 @@ export function SelectionActionBar({
   }
   const recordActions = selectionActions.map((action, index) => {
     const node = withSelectionActionKey(action, index)
-    return hasSelection ? node : disableUnselectedAction(node)
+    const control = hasSelection ? node : disableUnselectedAction(node)
+    if (node.type !== Button) return control
+    return (
+      <BusinessActionTooltip
+        key={node.key}
+        disabled={control.props.disabled}
+        disabledReason={!hasSelection ? '请先选择一条记录' : node.props.title || '请等待当前操作完成'}
+      >
+        {control}
+      </BusinessActionTooltip>
+    )
   })
   const visible = hasSelection || (recordActions.length > 0 && (selectionAvailability?.visible ?? true))
   const loading = !hasSelection && selectionAvailability?.loading
@@ -1169,31 +1243,11 @@ export function SelectionActionBar({
           />
           {hasSelection ? clearActions.map((action, index) => React.cloneElement(action, { compact: true, key: action.key || `clear-selection-${index}` })) : null}
         </div>
-        {summaryItems.length > 0 ? (
-          <div className="erp-business-selection-action-bar__summary">
-            {summaryItems.map((item) => (
-              <span
-                key={item.key || `${item.label}-${item.value}`}
-                className="erp-business-selection-action-bar__summary-item"
-              >
-                <Text type="secondary">{item.label}</Text>
-                <strong>{item.value}</strong>
-              </span>
-            ))}
-          </div>
-        ) : null}
-        {collaborationItems.length > 0 ? (
-          <div className="erp-business-selection-action-bar__collab">
-            {collaborationItems.map((item) => (
-              <Tag
-                key={item.key || `${item.label}-${item.value}`}
-                color={item.color || 'default'}
-              >
-                {item.label} {item.value}
-              </Tag>
-            ))}
-          </div>
-        ) : null}
+        <RecordActionGuide
+          actions={recordActions.length ? actions : []}
+          details={[...summaryItems, ...collaborationItems]}
+          hint={hasSelection ? nodeHint : undefined}
+        />
       </div>
       {recordActions.length > 0 ? (
         <div
@@ -1202,7 +1256,7 @@ export function SelectionActionBar({
           aria-label="当前记录操作"
         >
           <ConfigProvider componentDisabled={!hasSelection}>
-            <ResponsiveSelectionActions>
+            <ResponsiveSelectionActions onActionsChange={setActions}>
               {recordActions}
             </ResponsiveSelectionActions>
           </ConfigProvider>
@@ -1218,32 +1272,7 @@ export function SelectionActionBar({
   return <Card className={className} aria-label="当前操作" aria-hidden={loading || undefined} hidden={!visible} style={visible ? undefined : { display: 'none' }}>{content}</Card>
 }
 
-export function BusinessActionTooltip({
-  children,
-  visible = true,
-  disabled = false,
-  disabledReason = '',
-}) {
-  if (!visible) return null
-  return (
-    <Tooltip
-      title={disabled && disabledReason ? disabledReason : null}
-      trigger={['hover', 'focus']}
-    >
-      {/* Disabled Ant buttons cannot receive focus; this stable wrapper exposes the reason to keyboard users. */}
-      {/* eslint-disable jsx-a11y/no-noninteractive-tabindex */}
-      <span
-        className="erp-business-action-tooltip-anchor"
-        tabIndex={disabled && disabledReason ? 0 : undefined}
-        aria-disabled={disabled && disabledReason ? true : undefined}
-        aria-label={disabled && disabledReason ? disabledReason : undefined}
-      >
-        {children}
-      </span>
-      {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
-    </Tooltip>
-  )
-}
+export { BusinessActionTooltip }
 
 export function SelectionClearAction({
   selectedCount = 0,
@@ -1281,21 +1310,6 @@ export function SelectionClearAction({
 
 SelectionClearAction.selectionActionPriority = 0
 
-const LIFECYCLE_ACTION_ICONS = {
-  submit: SendOutlined,
-  confirm: CheckCircleOutlined,
-  normal_close: CheckSquareOutlined,
-  short_close: StopOutlined,
-  cancel: StopOutlined,
-}
-
-function getLifecycleActionIcon(action) {
-  const Icon = Object.hasOwn(LIFECYCLE_ACTION_ICONS, action?.key)
-    ? LIFECYCLE_ACTION_ICONS[action.key]
-    : null
-  return Icon ? <Icon aria-hidden="true" /> : undefined
-}
-
 export function BusinessLifecyclePrimaryAction({
   action = null,
   disabled = false,
@@ -1308,7 +1322,7 @@ export function BusinessLifecyclePrimaryAction({
   return (
     <BusinessActionTooltip disabled={disabled} disabledReason={disabledReason}>
       <Button
-        icon={getLifecycleActionIcon(action)}
+        icon={recordActionIcons[action.key]}
         data-business-action-key="lifecycle-primary"
         className="erp-business-module-status-action erp-action-button"
         size="small"
@@ -1348,7 +1362,7 @@ export function BusinessLifecycleSecondaryAction({
   return (
     <BusinessActionTooltip disabled={disabled} disabledReason={disabledReason}>
       <Button
-        icon={getLifecycleActionIcon(action)}
+        icon={recordActionIcons[action.key]}
         data-business-action-key={`lifecycle-${action.key}`}
         className="erp-business-module-status-action erp-action-button"
         size="small"
@@ -1499,7 +1513,31 @@ export function useBusinessTableRecordOpen({ dataSource, rowKey, onRow, onOpenRe
   return { onRow: resolvedOnRow, onClickCapture: captureRowClick, onDoubleClickCapture: captureRowClick }
 }
 
+export function useBusinessSelectionAvailability({ rowSelection, dataSource, loading, taskBusiness }) {
+  const selectionContext = React.useContext(BusinessSelectionAvailabilityContext)
+  const setSelectionAvailability = selectionContext?.setSelectionAvailability
+  const selectionOwner = React.useId()
+  const busy = typeof loading === 'object' ? Boolean(loading?.spinning) : Boolean(loading)
+  const selectable = Boolean(rowSelection && dataSource?.some((record) => !rowSelection.getCheckboxProps?.(record)?.disabled))
+  React.useLayoutEffect(() => {
+    if (taskBusiness) return
+    // A table without selection (for example in a detail dialog) does not own the page toolbar.
+    setSelectionAvailability?.((current) => {
+      if (!rowSelection && current.owner !== selectionOwner) return current
+      const visible = busy ? current.visible : selectable
+      if (current.owner === selectionOwner && current.visible === visible && current.loading === busy) return current
+      return { owner: selectionOwner, visible, loading: busy }
+    })
+  }, [rowSelection, selectable, busy, taskBusiness, setSelectionAvailability, selectionOwner])
+  React.useLayoutEffect(() => () => {
+    setSelectionAvailability?.((current) => current.owner === selectionOwner ? { visible: false, loading: false } : current)
+  }, [setSelectionAvailability, selectionOwner])
+  return busy
+}
+
 export function BusinessDataTable({
+  className,
+  'aria-label': ariaLabel,
   tableHeader,
   loading,
   rowKey,
@@ -1521,24 +1559,7 @@ export function BusinessDataTable({
   const { taskBusiness } = useBusinessPageContext() || {}
   const tableCardRef = React.useRef(null)
   const { sticky, railToggle } = useBusinessListStickyHeader(tableCardRef, !taskBusiness && !scroll?.y, toolbar?.toolbarRef)
-  const selectionContext = React.useContext(BusinessSelectionAvailabilityContext)
-  const setSelectionAvailability = selectionContext?.setSelectionAvailability
-  const selectionOwner = React.useId()
-  const busy = typeof loading === 'object' ? Boolean(loading?.spinning) : Boolean(loading)
-  const selectable = Boolean(rowSelection && dataSource?.some((record) => !rowSelection.getCheckboxProps?.(record)?.disabled))
-  React.useLayoutEffect(() => {
-    if (taskBusiness) return
-    // A table without selection (for example in a detail dialog) does not own the page toolbar.
-    setSelectionAvailability?.((current) => {
-      if (!rowSelection && current.owner !== selectionOwner) return current
-      const visible = busy ? current.visible : selectable
-      if (current.owner === selectionOwner && current.visible === visible && current.loading === busy) return current
-      return { owner: selectionOwner, visible, loading: busy }
-    })
-  }, [rowSelection, selectable, busy, taskBusiness, setSelectionAvailability, selectionOwner])
-  React.useLayoutEffect(() => () => {
-    setSelectionAvailability?.((current) => current.owner === selectionOwner ? { visible: false, loading: false } : current)
-  }, [setSelectionAvailability, selectionOwner])
+  const busy = useBusinessSelectionAvailability({ rowSelection, dataSource, loading, taskBusiness })
   const paginated = Boolean(pagination)
   const resolvedColumns = React.useMemo(() => {
     const normalized = normalizeBusinessTableColumns(columns)
@@ -1571,6 +1592,8 @@ export function BusinessDataTable({
   const renderedTable = React.useMemo(
     () => (
       <Table
+        className={className}
+        aria-label={ariaLabel}
         scrollToolbar
         sticky={sticky}
         size="small"
@@ -1590,7 +1613,7 @@ export function BusinessDataTable({
         }}
       />
     ),
-    [sticky, loading, rowKey, resolvedColumns, dataSource, tableLayout, resolvedScroll, resolvedRowSelection, rowClassName, resolvedOnRow, onChange, pagination, emptyDescription]
+    [className, ariaLabel, sticky, loading, rowKey, resolvedColumns, dataSource, tableLayout, resolvedScroll, resolvedRowSelection, rowClassName, resolvedOnRow, onChange, pagination, emptyDescription]
   )
 
   if (taskBusiness) {
@@ -1606,7 +1629,7 @@ export function BusinessDataTable({
   return (
     <>
       {railToggle}
-      <Card ref={tableCardRef} className={joinClassNames('erp-business-data-table-card erp-business-module-table-card', sticky && 'erp-business-data-table-card--sticky')} onClickCapture={captureRowClick} onDoubleClickCapture={captureRowClick}>
+      <Card ref={tableCardRef} data-split-table="" className={joinClassNames('erp-business-data-table-card erp-business-module-table-card', sticky && 'erp-business-data-table-card--sticky')} onClickCapture={captureRowClick} onDoubleClickCapture={captureRowClick}>
         {tableHeader ? (
           <div className="erp-business-data-table-card__header">{tableHeader}</div>
         ) : null}

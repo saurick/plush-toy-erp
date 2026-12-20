@@ -34,15 +34,19 @@ export function createGrowthValidationScenarios({ assert, path, outputDir }) {
         await warmup.close()
       }
       await page.reload()
-      const qaMenu = page.getByRole('group', { name: '质量验证工作入口', exact: true })
       await openTestingGuide(page)
       await testingGuideTab(page, '增长验证').click()
+      await page.getByRole('button', { name: '事务一致性', exact: true }).click()
+      await page.getByRole('button', { name: /回滚事务/u }).click()
+      await page.getByText(/核对单据、余额与流水/u).waitFor()
+      await page.locator('.erp-dev-test-source summary').click()
       const table = page.getByRole('table', { name: '增长、并发与事务验证', exact: true })
       await table.waitFor()
       for (const label of ['功能可扩展性', '数据与负载可伸缩性', '并发正确性', '事务一致性', '性能、资源与恢复']) {
         assert.equal(await table.getByRole('rowheader', { name: label, exact: true }).count(), 1)
       }
-      await qaMenu.getByRole('link', { name: '用例与覆盖', exact: true }).click()
+      await page.getByRole('tab', { name: '本次验证', exact: true }).click()
+      await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: '用例与覆盖', exact: true }).click()
       await page.waitForURL((url) => url.pathname === '/__dev/testing' &&
         url.searchParams.get('view') === 'coverage' && url.searchParams.get('coverage') === 'rules')
       const rules = page.getByRole('region', { name: '关键规则与发布门禁', exact: true })
@@ -58,6 +62,8 @@ export function createGrowthValidationScenarios({ assert, path, outputDir }) {
       assert.equal(await rules.getByRole('heading', { name: '测试结构与文件目录' }).count(), 0)
       await row.getByRole('button', { name: '查看销售导出预算、准入与取消释放的测试与门禁', exact: true }).click()
       const detail = page.getByRole('table', { name: '销售导出预算、准入与取消释放具名用例', exact: true })
+      assert.equal(await detail.isVisible(), false)
+      await page.locator('.erp-dev-business-rules__tests > summary').click()
       await detail.waitFor()
       assert.equal(await detail.getByRole('rowheader').count(), 5, '保留五个关联的具名检查')
       assert.equal((await detail.getByRole('rowheader').allTextContents()).every((name) => name.startsWith('Test')), true)
@@ -90,6 +96,7 @@ export function createGrowthValidationScenarios({ assert, path, outputDir }) {
       await search.fill('销售导出')
       await search.press('Enter')
       await toggle.click()
+      await page.locator('.erp-dev-business-rules__tests > summary').click()
       await detail.waitFor()
       assert.equal(await rules.getByRole('button', { name: '查看销售导出快照与完整结果的测试与门禁', exact: true }).isVisible(), true, '重新查看时同类规则仍可直接选择')
     },

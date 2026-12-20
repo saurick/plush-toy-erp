@@ -1,8 +1,5 @@
 import { createDevOperationUUID } from './devOperationIdentity.mjs'
-import { DEV_DATABASE_MIGRATION_ROUTE } from './devRoutes.mjs'
 import { isDevTimestamp } from './devTimestamp.mjs'
-
-export { DEV_DATABASE_MIGRATION_ROUTE }
 
 export const DEV_DATABASE_MIGRATION_API_PREFIX = '/__dev/api/database-migration'
 export const DEV_DATABASE_MIGRATION_SESSION_API_PATH = `${DEV_DATABASE_MIGRATION_API_PREFIX}/session`
@@ -400,11 +397,16 @@ export function databaseMigrationPreparationAvailable(summary) {
   )
 }
 
+export function databaseMigrationVersionsMatch(summary) {
+  const target = summary?.target
+  return summary?.status === 'success' && target?.key === 'shared-dev' &&
+    target.pendingFiles === 0 && Boolean(target.currentVersion) &&
+    target.currentVersion === target.latestVersion
+}
+
 export function databaseMigrationRecoveryComplete(summary) {
   return (
-    summary?.status === 'success' &&
-    summary.target?.key === 'shared-dev' &&
-    summary.target.pendingFiles === 0 &&
+    databaseMigrationVersionsMatch(summary) &&
     !unresolvedDatabaseMigrationOperation(summary) &&
     summary.runtime?.available === true
   )
@@ -496,7 +498,7 @@ export function databaseMigrationUpgradePresentation(summary) {
   if (!target) {
     return {
       type: 'warning',
-      label: '候选升级：目标状态待核对',
+      label: '目标状态待核对',
       description: '请刷新状态后再操作。',
     }
   }
@@ -522,12 +524,15 @@ export function databaseMigrationUpgradePresentation(summary) {
     latest &&
     ['preparing', 'ready', 'applying', 'restarting'].includes(latest.status)
   if (!executing && target.pendingFiles === 0) {
+    if (!databaseMigrationVersionsMatch(summary)) {
+      return { type: 'warning', label: '版本待核对', description: '请刷新后核对原库和工作区版本。' }
+    }
     return {
       type: summary.runtime?.available ? 'success' : 'warning',
       label: summary.runtime?.available
-        ? '候选升级：原库已是最新版本'
-        : '候选升级：迁移已完成，服务尚未恢复',
-      description: `原库已在 ${target.currentVersion}，待执行 0 条。${summary.runtime?.available ? '历史阻断只保留在操作记录中。' : '请重启后端并核对运行状态，无需重复迁移。'}`,
+        ? '原库已是最新版本'
+        : '迁移已完成，服务尚未恢复',
+      description: summary.runtime?.available ? '' : '请核对后端运行状态，无需重复迁移。',
     }
   }
   // A later infrastructure failure does not resolve an earlier data conflict.
@@ -566,7 +571,6 @@ export function databaseMigrationUpgradePresentation(summary) {
           : 'warning',
     label,
     description: [
-      `目标 ${target.latestVersion}，待执行 ${target.pendingFiles} 条。`,
       databaseMigrationExecutionText(latest),
       conflict
         ? '上次数据审计发现数量与单位冲突，尚无后续审计通过的证据；数据处置后请重新检查。'
@@ -580,49 +584,6 @@ export function databaseMigrationUpgradePresentation(summary) {
 
 export function isDatabaseMigrationOperationId(value) {
   return typeof value === 'string' && OPERATION_ID_PATTERN.test(value)
-}
-
-const MIGRATION_HANDOFF_ISSUES = new Map([
-  ['backup_restore_failed', '备份或隔离恢复'],
-  ['migration_source_changed', '候选或迁移文件发生变化'],
-  ['database_state_changed', '目标库状态变化'],
-  ['unit_normalization_blocked', '现有单据数量或单位冲突'],
-  ['migration_data_audit_failed', '存量数据检查'],
-  ['database_migration_busy', '已有迁移或恢复操作'],
-  ['database_clients_active', '数据库连接占用'],
-  ['database_status_unavailable', '数据库状态读取'],
-  ['database_target_unverified', '目标库身份待核对'],
-  ['migration_tool_unavailable', '迁移工具未就绪'],
-  ['migration_workspace_check_failed', '工作区迁移合同检查'],
-  ['migration_plan_failed', '迁移计划或事务检查'],
-  ['migration_outcome_unknown', '执行结果待核对'],
-  ['migration_readback_failed', '执行后结构读回'],
-  ['local_runtime_preflight_failed', '本地后端预检'],
-])
-
-export function buildDatabaseMigrationHandoff({ summary, operation, summaryFresh, readbackPending, planStatus }) {
-  const target = summary?.target?.key === 'shared-dev' ? summary.target : null
-  const version = (value) => typeof value === 'string' && /^\d{14}$/u.test(value) ? value : '未证明'
-  const operationId = isDatabaseMigrationOperationId(operation?.id) ? operation.id : ''
-  const operationStatus = OPERATION_STATUSES.has(operation?.status) ? databaseMigrationStatusPresentation(operation.status).label : '尚无操作'
-  const plan = operationId && typeof operation.plan?.hash === 'string' && /^[0-9a-f]{64}$/u.test(operation.plan.hash)
-    ? operation.plan.hash : '未生成'
-  const issueCodes = [...(summary?.issues || []), ...(operation?.issues || [])].map(({ code }) => code)
-  const categories = [...new Set(issueCodes.map((code) => MIGRATION_HANDOFF_ISSUES.get(code) || '其他阻断，查原操作记录'))]
-  if (summary?.tools?.status === 'blocked') categories.push('迁移工具未就绪')
-  if (planStatus === 'stale') categories.push('旧计划失效')
-  if (readbackPending) categories.push('执行结果待核对')
-  const record = `${DEV_DATABASE_MIGRATION_ROUTE}?view=history${operationId ? `&operation=${operationId}` : ''}`
-  return [
-    '请只读排查登记开发库迁移，核对当前现场与同一次操作的证据。',
-    `目标 ${target ? '共享开发库 (shared-dev)' : '待核对'} · ${summaryFresh ? '本次读取' : '上次读取或尚未取得状态'}`,
-    `库结构 ${version(target?.currentVersion)} · 工作区候选 ${version(target?.latestVersion)}`,
-    `操作 ${operationId || '未登记'} · ${readbackPending ? '执行结果待核对' : operationStatus}`,
-    `计划 ${plan} · 当次候选 ${version(operation?.target?.latestVersion)}`,
-    `阻断分类 ${[...new Set(categories)].join('、') || '未登记'}`,
-    `运行检查 ${DEV_DATABASE_MIGRATION_ROUTE}?view=runtime`,
-    `操作记录 ${record}`,
-  ].join('\n')
 }
 
 export function databaseMigrationPathStatuses(operation) {

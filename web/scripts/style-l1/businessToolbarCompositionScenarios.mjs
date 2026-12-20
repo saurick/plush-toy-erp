@@ -56,7 +56,7 @@ deviceScaleFactor: 2,
       await page.locator('.erp-business-operation-panel__search input').first().waitFor()
       await page.locator('.erp-business-operation-panel__command').first().evaluate((element) => { window.__toolbarCommand = element })
       const evidence = []
-      for (const width of [1920, 1366, 820, 390]) {
+      for (const width of [1920, 1366, 820, 760, 390]) {
         await page.setViewportSize({ width, height: 1080 })
         for (const label of navigation ? [...example.labels.slice(1), example.labels[0]] : example.labels) {
           await navigation?.getByRole('tab', { name: label, exact: true }).click()
@@ -65,6 +65,15 @@ deviceScaleFactor: 2,
           if (navigation) assert.equal(await navigation.evaluate((element) => element === window.__toolbarContentNavigation), true, `${label} 分类条保持挂载`)
           assert.equal(await page.locator('.erp-business-operation-panel__command').first().evaluate((element) => element === window.__toolbarCommand), true, `${label} 工具栏保持挂载`)
           evidence.push(await inspect(page, `${example.key}-${label}`, width))
+          if (width === 760 && (example.key === 'sales' || label === '采购跟进')) {
+            await waitForFiniteAnimations(page)
+            const centers = await page.locator('.erp-business-operation-panel__command').first().evaluate((bar, first) =>
+              [first, 'search', 'filter'].map((part) => {
+                const rect = bar.querySelector(`.erp-business-operation-panel__${part}`).getBoundingClientRect()
+                return rect.top + rect.height / 2
+              }), navigation ? 'content-switch' : 'quick')
+            assert.ok(Math.max(...centers) - Math.min(...centers) <= 1, `${label} 的分类、搜索、筛选应同排`)
+          }
           await assertStickyToolbarSurfaces(page)
         }
       }

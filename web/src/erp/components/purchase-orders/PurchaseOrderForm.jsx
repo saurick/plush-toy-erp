@@ -58,7 +58,7 @@ import {
 import { formatNumeric20Scale6Summary } from '../../utils/numeric20Scale6.mjs'
 import { optionalMoneyRule } from '../../utils/sourceOrderValidation.mjs'
 import { unitQuantityRule } from '../../utils/unitQuantity.mjs'
-import { BusinessLineItemRow } from '../business-list/BusinessLineItemsTable.jsx'
+import { BusinessLineItemRow, BusinessLineResult } from '../business-list/BusinessLineItemsTable.jsx'
 import { purchaseMaterialMatchesSupplier, purchaseMaterialOption } from '../../utils/purchaseMaterialSupplier.mjs'
 import { canReadReference } from '../../utils/remoteReferences.mjs'
 import { canUndoPurchaseMaterialImport, createPurchaseMaterialImportUndo, purchaseMaterialImportSnapshot } from '../../utils/purchaseMaterialImportUndo.mjs'
@@ -78,7 +78,8 @@ const PURCHASE_ORDER_COLUMNS = [
     ),
     width: 120,
   },
-  { label: '预计到货日期', width: 150 },
+  { label: '预计到货日期', width: 163 },
+  { label: '备注', width: 165 },
 ]
 
 function materialLabel(material = {}) {
@@ -447,6 +448,7 @@ export function PurchaseOrderFormFields({
           )}
           renderRow={({ add, field, fields, index, remove }) => (
             <BusinessLineItemRow
+              collapsibleDetails
               key={field.key}
               index={index}
               detailsLayout="adaptive"
@@ -559,20 +561,16 @@ export function PurchaseOrderFormFields({
                   label="单价"
                   rules={[optionalMoneyRule('单价')]}
                 >
-                  <Input />
+                  <Input inputMode="decimal" placeholder="待补价" />
                 </Form.Item>,
 
                 <Form.Item noStyle shouldUpdate={(before, after) => before.items?.[field.name] !== after.items?.[field.name]}>
                   {({ getFieldValue }) => (
-                    <Form.Item className="erp-line-item-field erp-line-item-field--money" label="金额">
-                      <Input
-                        aria-label="金额"
-                        disabled
-                        readOnly
-                        placeholder="待补齐"
-                        value={derivePurchaseOrderItemAmount(getFieldValue(['items', field.name]) || {}) ?? ''}
-                      />
-                    </Form.Item>
+                    <BusinessLineResult
+                      label={`第 ${index + 1} 行金额`}
+                      value={derivePurchaseOrderItemAmount(getFieldValue(['items', field.name]) || {})}
+                      emptyLabel="待补齐"
+                    />
                   )}
                 </Form.Item>,
 
@@ -597,6 +595,9 @@ export function PurchaseOrderFormFields({
                         : undefined
                     }
                   />
+                </Form.Item>,
+                <Form.Item className="erp-line-item-field erp-line-item-field--note" name={[field.name, 'note']} label="备注">
+                  <BusinessTextArea minRows={2} maxLength={BusinessTextPolicy.noteMaxCharacters} />
                 </Form.Item>,
               ]}
             >
@@ -624,14 +625,9 @@ export function PurchaseOrderFormFields({
               >
                 <BusinessTextArea minRows={1} maxLength={255} />
               </Form.Item>
-              <div className="erp-line-item-details__note-row">
-                <Form.Item className="erp-line-item-field erp-line-item-field--note" name={[field.name, 'note']} label="备注">
-                  <BusinessTextArea allowClear showCount maxLength={BusinessTextPolicy.noteMaxCharacters} />
-                </Form.Item>
-              </div>
             </BusinessLineItemRow>
           )}
-          footerProps={({ add }) => ({
+          lineControls={({ add }) => ({
             addLabel: '添加采购明细',
             addDisabled: !canEdit || !referenceDataReady || saving,
             onAdd: () => {

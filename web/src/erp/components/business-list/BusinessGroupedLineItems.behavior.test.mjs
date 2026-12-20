@@ -3,7 +3,7 @@ import test from 'node:test'
 import React, { createElement as h } from 'react'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 
-async function editor(t, { mobile = false, toolbar = false } = {}) {
+async function editor(t, { mobile = false, toolbar = false, fold = false } = {}) {
   const ui = await createReactTestHarness(t)
   const [{ Form, Input }, { default: Groups }, { BusinessLineItemRow }, { BusinessPageContext }] = await Promise.all([
     import('antd'), import('./BusinessGroupedLineItems.jsx'), import('./BusinessLineItemsTable.jsx'), import('../../hooks/useBusinessPageContext.js'),
@@ -33,6 +33,7 @@ async function editor(t, { mobile = false, toolbar = false } = {}) {
             tableProps: { columns: [{ label: '数量', width: 120 }], label: '明细' },
           }, (field, index) => h(BusinessLineItemRow, {
             index,
+            collapsibleDetails: fold,
             hiddenFields: h(React.Fragment, null, ...['id', 'product_id'].map((name) => h(Form.Item, { key: name, name: [field.name, name], hidden: true }, h(Input)))),
             cells: [h(Form.Item, { key: 'quantity', name: [field.name, 'quantity'], rules: [{ required: true, message: '请填写数量' }] }, h(Input, { 'aria-label': `数量 ${index + 1}` }))],
           }, h(Form.Item, { name: [field.name, 'note'], label: '备注' }, h(Input, { 'aria-label': `备注 ${index + 1}` }))))
@@ -154,4 +155,26 @@ test('弹层内独立表单保留自己的行索引', async (t) => {
   assert.equal(outerRow.dataset.lineItemIndex, '3')
   assert.equal(innerRow.hidden, false)
   assert.equal(innerRow.hasAttribute('data-line-item-index'), false)
+})
+
+test('逐行资料收起保留字段，校验错误仅展开对应资料，修正过程保持原输入', async (t) => {
+  const { ui, form, rows } = await editor(t, { fold: true })
+  const panel = (index) => rows()[index].querySelector('.erp-line-item-table__details-row')
+  const input = panel(1).querySelector('input')
+  assert.equal(panel(1).hidden, true)
+  await ui.act(() => form.setFields([{ name: ['items', 0, 'quantity'], errors: ['请补数量'] }]))
+  await ui.flush()
+  assert.equal(panel(0).hidden, true, '主行错误无需展开其他资料')
+  await ui.act(() => form.setFields([{ name: ['items', 1, 'note'], errors: ['请确认本行说明'] }]))
+  await ui.flush()
+  assert.equal(panel(0).hidden, true)
+  assert.equal(panel(1).hidden, false)
+  assert.equal(panel(1).querySelector('input'), input)
+  await ui.act(() => form.setFields([{ name: ['items', 1, 'note'], errors: [] }]))
+  await ui.flush()
+  assert.equal(panel(1).hidden, false)
+  await ui.act(() => rows()[1].querySelector('.erp-line-editor__details-toggle').click())
+  assert.equal(panel(1).hidden, true)
+  assert.equal(input.isConnected, true)
+  assert.equal(form.getFieldValue(['items', 1, 'note']), '乙')
 })

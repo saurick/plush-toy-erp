@@ -1,24 +1,25 @@
 import React from 'react'
 import { Descriptions } from 'antd'
+import BusinessDetailsModal from '../business-list/BusinessDetailsModal.jsx'
+import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
+import DocumentStatusHistory from '../business-list/DocumentStatusHistory.jsx'
 import Table from '@/common/components/table/AppTable'
 import ProductIdentity from '../master-data/ProductIdentity.jsx'
 import { getTaskOverviewProducts } from '../../utils/workflowTaskIdentity.mjs'
 
-export default function InventoryOperationDetails({ operation, overviewTask }) {
+export default function InventoryOperationDetails({ operation, overviewTask, dialog }) {
   const count = operation?.operation_type === 'CYCLE_COUNT'
   const transfer = operation?.operation_type === 'TRANSFER'
   const overviewProducts = getTaskOverviewProducts(overviewTask, 'inventory_operation', operation?.id)
-  return (
+  const historyType = operation?.operation_type === 'MANUAL_ADJUSTMENT' && !overviewTask
+    ? 'inventory_operation' : undefined
+  const fields = [
+    { key: 'number', title: '作业单号', detailValue: (row) => row.operation_no },
+    { key: 'reason', title: '业务原因', detailValue: (row) => row.reason },
+    { key: 'scope', title: '盘点 / 作业范围', detailValue: (row) => `${row.items?.length || 0} 行库存` },
+  ]
+  const lines = (
     <>
-      <Descriptions
-        size="small"
-        column={1}
-        items={[
-      { key: 'number', label: '作业单号', children: operation?.operation_no },
-      { key: 'reason', label: '业务原因', children: operation?.reason },
-      { key: 'scope', label: '盘点 / 作业范围', children: `${operation?.items?.length || 0} 行库存` },
-    ]}
-      />
       {count ? <div className="erp-business-inline-note">逐行核对账面数、实盘数与差异。零差异也保留完成记录；批准后由仓库确认盘点并更新库存，库存变化时须重新盘点。</div> : null}
       <Table
         rowKey="id"
@@ -51,6 +52,33 @@ export default function InventoryOperationDetails({ operation, overviewTask }) {
       { title: '备注', dataIndex: 'note' },
     ]}
       />
+    </>
+  )
+  if (dialog) {
+    return (
+      <BusinessDetailsModal
+        title={`库存作业明细 · ${operation?.operation_no || ''}`}
+        open={dialog.open}
+        onClose={dialog.onClose}
+        record={operation}
+        documentType={historyType}
+        documentNumber={operation?.operation_no}
+        summaryTitle="作业信息"
+        columns={fields}
+      >
+        <BusinessFormSection title="库存明细" layout="content">{lines}</BusinessFormSection>
+      </BusinessDetailsModal>
+    )
+  }
+  return (
+    <>
+      <Descriptions
+        size="small"
+        column={1}
+        items={fields.map(({ key, title, detailValue }) => ({ key, label: title, children: detailValue(operation) }))}
+      />
+      {lines}
+      {historyType && <DocumentStatusHistory type={historyType} id={operation.id} inline />}
     </>
   )
 }

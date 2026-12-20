@@ -1,5 +1,6 @@
 import { RpcDomain, RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
 import { AUTH_SCOPE } from '@/common/auth/auth'
+import { getProductionOrderData, listProductionOrderData } from '@/common/api/productionOrderReadApi.mjs'
 import { ADMIN_BASE_PATH } from '@/common/utils/adminRpc'
 import { JsonRpc, requireRpcData as dataOf } from '@/common/utils/jsonRpc'
 import {
@@ -10,6 +11,8 @@ import {
   validateProductionOrderOptions,
 } from '../utils/productionOrderModel.mjs'
 import { listAllPaginatedRecords } from '../utils/referencePagination.mjs'
+
+export { getProductionOrderPreparation } from '@/common/api/productionOrderReadApi.mjs'
 
 const rpc = new JsonRpc({
   url: RpcDomain.PRODUCTION_ORDER,
@@ -37,8 +40,7 @@ async function aggregateMutation(method, params, expected) {
 }
 
 export async function listProductionOrders(params = {}, options = {}) {
-  const result = await rpc.call(RpcMethod.production_order.LIST_PRODUCTION_ORDERS, params, options)
-  return validateProductionOrderList(dataOf(result))
+  return validateProductionOrderList(await listProductionOrderData(params, options))
 }
 
 export async function listAllProductionOrders(params = {}, options = {}) {
@@ -57,26 +59,9 @@ export async function getProductionOrder(productionOrderID, options = {}) {
   if (!positiveSafeInteger(productionOrderID)) {
     throw new Error('请选择有效的生产订单')
   }
-  const result = await rpc.call(
-    RpcMethod.production_order.GET_PRODUCTION_ORDER,
-    { production_order_id: productionOrderID },
-    options
-  )
-  return validateProductionOrderAggregate(dataOf(result), {
+  return validateProductionOrderAggregate(await getProductionOrderData(productionOrderID, options), {
     id: productionOrderID,
   })
-}
-
-export async function getProductionOrderPreparation(productionOrderID, options = {}) {
-  const result = dataOf(await rpc.call(
-    RpcMethod.production_order.GET_PRODUCTION_ORDER_PREPARATION,
-    { production_order_id: productionOrderID },
-    options
-  ))
-  if (result?.production_order_id !== productionOrderID || !Array.isArray(result?.items)) {
-    throw new Error('物料齐套结果不完整，请刷新后重试')
-  }
-  return result
 }
 
 export async function adjustProductionOrderPlan(params) {

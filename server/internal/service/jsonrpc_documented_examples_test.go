@@ -93,8 +93,20 @@ func documentedRPCFixture(t *testing.T, key string) (*jsonrpcDispatcher, context
 		admin := workflowJSONRPCAdmin([]string{biz.EngineeringRoleKey}, biz.PermissionMaterialRead, biz.PermissionMaterialUpdate)
 		return newAttachmentJSONRPCTestDispatcher(t, repo, admin), workflowJSONRPCAdminContext()
 	}
+	if key == "admin.list_document_history" {
+		d, _ := documentHistoryFixture(t)
+		return d, workflowJSONRPCAdminContext()
+	}
 	if key == "sales_order.export_sales_orders" {
-		d, _ := salesOrderExportRPCFixture(t, biz.PermissionSalesOrderRead)
+		d, repo := salesOrderExportRPCFixture(t, biz.PermissionSalesOrderRead, biz.PermissionSalesOrderItemRead, biz.PermissionShipmentRead)
+		one := 1
+		at := time.Unix(1700000000, 0)
+		quantity := decimal.NewFromInt(4)
+		repo.rows[0].ItemCount = &one
+		repo.rows[0].LifecycleStatus = biz.SalesOrderStatusActive
+		repo.rows[0].Version = 1
+		repo.items = []*biz.SalesOrderItem{{ID: 1, SalesOrderID: 1, LineNo: 1, UnitID: 1, OrderedQuantity: quantity, ShippedQuantity: &quantity, UnshippedQuantity: &decimal.Zero}}
+		repo.shipments = []*biz.Shipment{{ID: 1, ShipmentNo: "SH-EXPORT-001", SalesOrderID: &one, Status: biz.ShipmentStatusShipped, ShippedAt: &at, Items: []*biz.ShipmentItem{{ID: 1, ShipmentID: 1, SalesOrderItemID: &one, UnitID: 1, Quantity: quantity}}}}
 		return d, workflowJSONRPCAdminContext()
 	}
 	logger := log.NewStdLogger(io.Discard)
@@ -154,7 +166,7 @@ func TestRPCDocumentedExamples(t *testing.T) {
 	if err := json.Unmarshal(raw, &examples); err != nil {
 		t.Fatal(err)
 	}
-	registered := []string{"admin.audit_logs", "admin.me", "admin.set_role_settings", "attachment.clear_material_image", "attachment.list_material_image_references", "inventory.get_inventory_distribution", "inventory.list_inventory_balances", "inventory.list_inventory_lots", "inventory.list_inventory_txns", "sales_order.export_sales_orders"}
+	registered := []string{"admin.audit_logs", "admin.list_document_history", "admin.me", "admin.set_role_settings", "attachment.clear_material_image", "attachment.list_material_image_references", "inventory.get_inventory_distribution", "inventory.list_inventory_balances", "inventory.list_inventory_lots", "inventory.list_inventory_txns", "sales_order.export_sales_orders"}
 	for _, key := range registered {
 		t.Run(key, func(t *testing.T) {
 			example, present := examples[key]

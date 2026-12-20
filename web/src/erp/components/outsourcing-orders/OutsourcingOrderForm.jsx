@@ -44,7 +44,7 @@ import {
   formatNumeric20Scale6Summary,
   numeric20Scale6Units,
 } from '../../utils/numeric20Scale6.mjs'
-import { BusinessLineItemRow } from '../business-list/BusinessLineItemsTable.jsx'
+import { BusinessLineItemRow, BusinessLineResult } from '../business-list/BusinessLineItemsTable.jsx'
 import { productSKUOption, referenceLabel } from '../../utils/referenceSelectOptions.mjs'
 import BusinessForm from '../business-list/BusinessForm.jsx'
 
@@ -63,7 +63,8 @@ const OUTSOURCING_ORDER_COLUMNS = [
     ),
     width: 144,
   },
-{ label: '预计回货日期', width: 160 }
+{ label: '预计回货日期', width: 167 },
+{ label: '行备注', width: 150 }
 ]
 
 function decimalRule({ positive = false } = {}) {
@@ -313,10 +314,11 @@ export default function OutsourcingOrderForm({
           emptyDescription="暂无加工明细"
           renderRow={({ add, field, fields, index, remove }) => (
             <BusinessLineItemRow
+              collapsibleDetails
               key={field.key}
               index={index}
               rowRef={(node) => registerLineItemRow(index, node)}
-              detailsLabel="规格与行备注"
+              detailsLabel="产品订单编号与规格"
               actions={
                 <Space
                   className="erp-sales-order-lines-form__row-actions"
@@ -575,7 +577,7 @@ export default function OutsourcingOrderForm({
                   label="单价"
                   rules={[decimalRule()]}
                 >
-                  <Input inputMode="decimal" placeholder="待定价" />
+                  <Input inputMode="decimal" placeholder="待补价" />
                 </Form.Item>,
                 <Form.Item
                   noStyle
@@ -587,20 +589,11 @@ export default function OutsourcingOrderForm({
                   }
                 >
                   {({ getFieldValue }) => (
-                    <Form.Item
-                      className="erp-line-item-field erp-line-item-field--money"
-                      label="加工金额"
-                    >
-                      <Input
-                        aria-label={`第 ${index + 1} 行加工金额`}
-                        readOnly
-                        value={
-                          deriveOutsourcingOrderItemAmount(
-                            getFieldValue(['items', field.name]) || {}
-                          ) || ''
-                        }
-                      />
-                    </Form.Item>
+                    <BusinessLineResult
+                      label={`第 ${index + 1} 行加工金额`}
+                      value={deriveOutsourcingOrderItemAmount(getFieldValue(['items', field.name]) || {})}
+                      emptyLabel="待补齐"
+                    />
                   )}
                 </Form.Item>,
                 <Form.Item
@@ -625,8 +618,15 @@ export default function OutsourcingOrderForm({
                         : undefined
                     }
                   />
-                </Form.Item>
-]}
+                </Form.Item>,
+                <Form.Item
+                  className="erp-line-item-field erp-line-item-field--note"
+                  name={[field.name, 'note']}
+                  label="行备注"
+                >
+                  <BusinessTextArea minRows={2} maxLength={BusinessTextPolicy.noteMaxCharacters} />
+                </Form.Item>,
+              ]}
             >
               <Form.Item
                 className="erp-line-item-field erp-line-item-field--source"
@@ -707,17 +707,10 @@ export default function OutsourcingOrderForm({
                     )
                   }}
                 </Form.Item>
-                <Form.Item
-                  className="erp-line-item-field erp-line-item-field--note"
-                  name={[field.name, 'note']}
-                  label="行备注"
-                >
-                  <BusinessTextArea allowClear showCount maxLength={BusinessTextPolicy.noteMaxCharacters} />
-                </Form.Item>
               </div>
             </BusinessLineItemRow>
           )}
-          footerProps={({ add, fields }) => ({
+          lineControls={({ add, fields }) => ({
             addLabel: '添加加工明细',
             onAdd: () => {
               const currentLines = form.getFieldValue('items') || []

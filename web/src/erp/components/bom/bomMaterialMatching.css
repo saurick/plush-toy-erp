@@ -1,7 +1,7 @@
 .erp-bom-material-reference {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 1px;
 }
 
 .erp-bom-material-reference > .app-select {
@@ -36,7 +36,6 @@
   font-size: var(--erp-font-caption);
 }
 
-.erp-bom-material-option__identity > .erp-bom-material-option__conflict,
-.erp-bom-material-create-modal .erp-bom-material-create-conflict {
+.erp-bom-material-option__identity > .erp-bom-material-option__conflict {
   color: var(--erp-visual-danger-text);
 }

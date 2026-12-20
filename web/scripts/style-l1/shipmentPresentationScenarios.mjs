@@ -491,7 +491,7 @@ export function createShipmentWeightScenarios(deps) {
               const details = node.parentElement.querySelector('.erp-shipment-modal-items')
               const footer = details.querySelector('.erp-line-items-form__footer')
               const notice = footer.querySelector('.erp-shipment-weight-summary').getBoundingClientRect()
-              const footerActions = footer.querySelector('.erp-line-items-form__footer-actions').getBoundingClientRect()
+              const summary = footer.querySelector('.erp-line-items-form__footer-summary').getBoundingClientRect()
               const amount = node.querySelector('.erp-shipment-net-weight-input__amount').getBoundingClientRect()
               const entryUnit = node.querySelector('.erp-shipment-net-weight-input__unit').getBoundingClientRect()
               const fieldHelp = node.querySelector('.ant-form-item-extra').getBoundingClientRect()
@@ -499,7 +499,7 @@ export function createShipmentWeightScenarios(deps) {
               return {
                 fieldWidth: field.width,
                 distinctEntry: !details.contains(node) && field.top - details.getBoundingClientRect().bottom >= 10,
-                aligned: Math.abs(field.left - footerActions.left) <= 1 && Math.abs(notice.left - footerActions.left) <= 1,
+                aligned: Math.abs(field.left - summary.left) <= 1 && Math.abs(notice.left - summary.left) <= 1,
                 fits: field.left >= bounds.left - 1 && field.right <= bounds.right + 1 &&
                   notice.right <= footer.getBoundingClientRect().right + 1,
                 helpAttached: Math.abs(fieldHelp.left - amount.left) <= 1 &&

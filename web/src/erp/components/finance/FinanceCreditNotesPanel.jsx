@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { Button } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator.js'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
@@ -236,6 +237,7 @@ export default function FinanceCreditNotesPanel({ attemptsRef }) {
             disabledReason="请先选择一条红冲记录"
           >
             <Button
+              icon={recordActionIcons.view}
               data-business-action-key="credit-details"
               data-business-action-group="query"
               disabled={!currentCredit}
@@ -246,7 +248,6 @@ export default function FinanceCreditNotesPanel({ attemptsRef }) {
           </BusinessActionTooltip>
           {canReverseCredit ? (
             <BusinessActionTooltip
-              visible={!currentCredit || currentCreditCanReverse}
               disabled={!currentCreditCanReverse || loading}
               disabledReason={
                 !currentCredit
@@ -261,6 +262,7 @@ export default function FinanceCreditNotesPanel({ attemptsRef }) {
               }
             >
               <Button
+                icon={recordActionIcons.reverse}
                 danger
                 className="erp-business-module-status-action"
                 data-business-action-key="credit-reverse"

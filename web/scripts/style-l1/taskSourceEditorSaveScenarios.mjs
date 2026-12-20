@@ -1,3 +1,4 @@
+import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { writeFile } from 'node:fs/promises'
 import { stylePaginatedRpcData } from './rpcMockResult.mjs'
 import { assertBusinessFormNavigationSurface } from './businessFormSectionAssertions.mjs'
@@ -113,12 +114,14 @@ reads
         await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
         const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
         const sourceInfo = page.getByTestId('workflow-task-business-information').getByTestId('mobile-task-business-source')
+        await openTaskData(page)
         await sourceInfo.waitFor()
         if (definition.source === 'outsourcing_order') {
           await sourceInfo.getByText('模拟委托单位', { exact: true }).waitFor()
           await sourceInfo.locator('[data-field-key="buyer-contact"]').getByText('模拟联系人', { exact: true }).waitFor()
         }
         assert.equal(await page.getByRole('dialog').filter({ visible: true }).count(), 1, `${definition.source} 预加载只保留任务抽屉`)
+        await returnFromTaskData(page)
         await steps.getByRole('tab').nth(1).click()
         const editor = page.locator('[data-business-form-page]').filter({ has: page.getByRole('heading', { name: definition.title, exact: true }) }).last()
         await editor.waitFor()

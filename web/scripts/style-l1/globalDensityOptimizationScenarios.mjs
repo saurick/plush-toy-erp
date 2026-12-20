@@ -1,6 +1,5 @@
 import fs from 'node:fs/promises'
-import { parseProductCoreCapabilities } from '../../src/dev-workbench/config/devProductCore.mjs'
-import { openBusinessTableTool } from './businessTableTools.mjs'
+import { openBusinessTableTool, readListWorkbook } from './businessTableTools.mjs'
 import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
 import { assertTaskCopy } from './taskCopyAssertions.mjs'
 import { assertTrackingNavigation } from './taskTrackingScenarios.mjs'
@@ -242,8 +241,9 @@ export function createGlobalDensityOptimizationScenarios(scenarios, { assert, ou
     const download = page.waitForEvent('download')
     await openBusinessTableTool(page, '导出筛选结果')
     const file = await download
-    const csv = await fs.readFile(await file.path(), 'utf8')
-    for (const value of ['手续费', '收款分类', '账期', '备注', cancelReason]) assert(csv.includes(value), `完整导出应保留 ${value}`)
+    const workbookRows = await readListWorkbook(file)
+    const workbookText = workbookRows.flat().join('\n')
+    for (const value of ['手续费', '收款分类', '账期', '备注', cancelReason]) assert(workbookText.includes(value), `完整导出应保留 ${value}`)
   }, { beforeNavigate: async page => {
     await page.route('**/rpc/operational_fact', async route => {
       const body = route.request().postDataJSON()
@@ -312,29 +312,14 @@ export function createGlobalDensityOptimizationScenarios(scenarios, { assert, ou
   }
 
   add(find('dev-page-product-core-desktop-light'), 'product-core', async page => {
-    await goto(page, '/__dev/product-core?catalog=list')
-    const ledger = await fs.readFile(new URL('../../../docs/product/产品能力进度台账.md', import.meta.url), 'utf8')
-    const capabilities = parseProductCoreCapabilities(ledger)
-    const entries = page.locator(baseline ? '.erp-dev-product-core-group button' : '.erp-dev-product-core-table tbody button')
-    await entries.nth(capabilities.length - 1).waitFor()
+    await goto(page, '/__dev/product-core')
+    const entry = page.getByRole('button', { name: /^模拟变更/u }).first()
+    await entry.waitFor()
     await capture(page, 'product-core')
-    assert.equal(await entries.count(), capabilities.length)
-    if (!baseline) {
-      const capability = capabilities.find((item) => item.capability === '销售订单')
-      await page.getByRole('button', { name: capability.capability, exact: true }).click()
-      const detail = page.getByRole('region', { name: '当前能力详情', exact: true })
-      await detail.getByText(capability.boundary, { exact: true }).waitFor()
-      await capture(page, 'product-core-selected')
-      await detail.getByRole('button', { name: '收起能力详情', exact: true }).click()
-      await detail.waitFor({ state: 'hidden' })
-      const keyword = capability.availableScope.split('；').at(-1).slice(0, 12)
-      const search = page.getByRole('textbox', { name: '搜索产品能力', exact: true })
-      await search.fill(keyword)
-      await search.press('Enter')
-      await page.getByRole('button', { name: capability.capability, exact: true }).waitFor()
-      assert.equal(await page.getByRole('dialog').count(), 0, '搜索不自动打开能力详情')
-      await capture(page, 'product-core-search')
-    }
+    await entry.click()
+    await page.getByRole('region', { name: '变更详情', exact: true }).waitFor()
+    await capture(page, 'product-core-selected')
+    await assertNoHorizontalOverflow(page, '需求变更详情')
   }, { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 })
 
   add(find('dev-quality-gates-desktop-light'), 'quality-error', async page => {
@@ -342,8 +327,8 @@ export function createGlobalDensityOptimizationScenarios(scenarios, { assert, ou
     await capture(page, 'quality-error')
     if (!baseline) assert.equal(await page.locator('.ant-alert-error').count(), 1, '同源摘要读取失败只显示一块主错误')
     await page.unroute('**/__dev/api/qa/quality-gates', qualityFailure)
-    await page.getByRole('button', { name: /刷新状态$/u }).click()
-    await page.getByText('GitLab 普通 CI 已通过', { exact: true }).waitFor()
+    await page.getByRole('button', { name: /刷新门禁状态$/u }).click()
+    await page.getByText('暂无诊断记录。', { exact: true }).waitFor()
     await capture(page, 'quality-recovered')
     assert.equal(await page.getByText('质量门禁状态读取失败', { exact: true }).count(), 0)
   }, { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2,

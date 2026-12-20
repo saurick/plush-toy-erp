@@ -14,6 +14,7 @@ export default function EngineeringMaterialTaskSummaryEntry({
   mobile = false,
   compact = true,
   buttonText = '查看材料汇总',
+  inline = false,
 }) {
   const context = getEngineeringMaterialTaskContext(task)
   const canRead = Boolean(context && ['engineering_material_boss_review', 'engineering_material_finance_review'].includes(task?.task_group) && canReadEngineeringMaterial(profile))
@@ -46,7 +47,8 @@ export default function EngineeringMaterialTaskSummaryEntry({
       <Button
         ref={entryRef}
         block={!compact}
-        icon={<FileTextOutlined aria-hidden="true" />}
+        type={inline ? 'link' : 'default'}
+        icon={inline ? null : <FileTextOutlined aria-hidden="true" />}
         size={mobile && !compact ? 'large' : 'middle'}
         aria-label="查看材料汇总"
         onClick={(event) => {

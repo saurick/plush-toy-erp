@@ -1,4 +1,5 @@
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
+import { PURCHASE_RECEIPT_STEPS } from '../../common/consts/purchaseReceiptSteps.mjs'
 
 export const DEV_BUSINESS_CHAIN_SCENARIO_KINDS = Object.freeze([
   'happy_path',
@@ -98,6 +99,17 @@ const productionPreparationAccess = Object.freeze({
   roles: ['pmc', 'production', 'warehouse'],
   anyOf: [PermissionCode.PMC_PLAN_READ, PermissionCode.PRODUCTION_WIP_READ],
   additionalRead: { permission: PermissionCode.WAREHOUSE_INVENTORY_READ, label: '仓库范围内的可领量与缺口' },
+})
+
+// Submission and approval share the order command. Each decision still
+// requires its own role and the base permission to change a plan.
+const replanAccess = (label, role, permission, condition) => ({
+  action: 'production_order.adjust_production_order_plan',
+  label,
+  roles: [role],
+  anyOf: [permission],
+  required: [PermissionCode.PMC_PLAN_UPDATE],
+  condition,
 })
 
 const financePaymentPreparationAccess = Object.freeze([
@@ -211,6 +223,13 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
         verificationRuleIds: ['production-order-readiness'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['pmc'],
+        actionAccess: [{
+          action: 'production_order.release_production_order',
+          label: '发布生产订单',
+          roles: ['pmc'],
+          anyOf: [PermissionCode.PMC_PLAN_UPDATE],
+          sourceRead: 'production_order.release_production_order',
+        }],
         stateTransitionRefs: [
           transition('source.production_order', 'DRAFT->RELEASED'),
         ],
@@ -302,21 +321,26 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
         ],
       }),
       'purchase_order:creates_fact_draft:purchase_receipt': step({
-        sourceActionKeys: ['receipt'], verificationRuleIds: ['purchase-arrival', 'purchase-replay', 'purchase-source-permissions'], responsibilityMode: 'human', ownerPoolKeys: ['warehouse'], capabilityKeys: [PermissionCode.PURCHASE_RECEIPT_CREATE], stateRefs: [state('source.purchase_order', 'approved', 'precondition'), state('fact.purchase_receipt', 'DRAFT', 'result')] }),
-      'purchase_approval:creates_fact_draft:purchase_receipt': step({
-        verificationRuleIds: ['purchase-arrival', 'purchase-replay', 'purchase-source-permissions'],
         sourceActionKeys: ['receipt'],
+        verificationRuleIds: ['purchase-arrival', 'purchase-replay', 'purchase-source-permissions'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['warehouse'],
+        capabilityKeys: [PermissionCode.PURCHASE_RECEIPT_CREATE],
+        stateRefs: [state('source.purchase_order', 'approved', 'precondition'), state('fact.purchase_receipt', 'DRAFT', 'result')],
+      }),
+      [PURCHASE_RECEIPT_STEPS.receive.key]: step({
+        verificationRuleIds: ['purchase-arrival', 'purchase-replay', 'purchase-source-permissions'],
+        sourceActionKeys: ['receipt'],
+        ...PURCHASE_RECEIPT_STEPS.receive.responsibility,
         capabilityKeys: [PermissionCode.PURCHASE_RECEIPT_CREATE],
         stateRefs: [
           state('source.purchase_order', 'approved', 'precondition'),
           state('fact.purchase_receipt', 'DRAFT', 'result'),
         ],
       }),
-      'purchase_receipt:creates_fact_draft:purchase_quality': step({
+      [PURCHASE_RECEIPT_STEPS.inspect.key]: step({
         verificationRuleIds: ['purchase-quality-handoff'],
-        responsibilityMode: 'system',
+        ...PURCHASE_RECEIPT_STEPS.inspect.responsibility,
         stateRefs: [
           state('fact.purchase_receipt', 'DRAFT', 'precondition'),
           state('fact.quality_inspection', 'SUBMITTED', 'result'),
@@ -343,10 +367,9 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
         verificationRuleIds: ['quality-correction', 'purchase-quality-handoff'],
         stateTransitionRefs: [transition('fact.quality_inspection', 'SUBMITTED->PASSED')],
       }),
-      'purchase_accepted:posts_fact:purchase_lot': step({
+      [PURCHASE_RECEIPT_STEPS.post.key]: step({
         verificationRuleIds: ['purchase-inbound'],
-        responsibilityMode: 'human',
-        ownerPoolKeys: ['warehouse'],
+        ...PURCHASE_RECEIPT_STEPS.post.responsibility,
         actionAccess: [{
           action: 'purchase.post_purchase_receipt',
           label: '确认本次可入库明细',
@@ -454,9 +477,39 @@ ownerPoolKeys: ['pmc', 'production', 'warehouse'],
       'production_preparation:creates_source:production_plan_adjustment': step({
         verificationRuleIds: ['production-material-preparation'],
         responsibilityMode: 'human',
-ownerPoolKeys: ['pmc'],
-capabilityKeys: [PermissionCode.PMC_PLAN_UPDATE],
+        ownerPoolKeys: ['pmc'],
+        actionAccess: [{
+          action: 'production_order.adjust_production_order_plan',
+          label: '直接调整计划',
+          roles: ['pmc'],
+          anyOf: [PermissionCode.PMC_PLAN_UPDATE],
+          condition: '换料另需物料读取权限。',
+        }],
         stateRefs: [state('source.production_order', 'RELEASED', 'precondition')],
+      }),
+      'released_production_order:creates_source:production_plan_request': step({
+        verificationRuleIds: ['production-material-preparation'],
+          responsibilityMode: 'human',
+          ownerPoolKeys: ['pmc'],
+        actionAccess: [replanAccess('PMC 提交', 'pmc', PermissionCode.PRODUCTION_REPLAN_SUBMIT, '申请换料还需物料读取权限。')],
+        stateRefs: [state('source.production_order', 'RELEASED', 'precondition'), state('source.production_order', 'RELEASED', 'result')],
+      }),
+      'production_plan_request:calls_domain_command:production_plan_adjustment': step({
+        verificationRuleIds: ['production-material-preparation'],
+          responsibilityMode: 'human',
+          ownerPoolKeys: ['production'],
+        actionAccess: [replanAccess('生产经理批准', 'production', PermissionCode.PRODUCTION_REPLAN_APPROVE, '申请人不能自行批准。')],
+        stateRefs: [state('source.production_order', 'RELEASED', 'precondition'), state('source.production_order', 'RELEASED', 'result')],
+      }),
+      'production_plan_request:returns:production_plan_unchanged': step({
+        verificationRuleIds: ['production-material-preparation'],
+          responsibilityMode: 'human',
+          ownerPoolKeys: ['pmc', 'production'],
+        actionAccess: [
+          replanAccess('申请人撤回', 'pmc', PermissionCode.PRODUCTION_REPLAN_SUBMIT, '仅原申请人可撤回。'),
+          replanAccess('生产经理驳回', 'production', PermissionCode.PRODUCTION_REPLAN_APPROVE, '申请人不能自行驳回。'),
+        ],
+        stateRefs: [state('source.production_order', 'RELEASED', 'precondition'), state('source.production_order', 'RELEASED', 'result')],
       }),
       'production_plan_adjustment:returns:production_preparation': step({
         verificationRuleIds: ['production-material-preparation'],
@@ -467,12 +520,97 @@ capabilityKeys: [PermissionCode.PMC_PLAN_UPDATE],
       }),
       'released_production_order:posts_fact:wip_batch': step({
         verificationRuleIds: ['production-order-readiness'],
-        responsibilityMode: 'human',
-        ownerPoolKeys: ['pmc', 'production'],
-        stateTransitionRefs: [
-          transition('source.production_order', 'DRAFT->RELEASED'),
+        responsibilityMode: 'system',
+        stateRefs: [
+          state('source.production_order', 'RELEASED', 'precondition'),
+          state('fact.production_wip_batch', 'PLANNED', 'result'),
         ],
+      }),
+      'production_preparation:creates_fact_draft:production_material_issue': step({
+        verificationRuleIds: ['production-material-issue'],
+        responsibilityMode: 'human',
+        ownerPoolKeys: ['warehouse'],
+        actionAccess: [{
+          action: 'operational_fact.create_production_material_issue_from_order',
+          label: '登记普通领料',
+          roles: ['warehouse'],
+          sourceRead: 'operational_fact.create_production_material_issue_from_order',
+          anyOf: [PermissionCode.PRODUCTION_MATERIAL_ISSUE_CREATE],
+        }],
+        stateRefs: [state('source.production_order', 'RELEASED', 'precondition'), state('fact.production', 'DRAFT', 'result')],
+      }),
+      'production_material_issue:posts_fact:issued_material': step({
+        verificationRuleIds: ['production-material-issue'],
+        responsibilityMode: 'human',
+        ownerPoolKeys: ['warehouse'],
+        actionAccess: [{
+          action: 'operational_fact.post_production_fact',
+          label: '确认领料出库',
+          roles: ['warehouse'],
+          sourceRead: 'operational_fact.post_production_fact',
+          anyOf: [PermissionCode.WAREHOUSE_OUTBOUND_CONFIRM],
+        }],
+        stateTransitionRefs: [transition('fact.production', 'DRAFT->POSTED')],
+      }),
+      'finished_goods_lot:creates_fact_draft:production_rework': step({
+        verificationRuleIds: ['production-rework-receipt'],
+        responsibilityMode: 'human',
+        ownerPoolKeys: ['production'],
+        actionAccess: [{
+          action: 'operational_fact.create_production_rework_from_completion',
+          label: '发起按量返工',
+          roles: ['production'],
+          sourceRead: 'operational_fact.create_production_rework_from_completion',
+          anyOf: [PermissionCode.PRODUCTION_REWORK_CREATE],
+        }],
+        stateRefs: [state('fact.production_wip_batch', 'ACCEPTED', 'precondition'), state('fact.production', 'DRAFT', 'result')],
+      }),
+      'production_rework:calls_domain_command:verified_production_rework': step({
+        verificationRuleIds: ['production-rework-receipt'],
+          responsibilityMode: 'human',
+          ownerPoolKeys: ['warehouse'],
+        actionAccess: [{
+          action: 'operational_fact.confirm_production_rework_handover',
+          label: '仓库核对实物',
+          roles: ['warehouse'],
+          anyOf: [PermissionCode.PRODUCTION_REWORK_HANDOVER],
+          required: [PermissionCode.PRODUCTION_FACT_READ],
+          condition: '按授权仓库核对原批和数量。核对人不能兼作生产确认人。',
+        }],
+        stateRefs: [state('fact.production', 'DRAFT', 'precondition'), state('fact.production', 'DRAFT', 'result')],
+      }),
+      'verified_production_rework:reworks:wip_batch': step({
+        verificationRuleIds: ['production-rework-receipt'],
+        responsibilityMode: 'human',
+        ownerPoolKeys: ['production'],
+        actionAccess: [{
+          action: 'operational_fact.post_production_fact',
+          label: '确认返工并建立补制批',
+          roles: ['production'],
+          sourceRead: 'operational_fact.post_production_fact',
+          anyOf: [PermissionCode.PRODUCTION_FACT_POST],
+        }],
+        stateTransitionRefs: [transition('fact.production', 'DRAFT->POSTED')],
         stateRefs: [state('fact.production_wip_batch', 'PLANNED', 'result')],
+      }),
+      'finished_goods_lot:requires:packaging_execution': step({
+        verificationRuleIds: ['production-completion'],
+        responsibilityMode: 'human',
+        ownerPoolKeys: ['warehouse'],
+        actionAccess: [{
+          action: 'production_wip.execute_production_wip_action',
+          label: '按收仓单移交包装',
+          roles: ['warehouse'],
+          sourceRead: 'production_wip.execute_production_wip_action',
+          anyOf: [PermissionCode.WAREHOUSE_PACKAGING_EXECUTE],
+          condition: '手工批移交包装须指定同批已过账成品收仓单。',
+        }],
+        stateRefs: [state('fact.production', 'POSTED', 'precondition'), state('fact.production_wip_batch', 'ACCEPTED', 'precondition'), state('fact.production_wip_batch', 'PLANNED', 'result')],
+      }),
+      'finished_quality:requires:packaging_execution': step({
+        verificationRuleIds: ['production-completion'],
+        responsibilityMode: 'system',
+        stateRefs: [state('fact.production_wip_batch', 'ACCEPTED', 'precondition')],
       }),
       'wip_batch:posts_fact:production_completion': step({
         verificationRuleIds: ['production-completion'],
@@ -506,41 +644,58 @@ capabilityKeys: [PermissionCode.WAREHOUSE_INBOUND_CONFIRM],
         responsibilityMode: 'system',
         stateRefs: [state('fact.production', 'POSTED', 'precondition'), state('fact.inventory_lot', 'ACTIVE', 'result')],
       }),
-      'finished_goods_lot:requires:finished_quality': step({
+      'wip_batch:requires:finished_quality': step({
         verificationRuleIds: ['production-completion'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['quality'],
         capabilityKeys: [PermissionCode.QUALITY_INSPECTION_UPDATE],
         stateTransitionRefs: [transition('fact.quality_inspection', 'SUBMITTED->PASSED')],
       }),
-      'finished_quality:requires:packaging_confirmation': step({
+      'released_production_order:requires:packaging_confirmation': step({
         verificationRuleIds: ['production-completion'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['sales'],
-        capabilityKeys: [PermissionCode.PRODUCTION_PACKAGING_MATERIAL_CONFIRM],
+        actionAccess: [{
+          action: 'production_wip.execute_production_wip_action',
+          label: '按生产行确认包材要求',
+          roles: ['sales'],
+          sourceRead: 'production_wip.execute_production_wip_action',
+          anyOf: [PermissionCode.PRODUCTION_PACKAGING_MATERIAL_CONFIRM],
+        }],
         stateTransitionRefs: [transition('fact.production_packaging_confirmation', 'PENDING->CONFIRMED')],
       }),
       'packaging_confirmation:posts_fact:packaging_execution': step({
         verificationRuleIds: ['production-completion'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['warehouse'],
-        capabilityKeys: [PermissionCode.WAREHOUSE_PACKAGING_EXECUTE],
+        actionAccess: [{
+          action: 'production_wip.execute_production_wip_action',
+          label: '开始与完成查货包装',
+          roles: ['warehouse'],
+          sourceRead: 'production_wip.execute_production_wip_action',
+          anyOf: [PermissionCode.WAREHOUSE_PACKAGING_EXECUTE],
+          condition: '仓库处理包装批。开始时核对同一生产行的包材要求与版本。',
+        }],
         stateRefs: [state('fact.production_packaging_confirmation', 'CONFIRMED', 'precondition'), state('fact.production_wip_batch', 'ACCEPTED', 'result')],
       }),
     }),
     profile: profile({
       happyStepKeys: [
-        'released_production_order:derives:production_preparation',
         'released_production_order:posts_fact:wip_batch',
+        'released_production_order:derives:production_preparation',
+        'production_preparation:creates_fact_draft:production_material_issue',
+        'production_material_issue:posts_fact:issued_material',
         'wip_batch:creates_fact_draft:production_material_return',
         'production_material_return:posts_fact:returned_material_stock',
         'wip_batch:posts_fact:production_completion',
         'production_completion:posts_fact:finished_goods_lot',
-        'finished_goods_lot:requires:finished_quality',
-        'finished_quality:requires:packaging_confirmation',
+        'wip_batch:requires:finished_quality',
+        'released_production_order:requires:packaging_confirmation',
+        'finished_quality:requires:packaging_execution',
+        'finished_goods_lot:requires:packaging_execution',
         'packaging_confirmation:posts_fact:packaging_execution',
       ],
-      interruptionStepKeys: ['released_production_order:derives:production_preparation', 'production_plan_adjustment:returns:production_preparation', 'finished_quality:requires:packaging_confirmation'],
+      interruptionStepKeys: ['released_production_order:creates_source:production_plan_request', 'production_plan_request:calls_domain_command:production_plan_adjustment', 'production_plan_request:returns:production_plan_unchanged', 'production_rework:calls_domain_command:verified_production_rework', 'released_production_order:derives:production_preparation', 'production_plan_adjustment:returns:production_preparation', 'finished_goods_lot:creates_fact_draft:production_rework', 'verified_production_rework:reworks:wip_batch', 'released_production_order:requires:packaging_confirmation'],
       interruptionKinds: ['blocked', 'rejected', 'rework', 'recovery'],
       correctionStepKeys: [
         'production_preparation:creates_source:production_plan_adjustment',
@@ -1147,12 +1302,22 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
               'result'
             ),
           ],
-          processNodeRefs: [
-            processNode(
-              PRODUCTION_EXCEPTION_APPROVAL,
-              'production_exception_decision_approval'
-            ),
+          ownerPoolKeys: ['sales', 'production'],
+          actionAccess: [
+            { action: 'operational_fact.submit_production_exception',
+              label: '不合格处置',
+              roles: ['sales'],
+              anyOf: [PermissionCode.PRODUCTION_EXCEPTION_SUBMIT],
+              sourceRead: 'operational_fact.submit_production_exception',
+              sourceCondition: 'production_exception_wip' },
+            { action: 'operational_fact.submit_production_exception',
+              label: '申请超领',
+              roles: ['production'],
+              anyOf: [PermissionCode.PRODUCTION_OVER_ISSUE_SUBMIT],
+              sourceRead: 'operational_fact.submit_production_exception',
+              sourceCondition: 'production_exception_over_issue' },
           ],
+          processNodeRefs: [processNode(PRODUCTION_EXCEPTION_APPROVAL, 'production_exception_decision_approval')],
         }),
       'production_exception_process:creates_task:production_exception_task':
         step({
@@ -1244,7 +1409,12 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
           ],
         }),
       'production_exception_execution:reworks:scrapped_wip': step({
-        verificationRuleIds: ['production-exception-flow'], responsibilityMode: 'human', ownerPoolKeys: ['production', 'warehouse'], capabilityKeys: [PermissionCode.PRODUCTION_EXCEPTION_EXECUTE], stateRefs: [state('source.production_exception_execution', 'APPLIED', 'precondition'), state('fact.production_wip_batch', 'CANCELLED', 'result')] }),
+        verificationRuleIds: ['production-exception-flow'],
+        responsibilityMode: 'human',
+        ownerPoolKeys: ['production', 'warehouse'],
+        capabilityKeys: [PermissionCode.PRODUCTION_EXCEPTION_EXECUTE],
+        stateRefs: [state('source.production_exception_execution', 'APPLIED', 'precondition'), state('fact.production_wip_batch', 'CANCELLED', 'result')],
+      }),
       'production_exception_execution:reworks:affected_wip': step({
         verificationRuleIds: ['production-exception-flow', 'production-completion'],
         responsibilityMode: 'human',
@@ -1332,12 +1502,11 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
 
   purchase_quality_disposition: Object.freeze({
     steps: Object.freeze({
-      'rejected_purchase_quality:creates_fact_draft:purchase_disposition': step(
+      [PURCHASE_RECEIPT_STEPS.reject.key]: step(
         {
           sourceActionKeys: ['rejectionDisposition'],
           verificationRuleIds: ['purchase-source-permissions', 'purchase-rejection-flow'],
-          responsibilityMode: 'human',
-          ownerPoolKeys: ['purchase'],
+          ...PURCHASE_RECEIPT_STEPS.reject.responsibility,
           capabilityKeys: [PermissionCode.PURCHASE_RETURN_CREATE],
           stateRefs: [
             state('fact.quality_inspection', 'REJECTED', 'precondition'),

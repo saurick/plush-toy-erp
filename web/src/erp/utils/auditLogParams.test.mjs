@@ -56,3 +56,11 @@ test('auditLogParams: queries a family of records with individual event keys', (
     { limit: 20, offset: 0, source: 'workflow', event_type: 'process_instance_created' }
   )
 })
+
+test('audit pagination and export share server risk and exact document scope', () => {
+  const filters = { source: 'business', actorKey: ' 员工甲 ', targetKey: ' SO-11 ', riskLevel: 'high', documentType: 'sales_order', documentID: 7 }
+  assert.deepEqual(buildAuditLogParams(filters), {
+    source: 'business', actor_key: '员工甲', target_key: 'SO-11', risk_level: 'high', target_type: 'sales_order', document_id: 7, limit: 20, offset: 0,
+  })
+  assert.deepEqual(buildAuditLogParams({ ...filters, source: 'admin_manage', riskLevel: 'all' }), { source: 'admin_manage', actor_key: '员工甲', limit: 20, offset: 0 })
+})

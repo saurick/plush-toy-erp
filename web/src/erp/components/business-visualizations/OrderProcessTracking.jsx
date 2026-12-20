@@ -43,7 +43,7 @@ function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef }) {
     },
   })
   useEffect(() => {
-    if (mobile) return undefined
+    if (mobile || !visible) return undefined
     const controller = new AbortController()
     readOrderProcesses(orderID, offset, controller.signal)
       .then((page) => {
@@ -53,7 +53,7 @@ function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef }) {
         if (!controller.signal.aborted) setResponse({ key, failed: true })
       })
     return () => controller.abort()
-  }, [orderID, offset, key, mobile])
+  }, [orderID, offset, key, mobile, visible])
   const current = response?.key === key ? response : null
   const page = mobile ? mobileList.page : current?.page
   const failed = mobile ? mobileList.error : current?.failed
@@ -69,7 +69,7 @@ function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef }) {
   if (!page) return <p role="status">正在读取本单流程…</p>
   const { items, total } = page
   if (!total)
-    { return <p>本单暂无可见的正式流程。请按下方业务进度和相关记录核对。</p> }
+    { return <p>本单暂无可见的正式流程。请按业务进度和相关记录核对。</p> }
   const active = items.find((item) => item.id === selected) || items[0]
   const mobileMore = mobile && mobileList.page?.nextCursor != null
   const changePage = (delta) => {
@@ -134,7 +134,8 @@ function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef }) {
           mobile={mobile}
           mobileScrollRef={scrollRef}
           suspended={!visible}
-          onOpenTask={onOpenTask}
+          showActions={mobile}
+          onOpenTask={mobile ? onOpenTask : undefined}
         />
       )}
     </>
@@ -151,31 +152,37 @@ export default function OrderProcessTracking({
   scrollRef,
 }) {
   const [open, setOpen] = useState(false)
+  // 电脑端切入时重读当前订单，保留所选流程和已展开的历史记录。
+  useEffect(() => {
+    if (!mobile && visible) setOpen(true)
+  }, [mobile, visible])
   return (
-    <section className="erp-order-process" aria-label="本单流程跟踪">
-      <div className="erp-order-process__heading">
-        <h3>
-          <ForkOutlined aria-hidden="true" /> 流程跟踪
-        </h3>
-        <Button
-          type="link"
-          size="small"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? (
-            <>
-              收起流程
-              <UpOutlined />
-            </>
-          ) : (
-            <>
-              查看流程详情
-              <DownOutlined />
-            </>
-          )}
-        </Button>
-      </div>
+    <section className="erp-order-process" aria-label="本单流程跟踪" hidden={!mobile && !visible}>
+      {mobile && (
+        <div className="erp-order-process__heading">
+          <h3>
+            <ForkOutlined aria-hidden="true" /> 流程跟踪
+          </h3>
+          <Button
+            type="link"
+            size="small"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? (
+              <>
+                收起流程
+                <UpOutlined />
+              </>
+            ) : (
+              <>
+                查看流程详情
+                <DownOutlined />
+              </>
+            )}
+          </Button>
+        </div>
+      )}
       {open && (
         <>
           <OrderProcesses orderID={orderID} onOpenTask={onOpenTask} mobile={mobile} visible={visible} scrollRef={scrollRef} />

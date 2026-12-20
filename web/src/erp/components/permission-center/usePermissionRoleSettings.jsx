@@ -1,4 +1,4 @@
-import { Typography, Alert, Button, Card, Tag } from 'antd'
+import { Typography, Alert, Button, Tag } from 'antd'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ReloadOutlined,
@@ -12,8 +12,9 @@ import {
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
-import Tabs from '@/common/components/navigation/SlidingTabs'
-import BusinessModal from '../business-list/BusinessModal.jsx'
+import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
+import { ToolbarButton } from '../business-list/BusinessListLayout.jsx'
+import BusinessFormModal from '../business-list/BusinessFormModal.jsx'
 import {
   IS_PRODUCTION_BUILD,
   READ_USER_PERMISSION,
@@ -29,7 +30,8 @@ import {
   permissionKeysForRole,
   hasPermission,
   buildPermissionGroups,
-  buildPermissionDetailMap,
+  permissionDifferences,
+  permissionEdit,
   adminsForRole,
   summarizeRolePermissions,
 } from './permissionCenterModel.mjs'
@@ -54,6 +56,7 @@ import {
 } from './PermissionAccessOverview.jsx'
 import { RolePermissionPolicyPanel } from './RolePermissionPolicyPanel.jsx'
 import { readRolePermissionPolicy, constrainRolePermissionSelection } from '../../utils/rolePermissionPolicy.mjs'
+import PermissionReviewDrawer from './PermissionReviewDrawer.jsx'
 import { usePermissionFullscreen } from './usePermissionFullscreen.jsx'
 import { RpcErrorCode } from '@/common/consts/errorCodes'
 import { message, useModal } from '@/common/utils/antdApp'
@@ -68,7 +71,28 @@ import {
 import { buildPermissionNavigationPlacement } from '../../utils/permissionNavigation.mjs'
 import { ROLE_NAVIGATION_MODES } from '../../config/roleGuidedNavigation.mjs'
 
-const { Paragraph, Text, Title } = Typography
+const { Text, Title } = Typography
+
+function RoleNavigationPanel({ tab, active }) {
+  // 首次打开才挂载表格，往返时保留筛选、展开和滚动位置。
+  const [visited, setVisited] = useState(active)
+  useEffect(() => {
+    if (active) setVisited(true)
+  }, [active])
+
+  return (
+    <div
+      id={tab.panelId}
+      role="tabpanel"
+      aria-labelledby={tab.tabId}
+      className={tab.panelClassName}
+      hidden={!active}
+      tabIndex={0}
+    >
+      {active || visited ? tab.content : null}
+    </div>
+  )
+}
 
 export function usePermissionRoleSettings({
   permissions,
@@ -84,13 +108,13 @@ export function usePermissionRoleSettings({
   onOpenRoleAccounts,
   navigationMode = false,
   settingsVisible = true,
-  searchKeyword = '',
-  onSearchChange,
   setSaving,
   saving,
 }) {
   const modal = useModal()
   const [detailView, setDetailView] = useState(null)
+  const locatePermission = useRef(null)
+  const pendingField = useRef(null)
   const [openPopover, setOpenPopover] = useState(null)
   const {
     fullscreen,
@@ -171,12 +195,10 @@ export function usePermissionRoleSettings({
   )
 
   const permissionDetailMap = useMemo(
-    () =>
-      buildPermissionDetailMap(
-        assignablePermissions,
-        normalizedPermissionMenus
-      ),
-    [assignablePermissions, normalizedPermissionMenus]
+    () => new Map(permissionGroups.flatMap((group) =>
+      group.items.map((item) => [item.key, item])
+    )),
+    [permissionGroups]
   )
 
   const selectedRole = useMemo(
@@ -221,10 +243,21 @@ export function usePermissionRoleSettings({
     currentRoleDraft?.warehouseScopeIDs ??
     selectedRoleSavedWarehouseScope.warehouseIds
 
+  const editHistory = currentRoleDraft?.history ?? []
+  const changes = useMemo(
+    () => permissionDifferences(
+      selectedRoleSavedPermissionKeys,
+      selectedRolePermissionKeys,
+      currentRoleDraft?.history || []
+    ),
+    [selectedRoleSavedPermissionKeys, selectedRolePermissionKeys, currentRoleDraft]
+  )
+
   const changeRoleDraft = useCallback(
     (changes) => {
       if (!selectedRole) return
       setRoleDraft({
+        ...currentRoleDraft,
         role: selectedRole,
         permissionKeys: selectedRolePermissionKeys,
         warehouseScopeMode: selectedWarehouseScopeMode,
@@ -233,6 +266,7 @@ export function usePermissionRoleSettings({
       })
     },
     [
+      currentRoleDraft,
       selectedRole,
       selectedRolePermissionKeys,
       selectedWarehouseScopeMode,
@@ -240,9 +274,7 @@ export function usePermissionRoleSettings({
     ]
   )
 
-  const rolePermissionsDirty =
-    buildPermissionSignature(selectedRolePermissionKeys) !==
-    buildPermissionSignature(selectedRoleSavedPermissionKeys)
+  const rolePermissionsDirty = changes.size > 0
 
   const selectedRolePermissionSignature = useMemo(
     () => buildPermissionSignature(selectedRolePermissionKeys),
@@ -384,6 +416,11 @@ export function usePermissionRoleSettings({
   const selectedRoleConflict =
     roleSaveConflict?.roleKey === selectedRoleKey ? roleSaveConflict : null
 
+  const editorDisabled = !canManageRolePermissions || !selectedRoleKey || selectedRoleReadOnly || saving
+  const saveDisabled = editorDisabled || !roleConfigurationDirty || roleDataScopeInvalid ||
+    rolePolicyInvalid || Boolean(selectedRoleConflict && !selectedRoleConflict.refreshed)
+  const openReview = () => setDetailView('review')
+
   const loadEffectiveRoleAccess = useCallback(
     async (roleKey) => {
       const request = beginLatestRequest('effective-role-access')
@@ -426,63 +463,33 @@ export function usePermissionRoleSettings({
     [adminRpc, beginLatestRequest, canReadEffectiveRoleAccess]
   )
 
-  const changeSelectedRolePermissions = useCallback(
-    (requestedPermissionKeys = []) => {
-      const result = reconcilePermissionSelection({
-        previousKeys: selectedRolePermissionKeys,
-        requestedKeys: requestedPermissionKeys,
-        permissions: assignablePermissions,
-        menuOptions: normalizedPermissionMenus,
-      })
-      changeRoleDraft({ permissionKeys: constrainRolePermissionSelection(selectedRole, result.permissionKeys) })
+  const changeSelectedRolePermissions = (requestedPermissionKeys, reason = '手动调整') => {
+    if (editorDisabled) return
+    const result = reconcilePermissionSelection({
+      previousKeys: selectedRolePermissionKeys,
+      requestedKeys: requestedPermissionKeys,
+      permissions: assignablePermissions,
+      menuOptions: normalizedPermissionMenus,
+    })
+    const permissionKeys = constrainRolePermissionSelection(selectedRole, result.permissionKeys)
+    const batch = permissionEdit(selectedRolePermissionKeys, permissionKeys, result, reason)
+    if (!batch.length) return
+    changeRoleDraft({
+      permissionKeys,
+      history: buildPermissionSignature(permissionKeys) === buildPermissionSignature(selectedRoleSavedPermissionKeys)
+        ? [] : [...editHistory, batch],
+    })
 
-      const menuByKey = new Map(
-        normalizedPermissionMenus.map((menu) => [menu.key, menu])
-      )
-      const autoAddedLabels = result.autoAdded.map((item) => {
-        const menuLabel = menuByKey.get(item.menuKey)?.label || '对应页面'
-        const permissionLabel = getPermissionLabel(
-          permissionDetailMap,
-          item.permissionKey
-        )
-        return `“${menuLabel}”入口（${permissionLabel}）`
-      })
-      const autoRemovedLabels = result.autoRemoved.map((item) => {
-        const menuLabel = menuByKey.get(item.menuKey)?.label || '对应页面'
-        const permissionLabel = getPermissionLabel(
-          permissionDetailMap,
-          item.permissionKey
-        )
-        return `“${menuLabel}”操作（${permissionLabel}）`
-      })
-      const notices = []
-      if (autoAddedLabels.length > 0) {
-        notices.push(
-          `为避免有操作却进不了页面，已同时开启${autoAddedLabels.join('、')}`
-        )
-      }
-      if (autoRemovedLabels.length > 0) {
-        notices.push(
-          `关闭页面入口后，已同时取消仅在该页使用的${autoRemovedLabels.join('、')}`
-        )
-      }
-      if (notices.length > 0) {
-        message.info(notices.join('；'))
-      }
-    },
-    [
-      assignablePermissions,
-      changeRoleDraft,
-      normalizedPermissionMenus,
-      permissionDetailMap,
-      selectedRole,
-      selectedRolePermissionKeys,
-    ]
-  )
+    const notices = batch.filter((edit) => edit.triggerKey).map((edit) => {
+      const label = getPermissionLabel(permissionDetailMap, edit.key)
+      return edit.added ? `已同时开启「${label}」` : `已同时取消本页独有操作「${label}」`
+    })
+    if (notices.length) message.info(notices.join('；'))
+  }
 
   const selectRoleTemplate = (roleKey) => {
     const nextRoleKey = getRoleKey({ role_key: roleKey })
-    if (!nextRoleKey || nextRoleKey === selectedRoleKey) {
+    if (saving || !nextRoleKey || nextRoleKey === selectedRoleKey) {
       return
     }
     confirmDiscardRoleChanges({
@@ -593,12 +600,7 @@ export function usePermissionRoleSettings({
 
   const saveRolePermissions = async () => {
     const expectedVersion = getPermissionCenterRoleVersion(selectedRole || {})
-    if (
-      !selectedRoleKey ||
-      selectedRoleReadOnly ||
-      !expectedVersion ||
-      !roleConfigurationDirty
-    ) {
+    if (saveDisabled || !expectedVersion) {
       if (selectedRoleReadOnlyReason) {
         message.info(selectedRoleReadOnlyReason)
       }
@@ -628,12 +630,14 @@ export function usePermissionRoleSettings({
       if (nextVersion !== expectedVersion + 1) {
         throw new Error('岗位版本回读失败')
       }
+      setDetailView(null)
       message.success('岗位设置已更新，相关账号刷新后生效')
       setRoleSaveConflict(null)
       await loadData()
       await loadEffectiveRoleAccess(selectedRoleKey)
     } catch (err) {
       if (Number(err?.code) === RpcErrorCode.RESOURCE_VERSION_CONFLICT) {
+        setDetailView(null)
         setRoleSaveConflict({
           roleKey: selectedRoleKey,
           refreshed: false,
@@ -649,60 +653,62 @@ export function usePermissionRoleSettings({
     }
   }
 
-  const roleNavigationContent = (
-    <Tabs
-      className="erp-role-navigation-workspace-tabs"
-      size="small"
-      activeKey={roleNavigationViewKey}
-      destroyOnHidden={false}
-      onChange={setRoleNavigationViewKey}
-      items={[
-        {
-          key: ROLE_NAVIGATION_VIEW_KEYS.MENU,
-          label: '实际菜单',
-          className: 'erp-role-navigation-menu-tab',
-          children: (
-            <NavigationPlacementOverview
-              access={roleAccessForCurrentDraft}
-              roleKey={selectedRoleKey}
-              dirty={rolePermissionsDirty}
-              loading={roleAccessForCurrentDraftLoading}
+  const navigationId = React.useId()
+  const navigationTabs = [
+    {
+      value: ROLE_NAVIGATION_VIEW_KEYS.MENU,
+      label: '实际菜单',
+      panelClassName: 'erp-role-navigation-menu-tab',
+      content: (
+        <NavigationPlacementOverview
+          access={roleAccessForCurrentDraft}
+          roleKey={selectedRoleKey}
+          dirty={rolePermissionsDirty}
+          loading={roleAccessForCurrentDraftLoading}
+        />
+      ),
+    },
+    {
+      value: ROLE_NAVIGATION_VIEW_KEYS.ACCESS,
+      label: '页面访问',
+      panelClassName: 'erp-role-access-tab',
+      content: (
+        <div className="erp-role-access-workspace">
+          <EffectiveRoleAccessOverview
+            access={roleAccessForCurrentDraft}
+            loading={roleAccessForCurrentDraftLoading}
+          />
+          <details className="erp-role-permission-impact">
+            <summary>查看功能与页面操作的对应关系</summary>
+            <PermissionImpactMap
+              permissions={[...permissionDetailMap.values()]}
+              permissionKeys={selectedRolePermissionKeys}
             />
-          ),
-        },
-        {
-          key: ROLE_NAVIGATION_VIEW_KEYS.ACCESS,
-          label: '页面访问',
-          className: 'erp-role-access-tab',
-          children: (
-            <div className="erp-role-access-workspace">
-              <EffectiveRoleAccessOverview
-                access={roleAccessForCurrentDraft}
-                loading={roleAccessForCurrentDraftLoading}
-              />
-              <section className="erp-role-permission-impact">
-                <h3>功能与页面操作的对应关系</h3>
-                <Paragraph type="secondary">
-                  查看已选功能对应的页面与操作；最终能否进入以上方页面访问结果为准。
-                </Paragraph>
-                <PermissionImpactMap
-                  permissions={[...permissionDetailMap.values()]}
-                  permissionKeys={selectedRolePermissionKeys}
-                />
-              </section>
-            </div>
-          ),
-        },
-      ]}
+          </details>
+        </div>
+      ),
+    },
+  ].map((tab) => ({
+    ...tab,
+    tabId: `${navigationId}-tab-${tab.value}`,
+    panelId: `${navigationId}-panel-${tab.value}`,
+  }))
+  const roleNavigationContent = navigationTabs.map((tab) => (
+    <RoleNavigationPanel
+      key={tab.value}
+      tab={tab}
+      active={roleNavigationViewKey === tab.value}
     />
-  )
+  ))
   const roleTemplateTab = (
-    <Card
-      className="erp-permission-section erp-permission-section--roles"
-      variant="borderless"
-    >
+    <>
       <div className="erp-role-center-layout">
-        <Directory className="erp-directory-list erp-role-center-sidebar" aria-label="岗位列表">
+        <Directory
+          className="erp-directory-list erp-role-center-sidebar"
+          aria-label="岗位列表"
+          title={<strong>岗位</strong>}
+          actions={roles.length}
+        >
           {roles.length === 0 ? (
             <Empty
               description="暂无岗位"
@@ -723,9 +729,9 @@ export function usePermissionRoleSettings({
                   <span>{getRoleVisibleName(role)}</span>
                   <span className="erp-role-template-card__meta">
                     <Text type="secondary">
-                      {summary.permissionSummary?.total || 0} 项功能
+                      功能 {selected ? selectedRolePermissionKeys.length : summary.permissionSummary.total}
                       {canReadUsers
-                        ? ` · ${summary.adminCount || 0} 个账号`
+                        ? ` · 账号 ${summary.adminCount || 0}`
                         : ''}
                     </Text>
                     {role.disabled ? <Tag>已停用</Tag> : null}
@@ -748,7 +754,25 @@ export function usePermissionRoleSettings({
           }
         >
           {selectedRole ? (
-            <>
+            <RolePermissionPolicyPanel
+              key={selectedRoleKey}
+              role={selectedRole}
+              policy={draftPolicy}
+              groups={permissionGroups}
+              access={roleAccessForCurrentDraft}
+              accessLoading={roleAccessForCurrentDraftLoading}
+              placementByPath={permissionMenuPlacementByPath}
+              permissionDetailMap={permissionDetailMap}
+              value={selectedRolePermissionKeys}
+              changes={changes}
+              lastEdit={editHistory.at(-1)}
+              scopeDirty={roleDataScopeDirty}
+              onReview={openReview}
+              disabled={editorDisabled}
+              onChange={changeSelectedRolePermissions}
+              navigation={navigationMode ? roleNavigationContent : null}
+              locateRef={locatePermission}
+            >
               <div className="erp-role-center-detail__head">
                 <div className="erp-role-center-detail__identity">
                   <Title level={5}>{getRoleVisibleName(selectedRole)}</Title>
@@ -786,31 +810,39 @@ export function usePermissionRoleSettings({
                       </div>
                     }
                   />
+                  {navigationMode && (
+                    <SlidingTabList
+                      aria-label="岗位导航视图"
+                      options={navigationTabs}
+                      value={roleNavigationViewKey}
+                      onChange={setRoleNavigationViewKey}
+                    />
+                  )}
                 </div>
                 <div
                   className="erp-role-center-tools"
                   role="group"
                   aria-label="岗位辅助设置"
                 >
-                  <Button
+                  <ToolbarButton
                     icon={<BankOutlined aria-hidden="true" />}
                     onClick={() => setDetailView('scope')}
                   >
                     配置数据范围
-                  </Button>
-                  <Button
+                  </ToolbarButton>
+                  <ToolbarButton
                     icon={<SafetyCertificateOutlined aria-hidden="true" />}
                     onClick={() => setDetailView('fields')}
                   >
                     查看敏感字段
-                  </Button>
-                  <Button
+                  </ToolbarButton>
+                  <ToolbarButton
                     icon={<TeamOutlined aria-hidden="true" />}
                     onClick={() => setDetailView('accounts')}
                   >
                     关联账号
                     {canReadUsers ? `（${selectedRoleAdmins.length}）` : ''}
-                  </Button>
+                  </ToolbarButton>
                 </div>
                 <div className="erp-role-center-actions">
                   <Text
@@ -825,39 +857,32 @@ export function usePermissionRoleSettings({
                         : '当前设置已保存'}
                   </Text>
                   {fullscreen ? (
-                    <Button
+                    <ToolbarButton
                       ref={exitRef}
                       icon={<FullscreenExitOutlined aria-hidden="true" />}
                       onClick={() => setFullscreen(false)}
                     >
                       退出全屏
-                    </Button>
+                    </ToolbarButton>
                   ) : !navigationMode ? (
-                    <Button
+                    <ToolbarButton
                       ref={enterRef}
                       icon={<FullscreenOutlined aria-hidden="true" />}
                       onClick={enterFullscreen}
                     >
                       {selectedRoleReadOnly || !canManageRolePermissions ? '全屏查看' : '全屏编辑'}
-                    </Button>
+                    </ToolbarButton>
                   ) : null}
-                  <Button
+                  <ToolbarButton
                     icon={<SaveOutlined aria-hidden="true" />}
                     type="primary"
-                    className="erp-role-center-save erp-action-button"
+                    className="erp-role-center-save"
                     loading={saving}
-                    disabled={
-                      !canManageRolePermissions ||
-                      !selectedRoleKey ||
-                      !roleConfigurationDirty ||
-                      roleDataScopeInvalid ||
-                      rolePolicyInvalid ||
-                      selectedRoleReadOnly
-                    }
-                    onClick={saveRolePermissions}
+                    disabled={saveDisabled}
+                    onClick={openReview}
                   >
                     保存岗位设置
-                  </Button>
+                  </ToolbarButton>
                 </div>
               </div>
 
@@ -901,43 +926,15 @@ export function usePermissionRoleSettings({
                 />
               ) : null}
 
-              {navigationMode ? (
-                roleNavigationContent
-              ) : (
-                <div className="erp-role-settings-workspace">
-                  <div className="erp-role-policy-tab-content">
-                    {permissionDraftAccessError ? (
-                      <Alert
-                        type="warning"
-                        showIcon
-                        message="公司当前启用范围暂时核对失败"
-                        description={`${permissionDraftAccessError}。页面先按当前岗位权限显示，保存前请重试。`}
-                      />
-                    ) : null}
-                    <RolePermissionPolicyPanel
-                      key={selectedRoleKey}
-                      role={selectedRole}
-                      changeSummaryPopoverProps={popoverProps('changes')}
-                      searchKeyword={searchKeyword}
-                      onSearchChange={onSearchChange}
-                      groups={permissionGroups}
-                      access={roleAccessForCurrentDraft}
-                      accessLoading={roleAccessForCurrentDraftLoading}
-                      placementByPath={permissionMenuPlacementByPath}
-                      permissionDetailMap={permissionDetailMap}
-                      value={selectedRolePermissionKeys}
-                      savedValue={selectedRoleSavedPermissionKeys}
-                      disabled={
-                        !canManageRolePermissions ||
-                        !selectedRoleKey ||
-                        selectedRoleReadOnly
-                      }
-                      onChange={changeSelectedRolePermissions}
-                    />
-                  </div>
-                </div>
-              )}
-            </>
+              {!navigationMode && permissionDraftAccessError ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message="公司当前启用范围暂时核对失败"
+                  description={`${permissionDraftAccessError}。当前显示的是草稿，实际可用范围待核对。`}
+                />
+              ) : null}
+            </RolePermissionPolicyPanel>
           ) : (
             <Empty
               description="请选择一个岗位"
@@ -945,18 +942,54 @@ export function usePermissionRoleSettings({
           )}
         </section>
       </div>
-      <BusinessModal
+      <PermissionReviewDrawer
+        open={detailView === 'review'}
+        onClose={() => setDetailView(null)}
+        roleName={getRoleVisibleName(selectedRole)}
+        accountCount={canReadUsers ? selectedRoleAdmins.length : null}
+        changes={changes}
+        permissionDetailMap={permissionDetailMap}
+        history={editHistory}
+        savedScope={selectedRoleSavedWarehouseScope}
+        draftScope={{ mode: selectedWarehouseScopeMode, warehouseIds: selectedWarehouseScopeIDs }}
+        scopeOptions={warehouseScopeSelectOptions}
+        scopeDirty={roleDataScopeDirty}
+        scopeInvalid={roleDataScopeInvalid}
+        onRevert={({ key, added }) => changeSelectedRolePermissions(
+          added ? selectedRolePermissionKeys.filter((item) => item !== key)
+            : [...selectedRolePermissionKeys, key],
+          '撤销本项调整'
+        )}
+        onRevertScope={() => changeRoleDraft({
+          warehouseScopeMode: selectedRoleSavedWarehouseScope.mode,
+          warehouseScopeIDs: selectedRoleSavedWarehouseScope.warehouseIds,
+        })}
+        onReset={() => confirmDiscardRoleChanges({
+          title: '撤销本次全部调整？',
+          content: '功能和仓库范围将恢复为已保存的设置。',
+          onDiscard: () => setDetailView(null),
+        })}
+        onSave={saveRolePermissions}
+        disabled={editorDisabled}
+        saveDisabled={saveDisabled}
+        saving={saving}
+      />
+      <BusinessFormModal
+        afterClose={() => {
+          if (pendingField.current) locatePermission.current?.(pendingField.current)
+          pendingField.current = null
+        }}
         title={
           detailView === 'scope'
             ? `数据范围 · ${getRoleVisibleName(selectedRole || {})}`
             : detailView === 'fields'
-              ? '敏感字段'
+              ? `敏感字段 · ${getRoleVisibleName(selectedRole || {})}`
               : `关联账号 · ${getRoleVisibleName(selectedRole || {})}`
         }
-        open={Boolean(detailView)}
+        open={Boolean(detailView && detailView !== 'review')}
         onCancel={() => setDetailView(null)}
         footer={<Button onClick={() => setDetailView(null)}>关闭</Button>}
-        width={detailView === 'scope' ? 560 : 960}
+        size={detailView === 'scope' ? 'confirm' : 'localAction'}
         destroyOnHidden
       >
         {detailView === 'scope' ? (
@@ -964,9 +997,7 @@ export function usePermissionRoleSettings({
             mode={selectedWarehouseScopeMode}
             warehouseIds={selectedWarehouseScopeIDs}
             warehouseOptions={warehouseScopeSelectOptions}
-            disabled={
-              !canManageRolePermissions || selectedRoleReadOnly || saving
-            }
+            disabled={editorDisabled}
             onModeChange={(nextMode) => {
               changeRoleDraft({
                 warehouseScopeMode: nextMode,
@@ -979,7 +1010,14 @@ export function usePermissionRoleSettings({
             }
           />
         ) : detailView === 'fields' ? (
-          <SensitiveFieldOverview permissionKeys={selectedRolePermissionKeys} />
+          <SensitiveFieldOverview
+            permissionKeys={selectedRolePermissionKeys}
+            permissionDetailMap={permissionDetailMap}
+            onLocate={navigationMode ? undefined : (key) => {
+              pendingField.current = key
+              setDetailView(null)
+            }}
+          />
         ) : detailView === 'accounts' ? (
           <RoleAssociatedAccounts
             admins={selectedRoleAdmins}
@@ -988,8 +1026,8 @@ export function usePermissionRoleSettings({
             onOpenAdminAccounts={openSelectedRoleAdminAccounts}
           />
         ) : null}
-      </BusinessModal>
-    </Card>
+      </BusinessFormModal>
+    </>
   )
   return {
     roleConfigurationDirty,

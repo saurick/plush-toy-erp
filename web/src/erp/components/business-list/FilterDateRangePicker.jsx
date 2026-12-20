@@ -3,15 +3,15 @@ import { Button, Input, Popover, Tooltip } from 'antd'
 import { CalendarOutlined, CloseCircleFilled, DownOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons'
 import FilterChip from '@/common/components/navigation/FilterChip.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
-import { canRestoreOverlayFocus, useOverlayPopupAlign, useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
+import { canRestoreOverlayFocus } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
 import { DATE_INPUT_VALUE_FORMAT, isDateInputRangeReversed, parseDateInputValue } from '../../utils/dateRange.mjs'
 import { formatFilterDateRange, selectDateRangeDay } from '../../utils/filterDateRange.mjs'
 import { handleFilterPanelTab, useFilterPopoverMaxHeight } from './BusinessFilterPopoverContent.jsx'
+import useDatePopup from './useDatePopup.js'
 import './filterDateRangePicker.css'
 
 const weekdays = ['一', '二', '三', '四', '五', '六', '日']
-const popupAlign = { overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true } }
 
 function DateRangeMonth({ month, range, onSelect, today, previous = false }) {
   const first = month.subtract((month.day() + 6) % 7, 'day')
@@ -208,8 +208,7 @@ export default function FilterDateRangePicker({ label, caption, active, clearAct
   const ownTriggerRef = useRef(null)
   const ref = triggerRef || ownTriggerRef
   const panelRef = useRef(null)
-  const overlay = useOverlayScope()
-  const align = useOverlayPopupAlign(popupAlign)
+  const { overlay, align, getPopupContainer } = useDatePopup()
   const [open, setOpen] = useState(false)
   const [visit, setVisit] = useState(0)
   const maxHeight = useFilterPopoverMaxHeight(open, ref)
@@ -239,6 +238,7 @@ export default function FilterDateRangePicker({ label, caption, active, clearAct
       }}
       trigger="click"
       placement="bottomLeft"
+      getPopupContainer={getPopupContainer}
       align={align}
       arrow={false}
       destroyOnHidden

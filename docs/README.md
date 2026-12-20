@@ -1,6 +1,6 @@
 # 文档入口与治理 / docs Guide
 
-ERP 从销售接单和工程准备，到备料、生产和按需委外、成品入库与包装，再到实际出货和财务结算。
+[按岗位办事](manuals/README.md) · [看一笔订单如何交接](#erp-fulfillment-overview) · [按问题看图](#可视化图索引--visual-diagram-index) · [找专题](#文档地图--documentation-map)
 
 <a id="erp-fulfillment-overview"></a>
 
@@ -28,23 +28,25 @@ flowchart TB
   class settlement diagramDomain_finance
 ```
 
-排程和备料按各自条件推进，实际开工时核对所需物料与工序。财务放行后，由业务确认实际出货，财务再按实际出货核对应收来源。符合条件的采购或委外可先形成应付，订单首款也可先登记并经审批确认实际收付。
+| 容易混淆的环节 | 看什么结果 |
+| --- | --- |
+| 排程与备料 | 各按自身条件推进，开工再核对所需物料和工序。 |
+| 放行与出货 | 财务放行后由业务确认实际出货，财务据此核对应收来源。 |
+| 结算时间 | 合格的采购或委外可先形成应付。订单首款也可先登记，经审批确认实际收付。 |
 
 [工作台业务总图](/__dev/flow-explorer?chain=all) · [岗位和交接条件](business/workflow/业务与协同流程地图.md#总图) · [业务使用手册](manuals/业务使用手册.md#handbook-fulfillment-overview)
 
 ## 先读哪几份 / Reader Paths
 
-| 你要做什么 | 从这里开始 |
-| --- | --- |
-| 判断当前能力与已有证据 | [当前真源与交接顺序](当前真源与交接顺序.md) |
-| 按岗位学习业务操作、培训员工 | [业务使用手册](manuals/业务使用手册.md) |
-| 按固定版本查发布、恢复或验收 | [历史与回执](#history-and-evidence) |
-| 配置账号、岗位和客户环境 | [管理员与实施手册](manuals/管理员与实施手册.md) |
-| 接手开发、部署或排查故障 | [技术维护与运维手册](manuals/技术维护与运维手册.md) |
-| 启动本地项目 | [仓库 README](../README.md#本地启动) |
-| 新增、修改业务节点或核对流程怎样交接 | [业务节点驱动规范](architecture/业务节点驱动规范.md) |
-| 写、改、收录或验收项目文档 | [文档阅读与维护规范](engineering/文档阅读与维护规范.md) |
-| 修改功能，查应同步的规则 | [项目治理地图](engineering/项目治理地图.md) |
+| 我想做什么 | 先打开 | 接着核对 |
+| --- | --- | --- |
+| 判断能否使用 | [当前真源](当前真源与交接顺序.md) | [固定版本、恢复与验收回执](#history-and-evidence) |
+| 教同事办一笔业务 | [业务使用手册](manuals/业务使用手册.md) | [岗位交接条件](business/workflow/业务与协同流程地图.md#总图) |
+| 调整人员或审批 | [管理员与实施手册](manuals/管理员与实施手册.md) | [生效权限](architecture/配置与权限策略.md#业务动作怎样判定) |
+| 接手开发或排障 | [本地启动](../README.md#本地启动) | [部署和排障](manuals/技术维护与运维手册.md) |
+| 改页面或查交互 | [组件选用](engineering/前端实现与交互约定.md) | [可交互设计](/__dev/ui-design) |
+| 修改业务能力 | [项目治理地图](engineering/项目治理地图.md) | [业务节点](architecture/业务节点驱动规范.md) · [责任与验证](engineering/模块实施治理.md) |
+| 维护文档 | [写法与验收](engineering/文档阅读与维护规范.md) | [图例和来源](#documentation-responsibilities) |
 
 ## 文档地图 / Documentation Map
 
@@ -78,9 +80,15 @@ flowchart TB
 
 ## 可视化图索引 / Visual Diagram Index
 
-顺一笔业务查上下游，从[工作台业务总图](/__dev/flow-explorer?chain=all)进入正式链路。图中可以按[八种观察角度](engineering/研发效能工作台设计.md#八种观察角度--observation-views)查看节点、岗位、状态和证据。
+<!-- dev-docs:paths -->
 
-按专题查完整图与选型。[工作台图例](engineering/研发效能工作台设计.md#visualization-standards) · [系统六层职责](/__dev/visualization?figure=erp-layers) · [图形选用](design/可视化表达规范.md#visualization-choices)
+- **追一笔业务** 从[业务总图](/__dev/flow-explorer?chain=all)按[八种观察角度](engineering/研发效能工作台设计.md#八种观察角度--observation-views)看节点、岗位、状态和证据。
+- **查收货与库存** [采购入库的两条办理路径](architecture/业务节点驱动规范.md#node-input-execution-output) · [盘点与差异](business/warehouse/仓库与品质业务.md#盘点复核与完成记录)
+- **核对权限** [账号为什么能办](architecture/配置与权限策略.md#业务动作怎样判定) · [系统六层职责](/__dev/visualization?figure=erp-layers)
+- **排查页面问题** [菜单与焦点](engineering/前端实现与交互约定.md#浮层输入与焦点) · [提交中断](engineering/前端实现与交互约定.md#提交与结果未知时的恢复)
+- **确定分工** [甲方、负责人和 Codex](engineering/模块实施治理.md#1-当前开发模式) · [发布证据](engineering/发布门禁.md#分层门禁)
+
+[工作台图例](engineering/研发效能工作台设计.md#visualization-standards) · [图形选用](design/可视化表达规范.md#visualization-choices) · [图解清单写法](engineering/文档可视化渲染设计.md#reading-guides)
 
 ## 文档写法 / Writing Rules
 

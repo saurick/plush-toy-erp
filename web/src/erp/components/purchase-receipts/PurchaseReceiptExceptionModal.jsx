@@ -17,7 +17,7 @@ import BusinessCompactFieldTable, {
 } from '../business-list/BusinessCompactFieldTable.jsx'
 
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
-import BusinessLineItemsFooter from '../business-list/BusinessLineItemsFooter.jsx'
+import BusinessLineItemsFooter, { BusinessLineItemsAddButton } from '../business-list/BusinessLineItemsFooter.jsx'
 import { useLineItemAppendScroll } from '../business-list/useLineItemAppendScroll.mjs'
 import { PURCHASE_RECEIPT_ADJUSTMENT_OPTIONS } from '../../utils/purchaseReceiptExceptionAction.mjs'
 import {
@@ -146,6 +146,7 @@ export default function PurchaseReceiptExceptionModal({
               <>
                 <BusinessGroupedLineItems
                   title={detailTitle}
+                  headerActions={<BusinessLineItemsAddButton addLabel={`添加${detailTitle}`} onAdd={() => appendExceptionLine(add, fields.length)} />}
                   fields={fields}
                   form={form}
                   table={BusinessCompactFieldTable}
@@ -330,8 +331,6 @@ export default function PurchaseReceiptExceptionModal({
                   }}
                 </BusinessGroupedLineItems>
                 <BusinessLineItemsFooter
-                  addLabel={`添加${detailTitle}`}
-                  onAdd={() => appendExceptionLine(add, fields.length)}
                   stats={[
                     {
                       key: 'count',

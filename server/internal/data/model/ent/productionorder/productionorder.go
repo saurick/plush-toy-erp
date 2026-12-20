@@ -21,6 +21,8 @@ const (
 	FieldStatus = "status"
 	// FieldVersion holds the string denoting the version field in the database.
 	FieldVersion = "version"
+	// FieldPlanReview holds the string denoting the plan_review field in the database.
+	FieldPlanReview = "plan_review"
 	// FieldPlannedStartAt holds the string denoting the planned_start_at field in the database.
 	FieldPlannedStartAt = "planned_start_at"
 	// FieldPlannedEndAt holds the string denoting the planned_end_at field in the database.
@@ -149,6 +151,7 @@ var Columns = []string{
 	FieldOrderNo,
 	FieldStatus,
 	FieldVersion,
+	FieldPlanReview,
 	FieldPlannedStartAt,
 	FieldPlannedEndAt,
 	FieldNote,

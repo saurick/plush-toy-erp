@@ -7,7 +7,7 @@ async function assertAttachmentToolbar(panel, name) {
   const metrics = await panel.evaluate((root) => {
     const toolbar = root.querySelector('.business-attachment-panel__toolbar')
     const bounds = (node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height } }
-    const controls = [...toolbar.querySelectorAll('.erp-sliding-segmented, button')].filter((node) => node.getClientRects().length).map((node) => ({ text: node.textContent.trim(), ...bounds(node) }))
+    const controls = [...toolbar.querySelectorAll('button')].filter((node) => node.getClientRects().length).map((node) => ({ text: node.textContent.trim(), ...bounds(node) }))
     return { panel: bounds(root), toolbar: bounds(toolbar), overflow: toolbar.scrollWidth - toolbar.clientWidth, panelOverflow: root.scrollWidth - root.clientWidth, controls, fileNames: [...root.querySelectorAll('.business-attachment-panel__file-name')].map((node) => ({ width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height })), labels: [...toolbar.querySelectorAll('.erp-filter-chip__label')].map((node) => ({ text: node.textContent, width: node.clientWidth, scroll: node.scrollWidth })), style: { minWidth: getComputedStyle(toolbar).minWidth, wrap: getComputedStyle(toolbar).flexWrap } }
   })
   const detail = `${name}: ${JSON.stringify(metrics)}`
@@ -16,7 +16,7 @@ async function assertAttachmentToolbar(panel, name) {
   assert.ok(metrics.controls.every((control) => control.left >= metrics.toolbar.left - 1 && control.right <= metrics.toolbar.right + 1 && control.top >= metrics.toolbar.top - 1 && control.bottom <= metrics.toolbar.bottom + 1), detail)
   for (let index = 0; index < metrics.controls.length; index += 1) {
     const current = metrics.controls[index]
-    for (const previous of metrics.controls.slice(0, index)) assert.ok(current.left >= previous.right - 1 || current.right <= previous.left + 1 || current.top >= previous.bottom - 1 || current.bottom <= previous.top + 1, `附件分类、说明和刷新不能重叠 ${detail}`)
+    for (const previous of metrics.controls.slice(0, index)) assert.ok(current.left >= previous.right - 1 || current.right <= previous.left + 1 || current.top >= previous.bottom - 1 || current.bottom <= previous.top + 1, `附件分类和说明不能重叠 ${detail}`)
   }
   assert.ok(metrics.labels.every((label) => label.scroll <= label.width + 1), `分类与数量完整可读 ${detail}`)
   assert.ok(metrics.fileNames.every((file) => file.width > 0 && file.height > 0), `附件操作不能将文件名挤成零宽 ${detail}`)
@@ -42,9 +42,10 @@ export function createAttachmentNarrowScenarios({ outputDir }, base) {
       const editor = page.locator('.erp-bom-editor:visible')
       assert.equal(await editor.locator('[data-form-display]').getAttribute('data-form-display'), 'all')
       const panel = editor.getByRole('region', { name: 'BOM 附件', exact: true })
-      await panel.waitFor()
+      const savedName = mode === 'readonly' ? '生效版工艺说明.txt' : '草稿工艺说明.txt'
+      if (mode === 'new') await panel.getByText('暂无附件', { exact: true }).waitFor()
+      else await panel.getByText(savedName, { exact: true }).waitFor()
       await panel.scrollIntoViewIfNeeded()
-      if (mode !== 'new') await panel.getByText(mode === 'readonly' ? '生效版工艺说明.txt' : '草稿工艺说明.txt', { exact: true }).waitFor({ state: 'attached' })
       await assertAttachmentToolbar(panel, `${name}-initial`)
       const fileInput = panel.locator('input[type="file"]').first()
       const field = editor.getByLabel('部位 1', { exact: true })
@@ -71,13 +72,12 @@ export function createAttachmentNarrowScenarios({ outputDir }, base) {
       assert.equal(await file.getAttribute('aria-pressed'), 'true')
       if (mode !== 'readonly') await panel.getByText('窄屏待保存说明.txt', { exact: true }).waitFor()
       await assertAttachmentToolbar(panel, `${name}-files`)
-      if (mode !== 'new') {
-        await panel.getByRole('button', { name: '刷新列表', exact: true }).click()
-        await panel.locator('[aria-label="附件列表"][aria-busy="false"]').waitFor({ state: 'attached' })
-        if (mode !== 'readonly') await panel.getByText('窄屏待保存说明.txt', { exact: true }).waitFor()
-        await assertAttachmentToolbar(panel, `${name}-refreshed`)
-      }
-      assert.equal(uploadCalls.length, 0, '筛选、刷新与选择附件均不自动上传')
+      assert.equal(await panel.getByRole('button', { name: /刷新|重新核对/u }).count(), 0)
+      await panel.getByRole('group', { name: '附件分类' }).getByRole('button', { name: /^全部/u }).click()
+      if (mode !== 'new') await panel.getByText(savedName, { exact: true }).waitFor()
+      if (mode !== 'readonly') await panel.getByText('窄屏待保存说明.txt', { exact: true }).waitFor()
+      await assertAttachmentToolbar(panel, `${name}-all`)
+      assert.equal(uploadCalls.length, 0, '筛选与选择附件均不自动上传')
       if (fieldNode) {
         assert.equal(await field.inputValue(), before, '附件操作不改写 BOM 字段')
         assert.equal(await field.evaluate((node, old) => node === old, fieldNode), true)

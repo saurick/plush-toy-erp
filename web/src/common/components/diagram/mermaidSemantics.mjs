@@ -1,8 +1,9 @@
 import { ERP_DARK_PALETTE, ERP_LIGHT_PALETTE } from '../../theme/erpThemePalette.mjs'
 import { DIAGRAM_DOMAINS, DIAGRAM_NODE_FILL_CLASSES, DIAGRAM_NODE_FILLS, DIAGRAM_NODE_TYPES } from './diagramSemantics.mjs'
+import { CONNECTIONS, MERMAID_WIRE_CLASSES } from './diagramConnections.mjs'
 import { getMermaidDirection } from './mermaidViewport.mjs'
 
-export function prepareMermaidSource(source, { mode, htmlLabels = true, detailed = false } = {}) {
+export function prepareMermaidSource(source, { mode, htmlLabels = true, detailed = false, workbenchFlow = false } = {}) {
   if (!getMermaidDirection(source)) return source
   const palette = mode === 'dark' ? ERP_DARK_PALETTE : ERP_LIGHT_PALETTE
   const styles = {
@@ -19,7 +20,7 @@ export function prepareMermaidSource(source, { mode, htmlLabels = true, detailed
     styles[`diagramDomain_${domain}`] = `stroke:${color},stroke-width:1.5px`
   }
   const used = (name) => new RegExp(`\\b${name}\\b`, 'u').test(source)
-  const neutralFill = detailed ? '' : `fill:${palette.surfaceSoft},`
+  const neutralFill = detailed || workbenchFlow ? '' : `fill:${palette.surfaceSoft},`
   const definitions = Object.entries(styles)
     .filter(([name]) => used(name))
     .map(([name, style]) => `classDef ${name} ${neutralFill}color:${palette.text},${style}`)
@@ -29,8 +30,9 @@ export function prepareMermaidSource(source, { mode, htmlLabels = true, detailed
       if (used(name)) definitions.push(`classDef ${name} fill:${fills[role]}`)
     }
   }
-  if (source.includes('diagramWarningWire')) {
-    definitions.push(`classDef diagramWarningWire stroke:${palette.warning},stroke-dasharray:4 4`)
+  for (const [kind, name] of Object.entries(MERMAID_WIRE_CLASSES)) {
+    const type = CONNECTIONS[kind]
+    if (used(name)) definitions.push(`classDef ${name} stroke:${palette[type.tone]},stroke-dasharray:${type.dash || '0'}`)
   }
   // SVG text labels (paper/export) retain the written type without icon-font syntax.
   const chart = htmlLabels ? source : source.replace(/fa:fa-erp-([a-z-]+)\s*/gu, (match, name) =>

@@ -1,9 +1,11 @@
-import { mobileListSearchToggle, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { writeFile } from 'node:fs/promises'
+import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
+import { mobileListSearchToggle, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { assertMobileBackToTop } from './mobileBackToTopAssertions.mjs'
 import { assertFilterAffordance } from './controlAffordanceAssertions.mjs'
 import { ERP_ACCENTS } from '../../src/common/theme/erpAppearance.mjs'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { readStyleL1BuildExpectation } from './systemRpcMocks.mjs'
 
 export function createMobileTaskAssertions(deps) {
@@ -273,14 +275,14 @@ export function createMobileTaskAssertions(deps) {
     await assertMobileTaskScrollTopControl(page, { scenarioName })
     await assertMobileTaskFilterTabsSticky(page, { scenarioName })
 
-    await page.getByTestId('mobile-role-nav-messages').click()
+    await openMobileTaskView(page, '风险')
     await page.waitForFunction(() => {
       const heading = document.querySelector('.mobile-role-tasks-page h1')
       const counts = Array.from(
         document.querySelectorAll('[data-testid="mobile-role-risk-filters"] .erp-filter-chip__count')
       ).map((count) => count.textContent?.trim() || '')
       return (
-        heading?.textContent?.trim() === '风险' &&
+        ['风险', '跨岗风险'].includes(heading?.textContent?.trim()) &&
         counts.length === 2 &&
         counts.every((count) => /^\d+$/u.test(count))
       )
@@ -297,7 +299,7 @@ export function createMobileTaskAssertions(deps) {
     await assertMobileTaskRiskFiltersSwitch(page, { scenarioName })
     await assertMobileTaskDarkMessagesReadable(page, { scenarioName })
 
-    await page.getByTestId('mobile-role-nav-tasks').click()
+    await openMobileTaskView(page, '待办')
 
     await page
       .getByLabel('任务状态', { exact: true })
@@ -455,11 +457,10 @@ export function createMobileTaskAssertions(deps) {
     page,
     { scenarioName }
   ) {
-    await page.getByTestId('mobile-role-filter-risk').click()
-    await assertMobileTaskFilterSelected(page, 'mobile-role-filter-risk', {
-      scenarioName,
-      label: '跨岗风险',
-    })
+    await openMobileTaskView(page, '风险')
+    const risk = page.getByTestId('mobile-role-risk-filter-warning')
+    await risk.getByText('跨岗风险', { exact: true }).waitFor()
+    assert.equal(await risk.getAttribute('aria-pressed'), 'true')
     await page.locator('.erp-mobile-list-item').filter({ hasText: '暗色任务验证' }).first().waitFor()
     const visibleText = await readVisibleMobileTaskListText(page)
     assert(
@@ -468,6 +469,7 @@ export function createMobileTaskAssertions(deps) {
       `${scenarioName} 点击“风险”后未进入风险筛选: ${visibleText}`
     )
 
+    await openMobileTaskView(page, '待办')
     await page.getByTestId('mobile-role-filter-all').click()
     await assertMobileTaskFilterSelected(page, 'mobile-role-filter-all', {
       scenarioName,
@@ -563,7 +565,7 @@ export function createMobileTaskAssertions(deps) {
       })
       const actionButtons = Array.from(scroll?.querySelectorAll('button') || [])
         .filter((button) =>
-          ['切换工作入口', '退出登录'].includes(
+          ['切换至电脑版', '退出登录'].includes(
             button.textContent?.replace(/\s+/g, ' ').trim() || ''
           )
         )
@@ -598,32 +600,39 @@ export function createMobileTaskAssertions(deps) {
     )
     assert(
       metrics.adminReviewCount <= 1 &&
-        metrics.cards.length === 5 + metrics.adminReviewCount &&
+        metrics.cards.length === 3 + metrics.adminReviewCount &&
         metrics.cards.some(
           (card) =>
             card.text.includes('账号：') &&
             !card.text.includes('账号岗位') &&
             !card.text.includes('可用入口')
         ) &&
-        metrics.cards.some((card) => card.text.includes('入口与安全')) &&
-        metrics.cards.some(
-          (card) =>
-            card.text.includes('显示设置') &&
-            card.text.includes('明暗模式') &&
-            card.text.includes('主题色') &&
-            !card.text.includes('表格密度')
+        metrics.cards.some((card) => card.text.includes('切换至电脑版')) &&
+        metrics.cards.some((card) =>
+          ['显示设置', '修改密码', '隐私与使用规则', '关于系统'].every((label) => card.text.includes(label))
         ) &&
+        metrics.cards.every((card) => !/明暗模式|主题色|表格密度|构建号|入口与安全|管理员视角/u.test(card.text)) &&
         metrics.cards.some((card) => card.text.includes('退出登录')) &&
-        metrics.cards.some(
-          (card) =>
-            card.text.includes('系统信息') &&
-            card.text.includes(buildExpectation.status.systemVersion) &&
-            card.text.includes(buildExpectation.buildCode) &&
-            card.text.includes(buildExpectation.status.label)
-        ) &&
         metrics.cards.every((card) => !card.text.includes('任务端')),
       `${scenarioName} 我的页应展示账号身份、入口安全和当前构建的核对结果且不重复岗位与入口说明: ${JSON.stringify(metrics)}`
     )
+    const about = page.getByRole('button', { name: /^关于系统/u })
+    const { status, buildCode } = buildExpectation
+    if (['warning', 'error'].includes(status.tone)) {
+      await about.getByText(status.label, { exact: true }).waitFor()
+    } else {
+      await page.getByRole('button', { name: '关于系统', exact: true }).waitFor()
+    }
+    await about.click()
+    const dialog = page.getByRole('region', { name: '关于系统' })
+    await dialog.getByText(status.label, { exact: true }).waitFor()
+    assert.equal(await dialog.getByTestId('mobile-system-version-value').innerText(), status.systemVersion)
+    assert.equal(await dialog.locator('dd').last().innerText(), buildCode)
+    await waitForFiniteAnimations(page)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await waitForFiniteAnimations(page)
+    assert.ok(await about.evaluate((button) => button === document.activeElement), '关闭版本信息后焦点返回原入口')
     metrics.cards.forEach((card) => {
       assert(
         card.width > 280 &&
@@ -636,7 +645,7 @@ export function createMobileTaskAssertions(deps) {
     const actionButtonTexts = metrics.actionButtons.map((button) => button.text)
     assert.deepEqual(
       actionButtonTexts,
-      ['切换工作入口', '退出登录'],
+      ['切换至电脑版', '退出登录'],
       `${scenarioName} 我的页应只保留一个工作入口切换与退出动作: ${JSON.stringify(metrics)}`
     )
     assert.equal(
@@ -1127,6 +1136,9 @@ export function createMobileTaskAssertions(deps) {
       selector: '.mobile-role-tasks-page--detail',
     })
 
+    await openTaskData(page)
+    const timingText = await page.locator('.workflow-task-info-card__details .erp-task-timing').innerText()
+    await returnFromTaskData(page)
     const detailMetrics = await page.evaluate(() => {
       const shell = document.querySelector('.mobile-role-tasks-page--detail')
       const header = document.querySelector('.mobile-role-detail-header')
@@ -1214,10 +1226,6 @@ export function createMobileTaskAssertions(deps) {
             .querySelector('.workflow-task-current')
             ?.textContent?.replace(/\s+/g, ' ')
             .trim() || '',
-        timingText:
-          document.querySelector(
-            '[data-testid="mobile-task-detail-screen"] .workflow-task-info-card__details .erp-task-timing'
-          )?.textContent || '',
         redundantCopy: Array.from(
           shell.querySelectorAll('h1, h2, h3, h4, [role="heading"]')
         )
@@ -1256,7 +1264,7 @@ export function createMobileTaskAssertions(deps) {
     assert(
       detailMetrics.summaryText.includes('业务') &&
         detailMetrics.summaryText.includes('处理截止') &&
-        detailMetrics.timingText.includes('进入岗位') &&
+        timingText.includes('进入岗位') &&
         detailMetrics.redundantCopy.length === 0,
       `${scenarioName} 详情页摘要缺失或仍有重复区块: ${JSON.stringify(detailMetrics)}`
     )
@@ -1678,10 +1686,10 @@ export function createMobileTaskAssertions(deps) {
     await gotoScenarioPath(page, '/m/all/tasks', {
       waitUntil: 'domcontentloaded',
     })
-    await page.getByTestId('mobile-role-nav-messages').click()
+    await openMobileTaskView(page, '风险')
     await page.waitForFunction(() => {
       const heading = document.querySelector('.mobile-role-tasks-page h1')
-      return heading?.textContent?.trim() === '风险'
+      return ['风险', '跨岗风险'].includes(heading?.textContent?.trim())
     })
     const riskSearch = page.getByRole('searchbox').first()
     await submitMobileListSearch(page, riskSearch, '暗色任务验证')
@@ -1830,13 +1838,13 @@ export function createMobileTaskAssertions(deps) {
       .click()
     await page.waitForFunction(() => {
       const heading = document.querySelector('.mobile-role-tasks-page h1')
-      return heading?.textContent?.trim() === '风险'
+      return ['风险', '跨岗风险'].includes(heading?.textContent?.trim())
     })
 
     await gotoScenarioPath(page, '/m/sales/tasks', {
       waitUntil: 'domcontentloaded',
     })
-    await page.getByTestId('mobile-role-nav-tasks').click()
+    await openMobileTaskView(page, '待办')
     await page
       .getByLabel('任务状态', { exact: true })
       .getByText('待办', { exact: true })
@@ -2156,8 +2164,8 @@ export function createMobileTaskAssertions(deps) {
     )
     assert.equal(
       defaultMetrics.filterCount,
-      4,
-      `${scenarioName} 有审批权限时首屏应保留四项真实筛选，避免加载后跳动: ${JSON.stringify(defaultMetrics)}`
+      3,
+      `${scenarioName} 有审批权限时首屏应保留三项真实筛选，避免加载后跳动: ${JSON.stringify(defaultMetrics)}`
     )
     assert(
       defaultMetrics.blockCount > 0 && defaultMetrics.blockCount <= 40,
@@ -2517,15 +2525,14 @@ export function createMobileTaskAssertions(deps) {
     )
     assert.equal(
       metrics.buttonCount,
-      4,
-      `${scenarioName} 待办筛选 sticky tab 应保留四项: ${JSON.stringify(metrics)}`
+      3,
+      `${scenarioName} 待办筛选 sticky tab 应保留三项: ${JSON.stringify(metrics)}`
     )
     const filterLabels = metrics.filterItems.map((item) => item.label)
     assert(
       filterLabels[0] === '全部' &&
         filterLabels[1] === '审批' &&
-        ['风险', '跨岗风险'].includes(filterLabels[2]) &&
-        filterLabels[3] === '超时',
+        ['超时', '跨岗超时'].includes(filterLabels[2]),
       `${scenarioName} 待办筛选标签应按当前风险范围完整显示: ${JSON.stringify(metrics)}`
     )
     metrics.filterItems.forEach((item) => {
@@ -2590,7 +2597,7 @@ export function createMobileTaskAssertions(deps) {
         metrics.filterItems.reduce((sum, item) => sum + item.width, 0) +
           metrics.gap * (metrics.buttonCount - 1) <=
           metrics.tabs.clientWidth + 1.5,
-      `${scenarioName} 四项筛选应完整显示并保留足够点击区域: ${JSON.stringify(metrics)}`
+      `${scenarioName} 三项筛选应完整显示并保留足够点击区域: ${JSON.stringify(metrics)}`
     )
     assert(
       metrics.activeLabel.includes('全部'),
@@ -2653,7 +2660,7 @@ export function createMobileTaskAssertions(deps) {
     assert.equal(
       metrics.navButtonCount,
       3,
-      `${scenarioName} 无进度权限时底部导航应为任务、风险、我的三项: ${JSON.stringify(metrics)}`
+      `${scenarioName} 无进度权限时底部导航应为工作台、任务管理、我的三项: ${JSON.stringify(metrics)}`
     )
     assert(
       String(metrics.navClassName).includes('erp-sliding-tab-list') &&

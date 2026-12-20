@@ -197,7 +197,9 @@ export function createERPViteConfig(appId) {
             allowCustomerDraftCreation: true,
             apiOrigin,
             command,
-            devCustomerKey: process.env.ERP_DEV_CUSTOMER_KEY || '',
+            devCustomerKey: serverPort === devPorts.web
+              ? devWorkbenchModule.resolveDevCustomerKey()
+              : process.env.ERP_DEV_CUSTOMER_KEY || '',
             mode,
             projectRoot: PROJECT_ROOT,
             recoveryMode,

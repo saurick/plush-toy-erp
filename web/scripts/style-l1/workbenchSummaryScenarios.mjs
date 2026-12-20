@@ -1,5 +1,5 @@
-import fs from 'node:fs/promises'
 import path from 'node:path'
+import { readListWorkbook } from './businessTableTools.mjs'
 import { dateFilterButton, openDateFilter } from './dateFilterActions.mjs'
 import { exerciseTableScrollControls, exerciseTableScrollPagination } from './tableScrollControlAssertions.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
@@ -525,7 +525,7 @@ export function createWorkbenchSummaryScenarios({
           page.waitForEvent('download'),
           region.getByRole('button', { name: '导出当前筛选', exact: true }).click(),
         ])
-        const exported = await fs.readFile(await sortedDownload.path(), 'utf8')
+        const exported = (await readListWorkbook(sortedDownload)).flat().join('\n')
         assert.deepEqual([...exported.matchAll(/SO-SUM-(\d+)/gu)].map((match) => Number(match[1])), Array.from({ length: 21 }, (_, index) => 21 - index))
         assert.equal(calls.at(-1).params.sort_direction, 'desc')
         await orderDate.press('Enter')
@@ -558,9 +558,10 @@ export function createWorkbenchSummaryScenarios({
             .getByRole('button', { name: '导出当前筛选', exact: true })
             .click(),
         ])
-        const csv = await fs.readFile(await download.path(), 'utf8')
-        assert(csv.includes('模拟产品 21') && !csv.includes('模拟产品 20'))
-        assert.equal(csv.includes('单价'), mode !== 'sales')
+        const workbookRows = await readListWorkbook(download)
+        const workbookText = workbookRows.flat().join('\n')
+        assert(workbookText.includes('模拟产品 21') && !workbookText.includes('模拟产品 20'))
+        assert.equal(workbookText.includes('单价'), mode !== 'sales')
         const directClear = region.getByRole('button', { name: '清空筛选', exact: true })
         await directClear.click()
         await region.getByText('模拟产品 1', { exact: true }).waitFor()
@@ -658,8 +659,8 @@ export function createWorkbenchSummaryScenarios({
           const calculationBasis = materialDialog.locator(
             '.erp-material-sheet__help'
           )
-          assert.equal(await calculationBasis.getAttribute('open'), null)
-          await calculationBasis.locator('summary').click()
+          await calculationBasis.getByRole('heading', { name: /用料计算与采购生成依据/u }).waitFor()
+          assert.equal(await calculationBasis.getByRole('list').isVisible(), true, '用料计算依据应直接可读')
           assert.match(
             await calculationBasis.textContent(),
             /生产数量：.*订单数量加船头样数量/u
@@ -686,7 +687,62 @@ export function createWorkbenchSummaryScenarios({
     }
     return result
   }
+  const inbox = makeScenario('work-center-inbox', salesActions, 'sales')
+  const tasks = ['核对订单交期', '确认客户样品', '确认包装要求'].map((task_name, index) => ({
+    id: 87201 + index,
+    task_name,
+    task_group: 'business_followup',
+    task_code: `STYLE-FOLLOW-${index}`,
+    task_status_key: 'ready',
+    source_type: 'sales_order',
+    source_no: `SO-SUM-${index + 1}`,
+    source_id: 101 + index,
+    owner_role_key: 'sales',
+    version: 1,
+    created_at: 1790085600,
+    due_at: 2104088400 + index * 3600,
+  }))
   return [
+    {
+      ...inbox,
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+      adminProfile: {
+        ...inbox.adminProfile,
+        erp_preferences: { appearance: { accent: 'mauve' } },
+        menus: [
+          { key: 'global-dashboard', path: '/erp/dashboard', label: '工作台', required_any: ['erp.workbench.read'] },
+          { key: 'task-board', path: '/erp/task-board', label: '任务管理', required_any: ['workflow.task.read'] },
+        ],
+      },
+      effectiveSession: {
+        ...inbox.effectiveSession,
+        pages: [...inbox.effectiveSession.pages, 'task-board'],
+        workflow_visible_owner_role_keys_by_capability: { 'workflow.task.read': ['sales'] },
+      },
+      workflowTaskFixtures: tasks,
+      verify: async (page) => {
+        const home = page.getByRole('region', { name: '我的工作', exact: true })
+        const row = home.getByRole('button', { name: /核对订单交期/u })
+        await row.waitFor({ timeout: 12000 })
+        assert.equal(await home.locator('.erp-workbench-inbox__entry').count(), 3)
+        await verifySummaryPanels(home)
+        assert.equal(await home.getByRole('tab', { name: /待审批/u }).count(), 0)
+        await page.locator('.erp-workbench-summaries tr[data-row-key]').first().waitFor()
+        await verifySummaryPanels(page.getByRole('region', { name: '工作台汇总' }))
+        await page.screenshot({ path: path.join(outputDir, 'workbench-with-tasks.png'), animations: 'disabled' })
+        await home.getByRole('tab', { name: /需关注/u }).click()
+        await home.getByText('暂无需关注的任务').waitFor()
+        await home.getByRole('tab', { name: /待处理/u }).click()
+        await row.click()
+        const drawer = page.locator('.erp-task-action-drawer:visible')
+        await drawer.getByRole('heading', { name: '核对订单交期' }).waitFor()
+        await drawer.getByRole('button', { name: '返回工作台', exact: true }).first().click()
+        await row.waitFor()
+        assert.equal(new URL(page.url()).pathname, '/erp/dashboard')
+        await assertNoHorizontalOverflow(page)
+      },
+    },
     {
       ...makeScenario('erp-workbench-summary-column-edges', [...salesActions, 'field.sales_commercial.read', 'field.finance_settlement.read'], 'sales'),
       path: '/erp/dashboard?view=summary',

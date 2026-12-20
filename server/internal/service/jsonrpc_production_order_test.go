@@ -7,6 +7,7 @@ import (
 	"io"
 	"testing"
 
+	v1 "server/api/jsonrpc/v1"
 	"server/internal/biz"
 	datarepo "server/internal/data"
 	"server/internal/errcode"
@@ -219,6 +220,153 @@ func TestProductionOrderJSONRPCCanonicalLifecycleReadAndReplay(t *testing.T) {
 	listedOrder := list.Data.AsMap()["production_orders"].([]any)[0].(map[string]any)
 	if listedOrder["item_count"] != float64(1) {
 		t.Fatalf("list item_count=%#v, want 1", listedOrder["item_count"])
+	}
+}
+
+func TestProductionOrderJSONRPCReleasePreparationAndWIPIsolation(t *testing.T) {
+	d, productID, unitID, bomID := newProductionOrderJSONRPCTestData(t,
+		biz.PermissionPMCPlanRead, biz.PermissionPMCPlanCreate, biz.PermissionPMCPlanUpdate,
+	)
+	d.adminManageUC = newAllWarehouseScopeAdminUsecase()
+	ctx := workflowJSONRPCAdminContext()
+	orderRPC := func(method string, params map[string]any) *v1.JsonrpcResult {
+		t.Helper()
+		_, result, err := d.handleProductionOrder(ctx, method, method, mustJSONRPCStruct(t, params))
+		if err != nil || result == nil || result.Code != errcode.OK.Code || result.Data == nil {
+			t.Fatalf("%s result=%v err=%v", method, result, err)
+		}
+		return result
+	}
+	onlyRow := func(result *v1.JsonrpcResult, key string) map[string]any {
+		t.Helper()
+		rows := jsonRPCList(t, result.Data.AsMap(), key)
+		if len(rows) != 1 {
+			t.Fatalf("%s: want one row, got %v", key, rows)
+		}
+		row, ok := rows[0].(map[string]any)
+		if !ok {
+			t.Fatalf("%s: want an object, got %v", key, rows[0])
+		}
+		return row
+	}
+
+	orders := []struct {
+		number, quantity                         string
+		id, version, lineID, materialID, batchID float64
+	}{
+		{number: "MO-API-ISOLATION-A", quantity: "10.5"},
+		{number: "MO-API-ISOLATION-B", quantity: "4.5"},
+	}
+	for i := range orders {
+		expected := &orders[i]
+		params := productionOrderCreateParams(productID, unitID, bomID, "create-"+expected.number)
+		params["order_no"] = expected.number
+		params["items"].([]any)[0].(map[string]any)["planned_quantity"] = expected.quantity
+		created := orderRPC("create_production_order", params)
+		draft := jsonRPCNestedMap(t, created, "production_order")
+		if draft["status"] != biz.ProductionOrderStatusDraft {
+			t.Fatalf("created order=%v", draft)
+		}
+		expected.id = float64(jsonRPCInt(t, draft, "id"))
+		draftVersion := jsonRPCInt(t, draft, "version")
+		expected.version = float64(draftVersion + 1)
+		released := orderRPC("release_production_order", map[string]any{
+			"production_order_id": expected.id, "expected_version": float64(draftVersion), "idempotency_key": "release-" + expected.number,
+		})
+		order := jsonRPCNestedMap(t, released, "production_order")
+		if order["id"] != expected.id || order["version"] != expected.version || order["status"] != biz.ProductionOrderStatusReleased {
+			t.Fatalf("released order=%v", order)
+		}
+		line := onlyRow(released, "production_order_items")
+		expected.lineID = float64(jsonRPCInt(t, line, "id"))
+		requirement := onlyRow(released, "production_material_requirements")
+		expected.materialID = float64(jsonRPCInt(t, requirement, "material_id"))
+		if requirement["production_order_id"] != expected.id || requirement["production_order_item_id"] != expected.lineID ||
+			requirement["planned_quantity"] != expected.quantity {
+			t.Fatalf("%s frozen requirement=%v", expected.number, requirement)
+		}
+	}
+	if orders[0].id == orders[1].id || orders[0].lineID == orders[1].lineID {
+		t.Fatalf("orders and lines must have distinct identities: %v", orders)
+	}
+
+	planner := d.adminReader
+	warehouse := stubAdminAccountReader{admin: workflowJSONRPCAdmin(
+		[]string{biz.WarehouseRoleKey}, biz.PermissionProductionWIPRead, biz.PermissionWarehouseInventoryRead,
+	)}
+	inventoryOnly := stubAdminAccountReader{admin: workflowJSONRPCAdmin(
+		[]string{biz.WarehouseRoleKey}, biz.PermissionWarehouseInventoryRead,
+	)}
+	for i := range orders {
+		expected := &orders[i]
+		readParams := map[string]any{"production_order_id": expected.id}
+		rpcParams := mustJSONRPCStruct(t, readParams)
+
+		d.adminReader = planner
+		restricted := orderRPC("get_production_order_preparation", readParams)
+		restrictedData := restricted.Data.AsMap()
+		restrictedRow := onlyRow(restricted, "items")
+		issuable, hasIssuable := restrictedRow["issuable_quantity"]
+		shortage, hasShortage := restrictedRow["shortage_quantity"]
+		if restrictedData["production_order_id"] != expected.id || restrictedData["order_version"] != expected.version ||
+			restrictedData["inventory_scope"] != biz.DataScopeModeNone || restrictedData["state"] != biz.ProductionPreparationUnknown ||
+			restrictedData["unknown_reason"] != "INVENTORY_NOT_VISIBLE" || restrictedRow["remaining_quantity"] != expected.quantity ||
+			!hasIssuable || issuable != nil || !hasShortage || shortage != nil {
+			t.Fatalf("%s preparation without inventory permission=%v", expected.number, restrictedData)
+		}
+		_, denied, err := d.handleProductionWIP(ctx, "get_production_wip", "wip-denied-"+expected.number, rpcParams)
+		if err != nil || denied == nil || denied.Code != errcode.PermissionDenied.Code || denied.Data != nil {
+			t.Fatalf("%s WIP read without permission=%v err=%v", expected.number, denied, err)
+		}
+
+		d.adminReader = warehouse
+		preparation := orderRPC("get_production_order_preparation", readParams)
+		preparationData := preparation.Data.AsMap()
+		material := onlyRow(preparation, "items")
+		if preparationData["production_order_id"] != expected.id || preparationData["order_version"] != expected.version ||
+			preparationData["inventory_scope"] != biz.DataScopeModeAll || preparationData["state"] != biz.ProductionPreparationShort ||
+			material["material_id"] != expected.materialID || material["issuable_quantity"] != "0" ||
+			material["remaining_quantity"] != expected.quantity || material["shortage_quantity"] != expected.quantity {
+			t.Fatalf("%s preparation with inventory permission=%v", expected.number, preparationData)
+		}
+		_, wip, err := d.handleProductionWIP(ctx, "get_production_wip", "wip-"+expected.number, rpcParams)
+		if err != nil || wip == nil || wip.Code != errcode.OK.Code || wip.Data == nil {
+			t.Fatalf("%s WIP read with permission=%v err=%v", expected.number, wip, err)
+		}
+		wipOrder := jsonRPCNestedMap(t, wip, "production_order")
+		wipLine := onlyRow(wip, "production_order_items")
+		if wipOrder["id"] != expected.id || wipOrder["version"] != expected.version || wipOrder["status"] != biz.ProductionOrderStatusReleased ||
+			wipLine["id"] != expected.lineID || wipLine["planned_quantity"] != expected.quantity {
+			t.Fatalf("%s WIP order=%v line=%v", expected.number, wipOrder, wipLine)
+		}
+		operations := jsonRPCList(t, wip.Data.AsMap(), "production_order_operations")
+		if len(operations) == 0 {
+			t.Fatalf("%s released order has no WIP operations", expected.number)
+		}
+		for _, raw := range operations {
+			operation, ok := raw.(map[string]any)
+			if !ok || operation["production_order_id"] != expected.id || operation["production_order_item_id"] != expected.lineID {
+				t.Fatalf("%s unexpected WIP operation=%v", expected.number, raw)
+			}
+		}
+		firstOperation := operations[0].(map[string]any)
+		root := onlyRow(wip, "production_wip_batches")
+		if firstOperation["operation_code"] != biz.ProductionWIPOperationFabricProcessing ||
+			root["production_order_id"] != expected.id || root["production_order_item_id"] != expected.lineID ||
+			root["production_order_operation_id"] != float64(jsonRPCInt(t, firstOperation, "id")) || root["source_batch_id"] != nil ||
+			root["status"] != biz.ProductionWIPStatusPlanned || root["quantity"] != expected.quantity {
+			t.Fatalf("%s first WIP operation=%v initial batch=%v", expected.number, firstOperation, root)
+		}
+		expected.batchID = float64(jsonRPCInt(t, root, "id"))
+
+		d.adminReader = inventoryOnly
+		_, denied, err = d.handleProductionOrder(ctx, "get_production_order_preparation", "preparation-denied-"+expected.number, rpcParams)
+		if err != nil || denied == nil || denied.Code != errcode.PermissionDenied.Code || denied.Data != nil {
+			t.Fatalf("%s preparation without order read permission=%v err=%v", expected.number, denied, err)
+		}
+	}
+	if orders[0].batchID == orders[1].batchID {
+		t.Fatalf("orders must have distinct root WIP batches: %v", orders)
 	}
 }
 

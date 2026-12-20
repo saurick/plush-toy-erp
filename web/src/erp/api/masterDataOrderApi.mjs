@@ -12,7 +12,7 @@ import {
   listAllReferenceRecords,
 } from '../utils/referencePagination.mjs'
 import { validatePurchaseOrderReceiptProgress } from '../utils/purchaseOrderInboundPreview.mjs'
-import { validateSalesOrderExport } from '../utils/salesOrderExport.mjs'
+import { validateSalesOrderExport, validateSalesWorkbook } from '../utils/salesOrderExport.mjs'
 import { notifyReferenceRecordsChanged } from '../utils/referenceRecordChanges.mjs'
 import { createPaymentMethodReadLoader } from '../utils/paymentMethodReads.mjs'
 
@@ -438,6 +438,15 @@ export async function listSalesOrders(params = {}, options = {}) {
 export async function exportSalesOrders(params = {}, options = {}) {
   const result = await salesOrderRpc.call(RpcMethod.sales_order.EXPORT_SALES_ORDERS, params, options)
   return validateSalesOrderExport(dataOf(result))
+}
+
+export async function exportSalesWorkbook(params, delivery, options = {}) {
+  const result = await salesOrderRpc.call(
+    RpcMethod.sales_order.EXPORT_SALES_ORDERS,
+    { ...params, workbook: delivery ? 'delivery' : 'lines' },
+    options
+  )
+  return validateSalesWorkbook(dataOf(result), delivery)
 }
 
 export async function listSalesOrderSummary(params = {}, options = {}) {

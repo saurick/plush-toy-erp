@@ -15,7 +15,6 @@ const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const appDefinitions = {
   desktop: {
     title: '桌面后台',
-    port: 5175,
     buildDir: 'build',
   },
 }
@@ -50,7 +49,7 @@ if (!app) {
 }
 
 const host = process.env.HOST || '0.0.0.0'
-const port = resolvePort(process.env.PORT, app.port)
+const port = resolvePort(process.env.PORT)
 const staticRoot = path.resolve(
   process.env.STATIC_ROOT || path.join(appRoot, app.buildDir)
 )
@@ -621,9 +620,10 @@ function sendJson(response, statusCode, payload) {
   response.end(JSON.stringify(payload))
 }
 
-function resolvePort(value, fallback) {
+function resolvePort(value) {
   if (!value) {
-    return fallback
+    console.error('启动静态服务需要显式指定 PORT')
+    process.exit(1)
   }
 
   const portValue = Number(value)

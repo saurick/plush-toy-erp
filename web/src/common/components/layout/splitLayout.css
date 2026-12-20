@@ -1,0 +1,33 @@
+.app-split-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--erp-page-gap, 12px);
+  min-width: 0;
+}
+
+.app-split-layout[data-split-layout="fixed"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  column-gap: var(--erp-page-gap, 12px);
+}
+
+/* 窗口突然缩窄时，容器观察器回调前也不能用上一次的桌面列宽。 */
+@media (width > 600px) {
+  .app-split-layout[data-split-layout="left"] {
+    grid-template-columns: var(--app-split-width) var(--app-split-grip) minmax(0, 1fr);
+  }
+
+  .app-split-layout[data-split-layout="right"] {
+    grid-template-columns: minmax(0, 1fr) var(--app-split-grip) var(--app-split-width);
+  }
+}
+
+@media (width <= 600px) {
+  .app-split-layout > .app-split-divider {
+    display: none;
+  }
+}
+
+.app-split-layout > .app-split-divider {
+  align-self: stretch;
+  min-height: 32px;
+}

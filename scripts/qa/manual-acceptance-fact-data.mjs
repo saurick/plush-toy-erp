@@ -3170,6 +3170,11 @@ async function ensureProductionFactSpecimen(
     String(fact.status).toUpperCase() === "DRAFT" &&
     apply
   ) {
+    if (fact.fact_type === "REWORK" && !fact.handover_at) {
+      fact = resultItem(await rpc({ actor: "warehouse", domain: "operational_fact", method: "confirm_production_rework_handover",
+        params: {id: fact.id, expected_version: fact.version, warehouse_id: fact.warehouse_id, lot_id: fact.lot_id, counted_quantity: fact.quantity},
+      }), "production_fact", "confirm_production_rework_handover");
+    }
     fact = resultItem(
       await rpc({
         domain: "operational_fact",

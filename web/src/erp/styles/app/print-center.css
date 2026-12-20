@@ -50,15 +50,6 @@
   background: #f7faf7;
 }
 
-.erp-print-center-page {
-  gap: var(--erp-page-gap);
-}
-
-.erp-print-center-workbench-card .ant-card-body {
-  padding: var(--erp-form-body-padding-block, 20px)
-    var(--erp-panel-padding-inline, 20px);
-}
-
 .erp-print-center-detail-eyebrow {
   display: inline-flex;
   align-items: center;
@@ -87,14 +78,6 @@
 .erp-print-center-workbench-note {
   color: var(--erp-text-muted);
   line-height: 1.6;
-}
-
-.erp-print-center-section-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: var(--erp-page-gap);
 }
 
 .erp-print-center-section-title.ant-typography {
@@ -267,7 +250,6 @@
 }
 
 @media screen and (max-width: 720px) {
-  .erp-print-center-section-head,
   .erp-print-center-paper-grid {
     grid-template-columns: 1fr;
   }
@@ -671,19 +653,6 @@
   color: var(--erp-text-muted);
 }
 
-.erp-print-shell .erp-print-clause-tools__field input {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  height: 32px;
-  padding: 4px 8px;
-  border: 1px solid var(--erp-border-strong);
-  border-radius: 6px;
-  background: var(--erp-surface-bg);
-  color: var(--erp-text);
-  font: inherit;
-}
-
 .erp-contract-clause-title__value {
   --erp-print-clause-title-min-width: 4em;
   display: inline-block;
@@ -858,7 +827,8 @@
     transform: translateY(-50%);
     max-height: 100%;
     overflow: hidden;
-    color: #8b9890;
+    /* 纸面在两种主题下均为白底。 */
+    color: #59685f;
     font-family:
       system-ui,
       -apple-system,

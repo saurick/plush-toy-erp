@@ -1,7 +1,5 @@
 import { expect } from 'playwright/test'
-import { grainControl, chooseChainScope, chooseGranularity, searchWholeLibrary } from './devFlowExplorerControls.mjs'
-import { assertChainNodeFilters } from './devBusinessChainNodeFilterAssertions.mjs'
-import { assertChainDesignKeyboard } from './devBusinessChainDesignKeyboardAssertions.mjs'
+import { grainControl, chooseGranularity } from './devFlowExplorerControls.mjs'
 
 export function createDevBusinessChainDesignMainlineScenarios({
   assert,
@@ -11,7 +9,7 @@ export function createDevBusinessChainDesignMainlineScenarios({
   return [
     {
       name: 'dev-business-chain-design-mainline-desktop',
-      path: '/__dev/flow-explorer?new=blank',
+      path: '/__dev/flow-explorer?chain=sales_to_production',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       beforeNavigate: (page) => startNoWriteAudit(page, writes),
@@ -20,75 +18,15 @@ export function createDevBusinessChainDesignMainlineScenarios({
           name: '流程探索',
           exact: true,
         })
-        await searchWholeLibrary(editor)
         const canvas = editor.getByRole('region', {
           name: '流程探索画布',
           exact: true,
         })
         const nodes = editor.locator('[data-design-node]')
         const card = editor.locator('.erp-chain-design__card')
-        const search = editor.getByRole('textbox', {
-          name: '搜索节点库',
-          exact: true,
-        })
-        await assertChainNodeFilters(page, editor, assert)
-        const working = () =>
-          page.evaluate(
-            () =>
-              JSON.parse(
-                sessionStorage.getItem(
-                  'plush-workbench:business-chain-design:working'
-                )
-              ).draft
-          )
-        await search.fill('IQC 确认')
-        await search.press('Enter')
-        await editor
-          .getByRole('button', {
-            name: '加入：IQC 确认本行检验通过',
-            exact: true,
-          })
-          .click()
-        await expect(nodes).toHaveCount(1)
-        await expect(
-          card.getByRole('region', { name: '已登记上游', exact: true })
-        ).toContainText('自动建立逐行待检 IQC')
-        await expect(
-          card.getByRole('region', { name: '已登记下游', exact: true })
-        ).toContainText('仓库确认本次合格行入库')
-        const anchor = (await working()).nodes[0]
-        await card.getByRole('tab', { name: '接入规则', exact: true }).click()
-        await expect(card).toContainText('库存由仓库另行入账')
-        await card.getByRole('tab', { name: '状态', exact: true }).click()
-        await expect(
-          card.locator('.erp-chain-design__state-transition')
-        ).not.toHaveCount(0)
-        await card.getByRole('tab', { name: '上下游', exact: true }).click()
-        await card
-          .getByRole('button', { name: '显示直接下游', exact: true })
-          .click()
-        await expect(nodes).toHaveCount(2)
-        await card
-          .getByRole('button', { name: '显示直接上游', exact: true })
-          .click()
-        assert(
-          (await working()).map.visibleIds.length > 2,
-          '从当前步骤加入已登记的直接上游'
-        )
-        assert(!(await working()).map.visibleIds.includes('node:purchase_order'), '直接关系不载入远端节点')
-        assert.deepEqual(
-          (await working()).nodes.find((node) => node.id === anchor.id),
-          anchor,
-          '展开保留原节点坐标'
-        )
-        const expanded = await working()
-        await card
-          .getByRole('button', { name: '显示直接上游', exact: true })
-          .click()
-        assert.deepEqual(await working(), expanded, '重复展开不复制节点或连线')
-        await card
-          .getByRole('button', { name: '关闭画布说明', exact: true })
-          .click()
+        const working = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('plush-workbench:business-chain-design:reading')))
+        await expect(canvas).toHaveAttribute('data-map-scope', 'whole')
+        await chooseGranularity(editor, '业务步骤')
         const beforeGranularity = await working()
         const granularity = grainControl(editor)
         const steps = granularity.getByRole('radio', { name: '业务步骤' })
@@ -103,10 +41,7 @@ export function createDevBusinessChainDesignMainlineScenarios({
         assert.deepEqual(detailed.nodes, beforeGranularity.nodes, '颗粒度不新增节点并保留位置')
         assert.deepEqual(detailed.edges, beforeGranularity.edges, '颗粒度切换保留已载入关系')
         await chooseGranularity(editor, '业务步骤')
-        assert.deepEqual((await working()).nodes, beforeGranularity.nodes, '返回业务步骤保留手动位置')
-        await chooseChainScope(page, '销售受理到生产准备')
-        await search.fill('')
-        await search.press('Enter')
+        assert.deepEqual((await working()).nodes, beforeGranularity.nodes, '返回业务步骤保留位置')
         await expect(canvas).toHaveAttribute('data-view-mode', 'mainline')
         for (const label of ['老板批准用料', '财务批准采购']) {
           await expect(
@@ -129,22 +64,21 @@ export function createDevBusinessChainDesignMainlineScenarios({
           .getByRole('button', { name: '适应画布全图', exact: true })
           .click()
         await expect(editor.getByRole('button', { name: '适应画布全图' })).toHaveAttribute('aria-pressed', 'true')
-        await editor.locator('button[data-picker="sales-variant"]').click()
-        await page.getByRole('dialog', { name: '选择受理流程' }).getByRole('button', { name: '先办工程资料', exact: true }).click()
+        await expect(editor.locator('[data-picker="sales-variant"]')).toHaveCount(0)
         const content = await working()
-        await editor
-          .locator(
-            '[data-design-node="process:sales_to_production:sales_order_acceptance/approval_engineering_pmc:activate_sales_order"]'
-          )
-          .getByRole('button', { name: '查看节点：生效销售订单', exact: true })
-          .click()
+        const activate = canvas.getByRole('button', { name: '查看节点：生效销售订单', exact: true })
+        await activate.click()
+        await card.getByRole('button', { name: '销售订单受理（审批 + 工程 + PMC）', exact: true }).click()
+        await expect(activate).toHaveAttribute('aria-pressed', 'true')
+        await expect(card.getByRole('button', { name: '展开此节点' })).toHaveCount(0)
+        await expect(canvas.locator('[data-edge-from$=":activate_sales_order"][data-edge-to$=":order_review"]')).toHaveCount(1)
         await card.getByRole('tab', { name: '任务与单据', exact: true }).click()
-        const tasks = card.getByRole('region', {
-          name: '具体岗位任务',
-          exact: true,
-        })
-        await expect(tasks).toContainText('工程资料')
-        await expect(tasks).toContainText('订单审批')
+        const taskMap = card.getByRole('region', { name: '任务与单据关系图', exact: true })
+        await expect(taskMap.locator('[aria-current="true"]')).toContainText('生效销售订单')
+        const tasks = taskMap.locator('[data-object="task"]')
+        await expect(tasks.getByRole('button', { name: '工程资料', exact: true })).toBeVisible()
+        await expect(tasks.getByRole('button', { name: '订单审批', exact: true })).toBeVisible()
+        await expect(tasks.getByRole('button', { name: '订单评审', exact: true })).toBeVisible()
         await card
           .getByRole('button', { name: '关闭画布说明', exact: true })
           .click()
@@ -187,7 +121,6 @@ export function createDevBusinessChainDesignMainlineScenarios({
             '步骤总览完整位于画布内'
           )
         }
-        await assertChainDesignKeyboard(page, editor, assert)
         assert.deepEqual(
           writes.get(page),
           [],

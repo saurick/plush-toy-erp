@@ -16,6 +16,9 @@ const productionExceptionPanelPath = resolve(
 )
 
 const FORMAL_SELECTION_PAGE_CONSUMERS = Object.freeze({
+  'ApprovalResponsibilityPanel.jsx': 'ApprovalResponsibilityPanel.jsx',
+  'FinanceMonthEndCheckPage.jsx': 'FinanceMonthEndCheckPage.jsx',
+  'ProductionMonthlyCostPage.jsx': 'ProductionMonthlyCostPage.jsx',
   'BOMVersionsPage.jsx': 'BOMVersionsPage.jsx',
   'FinancePaymentsPage.jsx': 'FinancePaymentsPage.jsx',
   'HistoryRecordsPage.jsx': 'HistoryRecordsPage.jsx',
@@ -34,14 +37,17 @@ const FORMAL_SELECTION_PAGE_CONSUMERS = Object.freeze({
 })
 
 const FORMAL_SELECTION_STABLE_ACTION_EVIDENCE = Object.freeze({
+  'ApprovalResponsibilityPanel.jsx': /data-business-action-role="edit"[\s\S]*?调整审批责任/u,
+  'FinanceMonthEndCheckPage.jsx': /data-business-action-key="view-details"/u,
+  'ProductionMonthlyCostPage.jsx': /data-business-action-key="view-details"/u,
   'BOMVersionsPage.jsx': /data-business-action-key="activate"/u,
   'FinancePaymentsPage.jsx': /data-business-action-key="payment-allocation"/u,
-  'HistoryRecordsPage.jsx': /data-business-action-key="history-view-detail"/u,
+  'HistoryRecordsPage.jsx': /data-business-action-key="history-source-module"/u,
   'OperationalFactsPage.jsx':
     /data-business-action-key="operational-fact-post"/u,
   'ShipmentsPage.jsx': /data-business-action-key="shipment-ship"/u,
   'InventoryLedgerPage.jsx': /data-business-action-key="related-records"/u,
-  'MasterDataPage.jsx': /\{canUpdate \? \([\s\S]*?\{canDisable \? \(/u,
+  'MasterDataPage.jsx': /\{canUpdate \? \([\s\S]*?\{canDisable && \['启用', '停用'\]\.map/u,
   'OutsourcingOrdersPage.jsx':
     /disabled=\{lifecycleActionStates\[action.key\]\?\.disabled\}/u,
   'ProductionOrdersPage.jsx': /data-business-action-key="release"/u,
@@ -50,9 +56,9 @@ const FORMAL_SELECTION_STABLE_ACTION_EVIDENCE = Object.freeze({
   'QualityInspectionsPage.jsx': /data-business-action-key="submit"/u,
   'SalesOrdersPage.jsx':
     /disabled=\{lifecycleActionStates\[action.key\]\?\.disabled\}/u,
-  'WarehouseProductionWorkPage.jsx': /data-business-action-key="warehouse-handle"/u,
+  'WarehouseProductionWorkPage.jsx': /data-business-action-key=\{`warehouse-handle-\$\{stage\}`\}/u,
   'WorkflowBusinessModulePage.jsx':
-    /data-business-action-key="workflow-task-complete"/u,
+    /key: 'workflow-task-complete'[\s\S]*?key: 'workflow-task-approve'/u,
 })
 
 const CONTEXTUAL_ACTION_EVIDENCE = Object.freeze({
@@ -92,9 +98,17 @@ test('正式业务选择页清单完整，新增消费者必须进入共享动�
 
   assert.deepEqual(
     discoveredPages,
-    Object.keys(FORMAL_SELECTION_PAGE_CONSUMERS).sort(),
+    [...Object.keys(FORMAL_SELECTION_PAGE_CONSUMERS), 'AuditLogsPage.jsx'].sort(),
     '正式业务页新增或移除 rowSelection 后，必须同步评审共享当前操作合同'
   )
+})
+
+test('审计列表的选择只指示当前查阅对象，不提供重复详情入口和办理动作', () => {
+  const source = pageSource('AuditLogsPage.jsx')
+  assert.match(source, /rowSelection=\{\{\s*type: 'radio',\s*selectedRowKeys: detailOpen && selectedEvent \? \[selectedEventId\] : \[\]/u)
+  assert.match(source, /<RecordDetailLayout[\s\S]*?onSelect=\{openDetail\}/u)
+  assert.match(source, /onRow=\{openDetailFromRow\}/u)
+  assert.doesNotMatch(source, /<SelectionActionBar|data-business-action-key=|detailColumn/u)
 })
 
 test('全部正式业务选择页复用稳定动作条、清空入口和禁用原因提示', () => {
@@ -120,7 +134,7 @@ test('全部正式业务选择页复用稳定动作条、清空入口和禁用�
   }
 })
 
-test('全部正式业务选择页保留动作标识，由能力与记录生命周期控制可见性', () => {
+test('全部正式业务选择页保留动作标识，按权限固定目录，生命周期只控制可用性', () => {
   assert.deepEqual(
     Object.keys(FORMAL_SELECTION_STABLE_ACTION_EVIDENCE).sort(),
     Object.keys(FORMAL_SELECTION_PAGE_CONSUMERS).sort(),
@@ -139,7 +153,7 @@ test('全部正式业务选择页保留动作标识，由能力与记录生命�
   }
 })
 
-test('低频上下文动作通过语义可见性收口，不以无效置灰入口占据操作位', () => {
+test('上下文动作统一按权限展示、按来源与阶段禁用', () => {
   for (const [pageFile, evidence] of Object.entries(
     CONTEXTUAL_ACTION_EVIDENCE
   )) {

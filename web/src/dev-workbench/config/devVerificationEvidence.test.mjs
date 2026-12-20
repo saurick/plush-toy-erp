@@ -4,6 +4,7 @@ import {
   buildDevVerificationEvidence,
   readDevVerificationEvidence,
   selectTargetVerificationOperation,
+  targetVerificationState,
 } from './devVerificationEvidence.mjs'
 import { DEV_DELIVERY_TARGETS } from './devDelivery.mjs'
 
@@ -53,15 +54,6 @@ function fixture() {
     })
   )
   return {
-    quality: {
-      repository,
-      serverEvidence: {
-        status: 'passed',
-        current: true,
-        coversWorkingTree: true,
-        jobs: [{ status: 'completed', conclusion: 'success' }],
-      },
-    },
     delivery: {
       repository,
       targets: DEV_DELIVERY_TARGETS.map((target) => ({
@@ -83,9 +75,9 @@ function fixture() {
   }
 }
 
-test('current CI, target runtime and complete receipts prove independent dimensions', () => {
+test('target runtime and complete receipts prove independent dimensions', () => {
   const result = buildDevVerificationEvidence(fixture())
-  assert.equal(result.passed, true)
+  assert.equal(result.targetsVerified, true)
   assert.equal(result.targets.length, 3)
   assert(
     result.targets.every((target) =>
@@ -94,12 +86,29 @@ test('current CI, target runtime and complete receipts prove independent dimensi
   )
 })
 
-test('CI success and live health never substitute for absent target receipts', () => {
+test('选定环境的状态按当前版本和本环境回执隔离，读取中或错误时不能沿用通过结论', () => {
+  const input = fixture()
+  const [demo, customer, production] = DEV_DELIVERY_TARGETS
+  input.delivery.targets[2].preflight.remote.runtime.webSha = 'f'.repeat(40)
+  const evidence = {
+    ...buildDevVerificationEvidence(input),
+    pending: { targets: [customer.key] },
+    failed: { targets: [production.key] },
+  }
+  assert.equal(evidence.targetsVerified, false)
+  assert.equal(targetVerificationState(evidence, demo.key, true, false).verified('migration'), true)
+  assert.equal(targetVerificationState(evidence, customer.key, true, false).verified('migration'), false)
+  assert.equal(targetVerificationState(evidence, production.key, false, false).failed, true)
+  assert.equal(targetVerificationState(evidence, demo.key, false, true).verified('recovery'), false)
+  assert.equal(targetVerificationState(evidence, 'unknown', false, false).verified('tests'), false)
+  assert.equal(targetVerificationState(null, demo.key, true, false).pending, true)
+})
+
+test('live health cannot substitute for absent target receipts', () => {
   const input = fixture()
   input.operations = {}
   const result = buildDevVerificationEvidence(input)
-  assert.equal(result.ci.passed, true)
-  assert.equal(result.passed, false)
+  assert.equal(result.targetsVerified, false)
   assert(
     result.targets.every(
       (target) => !Object.values(target.verification).some(Boolean)
@@ -123,7 +132,6 @@ test('unavailable or partially verified archives cannot reuse local receipts as 
         }),
         operation: async (id) => input.operations[id],
       },
-      qualityClient: { summary: async () => input.quality },
     })
     assert.equal(result.targets[0].passed, false)
     assert.equal(result.targets[1].passed, true)
@@ -174,12 +182,6 @@ test('each target dimension fails closed on missing, false, mismatched and histo
     mutate(input)
     assert.equal(buildDevVerificationEvidence(input).targets[0].passed, false)
   }
-  const input = fixture()
-  input.quality.repository = {
-    ...input.quality.repository,
-    fingerprint: 'e'.repeat(64),
-  }
-  assert.equal(buildDevVerificationEvidence(input).ci.passed, false)
 })
 
 test('independent workbench updates preserve proof of the running ERP SHA without claiming the candidate is deployed', () => {
@@ -188,10 +190,8 @@ test('independent workbench updates preserve proof of the running ERP SHA withou
     ...input.delivery.repository,
     commit: 'e'.repeat(40),
   }
-  input.quality.repository = input.delivery.repository
   const result = buildDevVerificationEvidence(input)
-  assert.equal(result.ci.passed, true)
-  assert.equal(result.passed, false)
+  assert.equal(result.targetsVerified, false)
   assert(
     result.targets.every(
       (target) => target.passed && !target.current && target.runtimeSha === SHA
@@ -234,16 +234,10 @@ test('partial read failures preserve independently available evidence and expose
         return input.operations[id]
       },
     },
-    qualityClient: {
-      summary: async () => {
-        throw new Error('private token')
-      },
-    },
   })
-  assert.equal(result.ci.passed, false)
   assert.equal(result.targets[0].passed, false)
   assert.equal(result.targets[1].passed, true)
-  assert.equal(result.errors.length, 2)
+  assert.equal(result.errors.length, 1)
   assert.doesNotMatch(JSON.stringify(result), /private error|private token/u)
 })
 
@@ -251,7 +245,6 @@ test('target-only reads verify receipts without requesting CI', async () => {
   const input = fixture()
   let ciRequests = 0
   const result = await readDevVerificationEvidence({
-    includeCi: false,
     qualityClient: {
       summary: async () => {
         ciRequests += 1
@@ -265,54 +258,26 @@ test('target-only reads verify receipts without requesting CI', async () => {
     },
   })
   assert.equal(ciRequests, 0)
-  assert.deepEqual(result.ci, { passed: false, evidence: null })
-  assert.equal(result.pending.ci, false)
+  assert.equal('ci' in result, false)
+  assert.equal('ci' in result.pending, false)
   assert(result.targets.every(({ passed }) => passed))
   assert.deepEqual(result.errors, [])
 })
 
-test('ready target receipts are published while CI is pending, and cancellation suppresses late publications', async () => {
-  const input = fixture()
-  let finishCI
-  let targetsReady
-  const ready = new Promise((resolve) => {
-    targetsReady = resolve
-  })
-  const updates = []
+test('取消读取后不发布迟到的目标结果', async () => {
   const controller = new AbortController()
+  const updates = []
   const pending = readDevVerificationEvidence({
     signal: controller.signal,
-    qualityClient: {
-      summary: () =>
-        new Promise((resolve) => {
-          finishCI = resolve
-        }),
-    },
-    deliveryClient: {
-      summary: async () => input.delivery,
-      history: async ({ target }) => ({
-        operations: input.delivery.operations.filter(
-          (item) => item.target === target
-        ),
-      }),
-      operation: async (id) => input.operations[id],
-    },
-    onUpdate: (value) => {
-      updates.push(value)
-      if (!value.pending.targets.length) targetsReady(value)
-    },
+    deliveryClient: { summary: async () => fixture().delivery },
+    onUpdate: (value) => updates.push(value),
   })
-  const visible = await ready
-  assert.equal(visible.pending.ci, true)
-  assert(visible.targets.every((target) => target.passed))
   controller.abort()
-  const count = updates.length
-  finishCI(input.quality)
   await assert.rejects(pending, { name: 'AbortError' })
-  assert.equal(updates.length, count)
+  assert.equal(updates.length, 0)
 })
 
-test('CI and a ready target remain available while another target history is delayed', async () => {
+test('a ready target remains available while another target history is delayed', async () => {
   const input = fixture()
   let releaseHistory
   let visible
@@ -324,7 +289,6 @@ test('CI and a ready target remain available while another target history is del
   })
   const slow = input.delivery.targets[0].key
   const request = readDevVerificationEvidence({
-    qualityClient: { summary: async () => input.quality },
     deliveryClient: {
       summary: async () => input.delivery,
       history: async ({ target }) => {
@@ -338,7 +302,7 @@ test('CI and a ready target remain available while another target history is del
       operation: async (id) => input.operations[id],
     },
     onUpdate: (value) => {
-      if (value.ci.passed && value.targets[1].passed) visible(value)
+      if (value.targets[1].passed) visible(value)
     },
   })
   const partial = await ready
@@ -346,5 +310,5 @@ test('CI and a ready target remain available while another target history is del
   assert.equal(partial.targets[0].passed, false)
   assert.equal(partial.targets[1].passed, true)
   releaseHistory()
-  assert.equal((await request).passed, true)
+  assert.equal((await request).targetsVerified, true)
 })

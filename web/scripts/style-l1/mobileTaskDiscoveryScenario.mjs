@@ -17,12 +17,16 @@ export function mobileTaskDiscoveryScenario({ assert, path, outputDir }) {
         reads.push({ method, params })
         if (method === 'get_task_board' && params.limit === 1) {
           const lanes = ['actionable', 'exception', 'due', 'finished']
-          return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, message: '', data: {
-            snapshot_at: Math.floor(Date.now() / 1000), total: 0,
+          const data = {
+            snapshot_at: Math.floor(Date.now() / 1000),
+            total: 0,
             counts: Object.fromEntries(lanes.map((key) => [key, 0])),
             lanes: lanes.map((key) => ({ key, total: 0, limit: 1, offset: 0, tasks: [] })),
-            source_types: ['sales_order', 'purchase_order', 'production_order', 'shipment', 'purchase_receipt'], owner_role_keys: ['engineering'], assignees: [{ id: 12, name: '工程小李' }, ...Array.from({ length: 8 }, (_, index) => ({ id: 13 + index, name: `工程同事 ${13 + index}` }))],
-          } } } })
+            source_types: ['sales_order', 'purchase_order', 'production_order', 'shipment', 'purchase_receipt'],
+            owner_role_keys: ['engineering'],
+            assignees: [{ id: 12, name: '工程小李' }, ...Array.from({ length: 8 }, (_, index) => ({ id: 13 + index, name: `工程同事 ${13 + index}` }))],
+          }
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, message: '', data } } })
         }
         return route.fallback()
       })
@@ -61,8 +65,8 @@ export function mobileTaskDiscoveryScenario({ assert, path, outputDir }) {
       assert.equal(await page.locator('.mobile-task-discovery').count(), 0)
       assert.equal(await tabs.getByText('异常跟踪', { exact: true }).count(), 0)
       assert.deepEqual(
-        (await tabs.getByRole('tab').allTextContents()).map((label) => label.replace(/\s+\d+$/u, '').trim()),
-        ['待办', '已办']
+        (await tabs.getByRole('tab').allTextContents()).map((label) => label.replace(/\d+$/u, '').trim()),
+        ['待办', '已办', '风险']
       )
       assert.equal(await taskToolbar.getByRole('button', { name: '按单据汇总', exact: true }).count(), 0)
       const taskSearch = searchLayer.getByRole('searchbox')

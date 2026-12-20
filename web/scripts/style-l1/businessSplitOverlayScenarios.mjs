@@ -7,7 +7,7 @@ import { assertAntdModalCentered } from './modalAssertions.mjs'
 import { createBusinessSplitRecoveryScenarios } from './businessSplitRecoveryScenarios.mjs'
 
 function outsideCollapseButton(page) {
-  return page.locator('.app-overlay-chrome-control:not([hidden])').getByRole('button', { name: '收起分栏', exact: true })
+  return page.getByRole('button', { name: '收起分栏', exact: true }).first()
 }
 
 async function collapseButtonIsHittable(page) {
@@ -52,8 +52,8 @@ export function createBusinessSplitOverlayScenarios({ assert, customerRuntimeEff
         const picker = right.getByRole('combobox', { name: '选择右栏页面' })
         await picker.click()
         await page.locator('.ant-select-dropdown:visible').getByText('系统操作记录', { exact: true }).click()
-        await right.getByRole('button', { name: '查看详情' }).first().waitFor()
-        await right.getByRole('button', { name: '查看详情' }).first().click()
+        await right.locator('.erp-audit-records-page tr[data-row-key]').first().waitFor()
+        await right.locator('.erp-audit-records-page tr[data-row-key]').first().click()
         const drawer = page.locator('.erp-audit-detail-drawer')
         await drawer.getByRole('heading', { name: '字段变化' }).waitFor()
         await waitForFiniteAnimations(page)
@@ -85,10 +85,11 @@ export function createBusinessSplitOverlayScenarios({ assert, customerRuntimeEff
         const modalRoot = page.locator('.ant-modal-root').filter({ has: modal })
         await within(left, modalRoot.locator('.ant-modal-mask'), '左栏弹窗遮罩')
         await within(left, modal, '左栏离开确认')
-        await within(right, drawer.locator('.ant-drawer-mask'), '右栏抽屉遮罩')
+        await expect(drawer.locator('.ant-drawer-mask')).toHaveCount(0)
         await within(right, drawer.locator('.ant-drawer-content-wrapper'), '右栏抽屉')
         const outsideBox = await outsideCollapseButton(page).boundingBox()
-        assert.ok((await drawer.locator('.ant-drawer-content-wrapper').boundingBox()).y >= outsideBox.y + outsideBox.height, '抽屉内容与工作区收起按钮不重叠')
+        const panelBox = await drawer.locator('.ant-drawer-content-wrapper').boundingBox()
+        assert.ok(panelBox.y >= outsideBox.y + outsideBox.height || panelBox.x >= outsideBox.x + outsideBox.width, '右侧面板与工作区收起按钮不重叠')
         await expect(modal).toHaveAttribute('aria-modal', 'false')
         await expect(drawer.getByRole('dialog')).toHaveAttribute('aria-modal', 'false')
         assert.equal(await page.locator('#root').getAttribute('inert'), null, '栏内办理不隔离整个应用')
@@ -123,12 +124,12 @@ export function createBusinessSplitOverlayScenarios({ assert, customerRuntimeEff
         await drawer.getByRole('button', { name: '完成', exact: true }).focus()
         await page.keyboard.press('Escape')
         await drawer.waitFor({ state: 'hidden' })
-        await right.getByRole('button', { name: '查看详情' }).first().click()
+        await right.locator('.erp-audit-records-page tr[data-row-key]').first().click()
         await drawer.getByRole('heading', { name: '字段变化' }).waitFor()
         await businessSplitLayoutButton(page).click()
         await page.getByRole('button', { name: '左右互换' }).click()
         await waitForFiniteAnimations(page)
-        await within(right, drawer.locator('.ant-drawer-mask'), '互换后的抽屉')
+        await within(right, drawer.locator('.ant-drawer-content-wrapper'), '互换后的面板')
         assert.ok((await right.boundingBox()).x < (await left.boundingBox()).x)
         await collapseBusinessSplit(page)
         await drawer.waitFor({ state: 'hidden' })

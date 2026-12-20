@@ -54,8 +54,16 @@ export const FULFILLMENT_CATALOG_CASES = {
     read: 'released_production_order:derives:production_preparation',
     adjust: 'production_preparation:creates_source:production_plan_adjustment',
     readAdjusted: 'production_plan_adjustment:returns:production_preparation',
+    reviewSubmit: 'released_production_order:creates_source:production_plan_request',
+    reviewReject: 'production_plan_request:returns:production_plan_unchanged',
+    reviewApprove: 'production_plan_request:calls_domain_command:production_plan_adjustment',
   }),
-  production_return: caseOf('生产余料退仓与冲正', 'production_to_inventory', {
+  production_return: caseOf('普通领退料、冲正与按量返工', 'production_to_inventory', {
+    issueDraft: 'production_preparation:creates_fact_draft:production_material_issue',
+    issuePost: 'production_material_issue:posts_fact:issued_material',
+    reworkDraft: 'finished_goods_lot:creates_fact_draft:production_rework',
+    handover: 'production_rework:calls_domain_command:verified_production_rework',
+    reworkPost: 'verified_production_rework:reworks:wip_batch',
     draft: 'wip_batch:creates_fact_draft:production_material_return',
     post: 'production_material_return:posts_fact:returned_material_stock',
     reverse: 'returned_material_stock:reverses:production_material_return',
@@ -544,14 +552,52 @@ async function productionPreparation(c, verify) {
     assert.deepEqual(stock(), beforeStock);
     return { orderID: after.production_order_id, version: after.order_version, material: line, stock: beforeStock };
   });
+  const issue = await helpers.draftNormalIssue({ ...c, materialLotID: item.lot_id }, source, 'REVIEW-ISSUE', 1)
+  await client.rpc('warehouse', 'operational_fact', 'post_production_fact', { id: issue.id, expected_version: issue.version })
+  const stockAfterIssue = stock()
+  let version = before.order_version + 1
+  const review = async (role, review_action, key) => {
+    const result = await client.rpc(role, 'production_order', 'adjust_production_order_plan', {
+      production_order_id: source.production.id, production_order_item_id: source.productionItem.id,
+      review_action, expected_version: version, ...(review_action === 'submit' ? { planned_quantity: '2' } : {}),
+      reason: NOTE, idempotency_key: source.prefix + ':review:' + key,
+    })
+    assert.equal(result.production_order.version, ++version)
+    assert.equal(result.production_order.plan_review.decision, review_action === 'submit' ? '' : review_action)
+    assert.deepEqual(stock(), stockAfterIssue)
+    return { orderID: source.production.id, version, review: result.production_order.plan_review }
+  }
+  await verify('reviewSubmit', () => review('pmc', 'submit', 'initial'))
+  await verify('reviewReject', () => review('production', 'reject', 'stop'))
+  await review('pmc', 'submit', 'again')
+  await verify('reviewApprove', async () => {
+    const result = await review('production', 'approve', 'apply')
+    const changed = await read()
+    assert.equal(changed.order_version, version)
+    assert.equal(material(changed).remaining_quantity, '1')
+    return result
+  })
 }
 
 async function productionReturn(c, verify) {
   const { client, actions, helpers } = c;
   const { item } = await purchaseReceipt(c, 'MRETURN-STOCK');
   const source = await helpers.releasedSource(c, 'MRETURN');
-  const original = await helpers.normalIssue({ ...c, materialLotID: item.lot_id }, source, 'DIRECT-ISSUE', 1);
-  assert.equal(original.status, 'POSTED');
+  let original;
+  const stock = () => sourceStock(client, item.lot_id, item.warehouse_id);
+  const initial = stock();
+  await verify('issueDraft', async () => {
+    original = await helpers.draftNormalIssue({ ...c, materialLotID: item.lot_id }, source, 'DIRECT-ISSUE', 1);
+    assert.equal(original.lot_id, item.lot_id);
+    assert.equal(stock(), initial);
+    return { orderID: source.production.id, factID: original.id, lotID: original.lot_id, initial };
+  });
+  await verify('issuePost', async () => {
+    ({ production_fact: original } = await client.rpc('warehouse', 'operational_fact', 'post_production_fact', { id: original.id, expected_version: original.version }));
+    assert.equal(original.status, 'POSTED');
+    assert.equal(stock(), initial - 1);
+    return { factID: original.id, lotID: original.lot_id, stock: stock() };
+  });
   const productionOrderID = source.production.id;
   const productionItemID = source.productionItem.id;
   const customer = { customer_key: 'yoyoosun' };
@@ -593,7 +639,6 @@ async function productionReturn(c, verify) {
     fabricAllocation: { outsourcingOrderItemId: source.contractItem.id, productionMaterialRequirementId: source.requirement.id },
   });
   assert.ok(['WAITING_QUALITY', 'ACCEPTED'].includes(finished.status), '手工步骤应已全量完成');
-  const stock = () => sourceStock(client, item.lot_id, item.warehouse_id);
   const before = stock();
   assert.equal(before, 7);
   const post = (method, params) => client.rpc('warehouse', 'operational_fact', method, params);
@@ -625,6 +670,53 @@ async function productionReturn(c, verify) {
     const txns = sourceTxns(client, 'PRODUCTION_FACT', returned.id);
     assertReversal(txns);
     return { returnID: returned.id, status: cancelled.status, restoredStock: stock(), txns };
+  });
+
+  const inspect = async () => (await client.rpc('quality', 'quality', 'list_production_stage_quality_inspections', {
+    production_wip_batch_id: finished.id, limit: 100,
+  })).quality_inspections;
+  for (const gate of ['FINISHED_GOODS', 'NEEDLE', 'SAMPLING']) {
+    const inspection = (await inspect()).find(row => row.gate_code === gate);
+    assert.ok(inspection);
+    if (inspection.status !== 'PASSED') await actions.decideQuality(client, inspection);
+  }
+  const { production_fact: draft } = await post('create_production_completion_from_order', {
+    fact_no: `${source.prefix}-FG`, production_order_id: productionOrderID, production_order_item_id: productionItemID,
+    production_wip_batch_id: finished.id, warehouse_id: source.finishedWarehouse.id,
+    new_lot_no: `${source.prefix}-FG-LOT`, quantity: '2', idempotency_key: `${source.prefix}:finished`,
+  });
+  const { production_fact: received } = await post('post_production_fact', { id: draft.id, expected_version: draft.version });
+  const balance = () => sourceStock(client, received.lot_id, received.warehouse_id);
+  let rework;
+  await verify('reworkDraft', async () => {
+    ({ production_fact: rework } = await client.rpc('production', 'operational_fact', 'create_production_rework_from_completion', {
+      fact_no: `${source.prefix}-RW`, source_completion_fact_id: received.id, reason: NOTE, quantity: '1', idempotency_key: `${source.prefix}:rework`,
+    }));
+    assert.equal(rework.status, 'DRAFT');
+    assert.equal(rework.source_id, received.id);
+    assert.equal(balance(), 2);
+    return { receiptID: received.id, factID: rework.id, stock: balance() };
+  });
+  await verify('handover', async () => {
+    const before = balance()
+    const { production_fact: checked } = await client.rpc('warehouse', 'operational_fact', 'confirm_production_rework_handover', {
+      id: rework.id, expected_version: rework.version, warehouse_id: rework.warehouse_id, lot_id: rework.lot_id, counted_quantity: rework.quantity,
+    })
+    assert.equal(checked.id, rework.id)
+    assert.equal(checked.status, 'DRAFT')
+    assert.ok(checked.handover_at && checked.handover_by)
+    assert.deepEqual(balance(), before)
+    rework = checked
+    return { factID: rework.id, warehouseID: checked.warehouse_id, lotID: checked.lot_id, stock: before }
+  })
+  await verify('reworkPost', async () => {
+    const { production_fact: posted } = await client.rpc('production', 'operational_fact', 'post_production_fact', { id: rework.id, expected_version: rework.version });
+    assert.equal(posted.status, 'POSTED');
+    assert.equal(balance(), 1);
+    const { production_wip_batches: batches } = await client.rpc('production', 'production_wip', 'get_production_wip', { production_order_id: productionOrderID });
+    const replacements = batches.filter(row => row.origin_rework_fact_id === posted.id);
+    assert.deepEqual(replacements.map(row => [row.status, Number(row.quantity)]), [['PLANNED', 1]]);
+    return { factID: posted.id, lotID: received.lot_id, stock: balance(), replacementID: replacements[0].id };
   });
 }
 

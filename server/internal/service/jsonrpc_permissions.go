@@ -512,6 +512,7 @@ func permissionBackendMethodsToAny(items []biz.PermissionBackendMethod) []any {
 func runtimeAuditEventsToAny(items []biz.RuntimeAuditEvent) []any {
 	out := make([]any, 0, len(items))
 	for _, item := range items {
+		item.Payload = auditViewPayload(item)
 		out = append(out, map[string]any{
 			"id":             item.ID,
 			"event_type":     item.EventType,

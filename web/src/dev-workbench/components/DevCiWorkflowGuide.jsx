@@ -2,11 +2,10 @@ import React, { useState } from 'react'
 import { Typography } from 'antd'
 import { Link } from 'react-router-dom'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 
 import {
   CI_WORKFLOW_SECTIONS,
-  formatCiWorkflowSection,
 } from '../config/devCiWorkflow.mjs'
 import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 import './dev-ci-workflow.css'
@@ -20,7 +19,7 @@ function CiWorkflowSectionContent({ section }) {
       {(section.charts || (section.chart ? [{ label: section.label, chart: section.chart }] : [])).map(({ label, chart }) => (
         <div className="erp-dev-ci-guide__diagram" data-section={section.key} key={label}>
           {section.charts ? <Typography.Text type="secondary">{label}</Typography.Text> : null}
-          <MermaidDiagram
+          <DiagramViewer
             chart={chart}
             label={`${label}原理图`}
             showSourceOnError={false}
@@ -72,10 +71,10 @@ function CiWorkflowSectionContent({ section }) {
       {section.commands ? (
         <div className="erp-dev-ci-guide__commands">
           <Typography.Text type="secondary">
-            仓库根目录执行；复制不会运行命令，Git 写操作仍需当前任务授权。
+            命令用于核对项目执行入口。Git 写操作仍需当前任务授权。
           </Typography.Text>
           {section.commands.map((command) => (
-            <Typography.Paragraph key={command} copyable={{ text: command }}>
+            <Typography.Paragraph key={command}>
               <code>{command}</code>
             </Typography.Paragraph>
           ))}
@@ -83,11 +82,6 @@ function CiWorkflowSectionContent({ section }) {
       ) : null}
 
       <p><Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation(section.document)}>{section.document.label}</Link></p>
-      <Typography.Paragraph
-        copyable={{ text: formatCiWorkflowSection(section) }}
-      >
-        复制本节排查指引
-      </Typography.Paragraph>
     </div>
   )
 }

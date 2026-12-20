@@ -26,6 +26,7 @@ const factTables = ["inventory_txns", "inventory_balances", "inventory_lots", "i
 export function assertSourceOrderEvidence(report) {
   assert.deepEqual(report.flows.map(flow => flow.key), SOURCE_ORDER_FLOW_KEYS);
   assert.deepEqual(report.pageErrors, []);
+  assert.deepEqual(report.audit, { singleCancellation: true, exactOrderEvents: 3, orderApprovalReadback: true, unauthorizedReadDenied: true, businessReader: true, historyDetail: true });
   assert.ok(report.browserRPC.length > 0);
   assert.deepEqual(Object.keys(report.factsBefore).sort(), [...factTables].sort());
   assert.deepEqual(report.factsAfter, report.factsBefore);
@@ -582,6 +583,60 @@ async function run(options) {
       assert.deepEqual(facts(), beforeFacts);
       entry.factsUnchanged = entry.passed = true;
     }
+    // Read back the committed domain decisions with an independent audit user.
+    // Only an exact document identity may clear the original list filters.
+    const auditPage = await getPage("admin", false);
+    await navigate(auditPage, businessURL(options, "admin", "system/audit-logs"));
+    await clickRPC(auditPage, "audit_logs", () => auditPage.getByRole("button", { name: "业务单据", exact: true }).click());
+    const selected = report.flows.find(flow => flow.key === "desktop_outsourcing");
+    const orderNumber = snapshot(configs.outsourcing, selected.sourceID).header.outsourcing_order_no;
+    const search = auditPage.getByPlaceholder("搜索操作记录", { exact: true });
+    await search.fill(orderNumber);
+    const auditResult = await clickRPC(auditPage, "audit_logs", () => search.press("Enter"));
+    const match = event => event.event_type === "outsourcing_order" && event.payload.target.id === selected.sourceID;
+    const cancel = auditResult.events.filter(event => match(event) && event.event_key === "cancel");
+    assert.equal(cancel.length, 1);
+    assert.equal(cancel[0].payload.from_status, "confirmed");
+    assert.equal(cancel[0].payload.to_status, "canceled");
+    const row = auditPage.locator("tr[data-row-key]").filter({ hasText: orderNumber }).filter({ hasText: "已确认 → 已取消" });
+    await row.getByRole("button", { name: "查看详情" }).click();
+    const auditDrawer = auditPage.locator(".erp-audit-detail-drawer");
+    await expect(auditDrawer.getByText("模拟取消无事实的未履行合同", { exact: true })).toBeVisible();
+    const history = await clickRPC(auditPage, "audit_logs", () => auditDrawer.getByRole("button", { name: "查看该单全部操作" }).click());
+    assert.ok(history.events.every(match));
+    assert.deepEqual(history.events.map(e => e.event_key).sort(), ["cancel", "confirm", "submit"]);
+    await expect(auditDrawer.getByText("已确认 → 已取消", { exact: false })).toBeVisible();
+    await auditPage.screenshot({ path: path.join(options.outputDir, "audit-order-history.png"), animations: "disabled" });
+    await auditDrawer.getByRole("button", { name: "返回记录" }).click();
+    await auditDrawer.getByRole("button", { name: "完成" }).click();
+    await expect(search).toHaveValue(orderNumber);
+    for (const flow of report.flows.filter(flow => !flow.key.endsWith("outsourcing"))) {
+      const kind = flow.key.endsWith("sales") ? "sales_order" : "purchase_order";
+      const data = await client.rpc("admin", "admin", "audit_logs", { source: "business", target_type: kind, document_id: flow.sourceID });
+      assert.deepEqual(data.events.map(e => e.event_key).sort(), kind === "sales_order" ? ["activate", "submit"] : ["approve", "submit"]);
+      assert.ok(data.events.every(e => e.payload.from_status && e.payload.to_status && e.payload.actor.id > 0));
+      const visible = await client.rpc(kind === "sales_order" ? "sales" : "purchase", "admin", "list_document_history", { document_type: kind, document_id: flow.sourceID });
+      assert.deepEqual(visible.events.map(e => [e.event_key, e.from_status, e.to_status]), data.events.map(e => [e.event_key, e.payload.from_status, e.payload.to_status]));
+      assert.ok(visible.events.every(e => e.actor_name && !("actor_key" in e || "payload" in e || "risk_level" in e)));
+
+    }
+    await expectFailure("sales", "admin", "audit_logs", { source: "business" }, CODE.PERMISSION_DENIED);
+    await navigate(auditPage, businessURL(options, "admin", `history?source=outsourcing_orders&keyword=${encodeURIComponent(orderNumber)}`));
+    const historicalRow = auditPage.locator(`tr[data-row-key="outsourcing_orders:${selected.sourceID}"]`);
+    await historicalRow.getByText(orderNumber, { exact: true }).dblclick();
+    const details = auditPage.getByRole("dialog", { name: "委外订单详情", exact: true });
+    const stateData = await clickRPC(auditPage, "list_document_history", () => details.getByRole("button", { name: "状态记录", exact: true }).click());
+    assert.deepEqual(stateData.events.map(item => item.event_key), ["cancel", "confirm", "submit"]);
+    const records = auditPage.getByRole("list", { name: "单据状态记录" });
+    await expect(records.getByRole("listitem")).toHaveCount(3);
+    await expect(auditPage.locator(".erp-status-history__summary")).toContainText(orderNumber);
+    await expect(records.getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+    await expect(records.getByText("模拟取消无事实的未履行合同", { exact: true })).toBeVisible();
+    await auditPage.screenshot({ path: path.join(options.outputDir, "document-history.png"), animations: "disabled" });
+    await auditPage.getByRole("button", { name: "返回详情", exact: true }).click();
+    await expect(details.getByText(orderNumber, { exact: true }).first()).toBeVisible();
+    await expectFailure("warehouse", "admin", "audit_logs", { source: "business" }, CODE.PERMISSION_DENIED);
+    report.audit = { singleCancellation: true, exactOrderEvents: history.total, orderApprovalReadback: true, unauthorizedReadDenied: true, businessReader: true, historyDetail: true };
     for (const { page, context } of sessions.values()) await closePage(page, context);
     sessions.clear();
     report.unexpectedRPC = report.browserRPC.filter(call => call.http !== 200 || (call.code !== 0 && !report.expectedFailures.some(expected => expected.browser && expected.method === call.method && expected.code === call.code && expected.actor === call.role)));

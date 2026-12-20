@@ -1,12 +1,36 @@
 import path from 'node:path'
 import { writeFile } from 'node:fs/promises'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { progressFixtureData, progressFixtureRow } from './businessProgressFixtures.mjs'
 
 const shortOwner = '小李'
-const mediumOwner = '欧阳司徒小明'
+const mediumOwner = '业务核对人欧阳小明'
 const longOwner = '华东区域客户资料与包装确认负责人张小明'
 const unbrokenOwner = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.repeat(3)
 const owners = [shortOwner, mediumOwner, longOwner, unbrokenOwner, '']
+
+export async function assertSeparateCards(cards, assert) {
+  const result = await cards.evaluateAll((rows) => rows.map((item, index) => {
+    const style = getComputedStyle(item)
+    const edge = item.getBoundingClientRect()
+    return {
+      bounds: [edge.left, edge.right],
+      borders: ['Top', 'Right', 'Bottom', 'Left'].map((side) => parseFloat(style[`border${side}Width`])),
+      corners: ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].map((side) => parseFloat(style[`border${side}Radius`])),
+      gap: index ? edge.top - rows[index - 1].getBoundingClientRect().bottom : null,
+      overflow: item.scrollWidth - item.clientWidth,
+      background: style.backgroundColor,
+    }
+  }))
+  assert.ok(result.length > 0)
+  for (const row of result) {
+    assert.ok(row.borders.every((v) => v >= 1) && row.corners.every((v) => v >= 10), JSON.stringify(row))
+    assert.ok((row.gap === null || row.gap >= 5) && row.overflow <= 1, JSON.stringify(row))
+    assert.notEqual(row.background, 'rgba(0, 0, 0, 0)')
+  }
+  return result
+}
 
 export function createMobileCardFooterScenarios({ base, assert, assertNoHorizontalOverflow, outputDir }) {
   const now = Math.floor(Date.now() / 1000)
@@ -34,6 +58,10 @@ export function createMobileCardFooterScenarios({ base, assert, assertNoHorizont
     task(110, 'done', { assignee_id: 8, discovery: { assignee_name: longOwner } }),
   ]
   const activeTasks = fixtures.filter((item) => item.task_status_key !== 'done')
+  for (const item of fixtures.filter((row) => row.id === 101 || row.id === 114)) {
+    item.task_name = '确认加工回货入库'
+    item.source_no = `SC-20261213-${item.id}-LONG-20261213-20261213`
+  }
   const historyTasks = fixtures.filter((item) => item.task_status_key === 'done')
   return ['light', 'dark'].map((themeMode) => ({
     ...base,
@@ -45,7 +73,6 @@ export function createMobileCardFooterScenarios({ base, assert, assertNoHorizont
       await page.route('**/rpc/business', async (route) => {
         const { id, method, params = {} } = route.request().postDataJSON()
         if (method !== 'list_progress') return route.fallback()
-        const data = progressFixtureData(params)
         const rows = [0, 3, 4].map((index) => progressFixtureRow(index, params.view || 'orders'))
         rows.forEach((row, index) => Object.assign(row, {
           open_tasks: 1,
@@ -59,10 +86,12 @@ export function createMobileCardFooterScenarios({ base, assert, assertNoHorizont
           attention_owner: index === 1 ? longOwner : '',
         }))
         owners.forEach((owner, index) => rows.push({
-          ...progressFixtureRow(index + 5, params.view || 'orders'), sales_owner: owner,
+          ...progressFixtureRow(index + 5, params.view || 'orders'),
+          active: true,
+          sales_owner: owner,
         }))
-        data.rows = rows
-        data.total = rows.length
+        // 先确定场景内的订单集合，再统一筛选、统计和分页。
+        const data = progressFixtureData(params, { boardRows: rows })
         await route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, message: '', data } } })
       })
     },
@@ -112,6 +141,14 @@ export function createMobileCardFooterScenarios({ base, assert, assertNoHorizont
         for (const item of tasks) {
           const card = root.locator(`[data-mobile-task-id="${item.id}"]`)
           await card.waitFor()
+          if (width === 320 && view === 'todo' && item.id === 101) {
+            await assertSeparateCards(root.locator('.mobile-task-list-row:visible'), assert)
+            await root.getByText(/暂无可见说明/u).first().waitFor({ timeout: 5000 })
+            await root.getByText(/等待客户补充资料/u).first().scrollIntoViewIfNeeded({ timeout: 5000 })
+            await page.screenshot({ path: path.join(outputDir, `reason-320-${themeMode}.png`), animations: 'disabled' })
+            await root.locator('[data-mobile-task-id="115"]').scrollIntoViewIfNeeded()
+            await page.screenshot({ path: path.join(outputDir, `tasks-320-${themeMode}.png`), animations: 'disabled' })
+          }
           await verifyFooter(card, view, width, item.id, {
             singleLine: item.id === 101,
             wrapped: item.id === 115 && width <= 393,
@@ -129,18 +166,63 @@ export function createMobileCardFooterScenarios({ base, assert, assertNoHorizont
         await page.getByTestId('mobile-role-nav-progress').click()
         for (const view of ['订单交付', '生产执行']) {
           await progress.getByRole('tab', { name: view, exact: true }).click()
+          const metrics = progress.locator('.mobile-progress-metrics')
+          await metrics.first().waitFor()
+          const layout = await metrics.evaluateAll((groups) => groups.map((group) => {
+            const due = group.querySelector('.erp-progress-due').getBoundingClientRect()
+            const delivery = group.querySelector('.erp-progress-delivery').getBoundingClientRect()
+            const card = group.closest('article')
+            const style = getComputedStyle(card)
+            return {
+              paired: due.right < delivery.left && Math.abs(due.top + due.bottom - delivery.top - delivery.bottom) <= 2,
+              neutral: style.borderLeftColor === style.borderRightColor,
+              overflow: group.scrollWidth - group.clientWidth,
+              copyHeight: card.querySelector('.erp-business-copy-button').getBoundingClientRect().height,
+            }
+          }))
+          assert(layout.every((row) => row.paired && row.neutral && row.overflow <= 1 && row.copyHeight >= 44), JSON.stringify(layout))
           const entries = progress.locator('button.mobile-progress-task-entry')
           await entries.nth(2).waitFor()
+          await assertSeparateCards(progress.locator('.mobile-progress-card:visible'), assert)
+          if (width === 320 && view === '订单交付') {
+            const blocked = progress.getByRole('group', { name: '进度快捷筛选' }).getByRole('button', { name: /受阻/u })
+            await blocked.scrollIntoViewIfNeeded()
+            const visible = await blocked.evaluate((button) => {
+              const rect = button.getBoundingClientRect()
+              const box = button.closest('.mobile-progress-risks').getBoundingClientRect()
+              return rect.left >= box.left - 1 && rect.right <= box.right + 1
+            })
+            assert.ok(visible, '受阻筛选可见且可达')
+            const orderCards = progress.locator('.mobile-progress-card:visible')
+            const assertCounts = async (total) => {
+              const filter = progress.getByRole('button', { name: '仅看任务受阻 2', exact: true })
+              await filter.waitFor({ timeout: 5000 })
+              await page.waitForFunction((n) => document.querySelectorAll('[data-testid="mobile-progress-panel"] .mobile-progress-card').length === n, total, { timeout: 5000 })
+              await waitForFiniteAnimations(page)
+              assert.equal(await orderCards.count(), total)
+              const hits = orderCards.filter({ has: page.getByText('受阻', { exact: true }) })
+              assert.equal(await hits.count(), 2)
+              const numbers = await hits.locator('.erp-progress-reference .erp-business-copy-field__text').allTextContents()
+              assert.deepEqual(numbers, ['SO-0001', 'SO-0004'])
+            }
+            await assertCounts(8)
+            await page.screenshot({ path: path.join(outputDir, `progress-320-${themeMode}.png`), animations: 'disabled' })
+            await blocked.click()
+            await assertCounts(2)
+            await page.screenshot({ path: path.join(outputDir, `blocked-320-${themeMode}.png`), animations: 'disabled' })
+            await blocked.click()
+            await assertCounts(8)
+            await page.screenshot({ path: path.join(outputDir, `cleared-320-${themeMode}.png`), animations: 'disabled' })
+          }
           for (let index = 0; index < 3; index++) {
             await verifyFooter(entries.nth(index), `progress-${view}`, width, index, {
-              singleLine: index === 0, owner: index === 1 ? longOwner : undefined,
+              wrapped: true, owner: index === 1 ? longOwner : undefined,
             })
           }
           const emptyEntries = progress.locator('.mobile-progress-task-entry--empty')
           for (const [index, owner] of owners.entries()) {
             await verifyFooter(emptyEntries.nth(index), `progress-empty-${view}`, width, index, {
-              singleLine: index === 0 || index === 4 || (index === 1 && width >= 360),
-              wrapped: index === 1 && width === 320,
+              wrapped: true,
               owner: owner || '业务负责人未提供',
             })
           }
@@ -151,7 +233,7 @@ export function createMobileCardFooterScenarios({ base, assert, assertNoHorizont
         await verifyCards(page.getByTestId('mobile-role-task-list'), activeTasks, 'todo', width)
         await page.getByRole('tab', { name: /^已办(?:\s|$)/ }).click()
         await verifyCards(page.getByRole('region', { name: '已办任务', exact: true }), historyTasks, 'history', width)
-        await page.getByTestId('mobile-role-nav-messages').click()
+        await openMobileTaskView(page, '风险')
         await page.getByTestId('mobile-role-risk-filter-warning').click()
         await verifyCards(page.getByRole('region', { name: /^(跨岗风险任务|风险任务)$/ }), activeTasks, 'risk', width)
         await page.getByTestId('mobile-role-risk-filter-notice').click()

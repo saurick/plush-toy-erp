@@ -13,6 +13,7 @@
   margin-block-start: 16px;
 }
 
+.business-attachment-panel--section,
 .business-attachment-panel--manager {
   border: 0;
   border-radius: 0;
@@ -67,17 +68,8 @@
   gap: 8px;
 }
 
-.business-attachment-panel__toolbar > .erp-sliding-segmented {
-  min-width: 0;
-}
-
 .business-attachment-panel__compact-header > .business-attachment-panel__toolbar {
-  flex: 1 1 360px;
-}
-
-.business-attachment-panel__refresh {
-  flex-shrink: 0;
-  margin-inline-start: auto;
+  flex: 1 1 auto;
 }
 
 .business-attachment-panel__dropzone {
@@ -310,30 +302,11 @@
     width: 100%;
   }
 
-  .business-attachment-panel__toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .business-attachment-panel__toolbar > .erp-filter-chip-group {
-    grid-column: 1 / -1;
-  }
-
-  .business-attachment-panel__toolbar > .erp-business-help-label {
-    justify-self: end;
-  }
-
   .business-attachment-panel__toolbar .erp-business-inline-help-trigger {
     min-width: 44px;
     min-height: 44px;
   }
 
-  .business-attachment-panel__refresh {
-    grid-column: 2;
-    margin-inline-start: 0;
-  }
-
-  .business-attachment-panel__refresh,
   .business-attachment-panel__upload-actions > .ant-btn,
   .business-attachment-panel__footer-actions > .ant-btn {
     min-height: 44px;

@@ -8,7 +8,7 @@ import {
   bomLossRateToPercent,
   getBOMUsage,
 } from '../utils/bomMaterialGroups.mjs'
-import { formatBOMSourceNumber } from '../utils/bomSourceValues.mjs'
+import { formatBOMSourceNumber, sumBOMSourceNumbers } from '../utils/bomSourceValues.mjs'
 
 export const MATERIAL_DETAIL_TEMPLATE_KEY = 'engineering-material-detail'
 export const COLOR_CARD_TEMPLATE_KEY = 'engineering-color-card'
@@ -1068,6 +1068,47 @@ function bomProductSnapshot(record = {}, { products = [] } = {}) {
   }
 }
 
+// 纸面按来源顺序展开。只有连续、物料和单位均明确且相同的部位可以共享物料信息。
+function adjacentBOMParts(items) {
+  const runs = []
+  for (const [index, item] of (Array.isArray(items) ? items : []).entries()) {
+    const previous = runs.at(-1)
+    if (previous && item.material_id && item.unit_id &&
+        previous.item.material_id === item.material_id && previous.item.unit_id === item.unit_id) {
+      previous.end = index
+    } else {
+      runs.push({ item, start: index, end: index })
+    }
+  }
+  return runs
+}
+
+function bomMaterialMerges(items, lines) {
+  const merges = []
+  const identityEnd = MATERIAL_DETAIL_COLUMNS.findIndex(({ key }) => key === 'position')
+  for (const { start, end } of adjacentBOMParts(items)) {
+    if (start === end) continue
+    const parts = lines.slice(start, end + 1)
+    for (let column = 0; column < identityEnd; column += 1) {
+      const { key } = MATERIAL_DETAIL_COLUMNS[column]
+      if (!parts.every((part) => part[key] === parts[0][key])) continue
+      merges.push({ id: `bom-group-${start}-${column}`, rowStart: start, rowEnd: end, colStart: column, colEnd: column })
+    }
+  }
+  return merges
+}
+
+// 只合计当前打印草稿看得见的数值。手工合并、拆分、改成不同单位或非数值时不显示过时的小计。
+export function materialPrintSubtotal(draft, merge) {
+  if (!merge?.id?.startsWith('bom-group-') || merge.rowEnd <= merge.rowStart ||
+      MATERIAL_DETAIL_COLUMNS[merge.colStart]?.key !== 'materialName') return ''
+  const lines = draft.lines.slice(merge.rowStart, merge.rowEnd + 1)
+  const unit = lines[0]?.unit
+  if (!unit || lines.some((line) => line.unit !== unit)) return ''
+  const amount = sumBOMSourceNumbers(lines.map((line) => line.totalUsage))
+  return amount ? `小计 ${amount} ${unit}` : ''
+}
+
 export function buildMaterialDetailDraftFromBOMVersion(
   version = {},
   {
@@ -1130,8 +1171,9 @@ export function buildMaterialDetailDraftFromBOMVersion(
     hairDirection: version.hair_direction || '',
     topRemark: version.note || '',
     columnLabels: MATERIAL_DETAIL_COLUMNS.map((column) =>
-      column.key === 'remark' ? '备注' : column.label
+      ({ remark: '备注', vendorCode: '厂商料号', processBase: '加工基础' })[column.key] || column.label
     ),
+    merges: bomMaterialMerges(version.items, lines),
     images: materialDetailImagesFromProductImages(productImages),
     lines,
   })
@@ -1148,8 +1190,8 @@ export function buildColorCardDraftFromBOMVersion(
       material,
     ])
   )
-  const blocks = (Array.isArray(version.items) ? version.items : []).map(
-    (item) => {
+  const blocks = adjacentBOMParts(version.items).map(
+    ({ item, start, end }) => {
       const material = materialByID.get(Number(item?.material_id || 0)) || {}
       const materialIdentifier = material.supplier_item_no
         ? `款号：${material.supplier_item_no}`
@@ -1164,19 +1206,13 @@ export function buildColorCardDraftFromBOMVersion(
           ' '
         ),
         vendor: materialIdentifier,
-        lines: [
-          {
-            position: item.position || '',
-            method: compactTextParts(
-              [
-                item.process_base || item.processBase,
-                item.process_method || item.processMethod,
-                item.note,
-              ],
-              '；'
-            ),
-          },
-        ],
+        lines: version.items.slice(start, end + 1).map((part) => ({
+          position: part.position || '',
+          method: compactTextParts(
+            [part.process_base || part.processBase, part.process_method || part.processMethod, part.note],
+            '；'
+          ),
+        })),
       })
     }
   )

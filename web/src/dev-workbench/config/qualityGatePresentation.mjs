@@ -10,7 +10,7 @@ export const SOURCE_PATH = 'scripts/qa/README.md'
 
 export const SECURITY_GUIDE_HREF = `${DEV_DOCS_ROUTE}?path=${encodeURIComponent('docs/engineering/security/应用安全与验证边界.md')}`
 
-export const PROFILE_LABELS = Object.freeze({
+const PROFILE_LABELS = Object.freeze({
   full: '本机完整诊断',
   strict: '本机严格诊断',
 })
@@ -48,8 +48,8 @@ export const GAP_RISK_OPTIONS = Object.freeze([
 
 export const COVERAGE_STATUS = Object.freeze({
   current: Object.freeze({ label: '✓ 当前有效', tone: 'success' }),
-  stale: Object.freeze({ label: '△ 旧结果', tone: 'warning' }),
-  missing: Object.freeze({ label: '— 未运行', tone: 'missing' }),
+  stale: Object.freeze({ label: '△ 待复验', tone: 'warning' }),
+  missing: Object.freeze({ label: '— 缺回执', tone: 'missing' }),
   not_applicable: Object.freeze({ label: '· 不适用', tone: 'neutral' }),
 })
 
@@ -91,33 +91,6 @@ export function operationDuration(operation, nowMs = Date.now()) {
     : nowMs
   if (!Number.isFinite(startedAt) || !Number.isFinite(finishedAt)) return null
   return Math.max(0, finishedAt - startedAt)
-}
-
-function upsertOperation(operations, operation) {
-  if (!operation) return Array.isArray(operations) ? operations : []
-  return [
-    operation,
-    ...(Array.isArray(operations) ? operations : []).filter(
-      (item) => item.id !== operation.id
-    ),
-  ]
-}
-
-export function mergeOperationIntoSummary(summary, operation) {
-  if (!summary || !operation) return summary
-  const active = DEV_QUALITY_GATE_ACTIVE_STATUSES.includes(operation.status)
-  return {
-    ...summary,
-    currentOperation: active ? operation : null,
-    operations: upsertOperation(summary.operations, operation),
-    busy: active
-      ? { active: true, kind: 'quality', profile: operation.profile }
-      : summary.busy,
-  }
-}
-
-export function profileDuration(summary, profile) {
-  return summary?.proofs?.[profile]?.receipt?.durationMs ?? null
 }
 
 function comparableDurations(summary, profile) {
@@ -187,29 +160,14 @@ export function deriveStages(summary, operation) {
   return stages
 }
 
-export function stageProgress(stages) {
-  if (stages.length === 0) return 0
-  const completed = stages.reduce((total, stage) => {
-    if (['passed', 'failed'].includes(stage.status)) return total + 1
-    if (stage.status === 'running') return total + 0.5
-    return total
-  }, 0)
-  return Math.round((completed / stages.length) * 100)
+export function completedStageCount(stages) {
+  return stages.filter(({ status }) => ['passed', 'failed'].includes(status)).length
 }
 
-export function previewStages(summary, profile) {
-  const definition = summary?.profiles?.[profile]
-  const expected = definition?.stages || []
-  const substeps = definition?.substeps || {}
-  return expected.map((stage) => ({
-    ...stage,
-    status: 'pending',
-    startedAt: null,
-    finishedAt: null,
-    durationMs: null,
-    label: getQualityGateStageLabel(stage, expected),
-    substeps: substeps[stage.id] || [],
-  }))
+export function stageProgress(stages) {
+  if (stages.length === 0) return 0
+  const completed = completedStageCount(stages)
+  return Math.round((completed / stages.length) * 100)
 }
 
 export function flowStageStatus(stage, operation) {
@@ -301,201 +259,54 @@ export function operationUpdateAction(operation) {
   return operation?.finishedAt ? '完成于' : '更新于'
 }
 
-export const SERVER_EVIDENCE_STATUS = Object.freeze({
-  docs_passed: Object.freeze({
-    label: '文档检查已通过',
-    color: 'blue',
-    alert: 'info',
-  }),
-  loading: Object.freeze({
-    label: '正在读取',
-    color: 'processing',
-    alert: 'info',
-  }),
-  passed: Object.freeze({
-    label: '普通 CI 已通过',
-    color: 'success',
-    alert: 'success',
-  }),
-  running: Object.freeze({
-    label: '普通 CI 运行中',
-    color: 'processing',
-    alert: 'info',
-  }),
-  failed: Object.freeze({
-    label: '普通 CI 未通过',
-    color: 'error',
-    alert: 'error',
-  }),
-  missing: Object.freeze({
-    label: '连接正常 · 当前提交无 CI',
-    color: 'warning',
-    alert: 'info',
-  }),
-  unavailable: Object.freeze({
-    label: '读取失败',
-    color: 'error',
-    alert: 'warning',
-  }),
-  pageUnavailable: Object.freeze({
-    label: '页面状态读取失败',
-    color: 'error',
-    alert: 'error',
-  }),
-})
-
-export const SERVER_JOB_STATUS = Object.freeze({
-  success: '通过',
-  failure: '失败',
-  cancelled: '取消',
-  skipped: '跳过',
-})
-
-export const SERVER_PIPELINE_JOB_STATUS = Object.freeze({
-  passed: '已通过',
-  failed: '未通过',
-  running: '运行中',
-  pending: '等待运行',
-  cancelled: '已取消',
-  skipped: '已跳过',
-  not_run: '未形成记录',
-  missing: '未产生 CI 记录',
-  unavailable: '读取失败',
-})
-
-export const SERVER_PIPELINE_JOB_LEGEND = Object.freeze([
-  'passed',
-  'running',
-  'pending',
-  'failed',
-  'cancelled',
-  'skipped',
-  'not_run',
-  'missing',
-  'unavailable',
-])
-
-export const SERVER_HISTORY_STATUS = Object.freeze({
-  docs_passed: Object.freeze({ label: '文档已通过', color: 'blue' }),
-  queued: Object.freeze({ label: '等待运行', color: 'processing' }),
-  running: Object.freeze({ label: '运行中', color: 'processing' }),
-  passed: Object.freeze({ label: '已通过', color: 'success' }),
-  failed: Object.freeze({ label: '未通过', color: 'error' }),
-  cancelled: Object.freeze({ label: '已取消', color: 'default' }),
-  skipped: Object.freeze({ label: '已跳过', color: 'default' }),
-})
-
-export const SERVER_JOB_ROLE = Object.freeze({
-  orchestration: Object.freeze({ label: '准备', color: 'default' }),
-  execution: Object.freeze({ label: '执行', color: 'blue' }),
-  aggregate: Object.freeze({ label: '汇总', color: 'purple' }),
-  terminal: Object.freeze({ label: '终态', color: 'success' }),
-})
-
-export const SERVER_JOB_GROUP = Object.freeze({
-  preparation: '准备',
-  static: '静态检查',
-  node: 'Node 合同',
-  resource: '资源敏感',
-  web: 'Web',
-  server: 'Server / PostgreSQL',
-  browser: '浏览器',
-  security: '安全',
-  other: '其他执行',
-  closeout: '聚合与终态',
-})
-
-export const SERVER_JOB_ROLE_HELP = Object.freeze({
-  orchestration: '确定范围或准备环境，本身不代表测试覆盖耗时。',
-  execution: '实际运行检查、测试或构建，是性能优化的主要对象。',
-  aggregate: '核对子 Job 回执并形成领域结论，不代表前序测试只耗时这么久。',
-  terminal: '核对最终证据并决定整条 CI 是否可信通过。',
-})
-
-export const SERVER_JOB_GROUP_HELP = Object.freeze({
-  preparation: '先确定本次验证范围并准备统一运行环境。',
-  static: '尽早检查脚本和配置中的静态问题。',
-  node: '验证 Node 工具、发布合同以及共享检查。',
-  resource: '验证会占用进程、端口或临时数据库的敏感场景及清理。',
-  web: '分别完成前端代码检查与生产构建。',
-  server: '验证 Schema、存量升级、Go 测试构建和关键 PostgreSQL 合同。',
-  browser: '复用同一提交的前端构建，验证浏览器主路径。',
-  security: '检查 Go 依赖中的可达漏洞。',
-  other: '当前流水线已运行，但尚未归入既有业务阶段。',
-  closeout: '只核对前序回执并形成聚合或最终结论。',
-})
-
-export const SERVER_JOB_ATTENTION = Object.freeze({
-  critical: Object.freeze({ label: '超过 120 秒', color: 'error' }),
-  review: Object.freeze({ label: '超过 90 秒', color: 'warning' }),
-  regressed: Object.freeze({ label: '较中位数变慢', color: 'warning' }),
-  queued: Object.freeze({ label: '等待偏长', color: 'processing' }),
-  aggregate_slow: Object.freeze({ label: '汇总偏慢', color: 'warning' }),
-  unstable: Object.freeze({ label: '有失败或重试', color: 'warning' }),
-  healthy: Object.freeze({ label: '正常', color: 'success' }),
-})
-
-export function qualityGateViewStatus(summary, view, summaryError) {
-  if (view !== 'server') return summary?.status
-  const evidence = summary?.serverEvidence
-  if (!evidence) {
-    return summaryError
-      ? {
-          tone: 'error',
-          title: 'GitLab CI 页面状态读取失败',
-          description: summaryError,
-          recommendation: '确认当前工作台服务可用后刷新状态。',
-          notProven: [],
-        }
-      : {
-          tone: 'info',
-          title: 'GitLab CI 正在读取服务器证据',
-          description: '正在读取当前提交的 GitLab CI 证据。',
-          recommendation: '',
-          notProven: [],
-        }
-  }
-  const status =
-    SERVER_EVIDENCE_STATUS[evidence.status] ||
-    SERVER_EVIDENCE_STATUS.unavailable
-  return {
-    tone: status.alert,
-    title: `GitLab ${status.label}`,
-    description: evidence?.message || '正在读取当前提交的 CI 证据。',
-    recommendation:
-      evidence?.status === 'passed'
-        ? '未提交改动请在本地开发机使用“本机诊断”。'
-        : evidence?.status === 'docs_passed'
-          ? '发布前在 GitLab 新建 main 流水线，设置 QA_MODE=full。'
-          : evidence?.status === 'running'
-            ? '等待当前流水线结束。'
-            : evidence?.status === 'missing'
-              ? '等待该提交触发 CI。'
-              : evidence?.status === 'failed'
-                ? '查看未通过的 Job，修复后重新验证。'
-                : '先恢复 GitLab 读取链路，再刷新状态。',
-    notProven: evidence?.notProven || [],
-  }
+// 与测试策略的受影响范围对应。计数来自选测计划，不能推断执行次数或覆盖率。
+const selectionLabels = {
+  T0: '静态检查',
+  T1: '文档与边界',
+  T2: '数据结构与迁移',
+  T3: '领域逻辑',
+  T4: '接口与权限',
+  T5: '页面与浏览器',
+  T6: '配置与导入',
+  T7: '业务集成',
+  T8: '发布与恢复',
+  LOCAL_FULL: '本地完整门禁',
 }
 
-export function serverHistoryFailureLabel(jobName) {
-  return jobName || '—'
+export function plannedChecks(plan) {
+  const scopes = new Set([...plan.affectedScopes, ...plan.commands.map(({ scope }) => scope), ...plan.followUps.map(({ scope }) => scope)])
+  return Array.from(scopes, (key) => ({
+    key,
+    label: selectionLabels[key],
+    checks: plan.commands.filter(({ scope }) => scope === key).length,
+    reviews: plan.followUps.filter(({ scope }) => scope === key).length,
+  }))
 }
 
-export function serverHistoryJobStatusLabel(job) {
-  if (SERVER_JOB_STATUS[job.conclusion]) {
-    return SERVER_JOB_STATUS[job.conclusion]
+// 选测只描述范围。源码身份或读取状态不同的诊断不能转成当前结论。
+export function diagnosticVerdict({ summary, operation, plan, failed, pending, planFailed }) {
+  const identity = summary?.repository
+  const aligned = Boolean(identity && plan && ['commit', 'fingerprint', 'dirty'].every((key) => plan.repository[key] === identity[key]))
+  const currentPlan = aligned && !pending && !failed && !planFailed ? plan : null
+  const current = operation?.displayContext === 'current-operation' || operation?.displayContext === 'current-proof'
+  const running = operation && DEV_QUALITY_GATE_ACTIVE_STATUSES.includes(operation.status)
+  const state = (title, advice, tone = 'default') => ({ title, advice, tone, plan: currentPlan })
+  if (failed) return state('当前状态未核实', '下方记录仅供追溯。', 'error')
+  if (!summary || pending) return state('正在核对本次改动', '匹配工作区、验证范围和已有回执。', 'processing')
+  if (running) return state('诊断进行中', '自动跟踪进度，结束后更新结果。', 'processing')
+  if (plan && !aligned) return state('工作区已变化', '选测计划与诊断版本不一致，需重新核对。', 'warning')
+  if (current && operation.status === 'failed') return state('本次诊断未通过', operation.firstFailure || '先排查失败阶段。', 'error')
+  if (current && terminalEvidence(operation).cleanup.status === 'failed') return state('清理未完成', '优先核实隔离资源回收情况。', 'error')
+  if (current && operation.status === 'passed' && operation.receipt?.status === 'passed' && terminalEvidence(operation).cleanup.status === 'passed') {
+    return state('当前版本已有通过回执', '相同范围无需重跑，交付状态单独核实。', 'success')
   }
-  if (job.status === 'in_progress') return '运行中'
-  if (['queued', 'waiting', 'requested', 'pending'].includes(job.status)) {
-    return '等待运行'
-  }
-  if (job.status === 'completed') return '已结束'
-  return '状态未证明'
-}
-
-export function serverJobFlowGroup(job) {
-  if (job?.role === 'orchestration') return 'preparation'
-  if (job?.group === 'pipeline') return 'closeout'
-  return job?.group || 'other'
+  if (current) return state('本次结果未证明', operation.firstFailure || '未取得完整的通过回执和清理结果。', 'warning')
+  if (planFailed) return state('选测范围读取失败', '保留已有诊断，重读后再判断。', 'warning')
+  if (!plan) return state('正在匹配检查范围', '读取已有记录，不启动测试。', 'processing')
+  if (summary.busy?.active) return state('其他验证进行中', '同一执行通道暂不重复安排。', 'processing')
+  if (!plan.changedCount) return state('当前没有待验证改动', '提交结果以对应流水线为准。')
+  if (!summary.environment?.disposableDatabaseReady) return state('隔离环境未就绪', '涉及数据库的诊断暂时受阻。', 'warning')
+  return plan.localGate === 'full'
+    ? state('涉及完整验证', '如需执行完整诊断，Codex 会在会话中单独请求授权。', 'warning')
+    : state('已按改动选测', '选测计划仅说明范围，结果以当前版本的回执为准。', 'processing')
 }

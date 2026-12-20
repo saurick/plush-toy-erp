@@ -1,5 +1,6 @@
 import { Remarkable } from 'remarkable'
 import { extractMarkdownAnchorIds } from '../../common/components/markdown/anchors.mjs'
+import { formatBusinessGraphLabel } from '../../common/components/diagram/mermaidGraph.mjs'
 
 export const DEV_PROJECT_SKILLS_API = '/__dev/api/project-skills'
 
@@ -50,6 +51,7 @@ const DIRECTION = /^flowchart (LR|RL|TB|TD|BT)$/u
 const DECLARATION = /^([A-Za-z][A-Za-z0-9_]*)(?:\["[^"]+"\]|\{"[^"]+"\}|(\(\["[^"]+"\]\)))$/u
 const EDGE = /^([A-Za-z][A-Za-z0-9_]*)\s+-->\s*(?:\|([^|]+)\|\s*)?([A-Za-z][A-Za-z0-9_]*)$/u
 const INIT = /^%%\{init:\s*(\{.*\})\}%%$/u
+const MAINLINE = /^%%\s*mainline:\s*((?:[A-Za-z][A-Za-z0-9_]*\s+)+[A-Za-z][A-Za-z0-9_]*)$/u
 const GRAPH_SPACING = new Set(['rankSpacing', 'nodeSpacing', 'padding'])
 
 function isGraphComment(line) {
@@ -74,9 +76,15 @@ function readExecutionGraph(chart, nodes, issue) {
   const stopIds = []
   const edges = []
   const edgeCounts = new Map()
+  let mainline = []
   if (!direction) issue('direction', '流程图需要显式方向')
   for (const [index, original] of lines.entries()) {
     const line = original.trim()
+    const mainlineDeclaration = MAINLINE.exec(line)
+    if (mainlineDeclaration) {
+      if (mainline.length) issue('mainline', '主线只声明一次')
+      mainline = mainlineDeclaration[1].split(/\s+/u)
+    }
     if (!line || isGraphComment(line)) continue
     const declaration = DECLARATION.exec(line)
     if (declaration) {
@@ -94,16 +102,14 @@ function readExecutionGraph(chart, nodes, issue) {
     const [, from, label = '', to] = edge
     const condition = label.trim()
     const pair = `${from}:${to}`
-    const count = edgeCounts.get(pair) || 0
-    edgeCounts.set(pair, count + 1)
+    edgeCounts.set(pair, (edgeCounts.get(pair) || 0) + 1)
     const id = `SkillEdge${edges.length}`
-    const key = count ? `${pair}:${count}` : pair
     if ((label && !condition) || edges.some((item) =>
       item.from === from && item.to === to && item.condition === condition
     )) {
       issue('edge-condition', `连线 ${from} → ${to} 的条件为空或重复`)
     }
-    edges.push({ id, key, from, to, condition })
+    edges.push({ id, key: pair, from, to, condition })
     lines[index] = original.replace('-->', `${id}@-->`)
   }
 
@@ -127,6 +133,12 @@ function readExecutionGraph(chart, nodes, issue) {
   }
 
   const entry = [...declarations][0]
+  const mainlinePairs = new Set(mainline.slice(1).map((to, index) => `${mainline[index]}:${to}`))
+  if (mainline.length && (mainline[0] !== entry || new Set(mainline).size !== mainline.length ||
+    stopIds.includes(mainline.at(-1)) || outgoing.get(mainline.at(-1))?.length ||
+    [...mainlinePairs].some((pair) => edgeCounts.get(pair) !== 1))) {
+    issue('mainline', '主线从入口沿唯一连线到达正常终点')
+  }
   const reachable = new Set(entry ? [entry] : [])
   for (const id of reachable) {
     for (const destination of outgoing.get(id)) reachable.add(destination)
@@ -140,6 +152,93 @@ function readExecutionGraph(chart, nodes, issue) {
     stopIds,
     nodeCount: declarations.size,
     reachableCount: reachable.size,
+  }
+}
+
+export function buildProjectSkillReadingChart({ chart, entry, edges, stopIds }) {
+  const original = chart.split(/\r?\n/u)
+  const mainline = original.map((line) => MAINLINE.exec(line.trim())).find(Boolean)?.[1].split(/\s+/u) || []
+  const mainlinePairs = new Set(mainline.slice(1).map((to, index) => `${mainline[index]}:${to}`))
+  const edgeById = new Map(edges.map((edge) => [edge.id, edge]))
+  const outgoing = new Map()
+  for (const { from, to } of edges) {
+    if (!outgoing.has(from)) outgoing.set(from, [])
+    outgoing.get(from).push(to)
+  }
+  const lines = original
+    .filter((line) => !/^\s*class \S+ (?:diagramConditionWire|diagramReturnWire|diagramBranchTerminal)\s*$/u.test(line))
+    .map((line) => {
+      const edge = edgeById.get(line.match(/\b(SkillEdge\d+)@-->/u)?.[1])
+      if (!edge) return line
+      const caption = edge.condition ? `|"${formatBusinessGraphLabel(edge.condition, 22)}"|` : ''
+      return `  ${edge.from} ${edge.id}@-->${caption} ${edge.to}`
+    })
+  const bypassByDestination = new Map()
+  for (const edge of edges) {
+    if (!bypassByDestination.has(edge.to)) {
+      // A mandatory earlier step is a return destination on every path to this step.
+      const bypass = new Set(edge.to === entry ? [] : [entry])
+      for (const from of bypass) {
+        for (const to of outgoing.get(from) || []) {
+          if (to !== edge.to) bypass.add(to)
+        }
+      }
+      bypassByDestination.set(edge.to, bypass)
+    }
+    const isReturn = !bypassByDestination.get(edge.to).has(edge.from) && !stopIds.includes(edge.to)
+    if (isReturn) lines.push(`  class ${edge.id} diagramReturnWire`)
+    else if (edge.condition && !mainlinePairs.has(`${edge.from}:${edge.to}`)) lines.push(`  class ${edge.id} diagramConditionWire`)
+  }
+  if (stopIds.length) lines.push(`  class ${stopIds.join(',')} diagramBranchTerminal`)
+  return lines.join('\n')
+}
+
+// 服务端解析原文与浏览器推演的生命周期不同。双方用同一份连线判断可选路线，
+// 不让刷新后的页面依赖常驻开发服务启动时计算的展示字段。
+export function checkProjectSkillRoutes(topic) {
+  if (topic.check.status !== 'ok') return topic
+  const { entry, nodes, stopIds } = topic
+  // 从实际连线恢复阅读标识，避免重复起终点的书签随排列次序指向另一条件。
+  // 条件中的逗号须与网址的路径分隔符区分。
+  const edges = topic.edges.map((edge) => {
+    const pair = `${edge.from}:${edge.to}`
+    const parallel = topic.edges.some((other) =>
+      other !== edge && other.from === edge.from && other.to === edge.to
+    )
+    const key = parallel ? `${pair}:condition:${encodeURIComponent(edge.condition)}` : pair
+    return { ...edge, key }
+  })
+  const errors = []
+  const issue = (code, message) => errors.push({ code, message })
+  const terminals = []
+  for (const { id } of nodes) {
+    const options = edges.filter(({ from }) => from === id)
+    if (!options.length) terminals.push(id)
+    if (options.length > 1 && options.some(({ condition }) => !condition)) {
+      issue('branch-condition', `步骤 ${id} 有多条去路，请为每条连线写明条件`)
+    }
+    if (options.length === 1 && options[0].condition) {
+      issue('single-condition', `步骤 ${id} 只有一个条件，请补充另一种结果或改为直达`)
+    }
+  }
+  const endCount = terminals.filter((id) => !stopIds.includes(id)).length
+  if (!endCount) {
+    issue('missing-end', `从入口 ${entry} 无法到达正常终点，请补充完成或交接路径`)
+  } else {
+    // 允许回接，但另一条能正常结束的分支不能掩盖没有出口的循环。
+    const canFinish = new Set(terminals)
+    for (const id of canFinish) {
+      for (const { from, to } of edges) {
+        if (to === id) canFinish.add(from)
+      }
+    }
+    const trapped = nodes.map(({ id }) => id).filter((id) => !canFinish.has(id))
+    if (trapped.length) issue('no-exit', `以下步骤无法到达正常终点或停止点：${trapped.join('、')}`)
+  }
+  return {
+    ...topic,
+    edges,
+    check: { ...topic.check, status: errors.length ? 'failed' : 'ok', errors, endCount },
   }
 }
 
@@ -189,7 +288,7 @@ function readExecutionTopic(tokens, anchors) {
 
   const { nodeCount, reachableCount, ...graph } = readExecutionGraph(chart, nodes, issue)
   const check = { status: errors.length ? 'failed' : 'ok', nodeCount, reachableCount, edgeCount: graph.edges.length, errors }
-  return { id, title, summary, nodes, ...graph, check }
+  return checkProjectSkillRoutes({ id, title, summary, nodes, ...graph, check })
 }
 
 export function inspectProjectSkillExecutionGuides(source = '') {
@@ -223,10 +322,6 @@ export function inspectProjectSkillExecutionGuides(source = '') {
     }
   }
   return { topics, errors }
-}
-
-export function projectSkillConditionLabel(edge, nodes) {
-  return edge.condition || nodes.find(({ id }) => id === edge.to)?.label
 }
 
 export function resolveProjectSkillRoute(topic, choices = []) {

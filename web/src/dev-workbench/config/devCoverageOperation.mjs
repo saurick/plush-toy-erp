@@ -1,8 +1,4 @@
-import { createDevOperationUUID } from './devOperationIdentity.mjs'
-
 export const DEV_COVERAGE_API_PATH = '/__dev/api/qa/coverage'
-export const DEV_COVERAGE_SESSION_API_PATH = `${DEV_COVERAGE_API_PATH}/session`
-export const DEV_COVERAGE_ACTION_API_PATH = `${DEV_COVERAGE_API_PATH}/actions`
 export const DEV_COVERAGE_OPERATION_API_PREFIX = `${DEV_COVERAGE_API_PATH}/operations`
 
 export const DEV_COVERAGE_OPERATION_KIND =
@@ -21,8 +17,6 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 const COMMIT_PATTERN = /^[0-9a-f]{40,64}$/u
 const HASH_PATTERN = /^[0-9a-f]{64}$/u
-const IDEMPOTENCY_PATTERN =
-  /^coverage:collect:baseline:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 
 const STAGE_META = Object.freeze({
   queued: Object.freeze({
@@ -227,7 +221,7 @@ export function getDevCoverageOperationPresentation(operation) {
       terminal: false,
       label: '尚未发起采集',
       tone: 'default',
-      stageLabel: '等待一键采集',
+      stageLabel: '尚无采集阶段',
       step: 0,
       totalSteps: 11,
       percentage: 0,
@@ -276,82 +270,10 @@ async function readJsonResponse(response) {
   return payload
 }
 
-export function createDevCoverageIdempotencyKey({
-  randomUUID = () => createDevOperationUUID(),
-} = {}) {
-  const value = randomUUID()
-  if (!UUID_PATTERN.test(value)) {
-    throw new Error('无法生成覆盖采集请求标识')
-  }
-  return `coverage:collect:baseline:${value}`
-}
-
 export function createDevCoverageOperationClient({
   fetchImpl = (...args) => globalThis.fetch(...args),
 } = {}) {
-  async function readSession(signal) {
-    const response = await fetchImpl(DEV_COVERAGE_SESSION_API_PATH, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-      credentials: 'same-origin',
-      signal,
-    })
-    const payload = await readJsonResponse(response)
-    assertExactKeys(
-      payload,
-      ['apiPath', 'csrfToken', 'kind'],
-      'coverage session'
-    )
-    if (
-      payload.kind !== 'plush.dev-qa-coverage-session' ||
-      payload.apiPath !== DEV_COVERAGE_API_PATH ||
-      typeof payload.csrfToken !== 'string' ||
-      payload.csrfToken.length < 32 ||
-      payload.csrfToken.length > 128
-    ) {
-      throw createRequestError()
-    }
-    return payload.csrfToken
-  }
-
   return {
-    async start(idempotencyKey, { signal } = {}) {
-      if (!IDEMPOTENCY_PATTERN.test(String(idempotencyKey || ''))) {
-        throw new Error('覆盖采集请求标识无效')
-      }
-      const csrfToken = await readSession(signal)
-      const response = await fetchImpl(DEV_COVERAGE_ACTION_API_PATH, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken,
-        },
-        body: JSON.stringify({
-          action: 'collect',
-          payload: { idempotencyKey },
-        }),
-        cache: 'no-store',
-        credentials: 'same-origin',
-        signal,
-      })
-      const payload = await readJsonResponse(response)
-      assertExactKeys(
-        payload,
-        ['action', 'operation', 'reused', 'kind'],
-        'coverage action result'
-      )
-      if (
-        payload.kind !== 'plush.dev-qa-coverage-action-result' ||
-        payload.action !== 'collect' ||
-        typeof payload.reused !== 'boolean'
-      ) {
-        throw createRequestError()
-      }
-      return normalizeDevCoverageOperation(payload.operation)
-    },
-
     async read(operationId, { signal } = {}) {
       if (!UUID_PATTERN.test(String(operationId || ''))) {
         throw new Error('覆盖采集任务标识无效')
@@ -373,7 +295,8 @@ export function createDevCoverageOperationClient({
         'coverage operation result'
       )
       if (
-        payload.kind !== 'plush.dev-qa-coverage-operation-result'
+        payload.kind !== 'plush.dev-qa-coverage-operation-result' ||
+        payload.operation?.id !== operationId
       ) {
         throw createRequestError()
       }

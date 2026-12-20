@@ -1,5 +1,6 @@
 import React from 'react'
-import { Alert, Button, Spin, Tag } from 'antd'
+import { Alert, Button, Spin } from 'antd'
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import { WORKFLOW_TASK_RECEIPT_OUTCOMES, workflowTaskRecordedResult } from '../../utils/workflowTaskReceipt.mjs'
 import { getWorkflowTaskStatusMeta } from '../../utils/workflowTaskBoard.mjs'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
@@ -35,7 +36,7 @@ export default function WorkflowTaskReceipt({ task: sourceTask, events = [], sta
       <header className="workflow-task-receipt__header">
         <div className="workflow-task-receipt__heading">
           <h2>{title || (state === 'loading' ? '正在读取办理结果' : '尚无办理结果')}</h2>
-          <Tag color={failed ? 'red' : unknown ? 'orange' : taskReadPending ? 'default' : status.color}>{taskReadPending ? '任务状态待确认' : outcomeStatus}</Tag>
+          <BusinessStatusTag color={failed ? 'red' : unknown ? 'orange' : taskReadPending ? 'default' : status.color}>{taskReadPending ? '任务状态待确认' : outcomeStatus}</BusinessStatusTag>
         </div>
         <p className="workflow-task-receipt__source">{getWorkflowTaskDisplayName(task)}</p>
       </header>

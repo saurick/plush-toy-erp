@@ -11,7 +11,7 @@
 <!-- dev-docs:cards -->
 
 - [可交互设计](/__dev/ui-design) 打开桌面、岗位手机或登录入口，实际操作关键步骤和返回。
-- [组件样例](/__dev/ui-design?page=controls) 按用途打开共享组件，查默认、失败与恢复反馈。
+- [组件样例](/__dev/ui-design?page=controls) 按用途查找，也可以直接查看[电脑版](/__dev/ui-design?page=controls&controlDevice=desktop)或[手机版](/__dev/ui-design?page=controls&controlDevice=mobile)，两端都包含通用样例。
 - [交互设计说明](交互设计说明.md) 查任务、页面结构、动作和数据的正式交互合同。
 - [设计依据](设计依据.md) 比较布局、密度、可访问性与操作范围的取舍。
 
@@ -29,10 +29,11 @@
 | 为什么这样安排布局和动作 | [设计依据](设计依据.md) |
 | 共享组件与组合用法 | 工作台“交互设计 → 组件样例” |
 | 效能工作台页面组合与任务验收 | [工作台页面组合](交互设计说明.md#workbench-patterns)，可在[设计说明](/__dev/ui-design?view=specification&read=reference#workbench-patterns)打开各类型的实际页面 |
-| 选择工程任务的条件、路线与停止点 | [项目 Skill 实际页面](/__dev/project-skills) · [路径与检查状态](交互设计说明.md#workbench-project-skill-guidance) |
-| 核对测试数据的环境、准备条件和回执 | [测试数据](/__dev/data-preparation) · [覆盖范围](/__dev/data-preparation?view=coverage) · [执行记录](/__dev/data-preparation?view=receipts) |
-| 实际接口架构图与来源查阅 | [系统架构](/__dev/integration?view=architecture&architectureTab=system) · [业务链路](/__dev/integration?view=architecture) · [采购入库请求时序](/__dev/integration?view=architecture&architecture=sequence) |
-| 两端界面值的含义、条件变化与布局原因 | 工作台“交互设计 → 设计说明 → 工作中心” |
+| 查看工程任务的流程图、分支和步骤依据 | [项目 Skill 实际页面](/__dev/project-skills) · [图形与步骤查阅](交互设计说明.md#workbench-project-skill-guidance) |
+| 查登记样本和数据准备结果 | [样本覆盖](/__dev/testing?view=data-coverage) · [数据准备记录](/__dev/testing?view=data-records) |
+| 按环境核对交付结果 | [交付概览](/__dev/delivery) · [环境核验](/__dev/testing?view=server&section=targets) · [发布记录](/__dev/version-center?view=history) |
+| 实际接口架构图与来源查阅 | [系统架构](/__dev/integration?view=architecture&architectureTab=system) · [业务链路](/__dev/integration?view=architecture) · [采购入库请求时序](/__dev/integration?view=architecture&architecture=sequence&chain=purchase_to_inventory) |
+| 两端界面值的含义、条件变化与布局原因 | [工作中心](/__dev/ui-design?view=specification&topic=task-cards)的八个问题 |
 
 核对反馈时可在[操作反馈样例](/__dev/ui-design?page=controls&control=feedback)比较普通成功与可关闭的复制提示，在[反馈图解](/__dev/ui-design?view=rationale&topic=feedback)连续点选 Toast 查看叠放。弹窗的尺寸和留白见[弹窗图解](/__dev/ui-design?view=specification&topic=dialogs)和[结构与留白的取舍](/__dev/ui-design?view=rationale&topic=dialogs)。
 
@@ -40,17 +41,28 @@
 
 “补充说明”（`/__dev/ui-design?page=controls&control=help`）直接操作共享 `SupplementalHelp`、业务短说明、生产路线步骤、库存口径、外观对比和完整页面帮助，核对悬停、键盘、点按固定、单个展开及弹窗内 Esc；输入草稿与警告保持可见，样例不写业务数据或账号偏好。
 
-在[电脑版任务管理](/__dev/ui-design?page=desktop&erp=%2Ferp%2Ftask-board)或[手机版岗位任务](/__dev/ui-design?page=mobile-tasks&role=warehouse)打开一项任务，从任务概况向下浏览。点标题旁的 ⓘ 查看范围，有流程时可查看步骤，返回后可查同单任务和订单环节。
+在[采购收货单的可交互设计](/__dev/ui-design?page=desktop&erp=%2Ferp%2Fwarehouse%2Finbound)通过「ⓘ → 这页怎么用」核对采购收货帮助和共用步骤图。点动作名查看输入、办理岗位和结果。
+
+在[电脑版任务管理](/__dev/ui-design?page=desktop&erp=%2Ferp%2Ftask-board)或[手机版岗位任务](/__dev/ui-design?page=mobile-tasks&role=warehouse)打开一项任务，核对当前责任与待办。点「任务资料」查单据字段，返回后展开相关工作，切换分类并就地核对环节与责任。
 
 ## 怎样阅读 / Reading
 
-1. 打开 `/__dev/ui-design` 的「设计规范」。[设计说明](/__dev/ui-design?view=specification)从「全端任务与成品入库」开始，可试用清空筛选、日历日期和截止条件冲突三个问题，再打开对应规则。示例只在阅读页内演示。
-2. 用目录栏里的「图解主题」或「章节目录」找入口。打开带小节的章节后先选要读的一条，需要连续核对时再点「查看整章正文」。「正式原文」在文档页直接定位当前章或小节，可复制地址分享。图解下方的「查阅规则」也可打开对应小节。
-3. 在任一页签搜索可找当前页签的图解及两份文档的标题和正文。规则结果标明所属页签与命中位置。从结果打开规则只显示命中的小节，可返回结果，再回到搜索前的阅读位置。清除搜索恢复原目录。工作中心图解与「工作中心布局的取舍」也可以往返。
+[设计规范](/__dev/ui-design?view=specification)默认打开「间距与密度」。从左栏选主题，在正文标题旁切换「设计说明」和「设计依据」。「查阅规则」定位对应小节。[状态筛选](/__dev/ui-design?view=specification&topic=filters)、[单据明细](/__dev/ui-design?view=specification&topic=lines)和[工作台布局](/__dev/ui-design?view=specification&topic=workbench)可直接操作，点「组件用法」查完整样例。
 
-目录与正文独立滚动。窄屏可以在正文上方展开目录，查询时直接显示搜索结果。选中的章和小节同步标出。图解、本章、所选规则和搜索词可随链接打开或刷新。
+| 分类 | 查阅入口 |
+| --- | --- |
+| 基础视觉 | [间距与密度](/__dev/ui-design?view=specification&topic=spacing)、平面与层次、文字与对齐 |
+| 页面布局 | 页面骨架、容器选择、[弹窗结构与尺寸](/__dev/ui-design?view=specification&topic=dialogs) |
+| 数据展示 | [数据与可视化](/__dev/ui-design?view=specification&topic=data)、查找与返回、状态筛选与数量 |
+| 交互与反馈 | 提示方式、[提交与恢复](/__dev/ui-design?view=specification&topic=submission)、关闭与焦点、读取失败 |
+| 多端适配 | [窄屏与动效](/__dev/ui-design?view=specification&topic=responsive) |
+| 业务场景 | [工作中心](/__dev/ui-design?view=specification&topic=task-cards)、[全端任务与成品入库](/__dev/ui-design?view=specification&topic=fulfillment)、单据明细编辑、效能工作台 |
 
-可从[查找、下钻与返回](/__dev/ui-design?view=specification&topic=navigation)试一次查询与返回；从[整页、弹窗与抽屉](/__dev/ui-design?view=specification&topic=forms)切换并操作对应样例；从[状态与异常恢复](/__dev/ui-design?view=specification&topic=states)对照首次读取、同条件刷新与失败重试。编号、流程和对照的选用见[图解阅读](交互设计说明.md#图解阅读--illustrated-reading)。
+- **按问题看**。[流程跟踪](/__dev/ui-design?view=specification&topic=work-tracking&point=footer)可切换电脑和手机，比较从列表、任务进入时的返回去向与底栏操作。全端任务与成品入库可试用清空筛选、日历日期和截止条件冲突，示例仅改变阅读页内的数据。
+- **按原文查**。点「完整章节」换到当前文档的目录，点「主题目录」切回。可选小节或「查看整章正文」，「正式原文」在文档页定位对应段落。
+- **按关键词找**。搜「分栏」先看容器选择，也可选「流程跟踪」。点「原文」查说明与依据的全部命中，点「看图解」切回。只命中原文时直接列出小节。后退回到结果，清空恢复原位置。窄屏搜索自动展开目录。
+
+可从[查找、下钻与返回](/__dev/ui-design?view=specification&topic=navigation)试一次查询与返回；按[详情查看与办理方式选择规范](交互设计说明.md#2-根据任务选择容器)决定是否保留“查看详情”，在[五种交互样例](/__dev/ui-design?view=specification&topic=forms)对照换行联动与双页独立查询；从[状态与异常恢复](/__dev/ui-design?view=specification&topic=states)对照首次读取、同条件刷新与失败重试。编号、流程和对照的选用见[图解阅读](交互设计说明.md#图解阅读--illustrated-reading)。
 
 ## 预览入口 / Previews
 
@@ -84,25 +96,26 @@
 
 有独立外观、状态或操作规则的通用入口提供组件样例。表单分区、明细行、选择栏和工具栏挂载点随完整任务展示。附件、流程进度和打印组件从选用表追溯到实际页面及专题，因为它们依赖单据和权限。Markdown 内容、其他图形和工作台页面样板沿用设计说明、可视化规范和实际工作台页面。
 
-从「组件样例」可以查看「数据表格」与「页签与视图」的共用控件。就近展开和查阅状态在[能力目录](/__dev/product-core)和[需求变更](/__dev/product-core?view=changes)核对。从变更行打开影响范围，在该记录内查决定版本并返回原影响。[标准节点库](/__dev/flow-explorer?library=all)可验证范围、搜索、分页以及图中定位的返回。流程和规则的图表组合可在[销售链动作合同](/__dev/flow-explorer?chain=sales_to_production)和[出货财务放行](/__dev/business-rules?flow=fact.shipment_finance_release)操作。
+从「组件样例」可以查看「数据表格」与「页签与视图」的共用控件。就近展开和查阅状态在[需求变更](/__dev/product-core)核对。从变更行打开影响范围，在该记录内查决定版本并返回原影响。[标准节点库](/__dev/flow-explorer?library=all)可验证范围、搜索、分页以及图中定位的返回。流程和规则的图表组合可在[销售链动作合同](/__dev/flow-explorer?chain=sales_to_production)和[出货财务放行](/__dev/business-rules?flow=fact.shipment_finance_release)操作。
 
-质量验证的页签层级和筛选返回可在[链路实测](/__dev/business-chain-audit)核对，表格与依据详情在[质量概览](/__dev/quality)和[用例规则](/__dev/testing?view=coverage&coverage=rules)操作。
+[门禁目录](/__dev/quality-gates?view=governance)可核对适用范围与证据，[改动缺口](/__dev/quality-gates?view=gaps)可从矩阵定位风险。质量验证的页签层级和筛选返回可在[链路实测](/__dev/business-chain-audit)核对，表格与依据详情在[质量概览](/__dev/quality)和[业务用例](/__dev/testing?view=coverage&coverage=rules)操作，场景联动在[链路用例](/__dev/testing?view=source-cases)核对。
 
 | 要核对什么 | 样例 |
 | --- | --- |
 | 单行输入、多行备注、搜索及筛选 | “录入与选值”里的“单行输入”“多行文本”，以及“搜索与筛选”里的“搜索框”“筛选下拉”。“组合样例”里的“筛选与搜索”可操作 `BusinessSearchInput`，“筛选浮层组合”可核对筛选按钮及条件面板 |
 | 表格排序、选行与翻页 | “数据表格”操作 `AppTable`。“分页”核对表格内分页、独立分页和仅上下页。 |
 | 产品图片预览 | 在“弹窗与抽屉 → 图片预览”操作 `BusinessImagePreview`，核对左右翻图、选款、缩放及关闭后焦点。支持按中文名或组件名搜索，可[直达样例](/__dev/ui-design?page=controls&control=product-image-preview) |
-| 订单详情同窗办理 | 在[电脑版销售订单](/erp/sales/project-orders/sales-orders)选择有待交明细的生效订单，验证 `BusinessDetailsModal` 内的申请、确认与返回。用原详情目录切回，核对页码、滚动位置和焦点。 |
+| 订单详情同窗办理 | 在[电脑版销售订单](/erp/sales/project-orders/sales-orders)选择有待交明细的生效订单，验证 `BusinessDetailsModal` 内的申请、确认与返回。返回详情后核对分区、页码、滚动位置和焦点。 |
+| 单据分区导航 | 在[采购订单预览](/__dev/ui-design?page=desktop&erp=%2Ferp%2Fpurchase%2Faccessories)的「外观与密度」切换目录与页签，再打开编辑、登记到货和查看详情。核对宽窄窗口、长弹窗与单物料到货的差异，以及详情底部「状态记录」的返回。 |
 | 产品附件缩略图与图片占位 | 搜 `ProductAttachmentThumbnail` 打开[产品附件缩略图](/__dev/ui-design?page=controls&control=product-attachment-thumbnail)，点击缩略图查看大图。搜 `BusinessImagePlaceholder` 打开[图片占位](/__dev/ui-design?page=controls&control=business-image-placeholder)，核对四种图片状态 |
 | 任务范围与单据汇总 | 在[任务管理](/erp/task-board)切换四个范围，核对快捷筛选的数量、清空和返回。在「任务查询」选「进行中」，打开「按单据汇总」并点单号。返回后核对原搜索、快捷条件和位置。正式入口复用内容页签、快捷筛选、任务搜索及 `AppPagination` |
-| 在任务详情核对资料和进度 | 在“可交互设计”的任务管理或手机版打开任务。查看任务进度默认展开的本任务，核对其他阶段的待办、受阻和已处理计数。展开明细、打开其他任务并返回，核对展开状态和位置。实际入口为[任务管理](/erp/task-board)和[手机岗位任务](/m/engineering/tasks) |
-| 目录定位与层级 | 在“导航与视图 → 目录导航”切换分级与一级目录，核对标题和跳转。在“设计说明 → 图解目录”核对分组开合，在[采购订单](/erp/purchase/accessories)详情核对一屏内容的目录 |
+| 在任务详情核对资料和进度 | 在“可交互设计”的任务管理或手机版打开任务。核对待办、已处理及受阻清单。展开相关行，核对分工与来源，确认仍在原任务。实际入口为[任务管理](/erp/task-board)和[手机岗位任务](/m/engineering/tasks) |
+| 目录定位与层级 | 在“导航与视图 → 目录导航”切换分级与一级目录，在“设计规范”核对主题与完整章节切换。对照[应收](/erp/finance/receivables)的单分区正文和[质检](/erp/production/quality-inspections)的多分区目录，核对跳转、窄栏和返回 |
 | 项目文档的章节和长表 | 打开[菜单与正式入口合同](../菜单与正式入口合同.md)。窄窗中用章节目录定位运行时真源，返回后核对阅读位置。键盘进入宽表后用方向键横向读完整行 |
 | 项目文档的结构化图 | 打开[系统六层职责](/__dev/visualization?figure=erp-layers)和[采购入库节点](/__dev/visualization?figure=purchase-inbound)，核对分组、入口、结果标签和不同主题下的可读性，从原文展开完整图并返回 |
 | 核心文档与其它资料 | 在[项目文档](/__dev/docs)从核心文档切换全部资料，再查一个后端专题。清除搜索后继续读同篇，旧书签打开对应的正式章节 |
 | 从规则找到接口方法 | 打开[JSON-RPC API 说明](../../../server/docs/api.md)，输入 `post_purchase_receipt`，读所选方法的请求、返回及业务域规则。回到原方法，再下载完整原文 |
-| 查看与导出流程图 | 在“导航与视图 → Mermaid 图表”操作共享查看器，核对默认适应全图、横纵向切换、缩放、全屏返回和导出 SVG。支持按组件名或图表用途搜索，也可[直达样例](/__dev/ui-design?page=controls&control=mermaid-diagram) |
+| 查看与导出流程图 | 在“导航与视图 → 图形查看器”操作共享查看器，核对默认适应全图、横纵向切换、缩放、全屏返回和导出 SVG。支持按 DiagramViewer、Mermaid 或图表用途搜索，也可[直达样例](/__dev/ui-design?page=controls&control=diagram-viewer) |
 | 按问题选图与读图 | 在[图形目录](/__dev/visualization)选「数据与架构」并搜「实体关系」，点击图名打开正式实体关系图，返回后核对筛选和焦点。再打开「规范」查证，关闭后回到触发按钮。也可从目录打开 ERP 六层职责图和采购入库节点图 |
 | 弹窗、抽屉与提示 | “业务编辑弹窗”“通用弹窗”“业务弹窗”“详情抽屉”“会话提示”各用正式组件。“抽屉内查看附件”核对逐层返回，“危险操作确认”核对动作前的后果、取消和确认，“操作反馈”核对动作后的消息和恢复 |
 | 切换、空提示和提醒 | “导航与视图”展示内容页签、受控页签条和分段选择，“搜索与筛选”展示筛选按钮及按钮组，“操作与反馈”展示空提示和数字提醒。“页签与视图”和“页面状态”用于组合核对。进度视图和二级内容在“受控页签条”操作 |
@@ -133,15 +146,14 @@
 
 ### 业务页说明与手册
 
-从[库存台账预览](/__dev/ui-design?page=desktop&erp=%2Ferp%2Fwarehouse%2Finventory)打开「这页怎么用」，确认办理、完成和交接仍在当前页；点「未预留数量」旁的 ⓘ 核对公式、来源和例子。也可在[组件样例](/__dev/ui-design?page=controls&control=help)核对键盘关闭、焦点恢复和草稿保留。[项目手册](../../manuals/README.md)从研发效能工作台阅读，实施交接使用离线包。
+在[库存台账预览](/__dev/ui-design?page=desktop&erp=%2Ferp%2Fwarehouse%2Finventory)点标题旁的 ⓘ 查看用途，再打开「这页怎么用」，确认办理、完成和交接仍在当前页；点「未预留数量」旁的 ⓘ 核对公式、来源和例子。也可在[组件样例](/__dev/ui-design?page=controls&control=help)核对键盘关闭、焦点恢复和草稿保留。[项目手册](../../manuals/README.md)从研发效能工作台阅读，实施交接使用离线包。
 
 ### 工作台与统计看什么
 
 | 预览 | 核对重点 | 事实边界 |
 | --- | --- | --- |
 | 效能工作台 | 先选目录、诊断、核验或阅读样板，再按“真实页面核对”中的任务独立验证导航与跨页操作 | 工作台页面使用共享组件。测试、部署和验收分别按对应证据核对 |
-| 进度看板 → 经营统计 | 交付、客户 / 产品维度、交期与币种、图表 / 表格、来源与返回、应收账龄 | 正式页面由服务端完整汇总，复用销售与财务字段权限 |
-| 手机版 → 进度 → 经营统计（管理岗） | 紧凑筛选、卡片和图表、来源卡与「再显示」 | 复用经营统计的查询和口径，手机按阅读顺序展示结果 |
+| 电脑版 → 进度看板 → 经营统计 | 交付、客户 / 产品维度、交期与币种、图表 / 表格、来源与返回、应收账龄 | 正式页面由服务端完整汇总，复用销售与财务字段权限 |
 
 ## 如何维护 / Maintenance
 
@@ -155,8 +167,8 @@
 
 | 阅读任务 | 维护入口 |
 | --- | --- |
-| 任务信息分区 | 在 [电脑版任务管理](/__dev/ui-design?page=desktop&erp=%2Ferp%2Ftask-board) 或 [手机版任务管理](/__dev/ui-design?page=mobile-tasks&role=engineering) 打开工程资料任务。在同一条任务查看本次流程，返回后展开相关任务及订单进度。任务概况与业务资料提供产品图、来源单号和字段内容 |
-| 独立任务与手机采购到货 | [三步职责与操作栏](交互设计说明.md#task-step-responsibilities)说明无关联时的短行，以及「登记采购到货」在手机任务内的逐项录入 |
+| 任务信息分区 | 在 [电脑版任务管理](/__dev/ui-design?page=desktop&erp=%2Ferp%2Ftask-board) 或 [手机版任务管理](/__dev/ui-design?page=mobile-tasks&role=engineering) 打开工程资料任务。有本次流程时核对「任务进度」的摘要和展开明细。展开「相关工作」，切换清单分类。任务概况与「任务资料」提供产品图、来源单号和字段内容 |
+| 独立任务与手机采购到货 | [三步职责与操作栏](交互设计说明.md#task-step-responsibilities)说明「任务资料」中的未关联说明，以及「登记采购到货」在手机任务内的逐项录入 |
 | 任务办理、关联进度、异常分支与返回 | [交互合同](交互设计说明.md#全端任务与成品入库--task-fulfillment) |
 | 当前优先与纵向流程的选择原因 | [设计依据](设计依据.md#全端任务与成品入库--task-fulfillment) |
 | 正式入库、质检、包装与发货条件 | [生产路线与 WIP 边界](../../architecture/生产工艺路线与在制品边界评审.md)及对应领域实现 |

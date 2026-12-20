@@ -19,13 +19,25 @@ var (
 	ErrSalesOrderExportTimeout = errors.New("sales order export read timed out")
 )
 
+const (
+	SalesWorkbookLines    = "lines"
+	SalesWorkbookDelivery = "delivery"
+)
+
+type SalesOrderExportResult struct {
+	Orders    []*SalesOrder
+	Items     []*SalesOrderItem
+	Shipments []*Shipment
+}
+
 type SalesOrderExportQuery struct {
-	Filter SalesOrderFilter
-	ID     int
+	Workbook string
+	Filter   SalesOrderFilter
+	ID       int
 }
 
 type SalesOrderExportRepo interface {
-	ExportSalesOrders(context.Context, SalesOrderExportQuery) ([]*SalesOrder, error)
+	ExportSalesOrders(context.Context, SalesOrderExportQuery) (*SalesOrderExportResult, error)
 }
 
 // BeginSalesOrderExport admits a bounded export preparation. The caller must
@@ -43,10 +55,10 @@ func (uc *SalesOrderUsecase) BeginSalesOrderExport(ctx context.Context) (context
 	}
 }
 
-func (uc *SalesOrderUsecase) ExportSalesOrders(ctx context.Context, query SalesOrderExportQuery) (orders []*SalesOrder, resultErr error) {
+func (uc *SalesOrderUsecase) ExportSalesOrders(ctx context.Context, query SalesOrderExportQuery) (result *SalesOrderExportResult, resultErr error) {
 	ctx, finish := startBusinessTrace(ctx, "sales_order.export")
 	defer func() { finish(resultErr) }()
-	if uc == nil || uc.repo == nil || query.ID < 0 {
+	if uc == nil || uc.repo == nil || query.ID < 0 || (query.Workbook != "" && query.Workbook != SalesWorkbookLines && query.Workbook != SalesWorkbookDelivery) {
 		return nil, ErrBadParam
 	}
 	repo, ok := uc.repo.(SalesOrderExportRepo)
@@ -62,8 +74,11 @@ func (uc *SalesOrderUsecase) ExportSalesOrders(ctx context.Context, query SalesO
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	orders, err = repo.ExportSalesOrders(ctx, query)
-	if err == nil && len(orders) > SalesOrderExportMaxRows {
+	result, err = repo.ExportSalesOrders(ctx, query)
+	if err == nil && (result == nil || result.Orders == nil) {
+		return nil, ErrBadParam
+	}
+	if err == nil && len(result.Orders) > SalesOrderExportMaxRows {
 		err = ErrSalesOrderExportLimit
 	}
 	if ctx.Err() != nil {
@@ -75,5 +90,5 @@ func (uc *SalesOrderUsecase) ExportSalesOrders(ctx context.Context, query SalesO
 	if err != nil {
 		return nil, err
 	}
-	return orders, nil
+	return result, nil
 }

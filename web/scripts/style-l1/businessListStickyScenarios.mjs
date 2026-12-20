@@ -6,6 +6,7 @@ import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { isTransparentColor, parseRgb } from './colorAssertions.mjs'
 import { openERPAppearance } from './themeAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { closeBusinessFormPage } from './businessFormPageAssertions.mjs'
 
 export async function assertStickyToolbarSurfaces(page, required = false) {
   const toolbars = page.locator('.erp-admin-content :is([data-page-table-toolbar], .erp-business-operation-panel.ant-card):visible')
@@ -290,8 +291,110 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
     actor_label: '布局测试管理员',
     target_label: `测试任务 ${index + 1}`,
   }))
+  const inventoryLots = Array.from({ length: 45 }, (_, index) => ({
+    id: 401 + index,
+    subject_type: 'MATERIAL',
+    subject_id: 1,
+    warehouse_id: 1,
+    lot_no: `LOT-RAIL-${index + 1}`,
+    status: 'ACTIVE',
+    received_at: 1790430000,
+  }))
 
   return [...scenarios, {
+    ...sales,
+    name: 'desktop-list-rail-workspace',
+    viewport: { width: 2560, height: 900 },
+    deviceScaleFactor: 1,
+    adminProfile: { erp_preferences: { appearance: { listOperationLayout: 'side' } } },
+    verify: async (page) => {
+      const root = page.locator('.erp-admin-content')
+      const left = root.locator('.erp-split-pane--left')
+      const right = root.locator('.erp-split-pane--right')
+      const toggle = (pane) => pane.getByRole('button', { name: /^(收起|展开)操作区$/u })
+      const openSplit = () => root.getByRole('button', { name: '分栏', exact: true }).click()
+      await expect(toggle(left)).toHaveAccessibleName('收起操作区')
+      await openSplit()
+      await right.getByRole('combobox', { name: '选择右栏页面' }).click()
+      await page.locator('.ant-select-dropdown:visible').getByText('销售订单', { exact: true }).click()
+      await expect(toggle(right)).toHaveAccessibleName('收起操作区')
+      await expect(toggle(left)).toHaveAccessibleName('收起操作区')
+      await right.locator('tr[data-row-key="20"] input').check()
+      await right.evaluate((pane) => { pane.scrollTop = 660 })
+      await waitForFiniteAnimations(page)
+      await toggle(right).click()
+      await expect(toggle(right)).toHaveAccessibleName('展开操作区')
+      await expect(toggle(left)).toHaveAccessibleName('收起操作区')
+      const readScroll = () => right.evaluate((pane) => pane.scrollTop)
+      const scrolled = await readScroll()
+      assert(scrolled > 500, '验证右栏处于滚动后的收起状态')
+      const rightBody = right.locator('.ant-table-body')
+      const rightHeader = right.locator('.ant-table-sticky-holder')
+      const rightColumn = await rightBody.evaluate((node) => {
+        node.scrollLeft = node.scrollWidth
+        return node.scrollLeft
+      })
+      assert(rightColumn > 0, '右栏需要横向滚动才能查看最后一列')
+      const assertIndependentColumns = async () => {
+        await expect.poll(() => rightBody.evaluate((node) => node.scrollLeft)).toBe(rightColumn)
+        await expect.poll(() => rightHeader.evaluate((node) => node.scrollLeft)).toBe(rightColumn)
+        assert.equal(await left.locator('.ant-table-body').evaluate((node) => node.scrollLeft), 0)
+      }
+      await assertIndependentColumns()
+      await page.setViewportSize({ width: 1920, height: 900 })
+      await expect(root.locator('[data-erp-list-operation-rail]')).toHaveCount(0)
+      await waitForFiniteAnimations(page)
+      await page.setViewportSize({ width: 2560, height: 900 })
+      await expect(toggle(right)).toHaveAccessibleName('展开操作区')
+      await expect(toggle(left)).toHaveAccessibleName('收起操作区')
+      await expect.poll(readScroll).toBe(scrolled)
+      await assertIndependentColumns()
+      await expect(left.locator('tr[data-row-key="20"] input')).not.toBeChecked()
+      const close = right.getByRole('button', { name: '收起分栏', exact: true })
+      // Preserve the current row when activating the page header by keyboard.
+      await close.evaluate((button) => button.focus({ preventScroll: true }))
+      await page.keyboard.press('Enter')
+      await expect(toggle(right)).toHaveCount(0)
+      await openSplit()
+      await expect(toggle(right)).toHaveAccessibleName('展开操作区')
+      await expect(right.locator('tr[data-row-key="20"] input')).toBeChecked()
+      await expect.poll(readScroll).toBe(scrolled)
+      await assertIndependentColumns()
+      await expect(toggle(left)).toHaveAccessibleName('收起操作区')
+    },
+  }, {
+    name: 'desktop-list-rail-permissions',
+    path: '/erp/system/permissions?tab=admins',
+    auth: 'admin',
+    adminProfile: { erp_preferences: { appearance: { listOperationLayout: 'side' } } },
+    viewport: { width: 1300, height: 900 },
+    verify: async (page) => {
+      for (const tab of ['员工账号', '审批责任']) {
+        const panel = page.locator('.erp-permission-page > [role="tabpanel"]:visible')
+        const rail = panel.locator('[data-erp-list-operation-rail]')
+        await page.getByRole('tab', { name: tab, exact: true }).click()
+        const table = panel.locator('.erp-business-data-table-card .ant-table-body')
+        await table.locator('tr[data-row-key]').first().waitFor()
+        await rail.waitFor()
+        await waitForFiniteAnimations(page)
+        const railBox = await rail.boundingBox()
+        const tableBox = await panel.locator('.erp-business-data-table-card .ant-table-wrapper').boundingBox()
+        assert(tableBox.x >= railBox.x + railBox.width && tableBox.y < railBox.y + railBox.height,
+          `${tab}的表格与侧栏并排显示`)
+        const previous = await table.evaluate((node) => {
+          node.scrollLeft = node.scrollWidth
+          return node.scrollLeft
+        })
+        assert(previous > 100, `${tab}列表应能横向查看后续列`)
+        await waitForFiniteAnimations(page)
+        await rail.getByRole('button', { name: '收起操作区', exact: true }).click()
+        await expect.poll(() => table.evaluate((node) => node.scrollLeft)).toBeLessThan(previous)
+        await rail.getByRole('button', { name: '展开操作区', exact: true }).click()
+        await expect.poll(() => table.evaluate((node) => node.scrollLeft)).toBe(previous)
+        await expect.poll(() => table.evaluate((node) => node.parentElement.querySelector('.ant-table-header').scrollLeft)).toBe(previous)
+      }
+    },
+  }, {
     ...sales,
     name: 'desktop-list-operation-layout',
     viewport: { width: 1920, height: 818 },
@@ -300,10 +403,11 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
       for (const [domain, methodName, key, rows] of [
         ['masterdata', 'list_customers', 'customers', customers],
         ['admin', 'audit_logs', 'events', auditEvents],
+        ['inventory', 'list_inventory_lots', 'inventory_lots', inventoryLots],
       ]) {
         await page.route(`**/rpc/${domain}`, async (route) => {
           const { id, method, params = {} } = route.request().postDataJSON()
-          if (method !== methodName) return route.fallback()
+          if (method !== methodName || Array.isArray(params.ids)) return route.fallback()
           const result = styleRpcResult(stylePaginatedRpcData(rows, key, params))
           return route.fulfill({ json: { jsonrpc: '2.0', id, result } })
         })
@@ -337,15 +441,18 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
         await page.mouse.wheel(0, 700)
         await expect.poll(() => root.evaluate((node) => node.scrollTop)).toBeGreaterThanOrEqual(target - 1)
       }
-      const readingRow = () => table.evaluate((node) => {
-        const edge = node.querySelector('.ant-table-sticky-holder').getBoundingClientRect().bottom
-        return [...node.querySelectorAll('.ant-table-tbody tr[data-row-key]')].find((row) => row.getBoundingClientRect().bottom > edge + 1)?.dataset.rowKey
+      const readingRow = () => root.evaluate((node) => {
+        const wrapper = [...node.querySelectorAll('.ant-table-wrapper')].find((entry) => entry.offsetHeight)
+        if (!wrapper) return null
+        const header = wrapper.querySelector('.ant-table-sticky-holder')
+        const edge = Math.max(node.getBoundingClientRect().top, wrapper.getBoundingClientRect().top, header?.getBoundingClientRect().bottom ?? 0)
+        return [...wrapper.querySelectorAll('.ant-table-tbody tr[data-row-key]')].find((row) => row.getBoundingClientRect().bottom > edge + 1)?.dataset.rowKey
       })
       const confirmSide = async () => {
         await page.waitForFunction(() => {
           const pane = document.querySelector('.erp-admin-content')
           const operations = pane.querySelector('[data-erp-list-operation-rail]')
-          const header = pane.querySelector('.ant-table-sticky-holder')
+          const header = [...pane.querySelectorAll('.ant-table-sticky-holder')].find((entry) => entry.offsetHeight)
           if (!operations || !header) return false
           const panel = operations.getBoundingClientRect()
           const head = header.getBoundingClientRect()
@@ -353,6 +460,67 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
           return pane.scrollTop > 300 && Math.abs(panel.top - top) <= 1 && Math.abs(head.top - top) <= 1 &&
             head.left >= panel.right && pane.scrollWidth <= pane.clientWidth + 1
         })
+      }
+      const verifyHorizontalReturn = async () => {
+        const body = table.locator('.ant-table-body')
+        const header = table.locator('.ant-table-sticky-holder')
+        const expectLeft = async (left) => {
+          await expect.poll(() => body.evaluate((node) => node.scrollLeft)).toBe(left)
+          await expect.poll(() => header.evaluate((node) => node.scrollLeft)).toBe(left)
+        }
+        const metrics = () => railToggle.evaluate((button) => {
+          const pane = button.closest('.erp-admin-content')
+          const body = pane.querySelector('.ant-table-body')
+          const rect = button.getBoundingClientRect()
+          return {
+            x: rect.x + rect.width / 2,
+            y: rect.y + rect.height / 2,
+            left: body.scrollLeft,
+            max: body.scrollWidth - body.clientWidth,
+            header: pane.querySelector('.ant-table-sticky-holder').scrollLeft,
+          }
+        })
+        await body.evaluate((node) => { node.scrollLeft = node.scrollWidth })
+        await waitForFiniteAnimations(page)
+        const before = await metrics()
+        await railToggle.click()
+        await waitForFiniteAnimations(page)
+        const collapsed = await metrics()
+        await railToggle.click()
+        await waitForFiniteAnimations(page)
+        const expanded = await metrics()
+        await writeFile(path.join(outputDir, 'list-rail-scroll-sales.json'), JSON.stringify({ before, collapsed, expanded }, null, 2))
+        assert(before.left > 0 && collapsed.max < before.left, '收起操作区使原列位置超出横向滚动范围')
+        assert(Math.abs(expanded.left - before.left) <= 1, `展开操作区后恢复正在查看的列：${JSON.stringify({ before, collapsed, expanded })}`)
+        assert(Math.abs(before.x - collapsed.x) <= 1 && Math.abs(before.y - collapsed.y) <= 1, '收起和展开图标在同一位置')
+        await expectLeft(before.left)
+        const firstRow = await readingRow()
+        await page.setViewportSize({ ...desktop, height: 480 })
+        await expect(root.locator('.ant-table-content')).toBeVisible()
+        await expect(railToggle).toHaveCount(0)
+        await expect.poll(readingRow).toBe(firstRow)
+        await page.setViewportSize(desktop)
+        await confirmSide()
+        await expect.poll(readingRow).toBe(firstRow)
+        await expectLeft(before.left)
+
+        await page.setViewportSize({ ...desktop, width: 1366 })
+        await confirmSide()
+        await body.evaluate((node) => { node.scrollLeft = node.scrollWidth })
+        await waitForFiniteAnimations(page)
+        await railToggle.click()
+        await expect(railToggle).toHaveAccessibleName('展开操作区')
+        await body.evaluate((node) => { node.scrollLeft = 75 })
+        await expectLeft(75)
+        await railToggle.click()
+        await expect(railToggle).toHaveAccessibleName('收起操作区')
+        await waitForFiniteAnimations(page)
+        await expectLeft(75)
+        await body.evaluate((node) => { node.scrollLeft = 0 })
+        await expectLeft(0)
+        await page.setViewportSize(desktop)
+        await confirmSide()
+        await expectLeft(0)
       }
       const verifyRailCollapse = async (view, fallbackSizes, verifyPageState) => {
         const preference = await page.evaluate(() => localStorage.getItem('admin_erp_preferences'))
@@ -415,10 +583,26 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
       await expect(table.locator('tr[data-row-key="20"] input')).toBeChecked()
       await verifyStickyToolbarFilter(page)
       await page.screenshot({ path: path.join(outputDir, 'desktop-list-operation-layout-sales.png') })
-      await verifyRailCollapse('sales', [{ width: 1120 }, { height: 600 }], async () => {
+      await verifyHorizontalReturn()
+      await expect.poll(readingRow).toBe(salesRow)
+      await toolbar.getByRole('button', { name: /新建订单$/u }).click()
+      const editor = page.locator('.erp-business-form-page:not([hidden])')
+      await editor.waitFor()
+      await waitForFiniteAnimations(page)
+      const editorGeometry = await editor.evaluate((node) => {
+        const layout = node.closest('.erp-business-page-layout')
+        const bounds = node.getBoundingClientRect()
+        return { width: bounds.width, available: layout.clientWidth, leftGap: bounds.left - layout.getBoundingClientRect().left }
+      })
+      assert(Math.abs(editorGeometry.width - editorGeometry.available) <= 1 && Math.abs(editorGeometry.leftGap) <= 1,
+        `编辑页释放列表侧栏占位：${JSON.stringify(editorGeometry)}`)
+      await closeBusinessFormPage(page, editor)
+      await confirmSide()
+      await expect.poll(readingRow).toBe(salesRow)
+      await verifyRailCollapse('sales', [{ width: 1120 }, { width: 720 }, { height: 600 }], async () => {
         await expect(search).toBeVisible()
         await expect(search).toHaveValue('SO-STICKY-')
-        await expect(table.locator('tr[data-row-key="20"] input')).toBeChecked()
+        await expect(root.locator('.erp-business-data-table-card tr[data-row-key="20"] input')).toBeChecked()
       })
 
       await page.setViewportSize({ ...desktop, width: 1120 })
@@ -430,6 +614,18 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
       await expect(railToggle).toHaveAccessibleName('收起操作区')
       await expect.poll(readingRow).toBe(salesRow)
       await expect(table.locator('tr[data-row-key="20"] input')).toBeChecked()
+
+      await page.setViewportSize({ ...desktop, width: 720 })
+      await expect(railToggle).toHaveCount(0)
+      await expect(root.locator('.ant-table-content')).toBeVisible()
+      await expect.poll(readingRow).toBe(salesRow)
+      await root.locator('.ant-table-wrapper').evaluate((wrapper) => { wrapper.scrollTop += 260 })
+      await waitForFiniteAnimations(page)
+      const narrowRow = await readingRow()
+      assert(narrowRow && narrowRow !== salesRow, '窄窗内继续向下阅读')
+      await page.setViewportSize(desktop)
+      await confirmSide()
+      await expect.poll(readingRow).toBe(narrowRow)
 
       await page.goto(new URL('/erp/master/partners/customers', page.url()).href)
       await expect(rail).toHaveCount(1)
@@ -474,6 +670,17 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
       await railToggle.press('Enter')
       await expect(auditOperation).toHaveAttribute('aria-pressed', 'true')
       await page.screenshot({ path: path.join(outputDir, 'desktop-list-operation-layout-audit.png') })
+
+      await page.goto(new URL('/erp/warehouse/inventory', page.url()).href)
+      await root.locator('[data-business-view-panel="balances"] .ant-table-sticky-holder').waitFor()
+      await toolbar.getByRole('tab', { name: '库存批次', exact: true }).click()
+      await root.locator('tr[data-row-key="lots-420"] input').check()
+      await scrollList()
+      await confirmSide()
+      await verifyRailCollapse('lots', [{ height: 600 }], async () => {
+        await expect(root.locator('tr[data-row-key="lots-420"] input')).toBeChecked()
+        await expect(toolbar.getByRole('tab', { name: '库存批次', exact: true })).toHaveAttribute('aria-selected', 'true')
+      })
     },
   }]
 }

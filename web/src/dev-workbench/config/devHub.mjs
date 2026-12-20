@@ -1,15 +1,14 @@
 import {
   DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
   DEV_BUSINESS_RULES_ROUTE,
-  DEV_BUSINESS_USABILITY_ROUTE,
   DEV_CUSTOMER_CONFIG_ROUTE,
   DEV_DATABASE_MIGRATION_ROUTE,
-  DEV_DATA_PREPARATION_ROUTE,
   DEV_DOCS_ROUTE,
   DEV_PROJECT_SKILLS_ROUTE,
   DEV_VISUALIZATION_ROUTE,
   DEV_DRILL_RECOVERY_ROUTE,
   DEV_HUB_ROUTE,
+  DEV_INFRASTRUCTURE_ROUTE,
   DEV_INTEGRATION_ROUTE,
   DEV_PERMISSION_RELATIONSHIPS_ROUTE,
   DEV_PRODUCT_CORE_ROUTE,
@@ -24,26 +23,23 @@ import {
 } from './devRoutes.mjs'
 
 export { DEV_HUB_ROUTE }
-export const DEV_HUB_PINNED_STORAGE_KEY = 'plush_erp_dev_hub_pinned_routes'
-export const DEV_HUB_MAX_PINNED_ITEMS = 5
 export const DEV_HUB_ALL_GROUP = 'all'
 
 export const DEV_HUB_ITEMS = Object.freeze([
   Object.freeze({
     key: 'product-core',
-    searchKeywords: Object.freeze(['产品内核']),
-    englishTitle: 'Product Capabilities',
+    searchKeywords: Object.freeze(['需求记录', '决定版本', '影响范围']),
+    englishTitle: 'Requirement Changes',
     group: '产品治理 / Product Governance',
     route: DEV_PRODUCT_CORE_ROUTE,
-    source: 'docs/product/产品能力进度台账.md',
-    truthSource: '唯一产品能力进度台账 / Product Capability Ledger',
-    status: '只读能力清单 / Read-only inventory',
+    source: 'web/dev-server/README.md',
+    truthSource: '工作台专用数据库中的需求记录和决定历史',
+    status: '需求记录与版本追溯',
     guardrails: Object.freeze([
-      '台账是唯一状态真源 / Ledger is the only status truth',
-      '产品事实不等于发布或验收 / Product fact is not release or UAT',
+      '确认需求不等于发布或验收',
       '不进生产构建 / No prod build',
     ]),
-    description: '能力范围与当前边界',
+    description: '登记需求、追溯决定版本和影响范围',
   }),
   Object.freeze({
     key: 'permission-relationships',
@@ -138,22 +134,16 @@ export const DEV_HUB_ITEMS = Object.freeze([
     description: '接口合同、授权、并发幂等与验证依据',
   }),
   Object.freeze({
-    key: 'business-usability',
-    englishTitle: 'Page Help Check',
-    group: '验证治理 / QA',
-    route: DEV_BUSINESS_USABILITY_ROUTE,
-    source: 'web/src/erp/config/businessUsabilityCatalog.mjs',
-    truthSource: '正式业务页面目录、业务链目录与岗位帮助内容',
-    status: '只读覆盖检查 / Read-only coverage',
-    guardrails: Object.freeze([
-      '统一解释目录 / Shared explanation catalog',
-      '不复制权限与岗位责任 / No duplicate access or role truth',
-      '岗位推荐不代表实际权限 / Help recommendations do not grant access',
-      '不写业务状态 / No business writes',
-      '不进生产构建 / No prod build',
-    ]),
-    description:
-      '查业务页面的说明缺口',
+    key: 'infrastructure',
+    englishTitle: 'Network and Storage',
+    group: '研发资源 / Development Resources',
+    route: DEV_INFRASTRUCTURE_ROUTE,
+    source: 'server/deploy/compose/prod/README.md',
+    truthSource: '部署拓扑、登录合同与成套恢复指引',
+    status: '只读设计推演',
+    guardrails: Object.freeze(['不探测网络和存储', '推演不能替代环境回执', '不进生产构建 / No prod build']),
+    description: '查厂内与外网路径、业务数据、附件、故障影响与恢复条件',
+    searchKeywords: ['VPN', 'Tunnel', '短信', 'S3', '隔离恢复'],
   }),
   Object.freeze({
     key: 'docs',
@@ -213,7 +203,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
     status: '只读证据 / Read-only evidence',
     guardrails: Object.freeze([
       'Codex 负责选测、准备数据、执行和核对回执',
-      '历史证据绑定原源码与范围',
+      '历史证据对应原受测版本与范围',
       '命令索引使用正式文档 / No reference commands',
       '不进生产构建 / No prod build',
     ]),
@@ -242,7 +232,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
     group: '验证治理 / QA',
     route: DEV_QUALITY_GATES_ROUTE,
     source: 'scripts/qa/README.md',
-    truthSource: 'GitLab CI、正式 full / strict runner、门禁回执与执行端 operation',
+    truthSource: '正式 full / strict runner、门禁回执与执行端 operation',
     status: '分端验证 / Environment-specific verification',
     guardrails: Object.freeze([
       '只运行固定 full / strict 动作 / Fixed actions only',
@@ -251,23 +241,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
       '不接受命令、路径、凭据或任意目标 / No arbitrary input',
       '不进生产构建 / No prod build',
     ]),
-    description: '区分服务器 CI 与工作区检查；本地运行诊断，服务器查看历史',
-  }),
-  Object.freeze({
-    key: 'data-preparation',
-    englishTitle: 'Test Data',
-    group: '验证治理 / QA',
-    route: DEV_DATA_PREPARATION_ROUTE,
-    source: 'docs/engineering/研发效能工作台设计.md#测试数据中心-__devdata-preparation',
-    truthSource: '计划回执、正式 Source / Fact API 与目标读回',
-    status: '按目标受控写入 / Target-scoped writes',
-    guardrails: Object.freeze([
-      '本地开发与服务器 Demo 分别按登记目标执行，共用手测数据配方',
-      '确认后只补齐缺项，保留已有记录',
-      '禁止任意目标或命令 / No arbitrary target or shell',
-      '不进生产构建 / No prod build',
-    ]),
-    description: '选本地开发或服务器 Demo，补齐手测数据并查看结果',
+    description: '按改动匹配验证范围，核对本机回执与门禁规则',
   }),
   Object.freeze({
     key: 'ui-design',
@@ -298,7 +272,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
       '不做真实导入 / No real import',
       '不写核心规则 / No core rules',
     ]),
-    description: '配置包预检、差异与测试应用',
+    description: '配置包预检、差异与发布记录',
   }),
   Object.freeze({
     key: 'database-migration',
@@ -307,7 +281,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
     route: DEV_DATABASE_MIGRATION_ROUTE,
     source: 'docs/engineering/研发效能工作台设计.md#数据库迁移-__devdatabase-migration',
     truthSource: 'migration / schema 真源、固定目标身份、备份恢复与读回',
-    status: '本机受控写入 / Local controlled writes',
+    status: '日常只读，本机启动恢复时可办理 / Local recovery only',
     guardrails: Object.freeze([
       '固定 shared-dev / Fixed shared-dev',
       '准备与执行分离 / Prepare then execute',
@@ -327,15 +301,14 @@ export const DEV_HUB_ITEMS = Object.freeze([
     route: DEV_VERSION_CENTER_ROUTE,
     source: 'docs/engineering/研发效能工作台设计.md#版本发布与部署中心-__devversion-center',
     truthSource: 'GitLab 不可变制品、固定目标预检与 operation 回执',
-    status: '本地受控编排 / Local controlled actions',
+    status: '只读核对 / Read-only evidence',
     guardrails: Object.freeze([
       '固定 GitLab 项目 / Fixed repository',
-      '固定 demo / test 双目标 / Fixed targets',
-      '明确确认 / Explicit confirmation',
-      '终态不重试 / No terminal retry',
+      '固定登记目标 / Registered targets',
+      '只查制品和记录 / Evidence only',
       '不进生产构建 / No prod build',
     ]),
-    description: '发布制品、部署与回滚',
+    description: '制品、部署与回滚回执',
   }),
   Object.freeze({
     key: 'drill-recovery',
@@ -344,7 +317,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
     route: DEV_DRILL_RECOVERY_ROUTE,
     source: 'docs/engineering/security/运维安全与勒索恢复.md',
     truthSource: '应用安全合同、固定目标预检与恢复 / operation 回执',
-    status: '只读目录与受控入口 / Read-only catalog',
+    status: '只读核验 / Read-only catalog',
     guardrails: Object.freeze([
       '复用 operation 真源 / Reuse operation truth',
       '缺少专门运行回执的安全项保持未核验',
@@ -418,7 +391,6 @@ export function filterDevHubItems(items = DEV_HUB_ITEMS, filters = '') {
       item.label,
       item.group,
       item.route + (item.search || ''),
-      item.source,
       item.truthSource,
       item.status,
       item.description,
@@ -428,77 +400,6 @@ export function filterDevHubItems(items = DEV_HUB_ITEMS, filters = '') {
       .join(' ')
       .toLowerCase()
     return haystack.includes(normalizedKeyword)
-  })
-}
-
-function pinnedToolLocation(item) {
-  return item.route + (item.search || '')
-}
-
-function buildRouteSet(items = DEV_HUB_ITEMS) {
-  return new Set(items.map(pinnedToolLocation))
-}
-
-function normalizeDevHubRoutes(
-  routes = [],
-  items = DEV_HUB_ITEMS,
-  maxItems = DEV_HUB_MAX_PINNED_ITEMS
-) {
-  const validRoutes = buildRouteSet(items)
-  const seen = new Set()
-  return (Array.isArray(routes) ? routes : [])
-    .map((route) => String(route || '').trim())
-    .filter((route) => {
-      if (!validRoutes.has(route) || seen.has(route)) return false
-      seen.add(route)
-      return true
-    })
-    .slice(0, maxItems)
-}
-
-export function normalizeDevHubPinnedRoutes(
-  routes = [],
-  items = DEV_HUB_ITEMS,
-  maxItems = DEV_HUB_MAX_PINNED_ITEMS
-) {
-  return normalizeDevHubRoutes(routes, items, maxItems)
-}
-
-export function toggleDevHubPinnedRoute(
-  route = '',
-  currentRoutes = [],
-  items = DEV_HUB_ITEMS,
-  maxItems = DEV_HUB_MAX_PINNED_ITEMS
-) {
-  const normalizedRoute = String(route || '').trim()
-  const normalizedCurrent = normalizeDevHubPinnedRoutes(
-    currentRoutes,
-    items,
-    maxItems
-  )
-  if (!buildRouteSet(items).has(normalizedRoute)) {
-    return normalizedCurrent
-  }
-  if (normalizedCurrent.includes(normalizedRoute)) {
-    return normalizedCurrent.filter(
-      (itemRoute) => itemRoute !== normalizedRoute
-    )
-  }
-  return normalizeDevHubPinnedRoutes(
-    [normalizedRoute, ...normalizedCurrent],
-    items,
-    maxItems
-  )
-}
-
-export function buildDevHubPinnedItems(
-  items = DEV_HUB_ITEMS,
-  pinnedRoutes = []
-) {
-  const itemByRoute = new Map(items.map((item) => [pinnedToolLocation(item), item]))
-  return normalizeDevHubPinnedRoutes(pinnedRoutes, items).flatMap((route) => {
-    const item = itemByRoute.get(route)
-    return item ? [item] : []
   })
 }
 

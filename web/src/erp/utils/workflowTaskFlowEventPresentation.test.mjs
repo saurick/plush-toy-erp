@@ -41,12 +41,29 @@ test('flow records retain their own task label and approval semantics', () => {
       },
     ],
   })
-  assert.equal(items[0].sourceLabel, '本任务')
+  assert.equal(items[0].isRelated, false)
   assert.equal(items[0].taskName, '财务用料审核')
-  assert.equal(items[1].sourceLabel, '补齐报价资料')
+  assert.equal(items[1].isRelated, true)
+  assert.equal(items[1].taskName, '补齐报价资料')
   assert.equal(items[1].label, '任务已完成')
   assert.equal(items[1].actorName, '工程演示人员')
   assert.notEqual(items[0].label, items[1].label)
+})
+
+test('identical task names and operators do not change which task owns each event', () => {
+  const task = { id: 41, task_name: '核对资料', task_group: 'generic' }
+  const events = [42, 41, 42].map((id, i) => ({
+    id: 9 - i,
+    event_type: 'created',
+    task_id: id,
+    actor_display_name: '张敏',
+    task: { ...task, id },
+  }))
+  for (const id of [41, 42]) {
+    const rows = buildWorkflowTaskFlowEventItems({ task: { ...task, id }, events })
+    assert.deepEqual(rows.map((row) => row.isRelated), id === 41 ? [true, false, true] : [false, true, false])
+    assert.deepEqual(rows.map((row) => row.key), [9, 8, 7])
+  }
 })
 
 test('current-task records preserve the same role and historical missing fields', () => {
@@ -55,7 +72,8 @@ test('current-task records preserve the same role and historical missing fields'
     scope: 'task',
     events: [{ id: 7, event_type: 'created' }],
   })
-  assert.equal(items[0].sourceLabel, '本任务')
+  assert.equal(items[0].isRelated, false)
+  assert.equal(items[0].taskName, '核对资料')
   assert.equal(items[0].timeLabel, '时间未记录')
   assert.equal(items[0].reason, '')
 })

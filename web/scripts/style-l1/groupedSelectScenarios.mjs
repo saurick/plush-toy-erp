@@ -173,6 +173,74 @@ export function createGroupedSelectScenarios({ assert, assertNoHorizontalOverflo
       },
     },
     {
+      name: 'grouped-select-business-chains',
+      path: '/__dev/flow-explorer',
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+      verify: async (page) => {
+        const { businessChains, businessChainOverview } = DEV_FLOW_STATE_CATALOG
+        const labels = new Map(businessChains.map(({ key, label }) => [key, label]))
+        const trigger = page.getByRole('button', { name: /^业务链路：/u })
+        const panel = page.getByRole('dialog', { name: '选择业务链路', exact: true })
+        const choice = (key) => panel.getByRole('button', { name: labels.get(key), exact: true })
+        const open = async (selectedKey, keyboard = false) => {
+          if (keyboard) await trigger.press('ArrowDown')
+          else await trigger.click()
+          await expect(panel).toBeVisible()
+          await expect(panel.getByRole('group')).toHaveCount(businessChainOverview.lanes.length)
+          for (const { label, chainKeys } of businessChainOverview.lanes) {
+            await expect(panel.getByRole('group', { name: label, exact: true }).getByRole('button'))
+              .toHaveText(chainKeys.map((key) => labels.get(key)))
+          }
+          await expect(panel.getByRole('button', { name: '业务全流程地图', exact: true })).toHaveCount(0)
+          await expect(choice(selectedKey)).toHaveAttribute('aria-pressed', 'true')
+          await expect(choice(selectedKey)).toBeFocused()
+        }
+        const expectClosed = async (key) => {
+          await expect(panel).toBeHidden()
+          await expect(trigger).toHaveAccessibleName(`业务链路：${labels.get(key)}`)
+          await expect(trigger).toBeFocused()
+        }
+
+        await open('production_to_inventory', true)
+        const firstGroup = panel.getByRole('group').first()
+        const rows = await firstGroup.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.offsetTop))
+        assert.equal(new Set(rows).size, 1, '桌面上同组链路横排')
+        await expect(choice('purchase_posting_corrections')).toBeInViewport()
+        await page.screenshot({ path: `${outputDir}/flow-explorer-chain-panel-4k.png` })
+        await page.keyboard.press('Escape')
+        await expectClosed('production_to_inventory')
+        await page.getByLabel('场景展示方式', { exact: true }).getByText('岗位泳道', { exact: true }).click()
+        await open('production_to_inventory')
+        await page.keyboard.press('ArrowRight')
+        await page.keyboard.press('ArrowRight')
+        await expect(choice('purchase_to_inventory')).toBeFocused()
+        await page.keyboard.press('Enter')
+        await expectClosed('purchase_to_inventory')
+        await page.waitForURL((url) => url.searchParams.get('scene') === 'purchase_to_inventory' && url.searchParams.get('display') === 'roles')
+        await page.reload()
+        await open('purchase_to_inventory')
+        await panel.getByRole('button', { name: '关闭链路面板', exact: true }).click()
+        await expectClosed('purchase_to_inventory')
+
+        await page.setViewportSize({ width: 390, height: 844 })
+        await page.goto(new URL('/__dev/testing?view=source-cases&sourceChain=purchase_to_inventory&sourceScenario=idempotency', page.url()).href)
+        await open('purchase_to_inventory')
+        await choice('purchase_to_inventory').click()
+        await expectClosed('purchase_to_inventory')
+        await expect(page).toHaveURL(/sourceScenario=idempotency/u)
+        await open('purchase_to_inventory')
+        const bounds = await panel.boundingBox()
+        assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390, '窄屏面板不超出视口')
+        await page.screenshot({ path: `${outputDir}/testing-chain-panel-narrow.png` })
+        await choice('purchase_posting_corrections').click()
+        await expectClosed('purchase_posting_corrections')
+        await page.waitForURL((url) => url.searchParams.get('sourceChain') === 'purchase_posting_corrections' && !url.searchParams.has('sourceScenario'))
+        await expect(page.getByRole('heading', { name: labels.get('purchase_posting_corrections'), exact: true })).toBeVisible()
+        await assertNoHorizontalOverflow(page, '窄屏链路用例所选长链路')
+      },
+    },
+    {
       name: 'grouped-select-workbench-catalogs',
       path: '/__dev/integration',
       viewport: { width: 1920, height: 1080 },

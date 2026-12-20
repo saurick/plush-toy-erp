@@ -2,13 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
   BarChartOutlined,
+  DownloadOutlined,
   DownOutlined,
-  EditOutlined,
-  EyeOutlined,
-  LinkOutlined,
   PlusOutlined,
 } from '@ant-design/icons'
 import { Button, Dropdown, Form, Space } from 'antd'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import {
@@ -24,6 +23,7 @@ import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
 import {
   effectiveSessionAllowsPage,
+  isEffectiveFieldVisible,
   filterColumnsByEffectiveFieldPolicy,
 } from '../utils/adminProfileSync.mjs'
 import { useProcessSubmissionReceipt } from '../components/workflow/ProcessSubmissionReceipt.jsx'
@@ -75,6 +75,7 @@ import {
   listAllCustomers,
   listAllSalesOrderItems,
   exportSalesOrders,
+  exportSalesWorkbook,
   listSalesOrders,
   listAllUnits,
 } from '../api/masterDataOrderApi.mjs'
@@ -90,6 +91,9 @@ import {
 } from '../utils/salesOrderRequirements.mjs'
 import SalesOrderEditor from '../components/sales-orders/SalesOrderEditor.jsx'
 import SalesOrderExcelImport from '../components/sales-orders/SalesOrderExcelImport.jsx'
+import DetailWorkbookModal from '../components/business-list/DetailWorkbookModal.jsx'
+import { salesDetailSheets, WorkbookIssue } from '../utils/detailWorkbook.mjs'
+import { SalesOrderStatus } from '../../common/consts/statuses.generated.mjs'
 import {
   buildSalesOrderColumns,
   buildSalesOrderListColumns,
@@ -956,23 +960,69 @@ export default function SalesOrdersPage() {
     [orderedListColumns, orderDataColumns]
   )
 
+  const exportParams = useMemo(() => {
+    const routeSelectedID = Number(routeSalesOrderID || 0)
+    return routeSelectedID > 0 ? { id: routeSelectedID } : orderListParams
+  }, [orderListParams, routeSalesOrderID])
   const loadExportOrders = useCallback(
-    async ({ signal }) => {
-      const routeSelectedID = Number(routeSalesOrderID || 0)
-      return exportSalesOrders(
-        routeSelectedID > 0 ? { id: routeSelectedID } : orderListParams,
-        { signal }
-      )
-    },
-    [orderListParams, routeSalesOrderID]
+    ({ signal }) => exportSalesOrders(exportParams, { signal }),
+    [exportParams]
   )
   const { exporting, exportRows: exportOrders } = useBusinessListExport({
     requestKey: 'sales-orders-export',
     loadRows: loadExportOrders,
-    filename: `销售订单-${currentBusinessDate()}.csv`,
+    filename: `销售订单-${currentBusinessDate()}`,
     columns: visibleOrderDataColumns,
     recordLabel: '销售订单',
   })
+
+  const [workbook, setWorkbook] = useState(null)
+  const salesField = (key) => isEffectiveFieldVisible(adminProfile, 'sales_orders.default', key)
+  const canExportLines = !outletContext?.taskBusiness && canReadOrderItems &&
+    hasActionPermission(adminProfile, PermissionCode.SALES_ORDER_READ) && salesField('order_no')
+  const canExportDelivery = canExportLines && canOpenRelatedPath(BUSINESS_ROUTE_PATHS.shipments) &&
+    hasActionPermission(adminProfile, PermissionCode.SHIPMENT_READ)
+  const canCheckShipment = selectedOrder && !saving && !loading &&
+    [SalesOrderStatus.ACTIVE, SalesOrderStatus.CLOSED].includes(selectedOrder.lifecycle_status)
+  const exportScope = JSON.stringify([adminProfile.id, adminProfile.user_id, canExportLines,
+    canExportDelivery, salesField('source_no'), salesField('expected_ship_date'), routeSalesOrderID, orderListParams])
+  useEffect(() => {
+    if (workbook && (workbook.identity !== exportScope ||
+        (workbook.single && workbook.single !== selectedOrder?.id))) setWorkbook(null)
+  }, [exportScope, selectedOrder?.id, workbook])
+  const openWorkbook = (delivery, single = null) => {
+    setWorkbook({
+      identity: exportScope,
+      single: single?.id,
+      scope: single ? `仅本单 · ${single.order_no}` : '当前筛选 · 全部分页',
+      title: single ? '本单出货明细' : delivery ? '交付对账表' : '订单明细',
+      note: delivery
+        ? '按订单编号和行号核对每批实际出货。订单数量只统计一次，未生效订单的出货数留空，已取消的批次不计入。'
+        : '',
+      load: async (signal) => {
+        const params = single ? { id: single.id } : exportParams
+        const [details, { units: dictionary }] = await Promise.all([
+          exportSalesWorkbook(params, delivery, { signal }),
+          listAllUnits({}, { signal }),
+        ])
+        signal.throwIfAborted()
+        if (params.id && (details.length !== 1 || details[0].order.id !== params.id ||
+            (single && details[0].order.version !== single.version))) {
+          throw new WorkbookIssue('所选订单已变化，请刷新后重新选择')
+        }
+        return salesDetailSheets(details, {
+          delivery,
+          units: new Map(dictionary.map((unit) => [unit.id, unit.name || unit.code])),
+          showDate: salesField('expected_ship_date'),
+          showSource: salesField('source_no'),
+        })
+      },
+    })
+  }
+  const exportItems = [
+    ...(canExportLines ? [{ key: 'order-lines', label: '导出订单明细', onClick: () => openWorkbook(false) }] : []),
+    ...(canExportDelivery ? [{ key: 'delivery', label: '导出交付对账表', onClick: () => openWorkbook(true) }] : []),
+  ]
 
   const activeFilterCount = [
     lifecycleScope !== LIFECYCLE_SCOPE.CURRENT,
@@ -1257,6 +1307,7 @@ export default function SalesOrdersPage() {
               />
             ) : null}
             <BusinessListToolbarActions
+              exportItems={exportItems}
               onExport={exportOrders}
               exportDisabled={loading || exporting || total === 0}
               exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
@@ -1297,12 +1348,6 @@ export default function SalesOrdersPage() {
             PermissionCode.SALES_ORDER_ENGINEERING_UPDATE
           ) ? (
             <BusinessActionTooltip
-              visible={
-                !selectedOrder ||
-                ['draft', 'submitted', 'active'].includes(
-                  selectedOrderLifecycleStatus
-                )
-              }
               disabled={
                 !selectedOrder ||
                 !['draft', 'submitted', 'active'].includes(
@@ -1310,9 +1355,10 @@ export default function SalesOrdersPage() {
                 ) ||
                 saving
               }
-              disabledReason="请选择仍在办理的销售订单"
+              disabledReason={saving ? '请等待当前订单操作完成' : '请选择仍在办理的销售订单'}
             >
               <Button
+                icon={recordActionIcons.engineering}
                 data-business-action-key="engineering"
                 data-business-action-role="action"
                 size="small"
@@ -1334,6 +1380,7 @@ export default function SalesOrdersPage() {
             PermissionCode.ENGINEERING_MATERIAL_READ
           ) ? (
             <Button
+              icon={recordActionIcons.materials}
               data-business-action-key="engineering-material"
               data-business-action-role="action"
               data-business-action-group={
@@ -1346,6 +1393,23 @@ export default function SalesOrdersPage() {
               {canReviewMaterialRequest ? '审核用料汇总' : '查看用料汇总'}
             </Button>
           ) : null}
+          {canExportDelivery && (
+            <BusinessActionTooltip
+              disabled={!canCheckShipment}
+              disabledReason={!selectedOrder ? '请先选择销售订单' : saving || loading ? '请等待订单加载完成' : '订单生效后可核对实际出货'}
+            >
+              <Button
+                data-business-action-key="shipment-export"
+                data-business-action-role="related"
+                size="small"
+                icon={<DownloadOutlined />}
+                disabled={!canCheckShipment}
+                onClick={() => openWorkbook(true, selectedOrder)}
+              >
+                本单出货明细
+              </Button>
+            </BusinessActionTooltip>
+          )}
           {relatedActionAvailability.visible ? (
             <BusinessActionTooltip
               disabled={relatedActionAvailability.disabled}
@@ -1364,10 +1428,10 @@ export default function SalesOrdersPage() {
                   data-business-action-key="related-records"
                   data-business-action-role="related"
                   size="small"
-                  icon={<LinkOutlined />}
+                  icon={recordActionIcons.related}
                   disabled={relatedActionAvailability.disabled}
                 >
-                  相关单据 <DownOutlined />
+                  相关单据 <DownOutlined aria-hidden="true" />
                 </Button>
               </Dropdown>
             </BusinessActionTooltip>
@@ -1382,7 +1446,7 @@ export default function SalesOrdersPage() {
               data-business-action-key="view-details"
               data-business-action-role="view"
               size="small"
-              icon={<EyeOutlined />}
+              icon={recordActionIcons.view}
               disabled={!selectedOrder || saving}
               onClick={() => openSalesOrderDetails(selectedOrder)}
             >
@@ -1395,7 +1459,7 @@ export default function SalesOrdersPage() {
               data-business-action-key="view-delivery-progress"
               data-business-action-role="view"
               size="small"
-              icon={<BarChartOutlined aria-hidden="true" />}
+              icon={recordActionIcons.progress}
               disabled={!selectedOrder || loading || saving}
               onClick={() => deliveryWorkspace.openProgress(selectedOrder.id)}
             >
@@ -1404,9 +1468,6 @@ export default function SalesOrdersPage() {
           )}
           {canUpdateOrder ? (
             <BusinessActionTooltip
-              visible={
-                !selectedOrder || selectedOrderLifecycleStatus === 'draft'
-              }
               disabled={!selectedOrderCanEdit || itemLoading || saving}
               disabledReason={
                 !selectedOrder
@@ -1422,7 +1483,7 @@ export default function SalesOrdersPage() {
                 data-business-action-key="edit"
                 data-business-action-role="edit"
                 size="small"
-                icon={<EditOutlined />}
+                icon={recordActionIcons.edit}
                 loading={itemLoading}
                 disabled={!selectedOrderCanEdit || itemLoading || saving}
                 onClick={() => openEditOrder(selectedOrder)}
@@ -1433,12 +1494,7 @@ export default function SalesOrdersPage() {
           ) : null}
           {canCreateReservation ? (
             <BusinessActionTooltip
-              visible={
-                !selectedOrder ||
-                ['draft', 'submitted', 'active'].includes(
-                  selectedOrderLifecycleStatus
-                )
-              }
+              selectionActionPriority={90}
               disabled={
                 !selectedOrder ||
                 selectedOrderLifecycleStatus !== 'active' ||
@@ -1456,6 +1512,7 @@ export default function SalesOrdersPage() {
               }
             >
               <Button
+                icon={recordActionIcons.reserve}
                 data-business-action-key="reserve-stock"
                 data-business-action-role="action"
                 size="small"
@@ -1590,6 +1647,9 @@ export default function SalesOrdersPage() {
       />
 
       {columnOrderModal}
+      {workbook?.identity === exportScope && (!workbook.single || workbook.single === selectedOrder?.id) && (
+        <DetailWorkbookModal request={workbook} onClose={() => setWorkbook(null)} />
+      )}
 
       <SalesOrderEngineeringModal
         key={engineeringOrderID}

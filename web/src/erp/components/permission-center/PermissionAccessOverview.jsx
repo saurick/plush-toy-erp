@@ -2,18 +2,22 @@ import {
   Typography,
   Alert,
   Button,
+  Form,
   Popover,
   Space,
   Tag,
 } from 'antd'
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import Table from '@/common/components/table/AppTable'
 import { tableColumnsMinimumWidth } from '@/common/components/table/tableColumns.mjs'
-import FilterChip from '@/common/components/navigation/FilterChip'
+import BusinessCellStack from '../business-list/BusinessCellStack.jsx'
+import BusinessForm from '../business-list/BusinessForm.jsx'
+import BusinessStatusFilter from '../business-list/BusinessStatusFilter.jsx'
+import { ToolbarButton } from '../business-list/BusinessListLayout.jsx'
 import { normalizeStringList } from '../../utils/permissionCenterAccess.mjs'
 import {
   buildPermissionNavigationPlacement,
@@ -21,10 +25,11 @@ import {
   getPermissionPageEntry,
   groupPermissionPages,
 } from '../../utils/permissionNavigation.mjs'
+import { warehouseScopeModes } from './permissionCenterModel.mjs'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 
 const ROLE_PAGE_ACCESS_FILTERS = {
-  ALL: 'all',
+  ALL: '',
   EFFECTIVE: 'effective',
   BLOCKED: 'blocked',
 }
@@ -188,102 +193,88 @@ function EffectiveRoleAccessOverview({ access = null, loading = false }) {
 
   return (
     <div className="erp-role-effective-access">
-      <div className="erp-role-effective-access__summary">
-        <div className="erp-role-effective-access__source">
-          <Text type="secondary">{sourceLabel}</Text>
-          <SupplementalHelp
-            label="页面访问"
-            aria-label="页面访问说明"
-            title="页面访问说明"
-            content={
-              <div className="erp-permission-help">
-                岗位授权与公司启用范围共同决定能否进入页面；页面内的操作还会单独校验。
-              </div>
-            }
-          />
-          {access?.is_preview === true ? (
-            <Text type="secondary">当前调整保存后生效</Text>
+      <div className="erp-role-effective-access__operations">
+        <div className="erp-role-effective-access__summary">
+          <div className="erp-role-effective-access__source">
+            <Text type="secondary">{sourceLabel}</Text>
+            <SupplementalHelp
+              label="页面访问"
+              aria-label="页面访问说明"
+              title="页面访问说明"
+              content={
+                <div className="erp-permission-help">
+                  岗位授权与公司启用范围共同决定能否进入页面；页面内的操作还会单独校验。
+                </div>
+              }
+            />
+            {access?.is_preview === true ? (
+              <Text type="secondary">当前调整保存后生效</Text>
+            ) : null}
+          </div>
+          {access?.config_revision ? (
+            <Popover
+              title="当前配置版本"
+              content={
+                <div className="erp-role-effective-access__revision">
+                  <Text copyable={{ text: access.config_revision }}>
+                    {access.config_revision}
+                  </Text>
+                </div>
+              }
+              trigger="click"
+            >
+              <ToolbarButton>查看配置版本</ToolbarButton>
+            </Popover>
           ) : null}
         </div>
-        {access?.config_revision ? (
-          <Popover
-            title="当前配置版本"
-            content={
-              <div className="erp-role-effective-access__revision">
-                <Text copyable={{ text: access.config_revision }}>
-                  {access.config_revision}
-                </Text>
-              </div>
+        {!verified ? (
+          <Alert
+            type="warning"
+            showIcon
+            message={
+              loading ? '正在核对页面访问结果' : '页面访问结果尚未完成核对'
             }
-            trigger="click"
-          >
-            <Button type="link" size="small">
-              查看配置版本
-            </Button>
-          </Popover>
+            description="当前不展示未经公司启用配置核对的可进入页面；读取完成后再确认访问范围。"
+          />
         ) : null}
-      </div>
-      {!verified ? (
-        <Alert
-          type="warning"
-          showIcon
-          message={
-            loading ? '正在核对页面访问结果' : '页面访问结果尚未完成核对'
-          }
-          description="当前不展示未经公司启用配置核对的可进入页面；读取完成后再确认访问范围。"
-        />
-      ) : null}
-      <div className="erp-role-effective-access__toolbar">
-        <FilterChipGroup
-          allowClear
-          emptyValue="all"
-          label="业务模块"
-          aria-label="筛选业务模块"
-          value={selectedModule}
-          onChange={setModuleFilter}
-          options={[
-            { value: 'all', label: '全部模块' },
-            ...groups.map((group) => ({
-              value: group.key,
-              label: `${group.title}（${group.items.length}）`,
-            })),
-          ]}
-        />
-        <div
-          className="erp-role-effective-access__filters"
-          role="group"
-          aria-label="筛选页面访问"
-        >
-          {[
-            {
-              label: '全部',
-              count: selectedPages.length,
-              value: ROLE_PAGE_ACCESS_FILTERS.ALL,
-            },
-            {
-              label: '可进入',
-              count: effectiveCount,
-              value: ROLE_PAGE_ACCESS_FILTERS.EFFECTIVE,
-            },
-            {
-              label: '不可进入',
-              count: blockedCount,
-              value: ROLE_PAGE_ACCESS_FILTERS.BLOCKED,
-            },
-          ].map(({ label, count, value }) => (
-            <FilterChip
-              key={value}
-              selected={pageFilter === value}
-              count={count}
-              onClick={() => setPageFilter(value)}
-            >
-              {label}
-            </FilterChip>
-          ))}
+        <div className="erp-role-effective-access__toolbar">
+          <FilterChipGroup
+            className="erp-role-effective-access__modules"
+            aria-label="筛选业务模块"
+            disabled={!verified}
+            value={selectedModule}
+            onChange={setModuleFilter}
+            options={[
+              { value: 'all', label: '全部模块', count: verified ? pages.length : undefined },
+              ...groups.map((group) => ({
+                value: group.key,
+                label: group.title,
+                count: group.items.length,
+              })),
+            ]}
+          />
+          <div className="erp-role-effective-access__filters">
+            <BusinessStatusFilter
+              aria-label="筛选页面访问"
+              allLabel="全部页面"
+              value={pageFilter}
+              onChange={setPageFilter}
+              disabled={!verified}
+              showCounts={verified}
+              counts={{
+                [ROLE_PAGE_ACCESS_FILTERS.EFFECTIVE]: effectiveCount,
+                [ROLE_PAGE_ACCESS_FILTERS.BLOCKED]: blockedCount,
+              }}
+              options={[
+                { label: '可进入', value: ROLE_PAGE_ACCESS_FILTERS.EFFECTIVE },
+                { label: '不可进入', value: ROLE_PAGE_ACCESS_FILTERS.BLOCKED },
+              ]}
+            />
+          </div>
+          <Text type="secondary" className="erp-role-effective-access__count">
+            显示 {visibleCount} 页
+          </Text>
         </div>
-        <Text type="secondary" className="erp-role-effective-access__count">
-          显示 {visibleCount} 页
-        </Text>
       </div>
       <div
         className="erp-role-effective-access__results"
@@ -432,66 +423,56 @@ function DataScopeOverview({
   onModeChange,
   onWarehouseIdsChange,
 }) {
+  const modeID = useId()
+  const warehousesID = useId()
+  const missing = mode === 'ASSIGNED' && warehouseIds.length === 0
   return (
-    <div className="erp-role-policy-boundary">
-      <Paragraph type="secondary" className="erp-business-inline-note">
-        设置本岗位可查看和办理的仓库，仍需相应功能权限。
-        {disabled ? '当前设置只读。' : '关闭后保留调整，保存岗位设置后生效。'}
-      </Paragraph>
-      <Space
-        direction="vertical"
-        className="erp-role-scope-mode"
-        style={{ width: '100%' }}
-      >
-        <Text strong>仓库范围</Text>
-        <Select
-          allowClear={false /* 不可清空：授权必须明确全部、指定或禁止仓库，空值不能代表任何权限范围。 */}
-          label="仓库范围模式"
-          placeholder="仓库范围模式"
-          aria-label="仓库范围模式"
-          value={mode}
-          disabled={disabled}
-          style={{ width: '100%' }}
-          options={[
-            { value: 'ALL', label: '全部仓库' },
-            { value: 'ASSIGNED', label: '指定仓库' },
-            { value: 'NONE', label: '不允许查看' },
-          ]}
-          onChange={onModeChange}
-        />
-      </Space>
-      {mode === 'ASSIGNED' ? (
-        <Space
-          direction="vertical"
-          className="erp-role-scope-warehouses"
-          style={{ width: '100%' }}
-        >
-          <Text strong>允许的仓库</Text>
+    <>
+      <BusinessForm layout="vertical" className="erp-business-action-form">
+        <Form.Item label="仓库范围" htmlFor={modeID} className="erp-role-scope-mode">
           <Select
-            label="允许的仓库"
-            aria-label="允许的仓库"
-            mode="multiple"
-            maxTagCount="responsive"
-            value={warehouseIds}
+            id={modeID}
+            allowClear={false /* 不可清空：授权必须明确全部、指定或禁止仓库，空值不能代表任何权限范围。 */}
+            aria-label="仓库范围模式"
+            placeholder="仓库范围模式"
+            value={mode}
             disabled={disabled}
-            status={warehouseIds.length === 0 ? 'error' : undefined}
-            style={{ width: '100%' }}
-            placeholder="仓库"
-            options={warehouseOptions}
-            onChange={onWarehouseIdsChange}
+            options={warehouseScopeModes}
+            onChange={onModeChange}
           />
-          {warehouseIds.length === 0 ? (
-            <Text type="danger" role="alert">
-              请选择至少一个允许的仓库
-            </Text>
-          ) : null}
-        </Space>
-      ) : null}
-    </div>
+        </Form.Item>
+        {mode === 'ASSIGNED' && (
+          <Form.Item
+            label="允许的仓库"
+            htmlFor={warehousesID}
+            className="erp-role-scope-warehouses"
+            required
+            validateStatus={missing ? 'error' : undefined}
+            help={missing ? <span role="alert">请选择至少一个允许的仓库</span> : undefined}
+          >
+            <Select
+              id={warehousesID}
+              aria-label="允许的仓库"
+              aria-invalid={missing}
+              mode="multiple"
+              maxTagCount="responsive"
+              value={warehouseIds}
+              disabled={disabled}
+              placeholder="请选择仓库"
+              options={warehouseOptions}
+              onChange={onWarehouseIdsChange}
+            />
+          </Form.Item>
+        )}
+      </BusinessForm>
+      <Text type="secondary">
+        仓库范围内的操作仍需相应权限。{disabled ? '当前设置只读。' : '关闭后保留草稿，保存岗位设置后生效。'}
+      </Text>
+    </>
   )
 }
 
-function SensitiveFieldOverview({ permissionKeys = [] }) {
+function SensitiveFieldOverview({ permissionKeys = [], onLocate, permissionDetailMap }) {
   const selected = new Set(normalizeStringList(permissionKeys))
   const groups = [
     [
@@ -515,23 +496,50 @@ function SensitiveFieldOverview({ permissionKeys = [] }) {
       '应收、应付、发票、核销和结算账户',
     ],
   ]
+  const columns = [
+    {
+      title: '字段范围',
+      dataIndex: 'label',
+      render: (label, row) => <BusinessCellStack primary={label} secondary={row.description} />,
+    },
+    {
+      title: '查看权限',
+      dataIndex: 'key',
+      width: 104,
+      render: (key) => (
+        <Tag color={selected.has(key) ? 'green' : 'default'}>
+          {selected.has(key) ? '允许查看' : '不可查看'}
+        </Tag>
+      ),
+    },
+  ]
+  if (onLocate) {
+    columns.push({
+      title: '操作',
+      key: 'locate',
+      width: 78,
+      align: 'center',
+      render: (_, { key, label }) => permissionDetailMap.has(key) && (
+        <Button size="small" onClick={() => onLocate(key)} aria-label={`定位${label}字段`}>
+          定位
+        </Button>
+      ),
+    })
+  }
   return (
-    <div className="erp-role-policy-boundary">
+    <>
       <Paragraph type="secondary" className="erp-business-inline-note">
-        电话、地址、单价、金额和结算资料由独立权限控制，请在“可用功能”中勾选对应字段组。
+        电话、地址、单价、金额和结算资料由独立权限控制，在岗位设置中可单独调整。
       </Paragraph>
-      <div className="erp-role-policy-boundary__grid">
-        {groups.map(([key, label, description]) => (
-          <div key={key}>
-            <Text strong>{label}</Text>
-            <Tag color={selected.has(key) ? 'green' : 'default'}>
-              {selected.has(key) ? '允许查看' : '不可查看'}
-            </Tag>
-            <Text type="secondary">{description}</Text>
-          </div>
-        ))}
-      </div>
-    </div>
+      <Table
+        size="small"
+        rowKey="key"
+        pagination={false}
+        tableLayout="fixed"
+        columns={columns}
+        dataSource={groups.map(([key, label, description]) => ({ key, label, description }))}
+      />
+    </>
   )
 }
 

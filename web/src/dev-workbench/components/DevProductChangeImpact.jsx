@@ -5,30 +5,17 @@ import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGra
 import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 import { chainStepAuditURL } from '../config/devBusinessChainVerification.mjs'
 import {
-  isProductCoreReadingDestination,
-  PRODUCT_CORE_CHAIN_REFERENCES,
+  changeReference,
   PRODUCT_CORE_RELEASE_EVIDENCE_URL,
-  productCoreCapabilityURL,
+  PRODUCT_CAPABILITY_LEDGER,
 } from '../config/devProductCoreRelations.mjs'
-import { DEV_FLOW_EXPLORER_ROUTE, DEV_PRODUCT_CORE_ROUTE, devFlowExplorerChainURL } from '../config/devRoutes.mjs'
-import { DevReadingLink } from './DevReadingNavigation.jsx'
-import DevVisualizationMermaid from './DevVisualizationMermaid.jsx'
-import DevSourceReferences from './DevSourceReferences.jsx'
+import { devFlowExplorerChainURL } from '../config/devRoutes.mjs'
+import { DevDocumentReferenceLink, DevReadingLink } from './DevReadingNavigation.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { WorkbenchSection } from './WorkbenchPattern.jsx'
 
 const { businessChains, businessChainOverview } = DEV_FLOW_STATE_CATALOG
 const chainLabels = new Map(businessChains.map(({ key, label }) => [key, label]))
-function changeReference(record) {
-  const source = record.source && isProductCoreReadingDestination(record.source) ?
-    new URL(record.source, 'https://workbench.invalid') : null
-  const capability = (source?.pathname === DEV_PRODUCT_CORE_ROUTE && source.searchParams.get('capability')) || record.feature
-  const matched = PRODUCT_CORE_CHAIN_REFERENCES.find((item) => item.capability === capability)
-  if (source?.pathname === DEV_FLOW_EXPLORER_ROUTE && source.searchParams.has('chain')) {
-    return { capability: matched?.capability, direct: [source.searchParams.get('chain')] }
-  }
-  return { capability: matched?.capability, direct: matched?.chainKeys || [] }
-}
-
 function impactModel(record) {
   const { capability, direct } = changeReference(record)
   const edges = businessChainOverview.relations.filter(({ fromChainKey }) => direct.includes(fromChainKey))
@@ -61,12 +48,9 @@ export default function DevProductChangeImpact({ record, captureSourceContext })
     selectRelation(selection?.key || '')
     select(selection?.to || model.graph.nodes.find((node) => node.id === id)?.key)
   }
+  const captureImpact = () => ({ ...captureSourceContext?.(), changeImpact: { selectedChain, relationKey: selectedRelation } })
   const jump = (to, children) => (
-    <DevReadingLink
-      to={to}
-      fromLabel="需求变更"
-      captureSourceContext={() => ({ ...captureSourceContext?.(), changeImpact: { selectedChain, relationKey: selectedRelation } })}
-    >
+    <DevReadingLink to={to} fromLabel="需求变更" captureSourceContext={captureImpact}>
       {children}
     </DevReadingLink>
   )
@@ -78,8 +62,9 @@ export default function DevProductChangeImpact({ record, captureSourceContext })
       {model.graph ? (
         <>
           <p>按能力台账和一跳下游交接查影响。验收以变更决定和同范围的执行回执为准。</p>
-          <DevVisualizationMermaid
-            chart={model.graph.chart}
+          <DiagramViewer
+            responsive
+            graph={model.graph}
             label="能力与业务链路依赖"
             interactiveNodes={model.graph.nodes}
             interactiveEdges={model.graph.edges.map((item) => ({ ...item, selectId: item.id }))}
@@ -94,13 +79,12 @@ export default function DevProductChangeImpact({ record, captureSourceContext })
                 {jump(devFlowExplorerChainURL(relation.fromChainKey, relation.fromNodeKey), '查看交接来源')}
                 {jump(devFlowExplorerChainURL(relation.toChainKey, relation.toNodeKey), '查看接收节点')}
               </Space>
-              <DevSourceReferences references={relation.sourceRefs} />
             </section>
           ) : null}
           <Space wrap>
             {jump(devFlowExplorerChainURL(selectedChain), '流程与动作合同')}
             {jump(chainStepAuditURL(selectedChain, ''), '链路实测报告')}
-            {model.capability ? jump(productCoreCapabilityURL(model.capability), '打开能力台账') : null}
+            {model.capability ? <DevDocumentReferenceLink {...PRODUCT_CAPABILITY_LEDGER} fromLabel="需求变更" captureSourceContext={captureImpact}>打开能力台账</DevDocumentReferenceLink> : null}
             {jump(PRODUCT_CORE_RELEASE_EVIDENCE_URL, '版本发布记录')}
           </Space>
         </>

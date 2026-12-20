@@ -64,13 +64,8 @@ export default BusinessLineEditor
 
 export function BusinessLineEditorActionHost() {
   const editor = useBusinessLineEditor()
-  if (!editor || editor.compact || editor.readOnly || !editor.rowActions) return null
+  if (!editor || editor.readOnly || !editor.rowActions) return null
   return <div className="erp-line-editor__action-host" ref={editor.setTarget} role="group" aria-label="选中明细操作" />
-}
-
-export function BusinessLineEditorInlineActions({ children }) {
-  const editor = useBusinessLineEditor()
-  return editor?.compact ? children : null
 }
 
 export function useBusinessLineEditorRow({ actions, hidden = false, rowRef, onFocus } = {}) {
@@ -79,7 +74,7 @@ export function useBusinessLineEditorRow({ actions, hidden = false, rowRef, onFo
   const root = useRef(null)
   const selected = editor?.selected === id
   const clear = editor?.clear
-  const selectable = editor && !editor.compact && !editor.readOnly && editor.rowActions && Boolean(actions)
+  const selectable = editor && !editor.readOnly && editor.rowActions && Boolean(actions)
   const attach = useCallback((node) => {
     root.current = node
     if (typeof rowRef === 'function') rowRef(node)

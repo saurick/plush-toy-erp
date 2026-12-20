@@ -1,29 +1,26 @@
 import chainEvidence from './devIntegrationChainEvidence.json' with { type: 'json' }
 import { databaseDictionaryTable, readDocumentedForeignKeys, readDocumentedTableFields } from './devDatabaseDictionary.mjs'
 import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
-import { integrationLabelWidth as labelWidth, withIntegrationLayouts } from './devIntegrationDiagramLayout.mjs'
+import { isPurchaseTable, PURCHASE_LINEAGE, resolveIntegrationLineageNode } from './devIntegrationArchitecture.mjs'
+import { PURCHASE_CHAIN_KEY } from './devPurchaseChainContracts.mjs'
+import { integrationLabelWidth as labelWidth, withIntegrationLayouts, withLineageLayouts } from './devIntegrationDiagramLayout.mjs'
 
 const chains = new Map(DEV_FLOW_STATE_CATALOG.businessChains.map((chain) => [chain.key, chain]))
-export const PURCHASE_INTEGRATION_CHAIN = 'purchase_to_inventory'
+export const PURCHASE_INTEGRATION_CHAIN = PURCHASE_CHAIN_KEY
 export const integrationChainOptions = DEV_FLOW_STATE_CATALOG.businessChainOverview.lanes.map(({ label, chainKeys }) => ({
   label,
   options: chainKeys.map((value) => ({ value, label: chains.get(value).label })),
 }))
+const defaultIntegrationChain = integrationChainOptions[0].options[0].value
 
 const catalogReference = 'web/src/dev-workbench/config/devBusinessChainCatalog.mjs'
 const stepReference = 'web/src/dev-workbench/config/devBusinessChainStepContracts.mjs'
 const purchaseReference = 'web/src/dev-workbench/config/devIntegrationArchitecture.mjs'
 const dictionary = 'server/docs/database/'
 
-export const INTEGRATION_PURCHASE_GRAPH_SOURCES = {
-  entities: {
-    description: '字段、类型、可空性和 Ent 关联来自生成字典。逻辑来源来自后端业务用例。',
-    references: [purchaseReference, ...['销售与采购.md', '库存与质检.md', '出货与财务.md'].map((file) => dictionary + file)],
-  },
-  lineage: {
-    description: '沿正式采购入库、库存读回和财务独立过账查采购数据血缘。',
-    references: [purchaseReference, 'server/internal/data/operational_fact_finance_business_source_repo.go', 'server/internal/data/operational_fact_finance_repo.go'],
-  },
+export const INTEGRATION_PURCHASE_ERD_SOURCE = {
+  description: '字段、类型、可空性和 Ent 关联来自生成字典。逻辑来源来自后端业务用例。',
+  references: [purchaseReference, ...['销售与采购.md', '库存与质检.md', '出货与财务.md'].map((file) => dictionary + file)],
 }
 
 const domainTone = {
@@ -43,41 +40,24 @@ const layerStyle = {
   fact_ledger: ['领域对象', 'inventory'],
   derived_result: ['派生读回', 'finance'],
 }
-const relationNames = {
-  starts_process: '启动流程',
-  creates_task: '登记任务',
-  calls_domain_command: '受控命令',
-  requires: '核对门禁',
-  creates_source: '形成来源单',
-  creates_fact_draft: '形成事实草稿',
-  posts_fact: '正式过账',
-  derives: '按正式记录读回',
-  reverses: '冲正原影响',
-  returns: '回接或结束',
-  reworks: '返回补办',
-}
 const dataRelationships = new Set(['posts_fact', 'creates_source', 'creates_fact_draft', 'derives', 'reverses'])
 
 export function resolveIntegrationArchitecture(params) {
   const requestedChain = params.get('chain')
-  const chain = chains.has(requestedChain) ? requestedChain : PURCHASE_INTEGRATION_CHAIN
   const graph = params.get('architecture')
+  // Older purchase links selected a table, a lineage node, or the purchase-only sequence without a chain.
+  const legacyNode = resolveIntegrationLineageNode(params.get('lineage'))
+  const purchaseEntry = graph === 'sequence' || (graph === 'lineage'
+    ? PURCHASE_LINEAGE.nodes.some(({ key }) => key === legacyNode)
+    : isPurchaseTable(params.get('table')))
+  const fallback = !requestedChain && purchaseEntry ? PURCHASE_INTEGRATION_CHAIN : defaultIntegrationChain
+  const chain = chains.has(requestedChain) ? requestedChain : fallback
   const isPurchaseSequence = graph === 'sequence' && chain === PURCHASE_INTEGRATION_CHAIN
   return {
     tab: params.get('architectureTab') === 'system' ? 'system' : 'chains',
     chain,
     graph: graph === 'lineage' || isPurchaseSequence ? graph : 'entities',
   }
-}
-
-function shortLabel(value, width) {
-  if (labelWidth(value) <= width) return value
-  let shortened = ''
-  for (const character of value) {
-    if (labelWidth(shortened + character) + 14 > width) break
-    shortened += character
-  }
-  return `${shortened}…`
 }
 
 function readTable(name, documents) {
@@ -164,7 +144,7 @@ function entityDiagram(chain, evidence, table) {
   }, { ranksep: 108 })
 }
 
-function lineageDiagram(chain, evidence, table) {
+function catalogLineage(chain, evidence, table) {
   const nodes = chain.nodes.map(({ key, label, layer }) => {
     const proof = evidence.nodes[key]
     const [layerLabel, tone] = layerStyle[layer]
@@ -173,35 +153,26 @@ function lineageDiagram(chain, evidence, table) {
       label: table(name).title,
       fields: pickFields(table(name), selection).map(({ name: field }) => field),
     }))
-    const field = fields[0]?.fields.find((name) => name !== 'id')
-    const copy = shortLabel(field ? `${layerLabel} · ${field}` : layerLabel, 368)
-    const displayLabel = shortLabel(label, 370)
+    const field = fields[0]?.fields.find((name) => name !== 'id' && labelWidth(`${layerLabel} · ${name}`) <= 190)
     return {
       key,
-      label: displayLabel,
-      name: label,
-      copy,
+      label,
+      copy: field ? `${layerLabel} · ${field}` : layerLabel,
       tone,
       detail: proof.note,
       fieldGroups: fields,
       sources: proof.refs,
-      width: Math.max(226, labelWidth(displayLabel) + 27, labelWidth(copy) + 24),
-      height: 68,
     }
   })
   const steps = new Map(chain.steps.map((step) => [step.key, step]))
-  const layers = new Map(chain.nodes.map(({ key, layer }) => [key, layer]))
   const relations = chain.edges.map((edge) => {
     const step = steps.get(edge.stepKey)
     const proof = evidence.steps[step.key]
-    const kind = relationNames[edge.kind]
-    const feedback = ['returns', 'reworks', 'reverses'].includes(edge.kind) ||
-      (layers.get(edge.from) === 'workflow_task' && layers.get(edge.to) === 'process_runtime')
     return {
       key: edge.key,
       from: edge.from,
       to: edge.to,
-      label: labelWidth(edge.label) <= 174 ? edge.label : kind,
+      label: proof.caption || edge.label,
       fullLabel: edge.label,
       detail: proof.note || edge.condition,
       actionKeys: [...new Set([edge.action, ...step.actionRefs.map(({ key }) => key)].filter(Boolean))],
@@ -210,22 +181,29 @@ function lineageDiagram(chain, evidence, table) {
       sources: proof.refs,
       tone: ['creates_task', 'starts_process'].includes(edge.kind) ? 'quality' : 'inventory',
       dashed: !dataRelationships.has(edge.kind),
-      // Lay out the forward chain first and route feedback back to its original target.
-      weight: feedback ? 1 : 3,
     }
   })
-  return withIntegrationLayouts({
-    key: 'lineage',
-    title: `${chain.label} · 数据血缘`,
-    description: `${nodes.length} 个节点 · ${relations.length} 条关系`,
-    legend: '实线 正式数据流向　虚线 流程、任务或门禁　节点与关系可查看字段和后端依据',
+  return {
+    stages: evidence.stages,
     sourceInfo: {
       description: '节点、步骤和分支来自业务链路登记。点击节点或关系可核对字段、动作和实际后端依据。',
       references: [catalogReference, stepReference],
     },
     nodes,
     relations,
-  }, { ranksep: 52, verticalRanksep: chain.key === 'production_to_inventory' ? 56 : 64 })
+  }
+}
+
+function lineageDiagram(chain, { stages, nodes, relations, sourceInfo }) {
+  return withLineageLayouts({
+    key: 'lineage',
+    title: `${chain.label} · 数据血缘`,
+    description: `${nodes.length} 个节点 · ${relations.length} 条关系`,
+    legend: '实线：数据形成、写入或读回　虚线：引用、流程依赖或门禁　点节点或连线查看依据',
+    sourceInfo,
+    nodes,
+    relations,
+  }, stages)
 }
 
 export function buildIntegrationChainDiagram(chainKey, graph, documents) {
@@ -235,7 +213,7 @@ export function buildIntegrationChainDiagram(chainKey, graph, documents) {
     return cache.get(name)
   }
   const chain = chains.get(chainKey)
-  return graph === 'entities'
-    ? entityDiagram(chain, chainEvidence[chainKey], table)
-    : lineageDiagram(chain, chainEvidence[chainKey], table)
+  if (graph === 'entities') return entityDiagram(chain, chainEvidence[chainKey], table)
+  const lineage = chainKey === PURCHASE_INTEGRATION_CHAIN ? PURCHASE_LINEAGE : catalogLineage(chain, chainEvidence[chainKey], table)
+  return lineageDiagram(chain, lineage)
 }

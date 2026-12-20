@@ -381,7 +381,7 @@ test('workflowTaskBoard: 主状态与时间风险独立展示且各最多一个'
       nowMs
     ),
     [
-      { key: 'status', label: '阻塞', color: 'red' },
+      { key: 'status', label: '阻塞', color: 'orange' },
       { key: 'overdue', label: '逾期', color: 'red' },
     ]
   )
@@ -406,7 +406,7 @@ test('workflowTaskBoard: 主状态与时间风险独立展示且各最多一个'
       },
       nowMs
     ),
-    [{ key: 'status', label: '阻塞', color: 'red' }]
+    [{ key: 'status', label: '阻塞', color: 'orange' }]
   )
   assert.deepEqual(
     getWorkflowTaskStatusRiskTags(

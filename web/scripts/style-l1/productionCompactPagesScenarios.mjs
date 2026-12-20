@@ -1,6 +1,8 @@
+import { verifyColumnDivider } from './splitDividerAssertions.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { writeFile } from 'node:fs/promises'
+import { assertDocumentHistory } from './documentHistoryAssertions.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
@@ -93,7 +95,7 @@ export function createProductionCompactPagesScenarios({
         await page
           .locator('[data-business-action-key="operational-fact-details"]')
           .click()
-        const drawer = page.getByRole('dialog', {
+        const drawer = page.getByRole('complementary', {
           name: '生产记录详情',
           exact: true,
         })
@@ -111,9 +113,17 @@ export function createProductionCompactPagesScenarios({
           0,
           '查看详情不隐含执行入库'
         )
-        await shot(page, 'production-record-drawer')
+        await shot(page, 'production-record-preview')
+        await verifyColumnDivider(page, drawer)
+        assert.equal(await row.locator('input[type="radio"]').isChecked(), true)
+        await drawer.getByRole('button', { name: '下一条' }).click()
+        await drawer.getByText('PROD-FG-POSTED-L1', { exact: true }).waitFor()
+        assert.equal(await row.locator('input[type="radio"]').isChecked(), false)
+        await page.keyboard.press('ArrowUp')
+        await drawer.getByText('PROD-FACT-L1', { exact: true }).waitFor()
+        assert.equal(await row.locator('input[type="radio"]').isChecked(), true)
         await drawer
-          .getByRole('button', { name: '返回列表', exact: true })
+          .getByRole('button', { name: '关闭详情', exact: true })
           .click()
         await drawer.waitFor({ state: 'hidden' })
         assert.equal(await query.inputValue(), 'PROD-FACT')
@@ -198,6 +208,9 @@ export function createProductionCompactPagesScenarios({
           .getByRole('heading', { name: '已批准，待生产执行', exact: true })
           .waitFor()
         await drawer.getByText('已核对品质意见', { exact: true }).waitFor()
+        await assertDocumentHistory(page, drawer, 'production_exception_decision', 8801, {
+          inline: true, event: { event_key: 'approve', action_label: '批准', from_status: 'SUBMITTED', to_status: 'APPROVED', reason: '已核对品质意见' },
+        })
         await shot(page, 'production-exception-drawer')
         await drawer
           .getByRole('button', { name: '返回列表', exact: true })
@@ -432,31 +445,27 @@ export function createProductionCompactPagesScenarios({
         })
         await row.getByText('草稿', { exact: true }).dblclick()
         await writeFile(path.join(outputDir, 'production-record-double-click.json'), JSON.stringify(await page.evaluate(() => window.__productionRecordInteraction), null, 2))
-        const drawer = page.getByRole('dialog', {
+        const drawer = page.getByRole('complementary', {
           name: '生产记录详情',
           exact: true,
         })
         await drawer
           .getByRole('heading', { name: '待仓库确认成品入库', exact: true })
           .waitFor()
-        assert.equal(
-          await drawer.locator('.ant-drawer-footer button').count(),
-          1,
-          '只读账号只显示返回，不出现确认或执行入口'
-        )
-        for (const width of [1920, 1024, 768]) {
+        assert.equal(await drawer.locator('footer button').count(), 0, '只读预览没有确认或执行入口')
+        assert.equal(await drawer.locator('.ant-descriptions-row').first().locator('.ant-descriptions-item-label').count(), 1)
+        for (const width of [1024, 768]) {
           await page.setViewportSize({ width, height: 1080 })
-          const overflow = await drawer.evaluate(
-            (node) => node.scrollWidth - node.clientWidth
-          )
-          assert.ok(overflow <= 1)
-          assert.equal(await drawer.locator('.ant-descriptions-row').first().locator('.ant-descriptions-item-label').count(), 2, '抽屉宽屏固定两列，不沿用页面三列默认值')
-          await assertNoHorizontalOverflow(
-            page,
-            `production-record-reader-${width}`
-          )
+          const narrow = page.getByRole('dialog', { name: '生产记录详情', exact: true })
+          await narrow.getByText('PROD-FACT-L1', { exact: true }).waitFor()
+          await drawer.waitFor({ state: 'hidden' })
+          assert.equal(await narrow.locator('.ant-drawer-footer button').count(), 1, '只读抽屉只显示返回')
+          assert.ok(await narrow.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
+          assert.equal(await narrow.locator('.ant-descriptions-row').first().locator('.ant-descriptions-item-label').count(), 2)
+          await assertNoHorizontalOverflow(page, `production-record-reader-${width}`)
         }
         await page.setViewportSize({ width: 1920, height: 1080 })
+        await drawer.getByText('PROD-FACT-L1', { exact: true }).waitFor()
         await shot(page, 'production-record-reader-dark')
       },
     },

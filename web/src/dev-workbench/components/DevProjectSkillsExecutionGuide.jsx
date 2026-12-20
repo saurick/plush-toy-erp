@@ -1,39 +1,34 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useId, useMemo } from 'react'
 import { Button, Typography } from 'antd'
 import { Link } from 'react-router-dom'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
-import { Markdown } from '@/common/components/markdown'
-import {
-  PROJECT_SKILL_STEP_FIELDS,
-  projectSkillConditionLabel,
-  resolveProjectSkillRoute,
-} from '../config/devProjectSkills.mjs'
-import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
-import { WorkbenchExecutionTrack } from './WorkbenchPattern.jsx'
+import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
+import WorkbenchMarkdown from './WorkbenchMarkdown.jsx'
+import { buildProjectSkillReadingChart, PROJECT_SKILL_STEP_FIELDS, resolveProjectSkillRoute } from '../config/devProjectSkills.mjs'
+import { buildDevDocsLocation, resolveDevDocsReaderHref } from '../pages/devDocsNavigation.mjs'
 
 const { Text } = Typography
 
-const OUTCOMES = {
-  condition: '等待选择',
-  stop: '停止点',
-  return: '返回复核',
-  end: '路线终点',
-}
-
 export default function DevProjectSkillsExecutionGuide({
-  topic, sourcePath, route, stepId, fullGraph, graphError, onChange, onGraphStatus,
+  topic, sourcePath, route, stepId, onChange, onGraphStatus,
 }) {
-  const [visitedFullGraph, setVisitedFullGraph] = useState(fullGraph)
+  const stepPanelId = useId()
+  const readingChart = useMemo(() => buildProjectSkillReadingChart(topic), [topic])
   const labels = new Map(topic.nodes.map(({ id, label }) => [id, label]))
   const note = topic.nodes.find(({ id }) => id === stepId)
   const endpoint = route.path.at(-1)
-  const status = OUTCOMES[route.outcome]
   const graphStatus = useCallback((value) => onGraphStatus(sourcePath, topic, value), [onGraphStatus, sourcePath, topic])
 
-  const choose = (option, index) => {
-    const choices = [...route.choices.slice(0, index), option.key]
-    const next = resolveProjectSkillRoute(topic, choices)
-    onChange({ choices, step: next.path.at(-1) })
+  const activeEdges = new Set(route.edges.map(({ key }) => key))
+  const select = (id) => {
+    const index = route.decisions.findIndex(({ options }) => options.some((option) => option.key === id))
+    if (index < 0) {
+      onChange({ step: id })
+      return
+    }
+    // 改选较早的分支时，丢弃后续条件，直连步骤仍由同一份路线定义解析。
+    const next = resolveProjectSkillRoute(topic, [...route.choices.slice(0, index), id])
+    onChange({ choices: next.choices, step: next.path.at(-1) })
   }
   const revisit = () => {
     const beforeReturn = route.path.slice(0, route.path.indexOf(endpoint))
@@ -42,136 +37,78 @@ export default function DevProjectSkillsExecutionGuide({
       step: endpoint,
     })
   }
-  const items = route.path.map((id, index) => ({
-    key: String(index),
-    label: labels.get(id),
-    evidence: index === route.path.length - 1 ? status : route.edges[index]?.condition,
-  }))
-  const activeRouteIndex = route.path.lastIndexOf(note.id)
-  const activeEdges = new Set(route.edges.map(({ key }) => key))
-  const incoming = route.edges.at(-1)?.condition
-
+  const resolveLinkHref = (href) => resolveDevDocsReaderHref(href, sourcePath)
+  const branches = new Set(route.decisions.map(({ node }) => node))
+  const returning = route.outcome === 'return' && stepId === endpoint
+  const hint = returning ? '返回复核' : topic.stopIds.includes(stepId) ? '停止点' : null
   return (
-    <>
-      <section className="erp-dev-skills__conditions" aria-label="当前任务走哪条路">
-        <div className="erp-dev-skills__section-head">
-          <h3>当前任务走哪条路</h3>
-          <Text type="secondary">只读推演</Text>
-          <Button
-            size="small"
-            disabled={!route.choices.length && note.id === topic.entry}
-            onClick={() => onChange({ choices: [], step: topic.entry })}
-          >
-            重置条件
-          </Button>
-        </div>
-        {route.decisions.length ? (
-          <div className="erp-dev-skills__decision-list">
-            {route.decisions.map(({ node, options, selected }, index) => (
-              <div key={node} role="group" aria-label={labels.get(node)} className="erp-dev-skills__condition">
-                <Text strong>{labels.get(node)}</Text>
-                <div className="erp-dev-skills__options">
-                  {options.map((option) => (
-                    <Button
-                      size="small"
-                      key={option.key}
-                      aria-pressed={selected === option.key}
-                      onClick={() => choose(option, index)}
-                    >
-                      {projectSkillConditionLabel(option, topic.nodes)}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        <div role="status" className="erp-dev-skills__route-status" data-outcome={route.outcome}>
-          <strong>{status} · {labels.get(endpoint)}</strong>
-          {incoming && route.outcome !== 'condition' ? <span>{incoming}</span> : null}
-          {route.outcome === 'return' ? <Button size="small" onClick={revisit}>重新判断</Button> : null}
-        </div>
-      </section>
-      <section className="erp-dev-skills__route" aria-label="执行路径">
-        <div className="erp-dev-skills__section-head">
-          <h3>执行路径</h3>
-          {fullGraph ? (
-            <div className="erp-dev-skills__legend" aria-label="图例">
-              <span data-style="current">选中步骤</span>
-              <span data-style="route">当前路径</span>
-              <span>备选</span>
+    <SplitLayout
+      className="erp-dev-skills__reader"
+      resizable
+      resizeRight
+      label="调整执行步骤详情宽度"
+      controls={stepPanelId}
+      storageKey="plush_dev_skill_step_width"
+      initial={(width) => Math.min(360, Math.max(280, width * 0.24))}
+      min={240}
+      max={560}
+      minOther={520}
+      stackAt={800}
+    >
+      <section className="erp-dev-skills__flow-chart" aria-label="执行流程">
+        <DiagramViewer
+          chart={readingChart}
+          label="Skill 执行流程"
+          heading={(
+            <div className="erp-dev-skills__legend">
+              <span data-wire="condition">条件分支</span>
+              {readingChart.includes('diagramReturnWire') ? <span data-wire="return">回接复核</span> : null}
+              {route.choices.length ? (
+                <Button size="small" type="link" onClick={() => onChange({ choices: [], step: topic.entry })}>清除选择</Button>
+              ) : null}
             </div>
-          ) : null}
-          <Button
-            size="small"
-            aria-pressed={fullGraph}
-            onClick={() => {
-              if (!fullGraph) setVisitedFullGraph(true)
-              onChange({ fullGraph: !fullGraph })
-            }}
-          >
-            {fullGraph ? '仅看本路径' : '查看全图'}
-          </Button>
-        </div>
-        {fullGraph ? null : (
-          <WorkbenchExecutionTrack
-            items={items}
-            label="当前路径的步骤"
-            value={String(activeRouteIndex)}
-            onChange={(index) => onChange({ step: route.path[Number(index)] })}
-          />
-        )}
-        {fullGraph || visitedFullGraph ? (
-          <div className="erp-dev-skills__flow-chart" hidden={!fullGraph}>
-            <MermaidDiagram
-              chart={topic.chart}
-              label="Skill 执行流程"
-              flowchartHtmlLabels={false}
-              showSourceOnError={false}
-              nativeSize
-              defaultZoomMode="reset"
-              preserveReadingZoom
-              interactiveNodes={topic.nodes.map((node) => ({
-                ...node,
-                data: {
-                  'skill-route': route.path.includes(node.id) ? 'active' : 'alternative',
-                  'skill-route-end': node.id === endpoint ? route.outcome : undefined,
-                },
-              }))}
-              interactiveEdges={topic.edges.map((edge) => ({
-                id: edge.id,
-                key: edge.key,
-                data: { 'skill-route': activeEdges.has(edge.key) ? 'active' : 'alternative' },
-              }))}
-              selectedNodeId={note.id}
-              onNodeSelect={(step) => onChange({ step })}
-              onStatusChange={graphStatus}
-            />
-            {graphError ? (
-              <Button size="small" onClick={() => onChange({ fullGraph: false })}>返回当前路径</Button>
-            ) : null}
-          </div>
-        ) : null}
+          )}
+          flowchartHtmlLabels={false}
+          showSourceOnError={false}
+          nativeSize
+          preserveReadingZoom
+          interactiveNodes={topic.nodes.map((node) => ({
+            ...node,
+            data: {
+              'skill-route': route.path.includes(node.id) ? 'active' : 'alternative',
+              'skill-route-end': node.id === endpoint ? route.outcome : undefined,
+            },
+          }))}
+          interactiveEdges={topic.edges.map((edge) => ({
+            ...edge,
+            ...(edge.condition && branches.has(edge.from) ? {
+              label: edge.condition,
+              description: `转到「${labels.get(edge.to)}」`,
+              selectId: edge.key,
+            } : {}),
+            data: { 'skill-route': activeEdges.has(edge.key) ? 'active' : 'alternative' },
+          }))}
+          selectedNodeId={note.id}
+          onNodeSelect={select}
+          onStatusChange={graphStatus}
+        />
       </section>
-      <section className="erp-dev-skills__step" aria-label="执行步骤详情" aria-live="polite">
+      <section id={stepPanelId} className="erp-dev-skills__step" aria-label="执行步骤详情" aria-live="polite">
         <div className="erp-dev-skills__section-head">
-          <h3>当前步骤 · {note.label}</h3>
-          {activeRouteIndex < 0 ? (
-            <Text type="secondary">备选步骤</Text>
-          ) : null}
-          <Link to={buildDevDocsLocation({ path: sourcePath, headingId: note.headingId })}>
-            查看 Skill 正文
-          </Link>
+          <h3>{note.label}</h3>
+          {hint ? <Text type="warning">{hint}</Text> : null}
+          {returning ? <Button size="small" onClick={revisit}>重新判断</Button> : null}
+          <Link to={buildDevDocsLocation({ path: sourcePath, headingId: note.headingId })}>原文依据</Link>
         </div>
         <dl>
           {PROJECT_SKILL_STEP_FIELDS.map((field) => (
             <div key={field.key} className="erp-dev-skills__step-field" data-step-field={field.key}>
               <dt>{field.label}</dt>
-              <dd><Markdown source={note[field.key]} /></dd>
+              <dd><WorkbenchMarkdown source={note[field.key]} resolveLinkHref={resolveLinkHref} /></dd>
             </div>
           ))}
         </dl>
       </section>
-    </>
+    </SplitLayout>
   )
 }

@@ -1,107 +1,27 @@
 import React from 'react'
 import { HistoryOutlined } from '@ant-design/icons'
-import { Button, Popover } from 'antd'
+import { Button } from 'antd'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
+import DocumentStatusHistory from '../business-list/DocumentStatusHistory.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import { buildWorkflowTaskEventTrailModel } from '../../utils/workflowTaskEventPresentation.mjs'
-import { buildWorkflowTaskFlowEventItems } from '../../utils/workflowTaskFlowEventPresentation.mjs'
-import './workflowTaskEventTrail.css'
+import { buildWorkflowTaskFlowEventItems, isRelatedTaskEvent } from '../../utils/workflowTaskFlowEventPresentation.mjs'
+import { WorkflowTaskEventEntries } from './WorkflowTaskEventEntries.jsx'
 import WorkflowTaskScopeHelp from './WorkflowTaskScopeHelp.jsx'
 
-function WorkflowEventAuditDetails({ item }) {
-  const [open, setOpen] = React.useState(false)
-  const trigger = React.useRef(null)
-  const closeOnEscape = (event) => {
-    if (!open || event.key !== 'Escape') return
-    event.preventDefault()
-    event.stopPropagation()
-    setOpen(false)
-    trigger.current?.focus({ preventScroll: true })
-  }
-  return (
-    <Popover
-      trigger="click"
-      placement="topRight"
-      open={open}
-      onOpenChange={setOpen}
-      content={(
-        <dl className="workflow-task-event-trail__audit">
-          {item.taskName ? <><dt>所属任务</dt><dd>{item.taskName}</dd></> : null}
-          <dt>记录分类</dt><dd>{item.categoryLabel}</dd>
-          <dt>精确时间</dt><dd>{item.timeLabel}</dd>
-          <dt>{item.reasonLabel || '办理说明'}</dt><dd>{item.reasonDetail || item.reason || '未补充说明'}</dd>
-          {item.versionLabel ? <><dt>任务版本</dt><dd>{item.versionLabel}</dd></> : null}
-        </dl>
-      )}
-    >
-      <Button ref={trigger} type="text" size="small" className="workflow-task-event-trail__audit-trigger" aria-label={`查看${item.label}记录详情`} aria-expanded={open} onKeyDown={closeOnEscape}>详情</Button>
-    </Popover>
-  )
-}
-
-export function WorkflowTaskEventEntries({ items, variant = 'desktop', label = '本任务处理记录', showSource = true }) {
-  return (
-    <ol
-      className={`workflow-task-event-trail__list workflow-task-event-trail__list--${variant}`}
-      aria-label={`${label}，最近在前，按时间倒序`}
-    >
-      {items.map((item) => (
-        <li
-          key={item.key}
-          className={`workflow-task-event-trail__item workflow-task-event-trail__item--${item.tone}`}
-        >
-          <span
-            className="workflow-task-event-trail__marker"
-            aria-hidden="true"
-          />
-          <div className="workflow-task-event-trail__content">
-            <div className="workflow-task-event-trail__item-head">
-              <strong>{item.label}</strong>
-              <WorkflowEventAuditDetails item={item} />
-            </div>
-            {showSource && item.sourceLabel ? <p className="workflow-task-event-trail__source">{item.sourceLabel}</p> : null}
-            <p className="workflow-task-event-trail__meta">
-              {item.actorName ? (
-                <>
-                  <span className="workflow-task-event-trail__actor-name">
-                    {item.actorName}
-                  </span>
-                  {item.actorRoleLabel ? (
-                    <span className="workflow-task-event-trail__actor-role">
-                      （{item.actorRoleLabel}）
-                    </span>
-                  ) : null}
-                </>
-              ) : (
-                <span className="workflow-task-event-trail__actor-name">
-                  {item.actorLabel}
-                </span>
-              )}{' '}
-              ·{' '}
-              <span className="workflow-task-event-trail__meta-time">
-                {item.timeLabel.replace(/:\d{2}$/u, '')}
-              </span>
-
-            </p>
-            {item.transitionLabel ? (
-              <p className="workflow-task-event-trail__transition">
-                {item.transitionLabel}
-              </p>
-            ) : null}
-            {item.reason || item.reasonMissing ? (
-              <p className="workflow-task-event-trail__reason">
-                {item.reasonLabel || '办理说明'}：{item.reason || '未记录'}
-              </p>
-            ) : null}
-          </div>
-        </li>
-      ))}
-    </ol>
-  )
+function recordCount(page, items, showSource) {
+  if (page.status === 'idle' || page.status === 'loading') return '读取中'
+  if (page.status === 'error') return '读取失败'
+  if (!items.length) return '暂无记录'
+  if (!showSource) return `${page.truncated ? '最近 ' : ''}${items.length} 条`
+  const related = items.filter((item) => item.isRelated).length
+  return `${page.truncated ? '已加载 ' : ''}本任务 ${items.length - related} 条 · 关联 ${related} 条`
 }
 
 export default function WorkflowTaskEventTrail({
+  documentProfile,
+  collapsible = false,
   approvalTask = false,
   className = '',
   errorMessage = '',
@@ -120,13 +40,16 @@ export default function WorkflowTaskEventTrail({
     task,
   })
   const page = records ? records[records.scope] : { items: events, status: state, truncated }
-  const showScope = Boolean(records && (records.flow.status !== 'ready' || records.flow.truncated || records.flow.items.some((event) => event.task_id !== task.id)))
-  const title = showScope && records.scope === 'flow' ? '关联任务处理记录' : '本任务处理记录'
+  const showScope = Boolean(records && (records.flow.status !== 'ready' || records.flow.truncated || records.flow.items.some((event) => isRelatedTaskEvent(event, task))))
+  const showSource = showScope && records.scope === 'flow'
+  const title = showSource ? '处理记录' : '本任务处理记录'
   const items = records ? buildWorkflowTaskFlowEventItems({ events: page.items, task, scope: records.scope }) : model.items
+  const [disclosure, setDisclosure] = React.useState(null)
+  const expanded = !collapsible || (disclosure && disclosure.taskID === task.id
+    ? disclosure.expanded
+    : page.status === 'error')
   const loading = page.status === 'idle' || page.status === 'loading'
-  const summaryText = loading ? '读取中' : page.status === 'error' ? '读取失败' : items.length
-    ? `${page.truncated ? '最近 ' : ''}${items.length} 条` : '暂无记录'
-  const summary = <span className="workflow-task-event-trail__count">{summaryText}</span>
+  const summary = <span className="workflow-task-event-trail__count">{recordCount(page, items, showSource)}</span>
 
   return (
     <section
@@ -140,6 +63,7 @@ export default function WorkflowTaskEventTrail({
         .join(' ')}
       aria-labelledby={`workflow-task-event-trail-title-${task.id || 'current'}`}
       data-testid="workflow-task-event-trail"
+      data-collapsed={!expanded || undefined}
     >
       <div key={task.id} className="workflow-task-event-trail__body">
         <div className="workflow-task-event-trail__head workflow-task-section-heading">
@@ -148,31 +72,43 @@ export default function WorkflowTaskEventTrail({
             <h3 id={`workflow-task-event-trail-title-${task.id || 'current'}`}>
               {title}
             </h3>
-            {showScope ? <WorkflowTaskScopeHelp kind="records" scope={records.scope} /> : null}
+            {showScope && expanded ? <WorkflowTaskScopeHelp kind="records" scope={records.scope} /> : null}
             {compact ? summary : null}
           </div>
           {!compact ? summary : null}
-          {showScope ? <FilterChipGroup className="workflow-task-event-trail__scope" aria-label="处理记录范围" options={[{ label: '含关联任务', value: 'flow' }, { label: '只看本任务', value: 'task' }]} value={records.scope} onChange={records.changeScope} /> : null}
+          {expanded && showScope ? <FilterChipGroup className="workflow-task-event-trail__scope" aria-label="处理记录范围" options={[{ label: '含关联任务', value: 'flow' }, { label: '只看本任务', value: 'task' }]} value={records.scope} onChange={records.changeScope} /> : null}
+          {collapsible ? (
+            <Button
+              type="link"
+              size="small"
+              aria-label={expanded ? '收起记录' : '展开记录'}
+              aria-expanded={expanded}
+              onClick={() => setDisclosure({ taskID: task.id, expanded: !expanded })}
+            >
+              {expanded ? '收起' : '展开记录'}
+            </Button>
+          ) : null}
         </div>
-
-        {showResponsibility ? (
-          <dl
-            className="workflow-task-event-trail__responsibility"
-            aria-label="当前任务责任"
-          >
-            {model.responsibilityItems.map((item) => (
-              <div key={item.key}>
-                <dt>{item.label}</dt>
-                <dd>{item.value}</dd>
-              </div>
+        {expanded ? (
+          <>
+            {showResponsibility ? (
+              <dl
+                className="workflow-task-event-trail__responsibility"
+                aria-label="当前任务责任"
+              >
+                {model.responsibilityItems.map((item) => (
+                  <div key={item.key}>
+                    <dt>{item.label}</dt>
+                    <dd>{item.value}</dd>
+                  </div>
           ))}
-          </dl>
+              </dl>
       ) : null}
 
-        {loading ? (
-          <p className="workflow-task-event-trail__state" role="status">
-            正在加载{title}…
-          </p>
+            {loading ? (
+              <p className="workflow-task-event-trail__state" role="status">
+                正在加载{title}…
+              </p>
       ) : page.status === 'error' ? (
         <p
           className="workflow-task-event-trail__state workflow-task-event-trail__state--error"
@@ -182,7 +118,7 @@ export default function WorkflowTaskEventTrail({
         </p>
       ) : items.length > 0 ? (
         <>
-          <WorkflowTaskEventEntries items={items} variant={variant} label={title} showSource={showScope && records.scope === 'flow'} />
+          <WorkflowTaskEventEntries items={items} variant={variant} label={title} showSource={showSource} />
           {variant === 'mobile' && records ? (
             <MobileListContinuation
               hasMore={page.truncated}
@@ -206,6 +142,11 @@ export default function WorkflowTaskEventTrail({
       ) : (
         <Empty description={`暂无${title}`} />
       )}
+            {documentProfile && (
+            <DocumentStatusHistory type={task.source_type} id={task.source_id} profile={documentProfile} inline />
+        )}
+          </>
+        ) : null}
       </div>
     </section>
   )

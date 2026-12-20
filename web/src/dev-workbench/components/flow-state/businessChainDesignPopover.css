@@ -3,7 +3,7 @@
 .erp-chain-design__picker-trigger { min-width: 180px; max-width: 100%; justify-content: space-between; }
 .erp-chain-design__picker-panel { display: flex; flex-direction: column; gap: 8px; width: min(566px, calc(100vw - 56px)); max-height: min(480px, calc(100dvh - 80px)); }
 .erp-chain-design__picker-trigger[data-picker="role"] { min-width: 120px; }
-.erp-chain-design__picker-panel:is([data-picker="scope"], [data-picker="role"]) {
+.erp-chain-design__picker-panel:is([data-picker="scope"], [data-picker="chain"], [data-picker="role"]) {
   width: max-content;
   min-width: min(240px, calc(100vw - 56px));
   max-width: min(var(--chain-picker-max-width, 566px), calc(100vw - 56px));
@@ -11,7 +11,7 @@
 }
 .erp-chain-design__picker-panel[data-picker="role"] { --chain-picker-max-width: 420px; }
 .erp-chain-design__picker-panel[data-picker="layout"] { width: min(335px, calc(100vw - 56px)); }
-.erp-chain-design__picker-trigger:is([data-picker="layout"], [data-picker="sales-variant"]) { min-width: 0; }
+.erp-chain-design__picker-trigger[data-picker="layout"] { min-width: 0; }
 .erp-chain-design__picker-panel > header { display: flex; align-items: center; justify-content: space-between; }
 .erp-chain-design__picker-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .erp-chain-design__picker-heading > small { color: var(--erp-text-muted); }

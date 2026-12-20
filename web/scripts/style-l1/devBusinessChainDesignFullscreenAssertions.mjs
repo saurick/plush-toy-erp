@@ -1,6 +1,4 @@
 import { expect } from 'playwright/test'
-import { chooseGranularity, chooseExplorerAction, searchWholeLibrary } from './devFlowExplorerControls.mjs'
-import { chooseChainNodeView } from './devBusinessChainNodeFilterAssertions.mjs'
 
 export function createDevBusinessChainDesignFullscreenScenarios({
   assert,
@@ -10,7 +8,7 @@ export function createDevBusinessChainDesignFullscreenScenarios({
   return [
     {
       name: 'dev-business-chain-design-fullscreen-desktop',
-      path: '/__dev/flow-explorer?new=blank',
+      path: '/__dev/flow-explorer?chain=sales_to_production',
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 2,
       beforeNavigate: (page) => startNoWriteAudit(page, writes),
@@ -19,21 +17,6 @@ export function createDevBusinessChainDesignFullscreenScenarios({
           name: '流程探索',
           exact: true,
         })
-        await searchWholeLibrary(editor)
-        // Object-level gestures remain available through the complete node library.
-        await chooseChainNodeView(page, editor, '全部')
-        await chooseGranularity(editor, '节点明细')
-        await expect(
-          editor.getByRole('button', { name: '适应画布全图', exact: true })
-        ).toBeDisabled()
-        for (const name of ['销售订单', '提交后启动受理', '销售订单受理流程']) {
-          await editor
-            .getByRole('button', { name: `加入：${name}`, exact: true })
-            .click()
-          await editor
-            .getByRole('button', { name: '关闭画布说明', exact: true })
-            .click()
-        }
         await assertChainDesignFullscreen(page, editor, assert)
         assert.deepEqual(writes.get(page), [], '全屏探索不调用业务写接口')
         await page.setViewportSize({ width: 1920, height: 1080 })
@@ -58,7 +41,7 @@ export function createDevBusinessChainDesignFullscreenScenarios({
             return {
               canvas: box('.erp-chain-design__viewport'),
               footer: box('.erp-chain-design__footer'),
-              drafts: box('[aria-label="设计草稿工具"]'),
+              reading: box('[aria-label="链路探索工具"]'),
               tools: box('.erp-chain-design__toolbar'),
               captionLine: parseFloat(getComputedStyle(element.querySelector('.erp-chain-design__grain-card small')).lineHeight),
               actions: box('.erp-chain-design__canvas-actions'),
@@ -69,10 +52,10 @@ export function createDevBusinessChainDesignFullscreenScenarios({
             `[chain-design-density] ${viewport.width}x${viewport.height} ${JSON.stringify(layout)}`
           )
           const wrapped = layout.actions.top >= layout.scope.bottom
-          assert(layout.actions.bottom <= layout.canvas.top + 1, '全屏时编辑和缩放操作仍在图上方')
+          assert(layout.actions.bottom <= layout.canvas.top + 1, '全屏时查找和缩放操作仍在图上方')
           assert(
-            layout.tools.bottom - layout.drafts.top <= (wrapped ? 130 : 90) + layout.captionLine,
-            '全屏编辑时，画布操作按可用宽度同排或换一行'
+            layout.tools.bottom - layout.reading.top <= (wrapped ? 130 : 90) + layout.captionLine,
+            '全屏阅读时，画布操作按可用宽度同排或换一行'
           )
           assert(layout.footer.height <= 40, '图例按需查看，底部仅占一行')
           assert(
@@ -110,37 +93,16 @@ async function assertChainDesignFullscreen(page, editor, assert) {
   await expect(fullscreen).toBeVisible()
   assert(
     (await canvas.boundingBox()).height > normalHeight,
-    '全屏扩大画布编辑区域'
+    '全屏扩大画布阅读区域'
   )
   const before = await node.getAttribute('style')
-  const from = editor.getByRole('button', {
-    name: '从销售订单拖出连线',
-    exact: true,
-  })
-  const to = editor.getByRole('button', {
-    name: '查看节点：提交后启动受理',
-    exact: true,
-  })
-  const a = await from.boundingBox()
-  const b = await to.boundingBox()
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 })
-  await expect(
-    editor.locator('[data-connection-feedback="known"][data-design-node] .erp-chain-design__target-label')
-  ).toHaveCount(1)
-  await page.mouse.up()
-  await expect(editor.locator('[data-connection-status]')).toHaveAttribute(
-    'data-connection-status',
-    'known'
-  )
+  await node.getByRole('button').first().press('Enter')
+  await expect(editor.locator('.erp-chain-design__card')).toBeVisible()
   await editor
     .getByRole('button', { name: '关闭画布说明', exact: true })
     .press('Escape')
   await expect(editor.locator('.erp-chain-design__card')).toHaveCount(0)
   await expect(fullscreen).toBeVisible()
-  const newView = editor.getByRole('button', { name: '新建空白视图', exact: true })
-  await expect(newView).toBeInViewport()
   await expect(editor.getByRole('button', { name: '导出当前范围', exact: true })).toBeInViewport()
   await exit.click()
   await expect(fullscreen).toHaveCount(0)
@@ -186,6 +148,7 @@ async function assertChainDesignFullscreen(page, editor, assert) {
     await legendPanel.press('Escape')
     await expect(legendPanel).toBeHidden()
     await expect(fullscreen).toBeVisible()
+    await editor.getByRole('button', { name: '节点目录', exact: true }).click()
     const filterTrigger = editor.getByRole('button', { name: /^筛选业务节点 · /u })
     await filterTrigger.click()
     const filterPanel = page.getByRole('dialog', {
@@ -207,6 +170,7 @@ async function assertChainDesignFullscreen(page, editor, assert) {
     await expect(filterPanel).toBeHidden()
     await expect(filterTrigger).toBeFocused()
     await expect(fullscreen).toBeVisible()
+    await editor.getByRole('button', { name: '收起查找结果', exact: true }).click()
     const scopeTrigger = editor.getByRole('button', { name: /^流程范围：/u })
     await scopeTrigger.click()
     const scopePanel = fullscreen.getByRole('dialog', { name: '选择流程范围', exact: true })
@@ -219,8 +183,4 @@ async function assertChainDesignFullscreen(page, editor, assert) {
     await expect(fullscreen).toHaveCount(0)
   }
   await page.setViewportSize(initialViewport)
-  await chooseExplorerAction(editor, '撤销')
-  await expect(canvas.locator('[data-design-node]')).toHaveCount(2)
-  await chooseExplorerAction(editor, '重做')
-  await expect(canvas.locator('[data-design-node]')).toHaveCount(3)
 }

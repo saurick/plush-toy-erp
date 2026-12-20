@@ -7,13 +7,19 @@ import {
   resolveDevFlowViewRoute,
 } from './devFlowStateQuery.mjs'
 
-test('规则定义继续使用独立菜单，业务结构与实例共用业务链路入口', () => {
-  for (const view of DEV_BUSINESS_RULE_VIEWS) {
+test('财务专项与规则同属规则与事实，按单核对保留原查询地址', () => {
+  for (const view of [...DEV_BUSINESS_RULE_VIEWS, 'finance_records']) {
     assert.equal(resolveDevFlowViewRoute(view), '/__dev/business-rules')
   }
-  for (const view of ['chain', 'tracking', 'workflow', 'runtime', 'finance_records']) {
+  for (const view of ['chain', 'tracking', 'workflow', 'runtime']) {
     assert.equal(resolveDevFlowViewRoute(view), '/__dev/status-flows')
   }
+})
+
+test('按单核对与财务专项互不带入任务筛选和账款编号', () => {
+  const normalize = (query) => canonicalizeDevFlowStateSearchParams(query).searchParams.toString()
+  assert.equal(normalize('view=finance_records&task_id=4&task_stage=x&task_filter=pending&finance_fact_id=9'), 'view=finance_records&finance_fact_id=9')
+  assert.equal(normalize('view=tracking&task_id=4&finance_fact_id=9'), 'view=tracking&task_id=4')
 })
 
 test('独立规则菜单首次读取保留状态对象、状态和关联范围，清除其他分类残值', () => {

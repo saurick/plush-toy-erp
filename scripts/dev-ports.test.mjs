@@ -28,7 +28,7 @@ test("tracked manifest defines the plush local development bundle", () => {
     },
     {
       projectId: "plush-toy-erp",
-      web: 5175,
+      web: 15200,
       http: 8300,
       style: 6175,
       auxStart: 15200,
@@ -44,7 +44,6 @@ test("local override must replace the complete port bundle", () => {
       path.join(root, "config", "dev-ports.env"),
       [
         "DEV_PROJECT_ID=example",
-        "DEV_WEB_PORT=5100",
         "DEV_HTTP_PORT=8100",
         "DEV_STYLE_PORT=6100",
         "DEV_AUX_PORT_START=15200",
@@ -53,7 +52,7 @@ test("local override must replace the complete port bundle", () => {
     );
     writeFileSync(
       path.join(root, "config", "dev-ports.local.env"),
-      "DEV_WEB_PORT=5101\n",
+      "DEV_HTTP_PORT=8301\n",
     );
     assert.throws(() => loadDevPorts(root, {}), /complete port bundle/u);
   } finally {
@@ -61,15 +60,36 @@ test("local override must replace the complete port bundle", () => {
   }
 });
 
-test("manifest rejects overlapping ports inside one project bundle", () => {
+test("ERP follows the port block and obsolete overrides cannot redirect lifecycle commands", () => {
+  const ports = loadDevPorts(repoRoot, { DEV_AUX_PORT_START: "15300" });
+  assert.equal(ports.web, 15300);
   assert.throws(
-    () => loadDevPorts(repoRoot, { DEV_HTTP_PORT: "5175" }),
-    /DEV_HTTP_PORT.*overlaps DEV_WEB_PORT/u,
+    () => loadDevPorts(repoRoot, { DEV_WEB_PORT: "5175" }),
+    /DEV_WEB_PORT is retired/u,
   );
   assert.throws(
-    () => loadDevPorts(repoRoot, { DEV_WEB_PORT: "15250" }),
-    /DEV_AUX_PORT_START.*overlaps DEV_WEB_PORT/u,
+    () => loadDevPorts(repoRoot, { DEV_HTTP_PORT: "6175" }),
+    /DEV_STYLE_PORT.*overlaps DEV_HTTP_PORT/u,
   );
+  for (const DEV_HTTP_PORT of ["15200", "15250"]) {
+    assert.throws(
+      () => loadDevPorts(repoRoot, { DEV_HTTP_PORT }),
+      /DEV_AUX_PORT_START.*overlaps DEV_HTTP_PORT/u,
+    );
+  }
+});
+
+test("automatic port assignment leaves both development sites free", async () => {
+  const ports = loadDevPorts(repoRoot, {});
+  const probes = [];
+  const selected = await findAvailableDevAuxPort(ports, {
+    isPortAvailable: async (port) => {
+      probes.push(port);
+      return port !== 15201;
+    },
+  });
+  assert.deepEqual(probes, [15201, 15203]);
+  assert.equal(selected, 15203);
 });
 
 test("auxiliary consumers stay inside the project-owned 100-port block", () => {

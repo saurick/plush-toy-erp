@@ -1,11 +1,9 @@
-import { HistoryOutlined } from '@ant-design/icons'
-import { Card } from 'antd'
-import Empty from '@/common/components/empty/AppEmpty.jsx'
-import Table from '@/common/components/table/AppTable'
+import WorkbenchRecordList from '../../../components/WorkbenchRecordList.jsx'
 import { DEV_PAGINATION } from '../../../config/devPagination.mjs'
 
 export function MigrationHistoryPanel({
   activeView,
+  onOpen,
   columns,
   initialLoading,
   operations,
@@ -17,19 +15,18 @@ export function MigrationHistoryPanel({
       role="tabpanel"
       aria-labelledby="dev-migration-tab-history"
     >
-      <Card title="历史操作记录" extra={<HistoryOutlined aria-hidden="true" />}>
-        <Table
-          rowKey="id"
-          columns={columns}
-          dataSource={operations}
-          loading={initialLoading}
-          pagination={{ ...DEV_PAGINATION, pageSize: 8, hideOnSinglePage: true }}
-          locale={{
-            emptyText: <Empty description="尚无数据库迁移操作" />,
-          }}
-          scroll={{ x: 760 }}
-        />
-      </Card>
+      <WorkbenchRecordList
+        recordLabel={(row) => row.kind === 'migration' ? '数据库升级' : '后端重启'}
+        onOpen={(row) => onOpen(row)}
+        actionLabel="查看回执详情"
+        rowKey="id"
+        columns={columns}
+        dataSource={operations}
+        loading={initialLoading}
+        pagination={{ ...DEV_PAGINATION, pageSize: 8, hideOnSinglePage: true }}
+        emptyDescription="尚无数据库迁移操作"
+        scroll={{ x: 760 }}
+      />
     </section>
   )
 }

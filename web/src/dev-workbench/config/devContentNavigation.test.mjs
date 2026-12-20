@@ -11,7 +11,6 @@ const linter = new Linter()
 const directories = new Set([
   'components/DevPageNav.jsx',
   'components/DevToolTable.jsx',
-  'pages/DevHubPage.jsx',
   'pages/delivery/DeliveryWorkspace.jsx',
 ])
 const recoveryBoundary = 'components/DevRuntimeRecoveryBoundary.jsx'
@@ -30,11 +29,11 @@ const ruleDocuments = new Map([
   ['components/DevControlStandards.jsx', ['docs/design/ui-design/交互设计说明.md', 'docs/engineering/前端实现与交互约定.md']],
   ['components/flow-state/BusinessChainStepVerification.jsx', ['docs/business/workflow/业务与协同流程地图.md', 'docs/design/ui-design/交互设计说明.md', 'docs/architecture/配置与权限策略.md']],
   ['components/quality-gates/QualityGateRulesView.jsx', ['flow.document', 'scripts/README.md']],
-  ['components/quality-gates/ServerCiJobGuideDrawer.jsx', ['scripts/qa/README.md']],
 ])
 const contextualTargets = new Map([
-  ['components/DevWorkbenchJourney.jsx', ['step.detail.to']],
-  ['components/DevWorkspaceSearchResults.jsx', ['to']],
+  ['components/DevWorkspaceSearchResults.jsx', [
+    'to', 'DEV_VISUALIZATION_ROUTE',
+  ]],
   ['components/DevProjectRelationships.jsx', ['route']],
   ['components/DevRelationshipReading.jsx', ['source.route ?? buildDevDocsLocation(source)']],
   ['components/DevSharedComponentGuide.jsx', [
@@ -42,27 +41,26 @@ const contextualTargets = new Map([
     /^`\$\{path\}&controlSection=usage`$/u,
     /^`\$\{path\}&controlSection=usage&example=\$\{value\}`$/u,
   ]],
-  ['components/DevTestingOverview.jsx', ['to']],
+  ['components/DevTestingOverview.jsx', ['to', 'cases.route + cases.search', '/__dev/testing?view=coverage&coverage=acceptance', "latestResultLinks['data-records'].to"]],
   ['components/DevTestingStrategyGuide.jsx', ['buildDevDocsLocation({ path: DEV_TESTING_STRATEGY_SOURCE_PATH, headingId: selected.anchor })']],
   ['components/DevUIDesignChapter.jsx', ['counterpart.to', 'sourceLocation(questionRule)', 'sourceLocation(chapter)']],
   ['components/DevUIDesignDocument.jsx', ['sourceLocation(rule, hash)']],
-  ['components/DevVisualizationChoices.jsx', ['DEV_VISUALIZATION_ROUTE']],
   ['components/flow-state/PurchaseChainReceiptReadback.jsx', ['to']],
   ['components/DevUIInputExamples.jsx', ['/__dev/ui-design?page=controls&control=source-picker&controlSection=usage']],
   ['components/DevUIPageLayoutGuide.jsx', ['area.example', 'area.rule']],
   ['components/WorkbenchPattern.jsx', ['item.to']],
-  ['pages/DevBusinessChainAuditPage.jsx', ['DEV_QUALITY_ROUTE']],
+  ['pages/DevQualityGatesPage.jsx', [/^`\$\{DEV_TESTING_ROUTE\}\?view=guide`$/u]],
   ['pages/DevTestingPage.jsx', [
     'to',
     '/__dev/delivery?view=environments',
     /^`\/__dev\/delivery\?\$\{new URLSearchParams\(\{ \.\.\.Object\.fromEntries\(params\), view: 'environments', section: '' \}\)\}`$/u,
     '/__dev/testing?view=guide',
-    '/__dev/quality',
+    /^`\/__dev\/testing\?\$\{new URLSearchParams\(\{ view: 'coverage', coverage: 'acceptance', reportSource: coverageSource\(params\) \}\)\}`$/u,
   ]],
+  ['pages/DevDatabaseMigrationPage.jsx', ['DEV_DELIVERY_ROUTE']],
   ['pages/DevWorkbenchAreaPage.jsx', [
-    '/__dev/integration?view=architecture&architecture=entities',
+    '/__dev/integration?view=architecture&architecture=entities&chain=purchase_to_inventory',
     '/__dev/testing?view=server&section=targets',
-    'DEV_VERSION_GUIDE_ROUTE',
     /^`\/__dev\/testing\?\$\{new URLSearchParams\(\{ \.\.\.Object\.fromEntries\(searchParams\), view: 'server', section: 'targets' \}\)\}`$/u,
   ]],
   ['pages/delivery/recovery/SecurityPanel.jsx', ['to']],
@@ -193,8 +191,10 @@ test('工作台内容区只保留受控对象关联、岗位配置和规则出�
       const clickSource = click ? source.slice(click.range[0], click.range[1]) : ''
       const permissionAction = permissionSurfaces.has(relative) && permissionCallbacks.test(clickSource)
       const contextualRuleAction = relative === 'components/flow-state/BusinessActionRelations.jsx' && /onOpenRules\(action\)/u.test(clickSource)
+      const fulfillmentCheck = relative === 'components/flow-state/TaskFulfillmentGuide.jsx' &&
+        clickSource === "onClick={() => onOpenView('tracking', {}, { freshLookup: true, returnFocusLabel: '按单核对' })}"
       const libraryChainAction = relative === 'components/flow-state/BusinessChainNodeLibrary.jsx' && /^onClick=\{\(\) => onOpenChain\(value\)\}$/u.test(clickSource)
-      if (node.name.name === 'Button' && click && navigationCallbacks.test(clickSource) && !permissionAction && !contextualRuleAction && !libraryChainAction) violations.push(`${relative}:${node.loc.start.line} 关联跳转回调`)
+      if (node.name.name === 'Button' && click && navigationCallbacks.test(clickSource) && !permissionAction && !contextualRuleAction && !fulfillmentCheck && !libraryChainAction) violations.push(`${relative}:${node.loc.start.line} 关联跳转回调`)
     })
   }
   assert.deepEqual(violations, [])

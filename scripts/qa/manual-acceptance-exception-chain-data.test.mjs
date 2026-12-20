@@ -137,7 +137,7 @@ test("independent WIP recipes cover every disposition and approval state without
         const fact = {
           id: facts.length + 1,
           fact_no: params.fact_no,
-          fact_type: "REWORK",
+          fact_type: "REWORK", lot_id: 10, warehouse_id: 2,
           source_type: "PRODUCTION_FACT",
           source_id: source.completion.id,
           quantity: "1",
@@ -146,6 +146,15 @@ test("independent WIP recipes cover every disposition and approval state without
           order_id: source.order.id,
         };
         facts.push(fact);
+        return { production_fact: copy(fact) };
+      }
+      case "confirm_production_rework_handover": {
+        assert.equal(actor, "warehouse");
+        const fact = facts.find(item => item.id === params.id);
+        assert.equal(fact.version, params.expected_version);
+        assert.equal(fact.quantity, params.counted_quantity);
+        fact.version++;
+        fact.handover_at = 1;
         return { production_fact: copy(fact) };
       }
       case "post_production_fact": {

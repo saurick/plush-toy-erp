@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  EditOutlined,
-  EyeOutlined,
   PlusOutlined,
-  PrinterOutlined,
 } from '@ant-design/icons'
 import { Button, Space } from 'antd'
+import { manufacturingExports } from '../components/business-list/orderWorkbookActions.mjs'
+import SupplierDraftImport from '../components/business-list/SupplierDraftImport.jsx'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { filterColumnsByEffectiveFieldPolicy, resolveDefaultFieldPolicySurface } from '../utils/adminProfileSync.mjs'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
@@ -90,7 +90,7 @@ import { OUTSOURCING_ORDER_SUBJECT_TYPES } from '../utils/sourceOrderLineValues.
 
 import {
   resolveBusinessLifecycleActions,
-  resolveContextualBusinessActionAvailability,
+  resolveBusinessActionAvailability,
 } from '../utils/businessActionAvailability.mjs'
 
 import {
@@ -214,6 +214,7 @@ export default function OutsourcingOrdersPage() {
     canUpdate,
     processingPrintTemplateDefaults,
     openCreate,
+    importReferences,
     openEdit,
     openOutsourcingOrderDetails,
     openOutsourcingOrderRecord,
@@ -608,7 +609,7 @@ export default function OutsourcingOrdersPage() {
   const { exporting, exportRows: exportOrders } = useBusinessListExport({
     requestKey: 'outsourcing-orders-export',
     loadRows: loadExportOrders,
-    filename: `委外订单-${currentBusinessDate()}.csv`,
+    filename: `委外订单-${currentBusinessDate()}`,
     columns: visibleDataColumns,
     recordLabel: '加工合同',
   })
@@ -669,7 +670,7 @@ export default function OutsourcingOrdersPage() {
     canCreateReturnReceipt || canReadWIP || canCreateStagePayable || canViewPayable)
   const handlingPanePresentation = useMemo(() => ({ active: !sourceFactOpen, autoFocus: true }), [sourceFactOpen])
   const relatedOutsourcingFactsAvailability =
-    resolveContextualBusinessActionAvailability({
+    resolveBusinessActionAvailability({
       authorized: canReadOutsourcingFacts,
       selected: Boolean(selectedRow),
       busy: returnRecordsLoading,
@@ -821,8 +822,21 @@ export default function OutsourcingOrdersPage() {
               }
               actions={
                 <Space wrap>
+                  {canCreate && canRead && !outletContext?.taskBusiness && (
+                    <SupplierDraftImport
+                      profile={adminProfile}
+                      disabled={saving || modalOpen || !importReferences.units.length}
+                      outsourcingReferences={importReferences}
+                      apply={openCreate}
+                    />
+                  )}
                   <BusinessListToolbarActions
                     onExport={exportOrders}
+                    exportItems={canRead && !outletContext?.taskBusiness ? manufacturingExports({
+                      source: loadExportOrders,
+                      loadOrderItems,
+                      facts: canReadOutsourcingFacts,
+                    }) : []}
                     exportDisabled={loading || exporting || total === 0}
                     exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
                     onOpenColumnOrder={openColumnOrder}
@@ -835,7 +849,7 @@ export default function OutsourcingOrdersPage() {
                     type="primary"
                     className="erp-business-list-toolbar__primary-action"
                     icon={<PlusOutlined />}
-                    onClick={openCreate}
+                    onClick={() => openCreate()}
                   >
                     新建加工合同
                   </ToolbarButton>
@@ -872,7 +886,6 @@ export default function OutsourcingOrdersPage() {
                 />
                 {canUpdate ? (
                   <BusinessActionTooltip
-                    visible={!selectedRow || canEditOutsourcingOrder(selectedRow)}
                     disabled={
                       !selectedRow ||
                       !canEditOutsourcingOrder(selectedRow) ||
@@ -892,7 +905,7 @@ export default function OutsourcingOrdersPage() {
                       data-business-action-key="outsourcing-edit"
                       data-business-action-role="edit"
                       size="small"
-                      icon={<EditOutlined />}
+                      icon={recordActionIcons.edit}
                       loading={itemsLoading}
                       disabled={
                         !selectedRow ||
@@ -917,7 +930,7 @@ export default function OutsourcingOrdersPage() {
                     data-business-action-key="outsourcing-details"
                     data-business-action-role="view"
                     size="small"
-                    icon={<EyeOutlined />}
+                    icon={recordActionIcons.view}
                     disabled={!selectedRow || itemsLoading}
                     onClick={() => openOutsourcingOrderDetails(selectedRow)}
                   >
@@ -930,6 +943,7 @@ export default function OutsourcingOrdersPage() {
                     disabledReason={!selectedRow ? '请先选择一条加工合同' : '合同资料处理完成后可办理'}
                   >
                     <Button
+                      icon={recordActionIcons.handle}
                       data-business-action-key="outsourcing-handle-items"
                       data-business-action-role="action"
                       size="small"
@@ -952,6 +966,7 @@ export default function OutsourcingOrdersPage() {
                     }
                   >
                     <Button
+                      icon={recordActionIcons.related}
                       data-business-action-key="related-outsourcing-facts"
                       data-business-action-role={canHandleOutsourcingRecords ? 'action' : 'related'}
                       size="small"
@@ -976,7 +991,7 @@ export default function OutsourcingOrdersPage() {
                     data-business-action-key="processing-contract-print"
                     data-business-action-role="output"
                     size="small"
-                    icon={<PrinterOutlined />}
+                    icon={recordActionIcons.print}
                     disabled={!selectedRow || printingAction !== ''}
                     loading={printingAction === PROCESSING_CONTRACT_TEMPLATE_KEY}
                     onClick={openProcessingContractPrint}
@@ -996,7 +1011,7 @@ export default function OutsourcingOrdersPage() {
                     data-business-action-key="work-instruction-print"
                     data-business-action-role="output"
                     size="small"
-                    icon={<PrinterOutlined />}
+                    icon={recordActionIcons.print}
                     disabled={!selectedRow || printingAction !== ''}
                     loading={printingAction === WORK_INSTRUCTION_TEMPLATE_KEY}
                     onClick={openWorkInstructionPrint}
@@ -1084,6 +1099,8 @@ export default function OutsourcingOrdersPage() {
         </BusinessFormPage>
       </BusinessEditorPaneContext.Provider>
       <BusinessDetailsModal
+        documentType="outsourcing_order"
+        documentNumber={detailOrder?.outsourcing_order_no}
         descriptionInHelp
         columns={detailColumns}
         description="查看加工合同摘要和完整明细；草稿且具备编辑权限时，双击会直接进入编辑。"

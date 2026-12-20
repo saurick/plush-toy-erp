@@ -387,7 +387,7 @@ test('migration identity ignores independent Vite edits but binds backend, confi
   )
   const initial = await readMigrationSourceIdentity(root)
   for (const file of [
-    'web/src/dev-workbench/pages/DevDataPreparationPage.jsx',
+    'web/src/dev-workbench/pages/data-preparation/DataPreparationReport.jsx',
     'web/dev-server/devDataPreparationPlugin.mjs',
     'web/src/erp/pages/fixture.jsx',
     'scripts/qa/unrelated-pressure.test.mjs',

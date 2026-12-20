@@ -14,7 +14,7 @@ export default function BusinessCompactFieldTable({ columns, ...props }) {
   const rowActions = columns.some((column) => column.actions)
   return editor ? <CompactFieldTableContent {...props} columns={columns} /> : (
     <BusinessLineEditor rowActions={rowActions} data-table-scroll-scope>
-      <CompactFieldTableContent {...props} columns={columns} header={props.header ?? (rowActions ? <BusinessLineItemsHeader scrollControls /> : undefined)} />
+      <CompactFieldTableContent {...props} columns={columns} header={props.header ?? <BusinessLineItemsHeader title={props.label} scrollControls />} scrollControlsInToolbar />
     </BusinessLineEditor>
   )
 }
@@ -29,8 +29,7 @@ function CompactFieldTableContent({
   scrollControlsInToolbar = false,
   stickyHeader = scrollControlsInToolbar,
 }) {
-  const editor = useBusinessLineEditor()
-  const visibleColumns = editor?.compact ? columns : columns.filter((column) => !column.actions)
+  const visibleColumns = columns.filter((column) => !column.actions)
   return (
     <BusinessLineTable
       header={header}
@@ -61,11 +60,9 @@ export function BusinessCompactFieldRow({
   identity,
 }) {
   const group = useBusinessLineItemGroup()
-  const editor = useBusinessLineEditor()
-  const inlineActions = !editor?.rowActions || editor.compact
   const index = group?.index ?? lineItemIndex ?? (sequence === undefined ? 0 : sequence - 1)
   const errorCount = useBusinessLineItemErrorCount(group?.lineErrors, index)
-  const columnCount = cells.length + (actions !== undefined && inlineActions ? 1 : 0)
+  const columnCount = cells.length
   const selection = useBusinessLineEditorRow({ actions, rowRef })
   return (
     <tbody
@@ -89,9 +86,6 @@ export function BusinessCompactFieldRow({
         {cells.map((cell, index) => (
           <td key={index}><SelectPresentationContext.Provider value="reference">{cell}</SelectPresentationContext.Provider></td>
         ))}
-        {actions !== undefined && inlineActions ? (
-          <td className="erp-compact-field-table__actions">{actions}</td>
-        ) : null}
       </tr>
       {persistentFields ? (
         <tr className="erp-compact-field-table__details">

@@ -1,40 +1,15 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { theme } from 'antd'
 import FilterPopoverPanel from '@/common/components/overlay/FilterPopoverPanel.jsx'
+import useAnchoredPopupSpace from '@/common/components/overlay/useAnchoredPopupSpace.js'
 import { canRestoreOverlayFocus, hasVisibleOverlayPopup, useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import { BusinessFilterPanelContext } from './BusinessFilterPanelContext.mjs'
 
 export function useFilterPopoverMaxHeight(open, triggerRef) {
-  const overlay = useOverlayScope()
-  const pane = overlay?.enabled ? overlay.host : null
+  const space = useAnchoredPopupSpace(open, triggerRef)
   const { token } = theme.useToken()
   const popupSpacing = token.paddingSM * 2 + token.marginXXS + token.sizePopupArrow / 2 + token.marginXS
-  const [maxHeight, setMaxHeight] = useState()
-
-  useLayoutEffect(() => {
-    const trigger = triggerRef.current
-    if (!open || !trigger) return undefined
-    const fitHeight = () => {
-      const anchor = trigger.getBoundingClientRect()
-      const bounds = pane?.getBoundingClientRect()
-      const top = Math.max(0, bounds?.top ?? 0)
-      const bottom = Math.min(window.innerHeight, bounds?.bottom ?? window.innerHeight)
-      setMaxHeight(Math.max(120, Math.floor(Math.max(anchor.top - top, bottom - anchor.bottom) - popupSpacing)))
-    }
-    fitHeight()
-    const observer = new ResizeObserver(fitHeight)
-    observer.observe(trigger)
-    if (pane) observer.observe(pane)
-    window.addEventListener('resize', fitHeight)
-    window.addEventListener('scroll', fitHeight, { capture: true, passive: true })
-    return () => {
-      observer.disconnect()
-      window.removeEventListener('resize', fitHeight)
-      window.removeEventListener('scroll', fitHeight, true)
-    }
-  }, [open, pane, popupSpacing, triggerRef])
-
-  return maxHeight
+  return space && Math.max(120, Math.floor(space.height - popupSpacing))
 }
 
 export function handleFilterPanelTab(event) {

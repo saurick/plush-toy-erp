@@ -1,3 +1,4 @@
+import { createEntrySheetScenarios } from './entrySheetScenarios.mjs'
 import { clickLineItemAction, revealLineItemDetails } from './lineEditorActions.mjs'
 import { findVisibleBusinessPage } from '../businessNavigation.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
@@ -137,7 +138,6 @@ export function createBusinessFormPagesScenarios(deps) {
         deps.assert.deepEqual(
           headers.map((value) => value.replace(/\*|\s/gu, '')),
           [
-            '补充',
             '序号',
             '加工品类/对象',
             '加工项目/工序',
@@ -145,6 +145,7 @@ export function createBusinessFormPagesScenarios(deps) {
             '单价',
             '加工金额',
             '预计回货日期',
+            '行备注',
           ]
         )
         const parties = editor.locator(
@@ -223,13 +224,13 @@ export function createBusinessFormPagesScenarios(deps) {
         const row = editor.locator('.erp-line-item-table__main-row').first()
         const price = row.locator('input[id$="_unit_price"]')
         const quantity = row.locator('input[id$="_outsourcing_quantity"]')
-        const amount = row.getByRole('textbox', { name: '第 1 行加工金额' })
+        const amount = row.getByRole('status', { name: '第 1 行加工金额' })
         const originalPrice = await price.inputValue()
         const originalQuantity = await quantity.inputValue()
         await price.fill('2.5')
         await quantity.fill('12')
         deps.assert.equal(
-          Number(await amount.inputValue()),
+          Number(await amount.textContent()),
           30,
           'amount follows the edited quantity and price'
         )
@@ -239,8 +240,8 @@ export function createBusinessFormPagesScenarios(deps) {
         })
         await price.fill('')
         deps.assert.equal(
-          await amount.inputValue(),
-          '',
+          await amount.textContent(),
+          '待补齐',
           'clearing price clears the amount'
         )
         await price.fill(originalPrice)
@@ -288,6 +289,7 @@ export function createBusinessFormPagesScenarios(deps) {
   }))
   const modeScenarios = createBusinessFormModeScenarios(deps, documents)
   return [
+    ...createEntrySheetScenarios(deps, scenarios),
     ...createEditorDensityScenarios(deps, scenarios, documents),
     ...createBusinessFormFullscreenScenarios(deps, scenarios),
     ...createBusinessFormPageDraftScenarios(deps),

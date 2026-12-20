@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { DesktopOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons'
+import React, { useEffect, useId, useRef, useState } from 'react'
+import { CheckCircleFilled, CheckOutlined, DesktopOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons'
 import { Alert, Button } from 'antd'
 import Modal from '@/common/components/modal/AppModal'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
+import { ERP_THEME_MODE_LABELS } from '@/common/theme/erpThemeMode.mjs'
 import { ERP_THEME_MODE, useERPTheme } from '@/common/theme/erpTheme'
 import { ERP_ACCENTS, ERP_FORM_DISPLAY_OPTIONS, ERP_LIST_OPERATION_LAYOUT_OPTIONS } from '@/common/theme/erpAppearance.mjs'
 import ERPAppearanceHelp from './ERPAppearanceHelp'
@@ -12,7 +13,7 @@ const themeOptions = [
     label: (
       <span className="erp-theme-toggle__option">
         <DesktopOutlined aria-hidden="true" />
-        <span>跟系统</span>
+        <span>{ERP_THEME_MODE_LABELS[ERP_THEME_MODE.SYSTEM]}</span>
       </span>
     ),
     value: ERP_THEME_MODE.SYSTEM,
@@ -21,7 +22,7 @@ const themeOptions = [
     label: (
       <span className="erp-theme-toggle__option">
         <SunOutlined aria-hidden="true" />
-        <span>浅色</span>
+        <span>{ERP_THEME_MODE_LABELS[ERP_THEME_MODE.LIGHT]}</span>
       </span>
     ),
     value: ERP_THEME_MODE.LIGHT,
@@ -30,7 +31,7 @@ const themeOptions = [
     label: (
       <span className="erp-theme-toggle__option">
         <MoonOutlined aria-hidden="true" />
-        <span>暗色</span>
+        <span>{ERP_THEME_MODE_LABELS[ERP_THEME_MODE.DARK]}</span>
       </span>
     ),
     value: ERP_THEME_MODE.DARK,
@@ -89,6 +90,7 @@ export default function ERPThemeToggle({
     appearanceSaveError,
     retryAppearanceSave,
   } = useERPTheme()
+  const groupName = useId()
   const [internalOpen, setInternalOpen] = useState(false)
   const [activeHelp, setActiveHelp] = useState(null)
   const appearanceOpen = controlledOpen ?? internalOpen
@@ -123,14 +125,32 @@ export default function ERPThemeToggle({
   const modeControl = (
     <fieldset className="erp-appearance-settings__full-row">
       <legend>明暗模式</legend>
-      <Segmented
-        block
-        className="erp-theme-toggle"
-        aria-label="主题模式"
-        value={themeMode}
-        options={themeOptions}
-        onChange={setThemeMode}
-      />
+      {variant === 'settings' ? (
+        <div className="mobile-appearance-modes" role="radiogroup" aria-label="主题模式">
+          {themeOptions.map(({ label, value }) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name={groupName}
+                className="erp-sr-only"
+                checked={value === themeMode}
+                onChange={() => setThemeMode(value)}
+              />
+              {label}
+              {value === themeMode && <CheckCircleFilled aria-hidden="true" />}
+            </label>
+          ))}
+        </div>
+      ) : (
+        <Segmented
+          block
+          className="erp-theme-toggle"
+          aria-label="主题模式"
+          value={themeMode}
+          options={themeOptions}
+          onChange={setThemeMode}
+        />
+      )}
     </fieldset>
   )
   const settings = (
@@ -149,7 +169,9 @@ export default function ERPThemeToggle({
               aria-pressed={appearance.accent === key}
               onClick={() => setAppearance({ accent: key })}
             >
-              <i style={{ background: item.primary }} aria-hidden="true" />
+              <i style={{ background: item.primary }} aria-hidden="true">
+                {variant === 'settings' && appearance.accent === key && <CheckOutlined />}
+              </i>
               <span>{item.label}</span>
             </button>
           ))}
@@ -186,10 +208,10 @@ export default function ERPThemeToggle({
           </fieldset>
           {showFormDisplay ? (
             <fieldset>
-              <legend><span>编辑页显示</span>{help('display')}</legend>
+              <legend><span>单据分区导航</span>{help('display')}</legend>
               <Segmented
                 block
-                aria-label="编辑页显示"
+                aria-label="单据分区导航"
                 value={appearance.formDisplay}
                 options={ERP_FORM_DISPLAY_OPTIONS}
                 onChange={(formDisplay) => setAppearance({ formDisplay })}

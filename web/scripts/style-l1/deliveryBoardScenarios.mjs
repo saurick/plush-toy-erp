@@ -2,7 +2,7 @@ import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from
 import { progressFixtureData } from './businessProgressFixtures.mjs'
 import { assertControlCursor } from './controlAffordanceAssertions.mjs'
 import { BUSINESS_ROUTE_PATHS } from '../../src/erp/utils/masterDataOrderView.mjs'
-import { assertTaskCopy } from './taskCopyAssertions.mjs'
+import { assertTaskCopy, clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 export function createDeliveryBoardScenarios({
@@ -252,7 +252,17 @@ workPools: roles,
         }
         assert.equal(await page.getByRole('tab', { name: '经营统计', exact: true }).count(), 0)
         const drill = (mobile ? page : details(page)).getByRole('button', { name: mobile ? /SO-0001.*第 1 行进度/u : /查看进度：SO-0001.*第 1 行/u })
-        await drill.click()
+        if (mobile) {
+          const card = page.locator('.mobile-progress-card').filter({ has: drill })
+          await card.waitFor()
+          assert.equal(await page.locator('[aria-label="交付查看方式"]').count(), 0, '跟单岗位只显示获准的产品明细')
+          await assertTaskCopy(page, card.getByRole('button', { name: '复制订单号', exact: true }), 'SO-0001')
+          await page.getByRole('button', { name: '关闭「订单号已复制」提示', exact: true }).click()
+          assert.equal(await page.getByRole('dialog', { name: /交付进度/u }).count(), 0)
+          await clickTaskCardContent(card, card.locator('.mobile-progress-line-due'))
+        } else {
+          await drill.click()
+        }
         const orderProgress = mobile ? page.getByRole('dialog', { name: /交付进度/u }) : deliveryModal(page)
         await orderProgress.getByText(mobile ? /剩余待交\s*72 只/u : '72 只', { exact: !mobile }).first().waitFor()
         if (mobile) {
@@ -322,7 +332,7 @@ workPools: roles,
         await details(page).locator('tbody tr').last().waitFor()
         assert.equal(await details(page).locator('tbody tr').count(), 2, '按所选订单读取，排除同客户或同名其他单')
         const first = details(page).locator('tbody tr').first()
-        await assertControlCursor(first.getByRole('cell').nth(2), 'auto')
+        await assertControlCursor(first.getByRole('cell').nth(2), 'pointer')
         assert.match(await first.textContent(), /云朵小熊.*120 只.*48 只.*72 只/u)
         assert.match(await details(page).locator('tbody tr').last().textContent(), /星星挂兔.*120 套.*0 套.*120 套/u)
         await page.screenshot({ path: `${outputDir}/delivery-board-lines-4k.png` })
@@ -336,15 +346,14 @@ workPools: roles,
         await display(page, '产品明细').click()
         await details(page).locator('tbody tr').first().waitFor()
         assert.equal(await details(page).locator('tbody tr').count(), 1, '切回明细恢复本视图的快捷条件')
-        assert.deepEqual(await details(page).locator('th').allTextContents(), ['订单 / 客户', '产品', '交付日期', '订购数量', '实际出货', '剩余待交', '交付状态', '操作'])
+        assert.deepEqual(await details(page).locator('th').allTextContents(), ['订单 / 客户', '产品', '交付日期', '订购数量', '实际出货', '剩余待交', '交付状态'])
         const cells = details(page).locator('tbody tr').first().getByRole('cell')
-        const drill = cells.last().getByRole('button', { name: /查看进度：SO-0001.*第 1 行/u })
-        await drill.waitFor()
+        assert.equal(await cells.count(), 7)
+        const drill = cells.nth(1).getByRole('button', { name: '查看进度：SO-0001 · 云朵小熊 · 第 1 行', exact: true })
+        assert.equal(await drill.innerText(), '云朵小熊')
         const date = cells.nth(2)
         await date.click()
         const dialog = page.getByRole('dialog')
-        assert.equal(await dialog.isVisible(), false)
-        await date.dblclick()
         await dialog.locator('[data-progress-line-selected]').waitFor()
         assert.match(await dialog.textContent(), /SO-0001.*云朵小熊/u)
         await dialog.getByRole('button', { name: '返回进度看板', exact: true }).click()

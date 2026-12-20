@@ -7,10 +7,25 @@ import { buildDevDocsApiReading, DEV_DOCS_API_FIELDS_ID } from './devDocsApiRead
 import {
   buildDevDocsChapterOutline,
   buildDevDocsLocation,
+  isWorkbenchImplementationLink,
   resolveDevDocsBookmark,
   resolveDevDocsMarkdownHref,
   resolveDevDocsReadingHeading,
 } from './devDocsNavigation.mjs'
+
+test('工作台只把文档、回执与流水线作为查阅入口', () => {
+  for (const link of [
+    '../../../web/src/Feature.jsx', '/__dev/docs?path=server%2Fservice.go', '/__dev/docs?path=Makefile',
+    '../../config/customer.jsonc', '../../.githooks/pre-commit', 'vscode://file/workspace/README.md',
+    'https://git.example.com/p/-/blob/main/README.md', 'https://git.example.com/p/-/commit/abc123',
+    'https://github.com/a/b/compare/base...head', 'https://raw.githubusercontent.com/a/b/main/README.md',
+  ]) assert.equal(isWorkbenchImplementationLink(link), true, link)
+  for (const link of [
+    'rules.md#conditions', '#复验', '/__dev/docs?path=docs%2FREADME.md',
+    'https://git.example.com/p/-/commit/abc123/pipelines', 'https://git.example.com/p/-/pipelines/41/test_report',
+    '/__dev/api/report?artifact=receipt.json', 'https://example.com/guide.html',
+  ]) assert.equal(isWorkbenchImplementationLink(link), false, link)
+})
 
 test('旧书签只允许跳到已收录的正式章节，保留目录查询与未知地址反馈', () => {
   const old = 'docs/engineering/旧页.md'
@@ -227,4 +242,42 @@ test('resolveDevDocsMarkdownHref: 站外、站内路由和非 Markdown 链接保
   ]) {
     assert.equal(resolveDevDocsMarkdownHref(href, 'docs/engineering/项目治理地图.md'), null)
   }
+})
+
+test('只看本节沿用全文重复标题编号、显式别名及子节，不带相邻章节', async () => {
+  const { focusDevDocsSection } = await import('./devDocsNavigation.mjs')
+  const source = '# 总题\n## 同名\n内容甲\n<a id="case-b"></a>\n\n## 同名\n内容乙\n### 结果\n~~~\n## 例子\n~~~\n## 之后'
+  const headings = extractMarkdownHeadings(source, [1, 2, 3], { includeSourceLine: true })
+  const section = focusDevDocsSection(source, headings, 'case-b')
+  assert.deepEqual(section.headings.map(({ id }) => id), ['同名-1', '结果'])
+  assert.equal(section.source, source.slice(source.indexOf('<a'), source.indexOf('\n## 之后')))
+  assert.equal(focusDevDocsSection(source, headings, '已删除'), null)
+})
+
+test('长文先读导读或指定章节，全文模式与短文不裁切', async () => {
+  const { focusDevDocsSection } = await import('./devDocsNavigation.mjs')
+  const body = '# 说明\n\n<!-- dev-docs:overview -->\n\n1. 选择任务\n\n## 采购\n到货\n\n## 财务\n核算'
+  const headings = extractMarkdownHeadings(body, [1, 2, 3], { includeSourceLine: true })
+  const source = body + '。'.repeat(12000)
+  assert.equal(focusDevDocsSection(body, headings, '采购', 'auto'), null)
+  assert.equal(focusDevDocsSection(source, headings, '采购', 'full'), null)
+  assert.match(focusDevDocsSection(source, headings, '', 'auto').source, /选择任务/u)
+  assert.doesNotMatch(focusDevDocsSection(source, headings, '', 'auto').source, /到货/u)
+  assert.equal(focusDevDocsSection(source, headings, '采购', 'auto').source.trim(), '## 采购\n到货')
+  assert.equal(focusDevDocsSection(source, headings, '缺失', 'auto'), null)
+  const plain = source.replace('<!-- dev-docs:overview -->', '前言')
+  assert.match(focusDevDocsSection(plain, headings, '', 'auto').source, /到货/u)
+})
+
+test('大章只按标题分段，下一节保持原编号并能继续阅读', async () => {
+  const { focusDevDocsSection } = await import('./devDocsNavigation.mjs')
+  const source = ['# 首页', '## 主章', '### 说明', '完整说明', '### 步骤', '1. 核对', '### 说明', '依据'.repeat(700), '### 交接', '完成'].join('\n')
+  const headings = extractMarkdownHeadings(source, [1, 2, 3], { includeSourceLine: true })
+  const first = focusDevDocsSection(source, headings, '主章')
+  assert.match(first.source, /1. 核对/u)
+  assert.doesNotMatch(first.source, /依据/u)
+  assert.equal(first.next.id, '说明-1')
+  const next = focusDevDocsSection(source, headings, first.next.id)
+  assert(next.source.includes('依据'.repeat(700)))
+  assert.equal(next.next.id, '交接')
 })

@@ -81,10 +81,11 @@ function normalizeUntrackedEntry(entry) {
   const pathBytes = asBuffer(entry?.pathBytes ?? entry?.path);
   const type = String(entry?.type || "");
   const content = asBuffer(entry?.content);
-  if (pathBytes.length === 0 || type !== "file") {
+  const mode = entry?.mode;
+  if (pathBytes.length === 0 || type !== "file" || !Number.isInteger(mode) || mode < 0 || mode > 0o777) {
     throw new Error("repository identity has an unsupported untracked entry");
   }
-  return { pathBytes, type, content };
+  return { pathBytes, type, mode, content };
 }
 
 export function buildRepositoryFingerprint({
@@ -101,13 +102,14 @@ export function buildRepositoryFingerprint({
     .map(normalizeUntrackedEntry)
     .sort((left, right) => Buffer.compare(left.pathBytes, right.pathBytes));
   const hash = createHash("sha256");
-  updateFrame(hash, "algorithm", "plush-repository-identity/v2");
+  updateFrame(hash, "algorithm", "plush-repository-identity/v3");
   updateFrame(hash, "commit", normalizedCommit);
   updateFrame(hash, "porcelain", porcelainBytes);
   updateFrame(hash, "tracked-head-diff", trackedDiffBytes);
   for (const entry of entries) {
     updateFrame(hash, "untracked-path", entry.pathBytes);
     updateFrame(hash, "untracked-type", entry.type);
+    updateFrame(hash, "untracked-mode", String(entry.mode));
     updateFrame(hash, "untracked-content", entry.content);
   }
   return hash.digest("hex");
@@ -239,6 +241,7 @@ async function readUntrackedFile(projectRoot, pathBytes, maxFileBytes) {
     return {
       pathBytes: Buffer.from(pathBytes),
       type: "file",
+      mode: Number(after.mode & 0o777n),
       content,
       absolutePath,
       stat: statIdentity(after),

@@ -116,7 +116,7 @@ export function createCompactPageScenarios({
       path: '/__dev/ui-design?view=rationale',
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await page.getByRole('tab', { name: '设计依据', exact: true }).click()
+        await page.getByRole('radio', { name: '设计依据', exact: true, checked: true }).waitFor({ state: 'attached' })
         await page.getByRole('navigation', { name: '设计阅读目录' })
           .getByRole('button', { name: '间距与密度', exact: true }).click()
         await page.getByRole('heading', { name: '为什么采用 8 px 的紧凑页面边距？' }).waitFor()

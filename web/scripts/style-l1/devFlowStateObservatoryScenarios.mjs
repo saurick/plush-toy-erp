@@ -42,6 +42,7 @@ export function createDevFlowStateObservatoryScenarios(deps) {
       await action.press('ArrowDown')
       await expect(page.locator('.ant-select-dropdown:visible').getByRole('option', { name: '仓库登记到货并清点数量', exact: true })).toHaveAttribute('aria-selected', 'true')
       await action.press('ArrowDown')
+      await expect(page.locator('.ant-select-dropdown:visible .ant-select-item-option-active')).toHaveText(nextAction)
       await action.press('Enter')
       await expect(selected).toHaveText(nextAction)
       await expect(relations.getByRole('region', { name: `${nextAction}动作上下游关系图`, exact: true })).toBeVisible()

@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -108,6 +109,14 @@ func TestSalesOrderDeliveryChangeAffectsOnlyCurrentRemainder(t *testing.T) {
 	}
 	if again, err := uc.ReviewSalesOrderDeliveryChange(ctx, review); err != nil || !again.Change.ReviewedAt.Equal(*confirmed.Change.ReviewedAt) {
 		t.Fatalf("review retry changed the receipt: %+v, %v", again, err)
+	}
+	for _, canReadLines := range []bool{true, false} {
+		access := allAuditAccess()
+		access.SalesLines = canReadLines
+		rows, err := (&adminManageRepo{data: f.data}).ListRuntimeAuditEvents(ctx, biz.RuntimeAuditEventListFilter{Source: biz.BusinessAuditSource, Access: access, TargetType: "sales_order", DocumentID: order.ID, EventKey: "confirm_date"})
+		if err != nil || (canReadLines && (rows.Total != 1 || !strings.Contains(fmt.Sprint(rows.Events[0].Payload["references"]), "550"))) || (!canReadLines && rows.Total != 0) || strings.Contains(fmt.Sprint(rows), request.CustomerEvidence) {
+			t.Fatalf("remainder audit visible=%v rows=%+v err=%v", canReadLines, rows, err)
+		}
 	}
 	after := f.client.SalesOrderItem.GetX(ctx, line.ID)
 	if after.PlannedDeliveryDate != nil || !after.OrderedQuantity.Equal(line.OrderedQuantity) ||

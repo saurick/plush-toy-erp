@@ -1,5 +1,6 @@
-import fs from 'node:fs/promises'
 import path from 'node:path'
+import { readListWorkbook } from './businessTableTools.mjs'
+import { getBusinessDocumentTitle } from '../../src/erp/config/businessModules.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { assertTableSemanticAlignment } from './businessTableAssertions.mjs'
 
@@ -199,17 +200,14 @@ export function createOutsourcingSummaryScenarios({
             .getByRole('button', { name: '导出加工明细', exact: true })
             .click(),
         ])
-        const fullCSV = await fs.readFile(await fullDownload.path(), 'utf8')
-        assert.ok(
-          fullCSV.includes('SO-SUM-1') && fullCSV.includes('SO-SUM-205')
-        )
-        assert.equal(
-          calls.some((call) => call.limit === 200 && call.offset === 200),
-          true
-        )
-        assert.equal(fullCSV.includes('委托方电话'), !readOnly)
-        assert.equal(fullCSV.includes('单价'), !readOnly)
-        assert.equal(fullCSV.includes('020-00000000'), !readOnly)
+        const exported = await readListWorkbook(fullDownload)
+        assert.equal(exported.length, 206)
+        assert.ok(exported[1].includes('SO-SUM-1'))
+        assert.ok(exported[205].includes('SO-SUM-205'))
+        assert.ok(calls.some((call) => call.limit === 200 && call.offset === 200))
+        assert.equal(exported[0].includes('委托方电话'), !readOnly)
+        assert.equal(exported[0].includes('单价'), !readOnly)
+        assert.equal(exported.flat().includes('020-00000000'), !readOnly)
         const search = toolbar.getByRole('textbox', { name: '搜索加工明细' })
         await search.fill('耳*2')
         await search.press('Enter')
@@ -223,13 +221,10 @@ export function createOutsourcingSummaryScenarios({
             .getByRole('button', { name: '导出加工明细', exact: true })
             .click(),
         ])
-        const filteredCSV = await fs.readFile(
-          await filteredDownload.path(),
-          'utf8'
-        )
+        const filteredCells = (await readListWorkbook(filteredDownload)).flat()
         assert.ok(
-          filteredCSV.includes('MAT-SUM-205') &&
-            !filteredCSV.includes('模拟产品 1')
+          filteredCells.includes('MAT-SUM-205') &&
+            !filteredCells.includes('模拟产品 1')
         )
         const directClear = toolbar.getByRole('button', { name: '清空筛选', exact: true })
         assert.equal(await directClear.count(), 0, '仅搜索不显示额外条件清空入口')
@@ -252,12 +247,12 @@ export function createOutsourcingSummaryScenarios({
             exact: true,
           })
           .click()
-        await page.waitForFunction(() =>
+        await page.waitForFunction((title) =>
           [...document.querySelectorAll('[role="tab"]')].some(
             (node) =>
-              node.textContent === '加工合同' &&
+              node.textContent === title &&
               node.getAttribute('aria-selected') === 'true'
-          )
+          ), getBusinessDocumentTitle('outsourcing_order')
         )
         assert.equal(
           new URL(page.url()).searchParams.get('outsourcing_order_id'),

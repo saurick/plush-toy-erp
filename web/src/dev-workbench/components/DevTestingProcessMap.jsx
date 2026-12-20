@@ -1,12 +1,18 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useNavigationType } from 'react-router-dom'
 import { Button, Tag } from 'antd'
 import { ArrowRightOutlined } from '@ant-design/icons'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
+import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagramCanvas.js'
+import { alignedTrack } from '@/common/components/diagram/diagramRouting.mjs'
+import { WorkbenchDiagramCanvas } from './WorkbenchDiagramCanvas.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Pagination from '@/common/components/pagination/AppPagination'
 import SearchInput from '@/common/components/SearchInput'
+import Segmented from '@/common/components/navigation/SlidingSegmented'
+import DevTestingProcessRoute, { ChangePicker } from './DevTestingProcessRoute.jsx'
 import { DEV_TESTING_PROJECT_MAP_API } from '../config/devTestingProjectReader.mjs'
 import useDevTestingProjectRead from '../hooks/useDevTestingProjectRead.mjs'
-import DevSourceReferences from './DevSourceReferences.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
 import { WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
 import '../styles/dev-testing-process-map.css'
@@ -45,38 +51,37 @@ function StepEntries({ values }) {
   ) : <p>该项未单独登记。</p>
 }
 
-function ProcessStep({ item, items, onRelatedStep, onRead, heading }) {
+function ProcessStep({ item, items, onRelatedStep, onRead }) {
   const associations = items.filter(({ id }) => item.targets.includes(id))
   const receipts = item.receipts.filter(({ localOnly }) => !localOnly || !import.meta.env.PLUSH_STANDALONE_WORKBENCH)
   return (
     <div className="erp-dev-testing-process-map__step">
-      <h4 ref={heading} tabIndex={-1}>{item.title}</h4>
-      {item.parallel ? <Tag>并行阶段</Tag> : null}
       <dl>
-        <dt>前置条件</dt><dd><StepEntries values={item.before} /></dd>
-        <dt>操作</dt><dd><StepEntries values={item.actions} /></dd>
-        <dt>预期结果</dt><dd><StepEntries values={item.expected} /></dd>
-        <dt>对应回执</dt>
-        <dd className="erp-dev-testing-process-map__references">
-          {receipts.length ? receipts.map((link) => <MapReference key={`${link.to}-${link.label}`} link={link} onRead={onRead} />)
-            : <p>该项尚无登记的回执入口。</p>}
-        </dd>
+        <div><dt>前置条件</dt><dd><StepEntries values={item.before} /></dd></div>
+        <div><dt>操作</dt><dd><StepEntries values={item.actions} /></dd></div>
+        <div><dt>预期结果</dt><dd><StepEntries values={item.expected} /></dd></div>
+        {item.note ? <div><dt>缺口与处理</dt><dd>{item.note}</dd></div> : null}
+        <div>
+          <dt>对应回执</dt>
+          <dd className="erp-dev-testing-process-map__references">
+            {receipts.length ? receipts.map((link) => <MapReference key={`${link.to}-${link.label}`} link={link} onRead={onRead} />)
+              : <p>该项尚无登记的回执入口。</p>}
+          </dd>
+        </div>
         {item.references.length ? (
-          <>
+          <div>
             <dt>阅读依据</dt>
             <dd className="erp-dev-testing-process-map__references">
               {item.references.map((link) => <MapReference key={`${link.to}-${link.label}`} link={link} onRead={onRead} />)}
             </dd>
-          </>
+          </div>
         ) : null}
       </dl>
-      {item.note ? <p>{item.note}</p> : null}
       {associations.length ? (
         <div className="erp-dev-testing-process-map__references" aria-label="关联步骤与场景">
           {associations.map(({ id, title }) => <Button type="link" key={id} onClick={() => onRelatedStep(id)}>{title}</Button>)}
         </div>
       ) : null}
-      <DevSourceReferences references={item.sources} />
     </div>
   )
 }
@@ -151,36 +156,71 @@ function visibleNodeBox(node) {
   }
 }
 
-function measureConnectors(graph) {
-  const surface = graph.getBoundingClientRect()
+function measureConnectors(graph, svg) {
+  // 节点测量使用屏幕坐标，滚动和展开分支时须还原到画布坐标。
+  const transform = svg.getScreenCTM()
+  if (!transform?.a || !transform.d) return []
   const nodes = new Map([...graph.querySelectorAll('[data-map-node]')]
     .map((node) => [node.dataset.mapNode, { ...visibleNodeBox(node), ...node.dataset }]))
   const paths = []
   for (const [key, node] of nodes) {
     const parent = nodes.get(node.mapParent)
     if (!parent || !node.visible) continue
-    const left = parent.right - surface.left
-    const right = node.left - surface.left
-    const from = parent.y - surface.top
-    const to = node.y - surface.top
+    const left = (parent.right - transform.e) / transform.a
+    const right = (node.left - transform.e) / transform.a
+    const from = (parent.y - transform.f) / transform.d
+    const to = (node.y - transform.f) / transform.d
+    const track = alignedTrack(from, to, 0, graph.clientHeight)
     const middle = (left + right) / 2
     const radius = Math.min(8, Math.abs(to - from) / 2, Math.max(0, (right - left) / 4))
     const direction = Math.sign(to - from)
-    const d = `M ${left} ${from} H ${middle - radius} Q ${middle} ${from} ${middle} ${from + radius * direction} V ${to - radius * direction} Q ${middle} ${to} ${middle + radius} ${to} H ${right}`
+    const d = track !== null
+      ? `M ${left} ${track} H ${right}`
+      : `M ${left} ${from} H ${middle - radius} Q ${middle} ${from} ${middle} ${from + radius * direction} V ${to - radius * direction} Q ${middle} ${to} ${middle + radius} ${to} H ${right}`
     paths.push({ key, d, level: node.mapLevel, active: node.mapActive === 'true' })
   }
   return paths.sort((a, b) => Number(a.active) - Number(b.active))
 }
 
-function TreeConnections({ tree, groups, group, process, step }) {
+// 在同一容器中量取展开后的分支，避免导出时滚动屏幕或漏掉视口外的步骤。
+function downloadProcessTree(sheet, title) {
+  const copy = sheet.cloneNode(true)
+  copy.inert = true
+  copy.style.transform = 'none'
+  copy.style.left = '-100000px'
+  for (const branch of copy.querySelectorAll('[data-map-branch]')) {
+    branch.style.maxBlockSize = 'none'
+    branch.style.overflow = 'visible'
+  }
+  sheet.after(copy)
+  try {
+    const svg = copy.querySelector('.erp-dev-testing-process-map__connections')
+    if (svg) {
+      const paths = measureConnectors(svg.parentElement, svg)
+      svg.replaceChildren(...paths.map(({ d, level, active }) => {
+        const path = document.createElementNS(svg.namespaceURI, 'path')
+        path.setAttribute('d', d)
+        path.dataset.connectionLevel = level
+        path.dataset.active = active
+        return path
+      }))
+    }
+    downloadDiagramCanvas(copy, title)
+  } finally {
+    copy.remove()
+  }
+}
+
+function TreeConnections({ groups, group, process, step }) {
+  const connectors = useRef(null)
   const [paths, setPaths] = useState([])
   useLayoutEffect(() => {
-    const graph = tree.current
-    if (!graph) return undefined
+    // 从地图切到已加载的目录时，子组件布局先于父级 ref 绑定。
+    const graph = connectors.current.parentElement
     let frame
     const draw = () => {
       frame = undefined
-      setPaths(measureConnectors(graph))
+      setPaths(measureConnectors(graph, connectors.current))
     }
     const schedule = () => {
       if (frame === undefined) frame = requestAnimationFrame(draw)
@@ -195,10 +235,10 @@ function TreeConnections({ tree, groups, group, process, step }) {
       graph.removeEventListener('scroll', schedule, true)
       if (frame !== undefined) cancelAnimationFrame(frame)
     }
-  }, [tree, groups, group, process, step])
+  }, [groups, group, process, step])
 
   return (
-    <svg className="erp-dev-testing-process-map__connections" aria-hidden="true" focusable="false">
+    <svg ref={connectors} className="erp-dev-testing-process-map__connections" aria-hidden="true" focusable="false">
       {paths.map(({ key, d, level, active }) => <path key={key} d={d} data-connection-level={level} data-active={active} />)}
     </svg>
   )
@@ -243,7 +283,7 @@ function ProcessTree({ tree, groups, group, process, selection, busy, onGroup, o
 
   return (
     <div ref={tree} className="erp-dev-testing-process-map__graph" role="group" aria-label="测试流程脑图" aria-busy={busy} data-layout={narrow ? 'narrow' : 'wide'}>
-      {!narrow ? <TreeConnections tree={tree} groups={groups} group={group} process={process} step={selection.step} /> : null}
+      {!narrow ? <TreeConnections groups={groups} group={group} process={process} step={selection.step} /> : null}
       <div className="erp-dev-testing-process-map__root">
         <Button type="primary" data-map-node={TREE_ROOT} onClick={onReset}>测试流程总览</Button>
       </div>
@@ -262,10 +302,12 @@ function ProcessTree({ tree, groups, group, process, selection, busy, onGroup, o
   )
 }
 
-export default function DevTestingProcessMap({ onRead, context, onContextChange, coverage, onCoverageReload }) {
+export default function DevTestingProcessMap({ guide, onRead, context, onContextChange, coverage, onCoverageReload }) {
+  const { choice, update } = guide
+  const directory = choice.directory === true
   const requested = context?.selection ?? null
   const query = context?.query || ''
-  const [resultPage, setResultPage] = useState(1)
+  const resultPage = context?.resultPage || 1
   const [searchReset, setSearchReset] = useState(0)
   const tree = useRef(null)
   const stepHeading = useRef(null)
@@ -273,19 +315,21 @@ export default function DevTestingProcessMap({ onRead, context, onContextChange,
   const focusRequest = useRef(null)
   const overview = useDevTestingProjectRead(DEV_TESTING_PROJECT_MAP_API)
   const groups = overview.data?.groups || []
-  const groupId = requested?.group ?? groups[0]?.id ?? ''
+  const groupId = directory && requested?.group === '' ? '' : requested?.group || groups[0]?.id || ''
   const groupResult = useDevTestingProjectRead(DEV_TESTING_PROJECT_MAP_API, new URLSearchParams({ group: groupId }).toString(), Boolean(groupId))
   const results = useDevTestingProjectRead(DEV_TESTING_PROJECT_MAP_API, new URLSearchParams({ q: query, page: String(resultPage) }).toString(), Boolean(query))
   const detail = groupResult.data?.group
   const process = detail?.processes.find(({ id }) => id === requested?.process)
     || (requested?.step && !requested.process ? detail?.processes.find(({ steps }) => steps.some(({ id }) => id === requested.step)) : null)
-    || (requested === null ? detail?.processes[0] : null)
-  const item = process?.steps.find(({ id }) => id === requested?.step)
+    || (!directory || requested === null ? detail?.processes[0] : null)
+  const item = process?.steps.find(({ id }) => id === requested?.step) ||
+    (!directory && !requested?.step ? process?.steps[0] : null)
   const selection = { group: groupId, process: process?.id || '', step: item?.id || '' }
   const matches = results.data?.matches || []
 
-  useLayoutEffect(() => {
+  const focusSelection = () => {
     if (!item || !focusRequest.current) return
+    if (focusRequest.current === 'node' && !findTreeNode(tree.current, nodeKey('step', item.id))) return
     const target = focusRequest.current
     focusRequest.current = null
     if (target === 'node') {
@@ -294,12 +338,25 @@ export default function DevTestingProcessMap({ onRead, context, onContextChange,
       stepHeading.current?.focus({ preventScroll: true })
       stepHeading.current?.scrollIntoView({ block: 'nearest' })
     }
-  }, [groupId, item, process])
+  }
+  useLayoutEffect(focusSelection)
 
-  const setSelection = (value) => onContextChange({ selection: value, query })
+  const navigation = useNavigationType()
+  const previousStep = useRef(null)
+  useLayoutEffect(() => {
+    const previous = previousStep.current
+    previousStep.current = directory ? item?.id : null
+    if (directory && navigation === 'POP' && previous && !item && process?.steps.some(({ id }) => id === previous)) {
+      revealStepPath(tree.current, groupId, process.id, previous)
+    }
+  }, [directory, navigation, item, groupId, process])
+
+  const setSelection = (value) => onContextChange(
+    { selection: value, query, resultPage },
+    { openStep: directory && Boolean(value.step) && !item }
+  )
   const search = (value) => {
-    onContextChange({ selection: requested, query: value })
-    setResultPage(1)
+    onContextChange({ selection: requested, query: value, resultPage: 1 })
   }
   const clearSearch = () => {
     search('')
@@ -307,7 +364,6 @@ export default function DevTestingProcessMap({ onRead, context, onContextChange,
   }
   const clearOverview = () => {
     focusRequest.current = null
-    setResultPage(1)
     setSearchReset((value) => value + 1)
     onContextChange({ selection: null, query: '' })
     revealTreeNode(tree.current, TREE_ROOT, true)
@@ -315,11 +371,14 @@ export default function DevTestingProcessMap({ onRead, context, onContextChange,
   const returnToStep = () => {
     if (item) revealStepPath(tree.current, groupId, process.id, item.id)
   }
-  const selectStep = (id) => {
-    if (id === item?.id) {
+  const selectStep = async (id) => {
+    if (directory && id === item?.id) {
       setSelection({ ...selection, step: '' })
-    } else {
-      focusRequest.current = 'detail'
+    } else if (id !== item?.id) {
+      if (directory && document.fullscreenElement?.contains(tree.current)) {
+        await document.exitFullscreen()
+      }
+      if (directory || item?.targets.includes(id)) focusRequest.current = 'detail'
       setSelection({ ...selection, step: id })
     }
   }
@@ -336,6 +395,41 @@ export default function DevTestingProcessMap({ onRead, context, onContextChange,
     to: `/__dev/testing?view=coverage${coverage.source === 'snapshot' ? '&reportSource=snapshot' : ''}`,
   } : null
 
+  const selectedContent = (
+    <>
+      {groupResult.loading ? <WorkbenchNotice tone="loading" title="正在读取选中流程" /> : null}
+      {groupResult.error ? <WorkbenchNotice tone="error" title={groupResult.error.message} action={<Button onClick={groupResult.reload}>重新读取</Button>} /> : null}
+      {detail?.id === 'rules' && coverage.label ? (
+        <div className="erp-dev-testing-process-map__context" aria-live="polite">
+          <Tag color={coverage.color}>{coverage.label}</Tag>
+          {coverage.generatedAt ? <DevTimestamp value={coverage.generatedAt} /> : null}
+          {coverageLink ? <MapReference link={coverageLink} onRead={onRead} /> : null}
+          {coverage.color === 'error' ? <Button type="link" onClick={onCoverageReload}>重新读取本地报告</Button> : null}
+        </div>
+      ) : null}
+      {directory && process ? (
+        <div className="erp-dev-testing-process-map__context">
+          <span>{orderLabels[process.order]}</span>
+          {process.description ? <p>{process.description}</p> : null}
+        </div>
+      ) : null}
+      <div id={MAP_DETAIL} hidden={!item}>
+        {item ? (
+          <WorkbenchSection
+            flat
+            className="erp-dev-testing-process-map__detail"
+            aria-label="步骤详情"
+          >
+            <WorkbenchToolbar>
+              <h4 ref={stepHeading} tabIndex={-1}>{item.title}</h4>
+              {item.parallel ? <Tag>并行阶段</Tag> : null}
+            </WorkbenchToolbar>
+            <ProcessStep item={item} items={process.steps} onRead={onRead} onRelatedStep={selectStep} />
+          </WorkbenchSection>
+        ) : null}
+      </div>
+    </>
+  )
   return (
     <WorkbenchSection
       flat
@@ -343,12 +437,12 @@ export default function DevTestingProcessMap({ onRead, context, onContextChange,
       className="erp-dev-testing-process-map"
       aria-busy={overview.loading}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.nativeEvent.isComposing || (!query && !requested?.group)) return
+        if (event.key !== 'Escape' || document.fullscreenElement || event.nativeEvent.isComposing || (!query && !requested?.group)) return
         event.stopPropagation()
         if (query) {
           clearSearch()
           searchInput.current?.focus({ preventScroll: true })
-        } else if (item) {
+        } else if (directory && item) {
           returnToStep()
           setSelection({ ...selection, step: '' })
         } else clearOverview()
@@ -357,7 +451,18 @@ export default function DevTestingProcessMap({ onRead, context, onContextChange,
       {overview.loading ? <WorkbenchNotice tone="loading" title="正在读取测试流程登记" /> : null}
       {overview.error ? <WorkbenchNotice tone="error" title={overview.error.message} action={<Button onClick={overview.reload}>重新读取</Button>} /> : null}
       {groups.length ? (
-        <WorkbenchToolbar>
+        <WorkbenchToolbar tools={(
+          <>
+            <Segmented
+              aria-label="指引读法"
+              options={[{ label: '流程地图', value: 'map' }, { label: '按改动选测', value: 'change' }]}
+              value={choice.mode || 'map'}
+              onChange={(mode) => update({ mode, directory: false })}
+            />
+            {!directory && <Button onClick={() => update({ directory: true })}>目录脑图</Button>}
+          </>
+        )}
+        >
           <SearchInput
             ref={searchInput}
             allowClear
@@ -370,6 +475,7 @@ export default function DevTestingProcessMap({ onRead, context, onContextChange,
           />
         </WorkbenchToolbar>
       ) : null}
+      {choice.mode === 'change' && !directory ? <ChangePicker guide={guide} /> : null}
       {query ? (
         <section aria-label="测试流程搜索结果" className="erp-dev-testing-process-map__matches" aria-busy={results.loading}>
           {results.loading ? <WorkbenchNotice tone="loading" title="正在匹配测试流程" /> : null}
@@ -392,54 +498,52 @@ export default function DevTestingProcessMap({ onRead, context, onContextChange,
                 total={results.data.total}
                 showSizeChanger={false}
                 hideOnSinglePage
-                onChange={setResultPage}
+                onChange={(page) => onContextChange({ selection: requested, query, resultPage: page })}
               />
             </>
           ) : null}
         </section>
       ) : null}
-      {groups.length ? (
-        <ProcessTree
+      {groups.length && directory ? (
+        <DiagramViewer
+          renderer={WorkbenchDiagramCanvas}
+          title="测试流程脑图"
+          layout="fluid"
+          directionBreakpoint={TREE_WIDTH}
+          download={downloadProcessTree}
+        >
+          <ProcessTree
+            tree={tree}
+            groups={groups}
+            group={detail}
+            process={process}
+            selection={selection}
+            busy={groupResult.loading}
+            onGroup={(id) => setSelection({ ...EMPTY_SELECTION, group: id === groupId ? '' : id })}
+            onProcess={(id) => setSelection({ group: groupId, process: id === process?.id ? '' : id, step: '' })}
+            onStep={selectStep}
+            onReset={clearOverview}
+          />
+        </DiagramViewer>
+      ) : null}
+      {directory ? selectedContent : groups.length ? (
+        <DevTestingProcessRoute
           tree={tree}
           groups={groups}
+          groupCount={groupCount}
+          orderLabel={orderLabels[process?.order]}
           group={detail}
           process={process}
           selection={selection}
-          busy={groupResult.loading}
-          onGroup={(id) => setSelection({ ...EMPTY_SELECTION, group: id === groupId ? '' : id })}
-          onProcess={(id) => setSelection({ group: groupId, process: id === process?.id ? '' : id, step: '' })}
+          onGroup={(group) => setSelection({ ...EMPTY_SELECTION, group })}
+          onProcess={(id) => setSelection({ group: groupId, process: id, step: '' })}
           onStep={selectStep}
           onReset={clearOverview}
-        />
+          onReady={focusSelection}
+        >
+          {selectedContent}
+        </DevTestingProcessRoute>
       ) : null}
-      {groupResult.loading ? <WorkbenchNotice tone="loading" title="正在读取选中流程" /> : null}
-      {groupResult.error ? <WorkbenchNotice tone="error" title={groupResult.error.message} action={<Button onClick={groupResult.reload}>重新读取</Button>} /> : null}
-      {detail?.id === 'rules' && coverage.label ? (
-        <div className="erp-dev-testing-process-map__context" aria-live="polite">
-          <Tag color={coverage.color}>{coverage.label}</Tag>
-          {coverage.generatedAt ? <DevTimestamp value={coverage.generatedAt} /> : null}
-          {coverageLink ? <MapReference link={coverageLink} onRead={onRead} /> : null}
-          {coverage.color === 'error' ? <Button type="link" onClick={onCoverageReload}>重新读取本地报告</Button> : null}
-        </div>
-      ) : null}
-      {process ? (
-        <div className="erp-dev-testing-process-map__context">
-          <span>{orderLabels[process.order]}</span>
-          {process.description ? <p>{process.description}</p> : null}
-        </div>
-      ) : null}
-      <div id={MAP_DETAIL} hidden={!item}>
-        {item ? (
-          <WorkbenchSection
-            flat
-            className="erp-dev-testing-process-map__detail"
-            aria-label="步骤详情"
-            tools={<Button size="small" onClick={returnToStep}>返回选中步骤</Button>}
-          >
-            <ProcessStep item={item} items={process.steps} heading={stepHeading} onRead={onRead} onRelatedStep={selectStep} />
-          </WorkbenchSection>
-        ) : null}
-      </div>
     </WorkbenchSection>
   )
 }

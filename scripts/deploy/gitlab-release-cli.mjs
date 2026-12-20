@@ -20,7 +20,7 @@ export {
   verifyGitlabReleaseCredential,
 } from "./gitlab-release-credentials.mjs";
 import { createDevDeliveryService } from "../../web/dev-server/devDeliveryBridgePlugin.mjs";
-import { projectDevQualityGateServerEvidence, readCurrentReleaseCI } from "../../web/dev-server/devQualityGatePlugin.mjs";
+import { projectGitlabCiEvidence, readCurrentReleaseCI } from "./gitlab-ci-evidence.mjs";
 import {
   readRepositoryIdentity,
   repositoryIdentitiesEqual,
@@ -95,7 +95,7 @@ export async function runGitlabReleaseCLI(
     verifyCredential = verifyGitlabReleaseCredential,
     createProvider = createGitlabDeliveryProvider,
     createService = createDevDeliveryService,
-    projectCI = projectDevQualityGateServerEvidence,
+    projectCI = projectGitlabCiEvidence,
     now = () => new Date().toISOString(),
   } = {},
 ) {

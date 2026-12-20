@@ -16,23 +16,26 @@ type Order struct { ID int; Amount string; Label *string }
 type OrderReader interface { Get() (*Order,error) }
 type Usecase struct { OrderReader }
 `,
+		"core/productionplan/review.go": `package productionplan
+type Review struct { Quantity string ` + "`json:\"quantity\"`" + ` }
+`,
 		"reference/types.go": `package reference
 type Child struct{Label string ` + "`json:\"label\"`" + `}
 `,
 		"service/jsonrpc.go": `package service
-import ("encoding/json";"server/internal/biz";"server/internal/reference")
+import ("encoding/json";"server/internal/biz";"server/internal/reference";"server/internal/core/productionplan")
 type jsonrpcDispatcher struct { uc *biz.Usecase }
 func(d *jsonrpcDispatcher) Handle(url,method,id string,pm map[string]any)(string,*v1.JsonrpcResult,error){switch url{case "orders":return d.handleOrders(method,id,pm)};return id,nil,nil}
 func(d *jsonrpcDispatcher) handleOrders(method,id string,pm map[string]any)(string,*v1.JsonrpcResult,error){
  if method=="empty"{return id,&v1.JsonrpcResult{Code:0},nil}
  if method=="get"{order,_:=d.uc.Get();return id,okData(map[string]any{"order":orderMap(order)}),nil}
- if method=="encoded"{value:=DTO{ID:1,Child:&reference.Child{}};raw,_:=json.Marshal(value);var data map[string]any;json.Unmarshal(raw,&data);return id,okData(data),nil}
+ if method=="encoded"{value:=DTO{ID:1,Child:&reference.Child{},Review:&productionplan.Review{}};raw,_:=json.Marshal(value);var data map[string]any;json.Unmarshal(raw,&data);return id,okData(data),nil}
  return id,okData(map[string]any{"unrelated":true}),nil
 }
 func okData(data map[string]any)*v1.JsonrpcResult{return &v1.JsonrpcResult{Code:0,Data:newDataStruct(data)}}
 func orderMap(order *biz.Order)map[string]any{if order==nil{return nil};return merge(map[string]any{"id":order.ID},map[string]any{"amount":order.Amount,"label":order.Label})}
 func merge(base map[string]any,extras ...map[string]any)map[string]any{for _,extra:=range extras{for key,value:=range extra{base[key]=value}};return base}
-type DTO struct{ID int ` + "`json:\"id\"`" + `;Child *reference.Child ` + "`json:\"child\"`" + `;Private string ` + "`json:\"-\"`" + `}
+type DTO struct{Review *productionplan.Review;ID int ` + "`json:\"id\"`" + `;Child *reference.Child ` + "`json:\"child\"`" + `;Private string ` + "`json:\"-\"`" + `}
 `,
 	}
 	for name, source := range files {
@@ -61,8 +64,11 @@ type DTO struct{ID int ` + "`json:\"id\"`" + `;Child *reference.Child ` + "`json
 		t.Fatalf("embedded DTO/variadic maps: %#v", order)
 	}
 	encoded := r.response("orders", "encoded")
-	if len(encoded.Fields) != 2 || encoded.Fields["Private"] != nil || encoded.Fields["child"] == nil || encoded.Fields["child"].Fields["label"] == nil || encoded.Fields["child"].Fields["label"].Type != "string" {
+	if len(encoded.Fields) != 3 || encoded.Fields["Private"] != nil || encoded.Fields["child"] == nil || encoded.Fields["child"].Fields["label"] == nil || encoded.Fields["child"].Fields["label"].Type != "string" {
 		t.Fatalf("JSON tags/nested object: %#v", encoded)
+	}
+	if review := encoded.Fields["Review"]; review == nil || review.Fields["quantity"] == nil || review.Fields["quantity"].Source.Path != "server/internal/core/productionplan/review.go" {
+		t.Fatalf("production plan review missing from nested wire shape: %#v", review)
 	}
 	if got := encoded.Fields["child"].Fields["label"].Source; got != (rpcSourceRef{Path: "server/internal/reference/types.go", Symbol: "Child.Label"}) {
 		t.Fatalf("wrong JSON field source: %+v", got)

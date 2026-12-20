@@ -6,7 +6,7 @@
   container: task-board / inline-size;
 }
 
-.erp-dashboard-task-board-card .erp-dashboard-block {
+.erp-dashboard-task-board-card .erp-dashboard-block:not([data-erp-list-operation-layout='side']) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--erp-page-gap);
@@ -48,7 +48,7 @@
 }
 
 .erp-task-tracking-toolbar__controls {
-  flex: 1 1 560px;
+  flex: 1 1 340px;
   min-width: 0;
 }
 
@@ -166,22 +166,7 @@
   min-width: 0;
 }
 
-@container task-board (max-width: 960px) {
-  .erp-task-board-controls .erp-business-operation-panel__command {
-    flex-wrap: wrap;
-  }
-
-  .erp-task-board-controls .erp-business-operation-panel__search {
-    flex: 1 1 220px;
-    min-width: min(220px, 100%);
-  }
-}
-
 @container task-board (max-width: 640px) {
-  .erp-task-board-controls .erp-business-operation-panel__search {
-    flex-basis: 100%;
-  }
-
   .erp-dashboard-task-board-card .erp-task-tracking-views.erp-sliding-tab-list > [role='tab'] {
     min-height: 44px;
     padding-inline: 8px;
@@ -234,8 +219,8 @@
 
 .erp-task-action-drawer .ant-drawer-header {
   position: relative;
-  min-height: 56px;
-  padding: 6px 12px;
+  min-height: 48px;
+  padding: 2px 10px;
 }
 
 .erp-task-action-drawer .ant-drawer-extra {
@@ -266,18 +251,14 @@
   text-align: center;
 }
 
-.erp-task-action-drawer__heading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: 0;
+.erp-task-action-drawer-root {
+  --task-context-mask: rgb(0 0 0 / 36%);
 }
 
-.erp-task-action-drawer__heading .ant-tag {
-  flex-shrink: 0;
-  margin: 0;
-  font-weight: 400;
+@media (min-width: 1200px) {
+  .erp-task-action-drawer-root {
+    --task-context-mask: color-mix(in srgb, var(--erp-text) 5%, transparent);
+  }
 }
 
 .erp-workflow-drawer .ant-drawer-body {
@@ -319,17 +300,13 @@
 
 .erp-task-action-drawer__body {
   display: grid;
-  gap: 10px;
-  padding: 12px;
+  gap: 6px;
+  padding: 8px;
 }
 
 .erp-task-action-drawer__navigation {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--erp-border);
-  background: var(--erp-surface-bg, #fff);
+  min-width: 0;
+  padding-inline: 4px;
 }
 
 .erp-task-action-drawer__summary,
@@ -395,10 +372,6 @@
   background: var(--erp-surface-bg-soft);
 }
 
-.erp-task-action-drawer--context .erp-task-action-drawer__body {
-  gap: 12px;
-  padding: 12px;
-}
 
 .erp-task-handling-note {
   margin: 0;
@@ -852,9 +825,4 @@
 .erp-task-action-drawer .erp-task-timing--detail dt {
   width: auto;
   font-size: var(--erp-font-caption);
-}
-
-.erp-task-action-drawer--context .erp-task-action-drawer__task-title.ant-typography {
-  font-size: 23px;
-  font-weight: 600;
 }

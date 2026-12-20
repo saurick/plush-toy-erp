@@ -468,6 +468,8 @@ test("GitLab provider normalizes pipeline and job timings", async () => {
       throw new Error(`unexpected URL: ${url}`);
     },
   });
+  assert.equal("readPipelineReports" in provider, false);
+  assert.equal("listPipelineHistory" in provider, false);
   const timings = await provider.listPipelineTimings({ source: "push" });
   assert.equal(timings.runs[0].workflow, "ci");
   assert.equal(timings.runs[0].status, "completed");
@@ -800,122 +802,6 @@ test("release status follows the recorded pipeline instead of another attempt at
   actualSha = "b".repeat(40);
   await assert.rejects(provider.getReleaseStatus(SHA, { pipelineId: 91 }), /does not match/u);
 });
-
-test("GitLab native reports bind counts, coverage and deep links to the exact pipeline SHA", async () => {
-  let sha = SHA;
-  let total = {
-    count: 5,
-    success: 3,
-    failed: 1,
-    skipped: 1,
-    error: 0,
-    suite_error: null,
-  };
-  const provider = createGitlabDeliveryProvider({
-    projectRoot: process.cwd(),
-    env: { PLUSH_GITLAB_TOKEN: TOKEN },
-    request: async (url) => {
-      if (url.endsWith("/test_report_summary")) return json({ total });
-      if (url.includes("/jobs?"))
-        return json([
-          {
-            id: 301,
-            name: "quality_web_checks",
-            status: "success",
-            coverage: "81.25",
-            artifacts_file: { filename: "artifacts.zip", size: 1024 },
-          },
-        ]);
-      return json({
-        id: 91,
-        iid: 17,
-        sha,
-        source: "push",
-        status: "success",
-        created_at: "2026-10-24T01:00:00Z",
-        finished_at: "2026-10-24T01:01:00Z",
-        web_url: `${GITLAB_DELIVERY_BASE_URL}/${GITLAB_DELIVERY_PROJECT}/-/pipelines/91`,
-      });
-    },
-  });
-  const reports = await provider.readPipelineReports({
-    pipelineId: 91,
-    sha: SHA,
-  });
-  assert.equal(reports.status, "available");
-  assert.equal(reports.tests.failed, 1);
-  assert.equal(reports.coverage[0].percent, 81.25);
-  assert.match(reports.testsUrl, /\/pipelines\/91\/test_report$/u);
-  assert.match(
-    reports.coverage[0].artifactUrl,
-    /\/jobs\/301\/artifacts\/browse\/output\/ci\/reports\/coverage\/$/u,
-  );
-  total = { count: 0, success: 0, failed: 0, skipped: 0, error: 0 };
-  const missing = await provider.readPipelineReports({
-    pipelineId: 91,
-    sha: SHA,
-  });
-  assert.equal(missing.status, "missing");
-  assert.equal(missing.testsUrl, null);
-  total.count = 2;
-  await assert.rejects(
-    provider.readPipelineReports({ pipelineId: 91, sha: SHA }),
-    /counts/u,
-  );
-  sha = "b".repeat(40);
-  await assert.rejects(
-    provider.readPipelineReports({ pipelineId: 91, sha: SHA }),
-    /mismatch/u,
-  );
-});
-
-
-test("GitLab history reads one bounded native list without fetching historical jobs", async () => {
-  const calls = [];
-  const provider = createGitlabDeliveryProvider({
-    projectRoot: process.cwd(), env: { PLUSH_GITLAB_TOKEN: TOKEN },
-    request: async (url) => {
-      calls.push(url);
-      assert.match(url, /\/pipelines\?ref=main&order_by=id&sort=desc&per_page=20$/u);
-      return json(Array.from({ length: 20 }, (_, index) => ({
-        id: 100 - index, sha: SHA, status: index === 0 ? "running" : "success",
-        web_url: `${GITLAB_DELIVERY_BASE_URL}/${GITLAB_DELIVERY_PROJECT}/-/pipelines/${100 - index}`,
-      })));
-    },
-  });
-  const history = await provider.listPipelineHistory();
-  assert.equal(calls.length, 1);
-  assert.equal(history.length, 20);
-  assert.equal(history[0].status, "in_progress");
-  assert.equal(history[1].conclusion, "success");
-  assert(history.every((run) => !("jobs" in run)));
-  await assert.rejects(provider.listPipelineHistory({ limit: 21 }), /limit/u);
-});
-
-test("GitLab reports reuse the selected observed pipeline and reject identity drift", async () => {
-  const calls = [];
-  const pipeline = {
-    id: 91, gitSha: SHA,
-    url: `${GITLAB_DELIVERY_BASE_URL}/${GITLAB_DELIVERY_PROJECT}/-/pipelines/91`,
-    jobs: [{ id: 301, name: "quality_web_checks", coverage: 81.25, hasArtifacts: true,
-      url: `${GITLAB_DELIVERY_BASE_URL}/${GITLAB_DELIVERY_PROJECT}/-/jobs/301` }],
-  };
-  const provider = createGitlabDeliveryProvider({
-    projectRoot: process.cwd(), env: { PLUSH_GITLAB_TOKEN: TOKEN },
-    request: async (url) => {
-      calls.push(url);
-      assert.match(url, /\/pipelines\/91\/test_report_summary$/u);
-      return json({ total: { count: 1, success: 1, failed: 0, skipped: 0, error: 0 } });
-    },
-  });
-  const reports = await provider.readPipelineReports({ pipelineId: 91, sha: SHA, pipeline });
-  assert.equal(calls.length, 1);
-  assert.equal(reports.coverage[0].percent, 81.25);
-  for (const changed of [{ ...pipeline, id: 92 }, { ...pipeline, gitSha: "b".repeat(40) }]) {
-    await assert.rejects(provider.readPipelineReports({ pipelineId: 91, sha: SHA, pipeline: changed }), /mismatch/u);
-  }
-});
-
 test("CI release proof reads only the exact validated package and rejects stale or incomplete evidence", async () => {
   const hash = (data) => createHash("sha256").update(data).digest("hex");
   const pipeline = {

@@ -1,15 +1,8 @@
-import { createDevOperationUUID } from './devOperationIdentity.mjs'
 import { validateScenarioGeneration } from '../../../../config/scenario-generation.mjs'
-import { DEV_DATA_PREPARATION_ROUTE } from './devRoutes.mjs'
 import manualAcceptanceContract from '../../../../server/internal/manualacceptance/contract.json' with { type: 'json' }
 
-export { DEV_DATA_PREPARATION_ROUTE }
-
 export const DEV_DATA_PREPARATION_API_PREFIX = '/__dev/api/data-preparation'
-export const DEV_DATA_PREPARATION_SESSION_API_PATH = `${DEV_DATA_PREPARATION_API_PREFIX}/session`
 export const DEV_DATA_PREPARATION_SUMMARY_API_PATH = `${DEV_DATA_PREPARATION_API_PREFIX}/summary`
-export const DEV_DATA_PREPARATION_ACTION_API_PATH = `${DEV_DATA_PREPARATION_API_PREFIX}/actions`
-export const DEV_DATA_PREPARATION_OPERATION_API_PREFIX = `${DEV_DATA_PREPARATION_API_PREFIX}/operations`
 export const DEV_DATA_PREPARATION_PROFILE_KEYS = Object.freeze({
   coreDemo: 'core-demo',
   scenarioDemo: 'scenario-demo',
@@ -21,69 +14,6 @@ export const DEV_DATA_PREPARATION_TARGET_KEYS = Object.freeze({
   customerTrial133: 'customer-trial-133',
   isolatedLocal: 'isolated-local',
 })
-
-export const DEV_DATA_PREPARATION_TARGET_QUERY_KEY = 'dataTarget'
-
-export function resolveDataPreparationAvailability(
-  summary,
-  profileKey,
-  targetKey
-) {
-  const profile = summary?.profiles?.find((item) => item.key === profileKey)
-  const targetName =
-    profileKey === DEV_DATA_PREPARATION_PROFILE_KEYS.fullAcceptance
-      ? 'fullAcceptance'
-      : targetKey === DEV_DATA_PREPARATION_TARGET_KEYS.customerTrial133
-        ? 'scenarioDemo133'
-        : 'scenarioDemo'
-  const target = summary?.target?.[targetName]
-  const blockers = []
-  if (!profile || !summary.repository) {
-    blockers.push({
-      code: 'repository_identity_unavailable',
-      title: '代码身份未确认',
-      message: '尚未读到当前代码身份，请重新检查。',
-    })
-  } else if (profile.exactCleanCommitRequired && summary.repository.dirty) {
-    blockers.push({
-      code: 'full_acceptance_requires_clean_repository',
-      title: '有未提交改动',
-      message:
-        '完整回归需要固定的干净提交。日常手测数据仍可在“测试数据”补齐。',
-    })
-  }
-  const requiresTargetReadback =
-    targetName === 'scenarioDemo133' && target?.status === 'not_proven'
-  if (target?.status !== 'available' && !requiresTargetReadback) {
-    const code = `${profileKey.replaceAll('-', '_')}_target_unavailable`
-    blockers.push({
-      code,
-      title: targetName === 'fullAcceptance' ? '隔离库未就绪' : '目标预检未通过',
-      message:
-        summary?.issues?.find((issue) => issue.code === code)?.message ||
-        '目标预检尚未通过，请重新检查。',
-      nextAction:
-        targetName === 'fullAcceptance'
-          ? '检查开发服务的隔离验收库配置，然后重新检查。'
-          : '先在数据库迁移页核对开发库、迁移和运行状态，处理后重新检查。',
-      migration: targetName !== 'fullAcceptance',
-    })
-  }
-  return {
-    target,
-    blockers,
-    status: blockers.length
-      ? 'blocked'
-      : requiresTargetReadback
-        ? 'not_proven'
-        : 'available',
-    label: blockers.length
-      ? '待处理'
-      : requiresTargetReadback
-        ? '准备时核对目标'
-        : '可准备',
-  }
-}
 
 const PROFILE_TARGET_KEYS = Object.freeze({
   [DEV_DATA_PREPARATION_PROFILE_KEYS.coreDemo]: Object.freeze([
@@ -114,17 +44,10 @@ export const DEV_DATA_PREPARATION_PROFILE_COPY = Object.freeze({
   }),
   [DEV_DATA_PREPARATION_PROFILE_KEYS.scenarioDemo]: Object.freeze({
     title: '手测数据',
-    purpose: '本地和 Demo 使用同一套手测数据，只补齐缺项，保留已有记录。',
-    scope: '基础资料、各岗位任务、产品多角度图片、业务附件，以及各菜单的正常、异常和纠正流程。',
-    prepareButtonLabel: '补齐手测数据',
-    confirmationDescription: '按当前项目的样本补齐所选环境，已有业务记录会保留。',
     successDescription: '手测数据已补齐并核对，可以登录各岗位开始手测。',
   }),
   [DEV_DATA_PREPARATION_PROFILE_KEYS.fullAcceptance]: Object.freeze({
     title: '完整回归',
-    prepareButtonLabel: '准备完整回归',
-    confirmationDescription: '运行全部已登记的业务场景，结束后自动清理临时数据库。',
-    successDescription: '业务回归结果、各阶段耗时和临时数据库清理结果已记录。',
   }),
 })
 
@@ -182,10 +105,6 @@ const OPERATION_CONTRACT_CLASSIFICATIONS = new Set([
 const ISSUE_SEVERITIES = new Set(['warning', 'blocked'])
 const OPERATION_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
-const IDEMPOTENCY_KEY_PATTERN =
-  /^data-preparation:prepare:(scenario-demo|full-acceptance):(local-development|customer-trial-133|isolated-local):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/u
 const HASH_PATTERN = /^[0-9a-f]{64}$/u
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/u
 const RUN_ID_PATTERN = /^[a-z0-9][a-z0-9_]{2,39}$/u
@@ -1316,84 +1235,12 @@ async function readJson(response, fallbackMessage) {
   return payload
 }
 
-function validateActionResult(payload, expectedAction) {
-  assertExactKeys(
-    payload,
-    payload?.reused === undefined
-      ? ['action', 'operation', 'kind']
-      : ['action', 'operation', 'reused', 'kind'],
-    'data preparation action result'
-  )
-  if (
-    payload.kind !== 'plush.dev-data-preparation-action-result' ||
-    payload.action !== expectedAction ||
-    (payload.reused !== undefined && typeof payload.reused !== 'boolean')
-  ) {
-    throw new Error('数据准备操作响应校验失败')
-  }
-  return {
-    ...payload,
-    operation: validateDevDataPreparationOperation(payload.operation),
-  }
-}
-
 export function createDevDataPreparationClient({
   fetchImpl = globalThis.fetch,
 } = {}) {
   if (typeof fetchImpl !== 'function') {
     throw new Error('fetch is unavailable')
   }
-  let csrfToken = ''
-
-  async function session() {
-    if (csrfToken) return csrfToken
-    const payload = await readJson(
-      await fetchImpl(DEV_DATA_PREPARATION_SESSION_API_PATH, {
-        method: 'GET',
-        cache: 'no-store',
-        credentials: 'same-origin',
-        headers: { accept: 'application/json' },
-      }),
-      '数据准备会话不可用'
-    )
-    assertExactKeys(
-      payload,
-      ['apiPrefix', 'csrfToken', 'kind'],
-      'data preparation session'
-    )
-    if (
-      payload?.kind !== 'plush.dev-data-preparation-session' ||
-      typeof payload.csrfToken !== 'string' ||
-      payload.csrfToken.length < 32 ||
-      payload.apiPrefix !== DEV_DATA_PREPARATION_API_PREFIX
-    ) {
-      throw new Error('数据准备会话校验失败')
-    }
-    csrfToken = payload.csrfToken
-    return csrfToken
-  }
-
-  async function postAction(action, payload) {
-    const token = await session()
-    return validateActionResult(
-      await readJson(
-        await fetchImpl(DEV_DATA_PREPARATION_ACTION_API_PATH, {
-          method: 'POST',
-          cache: 'no-store',
-          credentials: 'same-origin',
-          headers: {
-            accept: 'application/json',
-            'content-type': 'application/json',
-            'x-csrf-token': token,
-          },
-          body: JSON.stringify({ action, payload }),
-        }),
-        action === 'prepare' ? '计划准备失败' : '计划执行失败'
-      ),
-      action
-    )
-  }
-
   return {
     async summary({ force = false, signal } = {}) {
       return validateDevDataPreparationSummary(
@@ -1414,148 +1261,7 @@ export function createDevDataPreparationClient({
         )
       )
     },
-    async operation(operationId) {
-      if (!OPERATION_ID_PATTERN.test(String(operationId || ''))) {
-        throw new Error('数据准备 operation ID 无效')
-      }
-      const payload = await readJson(
-        await fetchImpl(
-          `${DEV_DATA_PREPARATION_OPERATION_API_PREFIX}/${operationId}`,
-          {
-            method: 'GET',
-            cache: 'no-store',
-            credentials: 'same-origin',
-            headers: { accept: 'application/json' },
-          }
-        ),
-        '数据准备回执读取失败'
-      )
-      assertExactKeys(
-        payload,
-        ['operation', 'kind'],
-        'data preparation operation result'
-      )
-      if (
-        payload?.kind !==
-        'plush.dev-data-preparation-operation-result'
-      ) {
-        throw new Error('数据准备 operation 响应校验失败')
-      }
-      return validateDevDataPreparationOperation(payload.operation)
-    },
-    prepare(profileKey, targetKey, idempotencyKey) {
-      const idempotencyMatch = IDEMPOTENCY_KEY_PATTERN.exec(
-        String(idempotencyKey || '')
-      )
-      if (
-        !supportsDataPreparationTarget(profileKey, targetKey) ||
-        idempotencyMatch?.[1] !== profileKey ||
-        idempotencyMatch?.[2] !== targetKey
-      ) {
-        throw new Error('数据准备计划参数无效')
-      }
-      return postAction('prepare', { profileKey, targetKey, idempotencyKey })
-    },
-    execute(operationId, confirmation) {
-      const confirmationMatch =
-        /^DATA_PREPARATION:(scenario-demo|full-acceptance):(local-development|customer-trial-133|isolated-local):([a-z0-9][a-z0-9_]{2,39}):([0-9a-f]{64}):([0-9a-f-]{36})$/u.exec(
-          String(confirmation || '')
-        )
-      if (
-        !OPERATION_ID_PATTERN.test(String(operationId || '')) ||
-        !confirmationMatch ||
-        !supportsDataPreparationTarget(confirmationMatch[1], confirmationMatch[2]) ||
-        confirmationMatch[5] !== operationId
-      ) {
-        throw new Error('数据准备执行参数无效')
-      }
-      return postAction('execute', { operationId, confirmation })
-    },
-    clearSession() {
-      csrfToken = ''
-    },
   }
-}
-
-export function createDataPreparationIdempotencyKey(
-  profileKey,
-  targetKey,
-  randomUuid = () => createDevOperationUUID()
-) {
-  if (!supportsDataPreparationTarget(profileKey, targetKey)) {
-    throw new Error('data preparation profile target is invalid')
-  }
-  const uuid = String(randomUuid())
-  if (!UUID_PATTERN.test(uuid)) {
-    throw new Error('data preparation idempotency UUID is invalid')
-  }
-  return `data-preparation:prepare:${profileKey}:${targetKey}:${uuid}`
-}
-
-export function resolveDataPreparationPrepareIntent(
-  currentIntent,
-  profileKey,
-  targetKey,
-  randomUuid
-) {
-  if (
-    currentIntent?.profileKey === profileKey &&
-    currentIntent?.targetKey === targetKey &&
-    typeof currentIntent.idempotencyKey === 'string' &&
-    IDEMPOTENCY_KEY_PATTERN.exec(currentIntent.idempotencyKey)?.[1] ===
-      profileKey &&
-    IDEMPOTENCY_KEY_PATTERN.exec(currentIntent.idempotencyKey)?.[2] ===
-      targetKey
-  ) {
-    return currentIntent
-  }
-  return Object.freeze({
-    profileKey,
-    targetKey,
-    idempotencyKey: createDataPreparationIdempotencyKey(
-      profileKey,
-      targetKey,
-      randomUuid
-    ),
-  })
-}
-
-export function resolveDataPreparationExecutionConfirmation(
-  operation,
-  typedConfirmation = ''
-) {
-  if (
-    !operation ||
-    !Object.values(DEV_DATA_PREPARATION_PROFILE_KEYS).includes(
-      operation.profileKey
-    )
-  ) {
-    throw new TypeError('数据准备 operation 无效')
-  }
-  return operation.profileKey === DEV_DATA_PREPARATION_PROFILE_KEYS.scenarioDemo
-    ? operation.confirmationRequired
-    : typedConfirmation
-}
-
-export function selectRecoverableDataPreparationOperation(
-  operations,
-  currentOperationId,
-  preferredProfileKey,
-  preferredTargetKey
-) {
-  const matching = operations.filter((operation) =>
-    operation.profileKey === preferredProfileKey &&
-    operation.targetSummary?.targetKey === preferredTargetKey
-  ).toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
-  const writing = matching.find(({ status }) => status === 'launching' || status === 'running')
-  if (writing) return writing
-  const currentOperation = matching.find(
-    (operation) => operation.id === currentOperationId
-  )
-  if (currentOperation) return currentOperation
-
-  const latest = matching[0]
-  return latest?.terminal === false ? latest : null
 }
 
 export function dataPreparationStatusPresentation(status) {
@@ -1567,19 +1273,7 @@ export function dataPreparationStatusPresentation(status) {
     failed: ['执行失败', 'error'],
     blocked: ['已阻断', 'warning'],
     not_proven: ['结果未证明', 'default'],
-    available: ['可准备', 'success'],
   }
   const [label, color] = presentations[status] || ['未知', 'default']
   return { label, color }
-}
-
-export function formatDataPreparationTimestamp(value) {
-  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) {
-    return '未记录'
-  }
-  return new Intl.DateTimeFormat('zh-CN', {
-    dateStyle: 'medium',
-    timeStyle: 'medium',
-    hour12: false,
-  }).format(new Date(value))
 }

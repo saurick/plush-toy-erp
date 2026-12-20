@@ -282,9 +282,19 @@ func salesDeliveryChangesWithActors(ctx context.Context, client *ent.Client, row
 }
 
 func populateSalesOrderDeliveryCommitments(ctx context.Context, client *ent.Client, order *ent.SalesOrder, items []*biz.SalesOrderItem) error {
+	return populateOrderLineCommitments(ctx, client, map[int]*ent.SalesOrder{order.ID: order}, items)
+}
+
+// 单据详情与批量导出共用同一交期判定。冲销只影响同单同一行。
+func populateOrderLineCommitments(ctx context.Context, client *ent.Client, orders map[int]*ent.SalesOrder, items []*biz.SalesOrderItem) error {
 	lineIDs := make([]int, 0, len(items))
+	owners := make(map[int]int, len(items))
 	for _, item := range items {
+		if orders[item.SalesOrderID] == nil {
+			return biz.ErrBadParam
+		}
 		lineIDs = append(lineIDs, item.ID)
+		owners[item.ID] = item.SalesOrderID
 	}
 	// One row per line and status supplies the affordances, without loading
 	// every request or its evidence into the order detail.
@@ -331,17 +341,20 @@ func populateSalesOrderDeliveryCommitments(ctx context.Context, client *ent.Clie
 	if len(reversalLineIDs) > 0 {
 		rows, err := client.ShipmentItem.Query().Where(
 			shipmentitem.SalesOrderItemIDIn(reversalLineIDs...),
-			shipmentitem.HasShipmentWith(shipment.Status(biz.ShipmentStatusCancelled), shipment.SalesOrderID(order.ID), shipment.ShippedAtNotNil()),
+			shipmentitem.HasShipmentWith(shipment.Status(biz.ShipmentStatusCancelled), shipment.ShippedAtNotNil()),
 		).WithShipment().All(ctx)
 		if err != nil {
 			return err
 		}
 		for _, row := range rows {
+			if row.Edges.Shipment.SalesOrderID == nil || *row.Edges.Shipment.SalesOrderID != owners[*row.SalesOrderItemID] {
+				continue
+			}
 			reversals[*row.SalesOrderItemID] = append(reversals[*row.SalesOrderItemID], row.Edges.Shipment)
 		}
 	}
 	for _, line := range items {
-		applySalesDeliveryCommitment(order, line, latestByLine[line.ID], confirmedByLine[line.ID], pendingByLine[line.ID], reversals[line.ID])
+		applySalesDeliveryCommitment(orders[line.SalesOrderID], line, latestByLine[line.ID], confirmedByLine[line.ID], pendingByLine[line.ID], reversals[line.ID])
 	}
 	return nil
 }

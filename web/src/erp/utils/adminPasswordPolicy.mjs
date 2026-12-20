@@ -4,6 +4,12 @@ export const ADMIN_PASSWORD_MIN_CHARACTERS = AdminPasswordPolicy.minCharacters
 export const ADMIN_PASSWORD_MAX_CHARACTERS = AdminPasswordPolicy.maxCharacters
 export const ADMIN_PASSWORD_MAX_BYTES = AdminPasswordPolicy.maxBytes
 
+// 只生成待确认的输入值，不能调用会立即改密的服务端重置接口。
+export function generateAdminPassword() {
+  const bytes = crypto.getRandomValues(new Uint8Array(15))
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_')
+}
+
 export function getAdminPasswordPolicyError(password) {
   const value = typeof password === 'string' ? password : ''
   if (!value) return ''

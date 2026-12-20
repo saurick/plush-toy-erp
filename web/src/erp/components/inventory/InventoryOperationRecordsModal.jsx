@@ -1,6 +1,8 @@
 import { EditOutlined, ReloadOutlined } from '@ant-design/icons'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, Checkbox, Space, Tag } from 'antd'
+import { Button, Checkbox, Space } from 'antd'
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
+import { statusTagColors } from '../../utils/businessStatusTone.mjs'
 import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
 import { InventoryOperationStatus } from '../../../common/consts/statuses.generated.mjs'
 import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
@@ -30,14 +32,7 @@ const STATUS_LABELS = Object.freeze({
   [InventoryOperationStatus.CANCELLED]: '已取消',
 })
 
-const STATUS_COLORS = Object.freeze({
-  [InventoryOperationStatus.DRAFT]: 'default',
-  [InventoryOperationStatus.SUBMITTED]: 'gold',
-  [InventoryOperationStatus.APPROVED]: 'cyan',
-  [InventoryOperationStatus.REJECTED]: 'red',
-  [InventoryOperationStatus.POSTED]: 'blue',
-  [InventoryOperationStatus.CANCELLED]: 'default',
-})
+const STATUS_COLORS = statusTagColors('inventory_operation')
 
 const TYPE_OPTIONS = [
   { label: '全部作业类型', value: '' },
@@ -65,9 +60,9 @@ function formatDateTime(value) {
 function statusTag(value) {
   const status = String(value || '').toUpperCase()
   return (
-    <Tag color={STATUS_COLORS[status] || 'default'}>
+    <BusinessStatusTag color={STATUS_COLORS[status] || 'default'}>
       {STATUS_LABELS[status] || '状态待核对'}
-    </Tag>
+    </BusinessStatusTag>
   )
 }
 

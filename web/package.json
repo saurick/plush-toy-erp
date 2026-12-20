@@ -29,7 +29,8 @@
     "react-router": "^7.18.7",
     "react-router-dom": "^7.18.7",
     "remarkable": "^2.0.1",
-    "remarkable-react": "^1.4.3"
+    "remarkable-react": "^1.4.3",
+    "write-excel-file": "4.1.1"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.6",
@@ -82,14 +83,12 @@
     "build:committed": "vite build --config vite.config.mjs",
     "start": "node ./scripts/startWebDev.mjs",
     "start:isolated": "node ./scripts/startWebDev.mjs --isolated",
-    "start:restart": "node ./scripts/startWebDev.mjs --local --restart",
     "restart": "node ./scripts/startWebDev.mjs --local --restart",
     "stop": "node ./scripts/startWebDev.mjs --local --stop",
     "start:frontend-only": "node ./scripts/startWebDev.mjs --frontend-only",
     "start:workbench": "node ./scripts/startWorkbenchDev.mjs",
-    "start:yoyoosun": "node ./scripts/startYoyoosunDev.mjs",
-    "restart:yoyoosun": "node ./scripts/startYoyoosunDev.mjs --restart",
-    "stop:yoyoosun": "node ./scripts/startYoyoosunDev.mjs --stop",
+    "start:yoyoosun": "node ./scripts/startWebDev.mjs --local",
+    "stop:yoyoosun": "node ./scripts/startWebDev.mjs --local --stop",
     "audit:yoyoosun-entry": "node ./scripts/yoyoosunLocalEntryAudit.mjs",
     "lint": "eslint --ext .js --ext .jsx src/",
     "lint:fix": "eslint --fix --ext .js --ext .jsx src/",

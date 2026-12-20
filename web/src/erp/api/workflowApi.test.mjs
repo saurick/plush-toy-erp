@@ -1780,6 +1780,20 @@ test('workflowApi: only validated mutation receipts invalidate menu counts', asy
   }
 })
 
+test('task progress accepts recorded or missing completion times and rejects malformed ones', async () => {
+  const item = { id: 7, task_name: '核对入库', task_status_key: 'done', owner_role_key: 'warehouse' }
+  const api = await loadWorkflowApi(async () => ({ data: { truncated: false, items: [{ ...item }] } }))
+  for (const time of [1795843740, null]) {
+    item.completed_at = time
+    const result = await api.getWorkflowTaskHandlingChain(7)
+    assert.equal(result.items[0].completed_at, time)
+  }
+  for (const time of ['1795843740', 1.5]) {
+    item.completed_at = time
+    await assert.rejects(api.getWorkflowTaskHandlingChain(7), /任务链返回格式无效/u)
+  }
+})
+
 test('task handling chain defaults to task scope and keeps order scope explicit', async () => {
   const calls = []
   const api = await loadWorkflowApi(async (method, params, options) => {

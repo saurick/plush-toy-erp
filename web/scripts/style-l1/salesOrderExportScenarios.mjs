@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises'
-import { openBusinessTableTool } from './businessTableTools.mjs'
+import { openBusinessTableTool, readListWorkbook } from './businessTableTools.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { purchaseFollowupFixture } from './purchaseFollowupFixtures.mjs'
 
@@ -113,9 +112,9 @@ export function createSalesOrderExportScenarios({ assert, customerRuntimeEffecti
         const downloadPromise = page.waitForEvent('download')
         await openExport(page)
         const download = await downloadPromise
-        const csv = await readFile(await download.path(), 'utf8')
-        await download.saveAs(path.join(outputDir, 'purchase-order-empty-values.csv'))
-        const [header, values] = csv.replace(/^\uFEFF/u, '').split('\n').map((line) => line.split(','))
+        const workbookRows = await readListWorkbook(download)
+        await download.saveAs(path.join(outputDir, 'purchase-order-empty-values.xlsx'))
+        const [header, values] = workbookRows
         const row = Object.fromEntries(header.map((label, index) => [label, values[index]]))
         for (const label of ['下单日期', '预计到货日期', '供应商确认到货日期']) {
           assert.equal(row[label], '', `${label} 缺失时必须导出空单元格`)
@@ -123,7 +122,7 @@ export function createSalesOrderExportScenarios({ assert, customerRuntimeEffecti
         assert.equal(row['采购单号'], 'PO-EXPORT-EMPTY')
         assert.equal(row['付款条件'], '月结 0天')
         assert.equal(row['发票要求'], '不需要发票')
-        assert.equal(row['收货地址'], "'-", '真实横杠保留并继续执行 CSV 公式防护')
+        assert.equal(row['收货地址'], '-', '真实横杠作为文本保留')
         await page.getByText('已导出 1 条采购订单', { exact: true }).waitFor()
         page.purchaseExportRows[0] = { ...page.purchaseExportRows[0], supplier_id: 0, supplier_snapshot: {} }
         await page.getByText('采购跟进', { exact: true }).click()
@@ -131,9 +130,8 @@ export function createSalesOrderExportScenarios({ assert, customerRuntimeEffecti
         const arrivalDownloadPromise = page.waitForEvent('download')
         await page.getByRole('button', { name: '导出当前结果', exact: true }).click()
         const arrivalDownload = await arrivalDownloadPromise
-        await arrivalDownload.saveAs(path.join(outputDir, 'purchase-arrival-empty-values.csv'))
-        const [arrivalHeader, arrivalValues] = (await readFile(await arrivalDownload.path(), 'utf8'))
-          .replace(/^\uFEFF/u, '').split('\n').map((line) => line.split(','))
+        await arrivalDownload.saveAs(path.join(outputDir, 'purchase-arrival-empty-values.xlsx'))
+        const [arrivalHeader, arrivalValues] = await readListWorkbook(arrivalDownload)
         const arrivalRow = Object.fromEntries(arrivalHeader.map((label, index) => [label, arrivalValues[index]]))
         assert.equal(arrivalRow['供应商'], '')
         assert.equal(arrivalRow['交期'], '')
@@ -160,10 +158,11 @@ export function createSalesOrderExportScenarios({ assert, customerRuntimeEffecti
         await page.keyboard.press('Escape')
         state.mode = 'complete'
         state.release()
-        const csv = await readFile(await (await download).path(), 'utf8')
-        assert(csv.includes('EXPORT-251'), 'CSV 必须包含正常分页以外的订单')
-        assert.equal(csv.trim().split('\n').length, 252)
-        const [header, firstRow] = csv.replace(/^\uFEFF/u, '').split('\n').map((line) => line.split(','))
+        const workbookRows = await readListWorkbook(await download)
+        const workbookText = workbookRows.flat().join('\n')
+        assert(workbookText.includes('EXPORT-251'), 'Excel 必须包含正常分页以外的订单')
+        assert.equal(workbookRows.length, 252)
+        const [header, firstRow] = workbookRows
         const exported = Object.fromEntries(header.map((label, index) => [label, firstRow[index]]))
         for (const label of ['下单日期', '计划交付日期', '联系人', '收货信息', '计税信息', '运费条件']) {
           assert.equal(exported[label], '', `${label} 缺失时必须导出空单元格`)
@@ -214,11 +213,12 @@ export function createSalesOrderExportScenarios({ assert, customerRuntimeEffecti
         await page.getByText('EXPORT-001', { exact: true }).waitFor()
         const download = page.waitForEvent('download')
         await openExport(page)
-        const csv = await readFile(await (await download).path(), 'utf8')
+        const workbookRows = await readListWorkbook(await download)
+        const workbookText = workbookRows.flat().join('\n')
         assert.deepEqual(page.salesExportState.requests, [{ keyword: 'EXPORT', lifecycle_scope: 'history' }])
-        assert.equal(csv.trim().split('\n').length, 252)
-        assert(csv.includes('EXPORT-251') && csv.includes('已关闭'))
-        const [header, , secondRow] = csv.replace(/^\uFEFF/u, '').split('\n').map((line) => line.split(','))
+        assert.equal(workbookRows.length, 252)
+        assert(workbookText.includes('EXPORT-251') && workbookText.includes('已关闭'))
+        const [header, , secondRow] = workbookRows
         assert.equal(secondRow[header.indexOf('摘要')], '')
       },
     },
@@ -245,10 +245,11 @@ export function createSalesOrderExportScenarios({ assert, customerRuntimeEffecti
         await page.getByText('HISTORY-1', { exact: true }).waitFor()
         const download = page.waitForEvent('download')
         await openExport(page)
-        const csv = await readFile(await (await download).path(), 'utf8')
-        assert(csv.includes('HISTORY-201'))
-        assert.equal(csv.trim().split('\n').length, 202)
-        const [header, firstRow] = csv.replace(/^\uFEFF/u, '').split('\n').map((line) => line.split(','))
+        const workbookRows = await readListWorkbook(await download)
+        const workbookText = workbookRows.flat().join('\n')
+        assert(workbookText.includes('HISTORY-201'))
+        assert.equal(workbookRows.length, 202)
+        const [header, firstRow] = workbookRows
         assert.equal(firstRow[header.indexOf('摘要')], '')
         assert.equal(firstRow[header.indexOf('最后更新')], '')
         const requests = page.customerHistoryRequests.filter((params) => params.limit === 200)
@@ -265,11 +266,12 @@ export function createSalesOrderExportScenarios({ assert, customerRuntimeEffecti
         await page.getByText('EXPORT-251', { exact: true }).first().waitFor()
         const download = page.waitForEvent('download')
         await openExport(page)
-        const csv = await readFile(await (await download).path(), 'utf8')
+        const workbookRows = await readListWorkbook(await download)
+        const workbookText = workbookRows.flat().join('\n')
         assert.deepEqual(page.salesExportState.requests, [{ id: 251 }])
-        assert.equal(csv.trim().split('\n').length, 2)
-        assert(csv.includes('EXPORT-251'))
-        assert(!csv.includes('EXPORT-001'))
+        assert.equal(workbookRows.length, 2)
+        assert(workbookText.includes('EXPORT-251'))
+        assert(!workbookText.includes('EXPORT-001'))
       },
     },
   ]

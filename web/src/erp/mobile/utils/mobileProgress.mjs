@@ -2,16 +2,18 @@ import { canMountCustomerRuntime, effectiveSessionAllowsPage } from '../../utils
 import { progressAttention, progressQueryFromURL } from '../../utils/businessProgress.mjs'
 import { defaultProgressView, progressBoardAccess, progressBoardViews } from '../../utils/progressBoardAccess.mjs'
 
+const mobileViews = ['orders', 'production']
+
 export function mobileProgressAccess(profile, roleKey) {
   const access = progressBoardAccess(profile, roleKey)
   return {
     ...access,
-    enabled: canMountCustomerRuntime(profile) && effectiveSessionAllowsPage(profile, 'business-dashboard', { isSuperAdmin: profile?.is_super_admin }) && progressBoardViews(access).length > 0,
+    enabled: canMountCustomerRuntime(profile) && effectiveSessionAllowsPage(profile, 'business-dashboard', { isSuperAdmin: profile?.is_super_admin }) && progressBoardViews(access, false).length > 0,
   }
 }
 
 export function mobileProgressDefaultView(role, access) {
-  return defaultProgressView(access, role)
+  return defaultProgressView(access, role, false)
 }
 
 export function normalizeMobileProgressQuery(values, defaultView) {
@@ -19,9 +21,8 @@ export function normalizeMobileProgressQuery(values, defaultView) {
   for (const key of ['owner', 'owner_name', 'from', 'to', 'date_from', 'date_to']) params.delete(key)
   if (!params.get('view')) params.set('view', defaultView)
   const query = progressQueryFromURL(params)
-  const requested = params.get('view')
   return {
-    view: requested === 'statistics' ? requested : query.view || defaultView,
+    view: query.view || defaultView,
     scope: query.scope,
     due_status: query.due_status,
     blocked_only: query.blocked_only,
@@ -36,21 +37,24 @@ export function normalizeMobileProgressQuery(values, defaultView) {
 export function readMobileProgressState(history, scope, defaultView) {
   const saved =
     history?.mobileProgress?.scope === scope ? history.mobileProgress : {}
-  const query = normalizeMobileProgressQuery(saved.query, defaultView)
+  const staleView = saved.query?.view && !mobileViews.includes(saved.query.view)
+  const query = normalizeMobileProgressQuery(
+    staleView ? saved.queries?.[defaultView] : saved.query,
+    defaultView
+  )
   return {
     query,
-    queries: Object.fromEntries(['orders', 'production', 'statistics'].map((view) => [
+    queries: Object.fromEntries(mobileViews.map((view) => [
       view, normalizeMobileProgressQuery(view === query.view ? query : { ...saved.queries?.[view], view }, view),
     ])),
     selection:
-      saved.selection &&
+      !staleView && saved.selection &&
       Number.isSafeInteger(saved.selection.id) &&
       saved.selection.id > 0 &&
-      ['orders', 'production'].includes(saved.selection.view)
+      mobileViews.includes(saved.selection.view)
         ? saved.selection
         : null,
-    scrollTop: Math.max(0, Number(saved.scrollTop) || 0),
-    statisticsQuery: saved.statisticsQuery || '',
+    scrollTop: staleView ? 0 : Math.max(0, Number(saved.scrollTop) || 0),
   }
 }
 

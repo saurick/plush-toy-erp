@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useState } from 'react'
 import { Alert, Button, Spin, Tag } from 'antd'
-import BusinessModal from '../business-list/BusinessModal.jsx'
+import BusinessDetailsModal from '../business-list/BusinessDetailsModal.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Table from '@/common/components/table/AppTable.jsx'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
@@ -12,7 +12,6 @@ import { OUTSOURCING_SOURCE_ACTIONS } from '../../utils/outsourcingOrderFactActi
 import { OUTSOURCING_RETURN_QUALITY_GATE_STATES } from '../../utils/qualityInspectionSourceAction.mjs'
 import { formatUnitQuantitySummary } from '../../utils/sourceOrderAmounts.mjs'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
-import BusinessRecordDetails from '../business-list/BusinessRecordDetails.jsx'
 import { buildOutsourcingReturnProgress, outsourcingReturnProgressLines } from './outsourcingReturnProgress.mjs'
 import './outsourcingReturnProgress.css'
 
@@ -80,7 +79,8 @@ function useReturnRecords(orderID, loadQuality, canReadQuality) {
   return { ...state, reload }
 }
 
-function BatchDetails({ batch, id, quantityLabel, close }) {
+function batchDetails(batch, quantityLabel) {
+  if (!batch) return null
   const { fact, quality } = batch
   const inspection = quality?.inspection
   const fields = [
@@ -108,14 +108,7 @@ function BatchDetails({ batch, id, quantityLabel, close }) {
     inspectedAt: formatUnixDateTime(inspection?.inspected_at),
     inspectorName: inspection?.inspector_name,
   }
-  return (
-    <section id={id} aria-label={`回货批次详情 ${fact.fact_no}`}>
-      <BusinessRecordDetails columns={fields} record={record} />
-      <div className="erp-outsourcing-return-progress__batch-actions">
-        <Button size="small" onClick={close}>关闭批次详情</Button>
-      </div>
-    </section>
-  )
+  return { columns: fields, record }
 }
 
 function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality, hasStageLines }) {
@@ -145,8 +138,11 @@ function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality,
     effective: batch.effective,
   }], field, unitOptions)
   const batchButtonID = (factID) => `${tableID}-batch-${factID}`
-  const batchDetailID = (factID) => `${tableID}-detail-${factID}`
-  const focusBatch = (factID) => document.getElementById(batchButtonID(factID))?.focus()
+  const openBatch = (factID) => {
+    // 从提醒进入时，关闭详情也应回到对应的批次号。
+    document.getElementById(batchButtonID(factID))?.focus()
+    setSelectedID(factID)
+  }
   const columns = [
     {
       title: '回货批次号',
@@ -161,7 +157,7 @@ function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality,
               type="link"
               size="small"
               aria-haspopup="dialog"
-              onClick={() => setSelectedID(fact.id)}
+              onClick={() => openBatch(fact.id)}
             >
               {label}
             </Button>
@@ -195,25 +191,13 @@ function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality,
   const hasLineDates = lines.some((line) => line.expected_return_date && line.expected_return_date !== order.expected_return_date)
   const { attention } = progress
   const selectedBatch = progress.batches.find(({ fact }) => fact.id === selectedID)
-  const renderBatch = (batch) => (
-    <BatchDetails
-      batch={batch}
-      id={batchDetailID(batch.fact.id)}
-      quantityLabel={quantityLabel}
-      close={() => {
-        setSelectedID(null)
-        focusBatch(batch.fact.id)
-      }}
-    />
-  )
+  const details = batchDetails(selectedBatch, quantityLabel)
   const attentionAction = attention && (
     <Button
       type="link"
       size="small"
-      onClick={() => {
-        setSelectedID(attention.fact.id)
-        focusBatch(attention.fact.id)
-      }}
+      onClick={() => openBatch(attention.fact.id)}
+      aria-haspopup="dialog"
     >
       查看批次 {attention.fact.lot_no || attention.fact.fact_no}
     </Button>
@@ -278,11 +262,14 @@ function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality,
           />
         </div>
       ) : <Empty description={data.fullWarehouseScope ? '暂无已确认回货批次' : '暂无可查看的回货批次'} />}
-      {selectedBatch ? (
-        <BusinessModal title="回货批次详情" open onCancel={() => { setSelectedID(null); focusBatch(selectedBatch.fact.id) }} footer={null} destroyOnHidden size="recordDetails">
-          {renderBatch(selectedBatch)}
-        </BusinessModal>
-      ) : null}
+      <BusinessDetailsModal
+        title="回货批次详情"
+        summaryTitle="批次信息"
+        open={Boolean(details)}
+        record={details?.record}
+        columns={details?.columns}
+        onClose={() => setSelectedID(null)}
+      />
     </>
   )
 }

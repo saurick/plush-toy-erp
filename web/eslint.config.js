@@ -1,5 +1,6 @@
 import { FlatCompat } from '@eslint/eslintrc'
 import js from '@eslint/js'
+import path from 'node:path'
 
 const compat = new FlatCompat({
   baseDirectory: import.meta.dirname,
@@ -67,9 +68,13 @@ const sharedControlSyntaxRule = {
     messages: {
       nativeDate: '复用 DateInput / DateTimeInput 或 DateRangeFilter，统一日期的选择、清空和键盘操作。',
       search: '使用 SearchInput 统一搜索提交、清空和键盘操作。',
+      diagram: '使用共享图形查看器时，从 DiagramViewer 接入并保留默认缩放。内部渲染器和工具栏操作标记由组件维护。',
     },
   },
   create(context) {
+    const file = path.relative(import.meta.dirname, context.filename).split(path.sep).join('/')
+    const viewer = 'src/common/components/diagram/DiagramViewer.jsx'
+    const toolbar = 'src/common/components/diagram/DiagramViewControls.jsx'
     const dateTypes = new Set(['date', 'datetime-local'])
     const propertyName = (property) => property?.name ?? property?.value
     const definitionOf = (identifier) => {
@@ -95,13 +100,39 @@ const sharedControlSyntaxRule = {
       if (node.type === 'ConditionalExpression') return isDate(node.consequent, seen) || isDate(node.alternate, seen)
       return node.type === 'Literal' && dateTypes.has(node.value)
     }
-    const hasDateProps = (expression, parents = new Set()) => {
+    const hasProps = (expression, matches, parents = new Set()) => {
       const node = resolveConst(expression)
       if (node?.type !== 'ObjectExpression' || parents.has(node)) return false
       const seen = new Set(parents).add(node)
       return node.properties.some((prop) => prop.type === 'SpreadElement'
-        ? hasDateProps(prop.argument, seen)
-        : propertyName(prop.key) === 'type' && isDate(prop.value))
+        ? hasProps(prop.argument, matches, seen)
+        : matches(propertyName(prop.key), prop.value))
+    }
+    const dateProp = (key, value) => key === 'type' && isDate(value)
+    // 同名组件、属性和无障碍名称都不能证明调用了项目查看器。
+    const isSharedViewer = (component) => {
+      const target = resolveConst(component)
+      const member = target?.type === 'JSXMemberExpression' || target?.type === 'MemberExpression'
+      const binding = definitionOf(member ? resolveConst(target.object) : target)
+      if (binding?.type !== 'ImportBinding') return false
+      const name = member ? propertyName(target.property) : binding.node.imported?.name
+      if (name !== 'DiagramViewer') return false
+      const source = binding.parent.source.value
+      const resolved = source.startsWith('@/')
+        ? path.posix.join('src', source.slice(2))
+        : path.posix.join(path.posix.dirname(file), source)
+      return resolved === viewer || `${resolved}.jsx` === viewer
+    }
+    const diagramProp = (component, key) => {
+      if (key === 'defaultZoomMode') return isSharedViewer(component)
+      return file !== toolbar && /^data-diagram-(?:zoom|layout|fullscreen|export)-action$/u.test(key)
+    }
+    const checkDiagramImport = (node) => {
+      if (file === viewer) return
+      const source = resolveConst(node.source ?? node.arguments?.[0])
+      if (/\/(?:DiagramViewControls|MermaidRenderer)(?:\.[jt]sx?)?$/u.test(source?.value)) {
+        context.report({ node, messageId: 'diagram' })
+      }
     }
     const isAntdInput = (identifier) => {
       const definition = definitionOf(resolveConst(identifier))
@@ -113,19 +144,27 @@ const sharedControlSyntaxRule = {
     const isInput = (node) => (
       (['Literal', 'JSXIdentifier'].includes(node?.type) && propertyName(node) === 'input') || isAntdInput(node)
     )
+    const checkProps = (node, component, props) => {
+      if (isInput(component) && hasProps(props, dateProp)) context.report({ node, messageId: 'nativeDate' })
+      if (hasProps(props, (key) => diagramProp(component, key))) context.report({ node, messageId: 'diagram' })
+    }
     const checkSearch = (node) => {
       const property = node.computed ? resolveConst(node.property)?.value : propertyName(node.property)
       if (property === 'Search' && isAntdInput(node.object)) context.report({ node, messageId: 'search' })
     }
     return {
-      'JSXAttribute[name.name="type"]': (node) => {
-        if (isInput(node.parent.name) && isDate(node.value?.expression ?? node.value)) context.report({ node, messageId: 'nativeDate' })
+      'ImportDeclaration, ExportNamedDeclaration[source], ExportAllDeclaration, ImportExpression, CallExpression[callee.name="require"]': checkDiagramImport,
+      JSXAttribute: (node) => {
+        const key = node.name.name
+        const value = node.value?.expression ?? node.value
+        if (key === 'type' && isInput(node.parent.name) && isDate(value)) context.report({ node, messageId: 'nativeDate' })
+        if (diagramProp(node.parent.name, key)) context.report({ node, messageId: 'diagram' })
       },
       JSXSpreadAttribute: (node) => {
-        if (isInput(node.parent.name) && hasDateProps(node.argument)) context.report({ node, messageId: 'nativeDate' })
+        checkProps(node, node.parent.name, node.argument)
       },
       'CallExpression[callee.name="createElement"], CallExpression[callee.property.name="createElement"]': (node) => {
-        if (isInput(node.arguments[0]) && hasDateProps(node.arguments[1])) context.report({ node, messageId: 'nativeDate' })
+        checkProps(node, node.arguments[0], node.arguments[1])
       },
       JSXMemberExpression: checkSearch,
       MemberExpression: checkSearch,

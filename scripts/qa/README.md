@@ -120,7 +120,7 @@ DOM 断言只输出有界值：存在性用 `Boolean(container.querySelector(...
 
 **典型脚本**：`run-gate-with-receipt.mjs`、`run-gate-with-managed-database.mjs`、`dev-quality-gate-operation-store.mjs`、`quality-gate-catalog.mjs`、`../../web/dev-server/devQualityGatePlugin.mjs`
 
-**边界**：DEV 页面只接受 `full / strict` 固定动作；正式 runner 与回执仍是唯一执行和结果真源，托管数据库包装器只负责本机隔离环境生命周期，本地 operation 只保存有界脱敏状态
+**边界**：本机诊断页只查选测计划、执行记录与回执。开发服务只接受 `full / strict` 固定执行意图，正式 runner 与回执是执行和结果真源。托管数据库包装器只负责本机隔离环境生命周期，本地 operation 只保存有界脱敏状态。
 
 ### 覆盖证据
 
@@ -182,9 +182,13 @@ DOM 断言只输出有界值：存在性用 `Boolean(container.querySelector(...
 
 ## 门禁完整性与 CI 边界
 
-### 工作台如何发起和取消检查
+<a id="local-gate-execution"></a>
 
-`/__dev/quality-gates` 通过 development-only Bridge 异步调用固定的 full / strict 正式 runner。
+### 本机诊断与资源清理
+
+[本机诊断](/__dev/quality-gates?view=run)只读展示选测计划、执行进度、失败原因和历史结果。打开、刷新或切换视图都不启动或取消检查。Codex 在当前会话中核对已有证据并按影响补测。确需完整诊断时，Codex 先在会话中单独请求授权，再通过正式入口执行。
+
+开发服务的 Bridge 保留固定的 full / strict 异步执行和取消接口，供受控调用。
 
 若开发服务已有合规的 loopback `DISPOSABLE_DATABASE_BASE_URL`，继续直接使用；未显式登记时，Bridge 会先核对本机 Docker 和固定 `postgres:18.6` 镜像，再由 `run-gate-with-managed-database.mjs` 为本次 operation 创建随机凭据、`127.0.0.1` 动态端口和精确标签的独立容器。
 
@@ -192,7 +196,7 @@ DOM 断言只输出有界值：存在性用 `Boolean(container.querySelector(...
 
 浏览器不能提交命令、参数、路径、数据库、镜像、环境变量、Git ref、DSN、凭据或 SSH 目标；服务端固定校验 loopback、same-origin、CSRF、JSON 合同和请求大小，并与 coverage / testing 共用唯一 QA 执行锁。
 
-运行、取消和超时均按精确进程组收口。托管模式只有正式 receipt、门禁内部一次性数据库 cleanup、托管容器删除及不存在读回、进程组消失全部成立时才能标为通过；清理只允许当前 operation 且 repository label 同时匹配的容器，不处理外部容器或监听。浏览器关闭、开发服务中断、进程被强杀或任一清理事件缺失都会 fail closed，不会伪造绿色结果。
+运行、取消和超时均按精确进程组收口。托管模式只有正式 receipt、门禁内部一次性数据库 cleanup、托管容器删除及不存在读回、进程组消失全部成立时才能标为通过；清理只允许当前 operation 且 repository label 同时匹配的容器，不处理外部容器或监听。关闭页面不取消运行。开发服务中断、进程被强杀或缺少清理证据时，未核实的结果不能标为通过。
 
 页面的最近记录保存在 ignored `output/dev-workbench/quality-gate-operations/**`，每个 profile 只保留最近 20 个已结束 operation；记录不保存日志、DSN、密码、token 或私有路径。
 
@@ -204,7 +208,7 @@ dirty / clean、full / strict 和不同 environment fingerprint 不混算；少�
 
 GitLab CI 历史不写入上述本地 operation 目录。
 
-工作台读取当前提交对应的 GitLab Pipeline、原生测试报告摘要及各覆盖率 Job。页面只保留提交、通过/失败、总耗时、首个失败、测试计数与分类覆盖率；完整 DAG、排队、Job 性能与日志直接跳转同一 Pipeline / Job。历史 CI 链接继续保留，本地 operation 不与 GitLab 混算。
+工作台顶栏 GitLab 直达主分支流水线。测试计数、覆盖率、作业、耗时和日志在 GitLab 查阅。工作台只按本地记录显示诊断与部署耗时。
 
 ### JUnit 报告与任务回执
 
@@ -214,7 +218,7 @@ Node JUnit 保留原生 start/result 名称对应关系，使用仓库相对文�
 
 产出 Job 的 `artifacts:when:always` 上传原生报告，失败测试仍可查；`coverage` 与 `reports:coverage_report` 分别接入数值和逐行注释，沿用 90 天 CI 制品保留。报告未产生、解析失败、读取失败与制品过期分别显示，旧流水线不会补造报告。关键发布/部署记录及已归档证据继续长期保留。
 
-独立工作台只读这些通用 CI 结果，服务端拒绝新建 full / strict 与本地覆盖基线；本地 Vite 入口保留诊断执行。独立端历史、取消和项目专项入口不删除。
+独立工作台只读服务端诊断历史，服务端拒绝新建 full / strict 与本地覆盖基线。本地开发服务也只向工作台开放日常验证的读取。Codex 会话按授权调用项目脚本或[固定服务](../../web/dev-server/README.md#本地访问与身份校验)。
 
 ### 浏览器分片与资源时限
 
@@ -223,6 +227,16 @@ CI 拆分采用 `90 / 120 / 40 / 20` 性能观察线：最近 5 次受保护 `ma
 该规则只触发评审，不因单次波动阻断 CI；数据库、端口、Chromium、临时目录、exact SHA、测试完整性和清理回读无法独立时不得为时长数字强拆。
 
 浏览器检查等待 Web 制品、Schema 生成、PostgreSQL 升级和关键数据库检查完成后启动。Schema 生成会由 Atlas 启停 Docker 开发库，升级与关键数据库检查还包含附件集成环境的 Docker 网络创建与清理；这些动作必须先结束，防止同一 Runner 的网络变动中断 Chromium 的 loopback 请求。其余独立检查继续并行。
+
+主线完整 CI 在 `quality_web_checks` 自动发现 [页面分区静态检查](../../web/scripts/style-l1/pageLayout.test.mjs)，核对业务列表共享操作栏、独立操作面与内容面嵌套、页面内外边距、字号、控件高度、行高、密度变量及共享面板的样式归属。图内缩放、图例及分组动作仍留在所属内容中。
+
+`quality_browser 1/2` 依据 [变更选页规则](lib/page-layout-plan.mjs) 读取同一计划的 `changedFiles`。命中桌面页面、共享组件或布局门禁时，在现有 Chromium 会话追加 `page-layout-boundaries`，逐页核对 1440 和 1024 像素宽度。按页面族抽样，通用改动覆盖权限、采购、工作台首页、打印、建模、需求变更、本机诊断和组件样例。选页包含工作台时，同一场景还按正式菜单逐个访问一级视图，在浅色 1440 和暗色 1024 下核对分区顺序、间距、主题底色和页面溢出。重复操作面、独立链接栏及遮住分区间距的外框会使该场景失败。本机诊断核对概览、执行阶段与最近诊断共用同一正文区，历史表能在栏内完整显示。流水线使用尚无运行记录但有编排定义的隔离样例，检查来源、提交状态、图表控制是否共用一个操作区。无关改动保留固定场景。浏览器分片单独记录布局实测值，汇总按同一清单核对页面、宽度、底色、间距和溢出，缺项或偏差会阻断 CI Gate。先按失败路径复现，修复后重新获得同版回执。完整明暗扫描见 [Web 定向复验](../../web/scripts/README.md#style-l1-场景组织)。
+
+[尺寸检查](../../web/scripts/style-l1/pageLayoutMetrics.mjs)复用已打开的页面。桌面 ERP 核对内容区四边留白，工作台另量侧栏到页头的距离、标题行高和正文字号。两者核对面板对齐、内边距、圆角与标准控件高度。贴边表格在单元格内留白，分栏可缩进左边缘。普通单页改动只执行命中的布局测量。
+
+共享外观、分栏、弹层、业务列表或布局门禁改动会在同一浏览器场景追加[密度与弹层检查](../../web/scripts/style-l1/pageLayoutDensity.mjs)。ERP 权限矩阵和工作台需求变更各走一遍“标准 → 紧凑 → 标准”，行高与单元格留白随密度切换，行内控件尺寸和值保持稳定。岗位职责抽屉、网络架构详情弹窗和分栏分别检查留白、可见范围或分隔条位置。浏览器分片和汇总都按同一变更清单校验 `layout-density.json` 的尺寸回执，缺项或恢复失败时阻断。无需新增 Job，也不对全部菜单重复切换密度。
+
+CI 的浏览器主路径分片包含 `dev-diagram-geometry`。它用 Chromium 加载工作台真实绘图组件，按[关系图验收](../../docs/design/可视化表达规范.md#workbench-relation-proof)检查登记图源的连线与标签，并逐岗位检查职责图在宽屏和窄窗的分列、首屏字号和内容完整性。缺失图形、断开的引线、可避免的微折、标签偏移或两侧空间不足都会阻断该分片。定向复验和结果文件见 [Web 脚本](../../web/scripts/README.md#style-l1-场景组织)。
 
 CI 浏览器场景只执行一次，场景解析与回执校验均拒绝重试成功结果；首个失败直接使浏览器 Job 失败，并保留场景名与实际异常日志，不能先把子任务标绿再由汇总器拒绝。
 
@@ -335,7 +349,7 @@ fixture、mock、选择器、测试文案、开发工作台或证据展示问题
 
 文档 Job 只从 pnpm store 的只读缓存安装锁定依赖，用于客户文档的 Mermaid / DOM 语法检查；不执行 Web 构建或浏览器，不需要 Docker、Atlas 和 Chromium。涉及接口生成同步时还需要 Go。MR 文档计划同样显式声明该依赖。生成数据字典仍走 full，因为其零漂移检查需要 Go 生成器。
 
-文档检查通过在工作台显示为“文档检查已通过”，不提升 `releaseEligible`；工作台与发布复用读取 `ci-quality-shard.mjs` 的同一份完整 Job 清单，不能只凭 Pipeline 绿色或 `CI Gate` 名称判定可发布。
+工作台只提供 GitLab 外链。发布命令与显式追踪命令共用[提交证据判定](../deploy/gitlab-ci-evidence.mjs)，按 `ci-quality-shard.mjs` 登记的全部作业和同名作业最后一次结果核对。只有文档检查通过、不同提交或缺少必需作业均不能授权发布。
 
 需要发布已经推送的纯文档 SHA 时，在 GitLab **Build → Pipelines → New pipeline** 选择 `main`，添加变量 `QA_MODE=full`；确认所选 main SHA 与目标一致后运行，等待完整 `CI Gate` 上传证据，再进入既有发布入口。
 
@@ -363,7 +377,30 @@ GitLab 发布、部署和回滚统一核验现行七项制品。安装缓存复�
 
 ## 输出与写入边界
 
-业务链定向规则检查复用工作台步骤关联和唯一关键规则目录，适用于当前所有已登记链路，不重新登记用例：
+<a id="business-map-check"></a>
+
+### 只读编排检查 / Business Map Check
+
+在仓库根使用 [business-map.mjs](business-map.mjs) 查[节点编排依据](../../docs/architecture/业务节点驱动规范.md#map-composition)。脚本与[建模工作台](../../docs/engineering/研发效能工作台设计.md#business-model-composition)共用参考片段、节点、端口和规则引用。Codex 读取结构化结果并在已有会话里用业务语言解释差异和依据。桌面场景 `dev-business-modeling` 核对生产与采购切换、原上下文返回、采购异常、接口和配置依据、刷新草稿及窄栏布局。
+
+```bash
+node scripts/qa/business-map.mjs --rules
+node scripts/qa/business-map.mjs --find 材料收仓
+node scripts/qa/business-map.mjs --node step:purchase_accepted:posts_fact:purchase_lot
+node scripts/qa/business-map.mjs --scene production_to_inventory
+node scripts/qa/business-map.mjs --check step:purchase_quality:posts_fact:purchase_accepted step:purchase_accepted:posts_fact:purchase_lot step:purchase_lot:creates_fact_draft:purchase_payable_draft
+node scripts/qa/business-map.mjs --compare production_to_inventory action:wip_batch:posts_fact:production_completion:create action:wip_batch:posts_fact:production_completion:post
+```
+
+`--scene` 返回环节、分支、引用和校验情形。用 `--node` 查来源、端口、角色权限、事实边界和测试。含重定向符的编号须用单引号包住。`--rules` 的 `connectionRules` 读取[九类连线规则](../../docs/architecture/业务节点驱动规范.md#node-connections)。`--check` 按顺序逐对匹配已登记动作，退出 0 仅表示静态交接匹配。用 `path.edges[].ruleCheck.missing` 查看登记缺项，用 `path.unlistedJoinInputs` 查看组合前段未列出的登记结果。`--compare` 在 `comparison.check` 返回相同检查。重复节点、未知编号、跳步、状态冲突或仅有引用返回 1，查 `path.issue` 与 `path.edges`。检索无结果也返回 1。无效查询或参数返回 2。实际办理、守卫、并行汇合和回路按实际记录取证。
+
+[九类连线图例](/__dev/visualization?view=semantics)沿用同表的示例，按每句的起点、括号内标记、箭头和终点生成。`affected` 对规则文档与图例组件选择 `devBusinessConnectionRules.test.mjs`，并提示运行 `dev-visualization-standards-desktop`、`dev-business-modeling`、`dev-flow-explorer-single-chain-layer-focus`。分别检查示例完整性与方向、读图说明及点线、图例范围与返回。
+
+`--compare` 把候选动作与该链当前登记参考按位置对照，返回参考来源、差异、相邻交接和节点依据。未知动作、分组或缺少参考返回 2，未匹配的接续返回 1。每次比较前核对同一版本，人在会话中复核业务判断。命令只生成核对结果。
+
+### 业务链定向规则检查 / Chain Rule Checks
+
+定向规则检查复用工作台步骤关联和唯一关键规则目录，适用于当前所有已登记链路。
 
 ```bash
 # 只读选测计划
@@ -375,7 +412,7 @@ node scripts/qa/business-chain-rule-check.mjs --chain purchase_to_inventory --ru
 | 核对项目 | 通过条件或去向 |
 | --- | --- |
 | 选测与执行 | 目录按正式链路关联具名规则。按精确包名和顶层测试名检查 run / pass / fail / skip 与父终态。源码指纹变化、零执行、缺用例、异常退出或跳过均失败。未登记的动作阻断目录构建。 |
-| 工作台提交 | 固定 QA 接口使用 `chain-rules` 与 `chainKey`，共用互斥、幂等及操作回执。服务端从正式目录选测，输出 `--batch rules-<operation-id>`，每批独立。 |
+| 会话执行 | 受控 QA 服务使用 `chain-rules` 与 `chainKey`，共用互斥、幂等及操作回执。服务端从正式目录选测，输出 `--batch rules-<operation-id>`，每批独立。 |
 | 结果与附件 | 进程成功后读回摘要、非零具名执行数及工作区身份。报告位于 `output/qa/business-chain-audit/<batch>/`，含 `report.json`、冻结图定义、`go-test.json`、`test-results.json`、退出结果和 SHA-256 清单。 |
 | 证据范围 | 只运行关联的后端单元 / SQLite 合同测试，使用固定运行及输出上限。PostgreSQL、浏览器和客户验收分别取证。历史数据库报告按原登记集核对计数及唯一标识，新增项显示未验证。当前报告须覆盖当前登记集。 |
 
@@ -385,7 +422,7 @@ node scripts/qa/business-chain-rule-check.mjs --chain purchase_to_inventory --ru
 node scripts/qa/transaction-browser-isolated.mjs --run --purchase-chain --out output/qa/purchase-chain-e2e/<run>
 ```
 
-该范围以正式 API 准备模拟主数据和采购草稿，由采购、老板、仓库、品质、财务五个真实岗位的浏览器完成保存、提交、审批、清点收货、逐行 IQC、入库、应付草稿与过账。记录同一来源订单、收货单、批次和应付的数据库读回，覆盖质检不入账、审批不写事实、应付草稿与过账分离、权限拒绝、响应丢失恢复和幂等重放。它不证明手机、用料自动生成采购或审批拒绝分支已执行。
+该范围以正式 API 准备模拟主数据和采购草稿，由采购、老板、仓库、品质、财务五个真实岗位的浏览器完成保存、提交、审批、清点收货、逐行 IQC、入库、应付草稿与过账。记录同一来源订单、收货单、批次和应付的数据库读回，覆盖质检不入账、审批不写事实、应付草稿与过账分离、权限拒绝、响应丢失恢复和幂等重放。该命令验证桌面端，手机端另行核验。
 
 入库首次确认的响应丢失使用同批独立模拟单。仓库浏览器重新打开原单后核对过账，隔离 PostgreSQL 核对该批库存数量为 10，并且只有一笔关联原单的入库流水。工作台从批次清单登记的 `purchase-inbound-recovery.json` 读取逐步预期、实际和匹配请求日志。
 
@@ -394,6 +431,8 @@ node scripts/qa/transaction-browser-isolated.mjs --run --purchase-chain --out ou
 同批次还执行 `purchase-related-source-permissions-browser.mjs` 的四条关联入口：从入库单生成退货、登记入库调整、已入库追加检验不合格生成退货、首次来料不合格生成处置。逐条收回本岗办理和来源读取权限，验证关闭清空、缺权提示、后端拒绝且数据库不变；保留旧会话实测提交被拒绝后的清理，再恢复权限通过真实页面生成草稿。两类质检入口额外延迟真实历史读取，确认撤权后请求取消且响应不会回填。辅助来源由正式 API 准备，草稿生成不增加库存或应付；后续处置确认、过账和冲正不包含在四条导入结果中。
 
 从入库单的「更多操作」进入「生成采购退货」，退货与入库调整均在整页表单办理。恢复权限后重新选中原单，通过「返回列表」退出。两类质检入口使用各自的处置弹窗。
+
+`purchase-branch-browser.mjs` 在同批独立来源上验证人工单驳回、已批用料生成的采购单直接收货、复检纠正、拒收退厂与补换。退货与冲正、入库调整与应付差额按原入库批次核对库存和未结余额。核对每个分支的岗位、请求、截图与读回。补换实点和生成待检共用一次请求。按分支步骤分别计数，不把独立单据串成同一笔交易。
 
 工作台批次同时包含主采购链、采购过账纠正、首次来料不合格处置三个链路的逐步结果；`source-permission-checklist.md` 由本轮浏览器结果生成，列出四条入口的菜单位置、前置条件和通过项。截图、原始请求读回与清单均进入批次 SHA-256 清单，可通过“业务链路实测”下载。任一路径缺少撤权、拒绝、恢复、成功请求或数据库草稿读回时拒绝发布通过证据。
 
@@ -429,11 +468,65 @@ node scripts/qa/transaction-browser-isolated.mjs --run --fulfillment-branches --
 
 该范围再执行 8 个独立案例：现有成品预留与释放、销售及采购审批拒绝、人工采购与 IQC 纠正、普通委外回货及应付、出货财务拒绝与已出货撤销、首款退款及部分核销 / 冲正 / 红冲、超领批准额度与后续实际领料、生产异常拒绝 / 取消及报废。每个已登记交接须有本轮请求和来源读回，不能拼接历史批次；执行后复查原两单仍结清。补充财务及出货所需期初成品经受控库存调整与独立审批构造，不作为生产完工证据。拒绝、冲正和反向红冲按预期恢复余额或终止，不能统一套用“全部结清”。
 
-同批还实测生产备料改量与余料退仓、实盘复核及调拨、来料拒收退回与补换、委外不合格回货退回、采购入库退货和调整以及应付差额。补充环节经正式岗位接口写入，以原因、来源、流水和余额读回核定结果。预期的拒绝或冲正仍按该案例的实际结果核对。
+同批还实测生产备料改量、普通领料和余料退仓、按量返工扣回与补制建批、实盘复核及调拨、来料拒收退回与补换、委外不合格回货退回、采购入库退货和调整以及应付差额。补充环节经正式岗位接口写入，以原因、来源、流水和余额读回核定结果。预期的拒绝或冲正仍按该案例的实际结果核对。
 
 ### 选择交易批次与输出目录
 
 完整目录批次输出到 `output/qa/business-chain-audit/project-business-e2e-<run>/`。某个业务案例失败后继续本批可独立执行的案例。源码、PostgreSQL、请求日志与 Trace、原始文件摘要以及资源清理均核验成功后，发布实际通过、失败和无已核定结果。失败批次仍返回非零退出码，报告按原执行证据归档。历史批次保留各自的目录和结果。用例范围以当次步骤与证据为准。
+
+<a id="production-cycle"></a>
+
+#### 单张生产单全流程验收
+
+从仓库根按桌面岗位连续验收一张生产单，选择未使用过的输出目录。
+
+```bash
+node scripts/qa/transaction-browser-isolated.mjs --run --production-cycle --out output/qa/production-cycle/<run>
+```
+
+`--production-cycle` 通过正式接口准备模拟销售来源、工程用料、采购单和加工合同。仓库与品质办理首批来料后，PMC 在页面创建并发布唯一一张 100 个的生产单。采购、仓库和 PMC 分别验证预计交期、可见缺口与计划改量。随后通过页面办理本厂领料、委外发料、实点、工序和质检、余料退仓、收仓、按量返工、未收仓批复检不合格、业务提案、老板审批、生产执行和分批包装。同一岗位连续办理同一批次时，直接在工序窗口接续开工和完工，逐次核对请求与批次。切换岗位或批次后重新进入。库存台账、原批和补制批的可发量分别读回。领料后 PMC 提交余量变更，生产经理批准后由仓库按新版本复查。直接改写已投入数量须被拒绝。已收仓返工由生产登记，仓库核对原仓原批后库存不变，生产确认才扣回一次。少收一件应在页面阻断。辅布按每条一米的定长条核算，外发主布按码核算。
+
+检查 `lifecycle.json` 中的批次、冻结源码、请求、数据库检查和回收结果。`browser/production-cycle/report.json` 的 `steps` 逐项记录岗位、关联对象、请求编号、库存和同目录截图。`sequence` 记录实际发生顺序，`rows` 保留用例关联行。按 `operations` 的岗位、请求编号、方法、结果和批次动作核对实际办理。报告与截图分别用 `cycleDigest` 和 `imageDigest` 校验。通过本机工作台服务执行方案时，`proposalId` 绑定选定的方案摘要。CLI 独立运行不回填工作台方案。预约和任务完成都不能代替过账。失败后重跑须完整新建一次性环境，不能拼接前次单号或截图。范围到查货包装，不包含发货和收付款。
+
+<a id="production-material-readback"></a>
+
+##### 生产链路定向核验
+
+仅需核对地图与 ERP 的同单齐套和入库流水时，在仓库根运行定向用例。
+
+```bash
+node scripts/qa/transaction-browser-isolated.mjs --run --production-cycle --production-case material-readback --out output/qa/production-material-readback/<run>
+```
+
+用例复用 100 只毛绒熊的生产单与采购准备。仓库领出原有辅布 80 条后，待领 30 条。正式确认补料 20 条入库后，从同一 ERP 生产单和地图分别读取可领 20 条、还缺 10 条，并核对收货行、库存批次和入库流水编号。验证原生产单跳转以及 PMC 无仓库读权时的待核对提示。该批次范围标记为 `production-material-readback`，截图和读回结果随 `browser/production-cycle/report.json` 保存。
+
+已有该范围的专项回执时，可导入工作台现有业务链证据目录。入口校验生命周期、报告与各步截图摘要，再登记同单三步、拒绝码及归档缺口。导入只读取已有证据。
+
+```bash
+node scripts/qa/production-material-readback-evidence.mjs output/qa/production-material-readback/<run>
+```
+
+归档保存到 `output/qa/business-chain-audit/production-material-readback-<runID>`。保留原时间与受测源码指纹。
+
+要补齐旧版本下达和无权读 WIP 的逐笔原证时，选择单独的拦截范围。
+
+```bash
+node scripts/qa/transaction-browser-isolated.mjs --run --production-cycle --production-case order-guards --out output/qa/production-order-guards/<run>
+node scripts/qa/production-material-readback-evidence.mjs output/qa/production-order-guards/<run>
+```
+
+只准备一张合成生产单和首个 WIP 批次。两个真实 HTTP 请求各保留状态、请求编号、原始回包和各自前后的订单、明细、工序及在制批次读回。核对两条完成日志并回收隔离资源。该范围不启动浏览器或重跑物料齐套、事务全链和 PostgreSQL 回归。导入后另存 `output/qa/business-chain-audit/production-order-guards-<runID>`。
+
+<a id="production-release-replay"></a>
+
+重复下达专项只验证一张合成生产单。同一 PMC 使用相同订单、版本和幂等键顺序发送两次正式请求。分别保留下达前、首次后和重试后的 PostgreSQL 记录，核对业务结果一致，订单只升版一次，在制批次、排程任务、任务创建事件与下达回执各一条。
+
+```bash
+node scripts/qa/transaction-browser-isolated.mjs --run --production-cycle --production-case release-replay --out output/qa/production-release-replay/<run>
+node scripts/qa/production-material-readback-evidence.mjs output/qa/production-release-replay/<run>
+```
+
+导入时复核受测源码、完成日志计数、原证摘要、两次回包与数据库读回。归档保存至 `output/qa/business-chain-audit/production-release-replay-<runID>`。
 
 `--production-recovery` 定向验证生产跨链领料与短关闭补排：仓库分别先过账普通领料、先过账委外发料，另一条链超额时页面须明确拒绝且库存不变；通过正式 API 冲正后，再由浏览器重试过账。PMC 分别关闭零完工和部分完工的生产单，按释放数量创建并发布补排单，回读新在制批次；超额补排不得落库。部分完工前置沿用真实生产、工序质检与入库页面，其他模拟来源与排产待办通过现有正式 API 准备。该范围保留运行身份、真实代理、PostgreSQL、日志关联与资源清理门禁，截图为 1920×1080 视口、DPR 2；不代表手机、其他交易分支或客户签收。
 
@@ -442,6 +535,19 @@ node scripts/qa/transaction-browser-isolated.mjs --run --fulfillment-branches --
 `--receiving` 核对桌面和手机的到货点数、材料部分入库、采购退货和委外回货质检。分包结果对照实际库存和处置，响应丢失时用原意图恢复。采购退货及原质检判定纠正在电脑源单办理，手机从已办任务回看，并可从新任务办理复检。同批执行 PostgreSQL 与日志 / Trace 检查。默认范围同时包含源单、其他交易及打印链路。
 
 六项主场景和两项部分入库使用同一冻结源码与隔离库，串行在各自受保护的浏览器测试进程执行。`browser/receiving/operations-report.json` 保留主场景结果，`browser/receiving/report.json` 核对同批身份后汇集两段的业务回执与请求关联。
+
+<a id="incoming-quality-handoff"></a>
+
+### 来料质检三岗交接 / Incoming Quality Handoff
+
+缺少同单同批的岗位任务与逐行库存对照时，单独使用第一条命令。已有完整回执时只用第二条归档，保留已有同名批次。
+
+```bash
+node scripts/qa/transaction-browser-isolated.mjs --run --quality-handoff --out output/qa/incoming-quality/<run>
+node scripts/qa/incoming-quality-handoff-evidence.mjs output/qa/incoming-quality/<run>
+```
+
+在冻结源码和一次性 PostgreSQL 中，通过正式接口准备一张两行合成单。分别按品质、仓库、采购身份读取可见任务，从任务地址进入桌面页面。到货、判合格、判拒收、仓库入库、处置草稿和确认退厂六次只读核对任务、检验、批次、流水与余额。核对请求与完成日志，清理后按摘要归档到 `output/qa/business-chain-audit/incoming-quality-handoff-<runID>`。仅验证本次交接，不执行整套收货、通用日志和数据库回归。
 
 ### 浏览器和业务夹具的前置条件
 
@@ -473,7 +579,7 @@ node scripts/qa/transaction-browser-isolated.mjs --run --fulfillment-branches --
 
 审批覆盖必填原因、越权拒绝、阻塞、解除阻塞、通过与退回，核对源单、行和流程的终态；委外合同覆盖提交、确认、未履行时正常关闭被拒、取消和终态保护。同键重放必须返回原结果，同一源单和操作范围内，同键改变流程关联意图或源版本必须拒绝。单据和任务操作前后比较库存、采购入库、委外事实、质检、财务及出货内容摘要，防止协同审批代写事实。
 
-证据保存在 `browser/source-orders/**`，对应 PostgreSQL 聚合中途失败、事务回滚与原版本重试测试纳入现有 `TestSourceDocumentPostgres` 门禁。
+在同一隔离环境用系统操作记录核对销售与采购的提交和批准、委外取消唯一性、同单追溯与返回，验证未授权岗位无法读取。销售、采购岗位还要按原单查询状态记录，对照审核结果。历史中心需能打开已取消的委外订单并返回详情，普通业务权限不能代替系统审计权限。证据保存在 `browser/source-orders/**`，对应 PostgreSQL 聚合中途失败、事务回滚与原版本重试测试纳入现有 `TestSourceDocumentPostgres` 门禁。
 
 来源单据编制、工程用料准备和重提在电脑执行，手机样本先确认没有来源编制入口；报告区分编制端与审批端。用料审批覆盖两端的老板退回必填原因、审批顺序与越权拒绝，过期来源和重提仍执行正式后端守卫；财务审批真实成功后丢弃响应，重开与重放只能读到唯一生成的采购单。采购单必须关联该用料汇总及供应商，材料、单位和数量与审核结果一致，单价与金额保持待采购填写。响应丢失的保存、提交和财务审批请求同样必须匹配唯一的完成日志及 Trace，不因浏览器未收到响应而漏验。
 
@@ -560,9 +666,9 @@ Chromium 整页切换可能不发送网络终止事件，此时还必须收到�
 - 脱敏报告和模拟 evidence 默认写到 `output/**` 或调用方显式指定的 ignored 目录。
 - 覆盖报告固定留在 `output/qa/coverage/**`，不得放入 `web/public/**`、生产构建或长期 Markdown。
 
-  DEV 接口分别通过固定 GET `/__dev/api/qa/coverage` 和 `/__dev/api/qa/coverage/snapshot` 读取当前工作区与隔离报告；POST 只接受固定 `collect + idempotencyKey`，拒绝调用方命令、参数、路径、环境变量、profile 和 query。
+  DEV 接口分别通过固定 GET `/__dev/api/qa/coverage` 和 `/__dev/api/qa/coverage/snapshot` 读取当前工作区与隔离报告。本机受控服务只接受固定 `collect + idempotencyKey`，拒绝调用方命令、参数、路径、环境变量、profile 和 query。
 
-  访问沿用开发工作台网络及运维身份边界，执行动作另需同源与本次 DEV 会话 CSRF token。
+  访问沿用开发工作台网络及运维身份边界。工作台只跟踪已有采集编号，终态重新读取报告，不签发采集会话。
 
 ### 工作台操作身份与并发控制
 
@@ -785,9 +891,13 @@ bash scripts/qa/affected.sh --base origin/main --plan
 bash scripts/qa/affected.sh --file web/src/erp/utils/dateRange.mjs --run
 ```
 
+[协作 MCP](../../tools/plush-erp-mcp/README.md#shared-core) 的源码或依赖变化会选中公共核心锁定合同及 `mcp-integration`。专项使用独立临时目录执行 `npm ci --ignore-scripts` 和 Node 测试门禁，依赖或查看器变化再执行 Chromium 检查。各平台都检查固定快照的实际 stdio 读码、变更索引与对账。Mac 额外覆盖启用锁、提交历史集成及 Swift 启动器类型检查。快速组只验证锁定合同、选测及平台分工。混合改动的本地 `affected` 计划在完整门禁外保留 MCP 专项。GitLab 完整计划由主线首个浏览器作业或合并请求的 `quality_affected` 在已准备好的环境中执行同一专项。计划未选中 MCP 时不安装、不启动。单独运行时从仓库根执行 `node scripts/qa/plush-erp-mcp.mjs --viewer`。
+
+工作区身份按 `plush-repository-identity/v3` 计算，未跟踪文件包含权限位。旧指纹需重新采集。送验计划调用 Go 门禁时保留完整事件和门禁摘要，核验时沿用原跳过规则与业务规则。
+
 选择器优先复用同名 `*.test.mjs`；普通业务页面、共享布局和样式会提示补定向 `STYLE_L1_SCENARIOS`。
 
-普通 Markdown 保留文档清单、链接、阅读入口与相关 Skill 检查，可以直接用 Node 执行。完整 checkout 的 `affected` 按[输入清单](lib/customer-role-handbook.mjs)中的文档、角色配置、RBAC 与 Web 依赖选择客户岗位手册检查。文档或 MR 流水线按计划为选中的检查安装锁定的 Web 依赖。
+普通 Markdown 保留文档清单、链接、阅读入口与相关 Skill 检查，可以直接用 Node 执行。项目 `.agents/skills/<name>/SKILL.md` 也是[工作台执行指引](../../.agents/skills/README.md#skill-execution-guides)的输入；即使只改该文件，也选 `web/src/dev-workbench/config/devProjectSkills.test.mjs` 核对分支、停止、回接与正常终点。仅改引用说明不触发该路线回归。完整 checkout 的 `affected` 按[输入清单](lib/customer-role-handbook.mjs)中的文档、角色配置、RBAC 与 Web 依赖选择客户岗位手册检查。文档或 MR 流水线按计划为选中的检查安装锁定的 Web 依赖。
 
 DEV 工作台页面没有同名测试时只补 DEV route/production 边界和桌面页面治理合同，`web/dev-server` 普通插件走同名测试与语法检查，migration、交付命令、凭据或安全桥接再追加 operation/security follow-up。正式代码和文档的历史 Phase/P 编号只检查本次 changed files，不由 fast 全仓扫描。
 
@@ -843,7 +953,7 @@ pnpm 继续使用 frozen lockfile 和内容完整性校验，Playwright 继续�
 | --- | --- |
 | 文档/full 路由、DAG、服务端资源锁、Go 并发与缓存保留范围 | `gitlab-ci.test.mjs`、`ci-plan.test.mjs`；GitLab 原生配置校验复核受影响入口 |
 | 分片执行、身份、零 skip 与失败清理 | 对应 `ci-quality-stage-lane.test.mjs`、`ci-resource-test-lane.test.mjs`、`ci-quality-aggregate.test.mjs`，以及真实 CI 回执 |
-| Job 说明与工作台 Mermaid | `ci-job-guide.test.mjs`、`web/src/dev-workbench/config/devCiWorkflow.test.mjs`；图或页面有变化时补相应渲染验证 |
+| 作业、依赖和检查项 | [作业目录](ci-job-catalog.mjs)与执行登记同改。`ci-job-guide.test.mjs` 核对作业与步骤，`web/dev-server/devCiTopology.test.mjs` 核对 YAML 和入口。工作台只验证顶栏外链，见 `dev-testing-gitlab-entry-desktop-light`。 |
 
 例如，依赖/资源组与 Job 说明改动的定向入口为仓库根目录下的：
 
@@ -1201,7 +1311,7 @@ make purchase_return_pg_test
 - 若定义了前端 `test`，会一并执行；它仍不替代浏览器里的样式 / box 模型回归
 - 始终真实执行固定门禁，不读取或签发本地推送回执；CI strict 也永不读取该回执
 
-研发效能工作台的质量门禁页仍调用同一 full / strict 正式入口。开发服务没有显式 loopback `DISPOSABLE_DATABASE_BASE_URL` 时，会使用本机已有的固定 `postgres:18.6` 镜像自动创建本次专用容器；凭据、DSN、容器命令和本机路径不会返回浏览器。该包装不改变 full / strict 的命令或阶段顺序，容器与内部临时数据库任一清理读回缺失都会使本次结果失败。
+本地开发服务使用同一 full / strict 正式入口。开发服务没有显式 loopback `DISPOSABLE_DATABASE_BASE_URL` 时，会使用本机已有的固定 `postgres:18.6` 镜像自动创建本次专用容器；凭据、DSN、容器命令和本机路径不会返回浏览器。该包装不改变 full / strict 的命令或阶段顺序，容器与内部临时数据库任一清理读回缺失都会使本次结果失败。
 
 ### strict
 
@@ -1264,7 +1374,7 @@ fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享
 | --- | --- | --- |
 | `bash scripts/qa/affected.sh --plan` | 读取当前工作树、staged、指定 base 或显式文件，按验证范围（内部键 T0-T8）和受影响领域输出最小必要测试；ESLint / Stylelint 配置选择对应静态检查与边界回归，默认只计划，未知路径保守升级为 `full.sh` | 开发过程中、准备验证前 |
 | `bash scripts/qa/affected.sh --run` | 执行 affected 选出的安全本地命令并记录逐项耗时；页面级浏览器回归（Style L1）、`make data` 和目标环境证据仍作为 required follow-up 单列 | 完成一个可验证切片后 |
-| `node --test scripts/qa/ci-job-guide.test.mjs` | 校验每个正式 push-CI Job 都有一份简短用途说明；说明源不保存依赖、状态、耗时、等待或历史，未知 Job 只标记“说明待登记”并继续投影 | 新增、删除、改名或拆分 GitLab CI Job 时 |
+| `node --test scripts/qa/ci-job-guide.test.mjs` | 逐项核对作业、分片、已登记阶段或子步骤与检查说明。每项包含判定依据和正反例，变更脚本语义时同步复核。依赖、运行状态和耗时不入目录，未知作业标记待登记 | 新增、删除、改名或拆分 GitLab CI Job 时 |
 | `bash scripts/qa/fast.sh` | 跨模块基础检查集合，运行显式 `fast` Node 测试组，并覆盖文档清单、客户配置、菜单、Web 静态检查和 server quick；阶段编号只由 affected 扫描本次变更文件 | 需要跨模块基础验证时；小改优先 affected / 定向测试 |
 | `node scripts/qa/skill-health.mjs` | 项目 validator：检查当前 YAML 子集、目录名、metadata、README 索引、Skill 指令与 references 的文件/章节链接、项目 Skill 名称及 TODO 占位；assets 输出模板不扫描正文，指向模板的入口链接仍须有效；只依赖现有 Node，见 [Skill 维护与验证](../../.agents/skills/README.md#skill-validation) | Markdown 或项目 Skill 变更时由 `affected` 选择，也检查被引用文档的章节漂移 |
 | `bash scripts/qa/agents-size.sh` | 只读检查 Git 已跟踪及未忽略的 `AGENTS.md` 当前工作区字节数；包含新建的目录规则，跳过已删除文件，排除 ignored 历史副本与依赖；24 KiB 预警、32 KiB 阻断，Git 枚举失败时不报通过 | 规则调整后定向运行；回归由 fast 组的 `agents-size.test.mjs` 覆盖 |
@@ -1274,7 +1384,7 @@ fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享
 | `node scripts/qa/test-coverage-report.mjs --write` | 聚合当前 commit / worktree 指纹、真实代码覆盖制品、业务场景、验证范围（内部键 T0-T8）与验收状态到 `output/qa/coverage/latest.json`；缺制品写 `missing`，不自动运行全量测试 | 刷新开发工作台覆盖状态前 |
 | `node scripts/qa/test-coverage-report.mjs --snapshot --artifact <bound-evidence.json>` | 按显式制品共同的完整源码身份聚合到 `output/qa/coverage/snapshot.latest.json`，原子写入并读回；不覆盖当前工作区报告 | 展示已完成的隔离验证证据时 |
 | `node scripts/qa/run-gate-with-managed-database.mjs --exact-sha <40sha> --main-ref HEAD --operation-id <uuid>` | 本地 clean 候选的唯一受管 exact-SHA 入口；复用固定 `postgres:18.6`、随机凭据、loopback 动态端口和精确 cleanup，再以无 shell 的固定参数执行 `exact-sha-gate.mjs`；DSN 只进入子进程环境，终态仍以 exact-SHA gate 为唯一真源 | 需要独立本地受管诊断时 |
-| `run-gate-with-managed-database.mjs` | 质量门禁页面的 full / strict 内部包装器；固定使用本机 `postgres:18.6`，为每次 operation 生成随机凭据和 loopback 动态端口，执行原正式 runner 后按精确 label 删除容器并读回零残留；不接受浏览器提供命令、DSN、镜像或凭据 | DEV 页面未显式登记本机数据库 base 时 |
+| `run-gate-with-managed-database.mjs` | 本地质量门禁的 full / strict 内部包装器，固定使用本机 `postgres:18.6`，为每次 operation 生成随机凭据和 loopback 动态端口，执行原正式 runner 后按精确 label 删除容器并读回零残留；不接受浏览器提供命令、DSN、镜像或凭据 | 开发服务未显式登记本机数据库 base 时 |
 
 ### 日常检查与治理（续）
 
@@ -1317,7 +1427,7 @@ fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享
 | 入口 | 用途 | 建议时机 |
 | --- | --- | --- |
 | `node --test scripts/qa/dev-page-governance.test.mjs` | 检查 DEV 菜单 route 唯一且留在 `/__dev`，普通页面由单一模块登记 affected 桌面渲染/溢出 smoke，专属页面保留各自唯一桌面场景；full/strict 默认不运行 DEV 视觉场景，且不登记 DEV 移动端、暗色、成功截图、固定密度或通用键盘合同 | 新增菜单、页面或修改工作台可见内容时 |
-| `node --test scripts/qa/dev-quality-gate-provider-boundary.test.mjs` | 检查质量工作台直接投影服务器 provider 返回的 CI Job，并只用正式流水线与终态门禁判定结果；前端不保存需随 Job 增删改名同步的第二份拓扑 | 修改 GitLab CI 证据 provider、质量工作台或 Job 编排时 |
+| `node --test scripts/qa/dev-quality-gate-provider-boundary.test.mjs` | 检查工作台不请求流水线，发布与显式追踪共用同一提交的完整作业判定 | 修改 GitLab CI 证据 provider、质量工作台或 Job 编排时 |
 | `node scripts/qa/output-retention-preview.mjs --protect-sha <40sha> --out output/dev-workbench/retention/previews/<name>.json` | 对登记的 managed output 生成数量与 5GiB 容量预算预览，保护最新状态、operation 引用和显式 SHA；无 `--apply`，不删除文件 | 定期检查本地证据膨胀 |
 | `node scripts/qa/database-cleanup.mjs --database-name <name> --inventory <report> --manifest <manifest> --print-confirmation` | 从同一 inventory 与 archive manifest 生成精确确认串。执行时暂时关闭源库连接，逐项比较其隔离克隆与归档的逻辑内容，匹配后才删除并读回。内容变化时保留源库并恢复原连接设置。执行需具备克隆、导出和清理权限，登记 133 仍要求显式传入 `--allow-registered-development` | archive / restore 已通过后清理同一 disposable 库 |
 | `node --test scripts/qa/dev-entry-boundary.test.mjs` | 锁住 `make dev_restart`先预检再停服、启动预检只读，以及 Product Core / 客户开发入口共用同一 web preflight | 调整本地启动命令、Vite 代理或 migration 预检后 |

@@ -5,42 +5,13 @@ import AppSelect from '@/common/components/select/AppSelect.jsx'
 import { devFlowExplorerChainURL } from '../../config/devRoutes.mjs'
 import { buildBusinessChainDesignLibrary, CHAIN_DESIGN_TYPES } from '../../config/devBusinessChainDesign.mjs'
 import { businessChainNodeSearchText, filterBusinessChainEntries } from '../../config/devBusinessChainNodeCatalog.mjs'
-import { businessChainNeighbors } from '../../config/devBusinessChainDesignView.mjs'
+import { businessChainPorts } from '../../config/devBusinessChainDesignView.mjs'
 import { DevReadingLink } from '../DevReadingNavigation.jsx'
 import { WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
+import { NodeCheckLink } from './FlowCheckLink.jsx'
 import { BusinessChainNodePorts } from './BusinessChainDesignDetails.jsx'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
 import './businessChainDesigner.css'
-
-function directPorts(library, node) {
-  const upstream = businessChainNeighbors(library, node.id, 'upstream')
-  const downstream = businessChainNeighbors(library, node.id, 'downstream')
-  // A requirement pointing to a business object describes a use of that object.
-  const movesReference = (edge) => node.id.startsWith('node:') && edge.dependency
-  return {
-    inputs: upstream.filter((edge) => !movesReference(edge)),
-    outputs: [...downstream, ...upstream.filter(movesReference).map((edge) => ({ ...edge, from: edge.to, to: edge.from }))],
-  }
-}
-
-function portGraph(library, node, relations) {
-  const edges = relations.map((edge) => ({
-    from: edge.from,
-    to: edge.to,
-    label: edge.branchLabel || edge.readingLabel || (edge.dependency ? '引用' : undefined),
-    condition: edge.evidence.condition,
-    branch: Boolean(edge.dependency || edge.branchLabel || edge.kind === 'exception' || edge.kind === 'correction'),
-  }))
-  const nodeIDs = new Set([node.id, ...edges.flatMap(({ from, to }) => [from, to])])
-  return {
-    direction: 'LR',
-    nodes: [...nodeIDs].map((id) => {
-      const item = library.byId.get(id)
-      return { key: id, label: item.label, diagramType: item.type, domain: item.domain, terminal: item.terminal }
-    }),
-    edges,
-  }
-}
 
 function PortRelations({ title, edges, peerKey, empty, library, optionsById, onInspect, fromLabel }) {
   return (
@@ -68,19 +39,19 @@ function PortRelations({ title, edges, peerKey, empty, library, optionsById, onI
 }
 
 function PortDetails({ catalog, library, node, optionsById, onInspect }) {
-  const ports = useMemo(() => {
-    if (node.splitInto?.length) return null
-    const { inputs, outputs } = directPorts(library, node)
-    const relations = [...inputs, ...outputs]
-    return { inputs, outputs, graph: relations.length ? portGraph(library, node, relations) : null }
-  }, [library, node])
+  const ports = useMemo(() => businessChainPorts(library, node), [library, node])
   return (
     <WorkbenchSection
       flat
       title={node.label}
       headingLevel={3}
       description={[node.chainLabel, node.variantLabel, CHAIN_DESIGN_TYPES[node.type]].filter(Boolean).join(' · ')}
-      actions={<DevReadingLink to={devFlowExplorerChainURL(node.chainKey, node.id.startsWith('node:') ? node.source.key : undefined)} fromLabel={node.label}>查看完整链路</DevReadingLink>}
+      actions={(
+        <>
+          <DevReadingLink to={devFlowExplorerChainURL(node.chainKey, node.id.startsWith('node:') ? node.source.key : undefined)} fromLabel={node.label}>查看完整链路</DevReadingLink>
+          <NodeCheckLink node={node} />
+        </>
+      )}
     >
       <BusinessChainNodePorts catalog={catalog} library={library} node={node} onInspect={onInspect} />
       {ports ? (

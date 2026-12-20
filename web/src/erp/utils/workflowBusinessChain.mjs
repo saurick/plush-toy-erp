@@ -15,12 +15,19 @@ const OVERVIEW_GROUPS = [
   ['settlement', '对账结清', ['financial_settlement']],
 ]
 
+// “待办理”只描述任务状态。能否在当前设备办理由权限和任务入口决定。
+export function taskProgressStatusLabel(task, label) {
+  if (task.task_status_key === WorkflowTaskStatus.READY) return '待办理'
+  if (task.task_status_key === WorkflowTaskStatus.BLOCKED) return '受阻'
+  return label
+}
+
 function taskPresentation(task) {
   const name = getWorkflowTaskDisplayName(task)
   const roleLabel = getWorkflowTaskOwnerRoleLabel(task)
   const personLabel = String(task.discovery?.assignee_name || '').trim()
   const ready = task.task_status_key === WorkflowTaskStatus.READY
-  const statusLabel = ready ? '待办理' : getWorkflowTaskStatusMeta(task).label
+  const statusLabel = taskProgressStatusLabel(task, getWorkflowTaskStatusMeta(task).label)
   const owner = personLabel || (ready ? (task.assignee_id > 0 ? '已分配' : '未指定办理人') : '')
   const responsibilityLabel = [roleLabel, owner, statusLabel].filter(Boolean).join(' · ')
   const seen = new Set()
@@ -90,6 +97,12 @@ export function buildWorkflowBusinessChain(data, currentTaskID) {
   return { tasks, main: mainGroups, exceptions: exceptionGroups, overview, truncated: data.truncated }
 }
 
+export function taskProgressTab(task) {
+  if (task.task_status_key === WorkflowTaskStatus.READY) return 'pending'
+  if (task.task_status_key === WorkflowTaskStatus.BLOCKED) return 'blocked'
+  return 'history'
+}
+
 // Both scopes may return the same task. Keep its order stage and its relationship to the anchor.
 export function buildWorkflowTaskProgress({ taskItems = [], orderItems = [], anchor, source }) {
   const relatedIDs = new Set(taskItems.map((item) => item.id))
@@ -132,5 +145,17 @@ export function buildWorkflowTaskProgress({ taskItems = [], orderItems = [], anc
       else add(stage, stage.tasks)
     }
   }
-  return { groups: groups.sort((a, b) => Number(b.current) - Number(a.current)), emptyStages, tasks: model.tasks }
+  const lists = { pending: [], history: [], blocked: [] }
+  for (const group of groups) {
+    for (const item of group.tasks) lists[taskProgressTab(item)].push(item)
+  }
+  for (const rows of [lists.pending, lists.blocked]) {
+    rows.sort((a, b) => Number(b.current) - Number(a.current))
+  }
+  // A task may have ended before the system recorded completion times.
+  lists.history.sort((a, b) =>
+    Number(b.completed_at != null) - Number(a.completed_at != null) ||
+    (b.completed_at ?? 0) - (a.completed_at ?? 0) || b.id - a.id
+  )
+  return { groups, emptyStages, tasks: model.tasks, lists }
 }

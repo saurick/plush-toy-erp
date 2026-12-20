@@ -416,6 +416,8 @@ customer_evidence: values.customer_evidence.trim(),
 
   return (
     <BusinessDetailsModal
+      documentType="sales_order"
+      documentNumber={record?.order_no}
       {...detailsProps}
       record={record}
       lineItems={lineItems}

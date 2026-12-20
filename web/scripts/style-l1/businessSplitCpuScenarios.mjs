@@ -58,6 +58,7 @@ export function createBusinessSplitCpuScenarios({ assert, customerRuntimeEffecti
         const before = await metrics()
         await page.mouse.down()
         await page.mouse.move(bounds.x + bounds.width * 0.63, handle.y + handle.height / 2, { steps: 60 })
+        await page.evaluate(() => new Promise(requestAnimationFrame))
         const duringWidth = (await left.boundingBox()).width
         const beforeRelease = await metrics()
         await page.mouse.up()
@@ -96,8 +97,8 @@ export function createBusinessSplitCpuScenarios({ assert, customerRuntimeEffecti
           releaseRecalcs: afterRelease.RecalcStyleCount - beforeRelease.RecalcStyleCount,
         }
         evidence.samples.push(sample)
-        assert.ok(Math.abs(duringWidth - originalWidth) < 1, '拖动中保留原页面宽度，只移动预览')
-        assert.ok(Math.abs(endWidth - originalWidth) > 100, '松手后提交页面宽度')
+        assert.ok(Math.abs(duringWidth - originalWidth) > 100, '拖动中页面宽度已改变')
+        assert.ok(Math.abs(duringWidth - endWidth) < 1, '松手后宽度不跳变')
         assert.equal(await panels.locator(':scope > .ant-splitter-mask').count(), 0, '松手后移除拖动保护层')
         return sample
       }

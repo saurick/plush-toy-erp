@@ -52,8 +52,9 @@ export function TaskBoardProgressRail({
           <FilterChip
             key={option}
             data-lane={option}
-            className="erp-task-progress-rail__item"
+            className="erp-task-progress-rail__item erp-filter-chip--reserve-clear"
             selected={value === option}
+            removable={option !== 'all'}
             aria-label={`${label}，${description}`}
             onClick={() => onChange(value === option ? 'all' : option)}
           >
@@ -309,7 +310,7 @@ export function TaskLane({ lane, keyword = '', loading = false, sort, onSort, on
             key: 'responsibility',
             width: 180,
             render: (_, task) => (
-              <Space direction="vertical" size={4}>
+              <Space size={[6, 2]} wrap>
                 {buildWorkflowTaskResponsibilityItems(task)
                   .slice(0, 2)
                   .map((item) => (

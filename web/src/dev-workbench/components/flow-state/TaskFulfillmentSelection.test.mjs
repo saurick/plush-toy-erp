@@ -57,5 +57,5 @@ test('清空异常来源保留原流程的返回位置和子步骤', async (t) =
   assert.equal(ui.params().get('flow_stage'), 'supplier_advance')
   assert.equal(ui.params().get('flow_substep'), 'actual')
   assert.equal(ui.params().get('flow_decision'), 'refund')
-  assert(ui.root.querySelector('[aria-label="返回 4 · 采购 / 委外首付"]'))
+  assert(!ui.root.querySelector('button[aria-label^="返回 "]'))
 })

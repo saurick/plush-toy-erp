@@ -137,7 +137,6 @@ test('workflow business module keeps stable task actions while submitting exact 
   assert.doesNotMatch(source, /shouldShowWorkflowAction/u)
   for (const actionKey of [
     'workflow-task-details',
-    'workflow-task-complete',
     'workflow-task-block',
     'workflow-task-reject',
     'workflow-task-resume',
@@ -153,7 +152,10 @@ test('workflow business module keeps stable task actions while submitting exact 
       `${actionKey} must keep a stable task action slot`
     )
   }
-  assert.match(source, /\{canCompleteOrApproveWorkflowTasks \? \(/u)
+  assert.match(source, /authorized: canCompleteWorkflowTasks, approval: false, label: '完成任务', key: 'workflow-task-complete'/u)
+  assert.match(source, /authorized: canApproveAnyTask, approval: true, label: '审批通过', key: 'workflow-task-approve'/u)
+  assert.match(source, /data-business-action-key=\{key\}/u)
+  assert.match(source, /hasActionPermission\(adminProfile, getWorkflowTaskActionPermission\(mode, selectedTask\)\)/u)
   assert.match(source, /\{canUpdateWorkflowTasks \? \(/u)
   assert.match(source, /\{canRejectWorkflowTasks \? \(/u)
   assert.match(source, /isWorkflowProcessDecisionTask/u)

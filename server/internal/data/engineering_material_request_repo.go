@@ -340,6 +340,9 @@ func createEngineeringMaterialRequest(ctx context.Context, client *ent.Client, p
 			return nil, err
 		}
 	}
+	if err := recordDocumentTransition(ctx, client, "engineering_material_request", row.ID, "submit", "", row.Status, actorID, ""); err != nil {
+		return nil, err
+	}
 	result, err := loadEngineeringMaterialRequest(ctx, client, row)
 	if err != nil {
 		return nil, err
@@ -428,7 +431,7 @@ func (r *salesOrderRepo) ReviewEngineeringMaterialRequest(ctx context.Context, i
 			if row.Status != biz.MaterialRequestBossApproved || row.BossReviewedBy == nil || *row.BossReviewedBy == in.ActorID {
 				return nil, biz.ErrMaterialRequestReviewInvalid
 			}
-			if err := r.generateMaterialPurchaseOrders(ctx, tx.Client(), current); err != nil {
+			if err := r.generateMaterialPurchaseOrders(ctx, tx.Client(), current, in.ActorID); err != nil {
 				return nil, err
 			}
 			update.SetStatus(biz.MaterialRequestApproved).SetFinanceReviewedBy(in.ActorID).SetFinanceReviewedAt(now).SetNillableFinanceReviewNote(in.Note)
@@ -436,8 +439,22 @@ func (r *salesOrderRepo) ReviewEngineeringMaterialRequest(ctx context.Context, i
 			return nil, biz.ErrBadParam
 		}
 	}
+	beforeStatus := row.Status
 	row, err = update.Save(ctx)
 	if err != nil {
+		return nil, err
+	}
+	action := "boss_approve"
+	switch in.Action {
+	case "REJECT":
+		action = "boss_reject"
+		if in.ReviewStage == "FINANCE" {
+			action = "finance_reject_request"
+		}
+	case "FINANCE_APPROVE":
+		action = "finance_approve"
+	}
+	if err := recordDocumentTransition(ctx, tx.Client(), "engineering_material_request", row.ID, action, beforeStatus, row.Status, in.ActorID, stringValue(in.Note)); err != nil {
 		return nil, err
 	}
 	taskStatus := "done"
@@ -461,7 +478,7 @@ func (r *salesOrderRepo) ReviewEngineeringMaterialRequest(ctx context.Context, i
 	return result, nil
 }
 
-func (r *salesOrderRepo) generateMaterialPurchaseOrders(ctx context.Context, client *ent.Client, request *biz.EngineeringMaterialRequest) error {
+func (r *salesOrderRepo) generateMaterialPurchaseOrders(ctx context.Context, client *ent.Client, request *biz.EngineeringMaterialRequest, actorID int) error {
 	groups := map[int][]*biz.EngineeringMaterialRequestItem{}
 	for _, item := range request.Items {
 		groups[item.SupplierID] = append(groups[item.SupplierID], item)
@@ -485,6 +502,9 @@ func (r *salesOrderRepo) generateMaterialPurchaseOrders(ctx context.Context, cli
 		}
 		po, err := client.PurchaseOrder.Create().SetEngineeringMaterialRequestID(request.ID).SetPurchaseOrderNo(fmt.Sprintf("PO-MR-%d-%d", request.ID, supplierID)).SetSupplierID(supplierID).SetCurrency("CNY").SetPaymentTermDays(s.DefaultPaymentTermDays).SetNillablePaymentMethod(s.DefaultPaymentMethod).SetNillableInvoiceRequired(s.DefaultInvoiceRequired).SetNillableInvoiceCategory(s.DefaultInvoiceCategory).SetSupplierSnapshot(map[string]any{"name": s.Name, "code": s.Code}).SetPurchaseDate(time.Now()).SetLifecycleStatus(biz.PurchaseOrderStatusApproved).SetNote("工程用料审批：" + request.OrderNo).Save(ctx)
 		if err != nil {
+			return err
+		}
+		if err := recordDocumentTransition(ctx, client, "purchase_order", po.ID, "generate", "", po.LifecycleStatus, actorID, "工程用料审批通过"); err != nil {
 			return err
 		}
 		for i, item := range lines {

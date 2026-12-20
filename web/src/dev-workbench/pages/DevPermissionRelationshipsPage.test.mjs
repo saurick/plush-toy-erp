@@ -33,7 +33,7 @@ const graphSource = readFileSync(
 )
 const visualizationSource = readFileSync(
   fileURLToPath(
-    new URL('../components/DevVisualizationMermaid.jsx', import.meta.url)
+    new URL('../../common/components/diagram/DiagramViewer.jsx', import.meta.url)
   ),
   'utf8'
 )
@@ -89,9 +89,9 @@ test('permission lookup preserves the shared Mermaid view, capability checks and
   assert.match(source, /buildPermissionCapabilityGroups/u)
   assert.match(source, /搜索功能/u)
   assert.match(source, /DevPermissionRelationshipGraph/u)
-  assert.match(graphSource, /DevVisualizationMermaid/u)
-  assert.match(visualizationSource, /MermaidDiagram/u)
-  assert.match(graphSource, /chart=\{model\.chart\}/u)
+  assert.match(graphSource, /<DiagramViewer\s+responsive/u)
+  assert.match(visualizationSource, /MermaidRenderer/u)
+  assert.match(graphSource, /graph=\{model\}/u)
   assert.match(visualizationSource, /showSourceOnError=\{false\}/u)
   assert.match(graphSource, /请选择功能范围/u)
   assert.match(graphSource, /未授予/u)
@@ -102,7 +102,9 @@ test('permission lookup preserves the shared Mermaid view, capability checks and
   assert.match(source, /tabKey === 'graph'/u)
   assert.match(source, /showDuties \? \(/u)
   assert.match(source, /buildTaskResponsibilityView/u)
-  assert.match(matrixSource, /buildBusinessFlowMermaid/u)
+  assert.match(matrixSource, /buildResponsibilityGraph\(view, roleLabel\)/u)
+  assert.match(matrixSource, /graph=\{graph\}/u)
+  assert.match(readFileSync(new URL('../config/devRoleResponsibilities.mjs', import.meta.url), 'utf8'), /buildBusinessFlowMermaid\(/u)
   assert.match(dutyDetailSource, /taskHandlingPermissionKeys/u)
   assert.match(source, /DevRoleResponsibilityGraph/u)
   assert.match(responsibilitySource, /BusinessActionRelations/u)

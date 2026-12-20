@@ -31,9 +31,9 @@
   min-block-size: var(--erp-touch-target, 44px);
 }
 
-.erp-mobile-list-continuation:has(> .erp-mobile-list-continuation__more) > [role='status'] {
-  display: flex;
-  min-block-size: calc(var(--erp-touch-target, 44px) + 8px);
+.erp-mobile-list-continuation:has(> [role='status'] + .erp-mobile-list-continuation__more) {
+  padding-block-start: 0;
+  grid-template-rows: minmax(var(--erp-touch-target, 44px), auto) auto;
   align-items: center;
 }
 

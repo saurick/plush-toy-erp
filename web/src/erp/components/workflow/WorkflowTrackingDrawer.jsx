@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { LeftOutlined, ReloadOutlined } from '@ant-design/icons'
+import { DownOutlined, LeftOutlined, ReloadOutlined, UpOutlined } from '@ant-design/icons'
 import { Alert, Button, Space, Spin, Tag, Timeline } from 'antd'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
@@ -7,12 +7,14 @@ import Select from '@/common/components/select/AppSelect'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import { isReadAccessDenied } from '@/common/consts/errorCodes'
-import { ProcessResolution, ProcessStatus } from '@/common/consts/statuses.generated.mjs'
+import { ProcessStatus } from '@/common/consts/statuses.generated.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { getWorkflowTask, getWorkflowTracking } from '../../api/workflowApi.mjs'
 import { getProcessNodeLabel, getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
 import { formatWorkflowTaskEventTime, presentWorkflowTaskEvent } from '../../utils/workflowTaskEventPresentation.mjs'
 import { buildTrackingCurrentProgress, buildTrackingStageModel, isFlowTracking, MATERIAL_REVIEW_TRACKING_KIND, trackingHandoff, trackingResponsibilityParts, trackingStatus, trackingStatusColor, trackingTitle } from '../../utils/workflowTracking.mjs'
+import { BusinessEventMark, BusinessStateText, BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
+import WorkflowTaskIcon from './WorkflowTaskIcon.jsx'
 import WorkflowProcessStageTrack from './WorkflowProcessStageTrack.jsx'
 import WorkflowResponsibilities from './WorkflowResponsibilities.jsx'
 import WorkflowInitiator from './WorkflowInitiator.jsx'
@@ -22,14 +24,15 @@ import WorkflowTaskIdentity from './WorkflowTaskIdentity.jsx'
 import { WorkflowTaskCopySummary, WorkflowTaskSource } from './WorkflowTaskCopy.jsx'
 import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
 import { getWorkflowTaskIdentity } from '../../utils/workflowTaskIdentity.mjs'
+import { isSourceActionPermissionDenied } from '../../utils/sourceActionAccess.mjs'
 import { isWorkflowApprovalTask } from '../../utils/workflowTaskActionContract.mjs'
 import './workflowTracking.css'
 
-function TrackingExceptions({ trackingRef, onOpenTask, refreshKey, mobile, active }) {
+function TrackingExceptions({ trackingRef, onOpenTask, refreshKey, mobile, scrollRef, active }) {
   return (
     <section className="erp-workflow-tracking-exceptions">
       <h3>本流程异常跟踪</h3>
-      <WorkflowExceptionPanel trackingRef={trackingRef} onOpenTask={onOpenTask} compact continuous={mobile} active={active} refreshKey={refreshKey} />
+      <WorkflowExceptionPanel trackingRef={trackingRef} onOpenTask={onOpenTask} compact continuous={mobile} active={active} scrollContainerRef={scrollRef} refreshKey={refreshKey} />
     </section>
   )
 }
@@ -48,7 +51,62 @@ function TrackingAssociation({ summary }) {
   )
 }
 
-function TrackingJourney({ data, stepID, onStepChange, showResponsibilities = true }) {
+function InlineJourney({ model, progress, summary, showResponsibilities }) {
+  const steps = model?.items || []
+  const parallel = steps.filter((step) => step.current).length > 1
+  const pending = progress.filter((step) => !steps.some((item) => item.current && step.nodeID != null && step.nodeID === item.id))
+  return (
+    <div className="workflow-inline-journey">
+      {steps.length ? (
+        <ol aria-label="本次流程步骤" data-parallel={parallel || undefined}>
+          {steps.map((item) => {
+            const assigned = item.current ? progress.filter((step) => step.nodeID != null && step.nodeID === item.id) : []
+            return (
+              <li key={item.key} data-tone={item.tone} aria-current={item.current ? 'step' : undefined}>
+                <div className="workflow-inline-journey__row">
+                  <strong>{item.label}{item.attemptLabel && ` · ${item.attemptLabel}`}</strong>
+                  <span className="workflow-inline-journey__status">{item.statusLabel}</span>
+                  {item.actor ? <span>{item.actor}</span> : item.roleLabel && !assigned.length ? <span>{item.roleLabel}</span> : null}
+                </div>
+                {(item.startedAtLabel || item.completedAtLabel) && (
+                  <div className="workflow-inline-journey__row workflow-inline-journey__times">
+                    {item.startedAtLabel && item.startedAtLabel === item.completedAtLabel ? (
+                      <span>开始与结束 <time>{item.completedAtLabel}</time></span>
+                    ) : (
+                      <>
+                        {item.startedAtLabel && <span>开始 <time>{item.startedAtLabel}</time></span>}
+                        {item.completedAtLabel && <span>结束 <time>{item.completedAtLabel}</time></span>}
+                      </>
+                    )}
+                  </div>
+                )}
+                {item.reason && <p>{item.reason}</p>}
+                {assigned.map((step) => (
+                  <div className="workflow-inline-journey__row" key={step.key}>
+                    {showResponsibilities && <WorkflowResponsibilities items={[step.responsibility]} />}
+                    {step.reason && <span>{step.reasonLabel} · {step.reason}</span>}
+                    <span className="workflow-inline-journey__instruction">{step.nextStep}</span>
+                  </div>
+                ))}
+              </li>
+            )
+          })}
+        </ol>
+      ) : <p>暂无可查看的流转步骤</p>}
+      {pending.map((step) => (
+        <div className="workflow-inline-journey__row" key={step.key}>
+          {step.label && !steps.some((item) => item.current) && <strong>{step.label}</strong>}
+          {showResponsibilities && <WorkflowResponsibilities items={[step.responsibility]} />}
+          {step.reason && <span>{step.reasonLabel} · {step.reason}</span>}
+          <span className="workflow-inline-journey__instruction">{step.nextStep}</span>
+        </div>
+      ))}
+      {!progress.length && summary.status !== ProcessStatus.COMPLETED && <p>{trackingHandoff(summary)}</p>}
+    </div>
+  )
+}
+
+function TrackingJourney({ data, stepID, onStepChange, showResponsibilities = true, taskInline = false }) {
   const detailID = useId()
   const detailRef = useRef(null)
   const currentRef = useRef(null)
@@ -56,6 +114,7 @@ function TrackingJourney({ data, stepID, onStepChange, showResponsibilities = tr
   const flow = isFlowTracking(summary)
   const progress = buildTrackingCurrentProgress(data)
   const model = flow ? buildTrackingStageModel(data) : null
+  if (taskInline) return <InlineJourney model={model} progress={progress} summary={summary} showResponsibilities={showResponsibilities} />
   const inspected = model?.items.find((step) => (step.id ?? step.key) === stepID)
   const historical = inspected && !inspected.current ? inspected : null
   const waiting = flow && summary.status !== ProcessStatus.COMPLETED && !progress.length
@@ -86,7 +145,7 @@ function TrackingJourney({ data, stepID, onStepChange, showResponsibilities = tr
             <div className="erp-workflow-tracking-current-task">
               {step.label ? <strong>{step.label}</strong> : null}
               {showResponsibilities ? <WorkflowResponsibilities items={[step.responsibility]} /> : null}
-              <Tag color={step.blocked ? 'error' : 'blue'}>{step.statusLabel}</Tag>
+              <BusinessStatusTag color={step.blocked ? 'orange' : 'blue'}>{step.statusLabel}</BusinessStatusTag>
             </div>
             <dl className="erp-workflow-tracking-step-guidance">
               {step.reasonLabel ? <div className="erp-workflow-tracking-block-reason"><dt>{step.reasonLabel}</dt><dd>{step.reason || '暂无可查看的原因'}</dd></div> : null}
@@ -100,7 +159,7 @@ function TrackingJourney({ data, stepID, onStepChange, showResponsibilities = tr
       {model?.items.length ? (
         <section className="erp-workflow-tracking-stages" aria-label="已发生的流程节点">
           <h3>流转步骤</h3>
-          <WorkflowProcessStageTrack model={model} variant="tracking" compact selectedStepID={selectedID} stepDetailID={detailID} onSelectStep={selectStep} />
+          <WorkflowProcessStageTrack model={model} selectedStepID={selectedID} stepDetailID={detailID} onSelectStep={selectStep} />
         </section>
       ) : !flow ? (
         <p className="erp-workflow-tracking-meta">这条跟进按本任务记录追踪。</p>
@@ -134,31 +193,50 @@ export function WorkflowTrackingDetailPane(props) {
   return <WorkflowTrackingView {...props} pane />
 }
 
-export function WorkflowTaskSourceProcess({ process }) {
-  const [stepID, setStepID] = useState(null)
-  const summary = process.process_instance
-    ? { ...process.process_instance, kind: 'process', current_tasks: [] }
-    : { kind: MATERIAL_REVIEW_TRACKING_KIND, title: '来源用料审批', status: ProcessStatus.COMPLETED, resolution_kind: ProcessResolution.SUCCEEDED, current_tasks: [] }
-  const data = { summary, nodes: process.nodes || [], material_review: process.material_review, tasks: [], events: [] }
-
+function TaskFlowDetailGroup({ label, stack = false, children }) {
   return (
-    <div className="erp-workflow-tracking-detail">
-      <section className="erp-workflow-tracking-summary" aria-label="来源单据流程">
-        <div className="erp-workflow-tracking-heading">
-          <h2>{trackingTitle(summary)}</h2>
-          <Tag color={trackingStatusColor(summary)}>{trackingStatus(summary)}</Tag>
-        </div>
-        <WorkflowTaskSource task={{ source_type: process.source.type, source_id: process.source.id, source_no: process.source.no }} />
-        <TrackingJourney data={data} stepID={stepID} onStepChange={setStepID} showResponsibilities={false} />
-      </section>
+    <section className="erp-task-flow-detail__group" data-stack={stack || undefined} aria-label={label}>
+      <h4>{label}</h4>
+      <div>{children}</div>
+    </section>
+  )
+}
+
+function TaskFlowDetail({ data, source, exceptions, history }) {
+  const { summary } = data
+  const hasInitiator = summary.initiator_name || summary.initiator_role_key || summary.started_at
+  return (
+    <div className="erp-task-flow-detail">
+      {source && <WorkflowTaskSource task={{ source_type: source.type, source_id: source.id, source_no: source.no }} />}
+      <TaskFlowDetailGroup label="流转步骤" stack>
+        <TrackingJourney data={data} showResponsibilities={!source} taskInline />
+      </TaskFlowDetailGroup>
+      <TaskFlowDetailGroup label="发起信息">
+        {hasInitiator ? (
+          <div className="erp-task-flow-detail__origin">
+            <WorkflowInitiator summary={summary} compact />
+            {summary.started_at ? <time>发起于 {formatWorkflowTaskEventTime(summary.started_at)}</time> : null}
+          </div>
+        ) : source ? '来源资料未提供发起信息' : '未记录发起信息'}
+      </TaskFlowDetailGroup>
+      <TaskFlowDetailGroup label="异常跟踪">
+        {exceptions || (source ? '来源资料未提供异常跟踪' : '此类流程未提供异常跟踪')}
+      </TaskFlowDetailGroup>
+      {history || <TaskFlowDetailGroup label="全部节点处理记录">来源资料未提供节点记录</TaskFlowDetailGroup>}
     </div>
   )
 }
 
-function WorkflowTrackingView({ trackingRef, mobile = false, expectedOrderID, onClose, onOpenTask, onAfterClose, refreshKey = '', closeLabel = '返回列表', open = Boolean(trackingRef), overview = null, overviewFooter = null, navigation = null, preferredTaskID, sourceAction, pane = false, embedded = false, paneID, suspended = false, journeyStep, onJourneyStepChange, detailReturnScroll }) {
+export function WorkflowTaskSourceProcess({ data, source }) {
+  return (
+    <section aria-label="来源单据流程">
+      <TaskFlowDetail data={data} source={source} />
+    </section>
+  )
+}
+
+function WorkflowTrackingView({ trackingRef, expectedOrderID, onClose, onOpenTask, onAfterClose, refreshKey = '', closeLabel = '返回列表', open = Boolean(trackingRef), overview = null, overviewFooter = null, navigation = null, preferredTaskID, sourceAction, pane = false, embedded = false, taskInline = false, showActions = true, taskProgress, paneID, suspended = false, journeyStep, onJourneyStepChange, detailReturnScroll, mobile = false, mobileScrollRef }) {
   const [result, setResult] = useState(null)
-  const latestResult = useRef(null)
-  latestResult.current = result
   const [reload, setReload] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
   const [moreError, setMoreError] = useState(false)
@@ -166,6 +244,8 @@ function WorkflowTrackingView({ trackingRef, mobile = false, expectedOrderID, on
   const [taskError, setTaskError] = useState('')
   const [selectedTaskID, setSelectedTaskID] = useState(null)
   const appendRequest = useRef(null)
+  const latestResult = useRef(result)
+  latestResult.current = result
   const taskRequest = useRef(null)
   const historyHeading = useRef(null)
   const focusHistoryAfterAppend = useRef(false)
@@ -179,7 +259,7 @@ function WorkflowTrackingView({ trackingRef, mobile = false, expectedOrderID, on
   const id = trackingRef?.id
   const identity = `${kind}:${id}`
   const stepID = onJourneyStepChange ? journeyStep : inspectedStep?.identity === identity ? inspectedStep.id : null
-  const key = JSON.stringify([kind, id, refreshKey, reload])
+  const key = JSON.stringify([kind, id, expectedOrderID, refreshKey, reload])
   useLayoutEffect(() => {
     if (paneBody.current) paneBody.current.scrollTop = 0
   }, [kind, id])
@@ -203,7 +283,7 @@ function WorkflowTrackingView({ trackingRef, mobile = false, expectedOrderID, on
           const matches = !expectedOrderID || (data.summary.source_type === 'sales_order' && data.summary.source_id === expectedOrderID)
           setResult(matches ? { key, data } : { key, error: true })
         },
-        (error) => { if (!controller.signal.aborted) setResult({ key, error: true, denied: mobile && isReadAccessDenied(error) }) }
+        (error) => { if (!controller.signal.aborted) setResult({ key, error: true, denied: mobile ? isReadAccessDenied(error) : isSourceActionPermissionDenied(error) }) }
       )
     }
     return () => {
@@ -270,7 +350,7 @@ function WorkflowTrackingView({ trackingRef, mobile = false, expectedOrderID, on
       }
     } catch (error) {
       if (controller.signal.aborted) return
-      const denied = mobile && isReadAccessDenied(error)
+      const denied = mobile ? isReadAccessDenied(error) : taskInline && isSourceActionPermissionDenied(error)
       if (denied) setResult({ key, error: true, denied: true })
       else setMoreError(true)
     } finally {
@@ -307,17 +387,25 @@ function WorkflowTrackingView({ trackingRef, mobile = false, expectedOrderID, on
     const presented = presentWorkflowTaskEvent(event, { approvalTask: node?.node_type === 'approval' })
     return {
       key: event.id,
-      color: presented.tone === 'success' ? 'green' : presented.tone === 'danger' ? 'red' : 'blue',
+      dot: <BusinessEventMark tone={presented.tone}>{presented.marker && <WorkflowTaskIcon kind={presented.marker} />}</BusinessEventMark>,
       children: (
         <div className="erp-workflow-tracking-event">
-          <div><strong>{presented.label}</strong><span>{node ? getProcessNodeLabel(node) : getWorkflowTaskDisplayName(task)}</span></div>
+          <div><strong><BusinessStateText tone={presented.tone}>{presented.label}</BusinessStateText></strong><span>{node ? getProcessNodeLabel(node) : getWorkflowTaskDisplayName(task)}</span></div>
           <p className="erp-workflow-tracking-meta">{presented.actorLabel} · {presented.timeLabel}</p>
+          {presented.transitionLabel && (presented.sourceTransition || presented.taskTransition || event.event_type === 'created') && (
+            <p className="erp-workflow-tracking-meta">
+              {presented.sourceTransition ? '来源状态' : presented.taskTransition ? '任务状态' : '初始任务状态'} · {presented.transitionLabel}
+            </p>
+          )}
           {presented.reason ? <p className="erp-workflow-tracking-reason">{presented.reason}</p> : null}
         </div>
       ),
     }
   }) || []
-  const footer = trackingRef ? (
+  // 明细重新读取时，流程可能已由另一岗位推进。摘要和明细必须一起核对。
+  const changed = data && taskProgress && !taskProgress.matches(data)
+  const refresh = taskProgress?.reload || (() => setReload((value) => value + 1))
+  const footer = showActions && trackingRef && !taskProgress && !(taskInline && current?.error) ? (
     <div className="erp-workflow-tracking-footer">
       {taskError ? <p role="alert" className="erp-workflow-tracking-task-error">{taskError}</p> : null}
       {availableTasks.length > 1 ? (
@@ -337,7 +425,7 @@ function WorkflowTrackingView({ trackingRef, mobile = false, expectedOrderID, on
           icon={<ReloadOutlined aria-hidden />}
           loading={!current}
           disabled={!current || Boolean(openingTask)}
-          onClick={() => setReload((value) => value + 1)}
+          onClick={refresh}
         >
           刷新进度
         </Button>
@@ -346,20 +434,64 @@ function WorkflowTrackingView({ trackingRef, mobile = false, expectedOrderID, on
       </div>
     </div>
   ) : overviewFooter
-  const body = !trackingRef ? overview : !current ? <Spin tip="正在读取任务进度"><div className="erp-workflow-tracking-loading" /></Spin> : current.error ? (
+  const historyContent = (
+    <>
+      {eventItems.length ? <Timeline items={eventItems} /> : taskInline ? null : <Empty description={summary && isFlowTracking(summary) ? '暂无人工任务处理记录' : '暂无处理记录'} />}
+      {mobile ? (
+        <MobileListContinuation
+          scrollRef={mobileScrollRef}
+          active={open && !suspended}
+          loaded={eventItems.length}
+          showCount={false}
+          hasMore={Boolean(data?.events_truncated)}
+          loading={loadingMore}
+          error={moreError ? '更早记录读取失败，已加载记录仍保留。' : ''}
+          onMore={loadMore}
+        />
+      ) : (
+        <>
+          {moreError ? <p role="alert">更早记录读取失败，已加载记录仍保留。</p> : null}
+          {data?.events_truncated ? <Space><Button onClick={loadMore} loading={loadingMore} aria-label={moreError ? '重新读取更早记录' : '加载更早记录'}>{moreError ? '重新读取更早记录' : '加载更早记录'}</Button></Space> : null}
+        </>
+      )}
+    </>
+  )
+  const inlineHistory = eventItems.length || data?.events_truncated ? (
+    <details className="erp-workflow-tracking-history" aria-label="整条流程处理记录">
+      <summary ref={historyHeading} className="erp-workflow-tracking-history-heading">
+        <strong>全部节点处理记录</strong>
+        <span>{data.events_truncated ? '当前账号可见 · 已加载 ' : '当前账号可见 '}{eventItems.length} 条</span>
+        <span className="erp-task-flow-detail__history-open">展开记录<DownOutlined aria-hidden="true" /></span>
+        <span className="erp-task-flow-detail__history-close">收起记录<UpOutlined aria-hidden="true" /></span>
+      </summary>
+      {historyContent}
+    </details>
+  ) : <TaskFlowDetailGroup label="全部节点处理记录">暂无可见节点记录</TaskFlowDetailGroup>
+  const body = !trackingRef ? overview : !current ? <Spin tip="正在读取任务进度"><div className="erp-workflow-tracking-loading" /></Spin> : current.denied ? (
+    <Empty variant="inline" state="denied" description="当前账号无权查看流程详情。" />
+  ) : changed ? (
+    <Alert type="warning" showIcon message="流程进度已变化，请重新读取。" action={<Button onClick={refresh}>重新读取</Button>} />
+  ) : current.error ? (
     <Alert
       type="error"
       showIcon
       message="暂时无法读取任务进度"
-      description="请重新读取；当前账号需有这条流程的查看权限。"
-      action={<Button onClick={() => setReload((value) => value + 1)}>重新读取</Button>}
+      action={<Button onClick={refresh}>重新读取</Button>}
     />
+      ) : taskInline ? (
+        <TaskFlowDetail
+          data={data}
+          exceptions={kind !== MATERIAL_REVIEW_TRACKING_KIND
+            ? <WorkflowExceptionPanel trackingRef={{ kind, id }} compact continuous={mobile} active={open && !suspended} scrollContainerRef={mobileScrollRef} refreshKey={reload} />
+            : null}
+          history={inlineHistory}
+        />
       ) : (
         <div key={`${kind}:${id}`} ref={detailBody} className="erp-workflow-tracking-detail">
           <section className="erp-workflow-tracking-summary" aria-label="流程概况">
             <div className="erp-workflow-tracking-heading">
               <h2>{trackingTitle(summary)}</h2>
-              <Tag color={trackingStatusColor(summary)}>{trackingStatus(summary)}</Tag>
+              <BusinessStatusTag color={trackingStatusColor(summary)}>{trackingStatus(summary)}</BusinessStatusTag>
             </div>
             <div className="erp-workflow-tracking-source"><WorkflowTaskSource task={summary} label={getWorkflowTaskSourceNo(summary)} /></div>
             <TrackingJourney data={data} stepID={stepID} onStepChange={onJourneyStepChange || ((step) => setInspectedStep({ identity, id: step }))} />
@@ -368,41 +500,26 @@ function WorkflowTrackingView({ trackingRef, mobile = false, expectedOrderID, on
               <span className="erp-workflow-tracking-meta"><BusinessHelpLabel label={`发起于 ${formatWorkflowTaskEventTime(summary.started_at).replace(/:\d{2}$/u, '')}`} description={`精确发起时间：${formatWorkflowTaskEventTime(summary.started_at)}`} /></span>
             </div>
             <TrackingAssociation summary={summary} />
-            {kind !== MATERIAL_REVIEW_TRACKING_KIND ? <TrackingExceptions key={`${kind}:${id}:${refreshKey}`} trackingRef={{ kind, id }} onOpenTask={onOpenTask} refreshKey={reload} mobile={mobile} active={open && !suspended} /> : null}
+            {kind !== MATERIAL_REVIEW_TRACKING_KIND ? <TrackingExceptions key={`${kind}:${id}:${refreshKey}`} trackingRef={{ kind, id }} onOpenTask={onOpenTask} refreshKey={reload} mobile={mobile} scrollRef={mobileScrollRef} active={open && !suspended} /> : null}
           </section>
           <section className="erp-workflow-tracking-history" aria-label="整条流程处理记录">
             <h3 ref={historyHeading} tabIndex={-1} className="erp-workflow-tracking-history-heading">
               <strong>{isFlowTracking(summary) ? '全部节点处理记录' : '处理记录'}</strong>
               <span>{eventItems.length ? `${data.events_truncated ? '最近 ' : ''}${eventItems.length} 条` : '暂无记录'}</span>
             </h3>
-            {eventItems.length ? <Timeline items={eventItems} /> : <Empty description={isFlowTracking(summary) ? '暂无人工任务处理记录' : '暂无处理记录'} />}
-            {mobile ? (
-              <MobileListContinuation
-                active={open && !suspended}
-                loaded={eventItems.length}
-                showCount={false}
-                hasMore={Boolean(data.events_truncated)}
-                loading={loadingMore}
-                error={moreError ? '更早记录读取失败，已加载记录仍保留。' : ''}
-                onMore={loadMore}
-              />
-            ) : (
-              <>
-                {moreError ? <p role="alert">更早记录读取失败，已加载记录仍保留。</p> : null}
-                {data.events_truncated ? <Space><Button onClick={loadMore} loading={loadingMore} aria-label={moreError ? '重新读取更早记录' : '加载更早记录'}>{moreError ? '重新读取更早记录' : '加载更早记录'}</Button></Space> : null}
-              </>
-            )}
+            {historyContent}
           </section>
         </div>
   )
   if (pane) { return (
-    <section className="erp-workflow-tracking-pane" id={paneID} data-embedded={embedded || undefined} aria-label="流程详情" aria-busy={Boolean(trackingRef && !current)}>
+    <section className="erp-workflow-tracking-pane" id={paneID} data-embedded={embedded || undefined} data-task-inline={taskInline || undefined} aria-label="流程详情" aria-busy={Boolean(trackingRef && !current)}>
       <div className="erp-workflow-tracking-pane-body" ref={paneBody}>{body}</div>
       {footer ? <div className="erp-workflow-tracking-pane-footer">{footer}</div> : null}
     </section>
   ) }
   return (
     <Drawer
+      sidePanel={{ purpose: 'tracking' }}
       title="流程跟踪"
       closeIcon={<LeftOutlined aria-hidden />}
       closable={{ placement: 'start', 'aria-label': closeLabel }}

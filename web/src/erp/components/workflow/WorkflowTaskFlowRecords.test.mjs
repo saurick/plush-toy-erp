@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act, createElement } from 'react'
+import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import {
   installTestDOM,
   registerJSXTestLoader,
@@ -30,6 +31,7 @@ test('flow records use the shared scope switch without replacing it across loadi
     id: 42,
     task_name: '老板用料审核',
     task_group: 'engineering_material_boss_review',
+    required_capability_key: PermissionCode.ENGINEERING_MATERIAL_BOSS_APPROVE,
   }
   const events = [
     {
@@ -72,7 +74,15 @@ test('flow records use the shared scope switch without replacing it across loadi
     )
   }
   await render()
-  assert.match(container.querySelector('h3').textContent, /处理记录/u)
+  assert.equal(container.querySelector('h3').textContent, '处理记录')
+  const summary = () => container.querySelector('.workflow-task-event-trail__count').textContent
+  const badges = () => Array.from(container.querySelectorAll('.workflow-task-event-trail__source'), (badge) => badge.textContent)
+  assert.equal(summary(), '已加载 本任务 1 条 · 关联 1 条')
+  assert.deepEqual(badges(), ['本任务', '关联任务'])
+  assert.equal(container.querySelector('.workflow-task-event-trail__task-name').textContent, prior.task_name)
+  assert.ok(container.querySelector('[data-source="related"] [data-icon="link"]'))
+  const related = container.querySelectorAll('.workflow-task-event-trail__item')[1]
+  assert.match(related.querySelector('button').getAttribute('aria-label'), /关联任务.*老板用料审核.*审批已通过/u)
   assert.equal(
     container.querySelectorAll('.workflow-task-event-trail__source').length,
     2
@@ -91,6 +101,9 @@ test('flow records use the shared scope switch without replacing it across loadi
   assert.equal(Boolean(taskScope), true)
   await act(async () => taskScope.click())
   await render()
+  assert.deepEqual(badges(), [])
+  assert.equal(summary(), '1 条')
+  assert.equal(container.querySelector('.workflow-task-event-trail__task-name'), null)
   assert.equal(
     container.querySelector('.workflow-task-event-trail__scope') === switchNode,
     true
@@ -107,6 +120,8 @@ test('flow records use the shared scope switch without replacing it across loadi
   )
   assert.match(container.textContent, /处理记录加载失败/u)
   assert.match(container.textContent, /重新读取/u)
+  assert.deepEqual(badges(), [])
+  assert.equal(summary(), '读取失败')
 
   await render({ flow: { items: events.slice(0, 1), status: 'ready', truncated: false } })
   assert.equal(Boolean(container.querySelector('.workflow-task-event-trail__scope')), false)
@@ -116,4 +131,8 @@ test('flow records use the shared scope switch without replacing it across loadi
 
   await render({ flow: { items: events.slice(0, 1), status: 'ready', truncated: true } })
   assert.equal(Boolean(container.querySelector('.workflow-task-event-trail__scope')), true)
+  assert.equal(summary(), '已加载 本任务 1 条 · 关联 0 条')
+  await render({ flow: { items: [...events, { ...events[1], id: 7 }], status: 'ready', truncated: false } })
+  assert.equal(summary(), '本任务 1 条 · 关联 2 条')
+  assert.deepEqual(badges(), ['本任务', '关联任务', '关联任务'])
 })

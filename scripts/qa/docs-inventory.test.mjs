@@ -440,3 +440,25 @@ test("current truth stays a compact routing document", () => {
     );
   }
 });
+
+test("ERP 页面与岗位手册保持同源，每个章节都能从文档定位", async () => {
+  const { BUSINESS_HANDBOOK_PAGES } = await import("../../web/src/erp/config/businessUsabilityCatalog.mjs");
+  const { businessModuleDefinitions } = await import("../../web/src/erp/config/businessModules.mjs");
+  const { extractMarkdownHeadings } = await import("../../web/src/common/components/markdown/anchors.mjs");
+  const manual = "docs/manuals/业务使用手册.md";
+  assert(isWorkbenchDocumentPath(manual));
+  assert(listInventoryMarkdownPaths(fs.readFileSync(INVENTORY_PATH, "utf8")).includes(manual));
+  const chapters = extractMarkdownHeadings(fs.readFileSync(path.join(ROOT_DIR, manual), "utf8"), [2]);
+  const pages = new Map(BUSINESS_HANDBOOK_PAGES.map((page) => [page.key, page]));
+  assert.equal(pages.size, BUSINESS_HANDBOOK_PAGES.length);
+  for (const { key, path: route } of businessModuleDefinitions) {
+    const page = pages.get(key);
+    assert.equal(page?.path, route, key);
+    for (const peer of [...page.upstreamPageKeys, ...page.downstreamPageKeys]) assert(pages.has(peer), peer);
+  }
+  for (const page of pages.values()) {
+    assert(page.flowSteps.length, page.key);
+    const matches = chapters.filter(({ id, aliases }) => id === page.key || aliases.includes(page.key));
+    assert.deepEqual(matches.map((entry) => entry.title), [page.title], page.key);
+  }
+});

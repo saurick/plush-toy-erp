@@ -4,6 +4,8 @@ import path from 'node:path'
 import test from 'node:test'
 import { DEV_UI_DESIGN_ROUTE } from './devRoutes.mjs'
 import {
+  designRuleGuides,
+  searchUIDesign,
   filterUIDesignRules,
   filterUIDesignTopics,
   findUIDesignChapter,
@@ -123,6 +125,52 @@ test('every design topic reads a focused source rule and mechanisms keep their f
   }
 })
 
+test('both reading modes share six categories, topic identities and direct source entries', () => {
+  const views = [['specification', specificationPath], ['rationale', rationalePath]]
+  const keys = views.map(([view, path]) => {
+    const chapters = readUIDesignChapters(read(path))
+    const topics = getUIDesignTopics(view, chapters)
+    assert.deepEqual([...new Set(topics.map((topic) => topic.group))],
+      ['基础视觉', '页面布局', '数据展示', '交互与反馈', '多端适配', '业务场景'])
+    assert.equal(new Set(topics.filter((t) => t.workCenter).map((t) => t.workCenter)).size, 8)
+    assert.ok(filterUIDesignTopics(topics, '工作中心 进度数字').some((t) => t.key === 'work-progress'))
+    for (const topic of topics) {
+      const selected = resolveUIDesignReading(chapters, topics, new URLSearchParams({ topic: topic.key }), '', view)
+      assert.equal(selected.topic.key, topic.key)
+      if (topic.direct) {
+        assert.equal(selected.rule, topic.rule)
+        assert.equal(selected.mode, topic.rule.sections?.length ? 'chapter' : 'rule')
+      } else assert.equal(selected.mode, 'topic')
+    }
+    return topics.map((t) => t.key)
+  })
+  assert.deepEqual(keys[0], keys[1])
+})
+
+test('visual search prioritizes relevant guides and preserves all exact sources across both documents', () => {
+  const documents = {}
+  for (const [view, file] of [['specification', specificationPath], ['rationale', rationalePath]]) {
+    const chapters = readUIDesignChapters(read(file))
+    const topics = getUIDesignTopics(view, chapters)
+    documents[view] = { chapters, topics, guides: designRuleGuides(view, chapters, topics) }
+  }
+  for (const view of Object.keys(documents)) {
+    const search = (query) => searchUIDesign(documents, view, query)
+    const split = search('分栏')
+    assert.equal(split.best, 'forms')
+    assert.ok(split.topics.some((entry) => entry.key === 'work-tracking'))
+    assert.equal(new Set(split.topics.map((entry) => entry.key)).size, split.topics.length)
+    assert.equal(new Set(split.rules.map((entry) => entry.resultId)).size,
+      Object.values(documents).flatMap(({ chapters }) => filterUIDesignRules(chapters, '分栏')).length)
+    assert.equal(search('返回与底栏').best, 'work-tracking')
+    assert.equal(search('工作台页面组合').best, 'workbench')
+    assert.equal(search('单据明细编辑').best, 'lines')
+    assert.equal(search('不存在的规范QX331').rules.length, 0)
+    assert.equal(search('不存在的规范QX331').best, undefined)
+    assert.equal(search('模板打印中心').rules.find((entry) => entry.rule.title === '模板打印中心').guide, undefined)
+  }
+})
+
 test('design links keep exact anchors and old topic bookmarks open the focused rule', () => {
   const chapters = readUIDesignChapters(read(specificationPath))
   const topics = getUIDesignTopics('specification', chapters)
@@ -160,7 +208,10 @@ test('long design chapters open indexes, excerpts and full chapters using the sa
     assert.equal(result.rule, section)
     assert.equal(result.rule.excerptHeadings.length, 1)
     if (view === 'specification') {
-      assert.equal(resolve().chapter, chapter)
+      assert.equal(resolve().topic.key, 'spacing')
+      assert.equal(resolve('point=calendar').chapter, chapter)
+      assert.equal(resolve('topic=fulfillment').chapter, chapter)
+      assert.equal(resolve('topic=fulfillment&point=calendar').mode, 'chapter')
       assert.equal(resolve('topic=task-cards').mode, 'topic')
       for (const question of TASK_FILTER_QUESTIONS) {
         const anchored = resolve('read=reference', question.anchor)

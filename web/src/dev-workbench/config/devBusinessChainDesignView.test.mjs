@@ -10,6 +10,8 @@ import {
   CHAIN_DESIGN_NODE_SIZE,
   projectBusinessChainDraft,
   businessChainNodeContext,
+  businessNodeStatePreview,
+  businessNodeRelations,
   businessChainNodeOutline,
   businessChainRoutePoints,
   orientBusinessChainPoint,
@@ -72,8 +74,8 @@ test('连线说明沿本线寻找完整空位，避开卡片、圆点和已排�
   const vertical = { start: { x: 80, y: 0 }, end: { x: 80, y: 100 }, horizontal: false, length: 100 }
   assert.deepEqual(placeBusinessChainLabel([vertical], 108, 15, []), { left: 26, top: 42.5, right: 134, bottom: 57.5 })
   const shifted = placeBusinessChainLabel([vertical], 108, 15, [card, { left: -50, top: 36, right: 80, bottom: 70 }])
-  assert.equal(shifted.right, 134)
-  assert.equal(shifted.bottom, 32)
+  assert.equal(shifted, null, '中点受阻时改用引线，不能贴向某一端')
+  assert.equal(placeBusinessChainLabel([vertical], 108, 15, [], 9).top, 38)
 })
 
 test('业务步骤和节点明细保留所有登记出口与终点，合并销售流程仍可查两份原始路径', () => {
@@ -201,6 +203,72 @@ test('主线归并不允许跳过动作连线；未知、未接完整节点仍�
   assert(graph.edges.some((edge) => edge.dependency))
 })
 
+test('状态图按节点区分新建、原单和拆分动作，切换对象从该对象的登记状态开始', () => {
+  const preview = (node) => businessNodeStatePreview(catalog, node, businessChainNodeContext(library, node.id))
+  for (const node of library.nodes) {
+    const { flows, first, initial, associated } = preview(node)
+    assert(flows.includes(first), node.id)
+    assert.equal(associated, !node.machineKeys.length)
+    for (const flow of flows) assert(flow.states.some(({ key }) => key === initial(flow)), node.id)
+    if (node.statePreviewStart) assert.equal(initial(first), node.statePreviewStart, node.id)
+  }
+  const receipt = preview(library.byId.get('step:purchase_order:creates_fact_draft:purchase_receipt'))
+  assert.equal(receipt.first.key, 'fact.purchase_receipt')
+  assert.equal(receipt.initial(receipt.first), 'DRAFT')
+  assert.equal(receipt.initial(receipt.flows.find(({ key }) => key === 'source.purchase_order')), 'approved')
+  const iqc = preview(library.byId.get('step:purchase_receipt:creates_fact_draft:purchase_quality'))
+  assert.equal(iqc.first.key, 'fact.quality_inspection')
+  assert.equal(iqc.initial(iqc.first), 'SUBMITTED')
+})
+
+test('任务与单据按登记关系连接，保留所有可点对象和同一动作的不同来源', () => {
+  const kinds = new Set(['task', 'document', 'record', 'master', 'process', 'business_action', 'system'])
+  for (const node of library.nodes) {
+    const context = businessChainNodeContext(library, node.id)
+    const view = businessNodeRelations(library, node, context)
+    const { current, before, above, below, after, related } = view
+    const entries = [current, ...before, ...above, ...below, ...after, ...below.flatMap((item) => item.next || []), ...related.flatMap((group) => group.items)]
+    assert.equal(current.node.id, node.id)
+    const ids = entries.flatMap((item) => [item.node.id, ...item.aliases.map((alias) => {
+      assert.equal(alias.representedBy, item.node.id)
+      return alias.id
+    })])
+    assert.deepEqual(ids.sort(), context.filter((other) => other.id === node.id || kinds.has(other.type)).map((other) => other.id).sort(), node.id)
+    for (const [row, anchor, upstream] of [[above, current, true], [below, current, false], [before, above[0], true], [after, below[0], false]]) {
+      for (const item of row) {
+        assert(library.explorationRelations.includes(item.edge))
+        assert.equal(item.edge.from, upstream ? item.node.id : anchor.node.id)
+        assert.equal(item.edge.to, upstream ? anchor.node.id : item.node.id)
+      }
+    }
+    for (const branch of below) {
+      let previous = branch.node
+      for (const item of branch.next || []) {
+        assert(!previous.rejectionCommand && !previous.terminal)
+        assert(library.explorationRelations.includes(item.edge) && !item.edge.dependency)
+        assert.equal(item.edge.from, previous.id)
+        assert.equal(item.edge.to, item.node.id)
+        previous = item.node
+      }
+    }
+  }
+})
+
+test('采购审批呈现订单、一次提交和两个独立的决定，来源名称不另连一步', () => {
+  const node = library.byId.get('process:purchase_to_inventory:material_supply/purchase_order_approval:purchase_order_approval')
+  const view = businessNodeRelations(library, node, businessChainNodeContext(library, node.id))
+  assert.deepEqual(view.before.map((item) => item.node.label), ['采购订单'])
+  assert.deepEqual(view.above.map((item) => item.node.label), ['提交采购订单'])
+  assert.deepEqual(view.above[0].aliases.map((item) => item.label), ['独立人工单提交审批'])
+  assert.deepEqual(view.below.map(({ edge, node: target }) => [edge.branchLabel, target.label]), [
+    ['通过', '批准采购订单'], ['驳回', '驳回采购订单'],
+  ])
+  assert.deepEqual(view.below[0].next.map((item) => item.node.label), ['登记采购到货实点', '采购到货实点记录'])
+  assert.equal(view.below[1].end, '采购订单审批驳回结束')
+  assert.equal(view.below[1].next, undefined)
+  assert.equal(view.related.length, 0)
+})
+
 for (const direction of ['LR', 'TB']) {
   test(`自动整理后的 11 条主线不重叠，连线绕开无关节点 ${direction}`, () => {
     for (const chain of library.chains) {
@@ -260,65 +328,78 @@ test('采购链路的步骤图在两种方向中都为连线避让节点，保�
   }
 })
 
-test('物料齐套往返采用各自的登记动作，阶段排布主线直走且回接独立绕行', () => {
+test('生产步骤图沿登记动作复查齐套，阶段内连续动作直达', () => {
   const adjust = 'step:production_preparation:creates_source:production_plan_adjustment'
+  const approve = 'step:production_plan_request:calls_domain_command:production_plan_adjustment'
   const recheck = 'step:production_plan_adjustment:returns:production_preparation'
-  for (const layout of ['flow', 'lanes']) {
+  const readPreparation = 'step:released_production_order:derives:production_preparation'
+  const issue = 'step:production_preparation:creates_fact_draft:production_material_issue'
+  for (const layout of ['lanes', 'flow']) {
     const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'production_to_inventory')
     const arranged = arrangeBusinessChainMap(draft, library, 'mainline', layout)
     const projected = projectBusinessChainMap(arranged, library, 'mainline')
     const graph = projectBusinessChainReading(projected, library, {
       scope: 'whole', mode: 'mainline', layout, layers: ['mainline', 'exception'],
     })
-    assert.equal(graph.nodes.length, 13)
-    assert.equal(graph.edges.length, 12)
+    assert.equal(graph.nodes.length, 23, '固定包装路线没有独立待检节点')
+    assert.equal(graph.edges.length, 21, '齐套和复查结果不生成通向调整或领料的连线')
+    assert(!graph.edges.some(({ from, to }) => [readPreparation, recheck].includes(from) && [adjust, issue].includes(to)))
+    const recheckEdges = graph.edges.filter(({ to }) => to === recheck)
+    assert.deepEqual(recheckEdges.map(({ from }) => from).sort(), [adjust, approve].sort())
+    assert(recheckEdges.every(({ readingLabel }) => readingLabel === '按新计划重查'))
     for (const direction of ['LR', 'TB']) {
       const routes = routeBusinessChainEdges(graph, direction)
-      const forward = routes.find(({ from, to }) => from === adjust && to === recheck)
-      const back = routes.find(({ from, to }) => from === recheck && to === adjust)
-      assert.equal(forward.readingLabel, '按新计划重查')
-      assert.equal(back.readingLabel, '仍需调整')
-      assert.equal(forward.segments.length, 1)
-      assert.doesNotMatch(forward.d, / Q /u)
-      assert.equal(back.d.match(/ Q /gu).length, 2)
-      const out = back.segments[1]
-      const straight = forward.segments[0]
-      assert.equal(out.horizontal, straight.horizontal)
-      assert(out.horizontal ? out.start.y < straight.start.y - 20 : out.start.x < straight.start.x - 20)
-      if (layout === 'flow') assert(routes.filter((edge) => edge !== back).every((edge) => edge.segments.length === 1))
-    }
-  }
-})
-
-test('生产明细沿物料齐套结果回接，保留两段方向和条件', () => {
-  const labels = ['复查物料齐套', '物料齐套结果', '调整数量或换料']
-  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'production_to_inventory')
-  for (const layout of ['flow', 'lanes']) {
-    const mode = 'all'
-    const projected = projectBusinessChainMap(arrangeBusinessChainMap(draft, library, mode, layout), library, mode)
-    const graph = projectBusinessChainReading(projected, library, { scope: 'whole', mode, layout, layers: ['mainline', 'exception'] })
-    for (const direction of ['LR', 'TB']) {
-      const routes = routeBusinessChainEdges(graph, direction).filter(({ loopDirection }) => loopDirection === 'return')
-      assert.equal(routes.length, 2)
-      for (const [index, from] of labels.slice(0, -1).entries()) {
-        const route = routes.find((edge) => library.byId.get(edge.from).label === from)
-        assert.equal(library.byId.get(route.to).label, labels[index + 1])
-        const ends = graph.nodes.filter(({ id }) => id === route.from || id === route.to)
-          .map((node) => orientBusinessChainPoint(node, direction))
-        const left = Math.min(...ends.map(({ x }) => x))
-        const top = Math.min(...ends.map(({ y }) => y))
-        const right = Math.max(...ends.map(({ x }) => x)) + CHAIN_DESIGN_NODE_SIZE.width
-        const bottom = Math.max(...ends.map(({ y }) => y)) + CHAIN_DESIGN_NODE_SIZE.height
-        assert(route.segments.some(({ start, horizontal }) => horizontal
-          ? start.y < top || start.y > bottom : start.x < left || start.x > right), `${layout} ${direction} ${from}`)
-        assert.equal(route.paths.length, 1)
-        assert.equal(route.readingLabel, index ? '仍需调整' : undefined)
+      if (layout === 'flow') {
+        assert(routes.every((route) => route.segments.length <= 5))
+        // Material issue and rework introduce forks. Check straight runs separately from converging paths.
+        for (const [from, to] of [
+          ['登记普通领料', '确认领料出库'],
+          ['发起按量返工', '核对返工实物'], ['核对返工实物', '确认返工并建立补制批'], ['登记成品入库草稿', '过账成品入库'],
+          ['开始查货包装工序', '完成查货包装工序'], ['登记余料退仓', '确认余料入库'],
+        ]) {
+          const route = routes.find((edge) => library.byId.get(edge.from).label === from && library.byId.get(edge.to).label === to)
+          assert.equal(route?.segments.length, 1, `${from} → ${to}`)
+        }
       }
     }
   }
 })
 
-test('订单评审的两条同侧进线分开接入，箭头前的路径不交叉', () => {
+test('生产明细从已发布生产单调整计划，再按新计划复查齐套', () => {
+  const adjust = 'step:production_preparation:creates_source:production_plan_adjustment'
+  const adjustment = 'node:production_plan_adjustment'
+  const recheck = 'step:production_plan_adjustment:returns:production_preparation'
+  const result = 'node:production_preparation'
+  const path = [
+    ['node:released_production_order', adjust],
+    [adjust, adjustment],
+    [adjustment, recheck, '按新计划重查'],
+    [recheck, result],
+  ]
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'production_to_inventory')
+  for (const layout of ['flow', 'lanes']) {
+    const mode = 'all'
+    const projected = projectBusinessChainMap(arrangeBusinessChainMap(draft, library, mode, layout), library, mode)
+    const graph = projectBusinessChainReading(projected, library, { scope: 'whole', mode, layout, layers: ['mainline', 'exception'] })
+    assert(!graph.edges.some(({ from, to }) => from === result && to === adjust))
+    const points = businessChainRoutePoints(graph)
+    for (const direction of ['LR', 'TB']) {
+      const routes = routeBusinessChainEdges(graph, direction)
+      const nodes = graph.nodes.map((node) => ({ ...node, ...orientBusinessChainPoint(node, direction) }))
+      for (const [from, to, readingLabel] of path) {
+        const route = routes.find((edge) => edge.from === from && edge.to === to)
+        const message = `${layout} ${direction} ${from} → ${to}`
+        assert(route, message)
+        assert.equal(route.paths.length, 1)
+        assert.equal(route.readingLabel, readingLabel)
+        assert.equal(route.loopDirection, undefined)
+        assertRouteClearsCards(points.get(route.key).map((point) => orientBusinessChainPoint(point, direction)), nodes, message)
+      }
+    }
+  }
+})
+
+test('销售受理的主线与工程回接从不同侧进入评审，所有关系连续且无交叉', () => {
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'sales_to_production')
   const mode = 'all'
   const layout = 'lanes'
@@ -336,9 +417,17 @@ test('订单评审的两条同侧进线分开接入，箭头前的路径不交�
     const b = engineering.segments.at(-1).end
     const axis = direction === 'LR' ? 'x' : 'y'
     const offset = direction === 'LR' ? 'y' : 'x'
-    assert.equal(a[axis], b[axis], `${direction} 两个箭头接在同一侧`)
+    assert(b[axis] > a[axis], `${direction} 工程回接从评审的侧边进入`)
     assert(b[offset] > a[offset], `${direction} 工程支路贴近来向的接点`)
-    assert(!main.segments.some((first) => engineering.segments.some((second) => segmentsCross(first, second))), direction)
+    assert.equal(routes.length, 23)
+    assert(routes.every((route) => !route.paintD && !route.continuation))
+    assert(routes.reduce((total, route) => total + route.segments.length - 1, 0) <= 3)
+    assert.equal(main.segments.length, 1)
+    for (const [index, route] of routes.entries()) {
+      for (const other of routes.slice(index + 1)) {
+        assert(!route.segments.some((first) => other.segments.some((second) => segmentsCross(first, second))), direction)
+      }
+    }
   }
 })
 
@@ -423,7 +512,7 @@ test('圆角相交保留一侧完整原线，另一侧的断口保持原曲线�
   assert(lower.paintD.endsWith(' 43 40 43 H 100'))
 })
 
-test('库存阶段的相邻交叉留出短断口，同时保留连续的来线和原箭头', () => {
+test('库存阶段的相邻回接保留两端方向，接续符成对且不借助交叉断口', () => {
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'inventory_adjustment')
   const mode = 'mainline'
   const layout = 'flow'
@@ -436,15 +525,17 @@ test('库存阶段的相邻交叉留出短断口，同时保留连续的来线�
     library.byId.get(from).label === source && library.byId.get(to).label === target)
   const adjusted = find('取消已过账库存操作', '提交人工库存调整')
   const rejected = find('驳回人工库存调整', '调拨确认过账')
-  assert.equal(adjusted.d.match(/\bM /gu).length, 1)
-  assert.equal(adjusted.paintD.match(/\bM /gu).length, 3, '保留原断口并补上近邻处的非对称断口')
-  assert.equal(rejected.paintD.match(/\bM /gu).length, 3, '相邻的已开口关系仍使用原来的断口')
-  for (const { d, paintD } of [adjusted, rejected]) {
-    assert.equal(paintD.split(/ [HVQ] /u).at(-1), d.split(/ [HVQ] /u).at(-1))
+  assert(!adjusted.segments.some((a) => rejected.segments.some((b) => segmentsCross(a, b))))
+  for (const route of [adjusted, rejected]) {
+    assert.equal(route.paintD, undefined)
+    assert.equal(route.d.match(/\bM /gu).length, route.continuation ? 2 : 1)
+    if (route.continuation) {
+      assert.deepEqual(route.continuation.ports, [route.segments[0].end, route.segments[1].start])
+    }
   }
 })
 
-test('密集全图避让交叉并控制绕行，断口保留连续命中路径', () => {
+test('密集全图的所有关系保留方向且分道后没有交叉或重合', () => {
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'all')
   const mode = 'all'
   const layout = 'lanes'
@@ -453,7 +544,7 @@ test('密集全图避让交叉并控制绕行，断口保留连续命中路径',
     scope: 'whole', mode, layout, layers: CHAIN_READING_LAYERS.map(({ value }) => value), viewportSize: { width: 1280, height: 720 },
   })
   const routes = routeBusinessChainEdges(graph)
-  assert.equal(routes.length, 206, '完整图仅走登记边，收付款审批须经过执行交接')
+  assert.equal(routes.length, 225, '完整图仅走登记边，包装完成直接接收，收付款审批须经过执行交接')
   let count = 0
   let length = 0
   for (const [index, route] of routes.entries()) {
@@ -462,13 +553,11 @@ test('密集全图避让交叉并控制绕行，断口保留连续命中路径',
       for (const other of routes.slice(index + 1)) count += other.segments.filter((part) => segmentsCross(part, segment)).length
     }
   }
-  assert(count < 60, `交叉 ${count} 次`)
-  assert(length < 65000, `走线长度 ${length}`)
-  const gapped = routes.filter(({ paintD }) => paintD)
-  assert(gapped.length > 0)
-  for (const { d, paintD } of gapped) {
-    assert.equal(d.match(/\bM /gu).length, 1)
-    assert(paintD.match(/\bM /gu).length > 1)
-    assert.equal(paintD.split(/ [HVQ] /u).at(-1), d.split(/ [HVQ] /u).at(-1))
+  assert.equal(count, 0)
+  // Keep both the total and the longest path within the previous map's budget.
+  assert(length <= 54124, `走线总长 ${length}`)
+  for (const route of routes) {
+    assert(!route.paintD && !route.continuation, route.key)
+    assert(route.segments.reduce((sum, segment) => sum + segment.length, 0) <= 3040, route.key)
   }
 })

@@ -146,6 +146,16 @@ func OccurredAtSpecified(v bool) predicate.ProductionFact {
 	return predicate.ProductionFact(sql.FieldEQ(FieldOccurredAtSpecified, v))
 }
 
+// HandoverAt applies equality check predicate on the "handover_at" field. It's identical to HandoverAtEQ.
+func HandoverAt(v time.Time) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldEQ(FieldHandoverAt, v))
+}
+
+// HandoverBy applies equality check predicate on the "handover_by" field. It's identical to HandoverByEQ.
+func HandoverBy(v int) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldEQ(FieldHandoverBy, v))
+}
+
 // PostedAt applies equality check predicate on the "posted_at" field. It's identical to PostedAtEQ.
 func PostedAt(v time.Time) predicate.ProductionFact {
 	return predicate.ProductionFact(sql.FieldEQ(FieldPostedAt, v))
@@ -984,6 +994,106 @@ func OccurredAtSpecifiedEQ(v bool) predicate.ProductionFact {
 // OccurredAtSpecifiedNEQ applies the NEQ predicate on the "occurred_at_specified" field.
 func OccurredAtSpecifiedNEQ(v bool) predicate.ProductionFact {
 	return predicate.ProductionFact(sql.FieldNEQ(FieldOccurredAtSpecified, v))
+}
+
+// HandoverAtEQ applies the EQ predicate on the "handover_at" field.
+func HandoverAtEQ(v time.Time) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldEQ(FieldHandoverAt, v))
+}
+
+// HandoverAtNEQ applies the NEQ predicate on the "handover_at" field.
+func HandoverAtNEQ(v time.Time) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldNEQ(FieldHandoverAt, v))
+}
+
+// HandoverAtIn applies the In predicate on the "handover_at" field.
+func HandoverAtIn(vs ...time.Time) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldIn(FieldHandoverAt, vs...))
+}
+
+// HandoverAtNotIn applies the NotIn predicate on the "handover_at" field.
+func HandoverAtNotIn(vs ...time.Time) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldNotIn(FieldHandoverAt, vs...))
+}
+
+// HandoverAtGT applies the GT predicate on the "handover_at" field.
+func HandoverAtGT(v time.Time) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldGT(FieldHandoverAt, v))
+}
+
+// HandoverAtGTE applies the GTE predicate on the "handover_at" field.
+func HandoverAtGTE(v time.Time) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldGTE(FieldHandoverAt, v))
+}
+
+// HandoverAtLT applies the LT predicate on the "handover_at" field.
+func HandoverAtLT(v time.Time) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldLT(FieldHandoverAt, v))
+}
+
+// HandoverAtLTE applies the LTE predicate on the "handover_at" field.
+func HandoverAtLTE(v time.Time) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldLTE(FieldHandoverAt, v))
+}
+
+// HandoverAtIsNil applies the IsNil predicate on the "handover_at" field.
+func HandoverAtIsNil() predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldIsNull(FieldHandoverAt))
+}
+
+// HandoverAtNotNil applies the NotNil predicate on the "handover_at" field.
+func HandoverAtNotNil() predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldNotNull(FieldHandoverAt))
+}
+
+// HandoverByEQ applies the EQ predicate on the "handover_by" field.
+func HandoverByEQ(v int) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldEQ(FieldHandoverBy, v))
+}
+
+// HandoverByNEQ applies the NEQ predicate on the "handover_by" field.
+func HandoverByNEQ(v int) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldNEQ(FieldHandoverBy, v))
+}
+
+// HandoverByIn applies the In predicate on the "handover_by" field.
+func HandoverByIn(vs ...int) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldIn(FieldHandoverBy, vs...))
+}
+
+// HandoverByNotIn applies the NotIn predicate on the "handover_by" field.
+func HandoverByNotIn(vs ...int) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldNotIn(FieldHandoverBy, vs...))
+}
+
+// HandoverByGT applies the GT predicate on the "handover_by" field.
+func HandoverByGT(v int) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldGT(FieldHandoverBy, v))
+}
+
+// HandoverByGTE applies the GTE predicate on the "handover_by" field.
+func HandoverByGTE(v int) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldGTE(FieldHandoverBy, v))
+}
+
+// HandoverByLT applies the LT predicate on the "handover_by" field.
+func HandoverByLT(v int) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldLT(FieldHandoverBy, v))
+}
+
+// HandoverByLTE applies the LTE predicate on the "handover_by" field.
+func HandoverByLTE(v int) predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldLTE(FieldHandoverBy, v))
+}
+
+// HandoverByIsNil applies the IsNil predicate on the "handover_by" field.
+func HandoverByIsNil() predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldIsNull(FieldHandoverBy))
+}
+
+// HandoverByNotNil applies the NotNil predicate on the "handover_by" field.
+func HandoverByNotNil() predicate.ProductionFact {
+	return predicate.ProductionFact(sql.FieldNotNull(FieldHandoverBy))
 }
 
 // PostedAtEQ applies the EQ predicate on the "posted_at" field.

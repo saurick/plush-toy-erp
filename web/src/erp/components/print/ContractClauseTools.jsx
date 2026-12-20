@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react'
+import { Input } from 'antd'
 import Select from '@/common/components/select/AppSelect'
 import {
   CONTRACT_CLAUSE_GROUPS_MAX,
@@ -147,7 +148,7 @@ export default function ContractClauseTools({
       {group ? (
         <label className="erp-print-clause-tools__field">
           <span>分组名称</span>
-          <input
+          <Input
             ref={nameInputRef}
             aria-label="分组名称"
             placeholder="填写分组名称"

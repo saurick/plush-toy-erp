@@ -1503,13 +1503,6 @@ viewport: { width: viewport.width, height: viewport.height },
           ]) {
             assert.equal(derivedField in params, false)
           }
-          const completedDispositionAction = page.locator(
-            '[data-business-action-key="quality-disposition"]'
-          )
-          await completedDispositionAction.waitFor({
-            state: 'hidden',
-            timeout: 10_000,
-          })
           const postSubmitMoreButtons = page.getByRole('button', {
             name: /更多操作/u,
           })
@@ -1531,13 +1524,12 @@ viewport: { width: viewport.width, height: viewport.height },
             state: 'visible',
             timeout: 10_000,
           })
-          assert.equal(
-            await postSubmitActionMenu
-              .locator('button')
-              .filter({ hasText: '不合格处置' })
-              .count(),
-            0,
-            '退货已生成后隐藏重复处置入口，结果从关联退货追溯'
+          const completedDispositionAction = postSubmitActionMenu.locator('[data-business-action-key="quality-disposition"]')
+          await completedDispositionAction.and(postSubmitActionMenu.locator('button:disabled')).waitFor({ timeout: 10_000 })
+          assert.match(
+            await completedDispositionAction.locator('..').getAttribute('aria-label'),
+            /处置已完成/u,
+            '退货生成后在原位解释无法重复处置的原因'
           )
           await postSubmitMore.click()
           await selectRow(page, 'QI-INITIAL-REJECT-STYLE-L1')

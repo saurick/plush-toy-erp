@@ -8,6 +8,36 @@ import {
   presentWorkflowTaskEvent,
 } from './workflowTaskEventPresentation.mjs'
 
+test('timeline markers follow the recorded action, including approval, recovery and withdrawal', () => {
+  const actions = {
+    created: 'created',
+    reassigned: 'transfer',
+    unassigned: 'transfer',
+    urge_task: 'remind',
+    urge_role: 'remind',
+    urge_assignee: 'remind',
+    escalate_to_pmc: 'escalate',
+    escalate_to_boss: 'escalate',
+    process_resumed: 'resume',
+    source_cancelled_withdrawal: 'withdrawn',
+    recovery_withdrawn: 'withdrawn',
+  }
+  for (const [type, marker] of Object.entries(actions)) {
+    assert.equal(presentWorkflowTaskEvent({ event_type: type }).marker, marker, type)
+  }
+  for (const type of ['payload_refreshed', 'source_state_changed', 'unknown']) {
+    assert.equal(presentWorkflowTaskEvent({ event_type: type, to_status_key: 'done' }).marker, undefined, type)
+  }
+  for (const status of ['done', 'blocked', 'rejected', 'withdrawn']) {
+    const event = { event_type: 'status_changed', from_status_key: 'ready', to_status_key: status }
+    assert.equal(presentWorkflowTaskEvent(event).marker, status)
+    assert.equal(presentWorkflowTaskEvent(event, { approvalTask: true }).marker, status)
+  }
+  const ready = { event_type: 'status_changed', to_status_key: 'ready' }
+  assert.equal(presentWorkflowTaskEvent(ready).marker, null)
+  assert.equal(presentWorkflowTaskEvent({ ...ready, from_status_key: 'blocked' }).marker, 'resume')
+})
+
 test('optional empty explanation preserves the real action and never reuses a blocked reason', () => {
   const task = { task_group: 'generic', blocked_reason: '旧阻塞原因' }
   const item = presentWorkflowTaskEvent({ event_type: 'status_changed', from_status_key: 'blocked', to_status_key: 'ready', reason: '  ', payload: { blocked_reason: '旧阻塞原因', last_urge_reason: '上次催办说明' }, actor_display_name: '办理人', created_at: 1793370000 }, { task })
@@ -105,7 +135,7 @@ test('workflow task event presentation distinguishes exception recovery and resp
   })
 
   assert.equal(blocked.categoryLabel, '异常')
-  assert.equal(blocked.tone, 'danger')
+  assert.equal(blocked.tone, 'warning')
   assert.equal(blocked.reason, '等待补充质检照片')
   assert.equal(recovered.categoryLabel, '恢复')
   assert.equal(recovered.label, '任务已恢复待处理')
@@ -138,6 +168,7 @@ test('workflow task event presentation keeps system withdrawal distinct from rej
     reason: '来源单据已取消',
   })
   assert.equal(event.label, '来源取消，任务已撤回')
+  assert.equal(event.tone, 'danger')
   assert.equal(event.transitionLabel, '待处理 → 已撤回')
   assert.equal(event.reason, '来源单据已取消')
 

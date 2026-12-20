@@ -1,6 +1,8 @@
 import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { WorkCenterPaginationPolicy } from '../../src/common/consts/policies.generated.mjs'
-import { ShipmentFinanceReleaseStatus } from '../../src/common/consts/statuses.generated.mjs'
+import { PurchaseReceiptStatus, ShipmentFinanceReleaseStatus } from '../../src/common/consts/statuses.generated.mjs'
+import { RpcMethod } from '../../src/common/consts/rpcMethods.generated.mjs'
+import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { getAllowedMobileRoleKeys } from '../../src/erp/utils/mobileRolePermissions.mjs'
 import { requireWorkflowTaskExplainParams } from '../../src/erp/utils/workflowTaskActionAccess.mjs'
 import { isWorkflowApprovalTask } from '../../src/erp/utils/workflowTaskActionContract.mjs'
@@ -1704,15 +1706,23 @@ export async function installFactRpcMocks(page, context) {
           }
         }
         break
-      case 'cancel_purchase_receipt':
+      case RpcMethod.purchase.CANCEL_PURCHASE_RECEIPT_DRAFT:
+      case RpcMethod.purchase.CANCEL_PURCHASE_RECEIPT:
         {
-          const receipt = purchaseReceipts.find(
-            (item) => Number(item.id) === Number(params.id)
-          )
-          if (receipt) receipt.status = 'CANCELLED'
-          data = {
-            purchase_receipt: receipt || { ...purchaseReceipts[0], ...params },
+          const receipt = purchaseReceipts.find((item) => item.id === params.id)
+          if (!receipt) {
+            rpcResult = { code: RpcErrorCode.RESOURCE_NOT_FOUND, message: '采购收货单不存在', data: {} }
+            break
           }
+          const draftOnly = method === RpcMethod.purchase.CANCEL_PURCHASE_RECEIPT_DRAFT
+          if (draftOnly && (receipt.posted_at || receipt.posted_lines > 0 ||
+            ![PurchaseReceiptStatus.DRAFT, PurchaseReceiptStatus.CANCELLED].includes(receipt.status))) {
+            rpcResult = { code: RpcErrorCode.INVALID_PARAM, message: '只能作废未入库的草稿', data: {} }
+            break
+          }
+          receipt.status = PurchaseReceiptStatus.CANCELLED
+          receipt.can_post = false
+          data = { purchase_receipt: receipt }
         }
         break
       case 'get_purchase_receipt':
@@ -2472,6 +2482,7 @@ stock_count: 1,
               task_name: item.task_name,
               task_group: item.task_group,
               task_status_key: item.task_status_key,
+              completed_at: item.completed_at ?? null,
               owner_role_key: item.owner_role_key,
               source_type: item.source_type,
               source_no: item.source_no || '',

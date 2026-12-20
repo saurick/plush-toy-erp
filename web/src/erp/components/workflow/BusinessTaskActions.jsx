@@ -1,7 +1,9 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { CalendarOutlined, LeftOutlined, UnorderedListOutlined } from '@ant-design/icons'
+import { CalendarOutlined, LeftOutlined } from '@ant-design/icons'
 import { Alert, Button, Form, Grid, Input, Space, Spin, Tag, Typography } from 'antd'
 import { useLocation, } from 'react-router-dom'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import BusinessActionTooltip from '../business-list/BusinessActionTooltip.jsx'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
@@ -371,7 +373,11 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
   } : { onCancel: closeModal, closable: !saving, className: 'business-task-panel' }
   return (
     <>
-      {panelOpen === undefined ? <Button size="small" className="erp-business-task-collaboration-entry" icon={<UnorderedListOutlined />} data-business-action-key="related-tasks" disabled={disabled || (!source && !pending)} title={!source && !pending ? '请先选择一张单据' : undefined} onClick={() => openView(pending ? 'create' : 'related')}>{pending ? '确认任务创建结果' : '任务协作'}</Button> : null}
+      {panelOpen === undefined ? (
+        <BusinessActionTooltip disabled={disabled || (!source && !pending)} disabledReason={!source ? '请先选择一张单据' : '请等待当前操作完成'}>
+          <Button size="small" className="erp-business-task-collaboration-entry" icon={recordActionIcons.collaborate} data-business-action-key="related-tasks" disabled={disabled || (!source && !pending)} title={!source && !pending ? '请先选择一张单据' : undefined} onClick={() => openView(pending ? 'create' : 'related')}>{pending ? '确认任务创建结果' : '任务协作'}</Button>
+        </BusinessActionTooltip>
+      ) : null}
       <Panel
         {...panelProps}
         open={open && !progressOpen}

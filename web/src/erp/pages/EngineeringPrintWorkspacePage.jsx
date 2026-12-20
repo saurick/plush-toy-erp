@@ -379,7 +379,7 @@ export default function EngineeringPrintWorkspacePage() {
   const [pdfActionStartedAt, setPdfActionStartedAt] = useState(0)
   const { feedback, reportFeedback, clearFeedback } =
     usePrintWorkspaceFeedback()
-  const [draft, setDraft, flushDraft, draftRef, persistenceStatus] =
+  const [draft, setDraft, flushDraft, draftRef, persistenceStatus, syncDraftView] =
     usePersistentPrintWorkspaceDraft(
       () =>
         loadDraft({
@@ -2106,6 +2106,7 @@ export default function EngineeringPrintWorkspacePage() {
         onClearFeedback={clearFeedback}
         tools={template.runtime.tools}
         persistenceStatus={persistenceStatus}
+        onPaperBlur={syncDraftView}
         onRetrySave={flushDraft}
         workspaceClassName="erp-engineering-print-workspace-shell"
         panelActions={panelActions}

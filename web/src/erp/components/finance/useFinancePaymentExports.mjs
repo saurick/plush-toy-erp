@@ -10,7 +10,7 @@ import {
   listAllFinancePayments,
 } from '../../api/operationalFactApi.mjs'
 
-import { downloadBusinessListCSV } from '../business-list/BusinessListToolbarActions.jsx'
+import { downloadBusinessList } from '../business-list/BusinessListToolbarActions.jsx'
 
 import { compactParams } from '../../utils/sourceDocumentValues.mjs'
 
@@ -32,34 +32,39 @@ export default function useFinancePaymentExports({
 
   const exportInFlightRef = useRef(false)
 
+  const loadPaymentRows = useCallback(async ({ signal }) => {
+    const result = await listAllFinancePayments(
+      compactParams({
+        ...financePaymentFilterParams(paymentFilters),
+        status: paymentStatusFilter,
+        keyword: paymentKeyword.trim(),
+        direction: paymentDirectionFilter,
+        ...recordSort,
+      }),
+      { signal }
+    )
+    return result.payments
+  }, [paymentFilters, paymentStatusFilter, paymentKeyword, paymentDirectionFilter, recordSort])
+
   const exportPaymentRows = useCallback(async () => {
     if (exportInFlightRef.current) return
     exportInFlightRef.current = true
     setExportingTab('payments')
     const request = beginLatestRequest('finance-payment-export')
     try {
-      const result = await listAllFinancePayments(
-        compactParams({
-          ...financePaymentFilterParams(paymentFilters),
-          status: paymentStatusFilter,
-          keyword: paymentKeyword.trim(),
-          direction: paymentDirectionFilter,
-          ...recordSort,
-        }),
-        { signal: request.signal }
-      )
+      const rows = await loadPaymentRows({ signal: request.signal })
       if (!request.isCurrent()) return
-      const rows = Array.isArray(result?.payments) ? result.payments : []
       if (rows.length === 0) {
         message.info('当前筛选没有可导出的收付款记录')
         return
       }
-      downloadBusinessListCSV({
-        filename: `收付款记录-${currentBusinessDate()}.csv`,
+      const saved = await downloadBusinessList({
+        current: request.isCurrent,
+        filename: `收付款记录-${currentBusinessDate()}`,
         columns: paymentExportColumns,
         rows,
       })
-      message.success(`已导出 ${rows.length} 条收付款记录`)
+      if (saved && request.isCurrent()) message.success(`已导出 ${rows.length} 条收付款记录`)
     } catch (error) {
       if (!request.isCurrent() || isRpcAbortError(error)) return
       message.error(getActionErrorMessage(error, '导出收付款记录'))
@@ -70,12 +75,8 @@ export default function useFinancePaymentExports({
     }
   }, [
     beginLatestRequest,
-    paymentDirectionFilter,
-    paymentFilters,
+    loadPaymentRows,
     paymentExportColumns,
-    paymentStatusFilter,
-    paymentKeyword,
-    recordSort,
   ])
 
   const exportCreditRows = useCallback(async () => {
@@ -100,12 +101,13 @@ export default function useFinancePaymentExports({
         message.info('当前筛选没有可导出的账款调整记录')
         return
       }
-      downloadBusinessListCSV({
-        filename: `账款调整记录-${currentBusinessDate()}.csv`,
+      const saved = await downloadBusinessList({
+        current: request.isCurrent,
+        filename: `账款调整记录-${currentBusinessDate()}`,
         columns: creditExportColumns,
         rows,
       })
-      message.success(`已导出 ${rows.length} 条账款调整记录`)
+      if (saved && request.isCurrent()) message.success(`已导出 ${rows.length} 条账款调整记录`)
     } catch (error) {
       if (!request.isCurrent() || isRpcAbortError(error)) return
       message.error(getActionErrorMessage(error, '导出账款调整记录'))
@@ -122,5 +124,5 @@ export default function useFinancePaymentExports({
     recordSort,
   ])
 
-  return { exportingTab, exportPaymentRows, exportCreditRows }
+  return { loadPaymentRows, exportingTab, exportPaymentRows, exportCreditRows }
 }

@@ -30,9 +30,9 @@ export default function MobileDetailHeader({
         <h1 ref={titleRef} className="mobile-task-flow-title" tabIndex={-1}>
           {title}
         </h1>
+        {children}
         <div className="mobile-task-flow-trailing">{trailing}</div>
       </div>
-      {children}
     </header>
   )
 }

@@ -57,13 +57,7 @@
 }
 
 .erp-dev-testing-guide-reading {
-  display: grid;
-  gap: 16px;
   padding: 12px;
-}
-
-.erp-dev-testing-strategy-guide .erp-dev-testing-simple-table th:first-child {
-  width: 30%;
 }
 
 .erp-dev-pressure-report--summary > .ant-btn-link,

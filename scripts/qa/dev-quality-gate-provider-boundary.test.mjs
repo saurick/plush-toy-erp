@@ -4,12 +4,9 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { projectDevQualityGateServerEvidence } from "../../web/dev-server/devQualityGatePlugin.mjs";
+import { projectGitlabCiEvidence } from "../deploy/gitlab-ci-evidence.mjs";
+import { CI_STRICT_JOB_NAMES } from "./ci-quality-shard.mjs";
 import { CI_JOB_GUIDES } from "./ci-job-guide.mjs";
-import {
-  buildQualityGateServerJobGuide,
-} from "../../web/src/dev-workbench/config/devQualityGates.mjs";
-
 const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../..",
@@ -49,48 +46,30 @@ function providerTiming(jobNames) {
   };
 }
 
-test("DEV quality gate projects provider jobs without a synchronized frontend catalog", () => {
-  const jobNames = ["setup-renamed", "quality_new_lane", "CI Gate"];
-  const evidence = projectDevQualityGateServerEvidence(
-    providerTiming(jobNames),
-    { commit: SHA, dirty: false },
-  );
-  const timing = buildQualityGateServerJobGuide(evidence);
-
-  assert.equal(evidence.status, "failed");
-  assert.equal(evidence.coversWorkingTree, false);
-  assert.deepEqual(
-    evidence.jobs.map((job) => job.name),
-    jobNames,
-  );
-  assert.deepEqual(
-    evidence.jobGuides.map((guide) => ({
-      name: guide.name,
-      registered: guide.registered,
-    })),
-    [
-      { name: "setup-renamed", registered: false },
-      { name: "quality_new_lane", registered: false },
-      { name: "CI Gate", registered: true },
-    ],
-  );
-  assert.deepEqual(
-    timing.flowJobs.map((job) => job.name),
-    jobNames,
-  );
-  assert(timing.flowJobs.every((job) => !("localStageIds" in job)));
-  assert.deepEqual(
-    evidence.jobs.map(({ name, role, group }) => ({ name, role, group })),
-    [
-      { name: "setup-renamed", role: "execution", group: "other" },
-      { name: "quality_new_lane", role: "execution", group: "other" },
-      { name: "CI Gate", role: "terminal", group: "pipeline" },
-    ],
-  );
-  assert.doesNotMatch(
-    timing.flowJobs.map((job) => String(job.id)).join(","),
-    /expected-server-job/u,
-  );
+test("only a complete exact-SHA run with the latest successful attempts proves a clean tree", () => {
+  const repo = { commit: SHA, dirty: false };
+  const check = (timings) => projectGitlabCiEvidence(timings, repo);
+  const incomplete = providerTiming(["setup-renamed", "quality_new_lane", "CI Gate"]);
+  assert.equal(check(incomplete).status, "failed");
+  const timing = providerTiming(CI_STRICT_JOB_NAMES);
+  const run = timing.runs[0];
+  assert.equal(check(timing).coversWorkingTree, true);
+  assert.equal(projectGitlabCiEvidence(timing, { ...repo, dirty: true }).coversWorkingTree, false);
+  const docs = providerTiming(["plan", "quality_docs", "CI Gate"]);
+  assert.equal(check(docs).status, "docs_passed");
+  assert.equal(check(docs).coversWorkingTree, false);
+  assert.equal(check({ ...timing, runs: [{ ...run, event: "schedule" }] }).status, "missing");
+  assert.equal(check({ ...timing, runs: [{ ...run, gitSha: "b".repeat(40) }] }).status, "missing");
+  run.event = "web";
+  timing.runs.unshift({ ...docs.runs[0], id: 502 });
+  assert.equal(check(timing).pipeline.id, 501);
+  const gate = run.jobs.find((job) => job.name === "CI Gate");
+  run.jobs.unshift({ ...gate, id: 990, conclusion: "failure" });
+  assert.equal(check(timing).coversWorkingTree, false);
+  run.jobs.push({ ...gate, id: 991 });
+  assert.equal(check(timing).coversWorkingTree, true);
+  run.jobs = run.jobs.filter((job) => job.name !== "CI Gate");
+  assert.equal(check(timing).coversWorkingTree, false);
 });
 
 test("DEV quality gate has no second CI job topology source", () => {
@@ -114,18 +93,11 @@ test("DEV quality gate has no second CI job topology source", () => {
     plugin,
     /SERVER_CI_JOB_NAMES|devQualityGateServerPipeline/u,
   );
-  assert.match(
-    plugin,
-    /listPipelineTimings\(\{\s*limit: SERVER_CI_HISTORY_LIMIT,\s*sha: repository\.commit\s*\}\)/u,
-  );
-  assert.match(plugin, /CI_STRICT_PIPELINE_SOURCES\.includes\(run\?\.event\)/u);
-  assert.match(plugin, /CI_STRICT_JOB_NAMES\.every/u);
-  assert.match(
-    plugin,
-    /listPipelineHistory\(\{\s*limit: SERVER_CI_HISTORY_LIMIT/u,
-  );
-  assert.doesNotMatch(plugin, /readPipelineTopology\(/u);
-  assert.match(plugin, /readPipelineReports\(\{[\s\S]*?pipelineId: value\.pipeline\.id,[\s\S]*?sha: repository\.commit/u);
+  for (const source of [plugin, config, page, read("web/dev-server/devDeliveryBridgePlugin.mjs")]) {
+    assert.doesNotMatch(source, /listPipelineTimings|listPipelineHistory|readPipelineReports|readCiTopology|serverEvidence/u);
+  }
+  assert.match(read("scripts/deploy/gitlab-release-cli.mjs"), /projectCI = projectGitlabCiEvidence/u);
+  assert.match(read("web/dev-server/productChangeTrace.mjs"), /projectGitlabCiEvidence/u);
   assert.doesNotMatch(
     config,
     /SERVER_CI_JOB_CATALOG|localStageIds|devQualityGateServerPipeline/u,

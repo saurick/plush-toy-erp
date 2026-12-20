@@ -1,108 +1,135 @@
-import React, { useRef, useState } from 'react'
-import { CheckCircleOutlined, QuestionCircleOutlined, StopOutlined } from '@ant-design/icons'
+import React, { useState } from 'react'
+import { QuestionCircleOutlined } from '@ant-design/icons'
 import { Button, Progress, Space, Tag, Typography } from 'antd'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
-import Select from '@/common/components/select/AppSelect'
-import Table from '@/common/components/table/AppTable'
+import WorkbenchRecordList from '../WorkbenchRecordList.jsx'
 import DevTimestamp from '../DevTimestamp.jsx'
-import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar, useWorkbenchDrawerFocus } from '../WorkbenchPattern.jsx'
 import {
   DEV_QUALITY_GATE_ACTIVE_STATUSES,
   formatQualityGateDuration,
 } from '../../config/devQualityGates.mjs'
 import {
+  diagnosticVerdict,
+  plannedChecks,
   getQualityGateProfileLabel,
   shortCommit,
   operationDuration,
-  profileDuration,
   estimatedRemaining,
   deriveStages,
+  completedStageCount,
   stageProgress,
-  previewStages,
   currentStageLabel,
   operationUpdateAction,
   terminalEvidence,
 } from '../../config/qualityGatePresentation.mjs'
+import { DEV_TESTING_OPERATION_PLAN_API_PATH, createDevTestingOperationClient } from '../../config/devTestingOperation.mjs'
+import { useWorkbenchRead } from '../../hooks/useDevTestingProjectRead.mjs'
 import { OperationStatusTag } from './QualityGateContextStrip.jsx'
 import {
   TechnicalDetails,
   ManagedDatabaseLifecycleGuide,
   GateExecutionFlow,
-  StageDurationComposition,
 } from './QualityGateExecutionFlow.jsx'
-import { QualityGateHistoryTrend } from './QualityGateEvidenceCharts.jsx'
 
 const { Text, Title } = Typography
 
-export function LocalDiagnosticsActions({
+const readSelection = (_, params, signal) => createDevTestingOperationClient().plan({ signal })
+
+function PlanDistribution({ plan }) {
+  const scopes = plannedChecks(plan)
+  const rows = scopes.filter(({ checks, reviews }) => checks || reviews)
+  const combined = scopes.filter(({ checks, reviews }) => !checks && !reviews)
+  const max = Math.max(1, ...rows.map(({ checks, reviews }) => checks + reviews))
+  return (
+    <div className="erp-dev-diagnosis-scopes" role="group" aria-label="本次选测分布">
+      {rows.map(({ key, label, checks, reviews }) => (
+        <div key={key}>
+          <strong>{label}</strong>
+          <span aria-hidden="true">
+            <i style={{ width: `${100 * checks / max}%` }} />
+            <i style={{ width: `${100 * reviews / max}%` }} />
+          </span>
+          <span>{[checks && `${checks} 项检查`, reviews && `${reviews} 项专项核对`].filter(Boolean).join(' · ')}</span>
+        </div>
+      ))}
+      {combined.length ? <Text type="secondary">涉及但没有单列检查 · {combined.map(({ label }) => label).join('、')}</Text> : null}
+      <Text type="secondary">蓝色为计划检查，橙色为专项核对。执行结果以同版回执为准。</Text>
+    </div>
+  )
+}
+
+export function LocalDiagnosticsSummary({
   context,
   summary,
   initialLoading,
-  canRun,
-  actionProfile,
-  profile,
-  onProfileChange,
-  onStart,
+  operation,
+  refreshing,
+  summaryError,
+  revision,
 }) {
+  const [showPlan, setShowPlan] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
-  const helpRef = useRef(null)
-  const lastDuration = profileDuration(summary, profile)
+  const helpFocus = useWorkbenchDrawerFocus()
+  const selection = useWorkbenchRead(readSelection, DEV_TESTING_OPERATION_PLAN_API_PATH, String(revision))
+  const result = diagnosticVerdict({
+    summary,
+    operation,
+    plan: selection.data,
+    failed: Boolean(summaryError),
+    pending: initialLoading || refreshing,
+    planFailed: Boolean(selection.error),
+  })
   return (
-    <WorkbenchSection className="erp-dev-quality-actions" aria-label="本机质量诊断操作">
+    <WorkbenchSection flat className="erp-dev-quality-summary" aria-label="本机诊断概览">
       <WorkbenchToolbar
-        className="erp-dev-quality-actions__buttons"
+        className="erp-dev-quality-conclusion"
         tools={(
-          <Button ref={helpRef} type="text" icon={<QuestionCircleOutlined aria-hidden="true" />} onClick={() => setHelpOpen(true)}>
-            运行说明
-          </Button>
+          <Button
+            type="text"
+            size="small"
+            aria-label="诊断说明"
+            aria-haspopup="dialog"
+            title="诊断说明"
+            icon={<QuestionCircleOutlined aria-hidden="true" />}
+            onClick={(event) => { helpFocus.remember(event.currentTarget); setHelpOpen(true) }}
+          />
         )}
       >
-        <label htmlFor="quality-diagnostic-profile">诊断范围</label>
-        <Select
-          allowClear={false /* 不可清空：诊断执行必须明确严格或完整范围。 */}
-          placeholder="诊断范围"
-          id="quality-diagnostic-profile"
-          aria-label="诊断范围"
-          value={profile}
-          disabled={initialLoading || Boolean(actionProfile) || summary?.busy?.active}
-          onChange={onProfileChange}
-          options={[
-            { value: 'strict', label: '严格诊断' },
-            { value: 'full', label: '完整诊断' },
-          ]}
-        />
-        <Button
-          type="primary"
-          aria-label={profile === 'strict' ? '运行本机严格诊断' : '运行本机完整诊断'}
-          disabled={!canRun}
-          loading={Boolean(actionProfile)}
-          onClick={() => onStart(profile)}
-        >
-          运行诊断
-        </Button>
-        {!initialLoading && summary?.environment?.disposableDatabaseReady ? (
-          <Text className="erp-dev-quality-actions__ready"><CheckCircleOutlined aria-hidden="true" /> 环境就绪</Text>
-        ) : null}
-        {Number.isFinite(lastDuration) ? (
-          <Text type="secondary">上次耗时 {formatQualityGateDuration(lastDuration)}</Text>
-        ) : null}
+        <Space wrap size={[10, 4]}>
+          <Tag color={result.tone}>{result.title}</Tag>
+          <Text>{result.advice}</Text>
+        </Space>
       </WorkbenchToolbar>
+      {result.plan ? (
+        <WorkbenchToolbar tools={result.plan.changedCount ? (
+          <Button size="small" type="link" aria-expanded={showPlan} onClick={() => setShowPlan(!showPlan)}>
+            {showPlan ? '收起选测范围' : '查看选测范围'}
+          </Button>
+        ) : null}
+        >
+          <WorkbenchFacts items={[
+            { label: '改动文件', value: result.plan.changedCount },
+            { label: '计划检查', value: result.plan.commands.length },
+            { label: '专项核对', value: result.plan.followUps.length },
+          ]}
+          />
+        </WorkbenchToolbar>
+      ) : selection.error ? <Text type="warning">选测范围读取失败，请刷新。</Text> : null}
+      {showPlan && result.plan?.changedCount ? <PlanDistribution plan={result.plan} /> : null}
       {context}
       <Drawer
-        title="诊断运行说明"
+        title="诊断说明"
         width={800}
         open={helpOpen}
-        onClose={() => setHelpOpen(false)}
-        afterOpenChange={(open) => { if (!open) helpRef.current?.focus({ preventScroll: true }) }}
+        onClose={() => { helpFocus.close(); setHelpOpen(false) }}
+        afterOpenChange={helpFocus.afterOpenChange}
         destroyOnHidden
       >
         <ManagedDatabaseLifecycleGuide description={(
-          <div className="erp-dev-quality-actions__environment">
-            <Text>
-              {profile === 'strict'
-                ? '严格诊断在完整检查前增加工具链、Shell 和 YAML 检查。'
-                : '完整诊断运行共用检查主路径。'}
-            </Text>
+          <div className="erp-dev-quality-summary__environment">
+            <Text>Codex 在会话中按改动核对已有结果、补测和排错。需要完整诊断时，Codex 会先在会话中请求授权。</Text>
+            <Text>严格诊断在完整诊断前增加工具链、Shell 和 YAML 检查。</Text>
             {summary?.environment ? <Text type="secondary">{summary.environment.message}</Text> : null}
           </div>
         )}
@@ -112,50 +139,51 @@ export function LocalDiagnosticsActions({
   )
 }
 
-function renderHistoryEvidence(row) {
-  return (
-    <>
-      <Text type="secondary">记录版本 {shortCommit(row.repository.commit)} · {row.repository.dirty ? '未提交改动' : '干净版本'}</Text>
-      <TechnicalDetails operation={row} />
-    </>
-  )
-}
-
 export function RunView({
+  stale,
+  requestedId,
   summary,
   operation,
-  previewProfile,
-  actionProfile,
-  onCancel,
-  cancelButtonRef,
   standalone = false,
 }) {
-  const [technicalOpen, setTechnicalOpen] = useState(false)
-  const technicalRef = useRef(null)
-  const profile = operation?.profile || previewProfile
-  const stages = operation ? deriveStages(summary, operation) : previewStages(summary, profile)
-  const cancellable = operation && ['queued', 'running'].includes(operation.status)
+  const [openRecord, setOpenRecord] = useState(null)
+  const drawerFocus = useWorkbenchDrawerFocus()
   const active = Boolean(operation && DEV_QUALITY_GATE_ACTIVE_STATUSES.includes(operation.status))
+  const stages = active ? deriveStages(summary, operation) : []
   const evidence = terminalEvidence(operation)
-  const progress = operation ? stageProgress(stages) : 0
+  const progress = active ? stageProgress(stages) : 0
+  const historyTitle = standalone ? '服务端最近诊断' : '本机最近诊断'
   const history = (summary?.operations || []).slice(0, 20)
-  const [selectedHistoryID, setSelectedHistoryID] = useState(null)
-  const selectedHistory = history.find(({ id }) => id === selectedHistoryID)
+  const historical = operation?.displayContext === 'history'
+  const showCurrent = !stale && operation && !historical
+  const selected = openRecord?.current
+    ? showCurrent && operation.id === openRecord.id && operation
+    : history.find(({ id }) => id === openRecord?.id)
+  const open = (row, trigger = document.activeElement, current = false) => {
+    drawerFocus.remember(trigger)
+    setOpenRecord({ current, id: row.id })
+  }
   const historyColumns = [
     {
       align: 'left',
       title: '诊断 / 时间',
       dataIndex: 'profile',
       key: 'profile',
+      width: '30%',
       render: (rowProfile, row) => (
         <div className="erp-dev-quality-history__identity">
-          <Button type="link" aria-haspopup="dialog" onClick={() => setSelectedHistoryID(row.id)}>{rowProfile === 'strict' ? '严格诊断' : '完整诊断'}</Button>
+          <Button type="link" aria-haspopup="dialog" onClick={(event) => open(row, event.currentTarget)}>{rowProfile === 'strict' ? '严格诊断' : '完整诊断'}</Button>
           <DevTimestamp value={row.finishedAt || row.updatedAt} missing="时间未证明" />
         </div>
       ),
     },
     {
       align: 'left',
+      title: '记录版本',
+      key: 'version',
+      render: (_, row) => <Text code>{shortCommit(row.repository.commit)}{row.repository.dirty ? ' · 未提交' : ''}</Text>,
+    },
+    {
       title: '结果',
       key: 'status',
       render: (_, row) => <OperationStatusTag operation={row} />,
@@ -163,99 +191,93 @@ export function RunView({
     {
       title: '耗时',
       key: 'duration',
+      width: '22%',
       render: (_, row) => formatQualityGateDuration(operationDuration(row)),
     },
   ]
 
   return (
     <div className="erp-dev-quality-run-view">
-      <WorkbenchSection className="erp-dev-quality-operation" aria-live="polite" aria-label="诊断结果与执行轨道">
-        <div className="erp-dev-quality-operation__heading">
-          <Space size={8} wrap>
-            <Title level={2}>{operation ? getQualityGateProfileLabel(operation.profile, standalone) : '诊断结果'}</Title>
-            {operation ? <OperationStatusTag operation={operation} /> : <Text type="secondary">{summary ? '尚未运行' : '正在读取'}</Text>}
-            {operation?.displayContext === 'current-proof' ? <Tag className="erp-dev-accent-tag">当前正式回执</Tag> : null}
-            {operation?.displayContext === 'history' ? <Text type="secondary">历史版本，不代表当前工作区</Text> : null}
-          </Space>
-          <Space size={8}>
-            {cancellable ? (
-              <Button ref={cancelButtonRef} icon={<StopOutlined aria-hidden="true" />} danger onClick={() => onCancel(operation)}>
-                取消运行
-              </Button>
-            ) : null}
-            {operation ? (
-              <Button ref={technicalRef} type="text" onClick={() => setTechnicalOpen(true)}>技术详情</Button>
-            ) : null}
-          </Space>
-        </div>
-        {operation ? (
-          <>
-            <WorkbenchFacts
-              className="erp-dev-quality-operation__facts"
-              items={[
-                { label: active ? '已运行' : '总耗时', value: formatQualityGateDuration(operationDuration(operation)) },
-                { label: active ? '开始时间' : operationUpdateAction(operation), value: <DevTimestamp value={active ? operation.createdAt : operation.finishedAt || operation.updatedAt} missing="时间未证明" /> },
-                { label: '记录版本', value: `${shortCommit(operation.repository.commit)}${operation.repository.dirty ? ' · 未提交' : ''}` },
-              ]}
-            />
-            {active ? (
-              <>
-                <WorkbenchFacts items={[
+      {showCurrent ? (
+        <WorkbenchSection flat className="erp-dev-quality-operation" aria-live="polite" aria-label="本次诊断结果">
+          <div className="erp-dev-quality-operation__heading">
+            <Space size={8} wrap>
+              <Title level={2}>{getQualityGateProfileLabel(operation.profile, standalone)}</Title>
+              <OperationStatusTag operation={operation} />
+              {operation?.displayContext === 'current-proof' ? <Tag className="erp-dev-accent-tag">当前正式回执</Tag> : null}
+            </Space>
+            <Button aria-haspopup="dialog" onClick={(event) => open(operation, event.currentTarget, true)}>诊断详情</Button>
+          </div>
+          <WorkbenchFacts
+            className="erp-dev-quality-operation__facts"
+            items={[
+              { label: active ? '已运行' : '总耗时', value: formatQualityGateDuration(operationDuration(operation)) },
+              { label: active ? '开始时间' : operationUpdateAction(operation), value: <DevTimestamp value={active ? operation.createdAt : operation.finishedAt || operation.updatedAt} missing="时间未证明" /> },
+              { label: '记录版本', value: `${shortCommit(operation.repository.commit)}${operation.repository.dirty ? ' · 未提交' : ''}` },
+            ]}
+          />
+          {active ? (
+            <>
+              <WorkbenchFacts
+                items={[
                   { label: '当前阶段', value: currentStageLabel(stages, operation) },
+                  { label: '阶段已结束', value: stages.length ? `${completedStageCount(stages)} / ${stages.length}` : '未记录' },
                   { label: '预计剩余', value: estimatedRemaining(summary, operation) },
                 ]}
-                />
-                <Progress percent={progress} status="active" aria-label={`${getQualityGateProfileLabel(operation.profile, standalone)}进度 ${progress}%`} />
-              </>
-            ) : (
-              <WorkbenchFacts
-                className="erp-dev-quality-operation__evidence"
-                items={[
-                  { label: '正式回执', value: evidence.receipt.label },
-                  { label: '资源清理', value: <Text type={evidence.cleanup.status === 'failed' ? 'danger' : undefined}>{evidence.cleanup.label}</Text> },
-                ]}
               />
-            )}
-            {operation.firstFailure ? (
-              <WorkbenchNotice tone="error" title={`第一失败：${operation.firstFailure}`} />
-            ) : !['passed', 'running', 'queued'].includes(operation.status) ? (
-              <Text>{operation.message}</Text>
-            ) : null}
-          </>
-        ) : null}
-        <GateExecutionFlow key={operation?.id || profile} summary={summary} operation={operation} profile={profile} standalone={standalone} />
-      </WorkbenchSection>
-
-      <WorkbenchSection className="erp-dev-quality-history" title={standalone ? '服务端最近诊断' : '本机最近诊断'} tools={<Text type="secondary">{history.length} 条</Text>}>
-        <Table
-          rowKey="id"
-          size="small"
-          pagination={{ pageSize: 5, showSizeChanger: false, hideOnSinglePage: true }}
-          dataSource={history}
-          columns={historyColumns}
-          locale={{ emptyText: '尚无运行记录' }}
-        />
-        <Drawer title="历史诊断回执" width={860} open={Boolean(selectedHistory)} onClose={() => setSelectedHistoryID(null)} destroyOnHidden>
-          {selectedHistory ? renderHistoryEvidence(selectedHistory) : null}
-        </Drawer>
-        {history.length ? (
-          <section className="erp-dev-reading-section erp-dev-quality-history-analysis">
-            <h3>耗时分析</h3>
-            <StageDurationComposition stages={stages} />
-            <QualityGateHistoryTrend operations={summary?.operations || []} operation={operation} />
-          </section>
-        ) : null}
-      </WorkbenchSection>
-      {actionProfile ? <Text className="erp-dev-quality-action-status">正在启动{getQualityGateProfileLabel(actionProfile, standalone)}</Text> : null}
+              {stages.length > 0 && <Progress percent={progress} status="active" aria-label={`${getQualityGateProfileLabel(operation.profile, standalone)}进度 ${progress}%`} />}
+            </>
+          ) : (
+            <WorkbenchFacts
+              className="erp-dev-quality-operation__evidence"
+              items={[
+                { label: '正式回执', value: evidence.receipt.label },
+                { label: '资源清理', value: <Text type={evidence.cleanup.status === 'failed' ? 'danger' : undefined}>{evidence.cleanup.label}</Text> },
+              ]}
+            />
+          )}
+          {operation.firstFailure ? (
+            <WorkbenchNotice tone="error" title={`第一失败：${operation.firstFailure}`} />
+          ) : !['passed', 'running', 'queued'].includes(operation.status) ? (
+            <Text>{operation.message}</Text>
+          ) : null}
+        </WorkbenchSection>
+      ) : summary && !stale ? (
+        <Text type="secondary">{historical ? '当前工作区没有匹配的诊断记录。历史结果仅供追溯。' : '暂无诊断记录。'}</Text>
+      ) : null}
+      {history.length ? (
+        <details className="erp-dev-quality-history" open={standalone || (historical && requestedId === operation.id) || undefined}>
+          <summary>{historyTitle}（{history.length}）</summary>
+          <WorkbenchRecordList
+            embeddedTitle="诊断回执"
+            scroll={{ x: 650 }}
+            rowKey="id"
+            onOpen={(row) => open(row)}
+            recordLabel={(row) => row.profile === 'strict' ? '严格诊断' : '完整诊断'}
+            actionLabel="查看诊断回执"
+            pagination={{ pageSize: 5, showSizeChanger: false, hideOnSinglePage: true }}
+            dataSource={history}
+            columns={historyColumns}
+            emptyDescription="尚无运行记录"
+          />
+        </details>
+      ) : null}
       <Drawer
-        title="诊断技术详情"
-        width={680}
-        open={technicalOpen && Boolean(operation)}
-        onClose={() => setTechnicalOpen(false)}
-        afterOpenChange={(open) => { if (!open) technicalRef.current?.focus({ preventScroll: true }) }}
+        title={openRecord?.current ? '诊断详情' : '历史诊断回执'}
+        width={900}
+        open={Boolean(selected)}
+        onClose={() => { drawerFocus.close(); setOpenRecord(null) }}
+        afterOpenChange={drawerFocus.afterOpenChange}
         destroyOnHidden
       >
-        <TechnicalDetails operation={operation} />
+        {selected ? (
+          <div className="erp-workbench-stack">
+            <Text>记录版本 {shortCommit(selected.repository.commit)} · {selected.repository.dirty ? '未提交改动' : '干净版本'}</Text>
+            {selected.firstFailure ? <Text type="danger">{selected.firstFailure}</Text> : null}
+            <GateExecutionFlow key={selected.id} summary={summary} operation={selected} profile={selected.profile} stages={deriveStages(summary, selected)} standalone={standalone} />
+            <TechnicalDetails operation={selected} />
+          </div>
+        ) : null}
       </Drawer>
     </div>
   )

@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from 'antd'
 import { DIAGRAM_DOMAINS } from '../../common/components/diagram/diagramSemantics.mjs'
+import { WorkbenchDiagramCanvas } from './WorkbenchDiagramCanvas.jsx'
 import { ARCHITECTURE_LAYER_GROUPS, parseDevDocsDiagram } from './devDocsDiagram.mjs'
 
 const DIAGRAM_TONES = {
@@ -292,19 +293,18 @@ function NodeDiagram({ diagram }) {
   )
 }
 
-export function DevDocsDiagram({ source, selectedLayer, onSelectLayer, activePath, onPathChange, onShowScenario, showCaption = true }) {
+export function DevDocsDiagram({ source, ViewControls, selectedLayer, onSelectLayer, activePath, onPathChange, onShowScenario, showCaption = true }) {
   let diagram
   try {
     diagram = parseDevDocsDiagram(source)
-  } catch (error) {
+  } catch {
     return (
       <figure className="erp-doc-diagram erp-doc-diagram--invalid">
-        <figcaption>图示声明有误。{error.message}。</figcaption>
-        <pre><code>{source}</code></pre>
+        <figcaption>图示无法显示，请查阅本节说明。</figcaption>
       </figure>
     )
   }
-  return (
+  const drawing = (
     <figure className="erp-doc-diagram" data-doc-diagram={diagram.kind} style={DIAGRAM_TONES} aria-label={showCaption ? undefined : diagram.title}>
       {showCaption && <figcaption>{diagram.title}</figcaption>}
       {diagram.kind === 'architecture'
@@ -321,8 +321,10 @@ export function DevDocsDiagram({ source, selectedLayer, onSelectLayer, activePat
         : <NodeDiagram diagram={diagram} />}
     </figure>
   )
-}
-
-export function renderDevDocsFence(language, content) {
-  return language === 'erp-diagram' ? <DevDocsDiagram source={content} /> : undefined
+  if (!ViewControls) return drawing
+  return (
+    <WorkbenchDiagramCanvas ViewControls={ViewControls} title={diagram.title} layout="inline" directionBreakpoint={diagram.integration ? 720 : 592}>
+      {drawing}
+    </WorkbenchDiagramCanvas>
+  )
 }

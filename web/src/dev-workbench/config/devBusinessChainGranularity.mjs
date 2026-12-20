@@ -115,24 +115,16 @@ const SPLITS = {
   ],
   'packaging_confirmation:posts_fact:packaging_execution': [
     part('start', '开始查货包装工序', ['warehouse'], {
+      preconditions: [state('fact.production_packaging_confirmation', 'CONFIRMED')],
       transitions: [transition(wip, 'PLANNED->IN_PROGRESS')],
       command: 'ProductionWIPUsecase.StartProductionWIPOperation',
-      condition: '包装用料已确认，当前冻结路线的工序前置条件满足。',
+      condition: '查货后开始包装。同一生产行的包材要求和版本已由业务确认，包装批已安排本厂办理。',
     }),
     part('complete', '完成查货包装工序', ['warehouse'], {
-      transitions: [
-        transition(wip, 'IN_PROGRESS->WAITING_QUALITY'),
-        transition(wip, 'IN_PROGRESS->ACCEPTED'),
-      ],
+      transitions: [transition(wip, 'IN_PROGRESS->ACCEPTED')],
       command: 'ProductionWIPUsecase.CompleteProductionWIPOperation',
       condition:
-        '完成正在执行的包装工序；冻结路线要求质量关口时进入待检，否则直接接收。这是两个互斥出口。',
-      optionalNext: true,
-    }),
-    part('quality', '判定包装工序质量', ['quality'], {
-      transitions: [transition(wip, 'WAITING_QUALITY->ACCEPTED')],
-      command: 'updateProductionWIPBatchQualityStatus',
-      condition: '仅冻结路线要求质量关口时进入；判定结果随质检事务回写。',
+        '仓库确认正在进行的包装已完成，固定路线的包装批直接进入已接收，按绑定的收仓单释放可发货数量。实际出货另办。',
     }),
   ],
 }

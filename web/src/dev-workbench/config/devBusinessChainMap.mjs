@@ -116,14 +116,12 @@ export function showBusinessChainWhole(
       chainKey,
       focusId: null,
       visibleIds: [...ids],
-      hiddenNodes: [],
-      hiddenEdges: [],
     }),
     library
   )
 }
 
-export function addBusinessChainMapNode(draft, library, id, position) {
+export function addBusinessChainMapNode(draft, library, id) {
   const map = businessChainMapState(draft, library)
   const cached = draft.nodes.find((node) => node.id === id)
   const adjacent = [...library.explorationRelations, ...library.relations].find(
@@ -142,17 +140,10 @@ export function addBusinessChainMapNode(draft, library, id, position) {
         x: 536 + (map.visibleIds.length % 3) * 252,
         y: 192 + Math.floor(map.visibleIds.length / 3) * 144,
       }
-  const basePosition = map.focusPositions ? null : position
   const next = mergeRegion(
     draft,
     {
-      nodes: [
-        cached || {
-          id,
-          ...(basePosition || automatic),
-          ...(basePosition ? { manual: true } : {}),
-        },
-      ],
+      nodes: [cached || { id, ...automatic }],
       edges: [],
     },
     {
@@ -165,15 +156,9 @@ export function addBusinessChainMapNode(draft, library, id, position) {
         : library.byId.get(id).chainKey,
       focusId: id,
       visibleIds: unique([...map.visibleIds, id]),
-      hiddenNodes: (map.hiddenNodes || []).filter((nodeId) => nodeId !== id),
     }
   )
-  return ensureBusinessChainMapLayout(
-    map.focusPositions && position
-      ? withFocusPositions(next, focusPositionsById(next.map).set(id, position))
-      : next,
-    library
-  )
+  return ensureBusinessChainMapLayout(next, library)
 }
 
 export function focusBusinessChainMap(
@@ -235,60 +220,18 @@ export function expandBusinessChainMap(
   )
 }
 
-function directionRoots(draft, library, direction) {
+// 只补出点选的目标。跨越多步的引用没有直接连线，按目标自身的局部范围查看。
+export function revealBusinessChainNode(draft, library, originId, targetId) {
   const map = businessChainMapState(draft, library)
-  if (!map.focusId) return map.visibleIds
-  const visible = new Set(map.visibleIds)
-  const visited = new Set([map.focusId])
-  const queue = [map.focusId]
-  for (const id of queue) {
-    for (const edge of businessChainNeighbors(library, id, direction)) {
-      const next = direction === 'upstream' ? edge.from : edge.to
-      if (visible.has(next) && !visited.has(next)) {
-        visited.add(next)
-        queue.push(next)
-      }
-    }
-  }
-  return queue
-}
-
-// Follow the chosen direction from the focus; an input document must not open unrelated sibling branches.
-export function growBusinessChainMap(draft, library, direction) {
-  const roots = directionRoots(draft, library, direction)
-  let next = draft
-  for (const id of roots) {
-    next = expandBusinessChainMap(next, library, id, direction)
-  }
-  return next
-}
-
-export function businessChainMapCanGrow(draft, library, direction) {
-  const visible = new Set(businessChainMapState(draft, library).visibleIds)
-  return directionRoots(draft, library, direction).some((id) =>
-    businessChainNeighbors(library, id, direction).some(
-      (edge) => !visible.has(direction === 'upstream' ? edge.from : edge.to)
+  const loaded = map.visibleIds.includes(targetId)
+  if (!loaded) {
+    const adjacent = ['upstream', 'downstream'].some((side) =>
+      businessChainNeighbors(library, originId, side).some(({ from, to }) => (side === 'upstream' ? from : to) === targetId)
     )
-  )
-}
-
-export function businessChainMapCanCollapseGrowth(draft, library) {
-  const map = businessChainMapState(draft, library)
-  if (map.scope !== 'whole') return false
-  const defaultIds = new Set(wholeScopeIds(library, map.chainKey))
-  return map.visibleIds.some((id) => !defaultIds.has(id))
-}
-
-export function collapseBusinessChainMapGrowth(draft, library) {
-  if (!businessChainMapCanCollapseGrowth(draft, library)) return draft
-  const map = businessChainMapState(draft, library)
-  return {
-    ...draft,
-    map: {
-      ...map,
-      visibleIds: wholeScopeIds(library, map.chainKey),
-    },
+    if (!adjacent) return focusBusinessChainMap(draft, library, targetId)
   }
+  const next = loaded ? draft : expandBusinessChainMap(draft, library, originId, 'both', targetId)
+  return { ...next, map: { ...next.map, expandedNodes: unique([...map.expandedNodes, targetId]) } }
 }
 
 function detailedRegion(draft, library, loadedOnly = false) {
@@ -334,26 +277,10 @@ function detailedRegion(draft, library, loadedOnly = false) {
       edges.set(pair(edge), { from: edge.from, to: edge.to, kind: 'known' })
     }
   }
-  const hidden = new Set(
-    businessChainMapState(draft, library).hiddenEdges || []
-  )
-  const hiddenNodes = new Set(
-    businessChainMapState(draft, library).hiddenNodes || []
-  )
   return {
     ...scope,
-    nodes: [...ids]
-      .filter((id) => !hiddenNodes.has(id))
-      .map(
-        (id) =>
-          draft.nodes.find((node) => node.id === id) || { id, x: 32, y: 48 }
-      ),
-    edges: [...edges.values()].filter(
-      (edge) =>
-        !hidden.has(pair(edge)) &&
-        !hiddenNodes.has(edge.from) &&
-        !hiddenNodes.has(edge.to)
-    ),
+    nodes: [...ids].map((id) => draft.nodes.find((node) => node.id === id) || { id, x: 32, y: 48 }),
+    edges: [...edges.values()],
   }
 }
 
@@ -410,9 +337,9 @@ function projectVisibleBusinessChainMap(draft, library, map, mode, overviewView)
     map.expandedNodes
   )
   if (wholeDetail) {
-    return { ...projectSalesAcceptance(raw, library, undefined, true), wholeDetail: true, salesAcceptance: false }
+    return { ...projectSalesAcceptance(raw, library, true), wholeDetail: true, salesAcceptance: false }
   }
-  const graph = salesScope ? projectSalesAcceptance(raw, library, draft.presentation?.salesAcceptanceVariant) : raw
+  const graph = salesScope ? projectSalesAcceptance(raw, library) : raw
   if (mode !== 'overview') return graph
   const chains = visibleChains(map, library)
   const summaries = chains.map((key, index) => ({
@@ -431,9 +358,11 @@ function projectVisibleBusinessChainMap(draft, library, map, mode, overviewView)
         isBusinessChainStep(library.byId.get(id))
     ).length,
   }))
-  const overviewRelations = map.scope === 'whole' && map.chainKey === 'all'
-    ? overviewView === 'all' ? library.overview.relations : businessChainOverviewMainRelations(library.overview)
-    : []
+  const overviewRelations = map.scope !== 'whole' || map.chainKey !== 'all'
+    ? []
+    : !overviewView || overviewView === 'main'
+      ? businessChainOverviewMainRelations(library.overview)
+      : library.overview.relations.filter((edge) => overviewView === 'all' || businessChainRelationLayer(edge) === overviewView)
   return {
     nodes: summaries,
     edges: overviewRelations
@@ -455,7 +384,7 @@ function projectVisibleBusinessChainMap(draft, library, map, mode, overviewView)
 }
 
 // Only the whole-chain reading combines variants. Draft IDs, edits and source paths stay concrete.
-function projectSalesAcceptance(graph, library, variant, autoLayout = false) {
+function projectSalesAcceptance(graph, library, autoLayout = false) {
   const definitions = new Set(library.salesAcceptanceVariants.map(({ key }) => key))
   const groups = new Map()
   const visibleId = new Map()
@@ -468,7 +397,6 @@ function projectSalesAcceptance(graph, library, variant, autoLayout = false) {
       visibleId.set(node.id, node.id)
       continue
     }
-    if (variant && variant !== definition) continue
     // A shared card preserves the command and responsibility. Its original IDs retain each variant's ports.
     const display = { ...item.source }
     delete display.ports
@@ -504,7 +432,7 @@ function projectSalesAcceptance(graph, library, variant, autoLayout = false) {
       }
     }
   }
-  return { ...graph, nodes, edges: visibleEdges, salesAcceptance: true }
+  return { ...graph, nodes, edges: visibleEdges, visibleId, salesAcceptance: true }
 }
 
 export function projectBusinessChainMap(draft, library, mode = 'mainline', { automaticLayout = false, overviewView } = {}) {
@@ -516,7 +444,7 @@ export function projectBusinessChainMap(draft, library, mode = 'mainline', { aut
   const readingWholeChain = automaticLayout && map.scope === 'whole' && map.chainKey !== 'all' && mode !== 'overview'
   const layout = draft.presentation?.layout ?? (readingWholeChain ? DEFAULT_BUSINESS_CHAIN_LAYOUT : undefined)
   if (layout && (readingWholeChain || graph.salesAcceptance) && !draft.nodes.some((node) => node.manual && map.visibleIds.includes(node.id))) {
-    // Use the finest graph as the coordinate source across granularities, including restored drafts.
+    // Use the finest graph as the coordinate source across granularities, including restored views.
     const full = mode === 'all' ? graph : projectVisibleBusinessChainMap(draft, library, map, 'all')
     const positions = arrangeBusinessChainReading(full, library, layout)
     return { ...graph, nodes: graph.nodes.map((node) => ({ ...node, ...positions.get(node.id) })) }
@@ -568,40 +496,6 @@ function extendFocusPositions(draft, library) {
   return withFocusPositions(draft, positions)
 }
 
-export function hideBusinessChainMapEdges(draft, library, pairs) {
-  const map = businessChainMapState(draft, library)
-  const hidden = new Set([...(map.hiddenEdges || []), ...pairs])
-  return {
-    ...draft,
-    edges: draft.edges.filter((edge) => !hidden.has(pair(edge))),
-    map: { ...map, hiddenEdges: [...hidden] },
-  }
-}
-
-export function removeBusinessChainMapNode(draft, library, id) {
-  const map = businessChainMapState(draft, library)
-  return {
-    ...draft,
-    nodes: draft.nodes.filter((node) => node.id !== id),
-    edges: draft.edges.filter((edge) => edge.from !== id && edge.to !== id),
-    map: {
-      ...map,
-      scope: 'local',
-      focusId: map.focusId === id ? null : map.focusId,
-      visibleIds: map.visibleIds.filter((item) => item !== id),
-      expandedNodes: map.expandedNodes.filter((item) => item !== id),
-      hiddenNodes: unique([...(map.hiddenNodes || []), id]),
-      ...(map.focusPositions
-        ? {
-            focusPositions: map.focusPositions.filter(
-              (placed) => placed.id !== id
-            ),
-          }
-        : {}),
-    },
-  }
-}
-
 export function arrangeBusinessChainMap(draft, library, mode, layout = draft.presentation?.layout ?? DEFAULT_BUSINESS_CHAIN_LAYOUT) {
   const map = businessChainMapState(draft, library)
   const graph = projectBusinessChainMap(draft, library, mode === 'overview' ? mode : 'all')
@@ -615,7 +509,7 @@ export function arrangeBusinessChainMap(draft, library, mode, layout = draft.pre
   return {
     ...draft,
     nodes: draft.nodes.map((node) =>
-      positions.has(node.id) ? { id: node.id, ...positions.get(node.id) } : node
+      positions.has(node.id) ? { id: node.id, ...(node.description && { description: node.description }), ...positions.get(node.id) } : node
     ),
     map: {
       ...map,
@@ -656,24 +550,6 @@ export function parseBusinessChainMap(map, library, ids) {
     return [...values]
   }
   const chainKeys = new Set(library.chains.map(({ value }) => value))
-  const hiddenEdges = strings(
-    map.hiddenEdges || [],
-    new Set(
-      (map.hiddenEdges || []).filter((key) => {
-        try {
-          const parts = JSON.parse(key)
-          return (
-            Array.isArray(parts) &&
-            parts.length === 2 &&
-            parts[0] !== parts[1] &&
-            parts.every((id) => library.byId.has(id))
-          )
-        } catch {
-          return false
-        }
-      })
-    )
-  )
   const positions = (items, allowed, allowManual = false) => {
     if (!Array.isArray(items)) {
       throw new Error('Invalid map layout')
@@ -702,10 +578,6 @@ export function parseBusinessChainMap(map, library, ids) {
     visibleIds: strings(map.visibleIds, ids),
     expandedNodes: strings(map.expandedNodes, ids),
     summaries: positions(map.summaries, chainKeys, true),
-    ...(map.hiddenEdges ? { hiddenEdges } : {}),
-    ...(map.hiddenNodes
-      ? { hiddenNodes: strings(map.hiddenNodes, new Set(library.byId.keys())) }
-      : {}),
     ...(map.focusPositions !== undefined
       ? {
           focusPositions: positions(

@@ -4,6 +4,8 @@ export const WORKFLOW_TASK_ACTION_STEPS = Object.freeze({
   confirm: '结果回执',
 })
 
+export const MOBILE_STEP_KEYS = Object.freeze({ context: 'detail', action: 'process', confirm: 'result' })
+
 const WORKFLOW_TASK_ACTION_STEP_KEYS = Object.keys(WORKFLOW_TASK_ACTION_STEPS)
 
 export const WORKFLOW_TASK_COLLABORATION_ACTIONS = Object.freeze({

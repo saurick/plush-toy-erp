@@ -168,7 +168,18 @@ func (r *purchaseOrderRepo) GetPurchaseOrder(ctx context.Context, id int) (*biz.
 }
 
 func (r *purchaseOrderRepo) ListPurchaseOrders(ctx context.Context, filter biz.PurchaseOrderFilter) ([]*biz.PurchaseOrder, int, error) {
-	query := r.purchaseOrderListQuery(filter)
+	client := r.data.postgres
+	var snapshot *readSnapshot
+	if filter.IncludeReceiptProgress {
+		var err error
+		snapshot, err = beginReadSnapshot(ctx, r.data)
+		if err != nil {
+			return nil, 0, err
+		}
+		defer snapshot.Rollback()
+		client = snapshot.client
+	}
+	query := purchaseOrderListQuery(client, filter)
 	total, err := query.Clone().Count(ctx)
 	if err != nil {
 		return nil, 0, err
@@ -181,14 +192,25 @@ func (r *purchaseOrderRepo) ListPurchaseOrders(ctx context.Context, filter biz.P
 		return nil, 0, err
 	}
 	orders := entPurchaseOrdersToBiz(rows)
-	if err := r.populatePurchaseOrderItemCounts(ctx, orders); err != nil {
+	if err := populatePurchaseOrderItemCounts(ctx, client, orders); err != nil {
 		return nil, 0, err
+	}
+	if snapshot != nil {
+		if err := r.populatePurchaseOrderReceiptSummaries(ctx, snapshot, orders, filter.ReceiptInspectionScope); err != nil {
+			return nil, 0, err
+		}
+		if err := snapshot.Commit(); err != nil {
+			return nil, 0, err
+		}
 	}
 	return orders, total, nil
 }
 
-func (r *purchaseOrderRepo) purchaseOrderListQuery(filter biz.PurchaseOrderFilter) *ent.PurchaseOrderQuery {
-	query := r.data.postgres.PurchaseOrder.Query()
+func purchaseOrderListQuery(client *ent.Client, filter biz.PurchaseOrderFilter) *ent.PurchaseOrderQuery {
+	query := client.PurchaseOrder.Query()
+	if filter.ID > 0 {
+		query = query.Where(purchaseorder.ID(filter.ID))
+	}
 	if filter.Keyword != "" {
 		query = query.Where(purchaseorder.Or(
 			businessDocumentKeyword("purchase", filter.Keyword),
@@ -216,11 +238,11 @@ func (r *purchaseOrderRepo) purchaseOrderListQuery(filter biz.PurchaseOrderFilte
 
 func (r *purchaseOrderRepo) CountPurchaseOrdersByStatus(ctx context.Context, filter biz.PurchaseOrderFilter) (map[string]int, error) {
 	filter.LifecycleStatus = ""
-	return scanBusinessStatusCounts(ctx, r.purchaseOrderListQuery(filter).
+	return scanBusinessStatusCounts(ctx, purchaseOrderListQuery(r.data.postgres, filter).
 		GroupBy(purchaseorder.FieldLifecycleStatus).Aggregate(ent.Count()).Scan)
 }
 
-func (r *purchaseOrderRepo) populatePurchaseOrderItemCounts(ctx context.Context, orders []*biz.PurchaseOrder) error {
+func populatePurchaseOrderItemCounts(ctx context.Context, client *ent.Client, orders []*biz.PurchaseOrder) error {
 	orderIDs := make([]int, 0, len(orders))
 	byID := make(map[int]*biz.PurchaseOrder, len(orders))
 	for _, order := range orders {
@@ -240,7 +262,7 @@ func (r *purchaseOrderRepo) populatePurchaseOrderItemCounts(ctx context.Context,
 		PurchaseOrderID int `json:"purchase_order_id,omitempty"`
 		Count           int `json:"count,omitempty"`
 	}
-	if err := r.data.postgres.PurchaseOrderItem.Query().
+	if err := client.PurchaseOrderItem.Query().
 		Where(purchaseorderitem.PurchaseOrderIDIn(orderIDs...)).
 		GroupBy(purchaseorderitem.FieldPurchaseOrderID).
 		Aggregate(ent.Count()).
@@ -448,6 +470,9 @@ func (r *purchaseOrderRepo) RejectPurchaseOrderForProcessCommand(
 	); err != nil {
 		return nil, err
 	}
+	if err := recordDocumentTransition(ctx, tx.Client(), "purchase_order", row.ID, "reject", current.LifecycleStatus, row.LifecycleStatus, actorID, reason); err != nil {
+		return nil, err
+	}
 	if _, err := recordProcessNodeDomainCommandResultWithClient(ctx, tx.Client(), record, actorID); err != nil {
 		return nil, err
 	}
@@ -534,6 +559,13 @@ func (r *purchaseOrderRepo) updatePurchaseOrderForProcessCommand(
 		if err != nil {
 			return nil, err
 		}
+	}
+	action := "submit"
+	if nextStatus == biz.PurchaseOrderStatusApproved {
+		action = "approve"
+	}
+	if err := recordDocumentTransition(ctx, tx.Client(), "purchase_order", row.ID, action, current.LifecycleStatus, row.LifecycleStatus, actorID, ""); err != nil {
+		return nil, err
 	}
 	if _, err := recordProcessNodeDomainCommandResultWithClient(ctx, tx.Client(), record, actorID); err != nil {
 		return nil, err

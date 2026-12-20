@@ -483,7 +483,7 @@ export const ROLE_HELP_GUIDES = Object.freeze([
       },
       {
         title: '核对系统操作',
-        description: '只读查看系统管理相关操作记录。',
+        description: '按权限核对账号、岗位、业务设置、单据变化和敏感访问。',
         path: '/erp/system/audit-logs',
         actionLabel: '打开操作记录',
       },

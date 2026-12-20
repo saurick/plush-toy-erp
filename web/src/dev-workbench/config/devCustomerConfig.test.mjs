@@ -11,7 +11,6 @@ import {
   DEV_CUSTOMER_CONFIG_QA_COMMAND,
   DEV_CUSTOMER_CONFIG_REGISTRY,
   DEV_CUSTOMER_CONFIG_ROUTE,
-  assertCustomerConfigReadbackRevision,
   buildCustomerConfigDevOverview,
   buildCustomerConfigDevOverviewFromSearch,
   buildCustomerMenuRuntimeSummary,
@@ -20,8 +19,6 @@ import {
   buildFieldNumberingDraftSummary,
   buildPrintTemplateFieldSummary,
   buildImportToolingSummary,
-  canCreateLocalCustomerDraft,
-  createDevCustomerConfigIdempotencyKey,
   isDevCustomerConfigEnabled,
   listRegisteredDevCustomerPackages,
   readDevCustomerKeyFromSearch,
@@ -51,10 +48,6 @@ function collectConsoleVisibleText(summary) {
     push(item.sourceLabel)
     push(item.nextAction)
   }
-  for (const item of summary.sourceReferences || []) {
-    push(item.label)
-    push(item.sourceLabel)
-  }
   for (const item of summary.validationChecks || []) {
     push(item.label)
     push(item.note)
@@ -67,30 +60,6 @@ test('devCustomerConfig: 只通过开发态独立路径暴露', () => {
   assert.equal(isDevCustomerConfigEnabled({ DEV: true }), true)
   assert.equal(isDevCustomerConfigEnabled({ DEV: false }), false)
   assert(!DEV_CUSTOMER_CONFIG_ROUTE.startsWith('/erp/'))
-})
-
-test('devCustomerConfig: 测试应用只接受与 manifest 完全一致的读回 revision', () => {
-  const session = { configRevision: 'yoyoosun-v7' }
-  assert.equal(
-    assertCustomerConfigReadbackRevision(session, 'yoyoosun-v7'),
-    session
-  )
-  assert.throws(
-    () =>
-      assertCustomerConfigReadbackRevision(
-        { configRevision: 'yoyoosun-v6' },
-        'yoyoosun-v7'
-      ),
-    /读回 revision 不一致/u
-  )
-  assert.throws(
-    () => assertCustomerConfigReadbackRevision({}, 'yoyoosun-v7'),
-    /实际 未返回/u
-  )
-  assert.throws(
-    () => assertCustomerConfigReadbackRevision(session, ''),
-    /清单缺少 revision/u
-  )
 })
 
 test('devCustomerConfig: 汇总已接前端运行时的 yoyoosun 菜单配置', () => {
@@ -256,7 +225,6 @@ test('devCustomerConfig: 样例草稿按自身配置检查、核对和预览', (
   assert.equal(overview.menuSummary.runtimeStatus, 'preview_only')
   assert(overview.menuSummary.sections.some(({ items }) => items.includes('suppliers')))
   assert.equal(overview.importSummary.canRunUiDryRun, false)
-  assert.equal(overview.importSummary.canApplyTestConfig, false)
   assert.equal(overview.importSummary.canCheckReleaseReadiness, false)
   const commands = overview.packageConsoleSummary.qaCommands.map(({ command }) => command)
   assert(commands.every((command) => command.includes(`--customer ${customerKey}`)))
@@ -291,12 +259,6 @@ test('devCustomerConfig: 草稿品牌与菜单只使用同一客户的本机前�
   assert.equal(matched.brand.companyName, '草稿客户品牌')
   assert(!matched.sections.some(({ items }) => items.includes('suppliers')))
   assert.equal(matched.itemLabels.customers, '往来客户')
-})
-
-test('devCustomerConfig: 草稿创建入口只出现在本机开发服务', () => {
-  assert.equal(canCreateLocalCustomerDraft('127.0.0.1', { DEV: true }), true)
-  assert.equal(canCreateLocalCustomerDraft('192.168.0.30', { DEV: true }), false)
-  assert.equal(canCreateLocalCustomerDraft('127.0.0.1', { DEV: false }), false)
 })
 
 test('devCustomerConfig: JSON 草稿用同一文件核对候选值并预览菜单', (t) => {
@@ -372,19 +334,15 @@ test('devCustomerConfig: 字段编号配置保持 draft 且不放开边界', () 
 test('devCustomerConfig: 导入工具只作为 evidence / report gate', () => {
   const defaultSummary = buildImportToolingSummary()
   assert.equal(defaultSummary.canRunUiDryRun, false)
-  assert.equal(defaultSummary.canApplyTestConfig, false)
   assert.equal(defaultSummary.canCheckReleaseReadiness, false)
-  assert.equal(defaultSummary.testApply.status, 'blocked')
 
   const summary = buildImportToolingSummary('yoyoosun')
 
   assert.equal(summary.canExecuteRealImport, false)
   assert.equal(summary.writesBusinessData, false)
   assert.equal(summary.writesBusinessDataLabel, '不写业务数据')
-  assert.equal(summary.writesConfigControl, true)
-  assert.equal(summary.writesConfigControlLabel, '写客户配置控制面')
-  assert.equal(summary.executionBoundary, 'customer_config_control_plane_only')
-  assert.equal(summary.executionBoundaryLabel, '只处理客户配置控制面')
+  assert.equal(summary.writesConfigControl, false)
+  assert.equal(summary.writesConfigControlLabel, '只读核对配置')
   assert.equal(summary.canExecuteRealImportLabel, '不执行真实业务数据导入')
   assert.deepEqual(
     summary.executionFlagSummary.map((item) => [
@@ -395,24 +353,16 @@ test('devCustomerConfig: 导入工具只作为 evidence / report gate', () => {
     [
       ['canExecuteRealImport', '真实业务数据导入', '不执行'],
       ['writesBusinessData', '业务数据写入', '不写业务数据'],
-      ['writesConfigControl', '配置控制面写入', '允许受控写入'],
-      ['executionBoundary', '执行边界', '只处理客户配置控制面'],
     ]
   )
   assert.equal(summary.notBusinessDataImport, true)
-  assert.equal(summary.writesDatabase, true)
+  assert.equal(summary.writesDatabase, false)
   assert.equal(summary.canRunUiDryRun, true)
-  assert.equal(summary.canApplyTestConfig, true)
   assert.equal(summary.canCheckReleaseReadiness, true)
   assert.equal(summary.uiDryRunApiPath, '/__dev/api/customer-import/dry-run')
-  assert.equal(summary.uiSessionApiPath, '/__dev/api/customer-config/session')
   assert.equal(
     summary.uiOperationsApiPath,
     '/__dev/api/customer-config/operations'
-  )
-  assert.equal(
-    summary.uiRuntimeManifestApiPath,
-    '/__dev/api/customer-config/runtime-manifest'
   )
   assert.equal(
     summary.uiReleaseBatchesApiPath,
@@ -422,21 +372,6 @@ test('devCustomerConfig: 导入工具只作为 evidence / report gate', () => {
     summary.uiReleaseReadinessApiPath,
     '/__dev/api/customer-config/release-readiness'
   )
-  assert.equal(summary.testApply.status, 'test_apply_ready')
-  assert.deepEqual(summary.testApply.blockedReasons, [])
-  assert.match(summary.testApply.note, /loopback/)
-  assert.match(summary.testApply.note, /已登记的本地开发库/)
-  assert.match(summary.testApply.note, /正式目标环境不接受/)
-  assert.equal(summary.testApply.target, '当前 Vite /rpc 代理后端')
-  assert.equal(summary.testApply.noBusinessDataImport, true)
-  assert.deepEqual(summary.testApply.operations, [
-    'compile_runtime_manifest',
-    'validate_customer_config',
-    'publish_customer_config',
-    'check_customer_config_transition',
-    'activate_customer_config',
-    'get_effective_session',
-  ])
   assert.equal(summary.releaseApply.status, 'release_gate_required')
   assert.equal(
     summary.releaseApply.target,
@@ -481,13 +416,12 @@ test('devCustomerConfig: 导入工具只作为 evidence / report gate', () => {
       'passed',
       'preview_only',
       'preview_only',
-      'test_apply_ready',
       'release_gate_required',
     ]
   )
   assert.deepEqual(
     summary.importFlow.map((item) => item.writesDatabase),
-    [false, false, false, false, true, true]
+    [false, false, false, false, true]
   )
   assert.deepEqual(
     summary.importFlow.map((item) => item.writeClass),
@@ -496,51 +430,29 @@ test('devCustomerConfig: 导入工具只作为 evidence / report gate', () => {
       'no_write_preflight',
       'no_write_diff_preview',
       'no_write_evidence',
-      'test_config_control_write',
       'formal_config_control_write',
     ]
   )
   assert.deepEqual(
     summary.importFlow.map((item) => item.writesBusinessData),
-    [false, false, false, false, false, false]
+    [false, false, false, false, false]
   )
   assert.deepEqual(
     summary.importFlow.map((item) => item.requiresReleaseEvidence),
-    [false, false, false, false, false, true]
+    [false, false, false, false, true]
   )
   assert.deepEqual(
     summary.importFlow.map((item) => item.title),
-    ['读取已登记包', '校验', '差异对比', '测试试跑', '应用测试配置', '发布']
+    ['读取已登记包', '校验', '差异对比', '测试试跑', '发布']
   )
   assert.deepEqual(
     summary.databaseTargets.map((item) => item.status),
     [
       'no_write',
-      'test_apply_ready',
       'release_gate_required',
       'release_gate_required',
       'separate_task_required',
     ]
-  )
-  assert(
-    summary.databaseTargets.some(
-      (item) =>
-        item.key === 'test-config-apply' &&
-        item.target === '当前 Vite /rpc 代理后端' &&
-        item.writeClass === 'test_config_control_write' &&
-        item.writeClassLabel === '写当前后端配置控制面' &&
-        item.writesLabel ===
-          '客户配置版本、模块状态、角色画像、授权、责任池和审计记录' &&
-        item.dataBoundaryLabel === '配置控制面' &&
-        item.writesConfigControl === true &&
-        item.writesBusinessData === false &&
-        item.writesBusinessDataLabel === '不写业务数据' &&
-        item.writesConfigControlLabel === '写客户配置控制面' &&
-        item.requiresReleaseEvidence === false &&
-        item.requiresAdminConfirmation === true &&
-        item.reason.includes('当前 Vite /rpc 代理后端') &&
-        item.reason.includes('正式目标环境由统一执行器显式确认')
-    )
   )
   assert(
     summary.databaseTargets.some(
@@ -596,7 +508,6 @@ test('devCustomerConfig: 导入工具只作为 evidence / report gate', () => {
     summary.versionAuditSupport.map((item) => item.status),
     [
       'snapshot_supported',
-      'test_apply_ready',
       'rollback_supported',
       'audit_supported',
     ]
@@ -649,50 +560,6 @@ test('devCustomerConfig: 导入工具只作为 evidence / report gate', () => {
         !item.command.includes('<release-batch>') &&
         !item.command.includes('CUSTOMER_CONFIG_ADMIN_TOKEN') &&
         !item.command.includes('--execute')
-    )
-  )
-})
-
-test('customer config bridge idempotency keys bind action and customer', () => {
-  const uuid = '11111111-1111-4111-8111-111111111111'
-  assert.equal(
-    createDevCustomerConfigIdempotencyKey('dry-run', 'yoyoosun', () => uuid),
-    `customer-config:dry-run:yoyoosun:${uuid}`
-  )
-  assert.throws(
-    () =>
-      createDevCustomerConfigIdempotencyKey('unknown', 'yoyoosun', () => uuid),
-    /action/u
-  )
-})
-
-test('devCustomerConfig: 本地测试应用仍对客户包边界失败关闭', () => {
-  const packageSummary = buildCustomerPackagePreviewSummary()
-  assert.equal(packageSummary.localTestApplyEnabled, true)
-  assert.equal(
-    buildImportToolingSummary('yoyoosun', packageSummary).canApplyTestConfig,
-    true
-  )
-
-  const unsafeBoundary = {
-    ...packageSummary,
-    boundaryOk: false,
-  }
-  const boundaryResult = buildImportToolingSummary('yoyoosun', unsafeBoundary)
-  assert.equal(boundaryResult.canApplyTestConfig, false)
-  assert(
-    boundaryResult.testApply.blockedReasons.includes('package_boundary_invalid')
-  )
-
-  const disabled = {
-    ...packageSummary,
-    localTestApplyEnabled: false,
-  }
-  const disabledResult = buildImportToolingSummary('yoyoosun', disabled)
-  assert.equal(disabledResult.canApplyTestConfig, false)
-  assert(
-    disabledResult.testApply.blockedReasons.includes(
-      'local_test_apply_disabled'
     )
   )
 })
@@ -1006,7 +873,7 @@ test('devCustomerConfig: 注册检查保留机器 key 但可见 label 不 fallba
 test('devCustomerConfig: 配置字段直接显示路径和取值，技术状态使用可读文案', async () => {
   const source = (await Promise.all([
     'DevCustomerConfigPage.jsx',
-    ...['AssetsPanel.jsx', 'CustomerConfigReview.jsx', 'CustomerConfigDeclarationTable.jsx', 'ReviewEvidence.jsx', 'DiffPanel.jsx', 'ValidationPanel.jsx', 'ReleasePanel.jsx', 'DryRunSummary.jsx', 'TestApplySummary.jsx', 'ReleaseApplySummary.jsx', 'CustomerPackageContents.jsx', 'CustomerStrategyReview.jsx', 'CustomerExtensionRegistry.jsx', 'presentation.jsx'].map((name) => `customer-config/${name}`),
+    ...['AssetsPanel.jsx', 'CustomerConfigReview.jsx', 'CustomerConfigDeclarationTable.jsx', 'ReviewEvidence.jsx', 'DiffPanel.jsx', 'ValidationPanel.jsx', 'ReleasePanel.jsx', 'DryRunSummary.jsx', 'ReleaseApplySummary.jsx', 'CustomerPackageContents.jsx', 'CustomerStrategyReview.jsx', 'CustomerExtensionRegistry.jsx', 'presentation.jsx'].map((name) => `customer-config/${name}`),
   ].map((name) => readFile(new URL(`../pages/${name}`, import.meta.url), 'utf8')))).join('\n')
 
   assert.match(source, /ariaLabel="配置核对内容"/)
@@ -1074,30 +941,22 @@ test('devCustomerConfig: 配置字段直接显示路径和取值，技术状态�
   assert.match(source, /item\.stateCountLabel/)
 })
 
-test('devCustomerConfig: 主操作各有唯一入口并保留写入保护', async () => {
+test('devCustomerConfig: 配置页仅查阅校验报告和发布记录', async () => {
   const source = (await Promise.all([
     'DevCustomerConfigPage.jsx',
-    ...['AssetsPanel.jsx', 'CustomerConfigReview.jsx', 'DiffPanel.jsx', 'ValidationPanel.jsx', 'ReleasePanel.jsx', 'DryRunSummary.jsx', 'TestApplySummary.jsx', 'ReleaseApplySummary.jsx', 'presentation.jsx'].map((name) => `customer-config/${name}`),
+    ...['AssetsPanel.jsx', 'CustomerConfigReview.jsx', 'DiffPanel.jsx', 'ValidationPanel.jsx', 'ReleasePanel.jsx', 'DryRunSummary.jsx', 'ReleaseApplySummary.jsx', 'presentation.jsx'].map((name) => `customer-config/${name}`),
   ].map((name) => readFile(new URL(`../pages/${name}`, import.meta.url), 'utf8')))).join('\n')
-  assert.match(source, /level="primary"/u)
-  assert.equal(source.match(/onClick=\{onRunDryRun\}/gu)?.length, 1)
-  assert.equal(source.match(/onClick=\{onApplyTestConfig\}/gu)?.length, 1)
-  assert.equal(source.match(/onClick=\{onCheckReleaseReadiness\}/gu)?.length, 1)
-  assert.match(source, /disabled=\{disabled \|\| !importSummary\.canApplyTestConfig\}/u)
-  assert.match(source, /所选批次有历史检查记录，请重新检查当前工作区/u)
-  assert.match(source, /const plan = passed && checked\?\.manifestPath && checked\.deploymentTarget === deploymentTarget/u)
-  assert.match(source, /action: plan \? \([^]*disabled=\{disabled\}[^]*复制已检查清单的计划命令/u)
-  assert.match(source, /重新运行样本试跑/u)
-  assert.match(source, /重新应用本地配置/u)
-  assert.match(source, /重新检查发布条件/u)
+  assert.match(source, /重读报告/u)
+  assert.doesNotMatch(source, /onApplyTestConfig|publishCustomerConfig|activateCustomerConfig/u)
+  assert.match(source, /仅对应所选目标和批次/u)
+  assert.doesNotMatch(source, /onRunDryRun|handleRunDryRun|onCheckReleaseReadiness|复制已检查清单|运行样本试跑|重新检查发布条件|从模板新建草稿|生成客户包流程候选/u)
 })
 
 test('devCustomerConfig: 视图、子任务和证据批次 query 恢复唯一值', async () => {
   const { resolveCustomerConfigLocation } = await import('../pages/customer-config/navigation.mjs')
   const value = resolveCustomerConfigLocation('customer=yoyoosun&view=import&action=test-apply&section=flow&release=a&release=b')
-  assert.equal(value.canonicalSearch, 'customer=yoyoosun&view=import&action=test-apply')
+  assert.equal(value.canonicalSearch, 'customer=yoyoosun&view=import')
   assert.equal(value.activeTask, 'validation')
-  assert.equal(value.focusTestApply, true)
   assert.equal(resolveCustomerConfigLocation('customer=invalid&view=assets').canonicalSearch, 'customer=invalid&detail=preview')
   assert.equal(resolveCustomerConfigLocation('view=diff&view=assets&section=flow').activeTask, 'review')
   assert.equal(resolveCustomerConfigLocation('view=preflight&section=evidence').activeDetail, 'evidence')
@@ -1152,10 +1011,6 @@ test('devCustomerConfig: 客户包打印默认方信息经 effective session 投
   const printReview = overview.packageConsoleSummary.reviewChecklist.find(
     (item) => item.key === 'print-template-field-review'
   )
-  const printDefaultsSource = overview.packageConsoleSummary.sourceReferences.find(
-    (item) => item.key === 'print-template-defaults'
-  )
-
   assert.equal(customerPackageSummary.printTemplateDefaultCount, 2)
   assert(
     customerPackageSummary.printTemplateDefaults.every(
@@ -1169,7 +1024,6 @@ test('devCustomerConfig: 客户包打印默认方信息经 effective session 投
     )
   )
   assert.match(printReview.nextAction, /有效配置投影/)
-  assert.equal(printDefaultsSource.status, 'effective_session_projected')
 })
 
 test('devCustomerConfig: moduleStates 进入控制台预检但不改变默认客户包', () => {
@@ -1345,7 +1199,7 @@ test('devCustomerConfig: 规则策略和打印默认方提供业务可读投影 
   )
 })
 
-test('devCustomerConfig: 配置包预检控制台区分本地测试应用与正式发布门禁', () => {
+test('devCustomerConfig: 配置包预检控制台区分预览与正式发布门禁', () => {
   const overview = buildCustomerConfigDevOverview({ customerKey: 'yoyoosun' })
   const summary = buildCustomerPackageConsoleSummary({
     menuSummary: overview.menuSummary,
@@ -1357,9 +1211,8 @@ test('devCustomerConfig: 配置包预检控制台区分本地测试应用与正�
 
   assert.equal(summary.primaryStatus, 'PREVIEW_READY')
   assert.equal(summary.reviewDecision.status, 'REVIEW_READY')
-  assert.match(summary.reviewDecision.summary, /已满足测试应用门禁/)
   assert.match(summary.reviewDecision.summary, /正式发布仍须/)
-  assert.match(summary.reviewDecision.nextAction, /本地\/测试后端配置应用/)
+  assert.match(summary.reviewDecision.nextAction, /核对差异和预览界面/)
   assert.deepEqual(
     summary.decisionCards.map((item) => item.status),
     ['REVIEW_READY', 'blocked_by_design', 'release_gate_required']
@@ -1447,7 +1300,6 @@ test('devCustomerConfig: 配置包预检控制台区分本地测试应用与正�
     summary.versionAuditSupport.map((item) => item.status),
     [
       'snapshot_supported',
-      'test_apply_ready',
       'rollback_supported',
       'audit_supported',
     ]
@@ -1465,30 +1317,11 @@ test('devCustomerConfig: 配置包预检控制台区分本地测试应用与正�
     ]
   )
   assert(
-    summary.sourceReferences.some(
-      (item) =>
-        item.key === 'print-templates' &&
-        item.sourcePath === 'web/src/erp/config/printTemplates.mjs' &&
-        item.sourceLabel === '打印模板字段配置'
-    )
-  )
-  assert(
     summary.qaCommands.some((item) =>
       item.command.includes(
         '--out output/customers/yoyoosun/customer-package-preview.json'
       )
     )
-  )
-  assert.deepEqual(
-    summary.sourceReferences.map((item) => item.status),
-    [
-      'runtime_frontend_only',
-      'draft_only',
-      'source_grounded',
-      'effective_session_projected',
-      'preview_only',
-      'report_gate_only',
-    ]
   )
   assert.doesNotMatch(
     collectConsoleVisibleText(summary),

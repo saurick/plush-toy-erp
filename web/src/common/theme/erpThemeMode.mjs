@@ -6,6 +6,12 @@ export const ERP_THEME_MODE = Object.freeze(
   )
 )
 
+export const ERP_THEME_MODE_LABELS = Object.freeze({
+  [ERP_THEME_MODE.SYSTEM]: '跟系统',
+  [ERP_THEME_MODE.LIGHT]: '浅色',
+  [ERP_THEME_MODE.DARK]: '暗色',
+})
+
 export const ERP_THEME_STORAGE_KEY = 'plush_erp_theme_mode'
 
 const themeModes = new Set(Object.values(ERP_THEME_MODE))

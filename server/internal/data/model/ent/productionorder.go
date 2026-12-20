@@ -3,7 +3,9 @@
 package ent
 
 import (
+	"encoding/json"
 	"fmt"
+	"server/internal/core/productionplan"
 	"server/internal/data/model/ent/adminuser"
 	"server/internal/data/model/ent/productionorder"
 	"strings"
@@ -24,6 +26,8 @@ type ProductionOrder struct {
 	Status string `json:"status,omitempty"`
 	// Version holds the value of the "version" field.
 	Version int `json:"version,omitempty"`
+	// PlanReview holds the value of the "plan_review" field.
+	PlanReview *productionplan.ProductionPlanReview `json:"plan_review,omitempty"`
 	// PlannedStartAt holds the value of the "planned_start_at" field.
 	PlannedStartAt *time.Time `json:"planned_start_at,omitempty"`
 	// PlannedEndAt holds the value of the "planned_end_at" field.
@@ -188,6 +192,8 @@ func (*ProductionOrder) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case productionorder.FieldPlanReview:
+			values[i] = new([]byte)
 		case productionorder.FieldID, productionorder.FieldVersion, productionorder.FieldCreatedBy, productionorder.FieldReleasedBy, productionorder.FieldClosedBy, productionorder.FieldCancelledBy:
 			values[i] = new(sql.NullInt64)
 		case productionorder.FieldOrderNo, productionorder.FieldStatus, productionorder.FieldNote, productionorder.FieldCloseReason, productionorder.FieldCancelReason:
@@ -232,6 +238,14 @@ func (_m *ProductionOrder) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field version", values[i])
 			} else if value.Valid {
 				_m.Version = int(value.Int64)
+			}
+		case productionorder.FieldPlanReview:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field plan_review", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.PlanReview); err != nil {
+					return fmt.Errorf("unmarshal field plan_review: %w", err)
+				}
 			}
 		case productionorder.FieldPlannedStartAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -422,6 +436,9 @@ func (_m *ProductionOrder) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("version=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Version))
+	builder.WriteString(", ")
+	builder.WriteString("plan_review=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PlanReview))
 	builder.WriteString(", ")
 	if v := _m.PlannedStartAt; v != nil {
 		builder.WriteString("planned_start_at=")

@@ -1,11 +1,12 @@
 import React, { useLayoutEffect, useRef } from 'react'
-import { ApartmentOutlined, BookOutlined, CheckSquareOutlined, FolderOutlined, SafetyOutlined, SisternodeOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, CheckSquareOutlined, FolderOutlined, SafetyOutlined, SisternodeOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
-import { useLocation } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import { useLocation, useOutletContext } from 'react-router-dom'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import { filterVisualizationEntries } from '../config/devVisualization.mjs'
-import { VISUALIZATION_CHOICES_PATH, VISUALIZATION_DOCUMENT } from '../config/devWorkspaceDocumentViews.mjs'
+import { VISUALIZATION_DOCUMENT } from '../config/devWorkspaceDocumentViews.mjs'
 import { DevDocumentReferenceLink, DevReadingLink } from './DevReadingNavigation.jsx'
 import DevVisualizationSpecification, { isVisualizationReference, useVisualizationSpecification } from './DevVisualizationSpecification.jsx'
 import { WorkbenchEmpty, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
@@ -23,6 +24,7 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
   const task = tasks.includes(requestedTask) ? requestedTask : ''
   const specification = useVisualizationSpecification()
   const tableViewport = useRef(null)
+  const toolbarHost = useOutletContext()
   const input = useRef(null)
   const results = filterVisualizationEntries(entries, task, query)
   const groups = Object.groupBy(results, (entry) => entry.task)
@@ -48,13 +50,12 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
 
   return (
     <>
-      <WorkbenchToolbar
-        className="erp-dev-visualization__directory-toolbar"
-        aria-label="图形目录筛选"
-        tools={(
-          <>
+      {toolbarHost && createPortal(
+        <WorkbenchToolbar
+          className="erp-dev-visualization__directory-toolbar"
+          aria-label="图形目录筛选"
+          tools={(
             <SearchInput
-              className="erp-dev-visualization__directory-search"
               ref={input}
               allowClear
               placeholder="搜索问题、图名、呈现形式或入口"
@@ -62,28 +63,26 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
               value={query}
               onFilter={(value) => onChange({ q: value })}
             />
-            <DevReadingLink {...reading} to={VISUALIZATION_CHOICES_PATH} buttonType="default" icon={<BookOutlined aria-hidden />}>
-              怎么选图
-            </DevReadingLink>
-          </>
-        )}
-      >
-        <div className="erp-dev-visualization__task-field">
-          <label htmlFor="visualization-reading-task">阅读任务</label>
-          <AppSelect
-            id="visualization-reading-task"
-            className="erp-dev-visualization__reading-task"
-            aria-label="阅读任务"
-            value={task || 'all'}
-            options={taskOptions}
-            virtual={false}
-            allowClear={Boolean(task)}
-            onChange={(value) => onChange({ task: value === 'all' ? '' : value })}
-          />
-        </div>
-        <span className="erp-dev-visualization__result-count" role="status">{results.length} 个查看目的</span>
-        {(task || query) && <Button type="link" size="small" onClick={clearFilters}>清除筛选</Button>}
-      </WorkbenchToolbar>
+          )}
+        >
+          <div className="erp-dev-visualization__task-field">
+            <label htmlFor="visualization-reading-task">阅读任务</label>
+            <AppSelect
+              id="visualization-reading-task"
+              className="erp-dev-visualization__reading-task"
+              aria-label="阅读任务"
+              value={task || 'all'}
+              options={taskOptions}
+              virtual={false}
+              allowClear={Boolean(task)}
+              onChange={(value) => onChange({ task: value === 'all' ? '' : value })}
+            />
+          </div>
+          <span className="erp-dev-visualization__result-count" role="status">{results.length} 个查看目的</span>
+          {(task || query) && <Button type="link" size="small" onClick={clearFilters}>清除筛选</Button>}
+        </WorkbenchToolbar>,
+        toolbarHost
+      )}
       <WorkbenchSection
         className="erp-dev-visualization__directory"
         title="可视化目录"
@@ -103,13 +102,12 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
           // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 窄屏表格可通过键盘横向滚动。
           <div className="erp-dev-tool-table-wrap" ref={tableViewport} tabIndex={0} role="region" aria-label="图形目录结果">
             <table className="erp-dev-visualization__directory-table" data-table-lines="fixed" aria-label="正式工作台图形目录">
-              <colgroup><col /><col /><col /><col /></colgroup>
+              <colgroup><col /><col /><col /></colgroup>
               <thead>
                 <tr>
                   <th scope="col">查看目的</th>
                   <th scope="col">推荐可视化</th>
                   <th scope="col">所在工作台</th>
-                  <th scope="col">操作</th>
                 </tr>
               </thead>
               {tasks.filter((name) => groups[name]).map((name) => {
@@ -118,7 +116,7 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
                 return (
                   <tbody key={name} aria-label={name}>
                     <tr className="erp-dev-visualization__group">
-                      <th scope="rowgroup" colSpan={4}>
+                      <th scope="rowgroup" colSpan={3}>
                         {TaskIcon && <TaskIcon aria-hidden />}
                         <strong>{name}</strong>
                         <span className="erp-dev-visualization__group-count">{group.length} 项</span>
@@ -134,11 +132,9 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
                           ) : null}
                         </td>
                         <td className="erp-dev-visualization__workbench">
+                          <Button type="link" size="small" {...specification.trigger(entry)}>规范</Button>
                           <span>{entry.workbench.tool}</span>
                           <span className="erp-dev-visualization__workbench-view">{entry.workbench.view}</span>
-                        </td>
-                        <td className="erp-dev-visualization__row-actions">
-                          <Button type="link" size="small" {...specification.trigger(entry)}>规范</Button>
                         </td>
                       </tr>
                     ))}

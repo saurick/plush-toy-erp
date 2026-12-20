@@ -1,6 +1,7 @@
-import React, { useId } from 'react'
+import React from 'react'
 import { Form, Input, Space, Typography } from 'antd'
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
+import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
@@ -10,6 +11,7 @@ import BusinessCompactFieldTable, {
   BusinessCompactFieldRow,
 } from '../business-list/BusinessCompactFieldTable.jsx'
 import BusinessLineItemsFooter, {
+  BusinessLineItemsAddButton,
   BusinessLineItemsHeader,
 } from '../business-list/BusinessLineItemsFooter.jsx'
 import { useLineItemAppendScroll } from '../business-list/useLineItemAppendScroll.mjs'
@@ -28,11 +30,15 @@ export function IncomingCheckItemsForm() {
         {(fields, { add, remove }) => (
           <Space direction="vertical" size={12} style={{ width: '100%' }}>
             <BusinessCompactFieldTable
-              header={<BusinessLineItemsHeader
-                title="检查项目"
-                scrollControls
-                description="全检与抽检分别记录，未检不视为合格。"
-              />}
+              header={(
+                <BusinessLineItemsHeader
+                  title="检查项目"
+                  scrollControls
+                  description="全检与抽检分别记录，未检不视为合格。"
+                >
+                  <BusinessLineItemsAddButton addLabel="添加检查项" addDisabled={fields.length >= 50} onAdd={() => appendCheckItem(add, fields.length)} />
+                </BusinessLineItemsHeader>
+              )}
               label="质检检查项"
               scrollControlsInToolbar
               showSequence
@@ -131,9 +137,6 @@ export function IncomingCheckItemsForm() {
               ))}
             </BusinessCompactFieldTable>
             <BusinessLineItemsFooter
-              addLabel="添加检查项"
-              addDisabled={fields.length >= 50}
-              onAdd={() => appendCheckItem(add, fields.length)}
               stats={[
                 {
                   key: 'count',
@@ -151,31 +154,30 @@ export function IncomingCheckItemsForm() {
 }
 
 export function IncomingCheckItemsDetails({ items }) {
-  const id = useId()
-  const title = '逐项验收记录'
   if (!items?.length) return null
   return (
-    <Space id={id} data-detail-section={title} tabIndex={-1} direction="vertical" style={{ width: '100%' }}>
-      <Typography.Text strong>{title}</Typography.Text>
-      {items.map((item, index) => (
-        <div key={`${index}-${item.name}`}>
-          <Typography.Text strong>
-            {item.name} · {CHECK_RESULT_LABELS[item.result] || '未检'}
-          </Typography.Text>
-          <div>
-            要求：{item.requirement || '未填写'}；实际：
-            {item.observation || '未填写'}
+    <BusinessFormSection title="逐项验收记录" layout="content">
+      <Space direction="vertical" style={{ width: '100%' }}>
+        {items.map((item, index) => (
+          <div key={`${index}-${item.name}`}>
+            <Typography.Text strong>
+              {item.name} · {CHECK_RESULT_LABELS[item.result] || '未检'}
+            </Typography.Text>
+            <div>
+              要求：{item.requirement || '未填写'}；实际：
+              {item.observation || '未填写'}
+            </div>
+            <Typography.Text type="secondary">
+              {item.scope === 'FULL'
+                ? '全检'
+                : item.scope === 'SAMPLE'
+                  ? '抽检'
+                  : ''}
+              {item.note ? ` · ${item.note}` : ''}
+            </Typography.Text>
           </div>
-          <Typography.Text type="secondary">
-            {item.scope === 'FULL'
-              ? '全检'
-              : item.scope === 'SAMPLE'
-                ? '抽检'
-                : ''}
-            {item.note ? ` · ${item.note}` : ''}
-          </Typography.Text>
-        </div>
-      ))}
-    </Space>
+        ))}
+      </Space>
+    </BusinessFormSection>
   )
 }

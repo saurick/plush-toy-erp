@@ -90,10 +90,10 @@ export const auditSources = {
         next: '核对前一版、生效版和操作时间。需要查看具体规则时，回查对应配置版本。',
       },
       'customer_config.rollback': {
-        label: '恢复上一版客户业务设置',
+        label: '回滚客户业务设置',
         risk: 'high',
         intent: '确认客户业务设置是否恢复到了上一版',
-        next: '核对操作人和恢复时间，并确认员工看到的页面和功能已经恢复。',
+        next: '核对恢复版本及生效时间，确认需要恢复的设置。',
       },
     },
   },
@@ -112,6 +112,13 @@ export const auditSources = {
         intent: '确认系统为何暂时无法使用',
         next: '请联系管理员检查系统设置。',
       },
+    },
+  },
+  sensitive_access: {
+    label: '敏感访问',
+    actions: {
+      'attachment.download': { label: '读取附件原件' },
+      'sales_order.export': { label: '导出销售订单' },
     },
   },
   workflow: {

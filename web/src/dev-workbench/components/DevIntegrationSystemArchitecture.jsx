@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react'
 import { useLocation } from 'react-router-dom'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
 import {
   buildIntegrationSystemDiagram,
@@ -160,7 +161,8 @@ export default function DevIntegrationSystemArchitecture({ params, presentations
         role={reading === 'layers' ? 'tabpanel' : undefined}
         aria-labelledby={reading === 'layers' ? `dev-integration-system-tab-${view}` : undefined}
       >
-        <DevIntegrationDiagram
+        <DiagramViewer
+          renderer={DevIntegrationDiagram}
           key={`${diagram.key}/${entryIdentity}`}
           diagram={diagram}
           presentation={presentation}

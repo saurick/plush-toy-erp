@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Form, Radio, Space, Spin, Tag } from 'antd'
+import DocumentStatusHistory from '../business-list/DocumentStatusHistory.jsx'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import { MaterialRequestStatus, SalesOrderStatus } from '../../../common/consts/statuses.generated.mjs'
 import EngineeringMaterialPurchaseOrders from './EngineeringMaterialPurchaseOrders.jsx'
@@ -30,6 +31,7 @@ export default function EngineeringMaterialRequestForm({
   onBusyChange,
   leaveGuardRef,
   draftRef,
+  materialChoice,
   onDraftChange,
   render,
 }) {
@@ -40,7 +42,9 @@ export default function EngineeringMaterialRequestForm({
   const [dirty, setDirty] = useState(false)
   const [decision, setDecision] = useState('approve')
   const submitting = useRef(false)
-  const draftKey = `${workflowTask?.id}:${workflowTask?.version}:${orderID}:${requestID}`
+  const taskID = workflowTask?.id
+  const taskVersion = workflowTask?.version
+  const draftKey = `${taskID}:${taskVersion}:${orderID}:${requestID}`
   const [taskSettled, setTaskSettled] = useState(false)
   const [error, setError] = useState('')
   const [reload, setReload] = useState({ key: 0, preview })
@@ -50,15 +54,18 @@ export default function EngineeringMaterialRequestForm({
       setDirty(false)
       form.resetFields()
       form.setFieldsValue({ note: '' })
-      setDecision('approve')
       const draft = draftRef?.current
-      if (draft?.key === draftKey && draft.requestVersion === value.version) {
+      const saved = draft?.key === draftKey && draft.requestVersion === value.version
+      const choice = taskID && materialChoice?.taskID === taskID ? materialChoice : null
+      // 一次选择只对应用户刚核对过的任务和用料版本。更新后须重选，不能把退回默认为通过。
+      const changed = choice && (choice.taskVersion !== taskVersion || choice.version !== value.version)
+      setDecision(changed ? null : choice?.decision || (saved ? draft.decision : 'approve'))
+      if (saved) {
         form.setFieldsValue({ note: draft.values?.note || '' })
-        setDecision(draft.decision)
         setDirty(true)
       }
     },
-    [form, draftKey, draftRef]
+    [form, draftKey, draftRef, materialChoice, taskID, taskVersion]
   )
   useEffect(() => {
     if (!orderID) return undefined
@@ -104,6 +111,7 @@ export default function EngineeringMaterialRequestForm({
     request?.status === MaterialRequestStatus.SUBMITTED &&
     permissions.boss
   const act = async (action) => {
+    if (taskProcessing && !decision) return
     if (readOnly || submitting.current || saving || loading || !request) return
     if (
       (action === 'BOSS_APPROVE' && !canBoss) ||
@@ -127,7 +135,7 @@ export default function EngineeringMaterialRequestForm({
     submitting.current = true
     setSaving(true)
     setError('')
-    const taskVersion = workflowTask
+    const taskVersionParams = workflowTask
       ? {
           task_id: workflowTask.id,
           expected_task_version: workflowTask.version,
@@ -135,7 +143,7 @@ export default function EngineeringMaterialRequestForm({
       : {}
     try {
       const value = await reviewEngineeringMaterialRequest(
-        { id: request.id, expected_version: request.version, action, ...taskVersion, note: values.note || null },
+        { id: request.id, expected_version: request.version, action, ...taskVersionParams, note: values.note || null },
         canBoss ? 'boss' : 'finance'
       )
       const expectedStatus = {
@@ -227,7 +235,7 @@ export default function EngineeringMaterialRequestForm({
       : canBoss
         ? 'BOSS_APPROVE'
         : 'FINANCE_APPROVE'
-  const selectedLabel = decision === 'reject'
+  const selectedLabel = !decision ? '请选择处理方式' : decision === 'reject'
       ? '确认退回工程'
       : canBoss
         ? '确认通过，交财务'
@@ -239,7 +247,7 @@ export default function EngineeringMaterialRequestForm({
           type="primary"
           danger={decision === 'reject'}
           loading={saving}
-          disabled={loading}
+          disabled={loading || !decision}
           onClick={() => act(selectedAction)}
         >
           {selectedLabel}
@@ -352,6 +360,7 @@ export default function EngineeringMaterialRequestForm({
               <Form.Item
                 className="erp-material-task-action__field"
                 label="处理方式"
+                help={decision ? undefined : '用料已更新，请核对后重新选择处理方式。'}
               >
                 <Radio.Group
                   value={decision}
@@ -417,6 +426,9 @@ export default function EngineeringMaterialRequestForm({
                 />
               </Form.Item>
             ) : null}
+            {!taskProcessing && request.status !== 'PREVIEW' && !loading && (
+              <DocumentStatusHistory type="engineering_material_request" id={request.id} inline />
+            )}
             <EngineeringMaterialPurchaseOrders
               request={request}
               canOpen={!mobile && permissions.purchaseRead && !saving}

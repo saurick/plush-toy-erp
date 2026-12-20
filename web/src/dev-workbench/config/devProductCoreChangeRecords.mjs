@@ -1,5 +1,7 @@
 export const PRODUCT_CHANGE_API = '/__dev/api/product-change-records'
 
+export const PRODUCT_CHANGE_TRACE_API = `${PRODUCT_CHANGE_API}/trace`
+
 export const PRODUCT_CHANGE_AREAS = Object.freeze({
   sales: '销售',
   purchase: '采购',
@@ -184,6 +186,32 @@ function recordFields(values, record) {
     ...specFields(values),
     source: fieldText(values, 'source'),
   }
+}
+
+// 按确认时的决定序号归档。后续修正和证据事件不能改变决定版本。
+export function appendChangeEvidence(record, { action, revision, values }, at) {
+  if (!record || record.events.length !== revision) throw new ProductChangeError('conflict')
+  const { version, sha } = values
+  const decisions = productChangeHistory(record).filter((event) => event.type === 'decided')
+  if (!decisions.some((item) => item.decisionVersion === version) || !/^[a-f0-9]{40}$/u.test(sha)) {
+    throw new ProductChangeError('invalid')
+  }
+  let event
+  if (action === 'verify') {
+    const { tests, passed, fingerprint, dirty, label } = values
+    if (record.status !== 'confirmed' || decisions[0].decisionVersion !== version) throw new ProductChangeError('conflict')
+    if (!Number.isSafeInteger(tests) || tests < 1 || typeof passed !== 'boolean' || !/^[a-f0-9]{64}$/u.test(fingerprint) ||
+        typeof dirty !== 'boolean' || typeof label !== 'string' || !label.trim() || label.length > 120) throw new ProductChangeError('invalid')
+    event = { type: 'verified', at, version, sha, tests, passed, dirty, fingerprint, label }
+  } else if (action === 'accept') {
+    const { target, release, operation, result, reference, role, implementation } = values
+    if (!['passed', 'failed'].includes(result) || !/^[a-f0-9]{40}$/u.test(implementation) ||
+        [target, release, operation, reference, role].some((v) => typeof v !== 'string' || !v.trim() || v.length > 240)) {
+      throw new ProductChangeError('invalid')
+    }
+    event = { type: 'acceptance', at, version, sha, target, release, operation, result, reference, role, implementation }
+  } else throw new ProductChangeError('invalid')
+  return { ...record, events: [...record.events, event] }
 }
 
 export function applyProductChange(record, { action, revision, values }, at) {

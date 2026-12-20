@@ -83,7 +83,8 @@ GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --stat
      --message 'fix(scope): 中文摘要' --patch /absolute/path/reviewed.patch
    ```
 
-3. 回读提交 SHA、提交文件 / hunk 和剩余差异。脚本不推送，不省略项目 hooks；推送继续使用独立授权和原有门禁。
+3. 已登记的需求在上述命令的 `--patch` 或 `--` 之前加 `--decision 记录ID:决定版本`，多项分别传入。入口从[需求工作台](../web/dev-server/README.md#change-trace)查最新确认版本，过期、重复、不可读或手填关联尾注时停止。普通维护提交无需连接工作台。
+4. 回读提交 SHA、提交文件 / hunk 和剩余差异。脚本不推送，不省略项目 hooks；推送继续使用独立授权和原有门禁。
 
 已有明确历史衔接授权，且双方已提交历史分叉时，先在一次性副本审查 `git merge-tree --write-tree <本地HEAD> <第二父提交>` 的无冲突结果，导出本地 HEAD 到该合并树的精确补丁。通过同一入口传入 `--merge-parent <第二父提交完整SHA> --patch <补丁>`，保留已发布提交的原 SHA，不 cherry-pick 或重复提交其内容。入口只接受与标准合并树完全一致的候选，基线前移、已有 merge / cherry-pick / revert / rebase 现场或冲突时停止；不自动解决冲突。暂存、双父身份、hooks 和失败保全仍在同一次互斥中，工作文件保持不变。
 

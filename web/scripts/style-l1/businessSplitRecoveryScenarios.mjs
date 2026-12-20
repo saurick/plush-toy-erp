@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
 import { businessSplitLayoutButton } from './businessSplitActions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { purchaseReceiptDetails } from './purchaseReceiptAssertions.mjs'
 
 export function createBusinessSplitRecoveryScenarios({ assert, customerRuntimeEffectiveSession, outputDir }) {
   return ['light', 'dark'].map((themeMode) => ({
@@ -53,9 +54,10 @@ export function createBusinessSplitRecoveryScenarios({ assert, customerRuntimeEf
         await businessSplitLayoutButton(page).click()
         await page.getByRole('button', { name: '左右互换' }).click()
         await expect(secondary).toHaveAttribute('aria-label', '左栏页面')
-        await primary.locator('.ant-table-tbody > tr.ant-table-row').first().dblclick()
-        const detail = page.getByRole('dialog', { name: /采购入库详情/u })
-        await detail.waitFor()
+        // The center of a wide row can be a copy button, which owns its click.
+        await primary.getByText('PR-STYLE-L1', { exact: true }).dblclick()
+        const detail = purchaseReceiptDetails(page)
+        await expect(detail.getByText('PR-STYLE-L1', { exact: true })).toBeVisible()
         await page.evaluate(() => {
           const observer = new MutationObserver((entries) => { window.__splitGeometryProbe.count += entries.length })
           window.__splitGeometryProbe = { observer, count: 0 }
@@ -63,11 +65,19 @@ export function createBusinessSplitRecoveryScenarios({ assert, customerRuntimeEf
         })
         evidence.start = await snapshot('opened-pages')
         const panels = page.locator('.erp-split-panels')
+        const physicalLeft = panels.locator(':scope > .erp-split-panel--right')
+        const leftShare = () => physicalLeft.evaluate((panel) =>
+          panel.getBoundingClientRect().width / panel.parentElement.getBoundingClientRect().width)
         for (let index = 0; index < 12; index += 1) {
           for (const ratio of [0.4, 0.6]) {
             const bar = await panels.locator(':scope > .ant-splitter-bar .ant-splitter-bar-dragger').boundingBox()
             const bounds = await panels.boundingBox()
             await page.mouse.move(bar.x + bar.width / 2, bar.y + 12)
+            const ownsPoint = await panels.locator(':scope > .ant-splitter-bar .ant-splitter-bar-dragger').evaluate((node) => {
+              const box = node.getBoundingClientRect()
+              return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + 12))
+            })
+            assert(ownsPoint, '连续调宽的起点仍属于分隔条，不能点到相邻单据遮罩')
             await page.mouse.down()
             await page.mouse.move(bounds.x + bounds.width * ratio, bar.y + 12, { steps: 6 })
             await page.mouse.up()
@@ -86,31 +96,25 @@ export function createBusinessSplitRecoveryScenarios({ assert, customerRuntimeEf
               await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2)
               await page.mouse.down()
               await page.mouse.move(bounds.x + bounds.width * ratio, bar.y + bar.height / 2, { steps: 8 })
-              const probe = await panels.locator(':scope > .ant-splitter-bar .ant-splitter-bar-preview').evaluate((node) => {
+              await expect.poll(leftShare).toBeCloseTo(ratio, 2)
+              const probe = await panels.locator(':scope > .ant-splitter-bar .ant-splitter-bar-dragger').evaluate((node) => {
                 const rect = node.getBoundingClientRect()
-                const pointerOwner = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.getAttribute('class')
-                const previous = node.style.pointerEvents
-                const masks = [...document.querySelectorAll('.ant-splitter-mask')].map((mask) => [mask, mask.style.pointerEvents])
-                masks.forEach(([mask]) => { mask.style.pointerEvents = 'none' })
-                node.style.pointerEvents = 'auto'
-                const top = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-                node.style.pointerEvents = previous
-                masks.forEach(([mask, value]) => { mask.style.pointerEvents = value })
-                const stack = []
-                for (let parent = node; parent && stack.length < 12; parent = parent.parentElement) {
-                  const style = getComputedStyle(parent)
-                  stack.push({ class: parent.getAttribute('class'), position: style.position, z: style.zIndex, contain: style.contain, containerType: style.containerType, isolation: style.isolation, transform: style.transform })
-                }
-                return { x: rect.x, width: rect.width, offset: node.style.getPropertyValue('--ant-splitter-bar-preview-offset'), paintedAbove: top === node, blocker: top?.getAttribute('class'), pointerOwner, selectionCollapsed: window.getSelection()?.isCollapsed !== false, stack }
+                const x = rect.x + rect.width / 2
+                const y = rect.y + rect.height / 2
+                const top = document.elementFromPoint(x, y)
+                const beside = document.elementFromPoint(x + 32, y)
+                return { x, paintedAbove: top === node, pointerOwner: beside?.getAttribute('class'), selectionCollapsed: window.getSelection()?.isCollapsed !== false }
               })
               evidence.openDrags.push({ ratio, start, probe })
-              assert.ok(Math.abs(Number.parseFloat(probe.offset)) > 40, `浮层打开时拖动必须更新预览位置：${JSON.stringify(probe)}`)
-              assert.equal(probe.paintedAbove, true, `拖动预览线必须显示在浮层上方：${JSON.stringify(probe)}`)
+              assert.ok(Math.abs(probe.x - bounds.x - bounds.width * ratio) <= 1, '调宽时手柄和栏边界都已移动')
+              assert.equal(probe.paintedAbove, true, `分隔条必须显示在栏内浮层上方：${JSON.stringify(probe)}`)
               assert.match(probe.pointerOwner || '', /ant-splitter-mask/u)
               assert.equal(probe.selectionCollapsed, true, '拖动分隔条不能选择抽屉中的文字')
               await page.screenshot({ path: `${outputDir}/business-split-open-drag-${themeMode}-${ratio === 0.45 ? 'left' : 'right'}.png`, fullPage: true })
               await page.mouse.up()
-              await expect.poll(async () => (await secondary.boundingBox()).width / bounds.width).toBeCloseTo(ratio, 2)
+              await expect.poll(leftShare).toBeCloseTo(ratio, 2)
+              await expect(secondary).toHaveCSS('margin-right', '6px')
+              await expect(primary).toHaveCSS('margin-left', '6px')
               await expect(panels.locator(':scope > .ant-splitter-bar')).toHaveCSS('z-index', 'auto')
               await expect(panels.locator(':scope > .ant-splitter-mask')).toHaveCount(0)
               await expect(drawer).toHaveClass(/ant-drawer-open/u)
@@ -122,7 +126,8 @@ export function createBusinessSplitRecoveryScenarios({ assert, customerRuntimeEf
             await drawer.getByRole('button', { name: '返回列表', exact: true }).focus()
             await page.keyboard.press('Escape')
           } else if (index % 3 === 2) {
-            await drawer.locator('.ant-drawer-mask').click({ position: { x: 8, y: 24 } })
+            await expect(drawer.locator('.ant-drawer-mask')).toHaveCount(0)
+            await drawer.getByRole('button', { name: '返回列表', exact: true }).press('Enter')
           } else {
             await drawer.getByRole('button', { name: '返回列表', exact: true }).click()
           }
@@ -132,7 +137,7 @@ export function createBusinessSplitRecoveryScenarios({ assert, customerRuntimeEf
           const hit = await trigger.evaluate((node) => {
             const rect = node.getBoundingClientRect()
             const element = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-            return { targetHit: node === element || node.contains(element), blocker: element?.getAttribute('class'), inert: Boolean(node.closest('[inert]')), splitterMasks: document.querySelectorAll('.ant-splitter-mask').length, closedDrawers: [...document.querySelectorAll('.erp-task-action-drawer-root')].map((drawer) => ({ scoped: Boolean(drawer.closest('.app-overlay-scope')), pointerEvents: getComputedStyle(drawer).pointerEvents, left: drawer.getBoundingClientRect().left })) }
+            return { y: rect.y, scrollTop: node.closest('.erp-split-pane')?.scrollTop, focus: document.activeElement === node, targetHit: node === element || node.contains(element), blocker: element?.getAttribute('class'), inert: Boolean(node.closest('[inert]')), splitterMasks: document.querySelectorAll('.ant-splitter-mask').length, closedDrawers: [...document.querySelectorAll('.erp-task-action-drawer-root')].map((drawer) => ({ scoped: Boolean(drawer.closest('.app-overlay-scope')), pointerEvents: getComputedStyle(drawer).pointerEvents, left: drawer.getBoundingClientRect().left })) }
           })
           evidence.cycles.push({ index, hit, retained })
           await drawerNode.dispose()

@@ -22,8 +22,7 @@ func (r *partnerReadRepo) ListPurchaseOrders(ctx context.Context, supplierID int
 	if supplierID <= 0 {
 		return nil, 0, biz.ErrNoPermission
 	}
-	repo := &purchaseOrderRepo{data: r.data}
-	q := repo.purchaseOrderListQuery(biz.PurchaseOrderFilter{SupplierID: supplierID, LifecycleStatus: biz.PurchaseOrderStatusApproved}).Where(purchaseorder.HasSupplierWith(supplier.IsActive(true)))
+	q := purchaseOrderListQuery(r.data.postgres, biz.PurchaseOrderFilter{SupplierID: supplierID, LifecycleStatus: biz.PurchaseOrderStatusApproved}).Where(purchaseorder.HasSupplierWith(supplier.IsActive(true)))
 	if f.Keyword != "" {
 		q.Where(purchaseorder.Or(purchaseorder.PurchaseOrderNoContains(f.Keyword), purchaseorder.SupplierPurchaseOrderNoContains(f.Keyword)))
 	}

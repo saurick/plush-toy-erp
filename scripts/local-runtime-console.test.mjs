@@ -80,7 +80,7 @@ function fixture(t, name = "project") {
   fs.mkdirSync(path.join(root, "config"));
   fs.writeFileSync(
     path.join(root, "config/dev-ports.env"),
-    "DEV_PROJECT_ID=console-test\nDEV_WEB_PORT=5175\nDEV_HTTP_PORT=8300\nDEV_STYLE_PORT=6175\nDEV_AUX_PORT_START=15200\n",
+    "DEV_PROJECT_ID=console-test\nDEV_HTTP_PORT=8300\nDEV_STYLE_PORT=6175\nDEV_AUX_PORT_START=15200\n",
   );
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
   return root;

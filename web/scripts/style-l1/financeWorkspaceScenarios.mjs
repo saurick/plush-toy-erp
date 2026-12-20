@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
-import { readFile, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
+import { readListWorkbook } from './businessTableTools.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -120,7 +121,7 @@ export function createFinanceWorkspaceScenarios({
         const openSummary = async () => {
           await tools.click()
           const menu = page.getByRole('menu').filter({ hasText: '导出筛选结果' })
-          await expect(menu.getByRole('menuitem')).toHaveText(['查看金额汇总', '导出筛选结果', '列设置'])
+          await expect(menu.getByRole('menuitem')).toHaveText(['查看金额汇总', '导出筛选结果（Excel）', '导出核销明细', '列设置'])
           await menu.getByRole('menuitem', { name: /查看金额汇总/u }).click()
           await expect(dialog).toBeVisible()
           await waitForFiniteAnimations(page)
@@ -330,7 +331,7 @@ export function createFinanceWorkspaceScenarios({
             page.getByRole('menuitem', { name: /导出筛选结果/u }).click(),
           ])
           assert.match(
-            await readFile(await download.path(), 'utf8'),
+            (await readListWorkbook(download)).flat().join('\n'),
             /CR-NAV-901/u
           )
           await verifyMobileNavigationMotion(

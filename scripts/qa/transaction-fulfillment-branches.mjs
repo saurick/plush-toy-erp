@@ -154,7 +154,7 @@ async function rejectTask(client, role, sourceType, sourceID, key) {
   return (await client.rpc(role, 'workflow', 'reject_task_action', { task_id: active[0].id, expected_version: active[0].version,
     action_key: 'reject', reason: '隔离模拟：来源条件不满足，拒绝本次办理', idempotency_key: key, payload: { surface_key: 'workflow_business_module' } })).task;
 }
-async function submitDocument(client, kind, order, prefix) {
+export async function submitDocument(client, kind, order, prefix) {
   const purchase = kind === 'purchase_order', actor = purchase ? 'purchase' : 'sales';
   const field = purchase ? 'purchase_order_id' : 'sales_order_id';
   const process = await client.rpc(actor, 'customer_config', purchase ? 'start_material_supply_purchase_order_process' : 'start_sales_order_acceptance_process',
@@ -427,13 +427,18 @@ async function releasedSource(c, suffix) {
   const { material_requirements } = await client.rpc('warehouse', 'operational_fact', 'list_production_order_material_requirements', { production_order_id: created.production_order.id }); assert.equal(material_requirements.length, 1);
   return { ...source, production: created.production_order, productionItem: created.production_order_items[0], requirement: material_requirements[0] };
 }
-async function normalIssue(c, source, suffix, quantity) {
+async function draftNormalIssue(c, source, suffix, quantity) {
   const { client } = c;
-  let fact = (await client.rpc('warehouse', 'operational_fact', 'create_production_material_issue_from_order', { fact_no: `${source.prefix}-${suffix}`,
+  const fact = (await client.rpc('warehouse', 'operational_fact', 'create_production_material_issue_from_order', { fact_no: `${source.prefix}-${suffix}`,
     production_order_id: source.production.id, production_order_item_id: source.productionItem.id,
     production_order_material_requirement_id: source.requirement.id, warehouse_id: source.warehouse.id,
     lot_id: c.materialLotID, quantity: String(quantity), idempotency_key: `${source.prefix}:${suffix}` })).production_fact;
   assert.equal(fact.status, 'DRAFT');
+  return fact;
+}
+async function normalIssue(c, source, suffix, quantity) {
+  const { client } = c;
+  const fact = await draftNormalIssue(c, source, suffix, quantity);
   return (await client.rpc('warehouse', 'operational_fact', 'post_production_fact', { id: fact.id, expected_version: fact.version })).production_fact;
 }
 async function productionQuota(c) {
@@ -553,7 +558,7 @@ export function runCatalogHandoffs(context) {
   return runFulfillmentCatalog({
     ...context,
     helpers: {
-      createPurchase, submitDocument, rejectTask, openingStock, returnContract, releasedSource, normalIssue,
+      createPurchase, submitDocument, rejectTask, openingStock, returnContract, releasedSource, draftNormalIssue,
       formatError: context.formatError,
     },
   });

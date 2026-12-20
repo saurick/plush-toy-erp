@@ -1,6 +1,6 @@
 .erp-diagram-canvas {
   --erp-diagram-grid-size: max(8px, calc(16px * var(--erp-diagram-grid-scale, 1)));
-  background-color: color-mix(in srgb, var(--erp-surface-bg) 70%, var(--erp-page-bg));
+  background-color: var(--erp-diagram-canvas-bg, color-mix(in srgb, var(--erp-surface-bg) 70%, var(--erp-page-bg)));
   background-image: radial-gradient(color-mix(in srgb, var(--erp-text-muted) 27%, transparent) 0.9px, transparent 0.9px);
   background-size: var(--erp-diagram-grid-size) var(--erp-diagram-grid-size);
   background-position: var(--erp-diagram-grid-position, 0 0);

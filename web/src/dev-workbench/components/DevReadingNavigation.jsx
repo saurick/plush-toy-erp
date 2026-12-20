@@ -1,6 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { Button } from 'antd'
-import { LeftOutlined } from '@ant-design/icons'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { isProductCoreReadingDestination } from '../config/devProductCoreRelations.mjs'
 import { DOCUMENT_FIGURES, documentFigureLocation } from '../config/devDocumentFigures.mjs'
@@ -9,7 +8,7 @@ import { isDocumentReadingClick, useDevDocumentReading } from './useDevDocumentR
 import '../styles/dev-reading-navigation.css'
 
 // Use the flow reader's existing history frames, including its scroll and focus contract.
-export function DevReadingLink({ to, fromLabel, explorerPurpose, captureSourceContext, directoryDestination, returnFocusLabel, scrollRegionId, buttonType, underline = true, children, className = '', ...props }) {
+export function DevReadingLink({ to, fromLabel, explorerPurpose, captureSourceContext, directoryDestination, onFollow, returnFocusLabel, scrollRegionId, buttonType, underline = true, children, className = '', ...props }) {
   const location = useLocation()
   const navigate = useNavigate()
   const directoryReading = directoryDestination?.(to) === true
@@ -18,12 +17,15 @@ export function DevReadingLink({ to, fromLabel, explorerPurpose, captureSourceCo
     if (!isDocumentReadingClick(event) || props.target === '_blank') return
     event.preventDefault()
     const region = scrollRegionId && document.getElementById(scrollRegionId)
+    // A specification link returns to its directory trigger after the drawer unmounts.
+    const drawer = returnFocusLabel ? null : event.currentTarget.closest('.ant-drawer-body')
     const frame = {
       pathname: location.pathname,
       search: location.search.replace(/^\?/u, ''),
       hash: location.hash,
       label: fromLabel,
       scroll: window.scrollY,
+      ...(drawer ? { drawerTop: drawer.scrollTop } : {}),
       focus: returnFocusLabel || (event.currentTarget.getAttribute('aria-label') || event.currentTarget.textContent).trim(),
       taskScoped: false,
       ...(region ? { scrollRegion: { id: scrollRegionId, left: region.scrollLeft } } : {}),
@@ -31,6 +33,7 @@ export function DevReadingLink({ to, fromLabel, explorerPurpose, captureSourceCo
       ...(explorerPurpose ? { explorerPurpose } : {}),
       ...(captureSourceContext ? { sourceContext: captureSourceContext() } : {}),
     }
+    onFollow?.()
     navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, {
       replace: true,
       preventScrollReset: true,
@@ -78,7 +81,7 @@ export function DevDocumentFigureLink({ figureKey, toSource = false, source, cap
   return <Link {...props} to={to} onClick={follow} />
 }
 
-export function restoreDevReadingPosition({ scroll, focus, scrollRegion }) {
+export function restoreDevReadingPosition({ scroll, focus, scrollRegion, drawerTop }) {
   const region = scrollRegion && document.getElementById(scrollRegion.id)
   if (scrollRegion && !region) return false
   const scrollRoot = document.scrollingElement || document.documentElement
@@ -90,9 +93,20 @@ export function restoreDevReadingPosition({ scroll, focus, scrollRegion }) {
     (element.getAttribute('aria-label') || element.textContent).trim() === focus
   ) : null
   if (focus && !target) return false
+  if (Number.isFinite(drawerTop)) {
+    const drawer = target?.closest('.ant-drawer-body')
+    if (!drawer) return false
+    drawer.scrollTo({ top: drawerTop, behavior: 'instant' })
+  }
   if (region) region.scrollTo({ left: scrollRegion.left, behavior: 'instant' })
   target?.focus({ preventScroll: true })
   return true
+}
+
+export function leaveFlowReading(state) {
+  const next = { ...state }
+  for (const key of ['flowReturnFrames', 'flowRestoreFrame', 'flowTaskContext', 'sceneReturn']) delete next[key]
+  return next
 }
 
 export function returnToDevReadingSource(navigate, state) {
@@ -109,10 +123,9 @@ export function returnToDevReadingSource(navigate, state) {
   })
 }
 
-export function DevReadingReturn({ ready = true, restoreBeforeReady = false, sharedHeader = false, hideButton = false }) {
+export function DevReadingReturn({ ready = true, restoreBeforeReady = false, sharedHeader = false }) {
   const location = useLocation()
   const navigate = useNavigate()
-  const previous = location.state?.flowReturnFrames?.at(-1)
   const handledFrame = useRef('')
   useLayoutEffect(() => {
     const frame = location.state?.flowRestoreFrame
@@ -160,13 +173,5 @@ export function DevReadingReturn({ ready = true, restoreBeforeReady = false, sha
     inputs.forEach((event) => window.addEventListener(event, stop, true))
     return dispose
   }, [ready, restoreBeforeReady, sharedHeader, location.key, location.pathname, location.search, location.hash, location.state, navigate])
-  return !hideButton && previous && Boolean(previous.sharedHeader) === sharedHeader ? (
-    <Button
-      type="link"
-      icon={<LeftOutlined aria-hidden />}
-      onClick={() => returnToDevReadingSource(navigate, location.state)}
-    >
-      返回 {previous.label}
-    </Button>
-  ) : null
+  return null
 }

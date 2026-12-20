@@ -1,5 +1,5 @@
 import React from 'react'
-import { Tag } from 'antd'
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import {
   FinanceAllocationStatus,
   FinancePaymentDirection,
@@ -38,7 +38,7 @@ export const CREDIT_STATUS_OPTIONS = [
 
 export function paymentStatus(value) {
   const [label, color] = PAYMENT_STATUS_META[value] || ['状态待核对', 'default']
-  return <Tag color={color}>{label}</Tag>
+  return <BusinessStatusTag color={color}>{label}</BusinessStatusTag>
 }
 
 export function paymentStatusLabel(value) {

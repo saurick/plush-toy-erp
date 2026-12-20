@@ -1,6 +1,6 @@
 .erp-dev-quality-guide {
   display: grid;
-  gap: 16px;
+  gap: var(--erp-page-gap);
   min-width: 0;
 }
 

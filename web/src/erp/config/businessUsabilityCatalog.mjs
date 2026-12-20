@@ -5,8 +5,8 @@ import {
 import { getCommandCenterView } from './commandCenter.mjs'
 import { navigationItemRegistry } from './seedData.mjs'
 import { getBusinessPageLineage } from './businessPageLineage.mjs'
-import { ROLE_HELP_GUIDES } from './roleHelpContent.mjs'
 import { ENGINEERING_MATERIAL_HELP } from './engineeringMaterialHelp.mjs'
+import { auditSources } from '../utils/auditActionFilters.mjs'
 
 export const BUSINESS_HELP_TYPES = Object.freeze({
   TERM: 'term',
@@ -19,44 +19,18 @@ export const BUSINESS_HELP_TYPES = Object.freeze({
 export const BUSINESS_HELP_TYPE_PRESENTATION = Object.freeze({
   [BUSINESS_HELP_TYPES.TERM]: Object.freeze({
     label: '名词解释',
-    shortLabel: '名词',
   }),
   [BUSINESS_HELP_TYPES.FORMULA]: Object.freeze({
     label: '怎么算',
-    shortLabel: '公式',
   }),
   [BUSINESS_HELP_TYPES.SOURCE]: Object.freeze({
     label: '从哪里来',
-    shortLabel: '来源',
   }),
   [BUSINESS_HELP_TYPES.FLOW]: Object.freeze({
     label: '办理流程',
-    shortLabel: '流程',
   }),
   [BUSINESS_HELP_TYPES.DISABLED]: Object.freeze({
     label: '为什么不能操作',
-    shortLabel: '禁用原因',
-  }),
-})
-
-export const BUSINESS_USABILITY_STATUS = Object.freeze({
-  COVERED: 'covered',
-  PARTIAL: 'partial',
-  MISSING: 'missing',
-})
-
-export const BUSINESS_USABILITY_STATUS_PRESENTATION = Object.freeze({
-  [BUSINESS_USABILITY_STATUS.COVERED]: Object.freeze({
-    label: '已覆盖',
-    description: '页面已接入统一说明，当前必需的解释类型齐全。',
-  }),
-  [BUSINESS_USABILITY_STATUS.PARTIAL]: Object.freeze({
-    label: '部分覆盖',
-    description: '页面已有任务或边界文案，但还没有统一的页内解释。',
-  }),
-  [BUSINESS_USABILITY_STATUS.MISSING]: Object.freeze({
-    label: '缺失',
-    description: '当前没有可复用的页面说明。',
   }),
 })
 
@@ -1152,51 +1126,10 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
   }),
 })
 
-// 岗位优先入口之外的资料维护与交接章节也归入相应岗位，供图解和参考共用。
-const additionalHelpRolesByPath = {
-  '/erp/master/materials': ['engineering', 'purchase', 'warehouse'],
-  '/erp/warehouse/shipments': ['finance', 'warehouse'],
-  '/erp/warehouse/outbound': ['sales', 'warehouse'],
-  '/erp/finance/payments': ['finance'],
-}
-
-function roleHelpKeysForPath(path = '') {
-  return [
-    ...new Set([
-      ...ROLE_HELP_GUIDES.filter(
-        (guideItem) =>
-          guideItem.key !== 'admin' &&
-          guideItem.priorities.some((priority) => priority.path === path)
-      ).map((guideItem) => guideItem.key),
-      ...(additionalHelpRolesByPath[path] || []),
-    ]),
-  ]
-}
-
 function pageLabels(pageKeys = []) {
   return pageKeys
     .map((pageKey) => getBusinessModule(pageKey)?.label || '')
     .filter(Boolean)
-}
-
-function buildCoverageStatus(moduleItem, pageGuide) {
-  if (!moduleItem?.description && !moduleItem?.boundary) {
-    return BUSINESS_USABILITY_STATUS.MISSING
-  }
-  if (!pageGuide) return BUSINESS_USABILITY_STATUS.PARTIAL
-
-  const coveredTypes = new Set(pageGuide.items.map((item) => item.type))
-  if (pageGuide.flowSteps.length >= 2) {
-    coveredTypes.add(BUSINESS_HELP_TYPES.FLOW)
-  }
-  if (
-    pageGuide.requiredHelpTypes.every((type) => coveredTypes.has(type)) &&
-    pageGuide.completion &&
-    pageGuide.handoff
-  ) {
-    return BUSINESS_USABILITY_STATUS.COVERED
-  }
-  return BUSINESS_USABILITY_STATUS.PARTIAL
 }
 
 export const BUSINESS_USABILITY_CATALOG = Object.freeze(
@@ -1204,16 +1137,6 @@ export const BUSINESS_USABILITY_CATALOG = Object.freeze(
     const pageGuide = GUIDE_BY_PAGE_KEY[moduleItem.key] || null
     const businessModule = getBusinessModule(moduleItem.key)
     const lineage = getBusinessPageLineage(moduleItem.key)
-    const helpTypeKeys = pageGuide
-      ? [
-          ...new Set([
-            ...pageGuide.items.map((item) => item.type),
-            ...(pageGuide.flowSteps.length >= 2
-              ? [BUSINESS_HELP_TYPES.FLOW]
-              : []),
-          ]),
-        ]
-      : []
 
     return Object.freeze({
       key: moduleItem.key,
@@ -1228,22 +1151,57 @@ export const BUSINESS_USABILITY_CATALOG = Object.freeze(
       flowSteps: pageGuide?.flowSteps || Object.freeze([]),
       items: pageGuide?.items || Object.freeze([]),
       requiredHelpTypes: pageGuide?.requiredHelpTypes || Object.freeze([]),
-      helpTypeKeys: Object.freeze(helpTypeKeys),
+      upstreamPageKeys: lineage.upstreamPageKeys,
+      downstreamPageKeys: lineage.downstreamPageKeys,
       upstreamLabels: Object.freeze(
         pageLabels(lineage?.upstreamPageKeys || [])
       ),
       downstreamLabels: Object.freeze(
         pageLabels(lineage?.downstreamPageKeys || [])
       ),
-      roleHelpKeys: Object.freeze(roleHelpKeysForPath(moduleItem.path)),
-      status: buildCoverageStatus(moduleItem, pageGuide),
       hasPageHelp: Boolean(pageGuide),
     })
   })
 )
 
+const auditPage = navigationItemRegistry['system-audit-logs']
+const auditPageHelp = Object.freeze({
+  key: auditPage.key,
+  title: auditPage.label,
+  path: auditPage.path,
+  hasPageHelp: true,
+  task: '按账号、姓名或单号查找记录，核对谁在何时做了什么、操作前后有哪些变化。可查范围取决于当前账号的权限。',
+  lookup: {
+    sources: [
+      [auditSources.admin_manage.label, '谁调整了员工岗位、权限或仓库范围？'],
+      [auditSources.customer_config.label, '谁调整了审批责任或回滚了设置？'],
+      [auditSources.server_bootstrap.label, '系统准备是否完成？'],
+      [auditSources.sensitive_access.label, '谁读取了附件原件或导出了销售订单？'],
+      [auditSources.workflow.label, '谁发起了流程或转交了任务？'],
+      ['业务单据', '谁取消了订单？取消原因是什么？'],
+    ],
+    changes: [
+      ['手工取消销售订单', '已生效', '已取消'],
+      ['停用员工账号', '正常使用', '已停用'],
+    ],
+  },
+  flowTitle: '如何追查一张单据？',
+  flowSteps: [
+    '在操作来源中选择「业务单据」，再选单据类型。',
+    '在「筛选」里输入完整单号。需要时可按操作人、时间或风险等级缩小范围。',
+    '点选记录，再点「查看该单全部操作」，核对这张单的其他记录。',
+  ],
+  boundary: '「未记录」表示当时没有保存这项信息。审批通过或财务放行后，实际入库、出货和收付款仍要核对相应的业务记录。',
+  items: [],
+})
+
+export const BUSINESS_HANDBOOK_PAGES = Object.freeze([
+  ...BUSINESS_USABILITY_CATALOG,
+  ENGINEERING_MATERIAL_HELP,
+])
+
 const BUSINESS_USABILITY_BY_KEY = new Map(
-  [...BUSINESS_USABILITY_CATALOG, ENGINEERING_MATERIAL_HELP].map((entry) => [entry.key, entry])
+  [...BUSINESS_HANDBOOK_PAGES, auditPageHelp].map((entry) => [entry.key, entry])
 )
 
 export function getBusinessUsabilityEntry(pageKey = '') {

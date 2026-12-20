@@ -1,5 +1,10 @@
 import { BUSINESS_RULES } from '../../../../scripts/qa/lib/business-rule-catalog.mjs'
 import { PurchaseSourceActions } from '../../common/consts/purchaseSourceActions.mjs'
+import {
+  PURCHASE_RECEIPT_CHAINS,
+  PURCHASE_RECEIPT_NODES,
+  PURCHASE_RECEIPT_STEPS,
+} from '../../common/consts/purchaseReceiptSteps.mjs'
 import { PermissionLabel } from '../../common/consts/permissions.generated.mjs'
 import { SourceActionReadPermissions } from '../../common/consts/sourceActionPermissions.generated.mjs'
 import {
@@ -89,6 +94,7 @@ const WORKFLOW_MAP_REF = 'docs/business/workflow/业务与协同流程地图.md'
 const PRODUCT_FLOW_REF = 'docs/business/业务主链路数据流向与字段来源规则.md'
 const PROCESS_CONTRACT_REF = 'server/internal/biz/customer_process_contracts.go'
 const PROCESS_RUNTIME_REF = 'server/internal/biz/process_runtime.go'
+const PRODUCTION_PREPARATION_PURPOSE = '齐套结果只用于用料核对。开工按在制批次的工序条件校验。'
 
 const uniqueStrings = (values) =>
   Object.freeze([
@@ -131,9 +137,20 @@ const chainEdge = (from, to, label, kind, options = {}) => ({
   condition: options.condition || '',
   ...(options.readingLabel && { readingLabel: options.readingLabel }),
   ...(options.loopLabel && { loopLabel: options.loopLabel }),
+  ...(options.connectionRule && { connectionRule: options.connectionRule }),
+  ...(options.connectionExit && { connectionExit: options.connectionExit }),
   factBoundary: options.factBoundary || '',
   sourceRefs: options.sourceRefs || [],
 })
+
+const purchaseReceiptNode = ({ key, label }, layer, options) =>
+  chainNode(key, label, layer, options)
+
+const purchaseReceiptEdge = (step, { edgeLabel = step.label, ...options }) =>
+  chainEdge(step.input.key, step.result.key, edgeLabel, step.kind, {
+    ...options,
+    condition: step.condition,
+  })
 
 const chain = (key, label, kind, summary, nodes, edges, options = {}) => ({
   key,
@@ -316,9 +333,13 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         {
           action: 'ProductionOrderUsecase.CreateDraft / Release',
           condition:
-            '有效来源与工程用料条件满足；发布生成排程任务，不代表齐料或领料。',
-          factBoundary: 'source_document_only',
-          sourceRefs: ['server/internal/biz/production_order.go'],
+            '提交草稿生产单 ID、预期版本和幂等键。发布事务复核有效来源与工程用料，冻结用料与路线，按生产行生成首工序待执行根批，并为同一生产单生成 PMC 排程任务。',
+          factBoundary: 'production_order_creation_and_release',
+          sourceRefs: [
+            'server/internal/service/jsonrpc_production_order.go',
+            'server/internal/biz/production_order.go',
+            'server/internal/data/production_order_repo.go',
+          ],
         }
       ),
       chainEdge(
@@ -336,8 +357,8 @@ const BUSINESS_CHAIN_DEFINITIONS = [
     ]
   ),
   chain(
-    'purchase_to_inventory',
-    '采购下单到入库应付',
+    PURCHASE_RECEIPT_CHAINS.inbound.key,
+    PURCHASE_RECEIPT_CHAINS.inbound.label,
     'primary',
     '用料生成的采购单已经批准，独立人工单另行审批；采购独立维护交期、补齐缺价，采购跟进读取原单事实。仓库点数、IQC 检验、仓库入库各自办理，生成应付前核对价格依据。',
     [
@@ -345,7 +366,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         machineKeys: ['source.purchase_order', 'source.order_item'],
         sourceRefs: ['server/internal/biz/purchase_order.go'],
       }),
-      chainNode('purchase_approval', '采购审批流程', 'process_runtime', {
+      purchaseReceiptNode(PURCHASE_RECEIPT_NODES.approval, 'process_runtime', {
         processDefinitionKeys: ['material_supply/purchase_order_approval'],
         sourceRefs: [PROCESS_CONTRACT_REF, PROCESS_RUNTIME_REF],
       }),
@@ -353,11 +374,11 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         sourceRefs: ['server/internal/biz/workflow_source_tasks.go'],
       }),
       chainNode('purchase_rejected', '采购审批拒绝 · 本次结束', 'derived_result', { terminal: true, risk: true, machineKeys: ['source.purchase_order'], sourceRefs: ['server/internal/biz/purchase_order.go'] }),
-      chainNode('purchase_receipt', '分批到货与实点记录', 'fact_ledger', {
+      purchaseReceiptNode(PURCHASE_RECEIPT_NODES.receipt, 'fact_ledger', {
         machineKeys: ['fact.purchase_receipt'],
         sourceRefs: ['server/internal/biz/purchase_receipt.go'],
       }),
-      chainNode('purchase_quality', 'IQC 逐项验收', 'fact_ledger', {
+      purchaseReceiptNode(PURCHASE_RECEIPT_NODES.inspection, 'fact_ledger', {
         machineKeys: ['fact.quality_inspection'],
         sourceRefs: ['server/internal/biz/quality_inspection.go'],
       }),
@@ -366,12 +387,12 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         machineKeys: ['fact.quality_inspection'],
         sourceRefs: ['server/internal/data/quality_inspection_correction_repo.go'],
       }),
-      chainNode('purchase_accepted', '合格行待入库', 'fact_ledger', {
+      purchaseReceiptNode(PURCHASE_RECEIPT_NODES.accepted, 'fact_ledger', {
         summary: '逐行检验通过后等待仓库确认；此时尚未增加库存。',
         machineKeys: ['fact.quality_inspection'],
         sourceRefs: ['server/internal/biz/quality_inspection.go'],
       }),
-      chainNode('purchase_lot', '已入库的合格批次', 'fact_ledger', {
+      purchaseReceiptNode(PURCHASE_RECEIPT_NODES.inventory, 'fact_ledger', {
         machineKeys: ['fact.inventory_lot'],
         sourceRefs: ['server/internal/biz/inventory.go'],
       }),
@@ -424,29 +445,18 @@ const BUSINESS_CHAIN_DEFINITIONS = [
           sourceRefs: ['server/internal/biz/purchase_order.go'],
         }
       ),
-      chainEdge(
-        'purchase_approval',
-        'purchase_receipt',
-        '仓库登记到货并清点数量',
-        'creates_fact_draft',
-        {
-          action: 'InventoryUsecase.CreatePurchaseReceiptFromPurchaseOrder',
-          factBoundary: 'purchase_receipt_draft',
-          sourceRefs: ['server/internal/biz/purchase_receipt.go'],
-        }
-      ),
+      purchaseReceiptEdge(PURCHASE_RECEIPT_STEPS.receive, {
+        edgeLabel: '仓库登记到货并清点数量',
+        action: 'InventoryUsecase.CreatePurchaseReceiptFromPurchaseOrder',
+        factBoundary: 'purchase_receipt_draft',
+        sourceRefs: ['server/internal/biz/purchase_receipt.go'],
+      }),
       chainEdge('purchase_order', 'purchase_receipt', '用料生成且已批准，不重复审批', 'creates_fact_draft', { action: 'InventoryUsecase.CreatePurchaseReceiptFromPurchaseOrder', condition: '采购订单已批准，来源为工程用料生成', factBoundary: 'purchase_receipt_draft', sourceRefs: ['server/internal/biz/purchase_receipt.go', 'server/internal/biz/engineering_material_request.go'] }),
-      chainEdge(
-        'purchase_receipt',
-        'purchase_quality',
-        '自动建立逐行待检 IQC',
-        'creates_fact_draft',
-        {
-          action: 'InventoryUsecase.CreatePurchaseReceiptFromPurchaseOrder',
-          factBoundary: 'quality_inspection_fact',
-          sourceRefs: ['server/internal/biz/quality_inspection.go'],
-        }
-      ),
+      purchaseReceiptEdge(PURCHASE_RECEIPT_STEPS.inspect, {
+        action: 'InventoryUsecase.CreatePurchaseReceiptFromPurchaseOrder',
+        factBoundary: 'quality_inspection_fact',
+        sourceRefs: ['server/internal/biz/quality_inspection.go'],
+      }),
       chainEdge(
         'purchase_quality',
         'purchase_accepted',
@@ -462,9 +472,8 @@ const BUSINESS_CHAIN_DEFINITIONS = [
           ],
         }
       ),
-      chainEdge('purchase_accepted', 'purchase_lot', '仓库确认本次合格行入库', 'posts_fact', {
+      purchaseReceiptEdge(PURCHASE_RECEIPT_STEPS.post, {
         action: 'InventoryUsecase.PostPurchaseReceipt',
-        condition: '仅过账已检验通过且尚未入库的行；待检与不合格行保留后续处理，后续合格行可继续入库，已入库行重复请求只读回',
         factBoundary: 'inventory_txn_and_lot',
         sourceRefs: ['server/internal/biz/purchase_receipt.go', 'server/internal/data/purchase_receipt_repo.go'],
       }),
@@ -524,11 +533,11 @@ const BUSINESS_CHAIN_DEFINITIONS = [
     'production_to_inventory',
     '生产执行、成品入库与包装',
     'primary',
-    '发布后可查看物料齐套结果，未开工且无依赖的计划可以调整后重查。裁片、车缝、手工按工艺路线办理。手工全行完成后，余料退仓与成品入库各自办理，成品继续检验、查货与包装。',
+    '发布时生成首工序待执行根批和 PMC 排程任务，物料齐套按需查询。未开工且无依赖的计划可以调整后重查。裁片、车缝、手工按工艺路线办理。手工完成后，收仓和质检可分别办理。余料按原领料退仓。验收后的按量返工、整批不合格处置分别追踪。',
     [
       chainNode(
         'released_production_order',
-        '已释放生产订单',
+        '已发布生产订单',
         'source_document',
         {
           machineKeys: ['source.production_order'],
@@ -539,9 +548,34 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         summary: '按当前需求、普通领料和正常委外发料核对剩余用量，再按可见仓库的合格批次计算可领量和缺口。',
         sourceRefs: ['server/internal/data/production_order_preparation.go'],
       }),
+      chainNode('production_plan_unchanged', '变更结束 · 原计划有效', 'derived_result', {
+        terminal: true,
+        machineKeys: ['source.production_order'],
+        sourceRefs: ['server/internal/data/production_plan_review.go'],
+      }),
+      chainNode('production_plan_request', '在制变更申请', 'source_document', {
+        summary: '按销售单关联采购、已投入批次与已领材料核对未投入余量。申请不改原计划。',
+        sourceRefs: ['server/internal/data/production_plan_review.go'],
+      }),
+      chainNode('verified_production_rework', '已核对实物的返工草稿', 'fact_ledger', {
+        machineKeys: ['fact.production'],
+        sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
+      }),
       chainNode('production_plan_adjustment', '计划调整记录', 'source_document', {
         summary: '保留原 BOM、原计划和采购关联。调整后按新计划重新检查物料是否齐套。',
         sourceRefs: ['server/internal/data/production_order_adjust.go'],
+      }),
+      chainNode('production_material_issue', '普通领料草稿', 'fact_ledger', {
+        machineKeys: ['fact.production'],
+        sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
+      }),
+      chainNode('issued_material', '已过账普通领料', 'fact_ledger', {
+        machineKeys: ['fact.production'],
+        sourceRefs: ['server/internal/data/production_material_usage.go'],
+      }),
+      chainNode('production_rework', '按量返工草稿', 'fact_ledger', {
+        machineKeys: ['fact.production'],
+        sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
       }),
       chainNode('wip_batch', '生产在制批次', 'fact_ledger', {
         machineKeys: ['fact.production_wip_batch'],
@@ -568,7 +602,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         machineKeys: ['fact.quality_inspection'],
         sourceRefs: ['server/internal/biz/production_wip.go'],
       }),
-      chainNode('packaging_confirmation', '确认包装用料', 'fact_ledger', {
+      chainNode('packaging_confirmation', '包材要求确认记录', 'fact_ledger', {
         machineKeys: ['fact.production_packaging_confirmation'],
         sourceRefs: ['server/internal/biz/production_wip.go'],
       }),
@@ -578,22 +612,47 @@ const BUSINESS_CHAIN_DEFINITIONS = [
       }),
     ],
     [
-      chainEdge('released_production_order', 'production_preparation', '核对可领量和缺口', 'derives', {
+      chainEdge('released_production_order', 'production_preparation', '按需核对可领量和缺口', 'derives', {
         action: 'ProductionOrderUsecase.GetProductionOrderPreparation',
-        condition: '发布后按需查询。库存范围或来源待核时显示未知；库存不足时可按现有采购或计划入口处理。',
+        condition: `发布后按需查询。用料来源待复核，或仍需领料且库存不可见时，显示未知。缺料可按采购或计划入口处理。${PRODUCTION_PREPARATION_PURPOSE}`,
+        readingLabel: '按需查询',
         factBoundary: 'read_only',
         sourceRefs: ['server/internal/data/production_order_preparation.go'],
       }),
-      chainEdge('production_preparation', 'production_plan_adjustment', '调整未开工计划或换料', 'creates_source', {
+      chainEdge('released_production_order', 'production_plan_adjustment', '调整未开工计划或换料', 'creates_source', {
+        // Step keys identify existing reading links and evidence independently of the endpoints.
+        key: 'production_preparation:creates_source:production_plan_adjustment',
         action: 'ProductionOrderUsecase.AdjustProductionOrderPlan',
-        condition: '按需办理。生产行未分派、未开工且无委外承诺；已领量、待领草稿和原采购关联保留。',
-        loopLabel: '仍需调整',
+        condition: '提交已发布生产单的对应行、预期版本和原因。直接调整时，本行须未领料，只有未分派、未开工的首工序根批，且无委外安排、包材确认或完工记录。领料或分派后由 PMC 申请变更。',
         factBoundary: 'production_order_plan_receipt',
         sourceRefs: ['server/internal/data/production_order_adjust.go'],
       }),
+      chainEdge('released_production_order', 'production_plan_request', '提交在制变更', 'creates_source', {
+        action: 'ProductionOrderUsecase.AdjustProductionOrderPlan',
+        condition: 'PMC 核对已购、已领、已安排、净收仓和剩余需求，说明原因。提交后原计划继续有效。',
+        readingLabel: '领料或分派后变更',
+        factBoundary: 'production_plan_review_pending',
+        sourceRefs: ['server/internal/data/production_plan_review.go'],
+      }),
+      chainEdge('production_plan_request', 'production_plan_adjustment', '生产经理审批变更', 'calls_domain_command', {
+        action: 'ProductionOrderUsecase.AdjustProductionOrderPlan',
+        condition: '不同人员审批。只调整未投入余量，已领、已分配的材料不得替换。依据变化时撤回或驳回重报。',
+        readingLabel: '批准后生效',
+        factBoundary: 'production_order_plan_receipt',
+        sourceRefs: ['server/internal/data/production_plan_review.go'],
+      }),
+      chainEdge('production_plan_request', 'production_plan_unchanged', '驳回或撤回变更', 'returns', {
+        action: 'ProductionOrderUsecase.AdjustProductionOrderPlan',
+        condition: '生产经理驳回或申请人撤回。保留原计划，按最新依据重新申请。',
+        readingLabel: '原计划不变',
+        factBoundary: 'production_plan_review_closed',
+        sourceRefs: ['server/internal/data/production_plan_review.go'],
+      }),
       chainEdge('production_plan_adjustment', 'production_preparation', '按新计划复查物料齐套', 'returns', {
+        connectionRule: 'loop',
+        connectionExit: 'production_preparation:creates_fact_draft:production_material_issue',
         action: 'ProductionOrderUsecase.GetProductionOrderPreparation',
-        condition: '调整成功后按当前生产单版本重读有效材料与可见库存。',
+        condition: `调整成功后按需读取生产单当前版本的有效用料与可见库存。${PRODUCTION_PREPARATION_PURPOSE}`,
         readingLabel: '按新计划重查',
         factBoundary: 'read_only',
         sourceRefs: ['server/internal/data/production_order_preparation.go'],
@@ -605,14 +664,30 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         'posts_fact',
         {
           action: 'ProductionOrderUsecase.Release',
+          condition: '与生产订单发布在同一事务内，按生产行生成首工序待执行根批。工序分派、领料和开工分别办理。',
+          readingLabel: '发布时自动生成',
           factBoundary: 'production_wip',
           sourceRefs: [
-            'server/internal/biz/production_order.go',
-            'server/internal/biz/production_wip.go',
+            'server/internal/data/production_order_repo.go',
+            'server/internal/data/production_wip_repo.go',
           ],
         }
       ),
+      chainEdge('released_production_order', 'production_material_issue', '登记普通领料', 'creates_fact_draft', {
+        key: 'production_preparation:creates_fact_draft:production_material_issue',
+        action: 'ProductionFactUsecase.CreateProductionMaterialIssueFromOrder',
+        condition: '按已发布生产单的对应行和有效用料登记，校验领料额度、仓库和可用批次。草稿占用额度，确认过账后扣库存。外发主布走合同发料。',
+        factBoundary: 'production_material_issue_draft',
+        sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
+      }),
+      chainEdge('production_material_issue', 'issued_material', '确认领料出库', 'posts_fact', {
+        action: 'OperationalFactUsecase.PostProductionFact',
+        condition: '重查本批可用库存和生产用料额度，过账后从选定仓库和批次扣减。',
+        factBoundary: 'production_material_issue_and_inventory',
+        sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
+      }),
       chainEdge('wip_batch', 'production_completion', '手工完成后登记并过账入库', 'posts_fact', {
+        connectionRule: 'parallel',
         action: 'ProductionFactUsecase.CreateProductionCompletionFromOrder / PostProductionFact',
         factBoundary: 'production_fact',
         sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
@@ -642,21 +717,59 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         factBoundary: 'inventory_txn_and_lot',
         sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
       }),
-      chainEdge('finished_goods_lot', 'finished_quality', '按工艺路线完成成品检验', 'requires', {
+      chainEdge('finished_goods_lot', 'production_rework', '发起按量返工', 'creates_fact_draft', {
+        readingLabel: '验收后返工',
+        action: 'OperationalFactUsecase.CreateProductionReworkFromCompletion',
+        condition: '原手工批已验收。按已过账收仓单核对原仓、原批和可返工量。填数量和原因，草稿不扣库存。',
+        factBoundary: 'production_rework_draft',
+        sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
+      }),
+      chainEdge('production_rework', 'verified_production_rework', '核对返工实物', 'calls_domain_command', {
+        action: 'ProductionFactUsecase.ConfirmProductionReworkHandover',
+        condition: '仓库按原收仓单、原仓与批号清点。实点相符才登记核对人和时间，库存不变。',
+        factBoundary: 'production_rework_handover',
+        sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
+      }),
+      chainEdge('verified_production_rework', 'wip_batch', '确认返工并建立补制批', 'reworks', {
+        action: 'OperationalFactUsecase.PostProductionFact',
+        condition: '仓库已核对。生产由另一人确认，再查累计返工、库存和包装占用。扣回原批一次，建立手工补制批。重新安排、完工、检验和收仓，不能再次扣回原批。',
+        readingLabel: '补制后复检',
+        factBoundary: 'production_rework_and_inventory',
+        sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
+      }),
+      chainEdge('wip_batch', 'finished_quality', '按工艺路线完成成品检验', 'requires', {
+        connectionRule: 'parallel',
+        condition: '手工完工即可送检，收仓可以先办或后办。按批依次核对成品检验、针检、抽检及订单要求的客户验货。不合格转整批异常处置。',
         action: 'InventoryUsecase.PassQualityInspection',
         factBoundary: 'quality_inspection_fact',
         sourceRefs: ['server/internal/data/production_wip_quality_inspection_repo_test.go'],
       }),
-      chainEdge('finished_quality', 'packaging_confirmation', '质量条件满足后确认包装用料', 'requires', {
+      chainEdge('released_production_order', 'packaging_confirmation', '按生产行确认包材要求', 'requires', {
+        condition: '业务按生产订单行确认包材要求与版本。该确认在包装开工时校验。',
         action: 'ProductionWIPUsecase.ConfirmProductionWIPPackagingMaterial',
-        readingLabel: '检验合格',
         factBoundary: 'production_wip_and_packaging_confirmation',
+        sourceRefs: ['server/internal/biz/production_wip.go'],
+      }),
+      chainEdge('finished_goods_lot', 'packaging_execution', '按收仓单移交包装', 'requires', {
+        connectionRule: 'join',
+        action: 'ProductionWIPUsecase.TransferProductionWIPToNextOperation',
+        condition: '手工批完成适用质量关口并已接收后，选择同一手工批的一张已过账成品收仓单，按本单扣除返工及有效包装占用后的余量移交。补制收仓另算。',
+        factBoundary: 'production_wip',
+        sourceRefs: ['server/internal/data/production_finished_goods_readiness.go', 'server/internal/data/production_wip_repo.go'],
+      }),
+      chainEdge('finished_quality', 'packaging_execution', '核对质量放行条件', 'requires', {
+        connectionRule: 'join',
+        action: 'ValidateProductionWIPTransfer',
+        condition: '手工批必须通过适用质量关口。仅收仓、仅检验或完成待办均不能单独放行。',
+        readingLabel: '检验合格',
+        factBoundary: 'read_only',
         sourceRefs: ['server/internal/biz/production_wip.go'],
       }),
       chainEdge('packaging_confirmation', 'packaging_execution', '仓库完成查货与包装', 'posts_fact', {
         action: 'ProductionWIPUsecase.StartProductionWIPOperation / CompleteProductionWIPOperation',
+        condition: '已移交的包装批安排本厂办理。开工校验同一生产行的包材确认，完成后包装批已接收并按收仓单释放可发货量。',
         factBoundary: 'production_wip',
-        sourceRefs: ['server/internal/data/production_finished_goods_readiness.go'],
+        sourceRefs: ['server/internal/biz/production_wip.go', 'server/internal/data/production_finished_goods_readiness.go'],
       }),
     ],
     { readingStages: { side: '物料齐套与计划调整', main: '生产执行与入库' } }
@@ -1363,6 +1476,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         'starts_process',
         {
           action: 'OperationalFactUsecase.SubmitProductionException',
+          condition: '业务按不合格检验和当前整批数量提出处理方案。生产经理可申请超领。提交申请后由老板审批，尚未执行处置。',
           factBoundary: 'exception_decision_only',
           sourceRefs: ['server/internal/biz/production_exception_decision.go'],
         }
@@ -1430,11 +1544,12 @@ const BUSINESS_CHAIN_DEFINITIONS = [
       chainEdge(
         'production_exception_execution_task',
         'production_exception_execution',
-        '人员办理后写回异常单执行状态',
+        '接收任务后另行执行获批方案',
         'calls_domain_command',
         {
           action:
             'OperationalFactUsecase.ExecuteProductionExceptionForProcessCommand',
+          condition: '处理任务后仍须确认执行。未收仓由生产经理办理，已收仓由仓库核实库存后办理。',
           factBoundary: 'source_document_execution_status_and_wip_effect',
           sourceRefs: [
             'server/internal/biz/production_exception_process_command.go',
@@ -1491,21 +1606,16 @@ const BUSINESS_CHAIN_DEFINITIONS = [
     ]
   ),
   chain(
-    'purchase_quality_disposition',
-    '采购拒收处置',
+    PURCHASE_RECEIPT_CHAINS.rejection.key,
+    PURCHASE_RECEIPT_CHAINS.rejection.label,
     'exception',
     '未入库的拒收来料可退供应商或要求补换。处置不扣减已入库库存；补换生成新的待收记录，再进入收货与检验。',
     [
-      chainNode(
-        'rejected_purchase_quality',
-        '未入库来料质检拒收',
-        'fact_ledger',
-        {
-          machineKeys: ['fact.quality_inspection'],
-          sourceRefs: ['server/internal/biz/quality_inspection.go'],
-        }
-      ),
-      chainNode('purchase_disposition', '采购拒收处置单', 'fact_ledger', {
+      purchaseReceiptNode(PURCHASE_RECEIPT_NODES.rejected, 'fact_ledger', {
+        machineKeys: ['fact.quality_inspection'],
+        sourceRefs: ['server/internal/biz/quality_inspection.go'],
+      }),
+      purchaseReceiptNode(PURCHASE_RECEIPT_NODES.disposition, 'fact_ledger', {
         machineKeys: ['fact.purchase_rejection_disposition'],
         sourceRefs: ['server/internal/biz/purchase_rejection_disposition.go'],
       }),
@@ -1529,17 +1639,12 @@ const BUSINESS_CHAIN_DEFINITIONS = [
       }),
     ],
     [
-      chainEdge(
-        'rejected_purchase_quality',
-        'purchase_disposition',
-        '按拒收质检创建处置',
-        'creates_fact_draft',
-        {
-          action: 'InventoryUsecase.CreatePurchaseRejectionDisposition',
-          factBoundary: 'purchase_rejection_disposition_draft_only',
-          sourceRefs: ['server/internal/biz/purchase_rejection_disposition.go'],
-        }
-      ),
+      purchaseReceiptEdge(PURCHASE_RECEIPT_STEPS.reject, {
+        edgeLabel: '按拒收质检创建处置',
+        action: 'InventoryUsecase.CreatePurchaseRejectionDisposition',
+        factBoundary: 'purchase_rejection_disposition_draft_only',
+        sourceRefs: ['server/internal/biz/purchase_rejection_disposition.go'],
+      }),
       chainEdge(
         'purchase_disposition',
         'vendor_return_result',
@@ -2356,7 +2461,8 @@ function normalizeStepContract({
     ...(rawStep.ownerPoolKeys || []),
     ...fromNode.responsibleRoleKeys,
     ...toNode.responsibleRoleKeys,
-    ...processNodeRefs.map((ref) => ref.ownerPoolKey),
+    // A submitter opens the approval. The receiving approval pool owns the following task.
+    ...(edge.kind === 'starts_process' && rawStep.ownerPoolKeys.length ? [] : processNodeRefs.map((ref) => ref.ownerPoolKey)),
   ])
   const capabilityKeys = uniqueStrings([
     ...(rawStep.capabilityKeys || []),

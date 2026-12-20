@@ -219,6 +219,10 @@ function runWithDeadline(options) {
   });
 }
 
+export function formatGoGateSuccess(label, result) {
+  return `[qa:test-gate] label=${label} status=complete run=${result.run} pass=${result.pass} fail=${result.fail} skip=${result.skip} excluded=${result.excluded ?? 0}`;
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const directNodeTest = options.kind === "node" &&
@@ -261,9 +265,7 @@ async function main() {
       `[qa:test-gate] label=${options.label} status=complete tests=${result.tests} pass=${result.pass} fail=${result.fail} skipped=${result.skipped}`,
     );
   } else {
-    console.log(
-      `[qa:test-gate] label=${options.label} status=complete run=${result.run} pass=${result.pass} fail=${result.fail} skip=${result.skip} excluded=${result.excluded ?? 0}`,
-    );
+    console.log(formatGoGateSuccess(options.label, result));
   }
 }
 

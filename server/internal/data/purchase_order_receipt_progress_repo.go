@@ -51,25 +51,7 @@ func (r *purchaseOrderRepo) GetPurchaseOrderReceiptProgress(
 	if err != nil {
 		return nil, err
 	}
-	itemIDs := make([]int, 0, len(items))
-	for _, item := range items {
-		itemIDs = append(itemIDs, item.ID)
-	}
-	effectiveByItemID, err := purchaseOrderEffectiveReceivedQuantities(
-		ctx,
-		snapshot.client,
-		itemIDs,
-		0,
-		0,
-	)
-	if err != nil {
-		return nil, err
-	}
-	draftReservedByItemID, err := purchaseOrderDraftReservedQuantities(
-		ctx,
-		snapshot.client,
-		itemIDs,
-	)
+	quantities, _, err := loadPurchaseOrderReceiptQuantities(ctx, snapshot.client, items)
 	if err != nil {
 		return nil, err
 	}
@@ -81,23 +63,18 @@ func (r *purchaseOrderRepo) GetPurchaseOrderReceiptProgress(
 		Items:           make([]*biz.PurchaseOrderReceiptProgressItem, 0, len(items)),
 	}
 	for _, item := range items {
-		effectiveReceived := effectiveByItemID[item.ID]
-		if effectiveReceived.IsNegative() ||
-			effectiveReceived.Cmp(item.PurchasedQuantity) > 0 {
+		quantity := quantities[item.ID]
+		if !quantity.inboundValid(item.PurchasedQuantity) {
 			return nil, fmt.Errorf(
 				"%w: purchase order item %d has effective received quantity %s for purchased quantity %s",
 				biz.ErrPurchaseOrderReceiptProgressInvalid,
 				item.ID,
-				effectiveReceived.String(),
+				quantity.inbound.String(),
 				item.PurchasedQuantity.String(),
 			)
 		}
-		draftReserved := draftReservedByItemID[item.ID]
-		remainingReceivable := item.PurchasedQuantity.Sub(effectiveReceived)
-		remainingGeneratable := remainingReceivable.Sub(draftReserved)
-		if remainingGeneratable.IsNegative() {
-			remainingGeneratable = decimal.Zero
-		}
+		remainingReceivable := item.PurchasedQuantity.Sub(quantity.inbound)
+		remainingGeneratable := decimal.Max(decimal.Zero, item.PurchasedQuantity.Sub(quantity.registered()))
 
 		material, materialErr := item.Edges.MaterialOrErr()
 		if materialErr != nil {
@@ -118,9 +95,9 @@ func (r *purchaseOrderRepo) GetPurchaseOrderReceiptProgress(
 		canGenerate, disabledReason := purchaseOrderReceiptProgressAvailability(
 			order.LifecycleStatus,
 			item.LineStatus,
-			effectiveReceived,
+			quantity.inbound,
 			item.PurchasedQuantity,
-			draftReserved,
+			quantity.awaiting,
 			remainingReceivable,
 		)
 		result.Items = append(result.Items, &biz.PurchaseOrderReceiptProgressItem{
@@ -131,11 +108,12 @@ func (r *purchaseOrderRepo) GetPurchaseOrderReceiptProgress(
 			MaterialName:                 materialName,
 			UnitID:                       item.UnitID,
 			UnitCode:                     unit.Code,
-			UnitName:                     unit.Name,
+			UnitName:                     purchaseOrderReceiptUnitName(item, unit),
 			LineStatus:                   item.LineStatus,
 			PurchasedQuantity:            item.PurchasedQuantity,
-			EffectiveReceivedQuantity:    effectiveReceived,
-			DraftReservedQuantity:        draftReserved,
+			EffectiveReceivedQuantity:    quantity.inbound,
+			DraftReservedQuantity:        quantity.awaiting,
+			RegisteredQuantity:           quantity.registered(),
 			RemainingReceivableQuantity:  remainingReceivable,
 			RemainingGeneratableQuantity: remainingGeneratable,
 			CanGenerate:                  canGenerate,
@@ -146,6 +124,143 @@ func (r *purchaseOrderRepo) GetPurchaseOrderReceiptProgress(
 		return nil, err
 	}
 	return result, nil
+}
+
+type purchaseOrderReceiptQuantities struct {
+	inbound  decimal.Decimal
+	awaiting decimal.Decimal
+}
+
+func (q purchaseOrderReceiptQuantities) inboundValid(purchased decimal.Decimal) bool {
+	return !q.inbound.IsNegative() && !q.inbound.GreaterThan(purchased)
+}
+
+func (q purchaseOrderReceiptQuantities) registered() decimal.Decimal {
+	return q.inbound.Add(q.awaiting)
+}
+
+func loadPurchaseOrderReceiptQuantities(ctx context.Context, client *ent.Client, items []*ent.PurchaseOrderItem) (map[int]purchaseOrderReceiptQuantities, []*ent.PurchaseReceiptItem, error) {
+	itemIDs := make([]int, 0, len(items))
+	for _, item := range items {
+		itemIDs = append(itemIDs, item.ID)
+	}
+	inbound, err := purchaseOrderEffectiveReceivedQuantities(ctx, client, itemIDs, 0, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	awaitingItems, err := purchaseOrderAwaitingInboundItems(ctx, client, itemIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	awaiting := purchaseOrderReservedQuantities(awaitingItems)
+	quantities := make(map[int]purchaseOrderReceiptQuantities, len(items))
+	for _, id := range itemIDs {
+		quantities[id] = purchaseOrderReceiptQuantities{inbound: inbound[id], awaiting: awaiting[id]}
+	}
+	return quantities, awaitingItems, nil
+}
+
+func (r *purchaseOrderRepo) populatePurchaseOrderReceiptSummaries(ctx context.Context, snapshot *readSnapshot, orders []*biz.PurchaseOrder, inspectionScope *biz.WarehouseDataScope) error {
+	ids := make([]int, 0, len(orders))
+	for _, order := range orders {
+		if order.LifecycleStatus == biz.PurchaseOrderStatusApproved || order.LifecycleStatus == biz.PurchaseOrderStatusClosed {
+			ids = append(ids, order.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	items, err := snapshot.client.PurchaseOrderItem.Query().
+		Where(purchaseorderitem.PurchaseOrderIDIn(ids...), purchaseorderitem.LineStatusNEQ(biz.PurchaseOrderItemStatusCanceled)).
+		WithUnit().All(ctx)
+	if err != nil {
+		return err
+	}
+	quantities, awaitingItems, err := loadPurchaseOrderReceiptQuantities(ctx, snapshot.client, items)
+	if err != nil {
+		return err
+	}
+	itemsByOrder := make(map[int][]*ent.PurchaseOrderItem, len(ids))
+	for _, item := range items {
+		itemsByOrder[item.PurchaseOrderID] = append(itemsByOrder[item.PurchaseOrderID], item)
+	}
+	pendingOrderItems := make(map[int]bool)
+	for _, order := range orders {
+		lines := itemsByOrder[order.ID]
+		order.ReceiptProgressSummary = purchaseOrderReceiptSummary(lines, quantities)
+		if summary := order.ReceiptProgressSummary; inspectionScope != nil && order.LifecycleStatus == biz.PurchaseOrderStatusApproved &&
+			summary != nil && summary.AllRegistered && !summary.HasInbound && !summary.NeedsReview {
+			for _, item := range lines {
+				pendingOrderItems[item.ID] = true
+			}
+		}
+	}
+	if len(pendingOrderItems) == 0 {
+		return nil
+	}
+	visible := make([]*ent.PurchaseReceiptItem, 0, len(awaitingItems))
+	for _, item := range awaitingItems {
+		if pendingOrderItems[*item.PurchaseOrderItemID] && inspectionScope.Allows(item.WarehouseID) {
+			visible = append(visible, item)
+		}
+	}
+	pending, err := r.purchaseOrderPendingInspectionQuantities(ctx, snapshot, visible)
+	if err != nil {
+		return err
+	}
+	for _, order := range orders {
+		lines := itemsByOrder[order.ID]
+		if len(lines) == 0 || !pendingOrderItems[lines[0].ID] {
+			continue
+		}
+		order.ReceiptProgressSummary.AwaitingInspection = true
+		for _, item := range lines {
+			if !pending[item.ID].Equal(quantities[item.ID].awaiting) {
+				order.ReceiptProgressSummary.AwaitingInspection = false
+				break
+			}
+		}
+	}
+	return nil
+}
+
+func purchaseOrderReceiptSummary(items []*ent.PurchaseOrderItem, quantities map[int]purchaseOrderReceiptQuantities) *biz.PurchaseOrderReceiptSummary {
+	if len(items) == 0 {
+		return nil
+	}
+	summary := &biz.PurchaseOrderReceiptSummary{AllRegistered: true, AllInbound: true}
+	for _, item := range items {
+		quantity := quantities[item.ID]
+		registered := quantity.registered()
+		summary.NeedsReview = summary.NeedsReview || !item.PurchasedQuantity.IsPositive() ||
+			!quantity.inboundValid(item.PurchasedQuantity) || registered.GreaterThan(item.PurchasedQuantity)
+		summary.HasRegistered = summary.HasRegistered || registered.IsPositive()
+		summary.AllRegistered = summary.AllRegistered && registered.Equal(item.PurchasedQuantity)
+		summary.HasInbound = summary.HasInbound || quantity.inbound.IsPositive()
+		summary.AllInbound = summary.AllInbound && quantity.inbound.Equal(item.PurchasedQuantity)
+	}
+	if len(items) == 1 && !summary.NeedsReview {
+		item := items[0]
+		if unit, err := item.Edges.UnitOrErr(); err == nil {
+			quantity := quantities[item.ID]
+			summary.SingleLine = &biz.PurchaseOrderReceiptSummaryLine{
+				UnitName:                  purchaseOrderReceiptUnitName(item, unit),
+				PurchasedQuantity:         item.PurchasedQuantity,
+				RegisteredQuantity:        quantity.registered(),
+				EffectiveReceivedQuantity: quantity.inbound,
+			}
+		} else {
+			summary.NeedsReview = true
+		}
+	}
+	return summary
+}
+
+func purchaseOrderReceiptUnitName(item *ent.PurchaseOrderItem, unit *ent.Unit) string {
+	if name := strings.TrimSpace(purchaseOrderReceiptProgressSnapshotValue(item.UnitNameSnapshot)); name != "" {
+		return name
+	}
+	return unit.Name
 }
 
 func purchaseOrderReceiptProgressSnapshotValue(value *string) string {

@@ -1,6 +1,6 @@
-import { ReloadOutlined } from '@ant-design/icons'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { message, useModal } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 
@@ -143,7 +143,7 @@ export default function ExceptionProcessRecoveryButton({
       disabledReason={actionDisabledReason}
     >
       <Button
-        icon={<ReloadOutlined aria-hidden="true" />}
+        icon={recordActionIcons.reload}
         className="erp-action-button"
         danger
         size={size}

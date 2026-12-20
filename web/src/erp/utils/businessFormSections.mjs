@@ -1,5 +1,15 @@
 export const BUSINESS_FORM_READING_MARGIN = 28
 
+export async function focusBusinessFormField(form, name, body, section) {
+  if (!form || name == null) return
+  if (body) {
+    if (section) body.revealSection(section)
+    else body.revealValidationErrors(form, name)
+    await new Promise((resolve) => window.requestAnimationFrame(resolve))
+  }
+  form.scrollToField(name, { focus: true, block: 'nearest' })
+}
+
 export function activeFormSectionIndex(
   tops,
   scrollTop,

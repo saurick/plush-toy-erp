@@ -19,7 +19,7 @@ const formalBusinessListCases = [
   {
     title: '销售订单',
     path: '../pages/SalesOrdersPage.jsx',
-    completeList: /return exportSalesOrders\([\s\S]*?routeSelectedID > 0 \? \{ id: routeSelectedID \} : orderListParams,[\s\S]*?\{ signal \}/u,
+    completeList: /return routeSelectedID > 0 \? \{ id: routeSelectedID \} : orderListParams[\s\S]*?exportSalesOrders\(exportParams, \{ signal \}\)[\s\S]*?single \? \{ id: single.id \} : exportParams[\s\S]*?exportSalesWorkbook\(params, delivery, \{ signal \}\)/u,
   },
   {
     title: '采购订单',
@@ -94,7 +94,7 @@ for (const pageCase of formalBusinessListCases) {
         source.includes('<ColumnOrderModal'),
       `${pageCase.path} must mount the column-order panel`
     )
-    assert.doesNotMatch(source, /downloadBusinessListCSV/u)
+    assert.doesNotMatch(source, /downloadBusinessList/u)
   })
 }
 
@@ -141,4 +141,35 @@ test('finance keeps complete filtered export and production exceptions stay non-
   assert.match(finance, /listAllFinanceCreditNotes\(/u)
   assert.match(workflowModule, /showExport=\{false\}/u)
   assert.match(productionException, /showExport=\{false\}/u)
+})
+
+test('业务列表统一下载 Excel，保留原筛选、权限和独立专项导出', () => {
+  const toolbar = readSource('../components/business-list/BusinessListToolbarActions.jsx')
+  assert.match(toolbar, /showExport \? \[\{[\s\S]*?导出筛选结果（Excel）[\s\S]*?onClick: onExport,/u)
+  assert.match(toolbar, /!column\.hiddenByEffectiveFieldPolicy/u)
+  assert.match(toolbar, /businessWorkbookBlob\([\s\S]*?if \(!current\(\) \|\| owner !== getToken\(AUTH_SCOPE.ADMIN\)\) return false[\s\S]*?downloadBlob\(blob, `\$\{filename\}\.xlsx`\)/u)
+  for (const file of [
+    ...formalBusinessListCases.map(({ path }) => path),
+    '../pages/AuditLogsPage.jsx',
+    '../pages/HistoryRecordsPage.jsx',
+    '../components/purchase-orders/PurchaseOrderOperationPanel.jsx',
+    '../pages/FinancePaymentsPage.jsx',
+    '../components/finance/FinanceCreditNotesPanel.jsx',
+  ]) {
+    const source = readSource(file)
+    assert.match(source, /(?:onExport|exportOrders)=\{export\w+\}/u, file)
+    assert.doesNotMatch(source, /onExportExcel|\.csv/iu, file)
+  }
+  for (const file of [
+    '../components/workbench/SalesOrderSummaryPanel.jsx',
+    '../components/outsourcing-orders/OutsourcingOrderSummaryPanel.jsx',
+    '../components/business-visualizations/PurchaseFollowupPanel.jsx',
+    '../components/finance/FinanceStatementPanel.jsx',
+  ]) assert.match(readSource(file), /onClick=\{exportRows\}/u, file)
+  for (const file of [
+    '../components/business-list/BusinessListToolbarActions.jsx',
+    '../components/finance/useFinancePaymentExports.mjs',
+    '../components/finance/FinanceStatementPanel.jsx',
+    '../hooks/useBusinessListExport.js',
+  ]) assert.doesNotMatch(readSource(file), /csv|onExportExcel/iu, file)
 })

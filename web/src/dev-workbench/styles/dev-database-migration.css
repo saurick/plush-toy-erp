@@ -1,70 +1,90 @@
-.erp-dev-database-migration-shell {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  padding: 0;
+.erp-migration-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  overflow-wrap: anywhere;
+}
+
+.erp-migration-success {
+  color: var(--erp-visual-success-text);
+}
+
+.erp-migration-warning {
+  color: var(--erp-warning-text);
+}
+
+.erp-migration-record,
+.erp-migration-diagram {
+  border-block-start: 1px solid var(--erp-border);
+  padding-block-start: 8px;
+}
+
+.erp-migration-toggle {
   border: 0;
+  padding: 0;
   background: transparent;
-}
-
-.erp-dev-database-migration-shell [role='tabpanel']:not([hidden]) {
-  display: grid;
-  gap: 12px;
-}
-
-.erp-dev-database-migration-summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.erp-dev-database-migration-summary .ant-card {
-  height: 100%;
-}
-
-.erp-dev-migration-details > summary {
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
   cursor: pointer;
-  margin-block-end: 8px;
 }
 
-.erp-dev-database-migration-flow {
-  display: grid;
-  gap: 16px;
+.erp-migration-toggle:hover {
+  color: var(--erp-primary);
 }
 
-.erp-dev-database-migration-guide__content {
-  display: grid;
-  min-width: 0;
-  gap: 16px;
-  border-top: 1px solid var(--erp-border);
-  padding: 16px;
+.erp-migration-path {
+  container-type: inline-size;
 }
 
-.erp-dev-database-migration-guide__diagram {
-  width: min(100%, 640px);
-  min-width: 0;
-  margin: 0 auto;
-}
-
-.erp-dev-database-migration-guide__diagram figcaption {
-  margin-bottom: 12px;
-  color: var(--erp-text-muted);
-  line-height: 1.6;
-}
-
-.erp-dev-database-migration-guide__notes {
-  display: grid;
-  gap: 8px;
-  color: var(--erp-text-muted);
-  line-height: 1.6;
-}
-
-.erp-dev-database-migration-guide__notes p {
+.erp-migration-path ol {
+  display: flex;
+  align-items: center;
   margin: 0;
+  padding: 8px 0 12px;
+  list-style: none;
 }
 
-.erp-dev-database-migration-page .ant-steps-item-description {
-  max-width: 190px;
+.erp-migration-path li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.erp-migration-path li:not(:last-child) {
+  flex: 1 0 auto;
+  padding-inline-end: 8px;
+}
+
+.erp-migration-path li:not(:last-child)::after {
+  content: '';
+  flex: 1;
+  min-width: 12px;
+  height: 8px;
+  background: var(--erp-border-strong);
+  clip-path: polygon(0 40%, calc(100% - 6px) 40%, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, calc(100% - 6px) 60%, 0 60%);
+}
+
+.erp-migration-number {
+  width: 22px;
+  border: 1px solid var(--erp-border-strong);
+  border-radius: 50%;
+  color: var(--erp-text-muted);
+  text-align: center;
+  line-height: 20px;
+}
+
+.erp-migration-diagram {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--erp-text-muted);
+}
+
+.erp-migration-diagram strong {
+  color: var(--erp-text);
 }
 
 .erp-dev-database-migration-page .ant-typography-danger {
@@ -73,8 +93,14 @@
   white-space: normal;
 }
 
-@media (max-width: 1100px) {
-  .erp-dev-database-migration-summary {
-    grid-template-columns: 1fr;
+@container (max-width: 52em) {
+  .erp-migration-path ol {
+    flex-direction: column;
+    align-items: start;
+    gap: 6px;
+  }
+
+  .erp-migration-path li:not(:last-child)::after {
+    display: none;
   }
 }

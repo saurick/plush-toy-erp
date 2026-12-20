@@ -176,11 +176,13 @@ function flowCandidates(flow) {
   return [
     candidate(flow.label, '', {}, 3),
     candidate(flow.summary, '', {}, 2),
+    candidate(flow.guard, '办理边界'),
     candidate(flow.key, '定义 key', {}, 3),
     ...asArray(flow.transitions).map((transition) => candidate(transition.label, `状态动作：${transition.label}`, {}, 2)),
     ...[...asArray(flow.actionRules), ...asArray(flow.lifecycleRules)].flatMap((rule) => [
       candidate(rule.label, `办理规则：${rule.label}`, {}, 2),
       candidate(rule.action, `办理规则：${rule.label}`),
+      ...Object.values(rule.pathLabels || {}).map((value) => candidate(value, `办理规则：${rule.label}`)),
       ...['authority', 'condition', 'blocked', 'effect', 'recovery'].map((key) => candidate(rule[key], `办理规则：${rule.label}`)),
     ]),
     ...asArray(flow.dimensions).flatMap((dimension) => [
@@ -195,6 +197,7 @@ function flowCandidates(flow) {
     ...asArray(flow.states).flatMap((state) => [
       candidate(state.label, `状态：${state.label}`),
       candidate(state.key, `状态 key：${state.key}`),
+      candidate(state.diagramCaption, `状态：${state.label}`),
       candidate(state.summary, `状态：${state.label}`),
     ]),
   ]

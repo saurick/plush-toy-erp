@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Space, Typography } from 'antd'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import { explainProcessDefinition, getEffectiveSession } from '@/common/api/customerConfigAdminApi.mjs'
@@ -17,7 +17,7 @@ const canOpenErp = !import.meta.env.PLUSH_STANDALONE_WORKBENCH || import.meta.en
 const erpConfigurationPath = `${DEV_ERP_PERMISSION_ROUTE}?tab=${PERMISSION_CENTER_TAB_KEYS.NAVIGATION}`
 const { Text } = Typography
 
-function ChainReviewContent({ route, review, summary, candidate, checked, onOpenCandidate, disabled, onRelease }) {
+function ChainReviewContent({ route, review, summary, onRelease }) {
   const [readback, setReadback] = useState(null)
   const readRequest = useRef(null)
   useEffect(() => {
@@ -34,10 +34,10 @@ function ChainReviewContent({ route, review, summary, candidate, checked, onOpen
     }
   }, [])
   const step = review.cases.find(({ key }) => key === route.reviewStep) || review.cases[0]
-  const expected = (candidate ? candidate.runtimeProcessSelections : summary.runtimeProcessSelections)
+  const expected = summary.runtimeProcessSelections
     .find(({ processKey }) => processKey === review.processKey)
 
-  const checkActive = async () => {
+  const checkActive = useCallback(async () => {
     if (!getToken()) {
       setReadback({ status: 'sign-in' })
       return
@@ -63,20 +63,20 @@ function ChainReviewContent({ route, review, summary, candidate, checked, onOpen
     } catch (error) {
       if (!controller.signal.aborted) setReadback({ status: 'failed', error: getActionErrorMessage(error, '读取当前环境的生效配置') })
     }
-  }
+  }, [review.processKey, summary.customerKey])
+  useEffect(() => {
+    if (getToken()) checkActive()
+  }, [checkActive])
   const result = readback?.status === 'ready' ? compareCustomerChainReadback({
     customerKey: summary.customerKey, configuration: review, session: readback.session, active: readback.active, expected,
   }) : null
   const configuration = review.processKey ? (
     <Space wrap size={[8, 4]}>
       {expected ? <code>{expected.variantKey} · {expected.processVersion}</code> : '当前方案未选择此流程'}
-      {onOpenCandidate ? <Button type="link" size="small" disabled={disabled} onClick={() => onOpenCandidate(review.processKey)}>核对本链候选</Button> : null}
     </Space>
   ) : '固定领域规则 · 按采购和库存的正式条件办理'
   const validation = review.processKey ? (
-    checked?.nodeKeys?.[review.processKey]?.length
-      ? <>已通过登记合同校验 · <code>{checked.previewRevision}</code></>
-      : '校验所选流程后在这里核对编译回执'
+    expected ? '已登记候选，按目标读回核对' : '当前客户包未选择'
   ) : '从所选动作查正式状态、权限、恢复及验证证据'
   return (
     <>
@@ -121,7 +121,7 @@ function ChainReviewContent({ route, review, summary, candidate, checked, onOpen
           ...(step.continuation.length ? [{ label: '后续路径', value: step.continuation.join('、') }] : []),
         ]}
       />
-      <WorkbenchToolbar tools={<Button disabled={disabled} loading={readback?.status === 'loading'} onClick={checkActive}>核对当前环境生效配置</Button>}>
+      <WorkbenchToolbar tools={<Button aria-label="重新读取生效配置" loading={readback?.status === 'loading'} onClick={checkActive}>重新读取生效配置</Button>}>
         <Text type="secondary">从当前连接的 ERP 只读核对配置版本。</Text>
         {review.processKey ? <Button type="link" onClick={onRelease}>查发布交接</Button> : null}
       </WorkbenchToolbar>

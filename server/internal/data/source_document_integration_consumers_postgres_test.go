@@ -367,7 +367,17 @@ func TestSourceDocumentPostgresIntegrationSupplierDelivery(t *testing.T) {
 	for _, value := range []any{float64(line.PurchaseOrderID) + .25, fmt.Sprint(line.PurchaseOrderID), true} {
 		requireIntegrationCode(t, caller, "purchase_order", "get_purchase_order", map[string]any{"id": value}, errcode.InvalidParam.Code)
 	}
-	request := map[string]any{"purchase_order_id": line.PurchaseOrderID, "receipt_no": "SIM-ASN-" + uuid.NewString(), "idempotency_key": "sim-asn-" + uuid.NewString(), "received_at": "2026-10-18T09:00:00+08:00", "items": []any{map[string]any{"purchase_order_item_id": line.ID, "warehouse_id": warehouseID, "quantity": "3", "declared_quantity": "4", "lot_no": "SIM-LOT"}}}
+	delivery := func(lot, declared string) map[string]any {
+		return map[string]any{
+			"purchase_order_id": line.PurchaseOrderID, "receipt_no": "SIM-ASN-" + uuid.NewString(),
+			"idempotency_key": "sim-asn-" + uuid.NewString(), "received_at": "2026-10-18T09:00:00+08:00",
+			"items": []any{map[string]any{
+				"purchase_order_item_id": line.ID, "warehouse_id": warehouseID,
+				"quantity": "3", "declared_quantity": declared, "lot_no": lot,
+			}},
+		}
+	}
+	request := delivery("SIM-LOT", "4")
 	createdPair := concurrentIntegrationCalls(t, caller, "purchase", "create_purchase_receipt_from_purchase_order", request)
 	created := createdPair[0]
 	receipt := integrationResult(t, created, "purchase_receipt")
@@ -417,6 +427,17 @@ func TestSourceDocumentPostgresIntegrationSupplierDelivery(t *testing.T) {
 		"defect_rate_operator": "approx", "defect_rate_percent": "0",
 		"check_items": []any{map[string]any{"name": "外观", "requirement": "符合样品", "observation": "模拟逐件检验符合约定", "result": "PASS", "scope": "FULL"}},
 	}
+	// 实点与标示有差异的行不能直接判合格，另一批按实点一致的收货行核对并发重放。
+	requireIntegrationCode(t, quality, "quality", "pass_quality_inspection", decision, errcode.InvalidParam.Code)
+	requireIntegrationCode(t, caller, "purchase", "post_purchase_receipt", map[string]any{"id": receipt["id"]}, errcode.BusinessRuleViolation.Code)
+	mismatchID := int(receipt["id"].(float64))
+	if f.client.InventoryTxn.Query().Where(inventorytxn.SourceType(biz.PurchaseReceiptSourceType), inventorytxn.SourceID(mismatchID)).ExistX(t.Context()) {
+		t.Fatal("mismatched arrival posted inventory")
+	}
+	request = delivery("SIM-MATCHED", "3")
+	receipt = integrationResult(t, requireIntegrationCode(t, caller, "purchase", "create_purchase_receipt_from_purchase_order", request, errcode.OK.Code), "purchase_receipt")
+	item = receipt["items"].([]any)[0].(map[string]any)
+	inspection = receipt["quality_inspections"].([]any)[0].(map[string]any)
 	for _, bad := range []any{inspection["id"].(float64) + .5, fmt.Sprint(inspection["id"]), true, nil} {
 		decision["id"] = bad
 		requireIntegrationCode(t, quality, "quality", "pass_quality_inspection", decision, errcode.InvalidParam.Code)
@@ -433,7 +454,7 @@ func TestSourceDocumentPostgresIntegrationSupplierDelivery(t *testing.T) {
 		t.Fatal("accepted arrival did not post exactly the counted quantity once")
 	}
 	readBack := integrationResult(t, requireIntegrationCode(t, caller, "purchase", "get_purchase_receipt", map[string]any{"id": receipt["id"]}, errcode.OK.Code), "purchase_receipt")
-	if readBack["status"] != biz.PurchaseReceiptStatusPosted || readBack["items"].([]any)[0].(map[string]any)["declared_quantity"] != "4" {
+	if readBack["status"] != biz.PurchaseReceiptStatusPosted || readBack["items"].([]any)[0].(map[string]any)["declared_quantity"] != "3" {
 		t.Fatal("posted receipt lost its source or declaration")
 	}
 	// Current authorization is checked even when the business result already exists.

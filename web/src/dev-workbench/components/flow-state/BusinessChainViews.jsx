@@ -304,12 +304,6 @@ function BusinessChainView({
         <div>
           <div className="erp-dev-flow-chain-title">
             <Title level={2}>{chain.label}</Title>
-            <Button
-              type="link"
-              onClick={() => onSelectChain(ALL_BUSINESS_CHAINS_KEY)}
-            >
-              返回订单全流程
-            </Button>
           </div>
           <Paragraph>{chain.summary}</Paragraph>
         </div>

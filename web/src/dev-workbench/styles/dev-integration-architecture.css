@@ -25,8 +25,6 @@
 
 .erp-integration-diagram__body {
   position: relative;
-  display: flex;
-  min-width: 0;
   min-height: 0;
   container: integration-graph / inline-size;
 }
@@ -34,7 +32,6 @@
 .erp-integration-diagram__viewport {
   display: flex;
   flex-direction: column;
-  flex: 1 1 0;
   height: clamp(350px, calc(100dvh - 280px), 610px);
   min-width: 0;
   overflow: auto;
@@ -43,12 +40,10 @@
 }
 
 .erp-integration-diagram__inspector {
-  flex: 0 0 clamp(285px, 29%, 390px);
   display: flex;
   flex-direction: column;
   min-width: 0;
   height: clamp(350px, calc(100dvh - 280px), 610px);
-  border-inline-start: 1px solid var(--erp-border);
   background: var(--erp-surface-bg);
 }
 
@@ -80,6 +75,7 @@
     inset-block: 0;
     inset-inline-end: 0;
     width: min(86%, 335px);
+    border-inline-start: 1px solid var(--erp-border);
     height: auto;
     box-shadow: var(--erp-surface-shadow);
   }
@@ -234,7 +230,6 @@
 }
 
 .erp-integration-diagram__cards {
-  flex: 1 1 0;
   min-width: 0;
   max-height: clamp(350px, calc(100dvh - 320px), 610px);
   overflow: auto;
@@ -264,15 +259,7 @@
   height: clamp(330px, calc(100dvh - 360px), 560px);
 }
 
-[data-system-diagram] .erp-integration-diagram__body {
-  flex-wrap: wrap;
-}
-
 @container integration-graph (max-width: 620px) {
-  [data-system-diagram] :is(.erp-integration-diagram__viewport, .erp-integration-diagram__cards, .erp-integration-diagram__inspector) {
-    flex-basis: 100%;
-  }
-
   [data-system-diagram] .erp-integration-diagram__inspector {
     position: static;
     width: auto;

@@ -30,8 +30,18 @@ export function normalizeDevCustomerKey(value) {
   return customerKey
 }
 
-export function createDevCustomerConfigPlugin({ projectRoot, packageSourcePath } = {}) {
-  const customerKey = normalizeDevCustomerKey(process.env.ERP_DEV_CUSTOMER_KEY)
+export function resolveDevCustomerKey(env = process.env) {
+  const customer = normalizeDevCustomerKey(env.ERP_DEV_CUSTOMER_KEY || env.ERP_CUSTOMER_KEY || 'yoyoosun')
+  if (!customer) throw new Error('customer is required')
+  return customer
+}
+
+export function createDevCustomerConfigPlugin({
+  projectRoot,
+  packageSourcePath,
+  devCustomerKey = process.env.ERP_DEV_CUSTOMER_KEY,
+} = {}) {
+  const customerKey = normalizeDevCustomerKey(devCustomerKey)
 
   if (!customerKey) {
     return null

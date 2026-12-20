@@ -137,50 +137,48 @@ export function projectDevBusinessChainRoles(projection, roles) {
   )
 }
 
-// Describe each action independently. Adjacent actions include rejection and reversal,
-// so their states must never become one combined completion requirement.
-export function describeDevBusinessChainStep(catalog, step) {
-  const stateLabel = (machineKey, stateKey) => {
+// 只连接本动作登记的转换。拒绝、冲正和相邻动作的条件各自独立。
+export function businessChainStepStates(catalog, step) {
+  const state = (machineKey, stateKey) => {
     const flow = catalog.flows.find((item) => item.key === machineKey)
     const value = flow?.states.find((item) => item.key === stateKey)
     if (!value) {
       throw new Error(`unknown chain state: ${machineKey}/${stateKey}`)
     }
-    return `${flow.label}为“${value.label}”`
+    return { machineKey, stateKey, object: flow.label, label: value.label }
   }
-  const stateReferenceLabel = ({ machineKey, stateKey }) => stateLabel(machineKey, stateKey)
-  const transitions = step.stateTransitionRefs.map(
-    (ref) =>
-      `${stateLabel(ref.machineKey, ref.from)} → ${stateLabel(ref.machineKey, ref.to)}`
-  )
-  const results = step.resultStateRefs
-    .filter(
-      (ref) =>
-        !step.stateTransitionRefs.some(
-          (transition) =>
-            transition.machineKey === ref.machineKey &&
-            transition.to === ref.stateKey
-        )
-    )
-    .map(stateReferenceLabel)
-  const preconditions = step.preconditionStateRefs
-    .filter(
-      (ref) =>
-        !step.stateTransitionRefs.some(
-          (transition) =>
-            transition.machineKey === ref.machineKey &&
-            transition.from === ref.stateKey
-        )
-    )
-    .map(stateReferenceLabel)
+  const read = ({ machineKey, stateKey }) => state(machineKey, stateKey)
+  const input = step.preconditionStateRefs.map(read)
+  const output = step.resultStateRefs.map(read)
+  const transitions = step.stateTransitionRefs.map(({ machineKey, from, to }) => ({
+    from: state(machineKey, from),
+    to: state(machineKey, to),
+  }))
+  const independent = (side) => ({ machineKey, stateKey }) =>
+    !transitions.some((pair) => pair[side].machineKey === machineKey && pair[side].stateKey === stateKey)
+  return {
+    input,
+    output,
+    transitions,
+    preconditions: input.filter(independent('from')),
+    results: output.filter(independent('to')),
+  }
+}
+
+export function describeDevBusinessChainStep(catalog, step) {
+  const states = businessChainStepStates(catalog, step)
+  const text = ({ object, label }) => `${object}为“${label}”`
   return {
     key: step.key,
     label: step.label,
     condition: step.condition || '',
-    preconditions,
-    results: [...transitions, ...results],
-    inputStates: step.preconditionStateRefs.map(stateReferenceLabel),
-    outputStates: step.resultStateRefs.map(stateReferenceLabel),
+    preconditions: states.preconditions.map(text),
+    results: [
+      ...states.transitions.map(({ from, to }) => `${text(from)} → ${text(to)}`),
+      ...states.results.map(text),
+    ],
+    inputStates: states.input.map(text),
+    outputStates: states.output.map(text),
   }
 }
 
@@ -192,11 +190,9 @@ export function describeDevBusinessChainNode(catalog, chain, node) {
   return steps.map((step) => describeDevBusinessChainStep(catalog, step))
 }
 
-export function assessBusinessChainActionHandoff(from, to, processDefinitions = []) {
-  const { output } = from.ports
-  const { input } = to.ports
-  if (output.chainKey !== input.chainKey || output.objectKey !== input.objectKey || output.objectType !== input.objectType ||
-    from.toNodeKey !== to.fromNodeKey) return 'unrelated'
+// Split commands can change one document in place, so compare registered state
+// keys even when the aggregate step has different input and output objects.
+export function compareBusinessActionStates(from, to) {
   const resultStates = Object.groupBy(from.resultStateRefs, ({ machineKey }) => machineKey)
   const prerequisites = Object.groupBy(to.preconditionStateRefs, ({ machineKey }) => machineKey)
   const comparable = Object.keys(prerequisites).filter((key) => resultStates[key])
@@ -204,8 +200,18 @@ export function assessBusinessChainActionHandoff(from, to, processDefinitions = 
     !resultStates[key].some(({ stateKey }) => prerequisites[key].some((item) => item.stateKey === stateKey)))) {
     return 'incompatible'
   }
-  // A requirements edge references an existing object. A runtime binding provides separate handoff evidence.
   if (comparable.length && from.ports.outcomeKind !== 'requires') return 'compatible'
+  return 'related'
+}
+
+export function assessBusinessChainActionHandoff(from, to, processDefinitions = []) {
+  const { output } = from.ports
+  const { input } = to.ports
+  if (output.chainKey !== input.chainKey || output.objectKey !== input.objectKey || output.objectType !== input.objectType ||
+    from.toNodeKey !== to.fromNodeKey) return 'unrelated'
+  const states = compareBusinessActionStates(from, to)
+  if (states !== 'related') return states
+  // A requirements edge references an existing object. A runtime binding provides separate handoff evidence.
   const scheduled = from.processNodeRefs.some((first) =>
     to.processNodeRefs.some((second) => {
       if (first.processDefinitionKey !== second.processDefinitionKey) return false

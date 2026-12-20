@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
+import { beginSplitResize, deferSplitMeasure } from '../layout/splitMeasure.mjs'
 import { getScrollEdgeState, mountScrollEdges } from './scrollEdgeController.mjs'
 
 const metrics = {
@@ -169,6 +170,17 @@ test('overlapping layout mutations discover each subtree once without losing ind
     assert.equal(walks.length, 1)
     assert.equal(walks[0] === parent, true)
     walks.length = 0
+    const finish = beginSplitResize(parent)
+    for (let frame = 0; frame < 6; frame += 1) {
+      changed([{ type: 'attributes', target: child }, { type: 'attributes', target: parent }])
+      flush()
+      assert.equal(walks.length, 0, '调宽过程不重复扫描同一子树')
+    }
+    finish()
+    flush()
+    assert.equal(walks.length, 1, '松手后只检查一次最终布局')
+    assert.equal(walks[0] === parent, true)
+    walks.length = 0
     const portal = doc.createElement('aside')
     doc.body.append(portal)
     changed([{ type: 'attributes', target: leaf }, { type: 'childList', target: doc.body, addedNodes: [portal], removedNodes: [] }])
@@ -179,4 +191,39 @@ test('overlapping layout mutations discover each subtree once without losing ind
     dispose()
     view.happyDOM.abort()
   }
+})
+
+test('分栏仅固定未滚动宽表的内容宽度，辅助测量结束时恢复一次', () => {
+  const view = new Window()
+  const doc = view.document
+  const root = doc.createElement('section')
+  doc.body.append(root)
+  root.setAttribute('data-split-table', '')
+  const table = doc.createElement('div')
+  table.className = 'ant-table'
+  table.style.minWidth = '640px'
+  const body = doc.createElement('div')
+  body.className = 'ant-table-content'
+  table.append(body)
+  root.append(table)
+  for (const [name, value] of Object.entries({ clientWidth: 700, scrollWidth: 1050, scrollLeft: 0 })) {
+    Object.defineProperty(body, name, { configurable: true, value })
+  }
+  let reads = 0
+  const measure = () => { reads += 1 }
+  const finish = beginSplitResize(root)
+  assert.equal(table.style.minWidth, '1050px')
+  assert.equal(deferSplitMeasure(body, measure), true)
+  assert.equal(deferSplitMeasure(body, measure), true)
+  assert.equal(deferSplitMeasure(doc.body, measure), false)
+  assert.equal(reads, 0)
+  finish()
+  assert.equal(table.style.minWidth, '640px')
+  assert.equal(reads, 1)
+  assert.equal(deferSplitMeasure(body, measure), false)
+  Object.defineProperty(body, 'scrollLeft', { value: 200 })
+  const restore = beginSplitResize(root)
+  assert.equal(table.style.minWidth, '640px')
+  restore()
+  view.happyDOM.abort()
 })

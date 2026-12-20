@@ -102,7 +102,9 @@ func (r *purchaseOrderRepo) CompletePurchaseOrderTerms(ctx context.Context, in *
 			return nil, biz.ErrBadParam
 		}
 		update := tx.PurchaseOrderItem.UpdateOneID(item.ID)
-		line := map[string]any{"line_id": item.ID, "material_id": item.MaterialID, "unit_id": item.UnitID,
+		line := map[string]any{"line_no": item.LineNo, "previous_expected_arrival_date": item.ExpectedArrivalDate,
+			"previous_order_expected_arrival_date": order.ExpectedArrivalDate, "previous_supplier_confirmed_arrival_date": order.SupplierConfirmedArrivalDate,
+			"line_id": item.ID, "material_id": item.MaterialID, "unit_id": item.UnitID,
 			"purchased_quantity": item.PurchasedQuantity.String(), "expected_arrival_date": input.ExpectedArrivalDate,
 			"order_expected_arrival_date": in.ExpectedArrivalDate, "supplier_confirmed_arrival_date": in.SupplierConfirmedArrivalDate}
 		if !in.DeliveryOnly {
@@ -114,6 +116,7 @@ func (r *purchaseOrderRepo) CompletePurchaseOrderTerms(ctx context.Context, in *
 				return nil, biz.ErrPurchaseOrderPriceFrozen
 			}
 			update.SetUnitPrice(*input.UnitPrice).SetAmount(amount)
+			line["previous_unit_price"], line["currency"] = item.UnitPrice, order.Currency
 			line["unit_price"], line["amount"] = input.UnitPrice.String(), amount.String()
 		}
 		if input.ExpectedArrivalDate == nil {

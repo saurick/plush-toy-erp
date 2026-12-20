@@ -1,6 +1,5 @@
 import { expect } from 'playwright/test'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
-import { chooseSelectOption } from './selectControlActions.mjs'
 import { CUSTOMER_TRIAL_133_CONFIG_REVISION, CUSTOMER_TRIAL_133_CONFIG_PRODUCT_VERSION, LOCAL_MANUAL_ACCEPTANCE_CONFIG_REVISION } from '../../../scripts/qa/manual-acceptance-target-policy.mjs'
 import { MANUAL_ACCEPTANCE_CORE_CONTRACT } from '../../../scripts/qa/manual-acceptance-core-contract.mjs'
 import { buildManualAcceptanceBusinessChainReviewPlan } from '../../../scripts/qa/manual-acceptance-business-chain-contract.mjs'
@@ -248,58 +247,17 @@ export function createDataPreparationBrowserFixture({ fullAcceptanceHistory = fa
 
 export async function installDataPreparationBrowserRoutes(page, fixture) {
   await page.route('**/__dev/api/data-preparation/**', async (route) => {
-    const url = new URL(route.request().url())
-    const json = (body, status = 200) =>
-      route.fulfill({
-        status,
-        contentType: 'application/json',
-        body: JSON.stringify(body),
-      })
-    if (url.pathname.endsWith('/summary')) {
-      fixture.reads.push(url.search)
-      return fixture.failReads
-        ? json({ message: '预检暂不可用' }, 503)
-        : json(fixture.summary)
+    const request = route.request()
+    const url = new URL(request.url())
+    if (request.method() !== 'GET' || !url.pathname.endsWith('/summary')) {
+      fixture.actions.push([request.method(), url.pathname])
+      return route.fulfill({ status: 405 })
     }
-    if (url.pathname.endsWith('/session')) {
-      return json({
-        kind: 'plush.dev-data-preparation-session',
-        csrfToken: 'data-preparation-browser-csrf-token-fixture',
-        apiPrefix: '/__dev/api/data-preparation',
-      })
-    }
-    if (url.pathname.endsWith('/actions')) {
-      const action = route.request().postDataJSON()
-      fixture.actions.push(action)
-      if (action.action === 'execute' && !fixture.allowExecute) throw new Error('该用例不允许执行')
-      const previous = fixture.summary.currentOperations.find(({ id }) => id === action.payload.operationId)
-      const input = action.action === 'prepare' ? action.payload : {
-        profileKey: previous.profileKey,
-        targetKey: previous.targetSummary.targetKey,
-      }
-      if (action.action === 'execute' && input.targetKey === fixture.failExecutionTarget) {
-        const operation = operationFixture({ ...input, repository: fixture.summary.repository }, 'failed')
-        fixture.summary.currentOperations = [operation, ...fixture.summary.currentOperations.filter(({ id }) => id !== operation.id)]
-        return json({ message: '执行结果暂不可用' }, 503)
-      }
-      const operation = operationFixture({ ...input, repository: fixture.summary.repository }, action.action === 'prepare' ? 'ready' : 'running')
-      fixture.summary.currentOperations = [operation, ...fixture.summary.currentOperations.filter(({ id }) => id !== operation.id)]
-      return json({ kind: 'plush.dev-data-preparation-action-result', action: action.action, operation })
-    }
-    if (url.pathname.includes('/operations/')) {
-      const previous = fixture.summary.currentOperations.find(({ id }) => id === url.pathname.split('/').at(-1))
-      const operation = previous.status === 'running' ? operationFixture({
-        profileKey: previous.profileKey, targetKey: previous.targetSummary.targetKey, repository: previous.repository,
-      }, 'passed') : previous
-      fixture.summary.currentOperations = [operation, ...fixture.summary.currentOperations.filter(({ id }) => id !== operation.id)]
-      return json({ kind: 'plush.dev-data-preparation-operation-result', operation })
-    }
-    throw new Error(`未登记的数据准备夹具路径：${url.pathname}`)
+    fixture.reads.push(url.search)
+    return fixture.failReads
+      ? route.fulfill({ status: 503, json: { message: '预检暂不可用' } })
+      : route.fulfill({ json: fixture.summary })
   })
-}
-
-async function choosePreparationTarget(page, label) {
-  await chooseSelectOption(page.getByRole('combobox', { name: '数据目标', exact: true }), { label })
 }
 
 function textLineCount(locator) {
@@ -324,45 +282,21 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
   return [
     {
       name: 'dev-data-preparation-workflow-desktop',
-      path: '/__dev/data-preparation?dataProfile=full-acceptance&view=confirm&customer=yoyoosun',
+      path: '/__dev/testing?view=data-coverage',
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 2,
       beforeNavigate: async (page) => {
         workflow = createDataPreparationBrowserFixture({ fullAcceptanceHistory: true })
-        workflow.summary.target.scenarioDemo.status = 'available'
-        workflow.allowExecute = true
         await installDataPreparationBrowserRoutes(page, workflow)
       },
       verify: async (page) => {
-        await expectHeading(page, '准备手测数据')
-        const tabs = page.getByRole('tablist', { name: '测试数据视图', exact: true })
-        const preparation = tabs.getByRole('tab', { name: '准备数据', exact: true })
-        const openCoverage = page.getByRole('button', { name: '查看覆盖范围', exact: true })
-        const recordsTab = tabs.getByRole('tab', { name: '执行记录', exact: true })
-        const prepare = page.getByRole('button', { name: '补齐手测数据', exact: true })
-        const dialog = page.getByRole('dialog')
-        const coverage = page.getByRole('region', { name: '手测数据覆盖范围', exact: true })
+        await expectHeading(page, '用例与覆盖')
+        await page.getByRole('tab', { name: '验收要求', exact: true, selected: true }).waitFor()
+        await page.getByRole('tab', { name: '样本覆盖', exact: true, selected: true }).waitFor()
+        const coverage = page.getByRole('region', { name: '样本覆盖', exact: true })
         const directory = coverage.getByRole('navigation', { name: '业务链范围目录' })
         const detail = coverage.getByRole('region', { name: '业务链详情' })
         const [firstChain, nextChain] = workflow.summary.acceptancePlan.chains
-        const tabList = await tabs.elementHandle()
-        try {
-          await expect(preparation).toHaveAttribute('aria-selected', 'true')
-          await expect(page.locator('.erp-dev-data-target .ant-select-selection-item')).toHaveText('本地开发')
-          await expect(page.getByText('运行条件已满足', { exact: true })).toBeVisible()
-          await expect(coverage).toBeHidden()
-          await preparation.press('ArrowRight')
-          await expect(recordsTab).toBeFocused()
-          await expect(recordsTab).toHaveAttribute('aria-selected', 'true')
-          await preparation.click()
-          await openCoverage.click()
-          await expect(coverage).toBeVisible()
-          await expect(preparation).toHaveAttribute('aria-selected', 'true')
-          assert(await tabs.evaluate((node, previous) => node === previous, tabList), '切换主视图保留共享页签节点')
-        } finally {
-          await tabList.dispose()
-        }
-
         await detail.getByRole('heading', { name: firstChain.label, exact: true }).waitFor()
         await expect(directory.getByRole('button')).toHaveCount(workflow.summary.acceptancePlan.chainCount)
         const stages = coverage.getByText(/^准备阶段清单/u)
@@ -384,12 +318,6 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
         await detail.getByText('查看分支图', { exact: true }).click()
         await expect(branches.locator('g.edgeLabel')).toHaveCount(firstChain.stepCount)
         await detail.getByText('查看分支图', { exact: true }).click()
-        await recordsTab.click()
-        await expect(page.getByText('暂无执行记录', { exact: true })).toBeVisible()
-        await expect(coverage).toBeHidden()
-        await preparation.click()
-        await openCoverage.click()
-        await expect(step).toContainText(`${rejected.fromLabel} → ${rejected.toLabel}`)
         const readsBeforeChainChange = workflow.reads.length
         await directory.getByRole('button', { name: nextChain.label, exact: true }).click()
         await detail.getByRole('heading', { name: nextChain.label, exact: true }).waitFor()
@@ -403,91 +331,14 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
         await page.screenshot({ path: path.join(outputDir, 'data-preparation-v2-coverage-1440.png') })
         assert.equal(workflow.reads.length, readsBeforeChainChange, '查看链路和主视图不重复预检')
         assert.deepEqual(workflow.actions, [], '查看覆盖和记录不得发起准备')
-
-        await preparation.click()
-        await prepare.click()
-        await dialog.getByText('补齐手测数据 · 本地开发', { exact: true }).waitFor()
-        assert.equal(await dialog.getByRole('textbox').count(), 0)
-        await dialog.getByRole('button', { name: '取消', exact: true }).click()
-        await dialog.waitFor({ state: 'hidden' })
-        await expect(prepare).toBeFocused()
-        await expect(page.getByRole('region', { name: '最近一次执行' })).toContainText('当前合同暂无已执行回执')
-        await recordsTab.click()
-        await expect(page.getByText('暂无执行记录', { exact: true })).toBeVisible()
-        await preparation.click()
-        assert.deepEqual(workflow.actions.map(({ action, payload }) => [action, payload.targetKey]), [['prepare', 'local-development']])
-
-        await choosePreparationTarget(page, '服务器 Demo')
-        await page.waitForURL((url) => url.searchParams.get('dataTarget') === 'customer-trial-133')
-        await expect(page.getByText('准备时核对目标', { exact: true })).toBeVisible()
-        await prepare.click()
-        await dialog.getByText('补齐手测数据 · 服务器 Demo', { exact: true }).waitFor()
-        assert.deepEqual(workflow.actions.map(({ action, payload }) => [action, payload.targetKey]), [
-          ['prepare', 'local-development'], ['prepare', 'customer-trial-133'],
-        ])
-        await dialog.getByRole('button', { name: '取消', exact: true }).click()
-        await dialog.waitFor({ state: 'hidden' })
-        await choosePreparationTarget(page, '本地开发')
-        await page.waitForURL((url) => url.searchParams.get('dataTarget') === 'local-development')
-        await prepare.click()
-        await dialog.getByText('补齐手测数据 · 本地开发', { exact: true }).waitFor()
-        await dialog.getByRole('button', { name: '确认补齐', exact: true }).click()
-        await page.getByText('正在补齐手测数据', { exact: true }).waitFor()
-        const latest = page.getByRole('region', { name: '最近一次执行', exact: true })
-        await expect(latest).toContainText('手测数据已补齐并核对')
-        assert.equal(workflow.actions.length, 3, '同目标准备结果应复用，确认仅执行一次')
-        assert.equal(workflow.actions[2].payload.operationId, OPERATION_IDS['local-development'])
-        await page.screenshot({ path: path.join(outputDir, 'data-preparation-v2-ready-1440.png') })
-
-        const reads = workflow.reads.length
-        await recordsTab.click()
-        const records = page.getByRole('tabpanel', { name: '执行记录', exact: true })
-        await expect(records.getByRole('region', { name: '执行记录详情', exact: true })).toBeHidden()
-        const recordRow = records.getByRole('row').filter({ hasText: '已完成' })
-        await expect(recordRow).toContainText('本地开发')
-        await expect(recordRow.locator('time')).toHaveAttribute('datetime', CREATED_AT)
-        const openRecord = recordRow.getByRole('button', { name: '查看详情', exact: true })
-        await openRecord.click()
-        await expect(page).toHaveURL((url) => url.searchParams.get('dataReceipt') === OPERATION_IDS['local-development'])
-        const completed = records.getByRole('region', { name: '执行记录详情', exact: true })
-        await expect(completed).toContainText('手测数据已补齐并核对')
-        const steps = completed.getByText('执行步骤', { exact: true })
-        const events = completed.getByRole('list', { name: '执行状态事件', exact: true })
-        await expect(steps.locator('..')).not.toHaveAttribute('open')
-        await expect(events).toBeHidden()
-        await steps.click()
-        await expect(events.getByRole('button', { name: /已完成/u })).toBeVisible()
-        const diagnostics = completed.getByText('排查信息', { exact: true })
-        const diagnosticRows = diagnostics.locator('..').locator('.ant-descriptions-row')
-        await expect(diagnostics.locator('..')).not.toHaveAttribute('open')
-        await diagnostics.click()
-        await completed.getByText('本地工作区，包含未提交修改', { exact: true }).waitFor()
-        await completed.getByText('已保存', { exact: true }).waitFor()
-        const fingerprint = completed.getByText('6'.repeat(64), { exact: true })
-        await expect(fingerprint).toBeVisible()
-        const diagnosticColumns = await diagnosticRows.evaluateAll((rows) => rows.map((row) => row.cells.length))
-        assert(diagnosticColumns.length > 1 && diagnosticColumns.every((count) => count === 1), '日常回执的排查信息每项独立一行')
-        assert.equal(await textLineCount(fingerprint), 1, '桌面应单行显示完整内容指纹')
-        await page.screenshot({ path: path.join(outputDir, 'data-preparation-v2-receipt-1440.png') })
-        await completed.getByRole('button', { name: '返回执行记录', exact: true }).click()
-        await expect(openRecord).toBeFocused()
-        await preparation.click()
-        await latest.getByRole('button', { name: '查看本次记录', exact: true }).click()
-        await expect(completed).toBeVisible()
-        await preparation.click()
-        await openCoverage.click()
+        await page.reload()
         await detail.getByRole('heading', { name: nextChain.label, exact: true }).waitFor()
-        await recordsTab.click()
-        await expect(completed).toBeVisible()
-        await completed.getByRole('button', { name: '返回准备数据', exact: true }).click()
-        await expect(page.locator('.erp-dev-data-target .ant-select-selection-item')).toHaveText('本地开发')
-        assert.equal(workflow.reads.length, reads, '切换执行详情不重复预检')
-        await assertNoHorizontalOverflow(page, '日常测试数据准备')
-
+        await expect(page.getByRole('button', { name: /补齐手测数据|确认补齐/u })).toHaveCount(0)
         const actions = workflow.actions.length
         await page.goto(new URL('/__dev/testing?view=full-acceptance', page.url()).href)
         await expectHeading(page, '执行与证据')
-        const receipts = page.getByRole('region', { name: '执行记录', exact: true })
+        await page.getByRole('tab', { name: '完整回归', exact: true, selected: true }).waitFor()
+        const receipts = page.getByRole('region', { name: '回归结果', exact: true })
         await expect(receipts.getByRole('status')).toContainText('当前工作区暂无完整回归回执')
         const localReceipt = receipts.getByRole('region', { name: '本机执行回执', exact: true })
         await expect(localReceipt.getByText('historical_acceptance', { exact: true })).toBeVisible()
@@ -507,7 +358,7 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
         await regressionPlan.getByRole('navigation', { name: '业务链范围目录', exact: true }).getByRole('button', { name: nextChain.label, exact: true }).click()
         await regressionPlan.getByRole('heading', { name: nextChain.label, exact: true }).waitFor()
         assert.equal(new URL(page.url()).searchParams.get('planChain'), nextChain.key)
-        await regressionViews.getByRole('tab', { name: '执行记录', exact: true }).click()
+        await regressionViews.getByRole('tab', { name: '回归结果', exact: true }).click()
         await expect(localReceipt.getByText(/51 项页面检查/u)).toBeVisible()
         await regressionScope.click()
         await regressionPlan.getByRole('heading', { name: nextChain.label, exact: true }).waitFor()
@@ -517,7 +368,7 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
     },
     {
       name: 'dev-data-preparation-4k',
-      path: '/__dev/data-preparation',
+      path: '/__dev/testing?view=data-records',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       beforeNavigate: async (page) => {
@@ -544,14 +395,14 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
         await installDataPreparationBrowserRoutes(page, history)
       },
       verify: async (page) => {
-        await expectHeading(page, '准备手测数据')
-        const action = page.getByRole('button', { name: '补齐手测数据', exact: true })
-        await page.getByText('所选环境暂不能执行', { exact: true }).waitFor()
-        await expect(action).toBeDisabled()
-        const targets = page.locator('.erp-dev-data-target .ant-select')
-        const facts = page.getByLabel('手测数据准备条件与影响')
+        await expectHeading(page, '质量验证')
+        const records = page.getByRole('main')
+        const recordList = records.getByRole('region', { name: '数据准备记录', exact: true })
+        await records.getByRole('tab', { name: '数据准备记录', exact: true, selected: true }).waitFor()
+        await expect(page.getByRole('tab', { name: '测试数据', exact: true })).toHaveCount(0)
+        const originalHistory = JSON.stringify(history.summary.unresolvedOperations)
         const measureCard = (card) => card.evaluate((node) => {
-          const panel = node.closest('[role="tabpanel"]')
+          const panel = node.parentElement
           const cardBox = node.getBoundingClientRect()
           const panelBox = panel.getBoundingClientRect()
           const style = getComputedStyle(node)
@@ -569,52 +420,18 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
         })
         const assertReadingWidth = async (card, label) => {
           const { width, available } = await measureCard(card)
-          assert(Math.abs(width - Math.min(available, 1040)) <= 1, `${label}保留 V2 阅读宽度，实测 ${width} / ${available}px`)
+          assert(Math.abs(width - Math.min(available, 1040)) <= 1, `${label}保留阅读宽度，实测 ${width} / ${available}px`)
         }
-        const preparationCard = page.getByRole('region', { name: '准备手测数据', exact: true })
-        for (const viewport of [{ width: 3840, height: 2160 }, { width: 1440, height: 900 }, { width: 1280, height: 620 }, { width: 1024, height: 700 }, { width: 1920, height: 1080 }]) {
-          await page.setViewportSize(viewport)
-          await assertReadingWidth(preparationCard, '准备数据')
-          const [box, targetBox] = await Promise.all([action.boundingBox(), targets.boundingBox()])
-          assert(box && box.y >= 0 && box.y + box.height <= viewport.height, '主动作在首屏')
-          assert(targetBox && Math.abs(targetBox.y + targetBox.height / 2 - box.y - box.height / 2) <= 1, '环境与主动作同一行')
-          const gap = box.x - targetBox.x - targetBox.width
-          assert(gap >= 0 && gap <= 24, '主动作紧邻环境选择')
-          const rows = await facts.locator(':scope > div').evaluateAll((items) => items.map((item) => {
-            const label = item.querySelector('dt').getBoundingClientRect()
-            const value = item.querySelector('dd').getBoundingClientRect()
-            return { rowTop: item.getBoundingClientRect().top, labelLeft: label.left, valueLeft: value.left, labelRight: label.right }
-          }))
-          assert.equal(rows.length, 3)
-          assert(rows.every((row, index) => row.valueLeft > row.labelRight &&
-            Math.abs(row.valueLeft - rows[0].valueLeft) < 1 &&
-            Math.abs(row.labelLeft - rows[0].labelLeft) < 1 &&
-            (index === 0 || row.rowTop > rows[index - 1].rowTop)), '准备条件分三行并对齐字段和值')
-          await assertNoHorizontalOverflow(page, `data preparation ${viewport.width}`)
-        }
-        await page.screenshot({ path: path.join(outputDir, 'data-preparation-v2-blocked-4k.png') })
-
-        const originalHistory = JSON.stringify(history.summary.unresolvedOperations)
-        const preparation = page.getByRole('tab', { name: '准备数据', exact: true })
-        const openCoverage = page.getByRole('button', { name: '查看覆盖范围', exact: true })
-        const recordsTab = page.getByRole('tab', { name: '执行记录', exact: true })
-        const coverage = page.getByRole('region', { name: '手测数据覆盖范围', exact: true })
-        const records = page.getByRole('tabpanel', { name: '执行记录', exact: true })
-        const recordList = records.getByRole('region', { name: '执行记录', exact: true })
         const older = recordList.getByRole('row').filter({ hasText: '本地长期基础数据' })
-        for (const viewport of [{ width: 1920, height: 1080 }, { width: 3840, height: 2160 }, { width: 1440, height: 900 }, { width: 1024, height: 700 }, { width: 720, height: 720 }]) {
+        for (const viewport of [{ width: 1920, height: 1080 }, { width: 3840, height: 2160 }, { width: 1440, height: 900 }, { width: 1024, height: 700 }, { width: 720, height: 720 }, { width: 600, height: 720 }]) {
           await page.setViewportSize(viewport)
-          await preparation.click()
-          await openCoverage.click()
-          const coverageWidth = (await measureCard(coverage)).width
-          await recordsTab.click()
           await recordList.getByRole('table').waitFor()
           const layout = await measureCard(recordList)
-          assert(Math.abs(layout.width - layout.available) <= 1 && Math.abs(layout.width - coverageWidth) <= 1 &&
-            Math.abs(layout.leftInset) <= 1, `${viewport.width}px 执行记录列表应铺满正文列并与覆盖对齐 ${JSON.stringify(layout)}`)
+          assert(Math.abs(layout.width - layout.available) <= 1 &&
+            Math.abs(layout.leftInset) <= 1, `${viewport.width}px 执行记录列表应铺满正文列 ${JSON.stringify(layout)}`)
           assert(Math.abs(layout.scrollViewport - layout.contentWidth) <= 1,
             `${viewport.width}px 表格滚动区应铺满卡片内容 ${JSON.stringify(layout)}`)
-          if (viewport.width === 720) {
+          if (viewport.width === 600) {
             assert(layout.scrollWidth > layout.scrollViewport && ['auto', 'scroll'].includes(layout.overflowX),
               `窄窗口应保留表格内部滚动 ${JSON.stringify(layout)}`)
           } else {
@@ -626,18 +443,18 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
             const columnWidths = await recordList.getByRole('columnheader').evaluateAll((headers) =>
               headers.map((header) => Math.round(header.getBoundingClientRect().width)))
             const cells = older.getByRole('cell')
-            const lineCounts = await Promise.all([textLineCount(cells.nth(0)), textLineCount(cells.nth(2))])
-            assert(columnWidths[4] < layout.tableWidth / 3 && lineCounts.every((count) => count === 1),
-              `${viewport.width}px 执行记录须为时间和操作留足单行空间，下一步不独占余宽。列宽 ${columnWidths.join('/')}px，时间与操作行数 ${lineCounts.join('/')}`)
+            const lineCounts = await Promise.all([textLineCount(cells.nth(1)), textLineCount(cells.nth(3))])
+            assert(columnWidths.length === 5 && columnWidths[3] < layout.tableWidth / 3 && lineCounts.every((count) => count === 1),
+              `${viewport.width}px 执行记录须为时间和操作留足单行空间，从执行内容打开详情，不独占一列。列宽 ${columnWidths.join('/')}px，时间与操作行数 ${lineCounts.join('/')}`)
             const [reload, table] = await Promise.all([
-              recordList.getByRole('button', { name: '重新检查', exact: true }).boundingBox(),
+              recordList.getByRole('button', { name: '重新读取', exact: true }).boundingBox(),
               recordList.getByRole('table').boundingBox(),
             ])
             assert(reload && table && Math.abs(reload.x + reload.width - table.x - table.width) <= 1,
               `${viewport.width}px 记录读取按钮应与表格右边对齐`)
           }
           if (viewport.width === 1920 || viewport.width === 1440) {
-            await waitForFiniteAnimations(page, { selector: '.erp-dev-data-page .erp-sliding-tab-list' })
+            await waitForFiniteAnimations(page, { selector: '.erp-dev-testing-page .erp-sliding-tab-list' })
             await page.screenshot({ path: path.join(outputDir, `data-preparation-v2-record-list-${viewport.width}.png`) })
           }
         }
@@ -654,84 +471,54 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
         await current.getByText('排查信息', { exact: true }).click()
         await expect(current.getByText('校验未通过', { exact: true })).toBeVisible()
         await expect(current.getByText('已保存', { exact: true })).toHaveCount(0)
-        await current.getByRole('button', { name: '返回执行记录', exact: true }).click()
+        await page.goBack()
 
         const filter = records.getByRole('group', { name: '记录数据目标', exact: true })
         await filter.getByRole('button', { name: '目标未确认', exact: true }).click()
         await expect(older).toContainText('结果未证明')
         await expect(older).toContainText('本地长期基础数据')
-        await expect(older).toContainText('按原目标和记录核对')
+        await expect(older).toContainText('合同未确认')
         const olderCells = older.getByRole('cell')
         assert.equal(await textLineCount(olderCells.nth(0)), 1, '按目标筛选后仍能单行读取历史更新时间')
-        assert.equal(await textLineCount(olderCells.nth(2)), 1, '按目标筛选后仍能单行读取旧操作名称')
+        assert.equal(await textLineCount(olderCells.nth(3)), 1, '按目标筛选后仍能单行读取旧操作名称')
         await older.getByRole('button', { name: '查看详情', exact: true }).click()
         await expect(current.getByRole('button', { name: '重新检查此目标', exact: true })).toHaveCount(0)
         await current.getByText('排查信息', { exact: true }).click()
         await expect(current.getByText('44444444-4444-4444-8444-444444444444', { exact: true })).toBeVisible()
-        await current.getByRole('button', { name: '返回执行记录', exact: true }).click()
+        await page.goBack()
         await expect(filter.getByRole('button', { name: '目标未确认', pressed: true })).toBeVisible()
         assert.equal(JSON.stringify(history.summary.unresolvedOperations), originalHistory, '查看记录不得改写历史')
-
-        await page.getByRole('tab', { name: '准备数据', exact: true }).click()
-        await choosePreparationTarget(page, '服务器 Demo')
-        await page.waitForURL((url) => url.searchParams.get('dataTarget') === 'customer-trial-133')
-        await expect(action).toBeEnabled()
-        await expect(page.getByRole('region', { name: '最近一次执行', exact: true })).toContainText('当前合同暂无已执行回执')
-        assert.deepEqual(history.actions, [], '切换环境和查看记录不发送写操作')
+        await expect(older.getByRole('button', { name: '查看详情', exact: true })).toBeFocused()
+        await page.reload()
+        await expect(filter.getByRole('button', { name: '目标未确认', pressed: true })).toBeVisible()
+        assert.deepEqual(history.actions, [], '筛选与查阅不发送写请求')
       },
     },
     {
       name: 'dev-data-preparation-recheck',
-      path: '/__dev/data-preparation?dataTarget=customer-trial-133',
+      path: '/__dev/testing?view=data-records',
       viewport: { width: 1280, height: 720 },
       expectedConsoleErrorPatterns: [/Failed to load resource: the server responded with a status of 503/u],
       beforeNavigate: async (page) => {
         workflow = createDataPreparationBrowserFixture()
-        workflow.summary.target.scenarioDemo.status = 'available'
-        workflow.allowExecute = true
-        workflow.failExecutionTarget = 'customer-trial-133'
+        workflow.failReads = true
+        workflow.summary.currentOperations = [
+          operationFixture({ profileKey: 'scenario-demo', targetKey: 'local-development', repository: REPOSITORY }, 'failed'),
+        ]
         await installDataPreparationBrowserRoutes(page, workflow)
       },
       verify: async (page) => {
-        const prepare = page.getByRole('button', { name: '补齐手测数据', exact: true })
-        await prepare.click()
-        await page.getByRole('dialog', { name: '补齐手测数据 · 服务器 Demo', exact: true }).getByRole('button', { name: '确认补齐', exact: true }).click()
-        await expect(page.getByRole('alert').filter({ hasText: '本次操作未完成' })).toContainText('请先重新检查并核对执行记录')
-        await expect(prepare).toBeDisabled()
-        await choosePreparationTarget(page, '本地开发')
-        await expect(prepare).toBeEnabled()
-        await choosePreparationTarget(page, '服务器 Demo')
-        const latest = page.getByRole('region', { name: '最近一次执行', exact: true })
-        await expect(latest).toContainText('执行失败')
-        await expect(prepare).toBeDisabled()
-        await latest.getByRole('button', { name: '查看本次记录', exact: true }).click()
-        const receipt = page.getByRole('region', { name: '执行记录详情', exact: true })
-        await expect(receipt).toContainText('服务器 Demo')
-        await expect(receipt.getByText('重新检查并核对原记录。', { exact: true })).toBeVisible()
-        const steps = receipt.getByText('执行步骤', { exact: true })
-        const events = receipt.getByRole('list', { name: '执行状态事件', exact: true })
-        await expect(steps.locator('..')).not.toHaveAttribute('open')
-        await expect(events).toBeHidden()
-        await steps.click()
-        await expect(events.getByRole('button', { name: /执行失败/u })).toBeVisible()
-        await receipt.getByRole('button', { name: '返回准备数据', exact: true }).click()
-        await choosePreparationTarget(page, '本地开发')
-        await expect(prepare).toBeEnabled()
-        await page.getByRole('tab', { name: '执行记录', exact: true }).click()
-        await expect(receipt).toBeVisible()
-        const checks = workflow.reads.length
-        workflow.failReads = true
-        await receipt.getByRole('button', { name: '重新检查此目标', exact: true }).click()
-        await expect(page).toHaveURL((url) => url.searchParams.get('dataTarget') === 'customer-trial-133')
-        await expect(page.getByRole('alert').filter({ hasText: '无法检查数据环境' })).toBeVisible()
-        await expect(prepare).toBeDisabled()
-        await expect(latest).toContainText('上次检查')
-        assert.deepEqual(workflow.reads.slice(checks), ['?refresh=authoritative'], '回执只重查自身目标并发起权威读回')
+        await page.getByText('验证资料读取失败', { exact: true }).waitFor()
         workflow.failReads = false
-        await page.getByRole('button', { name: '重新检查', exact: true }).click()
-        await expect(prepare).toBeEnabled()
-        assert.deepEqual(workflow.actions.map(({ action }) => action), ['prepare', 'execute'])
-        await assertNoHorizontalOverflow(page, '失败后的目标重查')
+        await page.getByRole('button', { name: '重新读取', exact: true }).click()
+        const row = page.getByRole('row').filter({ hasText: '执行失败' })
+        await row.getByRole('button', { name: '查看详情', exact: true }).click()
+        const receipt = page.getByRole('region', { name: '执行记录详情', exact: true })
+        await receipt.getByText('执行步骤', { exact: true }).click()
+        await receipt.getByRole('list', { name: '执行状态事件' }).getByRole('button', { name: /执行失败/u }).waitFor()
+        await expect(receipt.getByRole('button', { name: /准备数据|重新检查此目标/u })).toHaveCount(0)
+        assert.equal(workflow.reads.at(-1), '?refresh=authoritative')
+        assert.deepEqual(workflow.actions, [])
       },
     },
   ]

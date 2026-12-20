@@ -1,17 +1,22 @@
-import React, { useState } from 'react'
-import { Button } from 'antd'
+import React, { useContext, useState } from 'react'
+import { ArrowRightOutlined, CheckCircleOutlined, StopOutlined } from '@ant-design/icons'
+import { Button, Checkbox } from 'antd'
 import Select from '@/common/components/select/AppSelect'
-import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
+import { WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
 import { buildDevDocsLocation } from '../../pages/devDocsNavigation.mjs'
 import { chainRuleTestingURL } from '../../config/devBusinessChainVerification.mjs'
 import { BUSINESS_RULES } from '../../config/devBusinessRules.mjs'
 import { buildMasterLifecycleGraph } from '../../config/devBusinessRuleGraphs.mjs'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
+import { FlowDiagramPrintContext } from './FlowDiagramPrintContext.mjs'
 
 function RuleReader({ rules, title, selectLabel, states, lifecycle = false, selectedKey, onSelect }) {
   const [localKey, setLocalKey] = useState(null)
+  const [expanded, setExpanded] = useState(false)
+  const printing = useContext(FlowDiagramPrintContext)
   const key = onSelect ? selectedKey : localKey
   const rule = key === '' ? null : rules.find((item) => item.key === key) || (onSelect && key != null ? null : rules[0])
+  const path = printing || expanded ? rule : rule?.pathLabels
   if (!rules.length) return null
   return (
     <WorkbenchSection
@@ -22,9 +27,14 @@ function RuleReader({ rules, title, selectLabel, states, lifecycle = false, sele
       data-action-rules={!lifecycle || undefined}
       data-master-lifecycle-rules={lifecycle || undefined}
     >
-      <WorkbenchToolbar>
+      <WorkbenchToolbar
+        tools={rule && !printing ? (
+          <Checkbox checked={expanded} onChange={(event) => setExpanded(event.target.checked)}>完整规则</Checkbox>
+        ) : null}
+      >
         <Select
           aria-label={selectLabel}
+          className="erp-state-action-select"
           allowClear
           placeholder={`选择${selectLabel}`}
           virtual={false}
@@ -32,27 +42,28 @@ function RuleReader({ rules, title, selectLabel, states, lifecycle = false, sele
           options={rules.map((item) => ({ value: item.key, label: item.label }))}
           onChange={(key) => (onSelect || setLocalKey)(key ?? '')}
         />
+        {printing && rule && <strong>{rule.label}</strong>}
+        {rule?.states && <span>适用状态 · {rule.states.map((value) => lifecycle ? (value ? '启用' : '停用') : states.get(value)).join('、')}</span>}
+        {rule?.authority && <span className="erp-state-boundary">{rule.authority}</span>}
+        {lifecycle && rule && <span>{rule.key === 'warehouse' ? '编辑仓库后保存启停值' : '对象专属启用／停用动作'}</span>}
       </WorkbenchToolbar>
       {rule ? (
         <>
-          {lifecycle ? <BusinessFlowDiagram key={rule.key} relationships flow={buildMasterLifecycleGraph(rule)} label={`${rule.label}启停与引用规则图`} legend="启停由对象专属动作办理；保留历史引用不表示删除或作废原单据。" /> : null}
-          <WorkbenchFacts
-            items={[
-          ...(rule.states ? [{ label: '适用状态', value: rule.states.map((key) => lifecycle ? (key ? '启用' : '停用') : states.get(key)).join('、') }] : []),
-          ...(rule.authority ? [{ label: '办理责任', value: rule.authority }] : []),
-          ...(lifecycle ? [{ label: '办理入口', value: rule.key === 'warehouse' ? '编辑仓库后保存启停值' : '对象专属启用／停用动作' }] : []),
-        ]}
-          />
+          {lifecycle ? <BusinessFlowDiagram key={rule.key} relationships flow={buildMasterLifecycleGraph(rule)} label={`${rule.label}启停与引用规则图`} legend="可重新启用" /> : null}
           <div className="erp-dev-flow-rule-detail">
-            <section>
-              <h4>办理条件</h4>
-              <p>{rule.condition}</p>
-              <p><strong>受阻时：</strong>{rule.blocked}</p>
+            <section aria-label="办理条件与结果">
+              <h4><CheckCircleOutlined aria-hidden />办理条件</h4>
+              <span>{path.condition}</span>
+              <ArrowRightOutlined aria-hidden />
+              <h4>结果</h4>
+              <span>{path.effect}</span>
             </section>
-            <section>
-              <h4>结果与纠正</h4>
-              <p>{rule.effect}</p>
-              <p><strong>纠正与恢复：</strong>{rule.recovery}</p>
+            <section aria-label="受阻与恢复" data-blocked>
+              <h4><StopOutlined aria-hidden />受阻原因</h4>
+              <span>{path.blocked}</span>
+              <ArrowRightOutlined aria-hidden />
+              <h4>纠正与恢复</h4>
+              <span>{path.recovery}</span>
             </section>
           </div>
           {rule.relatedDocuments?.length || rule.verificationRuleIds?.length ? (

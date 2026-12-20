@@ -36,7 +36,7 @@ export const CHAIN_AUDIT_BATCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/u
 export const CHAIN_AUDIT_TABS = Object.freeze([
   { value: 'chains', label: '链路结果' },
   { value: 'findings', label: '问题与复验' },
-  { value: 'evidence', label: '执行与证据' },
+  { value: 'evidence', label: '批次证据' },
 ])
 
 export function resolveChainAuditView(search) {

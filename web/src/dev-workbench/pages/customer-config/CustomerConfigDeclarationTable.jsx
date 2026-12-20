@@ -3,15 +3,14 @@ import { Button, Typography } from 'antd'
 import SearchInput from '@/common/components/SearchInput'
 import AppPagination from '@/common/components/pagination/AppPagination'
 import FilterSelect from '@/common/components/select/FilterSelect'
+import { mapSourcePathLabel } from '../../config/devCustomerConfig.mjs'
 import { WorkbenchEmpty, WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
 import { useCustomerConfigCompactTable } from './useCustomerConfigCompactTable.mjs'
 
 const { Text } = Typography
 const PAGE_SIZE = 20
 
-export default function CustomerConfigDeclarationTable({
-  sources, rows, locatedRow, onLocate, disabled,
-}) {
+export default function CustomerConfigDeclarationTable({ sources, rows }) {
   const tableStart = useRef(null)
   const [keyword, setKeyword] = useState('')
   const [sourcePath, setSourcePath] = useState('')
@@ -23,7 +22,7 @@ export default function CustomerConfigDeclarationTable({
       if (sourcePath && row.sourcePath !== sourcePath) return false
       if (!terms.length) return true
       const searchable = [
-        row.sourcePath, row.path, row.label, row.value, row.description, ...row.conditions,
+        mapSourcePathLabel(row.sourcePath), row.path, row.label, row.value, row.description, ...row.conditions,
       ].join(' ').toLowerCase()
       return terms.every((term) => searchable.includes(term))
     })
@@ -43,8 +42,7 @@ export default function CustomerConfigDeclarationTable({
           allowClear
           aria-label="搜索配置声明"
           placeholder="搜索配置声明"
-          searchHint="可搜索字段、路径、记录条件、声明值和说明"
-          disabled={disabled}
+          searchHint="可搜索字段、记录条件、声明值和说明"
           value={keyword}
           onSearch={(value) => {
             setKeyword(value)
@@ -56,12 +54,11 @@ export default function CustomerConfigDeclarationTable({
             className="erp-dev-customer-declaration-source"
             label="来源"
             aria-label="配置来源"
-            placeholder="全部源文件"
+            placeholder="全部配置"
             allowClear
             virtual={false}
-            disabled={disabled}
             value={sourcePath}
-            options={sources.map((path) => ({ value: path, label: path.split('/').at(-1) }))}
+            options={sources.map((path) => ({ value: path, label: mapSourcePathLabel(path) }))}
             onChange={(path) => {
               setSourcePath(path)
               setPage(1)
@@ -80,54 +77,39 @@ export default function CustomerConfigDeclarationTable({
               data-layout={compact ? 'compact' : undefined}
               aria-label="客户包声明"
             >
-              <colgroup><col /><col /><col /><col /><col /></colgroup>
+              <colgroup><col /><col /><col /><col /></colgroup>
               <thead>
                 <tr role="row">
                   <th role="columnheader" scope="col">配置字段</th>
                   <th role="columnheader" scope="col">记录条件</th>
                   <th role="columnheader" scope="col">声明值</th>
                   <th role="columnheader" scope="col">字段含义</th>
-                  <th role="columnheader" scope="col">原文</th>
                 </tr>
               </thead>
               {groups.map((group) => (
                 <tbody key={group.path}>
                   <tr role="row" className="erp-dev-customer-declaration-source-row">
-                    <th scope="rowgroup" colSpan={5}><code>{group.path}</code></th>
+                    <th scope="rowgroup" colSpan={4}>{mapSourcePathLabel(group.path)}</th>
                   </tr>
-                  {group.rows.map((row) => {
-                    const located = row.lineIndex === locatedRow?.lineIndex
-                    return (
-                      <tr role="row" key={row.lineIndex} aria-current={located ? 'location' : undefined}>
-                        <th role="rowheader" scope="row">
-                          {row.label ? <span>{row.label}</span> : null}
-                          <code className={row.label ? 'erp-dev-customer-field-value erp-dev-customer-field-ref' : undefined}>{row.path}</code>
-                        </th>
-                        <td data-customer-value-label="记录条件">
-                          {row.conditions.length ? row.conditions.map((condition) => (
-                            <code className="erp-dev-customer-field-value" key={condition}>{condition}</code>
-                          )) : '—'}
-                        </td>
-                        <td data-customer-value-label="声明值">
-                          <code className="erp-dev-customer-field-value">{row.value}</code>
-                        </td>
-                        <td className="erp-dev-customer-declaration-description" data-customer-value-label="字段含义">
-                          {row.description || '—'}
-                        </td>
-                        <td>
-                          <Button
-                            type="link"
-                            size="small"
-                            aria-label={`定位 JSONC：${row.path}`}
-                            disabled={disabled}
-                            onClick={() => onLocate(row)}
-                          >
-                            定位
-                          </Button>
-                        </td>
-                      </tr>
-                    )
-                  })}
+                  {group.rows.map((row) => (
+                    <tr role="row" key={row.path}>
+                      <th role="rowheader" scope="row">
+                        {row.label ? <span>{row.label}</span> : null}
+                        <code className={row.label ? 'erp-dev-customer-field-value erp-dev-customer-field-ref' : undefined}>{row.path}</code>
+                      </th>
+                      <td data-customer-value-label="记录条件">
+                        {row.conditions.length ? row.conditions.map((condition) => (
+                          <code className="erp-dev-customer-field-value" key={condition}>{condition}</code>
+                        )) : '—'}
+                      </td>
+                      <td data-customer-value-label="声明值">
+                        <code className="erp-dev-customer-field-value">{row.value}</code>
+                      </td>
+                      <td className="erp-dev-customer-declaration-description" data-customer-value-label="字段含义">
+                        {row.description || '—'}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               ))}
             </table>
@@ -138,7 +120,6 @@ export default function CustomerConfigDeclarationTable({
             current={page}
             pageSize={PAGE_SIZE}
             total={filtered.length}
-            disabled={disabled}
             hideOnSinglePage
             onChange={(nextPage) => {
               setPage(nextPage)
@@ -151,7 +132,6 @@ export default function CustomerConfigDeclarationTable({
           title="没有匹配的配置字段"
           action={keyword || sourcePath ? (
             <Button
-              disabled={disabled}
               onClick={() => {
                 setKeyword('')
                 setSourcePath('')

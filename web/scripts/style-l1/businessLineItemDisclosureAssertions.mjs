@@ -5,14 +5,24 @@ import { clickLineItemAction } from './lineEditorActions.mjs'
 
 export async function assertIndependentLineDetails(page, editor, row) {
   await waitForFiniteAnimations(page)
+  const section = row.locator('.erp-line-item-table__details-row')
+  if (!(await section.count())) {
+    assert.equal(await row.locator('.erp-line-editor__details-toggle').count(), 0)
+    return
+  }
   const table = row.locator('xpath=ancestor::table[1]')
   const columns = await table.locator('thead th').allTextContents()
   assert.equal(columns[0], '序号')
   assert.equal(columns.includes('补充'), false)
-  const section = row.locator('.erp-line-item-table__details-row')
+  const toggle = row.locator('.erp-line-editor__details-toggle')
+  if (await toggle.count()) {
+    const selected = editor.locator('[data-line-editor-selected="true"]')
+    const before = await selected.innerText()
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    assert.equal(await selected.innerText(), before, '展开资料不切换操作对象')
+  }
   await section.waitFor({ state: 'visible' })
-  assert.equal(await row.locator('[aria-expanded].erp-line-editor__details-toggle').count(), 0)
-  assert.equal(await editor.locator('[data-line-item-collapsed]').count(), 0)
   const index = row.locator('.erp-editable-line-group__sequence')
   assert.equal(await index.evaluate((cell) => cell.rowSpan), 2)
 }

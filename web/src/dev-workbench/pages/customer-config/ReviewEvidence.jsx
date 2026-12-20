@@ -2,11 +2,9 @@ import { Tag, Typography } from 'antd'
 import { WorkbenchFacts, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
 import { CustomerConfigFieldGuide } from './CustomerConfigFieldGuide.jsx'
 import {
-  CommandList,
   CompiledCatalogItem,
   guardItemLabel,
   ReviewChecklistItem,
-  SourceReference,
   StatusTag,
   statusText,
 } from './presentation.jsx'
@@ -53,7 +51,7 @@ export function PackageValidationChecks({ consoleSummary, blockers }) {
   )
 }
 
-export function ReviewEvidence({ consoleSummary, customerPackageSummary, menuSummary, fieldNumberingSummary, blockers }) {
+export function ReviewEvidence({ consoleSummary, customerPackageSummary, fieldNumberingSummary, blockers }) {
   return (
     <>
       <PackageValidationChecks consoleSummary={consoleSummary} blockers={blockers} />
@@ -81,10 +79,7 @@ export function ReviewEvidence({ consoleSummary, customerPackageSummary, menuSum
         </div>
       </WorkbenchSection>
       <WorkbenchSection flat title="字段说明" className="erp-dev-customer-panel erp-dev-customer-panel--wide">
-        <CustomerConfigFieldGuide
-          packageSourcePath={customerPackageSummary.sourcePath}
-          menuSourcePath={menuSummary.sourcePath}
-        />
+        <CustomerConfigFieldGuide />
       </WorkbenchSection>
       <WorkbenchSection flat title="配置包边界明细" className="erp-dev-customer-panel erp-dev-customer-panel--wide erp-dev-customer-package-guards">
         <div className="erp-dev-customer-guard-list">
@@ -120,12 +115,6 @@ export function ReviewEvidence({ consoleSummary, customerPackageSummary, menuSum
           </div>
         </WorkbenchSection>
       ) : null}
-      <WorkbenchSection flat title="预检命令与来源路径" className="erp-dev-customer-panel erp-dev-customer-panel--wide">
-        <CommandList commands={consoleSummary.qaCommands} />
-        <div className="erp-dev-customer-source-ref-list">
-          {consoleSummary.sourceReferences.map((item) => <SourceReference item={item} key={item.key} />)}
-        </div>
-      </WorkbenchSection>
     </>
   )
 }

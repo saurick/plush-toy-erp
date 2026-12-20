@@ -1,6 +1,7 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Spin } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import useBusinessPageContext, { BusinessPageContext } from '../../hooks/useBusinessPageContext.js'
 import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
@@ -53,7 +54,7 @@ export function WorkflowTaskSelectionActions({ taskBusiness, hasSelection, actio
 
   if (taskBusiness.onCollaboration && !taskBusiness.collaborationExternal) {
     scopedActions.push(
-      <Button key="task-collaboration" data-business-action-group="collaboration" onClick={taskBusiness.onCollaboration}>任务协作</Button>
+      <Button key="task-collaboration" icon={recordActionIcons.collaborate} data-business-action-group="collaboration" onClick={taskBusiness.onCollaboration}>任务协作</Button>
     )
   }
   const { visible, additional } = selectTaskActions(scopedActions, null)

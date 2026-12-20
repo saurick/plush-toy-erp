@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createElement as h } from 'react'
-import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom'
+import { createElement as h, useState } from 'react'
+import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 import { registerMermaidTestRenderer } from '../../../../scripts/test/mermaidRuntime.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../../config/devFlowStateCatalog.mjs'
@@ -18,10 +18,17 @@ const button = (root, label) =>
 async function mountRelationships(t, initialEntry = initialURL) {
   const harness = await createReactTestHarness(t)
   const { default: View } = await import('./FinanceRelationshipsView.jsx')
+  const { default: Trace } = await import('./FinanceTraceView.jsx')
+  const { DevReadingReturn } = await import('../DevReadingNavigation.jsx')
   const state = {}
   function Page() {
+    const [factID, onSelectFact] = useState(null)
     state.location = useLocation()
+    state.navigate = useNavigate()
     state.navigation = useNavigationType()
+    if (state.location.pathname === '/__dev/business-rules') {
+      return h('section', null, h(DevReadingReturn), h(Trace, { factID, onSelectFact }))
+    }
     return h(View, { catalog })
   }
   await harness.render(
@@ -182,7 +189,7 @@ test('专题深链接定位页内步骤，月结到期日与期间对账分别�
   assert.equal(new URLSearchParams(state.location.search).has('view'), false)
 })
 
-test('真实账款可进入所选记录详情，切换财务页签取消未完成的只读请求', async (t) => {
+test('财务关联只链接专项，账款详情保留焦点且返回时中止后续读取', async (t) => {
   const requests = []
   let pendingSignal
   const { harness, state } = await mountRelationships(t)
@@ -221,27 +228,32 @@ test('真实账款可进入所选记录详情，切换财务页签取消未完�
   await harness.act(() => button(harness.container, '审批凭据').click())
   const permissions = harness.container.querySelector('[data-finance-topic="permissions"]')
   assert.deepEqual(requests, [])
-  await harness.act(() => button(permissions, '真实记录').click())
+  assert.equal(button(permissions, '真实记录'), undefined)
+  const records = permissions.querySelector('a[href="/__dev/business-rules?view=finance_records"]')
+  assert.equal(records?.textContent, '查询财务记录')
+  await harness.act(() => records.click())
   await harness.flush()
-  const rowButton = button(permissions, 'AR-9')
+  const rowButton = button(harness.container, 'AR-9')
   await harness.act(() => {
     rowButton.focus()
     rowButton.click()
   })
   await harness.flush()
-  const detail = permissions.querySelector('[data-finance-selected-record]')
+  const detail = harness.container.querySelector('[data-finance-selected-record]')
   assert(detail && !detail.closest('tr'))
   assert(document.activeElement === detail)
   await harness.act(() => button(detail, '关闭详情').click())
   assert(document.activeElement === rowButton)
   await harness.act(() => rowButton.click())
-  const refocused = permissions.querySelector('[data-finance-selected-record]')
+  const refocused = harness.container.querySelector('[data-finance-selected-record]')
   assert(document.activeElement === refocused)
   assert.deepEqual(requests, ['list_finance_facts', 'get_finance_fact', 'get_finance_fact'])
-  assert.equal(state.location.pathname, '/__dev/status-flows')
-  assert.equal(new URLSearchParams(state.location.search).has('view'), false)
-  await harness.act(() => button(harness.container, '总览').click())
+  assert.equal(state.location.pathname, '/__dev/business-rules')
+  assert.equal(state.location.search, '?view=finance_records')
+  await harness.act(() => state.navigate(-1))
   await harness.flush()
+  assert.equal(state.location.pathname, '/__dev/status-flows')
+  assert.equal(new URLSearchParams(state.location.search).get('finance_topic'), 'permissions')
   assert.equal(pendingSignal.aborted, true)
   assert(!document.querySelector('[data-finance-trace]'))
 })

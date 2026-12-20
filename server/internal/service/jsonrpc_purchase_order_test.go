@@ -29,6 +29,7 @@ type stubPurchaseOrderJSONRPCRepo struct {
 	progress       *biz.PurchaseOrderReceiptProgress
 	progressErr    error
 	progressCalls  int
+	receiptSummary *biz.PurchaseOrderReceiptSummary
 	supplierTerm   int
 }
 
@@ -75,14 +76,21 @@ func (s *stubPurchaseOrderJSONRPCRepo) ListPurchaseOrders(_ context.Context, fil
 	s.lastFilter = filter
 	out := make([]*biz.PurchaseOrder, 0, len(s.orders))
 	for _, order := range s.orders {
+		if filter.ID > 0 && filter.ID != order.ID {
+			continue
+		}
 		count := 0
 		for _, item := range s.items {
 			if item.PurchaseOrderID == order.ID {
 				count++
 			}
 		}
-		order.ItemCount = &count
-		out = append(out, order)
+		row := *order
+		row.ItemCount = &count
+		if filter.IncludeReceiptProgress {
+			row.ReceiptProgressSummary = s.receiptSummary
+		}
+		out = append(out, &row)
 	}
 	return out, len(out), nil
 }
@@ -490,6 +498,7 @@ func TestJsonrpcDispatcher_PurchaseOrderReceiptProgressRequiresIntersectionAndSe
 			PurchasedQuantity:            decimal.RequireFromString("10.000006"),
 			EffectiveReceivedQuantity:    decimal.RequireFromString("5.000001"),
 			DraftReservedQuantity:        decimal.RequireFromString("2.000002"),
+			RegisteredQuantity:           decimal.RequireFromString("7.000003"),
 			RemainingReceivableQuantity:  decimal.RequireFromString("5.000005"),
 			RemainingGeneratableQuantity: decimal.RequireFromString("3.000003"),
 			CanGenerate:                  true,
@@ -578,6 +587,7 @@ func TestJsonrpcDispatcher_PurchaseOrderReceiptProgressRequiresIntersectionAndSe
 				"purchased_quantity":             "10.000006",
 				"effective_received_quantity":    "5.000001",
 				"draft_reserved_quantity":        "2.000002",
+				"registered_quantity":            "7.000003",
 				"remaining_receivable_quantity":  "5.000005",
 				"remaining_generatable_quantity": "3.000003",
 				"can_generate":                   true,
@@ -585,6 +595,80 @@ func TestJsonrpcDispatcher_PurchaseOrderReceiptProgressRequiresIntersectionAndSe
 			} {
 				if item[key] != want {
 					t.Fatalf("%s = %#v, want %#v; item=%#v", key, item[key], want, item)
+				}
+			}
+		})
+	}
+}
+
+func TestJsonrpcDispatcher_PurchaseOrderReceiptSummaryIsOptInAndPermissionBound(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		permission  string
+		requested   any
+		disabled    bool
+		wantSummary bool
+	}{
+		{name: "granted", permission: biz.PermissionPurchaseReceiptRead, requested: true, wantSummary: true},
+		{name: "inbound reader", permission: biz.PermissionWarehouseInboundRead, requested: true, wantSummary: true},
+		{name: "order read only", requested: true},
+		{name: "disabled receipt module", permission: biz.PermissionPurchaseReceiptRead, requested: true, disabled: true},
+		{name: "default order response", permission: biz.PermissionPurchaseReceiptRead},
+		{name: "invalid boolean", permission: biz.PermissionPurchaseReceiptRead, requested: "true"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := newStubPurchaseOrderJSONRPCRepo()
+			repo.orders[7] = &biz.PurchaseOrder{
+				ID: 7, PurchaseOrderNo: "PO-SUMMARY-RPC", LifecycleStatus: biz.PurchaseOrderStatusApproved,
+			}
+			repo.receiptSummary = &biz.PurchaseOrderReceiptSummary{
+				HasRegistered: true, HasInbound: true,
+				SingleLine: &biz.PurchaseOrderReceiptSummaryLine{
+					UnitName: "米", PurchasedQuantity: decimal.NewFromInt(100),
+					RegisteredQuantity: decimal.NewFromInt(60), EffectiveReceivedQuantity: decimal.NewFromInt(40),
+				},
+			}
+			permissions := []string{biz.PermissionPurchaseOrderRead}
+			if test.permission != "" {
+				permissions = append(permissions, test.permission)
+			}
+			dispatcher := newPurchaseOrderJSONRPCTestData(t, repo, workflowJSONRPCAdmin([]string{biz.PurchaseRoleKey, biz.WarehouseRoleKey}, permissions...))
+			if test.disabled {
+				config := customerConfigPublishParamsWithRevisionAndModuleState(t, customerConfigPublishParams(t), "receipt-summary-module-off", "purchase_receipts", "disabled")
+				activateOperationalFactTestCustomerConfig(t, dispatcher, config)
+			}
+			for _, orderID := range []int{0, 7} {
+				params := map[string]any{}
+				if test.requested != nil {
+					params["include_receipt_progress"] = test.requested
+				}
+				if orderID > 0 {
+					params["id"] = float64(orderID)
+				}
+				_, result, err := dispatcher.handlePurchaseOrder(workflowJSONRPCAdminContext(), "list_purchase_orders", "receipt-summary", mustJSONRPCStruct(t, params))
+				if err != nil || result == nil {
+					t.Fatalf("list order %d: result=%v err=%v", orderID, result, err)
+				}
+				if _, invalid := test.requested.(string); invalid {
+					if result.Code != errcode.InvalidParam.Code {
+						t.Fatalf("list should reject a string flag: %v", result)
+					}
+					continue
+				}
+				if result.Code != errcode.OK.Code {
+					t.Fatalf("list base order read failed: %v", result)
+				}
+				data := result.Data.AsMap()
+				order := data["purchase_orders"].([]any)[0].(map[string]any)
+				summary, exists := order["receipt_progress"].(map[string]any)
+				if exists != test.wantSummary || repo.lastFilter.IncludeReceiptProgress != test.wantSummary || repo.lastFilter.ID != orderID {
+					t.Fatalf("list order %d: summary exposed=%t filter=%+v want=%t", orderID, exists, repo.lastFilter, test.wantSummary)
+				}
+				if exists {
+					line := summary["single_line"].(map[string]any)
+					if line["registered_quantity"] != "60" || line["effective_received_quantity"] != "40" || summary["awaiting_inspection"] != false {
+						t.Fatalf("list receipt summary wrong: %v", summary)
+					}
 				}
 			}
 		})

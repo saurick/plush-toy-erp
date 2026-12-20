@@ -88,8 +88,9 @@ test('mobile progress uses an anchored dropdown without desktop date inputs', ()
   assert.match(mobileProgressSource, /placeholder="单号\/名称"/u)
   assert.match(mobileProgressSource, /searchHint="可搜索：单号、名称、负责人"/u)
   assert.doesNotMatch(mobileProgressSource, /mobile-progress-owner-filter/u)
-  assert.match(mobileProgressSource, /IntersectionObserver/u)
-  assert.match(mobileProgressSource, /继续下滑加载/u)
+  assert.match(mobileProgressSource, /<MobileListContinuation\b[^>]*onMore=\{loadMore\}/u)
+  assert.match(mobileProgressSource, /onRetry=\{loadFeedback\.retry\}/u)
+  assert.doesNotMatch(mobileProgressSource, /IntersectionObserver|继续下滑加载/u)
   assert.doesNotMatch(
     mobileProgressSource,
     /上一页|下一页|mobile-progress-pagination/u

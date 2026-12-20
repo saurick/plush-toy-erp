@@ -51,15 +51,36 @@ func (r *workflowRepo) GetWorkflowHandlingChainPage(ctx context.Context, taskID 
 				return biz.ErrWorkflowTaskNotFound
 			}
 		} else {
+			// 区分锚点失去可见性和可见清单正常翻完。
+			if view == biz.WorkflowHandlingChainTaskView && offset > 0 {
+				visible, visibleArgs := workflowTaskVisibilitySQL(scope, workflowtask.FieldID)
+				visibleArgs = append(visibleArgs, taskID)
+				var allowed bool
+				checkAnchor := fmt.Sprintf("SELECT EXISTS (SELECT 1 FROM (%s) permitted WHERE id=$%d)", visible, len(visibleArgs))
+				if err := tx.QueryRowContext(ctx, checkAnchor, visibleArgs...).Scan(&allowed); err != nil {
+					return err
+				}
+				if !allowed {
+					return biz.ErrWorkflowTaskNotFound
+				}
+			}
 			query, args = workflowHandlingChainSQL(taskID, view, scope, view == biz.WorkflowHandlingChainTaskView)
 		}
 		anchor := fmt.Sprintf("$%d", len(args))
+		// Keep the link reader's original order. Task progress pages prioritize
+		// open work, then the most recent actual completions (including ties).
+		order := "CASE WHEN t.id=" + anchor + " THEN 0 WHEN t.task_status_key IN ('ready','blocked') THEN 1 ELSE 2 END,"
+		if view != biz.WorkflowHandlingChainLinkView {
+			order += "CASE WHEN t.task_status_key IN ('ready','blocked') THEN t.created_at END ASC, t.completed_at DESC NULLS LAST, t.id DESC"
+		} else {
+			order += "t.created_at,t.id"
+		}
 		query += `
- SELECT t.id,t.task_name,t.task_group,t.task_status_key,t.owner_role_key,t.source_type,COALESCE(t.source_no,''),
+ SELECT t.id,t.task_name,t.task_group,t.task_status_key,t.completed_at,t.owner_role_key,t.source_type,COALESCE(t.source_no,''),
  COALESCE(t.process_instance_id,0),t.chain_operation_code,t.chain_batch_no,t.chain_exception_id,t.chain_exception_no,t.chain_exception_operation_code,
  ` + workflowTaskStageSQL(func(name string) string { return "t." + name }) + `,COALESCE(t.assignee_id,0),COALESCE((SELECT COALESCE(NULLIF(display_name,''),username) FROM admin_users WHERE id=t.assignee_id),'')
  FROM chain_tasks t
- ORDER BY CASE WHEN t.id=` + anchor + ` THEN 0 WHEN t.task_status_key IN ('ready','blocked') THEN 1 ELSE 2 END,t.created_at,t.id LIMIT 101 OFFSET ` + fmt.Sprint(offset)
+ ORDER BY ` + order + ` LIMIT 101 OFFSET ` + fmt.Sprint(offset)
 		rows, err := tx.QueryContext(ctx, query, args...)
 		if err != nil {
 			return err
@@ -68,7 +89,7 @@ func (r *workflowRepo) GetWorkflowHandlingChainPage(ctx context.Context, taskID 
 		for rows.Next() {
 			var item biz.WorkflowHandlingChainItem
 			var stageKey, assigneeName string
-			if err := rows.Scan(&item.ID, &item.Name, &item.Group, &item.Status, &item.OwnerRoleKey, &item.SourceType, &item.SourceNo, &item.ProcessInstanceID, &item.OperationCode, &item.BatchNo, &item.ExceptionID, &item.ExceptionNo, &item.ExceptionOperationCode, &stageKey, &item.AssigneeID, &assigneeName); err != nil {
+			if err := rows.Scan(&item.ID, &item.Name, &item.Group, &item.Status, &item.CompletedAt, &item.OwnerRoleKey, &item.SourceType, &item.SourceNo, &item.ProcessInstanceID, &item.OperationCode, &item.BatchNo, &item.ExceptionID, &item.ExceptionNo, &item.ExceptionOperationCode, &stageKey, &item.AssigneeID, &assigneeName); err != nil {
 				return err
 			}
 			if len(result.Items) == 100 {
@@ -200,7 +221,7 @@ anchor_task AS MATERIALIZED (
  UNION
  ` + related + `
 ), context_tasks AS (
- SELECT id,task_name,task_group,task_status_key,owner_role_key,source_type,source_id,source_no,process_instance_id,assignee_id,created_at
+ SELECT id,task_name,task_group,task_status_key,owner_role_key,source_type,source_id,source_no,process_instance_id,assignee_id,created_at,completed_at
  FROM workflow_tasks WHERE id IN (SELECT id FROM related_task_ids)
 ), ` + workflowHandlingChainContextCTE(false) + `,
 chain_tasks AS (

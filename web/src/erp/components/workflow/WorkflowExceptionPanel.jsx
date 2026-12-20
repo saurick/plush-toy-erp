@@ -468,6 +468,7 @@ export default function WorkflowExceptionPanel({
               current.data.items.map(renderException)
             ) : (
               <Empty
+                variant={trackingRef ? 'inline' : 'default'}
                 description={trackingRef ? '本流程暂无可见异常' : '当前条件下没有可跟踪的异常'}
               />
             )}

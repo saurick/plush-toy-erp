@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
-import { openERPAppearance } from './themeAssertions.mjs'
+import { installChangeList } from './devBusinessNavigationAcceptance.mjs'
+import { checkTableDensity, setDensity } from './tableDensity.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { createTaskItemSemanticsScenarios } from './taskItemSemanticsScenarios.mjs'
 import { createBusinessProgressScenarios } from './businessProgressScenarios.mjs'
@@ -8,73 +9,9 @@ import { createAuditLogScenarios } from './auditLogScenarios.mjs'
 import { createDevVersionCenterScenarios } from './devVersionCenterScenarios.mjs'
 import { createDevQualityGateLayoutScenarios } from './devQualityGateLayoutScenarios.mjs'
 
-async function setDensity(page, label) {
-  await openERPAppearance(page)
-  const dialog = page.getByRole('dialog', { name: '外观与密度' })
-  await dialog.getByText('表格密度', { exact: true }).waitFor()
-  await dialog.getByText(label, { exact: true }).click()
-  await dialog
-    .locator('.ant-modal-footer')
-    .getByRole('button', { name: '关闭', exact: true })
-    .click()
-  await dialog.waitFor({ state: 'hidden' })
-  await waitForFiniteAnimations(page)
-}
-
-async function measure(row) {
-  await row.waitFor()
-  return row.evaluate((node) => ({
-    height: node.getBoundingClientRect().height,
-    padding: [...node.children].map((cell) =>
-      Number.parseFloat(getComputedStyle(cell).paddingTop)
-    ),
-    controls: [...node.querySelectorAll('input, textarea, button, .ant-select')]
-      .filter((control) => control.getBoundingClientRect().width > 0)
-      .map((control) => ({
-        height: control.getBoundingClientRect().height,
-        value: control.value ?? control.textContent,
-      })),
-  }))
-}
-
 export function createTableDensityScenarios(deps) {
   const { customerRuntimeEffectiveSession, outputDir } = deps
-  const roundTrip = async (page, selector, name, hooks = {}) => {
-    const samples = []
-    for (const label of ['标准', '紧凑', '标准']) {
-      await setDensity(page, label)
-      await hooks.open?.()
-      const row = page.locator(`${selector}:visible`).first()
-      await waitForFiniteAnimations(page)
-      samples.push(await measure(row))
-      if (label === '紧凑') {
-        await page.screenshot({ path: `${outputDir}/${name}-compact.png` })
-      }
-      await hooks.close?.()
-    }
-    const [standard, compact, restored] = samples
-    assert.ok(
-      compact.height < standard.height,
-      `${name}: ${JSON.stringify(samples)}`
-    )
-    assert.ok(compact.height >= 42, `${name}: 内容高度不得被强制截断`)
-    assert.ok(
-      compact.padding.some(
-        (padding, index) => padding < standard.padding[index]
-      ),
-      `${name}: 表格单元格留白应随密度变化`
-    )
-    assert.deepEqual(
-      compact.controls,
-      standard.controls,
-      `${name}: 控件尺寸和值应保留`
-    )
-    assert.deepEqual(restored, standard, `${name}: 恢复标准密度应无残留`)
-    await writeFile(
-      `${outputDir}/${name}-metrics.json`,
-      JSON.stringify(samples, null, 2)
-    )
-  }
+  const roundTrip = (page, selector, name, hooks) => checkTableDensity(page, selector, name, { outputDir, ...hooks })
   const business = {
     auth: 'admin',
     effectiveSession: customerRuntimeEffectiveSession,
@@ -162,13 +99,13 @@ export function createTableDensityScenarios(deps) {
         await page.getByRole('tab', { name: /员工账号/ }).click()
         await roundTrip(
           page,
-          '.erp-permission-section--admins tbody tr[data-row-key]',
+          '#permission-admins-panel .erp-business-data-table-card tbody tr[data-row-key]',
           `density-accounts-${themeMode}`
         )
         await page.getByRole('tab', { name: /审批责任/ }).click()
         await roundTrip(
           page,
-          '.erp-approval-responsibility__table tbody tr[data-row-key]',
+          '#permission-approvals-panel .erp-business-data-table-card tbody tr[data-row-key]',
           `density-approvals-${themeMode}`
         )
       },
@@ -264,10 +201,11 @@ export function createTableDensityScenarios(deps) {
           'density-audit-changes',
           {
             open: () =>
-              page.getByRole('button', { name: '查看详情' }).first().click(),
+              page.locator('.erp-audit-records-page tr[data-row-key]').first().click(),
             close: () =>
               page
-                .locator('.erp-audit-detail-drawer .ant-drawer-close')
+                .locator('.erp-audit-records-page .erp-record-preview')
+                .getByRole('button', { name: '关闭详情' })
                 .click(),
           }
         )
@@ -295,7 +233,7 @@ export function createTableDensityScenarios(deps) {
           '.erp-dev-version-workspace tbody tr[data-row-key]',
           `density-dev-versions${standalone ? '-standalone' : ''}`
         )
-        await page.getByRole('tab', { name: '操作记录', exact: true }).click()
+        await page.getByRole('tab', { name: '发布记录', exact: true }).click()
         await roundTrip(
           page,
           '.erp-dev-version-workspace tbody tr[data-row-key]',
@@ -324,12 +262,13 @@ export function createTableDensityScenarios(deps) {
     },
     {
       name: 'table-density-dev-product-core',
-      path: '/__dev/product-core?catalog=list',
+      path: '/__dev/product-core',
+      beforeNavigate: installChangeList,
       viewport: { width: 1440, height: 1000 },
       verify: async (page) => {
         await roundTrip(
           page,
-          '.erp-dev-product-core-table tbody tr',
+          '.erp-dev-product-changes-results tbody tr[data-row-key]',
           'density-dev-product-core'
         )
       },

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createElement as h } from 'react'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { TASK_HANDLING_PAGE_SIZE, TASK_HANDLING_ROWS } from '../../config/devTaskHandling.mjs'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 import { registerMermaidTestRenderer } from '../../../../scripts/test/mermaidRuntime.mjs'
@@ -13,8 +13,10 @@ async function mount(t) {
   const ui = await createReactTestHarness(t)
   const { default: Component } = await import('./TaskHandlingMatrix.jsx')
   let location
+  let navigate
   function Probe() {
     location = useLocation()
+    navigate = useNavigate()
     return h(Component, { businessCatalog: DEV_FLOW_STATE_CATALOG })
   }
   await ui.render(
@@ -44,6 +46,7 @@ async function mount(t) {
     root,
     click,
     button,
+    back: () => ui.act(() => navigate(-1)),
     choose: ui.selectOption,
     clearFilters,
     params: () => new URLSearchParams(location.search),
@@ -91,7 +94,15 @@ test('清空任务清单的筛选条件后保留所选事项和关联动作', as
   assert.equal(v.params().get('action'), action)
   assert(v.root.querySelector('[data-relation-action]'))
   assert.equal(v.root.querySelector('.erp-dev-task-catalog'), null)
-  await v.click(v.button('返回任务清单'))
+  assert(!v.button('返回任务清单'))
+  await v.back()
+  assert.equal(v.params().get('action'), action)
+  await v.back()
+  assert.equal(v.params().get('stage'), 'sewing_execute')
+  await v.back()
+  assert.equal(v.params().get('kind'), 'authoring')
+  assert.equal(v.params().has('stage'), false)
+  await v.clearFilters()
   assert.equal(
     v.root.querySelectorAll('.erp-dev-task-catalog .ant-table-row').length,
     TASK_HANDLING_PAGE_SIZE
@@ -104,7 +115,7 @@ test('工程筛选直接说明编制、自动送审与审批交接，不出现�
   const rows = [...v.root.querySelectorAll('.erp-dev-task-catalog .ant-table-row')]
   assert.equal(rows.length, 2)
   assert.match(v.root.textContent, /办理条件与输入.*结果与交接/u)
-  assert(rows.every((row) => row.children[1]?.textContent === '工程'))
+  assert(rows.every((row) => row.children[2]?.textContent === '工程'))
   assert.match(rows.find((row) => row.textContent.includes('工程资料修订与自动送审')).textContent,
     /修改原工程资料并点击“完成工程资料”.*自动送审.*退回后继续修订原资料.*老板审核.*另一位财务复核/u)
   assert.equal(v.button('销售订单编制与提交'), undefined)
