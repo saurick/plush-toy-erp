@@ -6190,6 +6190,9 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
               "production.packaging_material.confirm",
               "production.completion.create",
               "production.material_issue.create",
+              "production.replan.submit",
+              "production.replan.approve",
+              "production.rework.handover",
               "production.rework.create",
               "production.fact.post",
               "production.fact.cancel",
@@ -7029,6 +7032,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
       "production.wip.read",
       "production.completion.create",
       "production.material_issue.create",
+      "production.rework.handover",
       "pmc.plan.read",
       "mobile.warehouse.access"
     ],
@@ -7277,6 +7281,9 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
             "production.packaging_material.confirm",
             "production.completion.create",
             "production.material_issue.create",
+            "production.replan.submit",
+            "production.replan.approve",
+            "production.rework.handover",
             "production.rework.create",
             "production.fact.post",
             "production.fact.cancel",
@@ -7346,6 +7353,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
             "production.wip.read",
             "production.completion.create",
             "production.material_issue.create",
+            "production.rework.handover",
             "pmc.plan.read",
             "mobile.warehouse.access"
           ],
@@ -7403,6 +7411,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "production.wip.read",
           "production.completion.create",
           "production.material_issue.create",
+          "production.rework.handover",
           "pmc.plan.read",
           "mobile.warehouse.access"
         ],

@@ -1329,6 +1329,9 @@
               "production.packaging_material.confirm",
               "production.completion.create",
               "production.material_issue.create",
+              "production.replan.submit",
+              "production.replan.approve",
+              "production.rework.handover",
               "production.rework.create",
               "production.fact.post",
               "production.fact.cancel",
@@ -1751,6 +1754,9 @@
             "production.packaging_material.confirm",
             "production.completion.create",
             "production.material_issue.create",
+            "production.replan.submit",
+            "production.replan.approve",
+            "production.rework.handover",
             "production.rework.create",
             "production.fact.post",
             "production.fact.cancel",
@@ -1820,6 +1826,7 @@
             "production.wip.read",
             "production.completion.create",
             "production.material_issue.create",
+            "production.rework.handover",
             "pmc.plan.read",
             "mobile.warehouse.access"
           ],
@@ -1877,6 +1884,7 @@
           "production.wip.read",
           "production.completion.create",
           "production.material_issue.create",
+          "production.rework.handover",
           "pmc.plan.read",
           "mobile.warehouse.access"
         ],
@@ -1951,6 +1959,7 @@
         "production.wip.read",
         "production.completion.create",
         "production.material_issue.create",
+        "production.rework.handover",
         "pmc.plan.read",
         "mobile.warehouse.access"
       ],
