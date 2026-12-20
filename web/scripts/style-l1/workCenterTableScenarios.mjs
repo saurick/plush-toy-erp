@@ -20,9 +20,20 @@ async function verifyTaskViewKeyboardRecovery(page, assert) {
   }
   const search = page.getByPlaceholder('搜单号、产品、物料', { exact: true })
   await search.fill('核对')
+  // 路由先于请求更新。等到本次查询返回并恢复分页，再切换每页条数。
+  const result = page.waitForResponse((response) => {
+    if (!response.url().endsWith('/rpc/workflow') || response.request().method() !== 'POST') return false
+    const { method, params } = response.request().postDataJSON()
+    return method === 'get_task_board' && params?.keyword === '核对' && params.limit === 20 && params.offset === 0
+  })
   await search.press('Enter')
   await page.waitForURL((url) => url.searchParams.get('q') === '核对')
+  const response = await result
+  assert.equal(response.ok(), true)
+  assert.equal((await response.json()).result.code, 0)
   await page.locator('.erp-task-board-lanes[aria-busy="false"]').waitFor()
+  await pager.getByText('第 1-20 条 / 共 105 条', { exact: true }).waitFor()
+  await waitForFiniteAnimations(page, { selector: '.erp-task-pagination' })
   await pager.locator('.ant-select-selector').click()
   await page.locator('.ant-select-dropdown:visible').getByText('50 条/页', { exact: true }).click()
   await pager.getByText('第 1-50 条 / 共 105 条', { exact: true }).waitFor()
