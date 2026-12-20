@@ -20,6 +20,7 @@ import {
 } from '../../scripts/local-runtime-preflight.mjs'
 
 export { isDevWorkbenchRequest, normalizeDevHttpsOrigin } from './devServerSecurity.mjs'
+export { createERPDesignPreviewPagePlugin } from './erpDesignPreviewPage.mjs'
 
 export const DEV_WORKBENCH_SERVE_PLUGIN_NAMES = Object.freeze([
   'plush-dev-operator-auth',

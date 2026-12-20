@@ -42,10 +42,12 @@
 | `local-release-rehearsal.mjs` | 用同一不可变 bytes 在一次性环境完成 migration、health/ready、登录、PDF、备份恢复与零残留 | `--execute` 才启动隔离环境 |
 | `promotion-controller.mjs` | 校验 GitLab 的七项制品、rehearsal、即时 target preflight；工作台在最终传输资格核对后才创建 ready operation | 不写目标 |
 | `promotion-executor.mjs` | 执行已确认的固定 target promotion 并读回公网 exact SHA | 写单一目标；失败按 operation 回滚 |
-| `rollback-controller.mjs` | 校验旧 manifest、migration 与客户配置兼容性 | 不写目标 |
+| `release-runtime-identity.sh` | 核对正式入口的数据库、应用提交和实际迁移版本 | 只读，仅供固定目标预检与执行器调用 |
+| `rollback-controller.mjs` | 校验实库、两份 manifest、migration 与客户配置兼容性 | 不写目标 |
 | `rollback-executor.mjs` | 回滚 Compose / 公网入口到兼容旧版本 | 不 down migration，不自动恢复数据库 |
 | `gitlab-deployment-records-cli.mjs` | 计划、补录与核验 GitLab 部署登记和项目回执 | `plan` / `verify` 只读；`sync --execute` / `reconcile --execute` 只登记 GitLab，不操作目标 |
 | `gitlab-deployment-evidence.mjs` | 工作台按固定目标读取已提交的 GitLab 操作归档，核对哈希、回执和原生部署状态 | 只读，不导入可执行 store，不发起或重试部署 |
+| `gitlab-image-publisher.mjs` | 将通过演练的同一候选镜像推送到[内网 GitLab 仓库](../../server/deploy/gitlab/README.md#internal-image-registry)并保存摘要 | 仅由正式发布作业调用，不接受凭据参数 |
 | `gitlab-release-credentials.mjs` | CLI 与登记执行器共用发布凭据读取、项目权限和有效期核对 | 不发起发布；只读归档继续使用独立只读凭据 |
 | `database-rebuild-controller.mjs` | 仅为 demo/test 生成备份、物理数据代和空基线资格计划 | 不停服务、不备份、不迁移 |
 | `database-rebuild-executor.mjs` | 执行 ready rebuild operation | 会停单一 target、备份并切换其 PostgreSQL 数据目录 |
@@ -207,6 +209,8 @@ flowchart LR
 
 手工数据准备的备份回执归入目标 `backups/receipts/data-preparation/`，备份与校验文件沿用 `backups/<backup-alias>.dump` 和同名 `.sha256`。目标 `operations/` 专用于有正式操作 ID 的发布、回滚、初始化和数据库重建记录；其它目录会让轮换停止并要求核对。归位回执时先核实目标、备份别名和校验值，再持轮换与目标发布锁操作，并复核预览中的历史备份保护。
 
+新发布通过只读 Provider 核实当前提交的完整 CI 和未过期的证据包。写令牌只用于发布。提交前分支漂移或查询失败时操作失败，可以重新核对。已发出创建请求但结果未知时，保持等待，禁止盲目重发。
+
 发布请求保存 GitLab 返回的 pipeline ID，等待中的操作按该 ID 查询，避免把同 SHA 的另一次失败归到本次发布。详情提供源码提交、同 SHA 的 CI/CD、不可变 Release 和已记录的本次发布流水线链接。早期记录没有 pipeline ID 时只提供同 SHA 列表，不猜测具体流水线。旧部署回执可经相同 validator 和 `persistDeliveryOperationReceipt` 从固定目标补录，必须核对原始内容、身份及摘要，并保留补录证据；补录不改写原 operation 状态和时间。
 
 保留规则及页面分工见[每次 CI/CD 与部署留痕](../../docs/engineering/部署约定.md#devops-records)。读取索引每次扫描文件身份（设备、inode、大小、mtime / ctime、权限），只解析和校验变化文件；原子替换、原地修复和删除在下次读取立即生效，无后台 watcher 或第二份持久化真源。索引只供读取，执行、恢复和写入仍直接校验原始文件。单文件损坏返回完整性计数，不把旧缓存当作最新结果；目录不可读则返回读取失败。页面按客户、目标、筛选和页码缓存最多 20 页，切换取消请求、重新校验，不用 200 毫秒固定延迟；每次读取最多两次尝试，每次 8 秒截止。
@@ -242,6 +246,12 @@ Mac 可以下载并校验有大小上限的 `checksums.sha256`、artifact/releas
 专用 `read_package_registry` deploy token 只保存在工作台进程内存，并且只注入确实可能冷取件的唯一 executor 子进程；子进程在任何预检前立即从环境移除，再仅通过唯一 SSH 标准输入进入已加锁的远端执行器。它不进入其他子进程、参数、控制包或目标 secret 文件；下载期间只允许存在 `0600` curl 配置，结束或失败清理后必须证明不存在。
 
 不存在静默回退到 Mac 大文件中转的路径。
+
+### 代码回滚与公网身份
+
+回滚准备及执行前的实库迁移版本须与来源和目标清单都一致。目标锁内再次读库，切换前核对来源应用实际连接，切换后复查实库。新回滚回执 `plush.remote-rollback-receipt/v6` 保存要求版本、切换前版本与切换后读回。旧回执留作历史，不能补写读回。当前线上执行器不支持该证明时，在传输前停止，改走前向修复或独立验证的恢复流程。重试沿用父操作的演练身份，单次请求有独立的幂等键。
+
+预检、切流和复用已运行的公网入口均核对 `/readyz/runtime-identity`。由固定目标数据库名、发布提交和迁移版本计算 `release-v1` 摘要，要求 HTTP 200 且响应头证明匹配。短信能力和本机容器检查独立保留。
 
 ### 目标缓存与制品复用
 

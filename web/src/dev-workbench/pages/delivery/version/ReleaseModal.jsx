@@ -4,6 +4,7 @@ import { shortGitSha } from '../../../config/devDelivery.mjs'
 
 export function ReleaseModal({
   actionKey,
+  canDispatch,
   deliveryProviderName,
   releaseModalOpen,
   releaseVersion,
@@ -28,6 +29,7 @@ export function ReleaseModal({
       okButtonProps={{
         disabled:
           !summaryFresh ||
+          !canDispatch ||
           !/^[0-9A-Za-z](?:[0-9A-Za-z._-]{0,62}[0-9A-Za-z])?$/u.test(
             releaseVersion
           ),

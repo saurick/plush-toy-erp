@@ -167,7 +167,7 @@ docker compose \
 `demo.yoyoosun.net` 与 `test.yoyoosun.net` 各自绑定其登记 Web 入口。切换只允许使用 `deployments/yoyoosun/scripts/cutover-public-web.sh`，并要求：
 
 - target、容器前缀、Docker network 和宿主端口与 registry 精确一致；
-- 镜像 release、健康、ready、Provider 能力和公网 exact SHA 可读回；
+- 镜像、健康、ready 与 Provider 能力可读回。执行器传入已核验的 `EXPECTED_MIGRATION_VERSION`，通过公网 `/readyz/runtime-identity` 核对实际数据库、提交和迁移版本，复用当前容器时也要检查。
 - 失败恢复原入口，不修改数据库、后端或 Jaeger 的 loopback 边界。
 
 DNS、TLS 和反向代理是目标运行证据，不是 Compose 文件中的第二套环境真源。

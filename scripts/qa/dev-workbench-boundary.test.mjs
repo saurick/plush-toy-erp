@@ -203,7 +203,8 @@ test("dev workbench boundary: Node serve bridges are centralized outside browser
   assert.match(viteConfig, /isDev && command === 'serve'/u);
   assert.doesNotMatch(
     viteConfig,
-    /from '\.\/dev-server\/devWorkbenchPlugins\.mjs'/u,
+    /(?:from|import)\s*(?:\(\s*)?['"]\.\/(?:dev-server\/|vite\.docs\.mjs['"])/u,
+    "the production Vite builder omits DEV server modules and the workbench document inventory",
   );
 });
 

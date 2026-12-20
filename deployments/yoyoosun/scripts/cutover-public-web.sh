@@ -167,6 +167,13 @@ if [[ "$execute" -eq 0 ]]; then
   exit 0
 fi
 [[ "$confirmation" == "$confirm_text" ]] || fail "确认词不匹配"
+deploy_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/deploy" && pwd)"
+# The fixed endpoint selects the registered database, never the HTTP response.
+database="$(jq -er --arg endpoint "${endpoint%/}" '.targets[] | select(.enabled and .publicEntry.endpoint == $endpoint) | .database.name' "$deploy_dir/deployment-targets.json")"
+migration="${EXPECTED_MIGRATION_VERSION:-}"
+[[ "$migration" =~ ^20[0-9]{12}$ ]] || fail "缺少已核实的发布迁移版本"
+# shellcheck source=scripts/deploy/release-runtime-identity.sh
+source "$deploy_dir/release-runtime-identity.sh"
 
 if [[ "$current_container" != none ]]; then
   current_release="$(container_release "$current_container")"
@@ -174,6 +181,7 @@ if [[ "$current_container" != none ]]; then
   if [[ "$current_release" == "$release" ]]; then
     wait_http_health "http://127.0.0.1:$host_port/healthz" || fail "当前公网入口未健康"
     wait_provider_capabilities "$endpoint" || fail "当前公网入口未满足 provider 合同"
+    verify_release_runtime_identity "$endpoint" "$database" "$release" "$migration" || fail "当前公网指向的数据库、版本或迁移不匹配"
     echo "[cutover-public-web] passed current=$current_container rollback=$current_container release=$release provider=true reused=true"
     exit 0
   fi
@@ -239,7 +247,8 @@ if ! docker run -d \
 fi
 
 if ! wait_http_health "http://127.0.0.1:$host_port/healthz" ||
-  ! wait_provider_capabilities "$endpoint"; then
+  ! wait_provider_capabilities "$endpoint" ||
+  ! verify_release_runtime_identity "$endpoint" "$database" "$release" "$migration"; then
   rollback_old
   fail "公网切流后验证失败，已尝试恢复旧入口"
 fi

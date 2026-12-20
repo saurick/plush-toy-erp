@@ -13,7 +13,9 @@ services:
         nginx['listen_https'] = false
         nginx['listen_port'] = 8929
         gitlab_rails['gitlab_shell_ssh_port'] = ${GITLAB_SSH_PUBLIC_PORT:-2224}
-        gitlab_rails['registry_enabled'] = false
+        registry_external_url 'https://${GITLAB_HOSTNAME:-gitlab.saurick.me}:5050'
+        registry['nginx']['listen_https'] = false
+        registry['nginx']['listen_port'] = 5050
         gitlab_rails['backup_keep_time'] = ${GITLAB_BACKUP_KEEP_SECONDS:-0}
         gitlab_rails['backup_path'] = '/var/opt/gitlab/backups'
         gitlab_rails['manage_backup_path'] = true
@@ -24,6 +26,7 @@ services:
         letsencrypt['enable'] = false
     ports:
       - "127.0.0.1:${GITLAB_HTTP_PORT:-8929}:8929"
+      - "127.0.0.1:5051:5050"
       - "${GITLAB_SSH_BIND_ADDRESS:-192.168.0.133}:${GITLAB_SSH_PUBLIC_PORT:-2224}:22"
     volumes:
       - ${GITLAB_CONFIG_DIR:-/srv/gitlab/config}:/etc/gitlab

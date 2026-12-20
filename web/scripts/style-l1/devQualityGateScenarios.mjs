@@ -748,7 +748,7 @@ export function createDevQualityGateScenarios({
         })
       },
       verify: async (page) => {
-        await expectHeading(page, '质量门禁')
+        await expectHeading(page, 'CI 与门禁')
         await page.getByText('GitLab 普通 CI 已通过', { exact: true }).waitFor()
         const headerSurface = await page
           .locator('.erp-dev-quality-header')
@@ -996,7 +996,7 @@ export function createDevQualityGateScenarios({
           { serverStatus: 'missing' }
         )
         await page.reload()
-        await expectHeading(page, '质量门禁')
+        await expectHeading(page, 'CI 与门禁')
         const trigger = page.getByRole('button', {
           name: '流程与原理',
           exact: true,
@@ -1027,7 +1027,9 @@ export function createDevQualityGateScenarios({
         await currentStatus.getByText('尚未证明：当前 exact SHA 的 GitLab 普通 push CI', { exact: true }).waitFor()
         await currentStatus.getByText('下一步：等待该提交触发 CI。', { exact: true }).waitFor()
         assert.equal(await panel.getByRole('status').count(), 0, '当前 CI 空态由页面摘要统一表达')
-        assert.equal(await panel.getByText(/耗时|结束时间|测试报告|覆盖率报告/u).count(), 0, '没有流水线时不展开流水线元数据与报告占位')
+        assert.equal(await panel.locator('dt').filter({ hasText: /^(CI 对应版本|耗时|完成时间)$/u }).count(), 0)
+        assert.equal(await panel.locator('[aria-label="GitLab 测试报告摘要"]').count(), 0)
+        assert.equal(await panel.getByText(/结束时间未记录|测试报告|覆盖率报告/u).count(), 0, '没有流水线时不展开流水线元数据与报告占位')
         assert.equal(await panel.getByRole('link', { name: '查看 GitLab 测试报告', exact: true }).count(), 0)
         await historyTable.getByRole('link', { name: '#40', exact: true }).waitFor()
         await panel.getByRole('link', { name: '查看全部历史流水线', exact: true }).waitFor()
@@ -1041,7 +1043,7 @@ export function createDevQualityGateScenarios({
           { serverStatus: 'docs_passed' }
         )
         await page.reload()
-        await expectHeading(page, '质量门禁')
+        await expectHeading(page, 'CI 与门禁')
         await page.getByText('GitLab 文档检查已通过', { exact: true }).waitFor()
         assert.equal(
           await page.getByText('先恢复 GitLab 读取链路', { exact: false }).count(),

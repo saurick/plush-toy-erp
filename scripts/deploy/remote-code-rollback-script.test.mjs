@@ -57,7 +57,7 @@ test("remote code rollback is fixed to the registered targets and has no build o
 test("remote code rollback requires exact confirmation, lock and receipt", () => {
   assert.match(source, /ROLLBACK:\$target:\$from_sha:\$to_sha:\$operation_id/u);
   assert.match(source, /flock -n 9/u);
-  assert.match(source, /plush[.]remote-rollback-receipt\/v5/u);
+  assert.match(source, /plush[.]remote-rollback-receipt\/v6/u);
   assert.match(source, /credentialCleanupProven/u);
   assert.match(source, /trap on_signal HUP INT TERM/u);
   assert.match(source, /trap cleanup_transient_materialization EXIT/u);
@@ -341,4 +341,46 @@ test("remote code rollback script is valid Bash and exposes bounded help", () =>
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /code and images only/u);
   assert.match(help.stdout, /never builds/u);
+});
+
+test("rollback reads the registered database under the target lock before and after switching", () => {
+  const helper = readFileSync(new URL("./release-runtime-identity.sh", import.meta.url), "utf8");
+  const live = "20261206131826";
+  for (const sample of [live, "", live + "\n" + live, "unknown"]) {
+    const r = spawnSync("bash", ["-s"], {
+      input: `set -euo pipefail
+${helper}
+docker() {
+  if [[ "$1" == ps ]]; then echo aaaaaaaaaaaa; return; fi
+  [[ "$*" == *default_transaction_read_only=on* && "$*" == *'ORDER BY executed_at DESC'* ]] || exit 9
+  printf '%s\\n' "$SAMPLE"
+}
+read_release_migration fixed plush_erp_demo_v1`,
+      env: { ...process.env, SAMPLE: sample }, encoding: "utf8",
+    });
+    assert.equal(r.status === 0, sample === live, r.stderr);
+  }
+  const steps = ["flock -n 9", "migration_before=$live_version", "verify_release_runtime_identity \"$server_endpoint\"",
+    "service_switch_started=1", "migration_readback=$live_version", "enter_stage public_entry_switch"];
+  let previous = -1;
+  for (const name of steps) {
+    const index = source.indexOf(name);
+    assert(index > previous, name);
+    previous = index;
+  }
+});
+
+test("retained runtime identity scripts must match the committed control digest", () => {
+  const check = source.match(/verify_live_control\(\) \{[\s\S]*?\n\}/u)?.[0];
+  assert(check);
+  for (const digest of ["a".repeat(64), "b".repeat(64), "unknown"]) {
+    const result = spawnSync("bash", ["-s"], { encoding: "utf8", input: `set -euo pipefail
+owned_private_plain_file() { return 0; }
+readlink() { echo "$3"; }
+sha256sum() { echo "${"a".repeat(64)}  file"; }
+sha256_pattern='^[0-9a-f]{64}$'
+${check}
+verify_live_control file ${digest}` });
+    assert.equal(result.status === 0, digest === "a".repeat(64));
+  }
 });

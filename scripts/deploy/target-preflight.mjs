@@ -453,12 +453,13 @@ if [[ "$public_container_count" == 1 ]]; then
   elif [[ "$public_sha" != "$server_sha" || "$public_sha" != "$web_sha" ]]; then
     block target_public_entry_sha_mismatch
   elif [[ "$public_health" == passed && "$public_provider" == passed ]]; then
-    public_entry_status=passed
+    public_entry_status=pending
   fi
 else
   block target_public_entry_container_invalid
 fi
 
+__RELEASE_RUNTIME_IDENTITY_SCRIPT__
 __TARGET_RELEASE_RETENTION_SCRIPT__
 preflight_stage retention
 preview_target_release_retention
@@ -539,6 +540,15 @@ if plain_directory "$root/backups"; then
   if [[ -n "$latest_backup" && -f "$latest_backup" && ! -L "$latest_backup" ]]; then
     latest_backup_sha256="$(sha256sum "$latest_backup" | awk '{print $1}')"
     latest_backup_size_bytes="$(stat -c '%s' "$latest_backup")"
+  fi
+fi
+
+if [[ "$public_entry_status" == pending ]]; then
+  if verify_release_runtime_identity "$public_endpoint" "$database" "$server_sha" "$migration_version"; then
+    public_entry_status=passed
+  else
+    public_entry_status=blocked
+    block target_public_entry_runtime_mismatch
   fi
 fi
 
@@ -666,6 +676,8 @@ export function buildRemoteTargetPreflightScript(target) {
         "utf8",
       ),
   );
+  script = script.replace("__RELEASE_RUNTIME_IDENTITY_SCRIPT__", () =>
+    readFileSync(new URL("./release-runtime-identity.sh", import.meta.url), "utf8"));
   for (const [placeholder, value] of Object.entries(replacements)) {
     script = script.replaceAll(
       placeholder,

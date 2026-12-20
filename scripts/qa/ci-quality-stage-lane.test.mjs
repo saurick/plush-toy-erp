@@ -15,6 +15,7 @@ import {
   CI_SERVER_QUALITY_LANES,
   CI_WEB_QUALITY_LANES,
   ciQualityStageLaneCommandFingerprint,
+  cleanupCiPostgres,
   createCiQualityLaneTerminationController,
   loadCiQualityStageLaneSet,
   parseCiBrowserScenarioTimings,
@@ -186,16 +187,10 @@ test("Web, Server and Browser internal lane catalogs partition canonical work on
   assert.deepEqual(Object.keys(CI_BROWSER_QUALITY_LANES), [
     "boundary_entry_print",
   ]);
-  assert.deepEqual(
-    Object.values(CI_WEB_QUALITY_LANES).flatMap(({ substeps }) => substeps),
-    [
-      "eslint",
-      "stylelint",
-      "web_test",
-      "production_build",
-      "production_boundary",
-    ],
-  );
+  assert.deepEqual(CI_WEB_QUALITY_LANES.checks.substeps, ["web_test"]);
+  assert.deepEqual(CI_WEB_QUALITY_LANES.build.substeps, [
+    "eslint", "stylelint", "production_build", "production_boundary",
+  ]);
   assert.deepEqual(
     Object.values(CI_SERVER_QUALITY_LANES).flatMap(({ stages }) => stages),
     ["server", "environment_profile", "server", "server", "critical_postgres"],
@@ -599,5 +594,35 @@ test("fan-in accepts every lane exactly once and rejects extra artifacts", async
         }),
       /ambiguous/u,
     );
+  }
+});
+
+test("CI database cleanup requires ownership and confirmed absence on both runners", () => {
+  const env = { CI_PIPELINE_ID: "18", CI_JOB_ID: "24" };
+  for (const name of ["plush-ci-postgres-18-24", "plush-ci-server-critical-postgres-18-24", "plush-ci-server-upgrade-18-24"]) {
+    const id = "a".repeat(64);
+    const present = { status: 0, stdout: JSON.stringify([{
+      Id: id, Name: "/" + name,
+      Config: { Labels: { "com.plush.ci.pipeline": "18", "com.plush.ci.job": "24" } },
+    }]) };
+    const absent = { status: 1, stdout: "[]", stderr: "Error: No such object: " + name };
+    const calls = [];
+    const cleanup = (...responses) => {
+      calls.length = 0;
+      cleanupCiPostgres(name, env, (_, args) => { calls.push(args); return responses.shift(); });
+    };
+    cleanup(absent);
+    assert.equal(calls.length, 1);
+    cleanup(present, { status: 0 }, absent);
+    assert.deepEqual(calls, [["inspect", name], ["rm", "--force", id], ["inspect", name]]);
+    for (const bad of [{ status: 1, stderr: "permission denied" }, { status: 1, stderr: "daemon unavailable" },
+        { error: new Error("timeout") }, { status: 0, stdout: "[]" }, { status: 1, stderr: absent.stderr + "-foreign" }]) {
+      assert.throws(() => cleanup(bad), /inspection/u);
+      assert.equal(calls.length, 1);
+      assert.throws(() => cleanup(present, { status: 0 }, bad), /inspection/u);
+    }
+    assert.throws(() => cleanup(present, { status: 0 }, present), /readback/u);
+    assert.throws(() => cleanup({ ...present, stdout: present.stdout.replace('"24"', '"42"') }), /ownership/u);
+    assert.equal(calls.length, 1);
   }
 });

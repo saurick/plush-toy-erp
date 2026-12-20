@@ -8,7 +8,7 @@
 | --- | --- |
 | `verify-env.sh` | 校验 env 样例或受控 `.env` 的必需变量和危险配置 |
 | `rotate-credentials-133.sh` | 按固定目标计划、目标锁、隔离恢复校验与 operation-bound 备份执行精确账号轮换；仅经 SSH stdin 注入凭据并输出脱敏回执 |
-| `cutover-public-web.sh` | 先准备公网切流计划，再核对候选镜像 release、健康和 provider capabilities；失败恢复旧容器并保留回滚点 |
+| `cutover-public-web.sh` | 执行器用 `EXPECTED_MIGRATION_VERSION` 传入已核对的迁移版本。切流或复用时核对镜像、健康、短信能力和公网运行身份。切流失败尝试恢复旧容器并保留回滚点 |
 
 日常备份复用仓库级 `scripts/deploy/backup-set/cli.mjs`：同一停写窗口成套保存 PG 与全部登记附件，本地及异地只发布加密包和 checksum；恢复检查使用新建隔离 PG / S3。操作与证据见[备份恢复](../runbooks/04-backup-restore.md)，安装入口见 [`systemd`](../systemd/README.md)。旧 PG 专用脚本保留原范围；模板更新不表示目标已安装。
 

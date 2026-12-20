@@ -232,7 +232,7 @@ make dev_restart_yoyoosun
 
 客户选择随每次构建记录到运行制品；更改 `server/.env` 中的 `ERP_CUSTOMER_KEY` 后执行 `make dev_restart`，或在本次重启时显式设置该变量，新配置经业务验证后生效。
 
-前端构建复用 `apply-customer-web-config.mjs` 将同一客户的公开配置与素材写入固定制品；客户业务配置仍须在开发控制台显式发布、激活并读回，上述启动目标不会代为操作。
+`server/Dockerfile` 的 Web 构建阶段从已跟踪的 `web/.env.production` 读取页面标题和基础路径，再用 `apply-customer-web-config.mjs` 将客户的公开配置与素材写入固定制品。客户业务配置仍须在开发控制台显式发布、激活并读回，上述启动目标不会代为操作。
 
 未通过本地 Make 入口启动的后端默认拒绝 local-test manifest 及其切换操作；本地 gate 开启时，启动预检和 JSON-RPC dispatcher 会基于同一份启动时配置，按 pgx 最终连接结果把 DSN 固定到登记共享开发端点或 [Orb 备用端点](deploy/compose/dev-orb/README.md)上的 `plush_erp` 或 `plush_erp_*_dev` 开发库，并核对各自独立集群身份。
 

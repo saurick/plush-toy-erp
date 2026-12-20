@@ -70,6 +70,7 @@ function preflight(blockers = []) {
     remote: {
       runtime: {
         serverSha: FROM_SHA,
+        migrationVersion: "20260729000000",
         serverHealth: "passed",
         serverReady: "passed",
         webHealth: "passed",
@@ -178,4 +179,25 @@ test("rollback controller rejects a release without rehearsal before target pref
     /rehearsal/u,
   );
   assert.equal(preflightCalls, 0);
+});
+
+test("retrying a blocked rollback keeps the parent drill and only creates one new attempt", async (t) => {
+  for (const drill of [RECOVERY_DRILL_ID, null]) {
+    const f = createFixture(t);
+    const input = {
+      repoRoot: f.root, operationStore: f.store, targetKey: "demo-133",
+      currentReleaseManifestPath: f.currentManifest, targetReleaseManifestPath: f.targetManifest,
+      idempotencyKey: "version-center:rollback:" + (drill || "no-drill"),
+    };
+    const previous = await prepareRollback(input, {
+      classifyRelation, runPreflight: () => preflight(["target_disk_capacity_low"]),
+    });
+    assert.equal(previous.operation.status, "blocked");
+    const retry = { ...input, retryOfOperationId: previous.operation.id,
+      idempotencyKey: "version-center:retry:aaaa1111-2222-4333-8444-bbbbbbbbbbbb" };
+    const next = await prepareRollback(retry, { classifyRelation, runPreflight: () => preflight() });
+    assert.equal(next.operation.status, "ready");
+    assert.equal(next.operation.metadata.recoveryDrillId ?? null, drill);
+    assert.equal((await prepareRollback(retry)).operation.id, next.operation.id);
+  }
 });

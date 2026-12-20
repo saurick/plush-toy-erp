@@ -556,16 +556,22 @@ function statusProjection({
       notProven: ['干净 exact SHA', '目标环境发布', '客户 UAT'],
     }
   }
-  if (
-    serverEvidence?.status === 'passed' &&
-    serverEvidence.current === true &&
-    serverEvidence.coversWorkingTree === true
-  ) {
+  if (completeServerGate(serverEvidence) && !strictProof.releaseEligible) {
+    return {
+      tone: 'warning',
+      title: 'CI 已通过，暂不能发布',
+      description: '尚未核实当前提交的有效发布证据包。',
+      releaseEligible: false,
+      recommendation: '检查 GitLab 读取权限和证据包，过期后为同一提交运行完整 CI。',
+      notProven: ['有效的发布证据包', '目标环境发布', '客户 UAT'],
+    }
+  }
+  if (completeServerGate(serverEvidence) && strictProof.releaseEligible) {
     return {
       tone: 'success',
       title: '当前版本已通过 GitLab CI 严格门禁',
       description:
-        '普通 push CI、七个固定分片、聚合回执与 CI Gate 均绑定当前干净 exact SHA，可以进入版本发布。',
+        '完整 CI、七类检查、聚合回执和发布证据包均已核实，当前提交可以进入版本发布。',
       releaseEligible: true,
       recommendation: '前往版本发布，继续核对制品、目标环境和回滚证据。',
       notProven: ['目标环境发布', '客户 UAT'],
@@ -731,7 +737,7 @@ function projectServerJob(job, attemptCount) {
 export function captureDevQualityGateServerEnvironment(env = process.env) {
   return Object.freeze({
     PLUSH_GITLAB_TOKEN: String(
-      env.PLUSH_GITLAB_READ_TOKEN || env.PLUSH_GITLAB_TOKEN || ''
+      env.PLUSH_GITLAB_READ_TOKEN || ''
     ),
   })
 }
@@ -919,6 +925,27 @@ function upsertStageTiming(operation, event, now) {
   return stageTimings
 }
 
+function completeServerGate(evidence) {
+  return evidence?.status === 'passed' && evidence.current === true &&
+    evidence.coversWorkingTree === true
+}
+
+async function readEvidenceExpiry(provider, evidence, timings) {
+  if (!completeServerGate(evidence)) return null
+  const pipeline = timings.runs.find((run) => run.id === evidence.pipeline?.id)
+  const proof = await provider.readCiEvidencePackage({ sha: evidence.gitSha, pipeline })
+  return proof.validUntil
+}
+
+// A dispatch always gets a fresh observation, independent of dashboard caching.
+export async function readCurrentReleaseCI(provider, repository, project = projectDevQualityGateServerEvidence) {
+  const timings = await provider.listPipelineTimings({ limit: SERVER_CI_HISTORY_LIMIT, sha: repository.commit })
+  const evidence = project(timings, repository)
+  const validUntil = await readEvidenceExpiry(provider, evidence, timings).catch(() => null)
+  if (!Number.isSafeInteger(validUntil) || validUntil <= Date.now()) return null
+  return evidence
+}
+
 // History is a native navigation summary. Only exact-SHA jobs establish release proof.
 export async function loadDevQualityGateServerEvidence(provider, repository, root) {
   const [exact, history] = await Promise.allSettled([
@@ -934,14 +961,23 @@ export async function loadDevQualityGateServerEvidence(provider, repository, roo
   }
   const value = projectDevQualityGateServerEvidence(exact.value, repository, historyRuns)
   if (value.pipeline) {
-    const [reports, topology] = await Promise.all([
+    const [reports, topology, releaseValidUntil] = await Promise.all([
       Promise.resolve().then(() => provider.readPipelineReports({
         pipelineId: value.pipeline.id,
         sha: repository.commit,
         pipeline: exact.value.runs.find((run) => run.id === value.pipeline.id),
       })).catch(() => ({ status: 'unavailable', gitSha: repository.commit, pipelineId: value.pipeline.id, tests: null, coverage: [], testsUrl: null })),
       root ? readCiTopology(root, repository.commit, value.jobs.map(({ name }) => name)) : undefined,
+      readEvidenceExpiry(provider, value, exact.value).catch(() => null),
     ])
+    if (completeServerGate(value)) {
+      if (Number.isSafeInteger(releaseValidUntil) && releaseValidUntil > Date.now()) {
+        value.releaseValidUntil = releaseValidUntil
+      } else {
+        value.message = 'CI 检查已通过，发布证据包缺失、过期或无法核验。'
+        value.notProven.push('有效的发布证据包')
+      }
+    }
     value.reports = reports
     if (topology) value.topology = topology
   }
@@ -1671,9 +1707,9 @@ export function createDevQualityGateService({
     proofs.strict = {
       ...proofs.strict,
       releaseEligible:
-        serverEvidence.status === 'passed' &&
-        serverEvidence.current === true &&
-        serverEvidence.coversWorkingTree === true,
+        completeServerGate(serverEvidence) &&
+        Number.isSafeInteger(serverEvidence.releaseValidUntil) &&
+        serverEvidence.releaseValidUntil > Date.now(),
     }
     const parallelStageIds = new Set(
       receiptGateModule.RECEIPT_GATE_PARALLEL_STAGE_IDS

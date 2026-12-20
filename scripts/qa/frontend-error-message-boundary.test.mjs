@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { summarizeChange } from "../../web/src/erp/utils/auditLogChanges.mjs";
 import { readDevWorkbenchPageSource } from "../../web/scripts/test/pageSources.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
@@ -187,7 +188,21 @@ test("frontend error message boundary: audit log visible fallbacks do not expose
     "utf8",
   );
   const source = `${pageSource}\n${changesSource}`;
-  assert(pageSource.includes("return summarizeChange(event.payload, options)"));
+  assert.match(pageSource, /\bsummarizeChange\(\s*event\.payload\b/u);
+  const privateChange = {
+    reason: "hidden_error_key",
+    before: { sensitive_key: "hidden_before" },
+    after: { sensitive_key: "hidden_after" },
+  };
+  for (const options of [undefined, { limit: 1 }]) {
+    assert.equal(summarizeChange(privateChange, options), "本次操作已记录");
+    const visible = summarizeChange({
+      ...privateChange,
+      after: { ...privateChange.after, display_name: "业务员工" },
+    }, options);
+    assert.match(visible, /业务员工/u);
+    assert.doesNotMatch(visible, /sensitive_key|hidden_/u);
+  }
   assert(source.includes("getAuditChangeSummary"));
   assert(source.includes("visibleAuditChangeKeys"));
   assert(source.includes("return '本次操作已记录'"));

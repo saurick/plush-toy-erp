@@ -214,12 +214,12 @@ function backfillFixture(t) {
     images: [
       {
         kind: "server",
-        repository: "ghcr.io/saurick/plush-toy-erp-server",
+        repository: "gitlab.saurick.me:5050/saurick/plush-toy-erp/server",
         digest: `sha256:${"5".repeat(64)}`,
       },
       {
         kind: "web",
-        repository: "ghcr.io/saurick/plush-toy-erp-web",
+        repository: "gitlab.saurick.me:5050/saurick/plush-toy-erp/web",
         digest: `sha256:${"6".repeat(64)}`,
       },
     ],

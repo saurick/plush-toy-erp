@@ -10,7 +10,6 @@ import { DEV_ERP_PERMISSION_ROUTE, devERPFrontendURL } from './src/dev-workbench
 import { ERP_DESIGN_PREVIEW_DOCUMENT } from './src/dev-workbench/config/devERPDesignPreview.mjs'
 import { createDevDocsMetadataPlugin } from './vite.docs.mjs'
 import { workbenchBuildIdentityPlugin } from './vite.workbench-identity.mjs'
-import { createERPDesignPreviewPagePlugin } from './dev-server/erpDesignPreviewPage.mjs'
 import {
   DEV_WORKBENCH_PLUGIN_MODULE,
   createDevBrowserPolicy,
@@ -82,6 +81,7 @@ function createLocalWorkbenchPagePlugin(erpWebPort, isDevWorkbenchRequest) {
 async function createLocalWorkbenchConfig(mode, command) {
   const {
     createDevWorkbenchServePlugins,
+    createERPDesignPreviewPagePlugin,
     normalizeDevHttpsOrigin, isDevWorkbenchRequest,
   } = await import(DEV_WORKBENCH_PLUGIN_MODULE)
   const ports = loadDevPorts(projectRoot)

@@ -6,6 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { GITLAB_DELIVERY_PROJECT, gitlabImageRepository } from "../lib/gitlab-project.mjs";
 import { assertReleaseArtifactManifest } from "./release-artifact-bundle.mjs";
 import {
   buildReleaseManifest,
@@ -15,8 +16,6 @@ import {
   writeReleaseManifest,
 } from "./release-catalog.mjs";
 
-const REPOSITORY_PATTERN =
-  /^[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?\/[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?$/u;
 const DIGEST_PATTERN = /digest:\s*(sha256:[0-9a-f]{64})\b/iu;
 
 function commandDisplay(command, args) {
@@ -161,7 +160,7 @@ function publishImage({
   return { kind: source.kind, repository, digest, reused: false };
 }
 
-export function publishGhcrReleaseImages(
+export function publishGitlabReleaseImages(
   {
     artifactDir,
     strictTerminalPath,
@@ -172,10 +171,9 @@ export function publishGhcrReleaseImages(
   },
   { root = process.cwd(), run = runCommand } = {},
 ) {
-  if (!REPOSITORY_PATTERN.test(String(repository || ""))) {
-    throw new Error("GHCR repository must be owner/name");
+  if (repository !== GITLAB_DELIVERY_PROJECT) {
+    throw new Error("release repository does not match the GitLab project");
   }
-  const normalizedRepository = repository.toLowerCase();
   const resolvedArtifactDir = path.resolve(root, artifactDir);
   const artifactPath = path.join(resolvedArtifactDir, "release-artifact.json");
   const artifactManifest = assertReleaseArtifactManifest(
@@ -210,6 +208,9 @@ export function publishGhcrReleaseImages(
     rehearsalReceipt,
     rehearsalReceiptSha256,
   });
+  if (strictTerminal.provenance?.repository !== repository) {
+    throw new Error("strict terminal belongs to a different GitLab project");
+  }
   const embeddedReleaseVersion = artifactManifest.releaseVersion;
   if (
     embeddedReleaseVersion !== undefined &&
@@ -226,7 +227,7 @@ export function publishGhcrReleaseImages(
       source,
       gitSha,
       releaseVersion: embeddedReleaseVersion,
-      repository: `ghcr.io/${normalizedRepository}-${source.kind}`,
+      repository: gitlabImageRepository(source.kind),
       run,
     }),
   );
@@ -293,13 +294,13 @@ function parseArgs(argv) {
 
 function printHelp() {
   console.log(`Usage:
-  node scripts/deploy/ghcr-image-publisher.mjs \\
+  node scripts/deploy/gitlab-image-publisher.mjs \\
     --artifact-dir output/releases/<sha> \\
     --strict-terminal output/qa/exact-sha/<sha>/<fingerprint>.json \\
     --rehearsal-receipt output/releases/<sha>/release-rehearsal.json \\
-    --version <version> --repository <owner/name> [--out <file>] [--json]
+    --version <version> --repository saurick/plush-toy-erp [--out <file>] [--json]
 
-The caller must authenticate Docker to ghcr.io first. This adapter never accepts
+The caller must authenticate Docker to the project GitLab registry first. This adapter never accepts
 or logs a token. Existing sha tags are reused only when the pulled image config
 digest, platform, embedded release version and GIT_SHA match the local immutable artifact.`);
 }
@@ -319,7 +320,7 @@ function main() {
   ]) {
     if (!options[field]) throw new Error(`${field} is required`);
   }
-  const result = publishGhcrReleaseImages(options);
+  const result = publishGitlabReleaseImages(options);
   console.log(
     options.json
       ? JSON.stringify(
@@ -333,7 +334,7 @@ function main() {
           null,
           2,
         )
-      : `[ghcr-image-publisher] status=passed version=${result.manifest.version} sha=${result.manifest.gitSha} manifest=${path.relative(process.cwd(), result.outputPath)}`,
+      : `[gitlab-image-publisher] status=passed version=${result.manifest.version} sha=${result.manifest.gitSha} manifest=${path.relative(process.cwd(), result.outputPath)}`,
   );
 }
 
@@ -346,7 +347,7 @@ if (isDirectRun) {
     main();
   } catch (error) {
     console.error(
-      `[ghcr-image-publisher] status=blocked reason=${error.message}`,
+      `[gitlab-image-publisher] status=blocked reason=${error.message}`,
     );
     process.exitCode = 2;
   }

@@ -774,6 +774,7 @@ function normalizeServerEvidence(evidence) {
       'kind',
       'status',
       ...(evidence?.topology === undefined ? [] : ['topology']),
+      ...(evidence?.releaseValidUntil === undefined ? [] : ['releaseValidUntil']),
     ],
     'quality server evidence'
   )
@@ -784,6 +785,8 @@ function normalizeServerEvidence(evidence) {
     (evidence.historyStatus === 'unavailable' && evidence.history?.length !== 0) ||
     typeof evidence.current !== 'boolean' ||
     typeof evidence.coversWorkingTree !== 'boolean' ||
+    (evidence.releaseValidUntil !== undefined &&
+      (!Number.isSafeInteger(evidence.releaseValidUntil) || !evidence.coversWorkingTree || !evidence.current)) ||
     !Array.isArray(evidence.jobs) ||
     evidence.jobs.length > 100 ||
     !Array.isArray(evidence.jobGuides) ||

@@ -378,6 +378,11 @@ test("release image builders consume the committed generated projection without 
   assert.match(serverDockerfile, /COPY web\/\*\.mjs \.\//u);
   assert.match(
     serverDockerfile,
+    /^COPY web\/index\.html web\/\.env\.production \.\/$/mu,
+    "the production Web builder must resolve the public title and base URL",
+  );
+  assert.match(
+    serverDockerfile,
     /^COPY server\/internal\/unitpolicy\/units[.]json \/server\/internal\/unitpolicy\/units[.]json$/mu,
   );
   assert.match(

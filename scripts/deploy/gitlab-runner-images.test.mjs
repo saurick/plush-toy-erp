@@ -61,6 +61,9 @@ test("cleanup only removes the six verified aliases for the published build", ()
   const result = cleanupRunnerImages(sha, f.options);
   assert.equal(result.status, "cleaned");
   assert.equal(result.removedTags.length, 6);
+  for (const kind of ["server", "web"]) {
+    assert.ok(result.removedTags.includes(`gitlab.saurick.me:5050/saurick/plush-toy-erp/${kind}:sha-${sha}`));
+  }
   assert.equal(removals(f.calls).length, 1);
   assert.ok(
     result.removedTags.every(

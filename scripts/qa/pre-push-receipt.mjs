@@ -742,6 +742,8 @@ export function resolvePrePushGateDecision(
     liveChecks,
     serverCiRequired,
     localNodeChecks,
+    checksDatabaseChanges: changedFiles.some((file) =>
+      /^server\/internal\/data\/model\/(?:schema|ent|migrate)\//u.test(file)),
     changedFileCount: changedFiles.length,
     planSha256: sha256(
       stableStringify({
@@ -1504,6 +1506,16 @@ export function preparePush(root, options, { env = process.env } = {}) {
         label,
         gateDecision: initialGateDecision,
       });
+      // The remote tip is the publication boundary, even when its pipeline
+      // failed or was canceled. A later cumulative diff can lose this distinction.
+      if (initialGateDecision.checksDatabaseChanges) {
+        runCommand("bash", ["scripts/qa/db-guard.sh"], {
+          cwd: root,
+          env: { ...env, QA_BASE_RANGE: initialGateDecision.databaseGuard.range },
+          inherit: true,
+          reason: "database_guard_failed",
+        });
+      }
       runLocalNodeChecks(root, initialGateDecision.localNodeChecks, env);
     } else if (initialGateDecision.profile === "full") {
       runCommand(

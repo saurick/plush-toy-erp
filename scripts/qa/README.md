@@ -72,6 +72,8 @@ Node 分组、Web 源码测试、按需测试门禁、CI Node / resource lane、
 | 输出 | stdout / stderr 合计最多捕获 32 MiB，超量立即失败 |
 | 终止与结果 | 超限、超时、中断、父进程退出、源码 / 内核版本不匹配或限额读回失败均返回非零；原生退出事件回收 Node 后代与额度，通用门禁保留完整执行摘要 |
 
+Linux 监督器启动前用 `getconf PAGESIZE` 确认页大小，随后每 100ms 从 `/proc/<pid>/stat` 读取进程关系、状态和 RSS，避免并行测试反复启动 `ps`。枚举后消失的进程或内核已标记为退出（`X`）且进程关系、线程和驻留内存均已释放的记录不计入快照。采样超过 2 秒、格式异常（`ERR_PROC_STAT`）或监督器自身不可见（`ERR_PROC_SELF`）均阻断测试。macOS 继续使用 `ps` 与原生保护。
+
 Linux worker 使用 `/proc/<pid>/exe` 核对 Node 身份，不依赖可变线程名；单进程 RSS 超限诊断记录 PID、程序名和峰值，不记录参数或环境变量。跨 Go / 前端错误合同按 `go list` 选择当前目标的完整正式 service 源码与该合同测试，避免仅为读取错误响应而编译无关集成测试引入的 Ent；完整 Go 测试仍由服务端 CI 执行，既有超时与内存边界不变。
 
 从仓库根目录运行单文件或具名集合：
@@ -240,7 +242,9 @@ Bootstrap fixture 子进程保留 90 秒硬上限容纳共享 Runner 的进程�
 
 ### Web 分片与覆盖核对
 
-Web 内部把 lint/stylelint/测试与 production build 拆为 `checks` / `build`；Server/PostgreSQL 内部拆为 `schema`、`upgrade`、`test_build` 与 `critical_postgres`，只有需要真实 PostgreSQL 的 upgrade 和 critical lane 各自持有并清理独立数据库，只有 test/build lane 消费 Chromium，只有 schema lane 执行并读回 `make data` 零漂移。
+Web 的 `checks` 运行自动化测试、生成 JUnit 和覆盖率。`build` 先运行零警告 ESLint 和 Stylelint，再构建并检查生产边界。两条作业并行，汇总逐项核对执行结果。本地 full 和 strict 仍按静态检查、测试、构建的顺序各执行一次。
+
+Server/PostgreSQL 内部拆为 `schema`、`upgrade`、`test_build` 与 `critical_postgres`，只有需要真实 PostgreSQL 的 upgrade 和 critical lane 各自持有并清理独立数据库，只有 test/build lane 消费 Chromium，只有 schema lane 执行并读回 `make data` 零漂移。
 
 所有 Node/resource/Web/Server 内部 lane 的每个 Job 都按 exact SHA、plan/range、完整清单、zero-skip 和清理读回 fan-in 为唯一 `node.json`、`web.json`、`server.json` / `resource.json`。
 
@@ -298,7 +302,7 @@ pre-push hook 在连接后按真实 stdin 重算回执身份与检查清单，�
 
 普通新 remote ref 的聚合范围固定为 `empty-tree..HEAD`，仍实际进入 affected / DB guard，不能消费 `server-ci` 回执。
 
-定向检查由 affected 在同一计划中选择：复用现有 fast Node 分组，仅运行受影响的 fast 测试、改动或同名 `web/src/**` 测试；前端源码或 Vite 配置变化时补 DEV 隔离合同，CI 实现、分组、门禁入口或 Runner 配置变化时补 GitLab / Job 说明合同。即使开发期计划升级为 full，短检查清单也保留。
+定向检查由 affected 在同一计划中选择：复用现有 fast Node 分组，仅运行受影响的 fast 测试、改动或同名 `web/src/**` 测试；前端源码或 Vite 配置变化时补 DEV 隔离合同。工作台的非测试 `.jsx` 或 `.mjs` 源码变更时，开发选测和推送前检查都校验静态 Mermaid 图。CI 指引变更还会列出门禁页面、规则和版本中心的浏览器复验场景。CI 实现、分组、门禁入口或 Runner 配置变化时补 GitLab / Job 说明合同。即使开发期计划升级为 full，短检查清单也保留。
 
 此入口不执行数据库、浏览器、发布或资源敏感分组，不扩大到全部 Web 测试、构建或业务浏览器。检查最多 4 个文件并发，macOS 仍由原生保护固定为单并发；整批截止时间按每个选中文件 2 秒计算，最短 120 秒、最长 300 秒。超时中止本次检查进程组并失败，不自动重试或放行。缺 summary、零执行、失败、skip 或前后源码 / 环境 / 远端范围漂移均不签发回执。清单、并发和截止时间绑定计划、签名与 gate-tree 合同，旧合同回执不能覆盖新增检查。
 
@@ -323,9 +327,13 @@ fixture、mock、选择器、测试文案、开发工作台或证据展示问题
 | 首次 push（before SHA 为零） | 完整 CI | 避免未知基线被归入轻量检查 |
 | 受保护 main 的手动流水线，`QA_MODE=full` | 同一 SHA 的完整 CI | 与完整 push CI 相同的覆盖和证据，provenance 保留真实 `web` 来源 |
 
+手动 full 使用 [CI 计划](ci-plan.mjs) 中独立的数据库检查点到当前提交的完整区间。本地标准推送准备对 schema、Ent 或迁移变化按真实远端起点执行 `db-guard`，防止修改已推送但上次 CI 未完成的迁移。主干完整 push 同时保留本次推送区间的迁移不可变检查，补查检查点之后可能因取消或失败遗漏的变更。检查点必须是当前提交的祖先，推进时需核实受保护主干完整 CI、迁移清单和存量升级。MR 的定向和完整检查均将选测区间传给数据库守卫。
+
+业务一致性专项需要 Go 和 Web 依赖。关键事务选测只调用一次 `disposable-database-runner.mjs --profile ci --workflow critical-postgres`，从 `DISPOSABLE_DATABASE_BASE_URL` 派生独立库并完成迁移、验证和清理。CI 保留 `output/ci/critical-postgres.json`，只包含状态、失败阶段、脱敏测试标识和清理结果。原始 Go 事件留在执行端。移除 PostgreSQL 容器前核对本次流水线、作业和容器 ID，删除后必须确认已不存在。查询失败、超时和身份不符都阻断。
+
 历史密钥扫描和路径计划使用不同范围。受保护 main 的普通 push、文档 push 与手动 full 都从[已审计的固定检查点](ci-history-scan.mjs)扫描到本次 SHA；前一条流水线失败或被取消时，中间提交仍在扫描范围内。MR 使用可信 diff base。扫描只读取 Git 对象与基线的 `.gitleaks.toml`、`.gitleaksignore`，不接受候选的忽略文件或行内放行；`trust.json` 记录扫描范围、规则对象和工具版本，完整汇总按 Git 对象重新核对。推进检查点前，需用同样的 Gitleaks 版本与规则对新检查点的完整可达历史做脱敏扫描并保留成功证据。
 
-文档 Job 只从 pnpm store 的只读缓存安装锁定依赖，用于客户文档的 Mermaid / DOM 语法检查；不执行 Web 构建或浏览器，也不需要 Go / Docker / Atlas / Chromium。MR 文档计划同样显式声明该依赖。生成数据字典仍走 full，因为其零漂移检查需要 Go 生成器。
+文档 Job 只从 pnpm store 的只读缓存安装锁定依赖，用于客户文档的 Mermaid / DOM 语法检查；不执行 Web 构建或浏览器，不需要 Docker、Atlas 和 Chromium。涉及接口生成同步时还需要 Go。MR 文档计划同样显式声明该依赖。生成数据字典仍走 full，因为其零漂移检查需要 Go 生成器。
 
 文档检查通过在工作台显示为“文档检查已通过”，不提升 `releaseEligible`；工作台与发布复用读取 `ci-quality-shard.mjs` 的同一份完整 Job 清单，不能只凭 Pipeline 绿色或 `CI Gate` 名称判定可发布。
 
@@ -807,7 +815,7 @@ GitLab 的 Server lane 使用两个互斥资源组：Schema、关键 PostgreSQL 
 
 `quality_server_test_build` 显式等待 Schema、升级与关键 PostgreSQL 三个 Job；数据库与 Docker 网络清理完成后进入 Go 测试/构建；浏览器除读取同一 SHA 的 Web 制品，还等待 `quality_resource` 汇合，避免 Bootstrap 夹具的网络连接或拆除中断 loopback 模块请求。
 
-该顺序由 `needs` 保证，不依赖 YAML 排列或资源锁的抢占顺序。四个 Bootstrap 资源敏感分片仍在 `quality_web` 和 `quality_server` 完成后运行，避开依赖安装、构建和数据库测试的磁盘读写峰值；夹具的进程超时、短 marker deadline、身份校验与清理断言保持独立约束。
+汇总按最后完成的领域识别实际等待链，浏览器路径包括资源作业及其最后就绪的上游。等待和执行仍需用 GitLab 作业时间线分别核对。该顺序由 `needs` 保证，不依赖 YAML 排列或资源锁的抢占顺序。四个 Bootstrap 资源敏感分片仍在 `quality_web` 和 `quality_server` 完成后运行，避开依赖安装、构建和数据库测试的磁盘读写峰值；夹具的进程超时、短 marker deadline、身份校验与清理断言保持独立约束。
 
 浏览器回执按计划顺序保存每个场景的真实耗时和重试次数，执行日志可以采用场景目录顺序，但场景集合必须与计划完全一致且不得重复。
 

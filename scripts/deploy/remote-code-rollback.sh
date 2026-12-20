@@ -8,7 +8,7 @@ Usage:
   bash remote-code-rollback.sh rollback <demo-133|customer-test-133|production-133> \
     <operation-id> <from-40-sha> <to-40-sha> <to-version> \
     <current-manifest-sha256> <target-manifest-sha256> \
-    <rollback-fingerprint> <confirmation>
+    <rollback-fingerprint> <confirmation> <identity-helper-sha256> <registry-sha256> <cutover-sha256>
 
 This registered-target script rolls back code and images only. It never builds,
 runs a database down migration, restores a database or retries an unknown
@@ -280,6 +280,9 @@ release_dir=$releases_root/$to_sha
 release_identity=$release_dir/.plush-release-identity.json
 stage=initial
 env_changed=0
+migration_required=unknown
+migration_before=unknown
+migration_readback=unknown
 service_switch_started=0
 current_source_switch_started=0
 env_backup=""
@@ -430,7 +433,10 @@ write_receipt() {
   finished_epoch_ms="$(epoch_millis)"
   duration_ms=$((finished_epoch_ms - operation_started_epoch_ms))
   jq -n \
-    --arg schemaVersion "plush.remote-rollback-receipt/v5" \
+    --arg schemaVersion "plush.remote-rollback-receipt/v6" \
+    --arg migrationRequired "$migration_required" \
+    --arg migrationBefore "$migration_before" \
+    --arg migrationReadback "$migration_readback" \
     --arg status "$status" \
     --arg operationId "$operation_id" \
     --arg target "$target" \
@@ -492,6 +498,7 @@ write_receipt() {
         serverContentId: $serverContentId,
         webContentId: $webContentId
       },
+      migration: {required: $migrationRequired, before: $migrationBefore, readback: $migrationReadback},
       database: {
         downMigrationAutomatic: false,
         restoreAutomatic: false,
@@ -499,7 +506,7 @@ write_receipt() {
       },
       checks: {
         releaseIdentity: ($status == "passed"),
-        migrationUnchanged: ($status == "passed"),
+        migrationUnchanged: ($status == "passed" and $migrationRequired != "unknown" and $migrationBefore == $migrationRequired and $migrationReadback == $migrationRequired),
         customerConfigUnchanged: ($status == "passed"),
         health: ($status == "passed"),
         ready: ($status == "passed"),
@@ -598,7 +605,7 @@ recover_previous() {
   recovery_cutover_script=$current/deployments/yoyoosun/scripts/cutover-public-web.sh
   owned_private_plain_file "$recovery_cutover_script" || return 1
   [[ -x "$recovery_cutover_script" ]] || return 1
-  bash "$recovery_cutover_script" \
+  EXPECTED_MIGRATION_VERSION="$migration_required" bash "$recovery_cutover_script" \
     --image "$recovered_web_image" \
     --release "$from_sha" \
     --current-container "$recovered_public_containers" \
@@ -958,6 +965,25 @@ web_archive_manifest_digest="$(
 )"
 
 enter_stage target_identity_recheck
+identity_helper=$current/scripts/deploy/release-runtime-identity.sh
+verify_live_control() {
+  local file=$1 digest=$2
+  owned_private_plain_file "$file" &&
+    [[ "$(readlink -f -- "$file")" == "$file" && "$digest" =~ $sha256_pattern &&
+    "$(sha256sum "$file" | awk '{print $1}')" == "$digest" ]]
+}
+verify_live_control "$identity_helper" "${11:-}" || fail "live runtime identity helper changed"
+verify_live_control "$current/scripts/deploy/deployment-targets.json" "${12:-}" || fail "live target registry changed"
+verify_live_control "$current/deployments/yoyoosun/scripts/cutover-public-web.sh" "${13:-}" || fail "live public entry script changed"
+# shellcheck source=scripts/deploy/release-runtime-identity.sh
+source "$identity_helper"
+database="$(jq -er --arg key "$target" '.targets[] | select(.enabled and .key == $key) | .database.name' "$current/scripts/deploy/deployment-targets.json")"
+required_version="$(jq -er '.migration.latest' "$incoming/current-release-manifest.json")"
+[[ "$required_version" =~ ^20[0-9]{12}$ ]] || fail "rollback migration is invalid"
+migration_required=$required_version
+live_version="$(read_release_migration "$project" "$database")" || fail "cannot identify live migration"
+migration_before=$live_version
+[[ "$migration_before" == "$migration_required" ]] || fail "migration changed after rollback qualification"
 available_bytes="$(df -B1 --output=avail "$root" | awk 'NR==2 {print $1}')"
 [[ "$available_bytes" =~ ^[0-9]+$ &&
   "$available_bytes" -ge "$minimum_available_bytes" ]] ||
@@ -1182,6 +1208,8 @@ compose=(
   >>"$log_file" 2>&1
 
 enter_stage service_switch
+verify_release_runtime_identity "$server_endpoint" "$database" "$from_sha" "$migration_required" ||
+  fail "rollback source database identity changed before switch"
 service_switch_started=1
 "${clean_env[@]}" "${compose[@]}" stop app-server web-desktop \
   >>"$log_file" 2>&1
@@ -1211,6 +1239,10 @@ runtime_web_sha="$(docker inspect "$web_container" --format '{{range .Config.Env
 [[ "$runtime_server_sha" == "$to_sha" && "$runtime_web_sha" == "$to_sha" ]] ||
   fail "rollback runtime release identity does not match"
 
+live_version="$(read_release_migration "$project" "$database")" || fail "cannot verify migration after rollback"
+migration_readback=$live_version
+[[ "$migration_readback" == "$migration_before" ]] || fail "migration changed during rollback"
+
 enter_stage public_entry_switch
 public_cutover_script=$current/deployments/yoyoosun/scripts/cutover-public-web.sh
 owned_private_plain_file "$public_cutover_script" ||
@@ -1223,7 +1255,7 @@ public_containers="$(
 )"
 public_container_count="$(printf '%s\n' "$public_containers" | sed '/^$/d' | wc -l | tr -d ' ')"
 [[ "$public_container_count" == 1 ]] || fail "public entry container is not unique"
-bash "$public_cutover_script" \
+EXPECTED_MIGRATION_VERSION="$migration_readback" bash "$public_cutover_script" \
   --image "$web_ref" \
   --release "$to_sha" \
   --current-container "$public_containers" \

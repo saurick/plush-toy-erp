@@ -22,7 +22,8 @@ const root = path.resolve(import.meta.dirname, "../..");
 function dependencies(overrides = {}) {
   const calls = [];
   const provider = {
-    listPipelineTimings: async () => ({}),
+    listPipelineTimings: async () => ({ runs: [{ id: 99 }] }),
+    readCiEvidencePackage: async () => ({ validUntil: Date.now() + 60000 }),
     getReleaseStatus: async () => ({ status: "missing" }),
     listVersions: async () => [{ version: "2026.10.18-1" }],
   };
@@ -42,7 +43,7 @@ function dependencies(overrides = {}) {
     }),
     createProvider: () => provider,
     projectCI: () => ({
-      status: "passed",
+      status: "passed", gitSha: sha,
       current: true,
       coversWorkingTree: true,
       pipeline: { id: 99 },
@@ -446,4 +447,12 @@ test("real command plan completes without loading an inherited write secret", as
   assert.equal(result.mode, "plan");
   assert.equal(result.readsCredentials, false);
   assert.ok(!stdout.includes(writeToken));
+});
+
+test("a green pipeline without a live CI package cannot dispatch from the CLI", async () => {
+  const deps = dependencies();
+  deps.provider.readCiEvidencePackage = async () => ({ validUntil: Date.now() });
+  await assert.rejects(runGitlabReleaseCLI(parseGitlabReleaseCLI(["publish", "--execute"]), deps),
+    { code: "ci_not_complete" });
+  assert.equal(deps.calls.length, 0);
 });

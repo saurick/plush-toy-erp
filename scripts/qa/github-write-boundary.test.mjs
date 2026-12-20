@@ -16,13 +16,16 @@ test("the repository keeps GitHub as a code mirror without delivery adapters", (
     "scripts/deploy/github-release-asset-set.mjs",
     "scripts/deploy/github-release-publisher.mjs",
     "scripts/deploy/github-strict-terminal-reuse.mjs",
+    "scripts/deploy/ghcr-image-publisher.mjs",
   ]) {
     assert.equal(existsSync(path.join(ROOT, file)), false, file);
   }
-  const ghcrPublisher = readFileSync(
-    path.join(ROOT, "scripts/deploy/ghcr-image-publisher.mjs"),
+  const gitlabPublisher = readFileSync(
+    path.join(ROOT, "scripts/deploy/gitlab-image-publisher.mjs"),
     "utf8",
   );
-  assert.match(ghcrPublisher, /docker", \["push"/u);
-  assert.doesNotMatch(ghcrPublisher, /gh", \["(?:release|run|workflow)"/u);
+  assert.match(gitlabPublisher, /docker", \["push"/u);
+  assert.match(gitlabPublisher, /repository: gitlabImageRepository\(source.kind\)/u);
+  assert.doesNotMatch(gitlabPublisher, /ghcr[.]io|GITHUB_PACKAGES_/u);
+  assert.doesNotMatch(gitlabPublisher, /gh", \["(?:release|run|workflow)"/u);
 });

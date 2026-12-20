@@ -253,6 +253,7 @@ export default function DevVersionCenterPage() {
 
       <ReleaseModal
         actionKey={actionKey}
+        canDispatch={canDispatch}
         deliveryProviderName={deliveryProviderName}
         releaseModalOpen={releaseModalOpen}
         releaseVersion={releaseVersion}

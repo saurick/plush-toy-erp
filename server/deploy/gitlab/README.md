@@ -1,6 +1,6 @@
 # GitLab 与隔离 Runner
 
-本目录定义 GitLab 宿主上的代码与 CI 控制面，但不会被仓库脚本自动执行。当前正式拓扑是：GitLab 为代码真源和 CI/CD 主链，GitHub 为单向只读审查镜像，GHCR 暂时继续保存按 digest 固定的运行镜像。
+本目录定义 GitLab 宿主上的代码与 CI 控制面，但不会被仓库脚本自动执行。当前正式拓扑是：GitLab 为代码真源和 CI/CD 主链，GitHub 为单向只读审查镜像，GitLab Container Registry 保存按 digest 固定的运行镜像。
 
 当前物理宿主型号和操作系统短主机名均为 `r740xd`；安装、Runner provisioning 与备份脚本都以该短主机名作为 fail-closed 身份。历史 Runner 显示名不参与宿主身份判断，也不能拿来恢复旧主机名门禁。
 
@@ -17,9 +17,9 @@
 | GitLab 本地备份生成、临时文件与归档 | GitLab 宿主 RAID5：`/srv/raid5/gitlab/backups/repository` | 直接在 RAID5 生成，避免 SSD 再保留一套全量备份 | config archive、checksum 与状态回执同属 `backups`；只承担快速恢复输入，RAID 不是异机备份 |
 | GitLab 加密独立副本 | Mac 外盘 PD-SSD：按 UUID 绑定的 `plush-toy-erp-backups/gitlab` | Mac 拉取服务器完整 age 包、校验后原子落盘，保留最近 7 份 | 私钥不放 GitLab 宿主；完整恢复从该实际外盘副本执行 |
 | Runner VM 系统盘与 job cache | GitLab 宿主 SSD 上的独立 KVM qcow2 | 构建 I/O 与 GitLab 数据隔离 | Runner 可重建，不保存业务真源 |
-| 发布镜像 | GHCR digest | 复用现有目标机加载和 release manifest 合同 | GitLab Release 保存 七项制品，包含同一演练回执 |
+| 发布镜像 | 内网 GitLab Container Registry | 复用现有目标机加载和 release manifest 合同 | GitLab Release 保存七项制品，包含同一演练回执 |
 
-GitLab 不与业务 PostgreSQL、测试数据库或现有 Docker 容器共享数据目录。Runner 运行在独立 KVM VM 内，只获得 VM 内的 Docker socket；不得挂载 GitLab 宿主机 `/var/run/docker.sock`。
+GitLab 不与业务 PostgreSQL、测试数据库或现有 Docker 容器共享数据目录。Runner 运行在独立 VM 内，只获得 VM 内的 Docker socket；不得挂载 GitLab 宿主机 `/var/run/docker.sock`。
 
 ### Storage retention
 
@@ -121,7 +121,7 @@ CI 冷启动因此不再承担公网下载。运行包合同固定 `playwright 1
 
 ## 文件职责
 
-- `compose.yml`：固定 GitLab CE 镜像 digest，只监听宿主机 `127.0.0.1:8929` 和 LAN SSH `192.168.0.133:2224`。
+- `compose.yml`：固定 GitLab CE 镜像 digest，仅向宿主机回环地址发布 GitLab HTTP `8929` 和 Registry HTTP `5051`，另提供 LAN SSH `192.168.0.133:2224`。
 - `.env.example`：非敏感路径与端口模板；实际 `.env` 不进入 Git。
 - `install-gitlab.sh`：默认只读预检；只有精确 `--execute --confirm` 才创建目录并启动单个 GitLab 服务。
 - `runner-vm-cloud-init.yml`：专用 Ubuntu Runner VM 的工具链、QEMU Guest Agent、canonical 内网路由与 fail-closed 注册入口。
@@ -154,6 +154,17 @@ Runner 的 Node 统一由固定版本 `n` 管理，目标版本与根目录 `.n-
 GitLab Runner 使用官方版本化 `gitlab-runner_amd64.deb` 作为压缩传输载体，只在本轮私有临时目录内有界续传。
 
 脚本先校验包的精确长度与 SHA-256，再通过 `dpkg-deb --fsys-tarfile` 只提取 `/usr/bin/gitlab-runner`，并再次校验二进制 SHA-256 后原子安装；不会执行 `dpkg -i`、maintainer script 或包自带的服务动作。普通小文件仍使用失败即删除的下载路径，避免把不完整内容误作可复用制品。
+
+<a id="internal-image-registry"></a>
+
+## 内网容器镜像仓库
+
+正式发布的 Server、Web 镜像只推到 `gitlab.saurick.me:5050/saurick/plush-toy-erp/{server,web}`。GitLab 为每个作业提供独立的 `CI_REGISTRY_USER` 和 `CI_REGISTRY_PASSWORD`，不配置长期仓库密码。GitHub 的单向源码审查镜像不参与发布。下文的 KVM 配方与当前 ESXi 节点分开核对。
+
+1. 检查 GitLab 健康、最新备份及外盘恢复回执。保留原 Compose、环境和内网代理配置。确认没有运行、排队或准备中的作业，再按已授权的维护窗口切换同版本 Compose。仓库数据在 GitLab 数据卷内的 `gitlab-rails/shared/registry`，受 GitLab 本机备份保护。同步核对 Registry 元数据备份与隔离恢复。
+2. [Compose](compose.yml) 的 Registry 后端只映射至 `127.0.0.1:5051`。把[镜像入口](registry-nginx.conf)放入现有内网 Nginx 的 `http` 块，复用 GitLab 证书，在语法检查通过后重载。仅允许 ESXi Runner `192.168.0.46` 经 `lan0` 到 `192.168.0.133:5050`，不向公网或整个 LAN 开放。迁移 Runner 先核实来源、证书、路由和访问范围。
+3. 在 Runner 上验证系统信任链和 `/v2/` 的认证挑战，再以当前项目权限实测上传、按 digest 读取与身份比对。发布前确认 `CI_REGISTRY` 和 `CI_REGISTRY_IMAGE` 等于项目登记值。Docker 登录只经标准输入，使用当次临时配置并在退出时清理。
+4. 历史镜像逐个按原内容摘要复制，保留 `sha-<40sha>` 标签。同标签不同摘要立即停止，不覆盖。历史清单不重写。回滚继续使用原版 GitLab 七项制品和源码归档。若启用失败，恢复原代理配置、仅撤销本次新增的放行规则并恢复原 Compose，保留数据卷，复查服务健康。
 
 ## Runner canonical 内网路由
 
@@ -212,8 +223,6 @@ Git over SSH 默认只供 LAN 使用；确需公网 SSH 时另行评审端口、
 
    | 变量                    | 最小权限                                     |
    | ----------------------- | -------------------------------------------- |
-   | `GITHUB_PACKAGES_USER`  | GHCR 发布账号名                              |
-   | `GITHUB_PACKAGES_TOKEN` | GitHub Packages write/read，不授 repo 管理   |
    | `GITLAB_RELEASE_TOKEN`  | 当前项目 API 与 Release 管理，不授管理员权限 |
 
 6. 用 `runner-vm.sh` 显式传入 Ubuntu 24.04 base volume、vCPU、内存、磁盘和受信 SSH 公钥；槽位与安全上限只从 `runner-capacity.env` 读取。preview 给出绑定全部参数和源文件身份的精确确认值，execute 才渲染并应用 `runner-vm-cloud-init.yml`。
@@ -317,7 +326,7 @@ GitLab 宿主的 UFW bridge 规则和 canonical TLS proxy 属于宿主机前置�
 | KVM | `/dev/kvm`、libvirt network、VM 磁盘与资源预算 | 需要复用 GitLab 宿主 Docker socket |
 | 公网 | DNS、阿里云现有 vhost、FRP remote 18226、证书与回滚配置 | 同名站点来源不明或切换不可回滚 |
 | GitLab 镜像 | digest 与目标 CE 版本、升级路径和备份兼容 | 浮动 tag 或不支持的跳版本 |
-| Secrets | root 初始化、MFA、Runner token、project token、GHCR token、mirror key 的最小权限 | token 需要进入仓库/浏览器/日志 |
+| Secrets | root 初始化、MFA、Runner token、project token、当次作业的镜像凭据、mirror key 的最小权限 | token 需要进入仓库/浏览器/日志 |
 
 ## 回滚与停止条件
 

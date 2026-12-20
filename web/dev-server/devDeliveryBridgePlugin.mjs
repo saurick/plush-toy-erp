@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import process from 'node:process'
 import { setImmediate as yieldReadRequests } from 'node:timers/promises'
+import { readCurrentReleaseCI } from './devQualityGatePlugin.mjs'
 import { readRetentionSummary } from './devRetentionSummary.mjs'
 import {
   readGitlabDeploymentRecord,
@@ -697,7 +698,7 @@ function executionEvidence(stored, requiredMigration) {
         .map((key) => [key, receipt.checks[key]])
     ),
     migration: {
-      required: requiredMigration,
+      required: /^20[0-9]{12}$/u.test(String(requiredMigration || '')) ? requiredMigration : null,
       readback: /^[0-9]{14}$/u.test(String(receipt.migration?.readback || ''))
         ? receipt.migration.readback
         : null,
@@ -767,8 +768,7 @@ function normalizePrivateProviderToken(value) {
 
 export function captureDevDeliveryProviderEnvironments(env = process.env) {
   const writeToken = normalizePrivateProviderToken(env.PLUSH_GITLAB_TOKEN)
-  const readToken =
-    normalizePrivateProviderToken(env.PLUSH_GITLAB_READ_TOKEN) || writeToken
+  const readToken = normalizePrivateProviderToken(env.PLUSH_GITLAB_READ_TOKEN)
   const baseEnvironment = { ...env }
   delete baseEnvironment.PLUSH_GITLAB_TOKEN
   delete baseEnvironment.PLUSH_GITLAB_READ_TOKEN
@@ -792,6 +792,7 @@ function createReadOnlyDeliveryProvider(provider) {
   for (const method of [
     'listVersions',
     'listPipelineTimings',
+    'readCiEvidencePackage',
     'getReleaseStatus',
     'downloadReleaseControl',
   ]) {
@@ -944,7 +945,7 @@ export function createDevDeliveryService({
         }
         evidence = executionEvidence(
           stored,
-          plan?.release?.migration?.latest || null
+          plan?.release?.migration?.latest || stored.receipt?.migration?.required || null
         )
       }
     }
@@ -1008,8 +1009,8 @@ export function createDevDeliveryService({
     return manifest.sha256
   }
 
-  async function reconcileWaitingOperations() {
-    for (const operation of readAllDeliveryOperations(store)) {
+  async function reconcileWaitingOperations(operations = readAllDeliveryOperations(store)) {
+    for (const operation of operations) {
       if (operation.action !== 'release' || operation.status !== 'waiting') {
         continue
       }
@@ -1030,7 +1031,8 @@ export function createDevDeliveryService({
             message: `immutable ${providerName} release and complete assets are published`,
             now: now(),
           })
-        } else if (status.status === 'failed') {
+        } else if (status.status === 'failed' && operation.metadata.pipelineId &&
+          status.run?.id === operation.metadata.pipelineId) {
           transitionDeliveryOperation(store, operation.id, {
             status: 'failed',
             message: `${providerName} release pipeline reached a failed terminal state`,
@@ -1349,7 +1351,14 @@ export function createDevDeliveryService({
       metadata: { source: 'version-center' },
       now: now(),
     })
-    if (created.reused) return presentOperation(created.operation)
+    if (created.reused) {
+      if (['failed', 'blocked'].includes(created.operation.status)) {
+        const error = new Error('previous release failed; retry explicitly from the operation history')
+        error.code = 'release_retry_required'
+        throw error
+      }
+      return presentOperation(created.operation)
+    }
 
     let operation = transitionDeliveryOperation(store, created.operation.id, {
       status: 'running',
@@ -1383,7 +1392,7 @@ export function createDevDeliveryService({
           message: `${providerName} release pipeline already exists; waiting for terminal assets`,
           metadata: {
             ...operation.metadata,
-            ...(            Number.isSafeInteger(existing.run?.id)
+            ...(Number.isSafeInteger(existing.run?.id)
               ? { pipelineId: existing.run.id }
               : {}),
           },
@@ -1403,21 +1412,28 @@ export function createDevDeliveryService({
           throw new Error('release version catalog changed before dispatch')
         }
       }
-      dispatchAttempted = true
-      const dispatched = await Promise.resolve(
-        deliveryProvider.dispatchRelease({
+      if (!(await readCurrentReleaseCI(readDeliveryProvider, repository))) {
+        throw new Error('release requires verified current CI evidence')
+      }
+      const beforeSend = await readRepositoryState(root)
+      if (beforeSend.dirty || beforeSend.commit !== operation.gitSha) {
+        throw new Error('release source changed during preflight')
+      }
+      const dispatched = await deliveryProvider.dispatchRelease(
+        {
           gitSha: operation.gitSha,
           version: operation.version,
           customer: 'yoyoosun',
           versionReference,
-        })
+        },
+        { onSending: () => { dispatchAttempted = true } }
       )
       operation = transitionDeliveryOperation(store, operation.id, {
         status: 'waiting',
         message: `${providerName} release pipeline accepted; waiting for terminal assets`,
         metadata: {
           ...operation.metadata,
-          ...(          Number.isSafeInteger(dispatched?.pipelineId)
+          ...(Number.isSafeInteger(dispatched?.pipelineId)
             ? { pipelineId: dispatched.pipelineId }
             : {}),
         },
@@ -1425,6 +1441,7 @@ export function createDevDeliveryService({
       })
       return presentOperation(operation)
     } catch (error) {
+      if (error.code === 'gitlab_request_rejected') dispatchAttempted = false
       transitionDeliveryOperation(store, operation.id, {
         status: dispatchAttempted ? 'waiting' : 'failed',
         message: dispatchAttempted
@@ -2424,6 +2441,11 @@ export function createDevDeliveryService({
       ) {
         throw new Error('operation target does not match the requested scope')
       }
+      if (operation.action === 'release' && operation.status === 'waiting') {
+        await reconcileWaitingOperations([operation])
+        operation = readDeliveryOperation(store, operationId)
+        if (operation.status !== 'waiting') summaryCache.clear()
+      }
       return presentOperation(operation, {
         eventLimit: 100,
       })
@@ -2694,6 +2716,10 @@ export function createDevDeliveryMiddleware({
         { allow: 'GET, POST' }
       )
     } catch (error) {
+      if (error?.code === 'release_retry_required') {
+        sendJson(response, 409, { status: 'failed', message: '该提交已有失败记录，请在操作记录中选择“再次尝试”。' })
+        return
+      }
       const isInputError =
         /invalid|unsupported|allowlisted|confirmation|fields|body|JSON/iu.test(
           String(error?.message || '')

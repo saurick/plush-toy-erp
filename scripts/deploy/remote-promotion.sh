@@ -552,7 +552,7 @@ recover_before_migration() {
   recovery_cutover_script=$current/deployments/yoyoosun/scripts/cutover-public-web.sh
   [[ -f "$recovery_cutover_script" && ! -L "$recovery_cutover_script" ]] ||
     return 1
-  bash "$recovery_cutover_script" \
+  EXPECTED_MIGRATION_VERSION="$previous_migration" bash "$recovery_cutover_script" \
     --image "$recovered_public_image" \
     --release "$current_before_sha" \
     --current-container "$recovered_public_containers" \
@@ -565,6 +565,8 @@ recover_before_migration() {
     --execute \
     --confirm "PUBLIC_WEB_CUTOVER:$recovered_public_containers:$current_before_sha" \
     >>"$log_file" 2>&1 || return 1
+  # Older live releases may not verify the route during a reused cutover.
+  verify_release_runtime_identity "$public_endpoint" "$database" "$current_before_sha" "$previous_migration" || return 1
   runtime_stop_started=0
 }
 
@@ -1007,6 +1009,14 @@ cmp --silent \
   "$release_dir/scripts/deploy/remote-release-acquire.sh" ||
   fail "release acquisition helper is not part of the exact source archive"
 
+# Retained source directories need the same proof as newly extracted releases.
+for control in scripts/deploy/release-runtime-identity.sh scripts/deploy/deployment-targets.json deployments/yoyoosun/scripts/cutover-public-web.sh; do
+  if [[ ! -f "$release_dir/$control" || -L "$release_dir/$control" ]] ||
+    ! tar -xOf "$incoming/source.tar" "$control" | cmp --silent - "$release_dir/$control"; then
+    fail "public identity control differs from the verified source"
+  fi
+done
+
 enter_stage image_load_and_readback
 if [[ "$cache_image_hit" != true ]]; then
   docker load --input "$incoming/server-image.tar" >>"$log_file" 2>&1
@@ -1058,6 +1068,12 @@ for image_ref in "${required_runtime_images[@]}"; do
   [[ "$image_platform" == linux/amd64 ]] ||
     fail "required runtime dependency image is unavailable or incompatible"
 done
+
+identity_helper=$release_dir/scripts/deploy/release-runtime-identity.sh
+[[ -f "$identity_helper" && ! -L "$identity_helper" ]] || fail "release identity helper is unavailable"
+# shellcheck source=scripts/deploy/release-runtime-identity.sh
+source "$identity_helper"
+previous_migration="$(read_release_migration "$project" "$database")" || fail "cannot identify the pre-migration database"
 
 enter_stage maintenance_window
 runtime_stop_started=1
@@ -1320,7 +1336,7 @@ public_containers="$(
 )"
 public_container_count="$(printf '%s\n' "$public_containers" | sed '/^$/d' | wc -l | tr -d ' ')"
 [[ "$public_container_count" == 1 ]] || fail "public entry container is not unique"
-bash "$public_cutover_script" \
+EXPECTED_MIGRATION_VERSION="$migration_readback" bash "$public_cutover_script" \
   --image "$web_ref" \
   --release "$release_sha" \
   --current-container "$public_containers" \

@@ -22,7 +22,7 @@ export function VersionOverview({
   initializationPreflight,
   initializationReady,
   publicEntry,
-  qualityGateIdentityCurrent,
+  releaseVerified,
   reading,
   releaseDecision,
   repository,
@@ -92,11 +92,7 @@ export function VersionOverview({
           <Space wrap size={6}>
             <Text strong>当前发布 SHA 严格门禁</Text>
             <Tag
-              color={
-                strictProof?.releaseEligible && qualityGateIdentityCurrent
-                  ? 'success'
-                  : 'warning'
-              }
+              color={releaseVerified ? 'success' : 'warning'}
             >
               {strictSummaryLabel}
             </Tag>

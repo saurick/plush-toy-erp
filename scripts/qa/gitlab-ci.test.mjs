@@ -851,7 +851,11 @@ test("GitLab release reuses push CI, builds one candidate and freezes rehearsal 
     workflow.match(/release-artifact-bundle[.]mjs/gu)?.length ?? 0,
     1,
   );
-  assert.match(workflow, /GITHUB_PACKAGES_TOKEN/u);
+  assert.doesNotMatch(workflow, /GITHUB_PACKAGES_|ghcr[.]io/u);
+  assert.match(publish, /process\.env\.CI_REGISTRY !== GITLAB_IMAGE_REGISTRY/u);
+  assert.match(publish, /process\.env\.CI_REGISTRY_IMAGE !== GITLAB_IMAGE_PREFIX/u);
+  assert.match(publish, /"\$CI_REGISTRY_PASSWORD" \| docker login "\$CI_REGISTRY" --username "\$CI_REGISTRY_USER" --password-stdin/u);
+  assert.match(publish, /node scripts\/deploy\/gitlab-image-publisher[.]mjs/u);
   assert.match(workflow, /GITLAB_RELEASE_TOKEN/u);
   assert.match(publish, /printf 'header = "JOB-TOKEN: %s"/u);
   assert.match(publish, /--config "\$job_token_config"/u);
@@ -1748,4 +1752,21 @@ test("native reports upload from producing lanes even on failure and coverage ke
   );
   for (const name of ["quality_web_checks", "quality_server_test_build"])
     assert.match(blocks.get(name), /coverage_format: cobertura/u);
+});
+
+test("full and MR preserve migration coverage, database diagnostics and cleanup", () => {
+  const plan = yamlJobBlock("plan");
+  assert.ok(plan.includes('range="$(node scripts/qa/ci-plan.mjs --main-database-range)"'));
+  assert.ok(plan.includes('QA_BASE_RANGE="$database_range" bash scripts/qa/db-guard.sh'));
+  const mr = yamlJobBlock("quality_affected");
+  const start = mr.indexOf('export QA_BASE_RANGE="$range" QA_DB_GUARD_RANGE="$range"');
+  assert(start > mr.indexOf('range="$(tr'));
+  for (const invoke of ["bash scripts/qa/affected.sh", "node scripts/qa/run-gate-with-receipt.mjs"]) {
+    assert(mr.indexOf(invoke) > start);
+  }
+  assert(mr.includes("--cleanup-mr-postgres"));
+  for (const block of [mr, yamlJobBlock("quality_server_critical_postgres")]) {
+    assert(block.includes("output/ci/critical-postgres.json"));
+    assert(!block.includes("output/dev-workbench/database/"));
+  }
 });

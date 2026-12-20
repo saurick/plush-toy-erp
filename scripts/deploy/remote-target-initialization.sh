@@ -868,7 +868,7 @@ backup_size_bytes="$(stat -c '%s' "$backup_final")"
 
 stage=public_entry_switch
 public_cutover_script=$release_dir/deployments/yoyoosun/scripts/cutover-public-web.sh
-bash "$public_cutover_script" \
+EXPECTED_MIGRATION_VERSION="$migration_readback" bash "$public_cutover_script" \
   --image "$web_ref" --release "$release_sha" --current-container none \
   --endpoint "$public_endpoint" --api-origin http://app-server:8300 \
   --network "$public_network" --container-prefix "$public_container_prefix" \

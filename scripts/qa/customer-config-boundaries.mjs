@@ -638,8 +638,8 @@ function validateCustomerConfigReleaseOverlay() {
     (importPath) =>
       !importPath.startsWith("vite.") && !importPath.includes("/"),
   );
-  const viteDevServerImports = viteRelativeImports.filter((importPath) =>
-    importPath.startsWith("dev-server/"),
+  const viteDevOnlyImports = viteRelativeImports.filter(
+    (importPath) => importPath.startsWith("dev-server/") || importPath === "vite.docs.mjs",
   );
   const serverDockerfile = readFileSync(repoPath("server/Dockerfile"), "utf8");
   const copiesAllRootMjs = serverDockerfile
@@ -656,7 +656,7 @@ function validateCustomerConfigReleaseOverlay() {
     );
   }
   assert(
-    viteDevServerImports.length === 0,
+    viteDevOnlyImports.length === 0,
     "web/vite.shared.mjs must not statically load DEV-only plugin modules during production builds",
   );
   assert(

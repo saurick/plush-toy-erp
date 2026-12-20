@@ -533,37 +533,50 @@ export async function selectDeploymentEnvironment(page, targetKey) {
 export async function verifyDeploymentHeaderLayout(page, assert) {
   const header = page.locator('.erp-dev-version-page > .erp-dev-page-header')
   const title = header.getByRole('heading', { name: '版本与环境', exact: true })
-  const customer = header.getByRole('region', { name: '客户选择', exact: true })
-  const environment = header.locator('.erp-dev-version-target-select')
-  const help = header.getByRole('button', { name: '查看数据保留方式说明', exact: true })
+  const scope = page.getByRole('region', { name: '版本发布范围', exact: true })
+  const customer = scope.getByRole('region', { name: '客户选择', exact: true })
+  const environment = scope.locator('.erp-dev-version-target-select')
+  const help = scope.getByRole('button', { name: '查看数据保留方式说明', exact: true })
   const refresh = header.getByRole('button', { name: '刷新状态', exact: true })
   const tabs = header.getByRole('tablist', { name: '版本与环境视图', exact: true })
   const release = header.getByRole('button', { name: '生成发布制品', exact: true })
-  const [shell, ...boxes] = await Promise.all(
-    [header, title, customer, environment, help, refresh, tabs, release].map((item) => item.boundingBox())
-  )
-  assert(shell && boxes.every(Boolean), '版本与部署的页头控件保持可见')
-  assert(boxes.every(({ x, width }) => x >= shell.x && x + width <= shell.x + shell.width), '换行后的控件都在页头内')
-  assert(await header.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), '换行后的页头没有横向溢出')
-  const [heading, customerBox, select, helpBox, refreshBox, tabList, releaseBox] = boxes
+  const measureRow = async (row, controls) => {
+    const [shell, ...boxes] = await Promise.all(
+      [row, ...controls].map((item) => item.boundingBox())
+    )
+    assert(shell && boxes.every(Boolean), '版本与部署的页头和范围控件保持可见')
+    assert(boxes.every(({ x, width }) => x >= shell.x && x + width <= shell.x + shell.width), '换行后的控件都在所属区域内')
+    assert(await row.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), '页头和范围没有横向溢出')
+    return [shell, ...boxes]
+  }
+  const [headerBox, heading, refreshBox, tabList, releaseBox] = await measureRow(header, [title, refresh, tabs, release])
+  const [scopeBox, customerBox, select, helpBox] = await measureRow(scope, [customer, environment, help])
+  assert(scopeBox.y >= headerBox.y + headerBox.height, '发布范围位于页头下方')
   const centerY = ({ y, height }) => y + height / 2
   const { width } = page.viewportSize()
   if (width >= 1024) {
-    assert([customerBox, select, helpBox].every((box) => Math.abs(centerY(box) - centerY(heading)) <= 1), '桌面标题和范围保持一组')
+    assert([select, helpBox].every((box) => Math.abs(centerY(box) - centerY(customerBox)) <= 1), '桌面客户、部署环境与数据说明保持一组')
     assert(Math.abs(centerY(releaseBox) - centerY(refreshBox)) <= 1, '桌面发布和刷新操作共用一行')
     assert(releaseBox.x + releaseBox.width <= refreshBox.x, '桌面发布与刷新按页头操作顺序排列')
   }
   assert(centerY(tabList) + 1 >= centerY(heading), '一级页签位于标题同行或下一行')
   if (width === 1280) {
-    let previousControl = header.getByRole('combobox', { name: '部署环境', exact: true })
-    const focusOrder = [help, tabs.getByRole('tab', { selected: true })]
+    let previousControl = tabs.getByRole('tab', { selected: true })
+    const focusOrder = []
     if (await release.isEnabled()) focusOrder.push(release)
     if (await refresh.isEnabled()) focusOrder.push(refresh)
+    focusOrder.push(
+      header.getByRole('button', { name: '打开全局搜索', exact: true }),
+      scope.getByRole('combobox', { name: '部署环境', exact: true }),
+      help
+    )
     for (const focusTarget of focusOrder) {
       await previousControl.press('Tab')
       assert(await focusTarget.evaluate((node) => node === document.activeElement), '键盘顺序与页头显示顺序一致')
       previousControl = focusTarget
     }
+    assert.equal(await help.getAttribute('aria-expanded'), 'true')
+    await help.press('Escape')
   }
 }
 
@@ -604,7 +617,9 @@ async function assertManualGuideViewport(page, assert) {
     .locator('.erp-dev-version-guide-content')
     .evaluate((node) => {
       const content = node.getBoundingClientRect()
+      const guide = node.closest('.erp-dev-version-guide-page')
       return {
+        guide: guide.getBoundingClientRect().toJSON(),
         left: content.left,
         right: content.right,
         width: innerWidth,
@@ -629,14 +644,14 @@ async function assertManualGuideViewport(page, assert) {
   )
   assert(metrics.contentHeight > metrics.height, '长指引应使用完整页面阅读')
   assert.equal(metrics.dialogs, 0, '独立指引页不应保留原弹窗')
-  assert(Math.abs(metrics.header.left - 16) <= 1, '标题栏应与页面左侧留白对齐')
+  assert(Math.abs(metrics.header.left - metrics.guide.left - 12) <= 1, '标题栏应与工作台正文左侧留白对齐')
   assert(
-    Math.abs(metrics.header.right - (metrics.width - 16)) <= 1,
+    Math.abs(metrics.guide.right - metrics.header.right - 12) <= 1,
     '标题栏应铺满页面可用宽度'
   )
   if (metrics.width > 900) {
     assert(
-      Math.abs(metrics.left - metrics.toc.right - 16) <= 1,
+      Math.abs(metrics.left - metrics.toc.right - 12) <= 1,
       '目录与正文应保持统一栏间距'
     )
     if (metrics.scrollTop === 0) {
@@ -645,7 +660,7 @@ async function assertManualGuideViewport(page, assert) {
         '目录与正文应齐顶'
       )
       assert(
-        Math.abs(metrics.toc.top - metrics.header.bottom - 16) <= 1,
+        Math.abs(metrics.toc.top - metrics.header.bottom - 8) <= 1,
         '目录应与标题栏保持统一间距'
       )
     }
@@ -682,13 +697,19 @@ async function verifyHistoryIsolationRecovery(page, assert, assertNoHorizontalOv
         await page.setViewportSize({ width: 420, height: 680 })
         try {
           const reader = detailDialog.locator('.erp-dev-operation-detail__scroll')
-          const technical = detailDialog.locator('details.erp-dev-operation-technical-details')
+          const technical = detailDialog.locator('.erp-dev-operation-technical-details')
           const topBefore = await directory.evaluate((node) => node.getBoundingClientRect().top)
           await timingItem.press('Enter')
           assert.equal(await currentItem.innerText(), '操作耗时')
           assert.equal(await detailDialog.getByRole('region', { name: '操作耗时', exact: true }).evaluate((node) => node === document.activeElement), true)
           await directory.getByRole('button', { name: '技术详情与状态事件', exact: true }).click()
-          assert.equal(await technical.evaluate((node) => node.open), true)
+          const title = technical.getByRole('heading', { name: '技术详情与状态事件', exact: true })
+          await title.waitFor()
+          const titleBox = await title.boundingBox()
+          const readerBox = await reader.boundingBox()
+          assert(titleBox.y >= readerBox.y && titleBox.y + titleBox.height <= readerBox.y + readerBox.height)
+          await technical.getByText(/^操作 ID：/u).waitFor()
+          await technical.getByText(/^提交：/u).waitFor()
           assert.equal(await currentItem.innerText(), '技术详情与状态事件')
           assert((await reader.evaluate((node) => node.scrollTop)) > 0)
           assert.equal(await reader.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true)
@@ -887,19 +908,23 @@ export function createDevVersionCenterScenarios({
           'rgb(255, 255, 255)',
           '版本中心的标题与导航共用完整白色页头'
         )
-        const versionTableBox = await page
-          .locator('.erp-dev-version-tab--versions .ant-card-head')
-          .boundingBox()
+        const candidate = page.getByRole('region', { name: '当前候选与目标', exact: true })
+        const versionLink = candidate.getByRole('link', { name: '查看版本与部署操作', exact: true })
+        const versionLinkBox = await versionLink.boundingBox()
         const tabNavigationBox = await page
           .locator('.erp-dev-version-page > .erp-dev-page-header [role="tablist"]')
           .boundingBox()
-        assert(versionTableBox && tabNavigationBox)
+        assert(versionLinkBox && tabNavigationBox)
         assert(
-          versionTableBox.y >= tabNavigationBox.y + tabNavigationBox.height &&
-            versionTableBox.y < 500,
-          '版本清单应紧邻任务栏并在首屏出现'
+          versionLinkBox.y >= tabNavigationBox.y + tabNavigationBox.height &&
+            versionLinkBox.y < 500,
+          '当前候选和版本清单入口应紧邻任务栏并在首屏出现'
         )
-        assert.equal(await page.getByRole('table', { name: '发布状态摘要' }).isVisible(), false)
+        assert.equal(await versionLink.getAttribute('href'), '#version-release-artifacts')
+        await page.locator('#version-release-artifacts').getByRole('heading', { name: '版本与制品', exact: true }).waitFor()
+        const releaseSummary = page.getByRole('table', { name: '发布状态摘要', exact: true })
+        await releaseSummary.waitFor()
+        assert.deepEqual(await releaseSummary.getByRole('rowheader').allTextContents(), ['本地候选', 'GitLab不可变版本', 'demo 环境运行状态', '公网入口'])
         assert.equal(await page.getByRole('button', { name: '生成发布制品', exact: true }).count(), 1)
         const environment = page.getByRole('region', { name: '版本发布范围', exact: true }).locator('.erp-dev-version-target-select')
         const environmentSelect = environment.getByRole('combobox', { name: '部署环境', exact: true })
@@ -927,8 +952,10 @@ export function createDevVersionCenterScenarios({
         const versionTable = page.locator('.erp-dev-version-tab--versions .ant-table')
         assert.equal(await versionTable.getByRole('columnheader').count(), 4)
         assert.equal(await versionTable.getByRole('button', { name: '检查回滚', exact: true }).count(), 0)
-        const artifactRetention = versionTable.locator('section.erp-dev-delivery-inline-details').first()
-        await artifactRetention.getByRole('heading', { name: '保留与可用性说明', exact: true }).waitFor({ state: 'visible' })
+        const artifactRetention = versionTable.locator('details.erp-dev-delivery-inline-details').first()
+        const retentionToggle = artifactRetention.locator('summary')
+        assert.equal(await retentionToggle.innerText(), '保留与可用性说明')
+        await retentionToggle.click()
         await artifactRetention.getByText('七项制品、演练回执和同一提交的源码包已核验', { exact: true }).waitFor({ state: 'visible' })
         assert.doesNotMatch(await artifactRetention.innerText(), /BuildKit|总大小|Server.*Web/u)
         assert.equal(
@@ -948,9 +975,6 @@ export function createDevVersionCenterScenarios({
         await page.getByRole('option', { name: testTarget.label, exact: true }).click()
         await waitForView(page, 'versions')
         await assertEnvironment(testTarget)
-        await verifySlidingMotion(page, assert, '.erp-dev-version-page > .erp-dev-page-header [role="tablist"]', 1)
-        await waitForView(page, 'overview')
-        await assertEnvironment(testTarget)
         await page.getByText('test 数据方式', { exact: true }).waitFor()
         await page
           .getByText('普通部署默认保留现有数据', { exact: true })
@@ -964,6 +988,8 @@ export function createDevVersionCenterScenarios({
           'an existing target operation must keep the destructive action disabled'
         )
 
+        await verifySlidingMotion(page, assert, '.erp-dev-version-page > .erp-dev-page-header [role="tablist"]', 2)
+        await waitForView(page, 'pipeline')
         await openVersionRecordView(page, '操作记录')
         await waitForView(page, 'history')
         await assertEnvironment(testTarget)
@@ -1181,9 +1207,10 @@ export function createDevVersionCenterScenarios({
             )
           )
           const chapterNav = guidePage.getByRole('navigation', {
-            name: '操作指引章节目录',
+            name: '发布指引章节目录',
           })
-          assert.equal(await guidePage.locator('.erp-dev-workspace-nav').count(), 0)
+          assert.equal(await guidePage.locator('.erp-dev-workspace-nav').count(), 1)
+          assert.equal(await guidePage.locator('.erp-dev-version-guide-page .erp-dev-workspace-nav').count(), 0)
           assert.equal(
             await chapterNav.getByRole('link').count(),
             CI_WORKFLOW_SECTIONS.length + 7
@@ -1334,7 +1361,7 @@ export function createDevVersionCenterScenarios({
         await page
           .locator('.erp-dev-pipeline-timing')
           .waitFor({ state: 'visible' })
-        await verifySlidingMotion(page, assert, '.erp-dev-version-page > .erp-dev-page-header [role="tablist"]', 3, true)
+        await verifySlidingMotion(page, assert, '[role="tablist"][aria-label="耗时与记录内容"]', 1, true)
         await waitForView(page, 'history')
         assert.equal(new URL(page.url()).searchParams.get('target'), 'demo-133')
         assert.equal(await page.locator('.erp-dev-version-current-operation').count(), 0, 'returning to demo must not display the test operation')

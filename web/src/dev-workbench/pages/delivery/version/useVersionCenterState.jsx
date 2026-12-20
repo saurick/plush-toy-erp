@@ -61,6 +61,7 @@ export function useVersionCenterState() {
   const [versionPage, setVersionPage] = useState(1)
   const [qualityGateSummary, setQualityGateSummary] = useState(null)
   const [qualityGateError, setQualityGateError] = useState('')
+  const [qualityGateChecking, setQualityGateChecking] = useState(false)
   const mutationInFlightRef = useRef(false)
   const refreshRequestRef = useRef(0)
   const refreshAbortRef = useRef(null)
@@ -162,6 +163,13 @@ export function useVersionCenterState() {
     [deliverySnapshotKey]
   )
 
+  const validUntil = qualityGateSummary?.serverEvidence?.releaseValidUntil
+  useEffect(() => {
+    if (!validUntil) return undefined
+    const timer = setTimeout(() => setQualityGateError('发布证据已过期'), Math.max(0, validUntil - Date.now()))
+    return () => clearTimeout(timer)
+  }, [validUntil])
+
   const refreshQualityGate = useCallback(
     async (requestedSnapshotKey) => {
       if (
@@ -172,6 +180,7 @@ export function useVersionCenterState() {
       }
       const requestId = qualityGateRequestRef.current + 1
       qualityGateRequestRef.current = requestId
+      setQualityGateChecking(true)
       try {
         const next = await qualityGateClient.summary()
         if (
@@ -192,6 +201,8 @@ export function useVersionCenterState() {
         }
         setQualityGateError('严格门禁摘要暂时不可用')
         return false
+      } finally {
+        if (qualityGateRequestRef.current === requestId) setQualityGateChecking(false)
       }
     },
     [qualityGateClient]
@@ -400,6 +411,7 @@ export function useVersionCenterState() {
     operationPollError,
     performAction,
     qualityGateError,
+    qualityGateChecking,
     qualityGateSummary,
     refresh,
     refreshing,

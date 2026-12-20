@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect } from 'playwright/test'
-import { chooseUIDesignMode } from './devUIDesignNavigation.mjs'
+import { chooseUIDesignMode, chooseUIDesignReading } from './devUIDesignNavigation.mjs'
 import { chooseSelectOption } from './selectControlActions.mjs'
 
 const design = '/__dev/ui-design'
@@ -35,8 +35,9 @@ function observeFrameRequests(page) {
     if (
       /^\/(?:rpc|templates|__dev\/api)(?:\/|$)/u.test(url.pathname) &&
       request.frame().url().includes('/erp-design-preview.html')
-    )
+    ) {
       requests.push(url.pathname)
+    }
   })
   return requests
 }
@@ -46,8 +47,9 @@ async function assertNoHorizontalOverflow(scope) {
     content: node.scrollWidth,
     viewport: node.clientWidth,
   }))
-  if (dimensions.content > dimensions.viewport + 1)
+  if (dimensions.content > dimensions.viewport + 1) {
     throw new Error(`预览发生横向溢出 ${JSON.stringify(dimensions)}`)
+  }
 }
 
 export function createDevERPDesignPreviewScenarios({ assert }) {
@@ -151,8 +153,7 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
         assert.deepEqual(await views.getByRole('tab').allTextContents(), [
           '可交互设计',
           '组件样例',
-          '设计说明',
-          '设计依据',
+          '设计规范',
         ])
         await at(frame, '/erp/dashboard')
         await frame.getByText('演示管理员', { exact: true }).first().waitFor()
@@ -183,6 +184,8 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
         assert.equal(location(page).get('erp'), purchase)
         await tab(page, '组件样例').click()
         await page.getByText('组件使用指南', { exact: true }).first().waitFor()
+        await chooseUIDesignReading(page, '设计说明')
+        await chooseUIDesignReading(page, '设计依据')
         await tab(page, '可交互设计').click()
         await at(frame, purchase)
         const blocked = await frame.locator('html').evaluate(async (node) => {
@@ -417,7 +420,7 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
         await button(frame, /账号菜单[：:]/u).click()
         await frame.getByRole('menuitem', { name: /退出登录/u }).click()
         await at(frame, '/admin-login')
-        const origin = new URL(page.url()).origin
+        const { origin } = new URL(page.url())
         await page.goto(origin + loginBookmark(warehouse))
         await at(frame, '/admin-login')
         await button(page, '演示账号').click()

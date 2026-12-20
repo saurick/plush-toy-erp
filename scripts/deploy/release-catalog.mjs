@@ -15,6 +15,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { GITLAB_DELIVERY_PROJECT, gitlabImageRepository } from "../lib/gitlab-project.mjs";
 import { sha256File } from "../lib/file-digest.mjs";
 import {
   STRICT_RECEIPT_SCHEMA,
@@ -26,8 +27,6 @@ const SHA_PATTERN = /^[0-9a-f]{40}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 const DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/u;
 const VERSION_PATTERN = /^[0-9A-Za-z](?:[0-9A-Za-z._-]{0,62}[0-9A-Za-z])?$/u;
-const REGISTRY_REPOSITORY_PATTERN =
-  /^ghcr\.io\/[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\/[a-z0-9](?:[a-z0-9._/-]*[a-z0-9])?$/u;
 
 export { sha256File };
 
@@ -323,9 +322,7 @@ export function validateReleaseManifest(manifest) {
     manifest?.strict?.status !== "passed" ||
     !SHA256_PATTERN.test(String(manifest?.strict?.fingerprint || "")) ||
     !SHA256_PATTERN.test(String(manifest?.strict?.receiptSha256 || "")) ||
-    !REGISTRY_REPOSITORY_PATTERN.test(
-      `ghcr.io/${String(manifest?.strict?.provenance?.repository || "")}`,
-    ) ||
+    manifest?.strict?.provenance?.repository !== GITLAB_DELIVERY_PROJECT ||
     !/^\d+$/u.test(String(manifest?.strict?.provenance?.runId || "")) ||
     !/^\d+$/u.test(String(manifest?.strict?.provenance?.runAttempt || "")) ||
     !SHA256_PATTERN.test(String(manifest?.artifact?.manifestSha256 || "")) ||
@@ -340,12 +337,16 @@ export function validateReleaseManifest(manifest) {
     throw new Error("release manifest contract is invalid");
   }
   validateStrictManifestEvidence(manifest);
+  // 已签发的历史清单保留原始地址和摘要，只接受同一项目的整套历史记录。
+  const historical = manifest.images.every(
+    (image) => image?.repository === `ghcr.io/${GITLAB_DELIVERY_PROJECT}-${image?.kind}`,
+  );
   const kinds = new Set();
   for (const image of manifest.images) {
     if (
       !["server", "web"].includes(image?.kind) ||
       kinds.has(image.kind) ||
-      !REGISTRY_REPOSITORY_PATTERN.test(String(image?.repository || "")) ||
+      (!historical && image?.repository !== gitlabImageRepository(image.kind)) ||
       !DIGEST_PATTERN.test(String(image?.digest || "")) ||
       image?.ref !== `${image.repository}@${image.digest}` ||
       !DIGEST_PATTERN.test(String(image?.sourceContentId || ""))
@@ -441,6 +442,10 @@ export function buildReleaseManifest({
     rehearsalReceipt,
     rehearsalReceiptSha256,
   });
+  if (!Array.isArray(images) || images.some((image) =>
+    image?.repository !== gitlabImageRepository(image?.kind))) {
+    throw new Error("new release images must use the GitLab project registry");
+  }
   return validateReleaseManifest({
     passed: true,
     version,
@@ -558,7 +563,7 @@ function printHelp() {
 
 This verifier is provider-neutral. It validates immutable registry digests,
 exact-SHA strict evidence and manifest identity; it does not contact GitHub,
-GHCR or a deployment target.`);
+a container registry or a deployment target.`);
 }
 
 function main() {

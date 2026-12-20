@@ -6,6 +6,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { buildAffectedPlan, collectChangedFiles } from "./affected.mjs";
+import { runGit } from "./lib/git-range.mjs";
 import { CUSTOMER_ROLE_HANDBOOK_TEST } from "./lib/customer-role-handbook.mjs";
 
 const MODES = new Set(["affected", "docs", "full"]);
@@ -29,8 +30,16 @@ export function isDocumentationOnlyCIChange(files) {
 const SCHEMA_OR_MIGRATION_PATH =
   /^(?:server\/internal\/data\/model\/(?:schema|ent|migrate)\/|server\/atlas\.hcl$)/u;
 
-function commandText(command) {
-  return [command.bin, ...(command.args || [])].join(" ");
+// Last independently verified complete main gate. Advancing this baseline
+// requires a green protected-main database gate and the reviewed SQL range.
+const MAIN_DATABASE_CHECKPOINT = "ceda561cc4349208665c8fd07f646e7045bb1e64";
+
+export function mainDatabaseRange(root, checkpoint = MAIN_DATABASE_CHECKPOINT) {
+  if (!/^[a-f0-9]{40}$/u.test(checkpoint) ||
+      runGit(root, ["merge-base", checkpoint, "HEAD"]).trim() !== checkpoint) {
+    throw new Error("CI database checkpoint is not an ancestor of HEAD");
+  }
+  return checkpoint + "..HEAD";
 }
 
 export function buildCIPlan({ files, mode, root = process.cwd() }) {
@@ -44,7 +53,6 @@ export function buildCIPlan({ files, mode, root = process.cwd() }) {
       "docs CI cannot cover code, configuration or generated database documentation",
     );
   }
-  const commandTexts = affected.commands.map(commandText);
   const full = mode === "full" || affected.localGate === "full";
   const changedWeb =
     mode !== "docs" && affected.changedFiles.some((file) => file.startsWith("web/"));
@@ -53,13 +61,14 @@ export function buildCIPlan({ files, mode, root = process.cwd() }) {
   const needsGo =
     full ||
     changedServer ||
-    affected.commands.some((command) => ["go", "make"].includes(command.bin));
+    affected.commands.some(({ bin, id }) => ["go", "make"].includes(bin) ||
+      ["business-consistency", "critical-pg-test", "public-contracts-sync", "public-contract-examples"].includes(id));
   const needsWeb =
     full ||
     changedWeb ||
     affected.commands.some(({ id, bin, args }) =>
       bin === "pnpm" ||
-      id === "public-contract-consumers" ||
+      ["public-contract-consumers", "business-consistency", "migration-contracts"].includes(id) ||
       args.some((arg) =>
         arg === CUSTOMER_ROLE_HANDBOOK_TEST || /^web\/.*\.test\.(?:cjs|js|mjs)$/u.test(arg),
       ),
@@ -69,7 +78,7 @@ export function buildCIPlan({ files, mode, root = process.cwd() }) {
   const needsAtlas =
     full ||
     makeData ||
-    affected.commands.some((command) => command.id === "db-guard");
+    affected.commands.some(({ id }) => ["db-guard", "critical-pg-test"].includes(id));
   const needsPostgres =
     full ||
     affected.commands.some((command) =>
@@ -142,8 +151,12 @@ function writeGitHubOutputs(file, plan) {
 }
 
 function main() {
-  const options = parseArgs(process.argv.slice(2));
   const root = path.resolve(import.meta.dirname, "../..");
+  if (process.argv.length === 3 && process.argv[2] === "--main-database-range") {
+    console.log(mainDatabaseRange(root));
+    return;
+  }
+  const options = parseArgs(process.argv.slice(2));
   const files = collectChangedFiles({ root, base: options.range });
   const plan = buildCIPlan({ files, mode: options.mode, root });
   if (options.out) {

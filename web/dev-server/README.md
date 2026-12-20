@@ -10,7 +10,7 @@
 
 | 模块 | 职责 |
 | --- | --- |
-| `devWorkbenchPlugins.mjs` | 聚合 development-serve 插件，供 `web/vite.shared.mjs` 单点注册 |
+| `devWorkbenchPlugins.mjs` | 供 ERP 和独立工作台的 Vite 开发入口按需加载，提供设计预览工厂和工作台服务插件 |
 | `devWebInstancePlugin.mjs` | 仅向 loopback GET 提供前端进程、启动配置摘要和实时恢复状态，供启动器核对重复启动；不提供停服或写操作接口 |
 | `devCustomerConfigPlugin.mjs` | 为本地客户调试提供受控配置和公开资源 |
 | `devCustomerImportDryRunPlugin.mjs` | 提供本机草稿创建、客户配置预检、Dry Run、runtime manifest 和发布准备读回 |
@@ -48,7 +48,7 @@
 
 - Vite 插件只在 `command=serve` 且 `mode=development` 时注册。本机独立工作台复用开发工具 Bridge，实例摘要标识为 `plush-workbench-dev`，启动只依赖工作台自身和专用库。测试部署的独立工作台复用工具 middleware，使用自己的静态制品、登录与就绪边界。
 - 工作台登录页与全部页面统一使用 `/favicon-dev.svg` 的紫底白色闪电，不按路由切换图标。独立部署时，图标可在登录前通过受信 HTTPS 代理读取；其他工具资源和 API 仍要求工作台会话。
-- 正式 ERP、移动端、产品配置和 Server runtime 不得依赖本目录。
+- 正式 ERP、移动端、产品配置和 Server runtime 不得依赖本目录。ERP 的 Vite 配置只在开发模式加载文档插件，设计预览服务仅在开发服务器注册。生产 Web 构建不依赖工作台文档清单或开发服务源码。
 - 浏览器不得提交任意命令、路径、DSN、目标、SSH 参数或环境变量；写操作必须使用固定动作、幂等、确认、审计和读回。
 
 ### 需求变更台账

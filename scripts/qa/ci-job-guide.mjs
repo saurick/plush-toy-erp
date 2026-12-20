@@ -93,6 +93,7 @@ function diagnosticsFor(guide) {
         [
           `output/ci/${shard}-lanes/${lane}.json`,
           ...(definition.webBuild ? ["web/build/"] : []),
+          ...(lane === "critical_postgres" ? ["output/ci/critical-postgres.json"] : []),
         ],
         "scripts/qa/ci-quality-stage-lane.mjs",
         [
@@ -130,7 +131,7 @@ function diagnosticsFor(guide) {
       environment:
         "Node / gitleaks 版本与仓库身份正确，before/base SHA 可读；main 按实际路径选择 docs/full，MR 使用 affected。",
       steps: [
-        "依据 source / before SHA / MR base 计算本次改动范围。",
+        "按推送或合并请求的基线选测。主干完整检查另从已核验的数据库检查点覆盖之前未通过的迁移。",
         "main 从已审计检查点扫描到本次 SHA，MR 使用可信 diff base；只读取 Git 对象和基线规则。",
         "检查 diff/log，生成计划和信任回执；完整汇总重新核对历史范围、规则对象和 digest。",
       ],
@@ -324,16 +325,16 @@ const RAW_CI_JOB_GUIDES = [
   },
   {
     name: "quality_web_checks",
-    label: "Web 代码检查",
-    summary: "运行前端静态检查和自动化测试，不执行生产构建。",
-    checks: ["ESLint", "Stylelint", "Web 自动化测试"],
+    label: "Web 自动化测试",
+    summary: "运行前端自动化测试，生成测试报告和行覆盖率。",
+    checks: ["Web 自动化测试", "测试报告与覆盖率"],
     outcome: "生成 Web checks 分片回执。",
   },
   {
     name: "quality_web_build",
-    label: "Web 生产构建",
-    summary: "生成生产前端，并确认 DEV 工作台不会进入正式构建产物。",
-    checks: ["生产构建", "DEV / production 边界"],
+    label: "Web 静态检查与生产构建",
+    summary: "先检查代码与样式，再生成生产前端并核实工作台隔离。",
+    checks: ["ESLint", "Stylelint", "生产构建", "DEV / production 边界"],
     outcome: "生成 Web build 回执与可复用构建产物。",
   },
   {
@@ -353,7 +354,7 @@ const RAW_CI_JOB_GUIDES = [
   {
     name: "quality_server_test_build",
     label: "Server 测试与构建",
-    summary: "等待三个数据库检查清理完成后运行 Go 测试与构建，覆盖 Chromium PDF 集成；此时浏览器可独立就绪。",
+    summary: "等待三个数据库检查清理完成后运行 Go 测试与构建，覆盖 Chromium PDF 集成。浏览器还需等待资源检查结束。",
     checks: ["Go 测试", "PDF Chromium 集成", "Server 构建"],
     outcome: "生成 Server test/build 分片回执。",
   },
@@ -367,7 +368,7 @@ const RAW_CI_JOB_GUIDES = [
   {
     name: "quality_browser 1/2",
     label: "浏览器主路径检查",
-    summary: "复用同一 SHA 的 Web 构建；等待 Schema、升级与关键 PostgreSQL Job 清理，避免 Docker 网络拆除干扰本机请求，再验证入口、响应式边界和打印主路径。",
+    summary: "复用同一 SHA 的 Web 构建；等待 Schema、升级、关键 PostgreSQL 和资源作业清理，避免 Docker 网络拆除干扰本机请求，再验证入口、响应式边界和打印主路径。",
     checks: ["桌面与移动入口", "打印中心预览", "浏览器与端口清理"],
     outcome: "生成 Browser 场景分片回执。",
   },

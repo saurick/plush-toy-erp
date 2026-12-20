@@ -800,3 +800,26 @@ printf '%s\\n' "$database_status|$active_config_state|$migration_version|$active
     }
   }
 });
+
+test("public identity is checked after the real migration readback even when providers match", () => {
+  const script = REMOTE_TARGET_PREFLIGHT_SCRIPT;
+  const start = script.indexOf('if [[ "$public_entry_status" == pending ]]');
+  assert(start > script.indexOf("preflight_stage database"));
+  const check = script.slice(start, script.indexOf("preflight_stage report"));
+  for (const database of ["plush_erp_demo_v1", "plush_erp_customer_test_v1"]) {
+    const result = spawnSync("bash", ["-s"], { encoding: "utf8", input: `set -euo pipefail
+public_entry_status=pending
+database=${database}
+public_endpoint=https://demo.yoyoosun.net
+server_sha=${SHA}
+migration_version=20260728100514
+block() { echo "$1"; }
+verify_release_runtime_identity() {
+  [[ "$1" == "$public_endpoint" && "$2" == plush_erp_demo_v1 && "$3" == "$server_sha" && "$4" == 20260728100514 ]]
+}
+${check}
+echo "$public_entry_status"` });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), database === "plush_erp_demo_v1" ? "passed" : "target_public_entry_runtime_mismatch\nblocked");
+  }
+});

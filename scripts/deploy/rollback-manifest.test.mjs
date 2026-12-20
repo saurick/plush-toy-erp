@@ -42,6 +42,7 @@ function preflight(runtimeSha = FROM_SHA, blockers = []) {
     remote: {
       runtime: {
         serverSha: runtimeSha,
+        migrationVersion: "20260729000000",
         serverHealth: "passed",
         serverReady: "passed",
         webHealth: "passed",
@@ -127,4 +128,21 @@ test("rollback qualification preserves target preflight blockers", () => {
   });
   assert.equal(manifest.status, "blocked");
   assert.deepEqual(manifest.blockers, ["target_disk_capacity_low"]);
+});
+
+test("rollback blocks a missing or drifted live migration even for identical manifests", () => {
+  for (const value of [undefined, "unknown", "20260729000001"]) {
+    const actual = preflight();
+    actual.remote.runtime.migrationVersion = value;
+    const plan = buildRollbackManifest({
+      operationId: OPERATION_ID,
+      currentReleaseManifest: release(FROM_SHA),
+      currentReleaseManifestSha256: "5".repeat(64),
+      targetReleaseManifest: release(TO_SHA),
+      targetReleaseManifestSha256: "6".repeat(64),
+      targetPreflight: actual, ancestry: ancestry(),
+    });
+    assert.equal(plan.status, "blocked");
+    assert.deepEqual(plan.blockers, ["rollback_runtime_migration_mismatch"]);
+  }
 });
