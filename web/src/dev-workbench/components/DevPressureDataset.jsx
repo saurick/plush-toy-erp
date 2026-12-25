@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Typography } from 'antd'
+import { DiagramHeading } from '@/common/components/diagram/DiagramNotationHelp.jsx'
 import Select from '@/common/components/select/AppSelect'
 import {
   comparePressureScale,
@@ -192,6 +193,7 @@ export default function DevPressureDataset({ report, reports }) {
             张历史单），主段混合操作吞吐变化 {percentage(comparison.throughput)}
             。
           </p>
+          <DiagramHeading title="不同数据规模的混合操作吞吐" notation="bars" section />
           <div
             className="erp-dev-pressure-bars"
             role="img"

@@ -58,6 +58,7 @@ import (
 	"server/internal/data/model/ent/productionwipevent"
 	"server/internal/data/model/ent/productionwipoutsourcingallocation"
 	"server/internal/data/model/ent/productsku"
+	"server/internal/data/model/ent/purchaseinvoicecheck"
 	"server/internal/data/model/ent/purchaseorder"
 	"server/internal/data/model/ent/purchaseorderitem"
 	"server/internal/data/model/ent/purchasereceipt"
@@ -156,6 +157,7 @@ const (
 	TypeProductionWIPBatch                 = "ProductionWIPBatch"
 	TypeProductionWIPEvent                 = "ProductionWIPEvent"
 	TypeProductionWIPOutsourcingAllocation = "ProductionWIPOutsourcingAllocation"
+	TypePurchaseInvoiceCheck               = "PurchaseInvoiceCheck"
 	TypePurchaseOrder                      = "PurchaseOrder"
 	TypePurchaseOrderItem                  = "PurchaseOrderItem"
 	TypePurchaseReceipt                    = "PurchaseReceipt"
@@ -79209,12 +79211,812 @@ func (m *ProductionWIPOutsourcingAllocationMutation) ResetEdge(name string) erro
 	return fmt.Errorf("unknown ProductionWIPOutsourcingAllocation edge %s", name)
 }
 
+// PurchaseInvoiceCheckMutation represents an operation that mutates the PurchaseInvoiceCheck nodes in the graph.
+type PurchaseInvoiceCheckMutation struct {
+	config
+	op              Op
+	typ             string
+	id              *int
+	revision        *int
+	addrevision     *int
+	created_at      *time.Time
+	idempotency_key *string
+	payload_hash    *string
+	snapshot        *map[string]interface{}
+	clearedFields   map[string]struct{}
+	receipt         *int
+	clearedreceipt  bool
+	operator        *int
+	clearedoperator bool
+	done            bool
+	oldValue        func(context.Context) (*PurchaseInvoiceCheck, error)
+	predicates      []predicate.PurchaseInvoiceCheck
+}
+
+var _ ent.Mutation = (*PurchaseInvoiceCheckMutation)(nil)
+
+// purchaseinvoicecheckOption allows management of the mutation configuration using functional options.
+type purchaseinvoicecheckOption func(*PurchaseInvoiceCheckMutation)
+
+// newPurchaseInvoiceCheckMutation creates new mutation for the PurchaseInvoiceCheck entity.
+func newPurchaseInvoiceCheckMutation(c config, op Op, opts ...purchaseinvoicecheckOption) *PurchaseInvoiceCheckMutation {
+	m := &PurchaseInvoiceCheckMutation{
+		config:        c,
+		op:            op,
+		typ:           TypePurchaseInvoiceCheck,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withPurchaseInvoiceCheckID sets the ID field of the mutation.
+func withPurchaseInvoiceCheckID(id int) purchaseinvoicecheckOption {
+	return func(m *PurchaseInvoiceCheckMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *PurchaseInvoiceCheck
+		)
+		m.oldValue = func(ctx context.Context) (*PurchaseInvoiceCheck, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().PurchaseInvoiceCheck.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withPurchaseInvoiceCheck sets the old PurchaseInvoiceCheck of the mutation.
+func withPurchaseInvoiceCheck(node *PurchaseInvoiceCheck) purchaseinvoicecheckOption {
+	return func(m *PurchaseInvoiceCheckMutation) {
+		m.oldValue = func(context.Context) (*PurchaseInvoiceCheck, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m PurchaseInvoiceCheckMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m PurchaseInvoiceCheckMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *PurchaseInvoiceCheckMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *PurchaseInvoiceCheckMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().PurchaseInvoiceCheck.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetReceiptID sets the "receipt_id" field.
+func (m *PurchaseInvoiceCheckMutation) SetReceiptID(i int) {
+	m.receipt = &i
+}
+
+// ReceiptID returns the value of the "receipt_id" field in the mutation.
+func (m *PurchaseInvoiceCheckMutation) ReceiptID() (r int, exists bool) {
+	v := m.receipt
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReceiptID returns the old "receipt_id" field's value of the PurchaseInvoiceCheck entity.
+// If the PurchaseInvoiceCheck object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PurchaseInvoiceCheckMutation) OldReceiptID(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReceiptID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReceiptID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReceiptID: %w", err)
+	}
+	return oldValue.ReceiptID, nil
+}
+
+// ResetReceiptID resets all changes to the "receipt_id" field.
+func (m *PurchaseInvoiceCheckMutation) ResetReceiptID() {
+	m.receipt = nil
+}
+
+// SetRevision sets the "revision" field.
+func (m *PurchaseInvoiceCheckMutation) SetRevision(i int) {
+	m.revision = &i
+	m.addrevision = nil
+}
+
+// Revision returns the value of the "revision" field in the mutation.
+func (m *PurchaseInvoiceCheckMutation) Revision() (r int, exists bool) {
+	v := m.revision
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevision returns the old "revision" field's value of the PurchaseInvoiceCheck entity.
+// If the PurchaseInvoiceCheck object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PurchaseInvoiceCheckMutation) OldRevision(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevision is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevision requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevision: %w", err)
+	}
+	return oldValue.Revision, nil
+}
+
+// AddRevision adds i to the "revision" field.
+func (m *PurchaseInvoiceCheckMutation) AddRevision(i int) {
+	if m.addrevision != nil {
+		*m.addrevision += i
+	} else {
+		m.addrevision = &i
+	}
+}
+
+// AddedRevision returns the value that was added to the "revision" field in this mutation.
+func (m *PurchaseInvoiceCheckMutation) AddedRevision() (r int, exists bool) {
+	v := m.addrevision
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRevision resets all changes to the "revision" field.
+func (m *PurchaseInvoiceCheckMutation) ResetRevision() {
+	m.revision = nil
+	m.addrevision = nil
+}
+
+// SetCreatedBy sets the "created_by" field.
+func (m *PurchaseInvoiceCheckMutation) SetCreatedBy(i int) {
+	m.operator = &i
+}
+
+// CreatedBy returns the value of the "created_by" field in the mutation.
+func (m *PurchaseInvoiceCheckMutation) CreatedBy() (r int, exists bool) {
+	v := m.operator
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedBy returns the old "created_by" field's value of the PurchaseInvoiceCheck entity.
+// If the PurchaseInvoiceCheck object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PurchaseInvoiceCheckMutation) OldCreatedBy(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedBy: %w", err)
+	}
+	return oldValue.CreatedBy, nil
+}
+
+// ResetCreatedBy resets all changes to the "created_by" field.
+func (m *PurchaseInvoiceCheckMutation) ResetCreatedBy() {
+	m.operator = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *PurchaseInvoiceCheckMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *PurchaseInvoiceCheckMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the PurchaseInvoiceCheck entity.
+// If the PurchaseInvoiceCheck object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PurchaseInvoiceCheckMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *PurchaseInvoiceCheckMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetIdempotencyKey sets the "idempotency_key" field.
+func (m *PurchaseInvoiceCheckMutation) SetIdempotencyKey(s string) {
+	m.idempotency_key = &s
+}
+
+// IdempotencyKey returns the value of the "idempotency_key" field in the mutation.
+func (m *PurchaseInvoiceCheckMutation) IdempotencyKey() (r string, exists bool) {
+	v := m.idempotency_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIdempotencyKey returns the old "idempotency_key" field's value of the PurchaseInvoiceCheck entity.
+// If the PurchaseInvoiceCheck object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PurchaseInvoiceCheckMutation) OldIdempotencyKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIdempotencyKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIdempotencyKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIdempotencyKey: %w", err)
+	}
+	return oldValue.IdempotencyKey, nil
+}
+
+// ResetIdempotencyKey resets all changes to the "idempotency_key" field.
+func (m *PurchaseInvoiceCheckMutation) ResetIdempotencyKey() {
+	m.idempotency_key = nil
+}
+
+// SetPayloadHash sets the "payload_hash" field.
+func (m *PurchaseInvoiceCheckMutation) SetPayloadHash(s string) {
+	m.payload_hash = &s
+}
+
+// PayloadHash returns the value of the "payload_hash" field in the mutation.
+func (m *PurchaseInvoiceCheckMutation) PayloadHash() (r string, exists bool) {
+	v := m.payload_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPayloadHash returns the old "payload_hash" field's value of the PurchaseInvoiceCheck entity.
+// If the PurchaseInvoiceCheck object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PurchaseInvoiceCheckMutation) OldPayloadHash(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPayloadHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPayloadHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPayloadHash: %w", err)
+	}
+	return oldValue.PayloadHash, nil
+}
+
+// ResetPayloadHash resets all changes to the "payload_hash" field.
+func (m *PurchaseInvoiceCheckMutation) ResetPayloadHash() {
+	m.payload_hash = nil
+}
+
+// SetSnapshot sets the "snapshot" field.
+func (m *PurchaseInvoiceCheckMutation) SetSnapshot(value map[string]interface{}) {
+	m.snapshot = &value
+}
+
+// Snapshot returns the value of the "snapshot" field in the mutation.
+func (m *PurchaseInvoiceCheckMutation) Snapshot() (r map[string]interface{}, exists bool) {
+	v := m.snapshot
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSnapshot returns the old "snapshot" field's value of the PurchaseInvoiceCheck entity.
+// If the PurchaseInvoiceCheck object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PurchaseInvoiceCheckMutation) OldSnapshot(ctx context.Context) (v map[string]interface{}, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSnapshot is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSnapshot requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSnapshot: %w", err)
+	}
+	return oldValue.Snapshot, nil
+}
+
+// ResetSnapshot resets all changes to the "snapshot" field.
+func (m *PurchaseInvoiceCheckMutation) ResetSnapshot() {
+	m.snapshot = nil
+}
+
+// ClearReceipt clears the "receipt" edge to the PurchaseReceipt entity.
+func (m *PurchaseInvoiceCheckMutation) ClearReceipt() {
+	m.clearedreceipt = true
+	m.clearedFields[purchaseinvoicecheck.FieldReceiptID] = struct{}{}
+}
+
+// ReceiptCleared reports if the "receipt" edge to the PurchaseReceipt entity was cleared.
+func (m *PurchaseInvoiceCheckMutation) ReceiptCleared() bool {
+	return m.clearedreceipt
+}
+
+// ReceiptIDs returns the "receipt" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ReceiptID instead. It exists only for internal usage by the builders.
+func (m *PurchaseInvoiceCheckMutation) ReceiptIDs() (ids []int) {
+	if id := m.receipt; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetReceipt resets all changes to the "receipt" edge.
+func (m *PurchaseInvoiceCheckMutation) ResetReceipt() {
+	m.receipt = nil
+	m.clearedreceipt = false
+}
+
+// SetOperatorID sets the "operator" edge to the AdminUser entity by id.
+func (m *PurchaseInvoiceCheckMutation) SetOperatorID(id int) {
+	m.operator = &id
+}
+
+// ClearOperator clears the "operator" edge to the AdminUser entity.
+func (m *PurchaseInvoiceCheckMutation) ClearOperator() {
+	m.clearedoperator = true
+	m.clearedFields[purchaseinvoicecheck.FieldCreatedBy] = struct{}{}
+}
+
+// OperatorCleared reports if the "operator" edge to the AdminUser entity was cleared.
+func (m *PurchaseInvoiceCheckMutation) OperatorCleared() bool {
+	return m.clearedoperator
+}
+
+// OperatorID returns the "operator" edge ID in the mutation.
+func (m *PurchaseInvoiceCheckMutation) OperatorID() (id int, exists bool) {
+	if m.operator != nil {
+		return *m.operator, true
+	}
+	return
+}
+
+// OperatorIDs returns the "operator" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// OperatorID instead. It exists only for internal usage by the builders.
+func (m *PurchaseInvoiceCheckMutation) OperatorIDs() (ids []int) {
+	if id := m.operator; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetOperator resets all changes to the "operator" edge.
+func (m *PurchaseInvoiceCheckMutation) ResetOperator() {
+	m.operator = nil
+	m.clearedoperator = false
+}
+
+// Where appends a list predicates to the PurchaseInvoiceCheckMutation builder.
+func (m *PurchaseInvoiceCheckMutation) Where(ps ...predicate.PurchaseInvoiceCheck) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the PurchaseInvoiceCheckMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *PurchaseInvoiceCheckMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.PurchaseInvoiceCheck, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *PurchaseInvoiceCheckMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *PurchaseInvoiceCheckMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (PurchaseInvoiceCheck).
+func (m *PurchaseInvoiceCheckMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *PurchaseInvoiceCheckMutation) Fields() []string {
+	fields := make([]string, 0, 7)
+	if m.receipt != nil {
+		fields = append(fields, purchaseinvoicecheck.FieldReceiptID)
+	}
+	if m.revision != nil {
+		fields = append(fields, purchaseinvoicecheck.FieldRevision)
+	}
+	if m.operator != nil {
+		fields = append(fields, purchaseinvoicecheck.FieldCreatedBy)
+	}
+	if m.created_at != nil {
+		fields = append(fields, purchaseinvoicecheck.FieldCreatedAt)
+	}
+	if m.idempotency_key != nil {
+		fields = append(fields, purchaseinvoicecheck.FieldIdempotencyKey)
+	}
+	if m.payload_hash != nil {
+		fields = append(fields, purchaseinvoicecheck.FieldPayloadHash)
+	}
+	if m.snapshot != nil {
+		fields = append(fields, purchaseinvoicecheck.FieldSnapshot)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *PurchaseInvoiceCheckMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case purchaseinvoicecheck.FieldReceiptID:
+		return m.ReceiptID()
+	case purchaseinvoicecheck.FieldRevision:
+		return m.Revision()
+	case purchaseinvoicecheck.FieldCreatedBy:
+		return m.CreatedBy()
+	case purchaseinvoicecheck.FieldCreatedAt:
+		return m.CreatedAt()
+	case purchaseinvoicecheck.FieldIdempotencyKey:
+		return m.IdempotencyKey()
+	case purchaseinvoicecheck.FieldPayloadHash:
+		return m.PayloadHash()
+	case purchaseinvoicecheck.FieldSnapshot:
+		return m.Snapshot()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *PurchaseInvoiceCheckMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case purchaseinvoicecheck.FieldReceiptID:
+		return m.OldReceiptID(ctx)
+	case purchaseinvoicecheck.FieldRevision:
+		return m.OldRevision(ctx)
+	case purchaseinvoicecheck.FieldCreatedBy:
+		return m.OldCreatedBy(ctx)
+	case purchaseinvoicecheck.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case purchaseinvoicecheck.FieldIdempotencyKey:
+		return m.OldIdempotencyKey(ctx)
+	case purchaseinvoicecheck.FieldPayloadHash:
+		return m.OldPayloadHash(ctx)
+	case purchaseinvoicecheck.FieldSnapshot:
+		return m.OldSnapshot(ctx)
+	}
+	return nil, fmt.Errorf("unknown PurchaseInvoiceCheck field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PurchaseInvoiceCheckMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case purchaseinvoicecheck.FieldReceiptID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReceiptID(v)
+		return nil
+	case purchaseinvoicecheck.FieldRevision:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevision(v)
+		return nil
+	case purchaseinvoicecheck.FieldCreatedBy:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedBy(v)
+		return nil
+	case purchaseinvoicecheck.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case purchaseinvoicecheck.FieldIdempotencyKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIdempotencyKey(v)
+		return nil
+	case purchaseinvoicecheck.FieldPayloadHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPayloadHash(v)
+		return nil
+	case purchaseinvoicecheck.FieldSnapshot:
+		v, ok := value.(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSnapshot(v)
+		return nil
+	}
+	return fmt.Errorf("unknown PurchaseInvoiceCheck field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *PurchaseInvoiceCheckMutation) AddedFields() []string {
+	var fields []string
+	if m.addrevision != nil {
+		fields = append(fields, purchaseinvoicecheck.FieldRevision)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *PurchaseInvoiceCheckMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case purchaseinvoicecheck.FieldRevision:
+		return m.AddedRevision()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PurchaseInvoiceCheckMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case purchaseinvoicecheck.FieldRevision:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRevision(v)
+		return nil
+	}
+	return fmt.Errorf("unknown PurchaseInvoiceCheck numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *PurchaseInvoiceCheckMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *PurchaseInvoiceCheckMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *PurchaseInvoiceCheckMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown PurchaseInvoiceCheck nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *PurchaseInvoiceCheckMutation) ResetField(name string) error {
+	switch name {
+	case purchaseinvoicecheck.FieldReceiptID:
+		m.ResetReceiptID()
+		return nil
+	case purchaseinvoicecheck.FieldRevision:
+		m.ResetRevision()
+		return nil
+	case purchaseinvoicecheck.FieldCreatedBy:
+		m.ResetCreatedBy()
+		return nil
+	case purchaseinvoicecheck.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case purchaseinvoicecheck.FieldIdempotencyKey:
+		m.ResetIdempotencyKey()
+		return nil
+	case purchaseinvoicecheck.FieldPayloadHash:
+		m.ResetPayloadHash()
+		return nil
+	case purchaseinvoicecheck.FieldSnapshot:
+		m.ResetSnapshot()
+		return nil
+	}
+	return fmt.Errorf("unknown PurchaseInvoiceCheck field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *PurchaseInvoiceCheckMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.receipt != nil {
+		edges = append(edges, purchaseinvoicecheck.EdgeReceipt)
+	}
+	if m.operator != nil {
+		edges = append(edges, purchaseinvoicecheck.EdgeOperator)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *PurchaseInvoiceCheckMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case purchaseinvoicecheck.EdgeReceipt:
+		if id := m.receipt; id != nil {
+			return []ent.Value{*id}
+		}
+	case purchaseinvoicecheck.EdgeOperator:
+		if id := m.operator; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *PurchaseInvoiceCheckMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *PurchaseInvoiceCheckMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *PurchaseInvoiceCheckMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedreceipt {
+		edges = append(edges, purchaseinvoicecheck.EdgeReceipt)
+	}
+	if m.clearedoperator {
+		edges = append(edges, purchaseinvoicecheck.EdgeOperator)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *PurchaseInvoiceCheckMutation) EdgeCleared(name string) bool {
+	switch name {
+	case purchaseinvoicecheck.EdgeReceipt:
+		return m.clearedreceipt
+	case purchaseinvoicecheck.EdgeOperator:
+		return m.clearedoperator
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *PurchaseInvoiceCheckMutation) ClearEdge(name string) error {
+	switch name {
+	case purchaseinvoicecheck.EdgeReceipt:
+		m.ClearReceipt()
+		return nil
+	case purchaseinvoicecheck.EdgeOperator:
+		m.ClearOperator()
+		return nil
+	}
+	return fmt.Errorf("unknown PurchaseInvoiceCheck unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *PurchaseInvoiceCheckMutation) ResetEdge(name string) error {
+	switch name {
+	case purchaseinvoicecheck.EdgeReceipt:
+		m.ResetReceipt()
+		return nil
+	case purchaseinvoicecheck.EdgeOperator:
+		m.ResetOperator()
+		return nil
+	}
+	return fmt.Errorf("unknown PurchaseInvoiceCheck edge %s", name)
+}
+
 // PurchaseOrderMutation represents an operation that mutates the PurchaseOrder nodes in the graph.
 type PurchaseOrderMutation struct {
 	config
 	op                                  Op
 	typ                                 string
 	id                                  *int
+	purchase_purpose                    *string
 	purchase_order_no                   *string
 	currency                            *string
 	payment_term_days                   *int
@@ -79399,6 +80201,55 @@ func (m *PurchaseOrderMutation) EngineeringMaterialRequestIDCleared() bool {
 func (m *PurchaseOrderMutation) ResetEngineeringMaterialRequestID() {
 	m.engineering_material_request = nil
 	delete(m.clearedFields, purchaseorder.FieldEngineeringMaterialRequestID)
+}
+
+// SetPurchasePurpose sets the "purchase_purpose" field.
+func (m *PurchaseOrderMutation) SetPurchasePurpose(s string) {
+	m.purchase_purpose = &s
+}
+
+// PurchasePurpose returns the value of the "purchase_purpose" field in the mutation.
+func (m *PurchaseOrderMutation) PurchasePurpose() (r string, exists bool) {
+	v := m.purchase_purpose
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPurchasePurpose returns the old "purchase_purpose" field's value of the PurchaseOrder entity.
+// If the PurchaseOrder object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PurchaseOrderMutation) OldPurchasePurpose(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPurchasePurpose is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPurchasePurpose requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPurchasePurpose: %w", err)
+	}
+	return oldValue.PurchasePurpose, nil
+}
+
+// ClearPurchasePurpose clears the value of the "purchase_purpose" field.
+func (m *PurchaseOrderMutation) ClearPurchasePurpose() {
+	m.purchase_purpose = nil
+	m.clearedFields[purchaseorder.FieldPurchasePurpose] = struct{}{}
+}
+
+// PurchasePurposeCleared returns if the "purchase_purpose" field was cleared in this mutation.
+func (m *PurchaseOrderMutation) PurchasePurposeCleared() bool {
+	_, ok := m.clearedFields[purchaseorder.FieldPurchasePurpose]
+	return ok
+}
+
+// ResetPurchasePurpose resets all changes to the "purchase_purpose" field.
+func (m *PurchaseOrderMutation) ResetPurchasePurpose() {
+	m.purchase_purpose = nil
+	delete(m.clearedFields, purchaseorder.FieldPurchasePurpose)
 }
 
 // SetPurchaseOrderNo sets the "purchase_order_no" field.
@@ -80677,9 +81528,12 @@ func (m *PurchaseOrderMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PurchaseOrderMutation) Fields() []string {
-	fields := make([]string, 0, 25)
+	fields := make([]string, 0, 26)
 	if m.engineering_material_request != nil {
 		fields = append(fields, purchaseorder.FieldEngineeringMaterialRequestID)
+	}
+	if m.purchase_purpose != nil {
+		fields = append(fields, purchaseorder.FieldPurchasePurpose)
 	}
 	if m.purchase_order_no != nil {
 		fields = append(fields, purchaseorder.FieldPurchaseOrderNo)
@@ -80763,6 +81617,8 @@ func (m *PurchaseOrderMutation) Field(name string) (ent.Value, bool) {
 	switch name {
 	case purchaseorder.FieldEngineeringMaterialRequestID:
 		return m.EngineeringMaterialRequestID()
+	case purchaseorder.FieldPurchasePurpose:
+		return m.PurchasePurpose()
 	case purchaseorder.FieldPurchaseOrderNo:
 		return m.PurchaseOrderNo()
 	case purchaseorder.FieldSupplierID:
@@ -80822,6 +81678,8 @@ func (m *PurchaseOrderMutation) OldField(ctx context.Context, name string) (ent.
 	switch name {
 	case purchaseorder.FieldEngineeringMaterialRequestID:
 		return m.OldEngineeringMaterialRequestID(ctx)
+	case purchaseorder.FieldPurchasePurpose:
+		return m.OldPurchasePurpose(ctx)
 	case purchaseorder.FieldPurchaseOrderNo:
 		return m.OldPurchaseOrderNo(ctx)
 	case purchaseorder.FieldSupplierID:
@@ -80885,6 +81743,13 @@ func (m *PurchaseOrderMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetEngineeringMaterialRequestID(v)
+		return nil
+	case purchaseorder.FieldPurchasePurpose:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPurchasePurpose(v)
 		return nil
 	case purchaseorder.FieldPurchaseOrderNo:
 		v, ok := value.(string)
@@ -81126,6 +81991,9 @@ func (m *PurchaseOrderMutation) ClearedFields() []string {
 	if m.FieldCleared(purchaseorder.FieldEngineeringMaterialRequestID) {
 		fields = append(fields, purchaseorder.FieldEngineeringMaterialRequestID)
 	}
+	if m.FieldCleared(purchaseorder.FieldPurchasePurpose) {
+		fields = append(fields, purchaseorder.FieldPurchasePurpose)
+	}
 	if m.FieldCleared(purchaseorder.FieldPaymentTermDays) {
 		fields = append(fields, purchaseorder.FieldPaymentTermDays)
 	}
@@ -81191,6 +82059,9 @@ func (m *PurchaseOrderMutation) ClearField(name string) error {
 	case purchaseorder.FieldEngineeringMaterialRequestID:
 		m.ClearEngineeringMaterialRequestID()
 		return nil
+	case purchaseorder.FieldPurchasePurpose:
+		m.ClearPurchasePurpose()
+		return nil
 	case purchaseorder.FieldPaymentTermDays:
 		m.ClearPaymentTermDays()
 		return nil
@@ -81249,6 +82120,9 @@ func (m *PurchaseOrderMutation) ResetField(name string) error {
 	switch name {
 	case purchaseorder.FieldEngineeringMaterialRequestID:
 		m.ResetEngineeringMaterialRequestID()
+		return nil
+	case purchaseorder.FieldPurchasePurpose:
+		m.ResetPurchasePurpose()
 		return nil
 	case purchaseorder.FieldPurchaseOrderNo:
 		m.ResetPurchaseOrderNo()

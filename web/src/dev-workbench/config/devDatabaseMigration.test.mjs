@@ -70,9 +70,12 @@ test('preparation is available only for known pending migrations and a ready idl
 
 test('LAN access preserves readable state but cannot prepare migrations', () => {
   const value = { ...summary(), readOnly: true }
+  value.boundary.automaticApply = false
   assert.equal(validateDatabaseMigrationSummary(value), value)
   assert.equal(databaseMigrationPreparationAvailable(value), false)
   value.readOnly = false
+  assert.throws(() => validateDatabaseMigrationSummary(value), /迁移边界/u)
+  value.boundary.automaticApply = 'verified-structure'
   assert.equal(databaseMigrationPreparationAvailable(value), true)
   value.readOnly = 'false'
   assert.throws(() => validateDatabaseMigrationSummary(value), /返回结构无效/u)
@@ -348,7 +351,7 @@ function summary() {
       targetKey: 'shared-dev',
       arbitraryTargetAccepted: false,
       arbitraryCommandAccepted: false,
-      automaticApply: false,
+      automaticApply: 'verified-structure',
       automaticRetry: false,
       productionSupported: false,
     },

@@ -128,18 +128,18 @@ width: rect.width,
 background: style.backgroundColor,
 fontSize: style.fontSize,
           labelWeight: node.querySelector('.erp-task-reason__label') ? Number(getComputedStyle(node.querySelector('.erp-task-reason__label')).fontWeight) : null,
-          cardBackground: node.closest('.erp-task-card') ? getComputedStyle(node.closest('.erp-task-card')).backgroundColor : null,
+          cardBackground: node.closest('.erp-business-card') ? getComputedStyle(node.closest('.erp-business-card')).backgroundColor : null,
           lineHeight: style.lineHeight,
 padding: style.padding,
           danger: node.classList.contains('erp-task-reason--danger'),
           waiting: node.classList.contains('erp-task-reason--waiting'),
-          surface: getComputedStyle(node.closest('.mobile-progress-card, .mobile-task-card-list, .erp-task-card') || node.parentElement).backgroundColor,
+          surface: getComputedStyle(node.closest('.mobile-progress-card, .mobile-task-card-list, .erp-business-card') || node.parentElement).backgroundColor,
           overflow: node.scrollWidth - node.clientWidth,
           clipped: node.scrollHeight > node.clientHeight + 1,
           textOutside: [...range.getClientRects()].some((r) => r.left < rect.left - 1 || r.right > rect.right + 1 || r.bottom > rect.bottom + 1),
           lastInContent: node.parentElement.lastElementChild === node,
           afterSummary: rect.top >= node.previousElementSibling.getBoundingClientRect().bottom,
-          footerBeforeReason: Boolean(node.previousElementSibling.matches('.erp-task-card__footer, .erp-progress-attention-heading')),
+          footerBeforeReason: Boolean(node.previousElementSibling.matches('.erp-business-card__footer, .erp-progress-attention-heading')),
         }
       })
       const verifyReason = async (root, expected, view, width, id, showLabel = true) => {
@@ -190,37 +190,21 @@ padding: style.padding,
           await card.waitFor()
           const expected = item.id === 106 && !calendar ? ['受阻原因', '暂无可见说明', true] : expectedNotes.get(item.id)
           const toggle = card.locator('.erp-task-reason__toggle')
-          const expandable = !calendar && [104, 110].includes(item.id)
+          const longNoteVisible = !calendar && [104, 110].includes(item.id)
           const note = card.locator('.erp-task-reason__text')
           const saveNote = async (state) => {
             if (view !== 'risk' || item.id !== 104 || ![393, 320].includes(width)) return
             await card.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
             await page.screenshot({ path: path.join(outputDir, `risk-note-${themeMode}-${width}-${state}.png`), animations: 'disabled' })
           }
-          if (expandable) {
-            await toggle.waitFor({ timeout: 4000 })
-            assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-            assert.equal(await toggle.innerText(), '展开全文')
-            const button = await toggle.boundingBox()
-            assert(button.width >= 44 && button.height >= 44)
-            assert(await note.evaluate((node) => node.clientHeight <= 2 * parseFloat(getComputedStyle(node).lineHeight) + 1 && node.scrollHeight > node.clientHeight + 1))
-            await saveNote('initial')
-            await toggle.click()
-            assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
-            assert.equal(await toggle.innerText(), '收起')
-            assert(await note.evaluate((node) => node.scrollHeight <= node.clientHeight + 1))
-            await saveNote('expanded')
-          } else {
-            assert.equal(await toggle.count(), 0, '受阻、退回、撤回原因与短说明直接显示')
+          assert.equal(await toggle.count(), 0, '长短说明均直接显示')
+          if (longNoteVisible) {
+            await note.waitFor()
+            assert(await note.evaluate((node) => node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1))
+            await saveNote('full')
           }
           await verifyReason(card, expected, view, width, item.id, calendar || item.task_status_key !== 'blocked')
-          if (expandable) {
-            await toggle.click()
-            assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-            assert(await note.evaluate((node) => node.clientHeight <= 2 * parseFloat(getComputedStyle(node).lineHeight) + 1 && node.scrollHeight > node.clientHeight + 1))
-            assert.equal(await detail.count(), 0, '展开和收起不会打开任务')
-            await saveNote('collapsed')
-          }
+          assert.equal(await detail.count(), 0, '阅读卡片不打开任务')
           if (themeMode === 'light' && [393, 320].includes(width) && ((view === 'risk' && item.id === 101) || (view === 'history' && item.id === 107))) {
             await card.screenshot({ path: path.join(outputDir, `notes-${view}-card-${width}.png`) })
           }
@@ -269,7 +253,7 @@ padding: style.padding,
         await verifyCards(list, activeTasks, 'todo', width)
         assert.equal(await list.locator('[data-mobile-task-id="106"] .erp-task-blocked-tag').innerText(), '受阻', '受阻无原因时仍保留状态标签')
         await screenshot('todo', width)
-        await list.locator('[data-mobile-task-id="103"] .erp-task-card__open').click()
+        await list.locator('[data-mobile-task-id="103"] .erp-business-card__open').click()
         await detail.getByRole('heading', { name: fixtures[1].task_name, exact: true }).waitFor()
         assert((await detail.textContent()).includes(longReason))
         await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务列表', exact: true }).click()
@@ -291,7 +275,7 @@ padding: style.padding,
         assert.equal(await risk.locator('[data-mobile-task-id="101"] .mobile-task-list-status').innerText(), '预警', '预警任务的普通说明仍用中性样式')
         await page.getByTestId('mobile-role-scroll').evaluate((node) => { node.scrollTop = 0 })
         await screenshot('risk', width)
-        await risk.locator('[data-mobile-task-id="101"] .erp-task-card__open').click()
+        await risk.locator('[data-mobile-task-id="101"] .erp-business-card__open').click()
         await detail.getByRole('heading', { name: '处理返工异常', exact: true }).waitFor()
         assert((await detail.innerText()).includes(shortNote), '普通风险说明在详情仍可查看')
         await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务列表', exact: true }).click()

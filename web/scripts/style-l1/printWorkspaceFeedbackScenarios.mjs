@@ -1,7 +1,7 @@
 import { chooseSelectOption } from './selectControlActions.mjs'
 import { expandPrintToolSection } from './printToolHelpers.mjs'
 import { Buffer } from 'node:buffer'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 
 const templates = [
   ['material-purchase-contract', '.erp-material-contract-table tbody tr'],
@@ -504,18 +504,10 @@ export function createPrintWorkspaceFeedbackScenarios({
             '末尾附图',
             /./
           )
-          const imageData = await page.evaluate(() => {
-            const canvas = document.createElement('canvas')
-            canvas.width = 120
-            canvas.height = 80
-            const context = canvas.getContext('2d')
-            context.fillStyle = '#e0f2fe'
-            context.fillRect(0, 0, 120, 80)
-            return canvas.toDataURL('image/png').split(',')[1]
-          })
+          const imageData = await readFile(new URL('../../../scripts/qa/fixtures/plush-products/views/cloud_bear-detail.jpg', import.meta.url), 'base64')
           await input.setInputFiles({
-            name: 'feedback.png',
-            mimeType: 'image/png',
+            name: 'feedback.jpg',
+            mimeType: 'image/jpeg',
             buffer: Buffer.from(imageData, 'base64'),
           })
           const recovered = await assertLocalFeedback(

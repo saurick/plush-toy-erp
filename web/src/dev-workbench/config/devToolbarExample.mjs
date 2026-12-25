@@ -1,3 +1,5 @@
+import { INVENTORY_VIEWS } from '../../common/consts/inventoryViews.mjs'
+
 export const TOOLBAR_EXAMPLES = [
   {
     key: 'inventory',
@@ -32,11 +34,7 @@ export const TOOLBAR_SCENARIOS = [
 ]
 
 const views = {
-  inventory: [
-    { value: 'balances', label: '库存余额' },
-    { value: 'lots', label: '库存批次' },
-    { value: 'txns', label: '库存变动记录' },
-  ],
+  inventory: INVENTORY_VIEWS.map(({ key, label }) => ({ value: key, label })),
   purchase: [
     { value: 'orders', label: '订单列表' },
     { value: 'followup', label: '采购跟进' },

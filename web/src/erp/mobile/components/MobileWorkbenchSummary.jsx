@@ -147,7 +147,7 @@ function SummaryRows({ kind, data, tasks, onOpen, canViewProduct, active }) {
   }
   if (kind === 'materials') {
     return data.items.map((row) => {
-      const expanded = (selected ?? data.items[0].id) === row.id
+      const current = (data.items.some((item) => item.id === selected) ? selected : data.items[0].id) === row.id
       const task = tasks.find((item) => {
         const match = getEngineeringMaterialTaskContext(item)
         return (
@@ -159,8 +159,8 @@ function SummaryRows({ kind, data, tasks, onOpen, canViewProduct, active }) {
           <button
             type="button"
             className="mobile-task-workbench__row"
-            aria-expanded={expanded}
-            onClick={() => select(expanded ? 0 : row.id)}
+            aria-pressed={current}
+            onClick={() => select(row.id)}
           >
             <span>
               <strong>{row.products.join('、') || '未填写产品名称'}</strong>
@@ -168,10 +168,10 @@ function SummaryRows({ kind, data, tasks, onOpen, canViewProduct, active }) {
             </span>
             <span>
               {ENGINEERING_MATERIAL_STATUS[row.status] || '状态待确认'} ·{' '}
-              {expanded ? '收起' : '核对'}
+              {current ? '核对中' : '核对'}
             </span>
           </button>
-          {expanded && (
+          {current && (
             <MaterialPreview
               key={row.id}
               record={row}
@@ -243,7 +243,7 @@ export default function MobileWorkbenchSummary({
     queryKey: key,
     refreshKey,
     getItemKey: kind === 'payments' ? (row) => `${row.currency}:${row.direction}` : undefined,
-    errorLabel: '读取工作台汇总',
+    errorLabel: '读取工作概览汇总',
     loadPage: ({ cursor = 0, signal }) => readSummary(kind, keyword, cursor, signal),
   })
 

@@ -215,6 +215,7 @@ export default function PurchaseOrdersPage() {
   useEffect(() => {
     if (savedStatus !== status) setStatus(status)
   }, [savedStatus, setStatus, status])
+  const [purposeFilter, setPurposeFilter] = useBusinessPageState('purchasePurpose', '')
   const [supplierFilter, setSupplierFilter] = useBusinessPageState(
     'supplierFilter',
     ''
@@ -414,6 +415,7 @@ export default function PurchaseOrdersPage() {
         linkedKeyword,
         hasExactContext: Boolean(routePurchaseOrderID),
       }),
+      purchase_purpose: routePurchaseOrderID ? undefined : purposeFilter || undefined,
       supplier_id: supplierFilter || undefined,
       lifecycle_status: status,
       lifecycle_scope: lifecycleScope,
@@ -433,6 +435,7 @@ export default function PurchaseOrdersPage() {
     routePurchaseOrderID,
     sortValue,
     status,
+    purposeFilter,
     supplierFilter,
   ])
 
@@ -609,6 +612,7 @@ export default function PurchaseOrdersPage() {
       payment_term_days: undefined,
       invoice_required: undefined,
       invoice_category: undefined,
+      purchase_purpose: undefined,
       supplier_purchase_order_no: '',
       purchase_date: todayInputValue(),
       expected_arrival_date: '',
@@ -682,6 +686,7 @@ export default function PurchaseOrdersPage() {
                 record.invoice_required === true
                   ? record.invoice_category || undefined
                   : undefined,
+              purchase_purpose: record.purchase_purpose || undefined,
               supplier_purchase_order_no:
                 record.supplier_purchase_order_no || '',
               supplier_snapshot:
@@ -1144,13 +1149,14 @@ export default function PurchaseOrdersPage() {
     setLifecycleScope(LIFECYCLE_SCOPE.CURRENT)
     setStatus((current) => lifecycleScopeIncludesStatus(LIFECYCLE_SCOPE.CURRENT, current, ['closed', 'canceled']) ? current : '')
     setSupplierFilter('')
+    setPurposeFilter('')
     setDateFilterField('purchase_date')
     setDateFilterStart('')
     setDateFilterEnd('')
     setSortValue('updated_at:desc')
     setPagination((current) => ({ ...current, current: 1 }))
     setSearchParams((current) => withLifecycleScopeSearchParam(current, LIFECYCLE_SCOPE.CURRENT), { replace: true })
-  }, [setLifecycleScope, setStatus, setSupplierFilter, setDateFilterField, setDateFilterStart, setDateFilterEnd, setSortValue, setPagination, setSearchParams])
+  }, [setLifecycleScope, setStatus, setSupplierFilter, setPurposeFilter, setDateFilterField, setDateFilterStart, setDateFilterEnd, setSortValue, setPagination, setSearchParams])
   const selectedOrders = useMemo(
     () => orders.filter((record) => selectedRowKeys.includes(record.id)),
     [orders, selectedRowKeys]
@@ -1550,6 +1556,8 @@ export default function PurchaseOrdersPage() {
           singleSelectedOrder={singleSelectedOrder}
           sortValue={sortValue}
           status={status}
+          purposeFilter={purposeFilter}
+          setPurposeFilter={setPurposeFilter}
           supplierFilter={supplierFilter}
           supplierOptions={supplierOptions}
         />}

@@ -33,7 +33,7 @@ const mockPermissionModuleNames = Object.freeze({
   system: '系统管理',
   customer_config: '客户配置',
   process_runtime: '异常流程恢复',
-  erp: '工作台与通用工具',
+  erp: '工作概览与通用工具',
   field: '敏感字段',
   masterdata: '基础资料',
   bom: '物料清单（BOM）',
@@ -108,7 +108,7 @@ export async function installAdminRpcMocks(
     approvalSettingsMode = 'configured',
     legalNoticeAcknowledged = true,
     productionOrderReleased = false,
-    productImageBase64,
+    loadProductImage,
     readUnits,
   } = {}
 ) {
@@ -203,7 +203,7 @@ export async function installAdminRpcMocks(
     },
     {
       permission_key: 'erp.workbench.read',
-      name: '查看岗位工作台',
+      name: '查看工作概览',
       module: 'erp',
     },
     {
@@ -640,7 +640,7 @@ export async function installAdminRpcMocks(
   await installMasterDataRpcMocks(page, mockContext)
   await installOrderRpcMocks(page, mockContext)
   const workflowTasks = await installFactRpcMocks(page, mockContext)
-  await installAttachmentRpcMocks(page, mockContext, productImageBase64)
+  await installAttachmentRpcMocks(page, mockContext, loadProductImage)
 
   const approvalCatalog = {
     sales_order: { label: '销售订单审批', domain: '销售' },

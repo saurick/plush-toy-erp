@@ -1,9 +1,9 @@
 import './delivery/delivery-workflow.css'
 import {
   DatabaseOutlined,
-  ReloadOutlined,
 } from '@ant-design/icons'
-import { Alert, Button, Space, Typography } from 'antd'
+import { Alert, Button, Typography } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { WorkbenchSurface } from '../components/WorkbenchPattern.jsx'
 import { useDatabaseMigration } from './delivery/migration/useDatabaseMigration.jsx'
 import { MigrationOperationDrawer } from './delivery/migration/MigrationOperationDrawer.jsx'
@@ -16,7 +16,7 @@ import {
   StatusTag,
   issueText,
 } from './delivery/migration/shared.jsx'
-import DevPageHeader from '../components/DevPageHeader.jsx'
+import DevPageHeader, { DevPageRefresh } from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevVerificationEvidence from '../components/DevVerificationEvidence.jsx'
@@ -122,21 +122,10 @@ function LocalDatabaseMigrationPage() {
           </div>
         }
         navigation={recoveryActive ? migrationTabs : null}
-        tools={
-          <Space className="erp-dev-workbench-tools" direction="vertical" size={4}>
-            <Button
-              icon={<ReloadOutlined aria-hidden="true" />}
-              loading={refreshBusy}
-              onClick={refresh}
-            >
-              刷新状态
-            </Button>
-            <Text type="secondary" role="status" aria-live="polite">
-              {refreshStatusText}
-            </Text>
-          </Space>
-        }
-      />
+      >
+        <DevPageRefresh label="刷新状态" loading={refreshBusy} onClick={refresh} />
+        <Text type="secondary" role="status" aria-live="polite">{refreshStatusText}</Text>
+      </DevPageHeader>
 
       <main className="erp-workbench-stack">
         {!recoveryActive && <WorkbenchSurface kind="operations">{migrationTabs}</WorkbenchSurface>}
@@ -146,14 +135,14 @@ function LocalDatabaseMigrationPage() {
               type="success"
               showIcon
               message="数据库与本地后端已经恢复"
-              description="业务页面与工作台操作已恢复。"
+              description="业务页面与控制台操作已恢复。"
             />
           ) : (
             <Alert
               type="info"
               showIcon
               message="当前处于数据库迁移恢复模式"
-              description="可切换左侧菜单查阅文档、设计和其他本地资料。业务请求及其他工作台接口暂不可用；请按下方提示恢复服务并刷新状态。"
+              description="可切换左侧菜单查阅文档、设计和其他本地资料。业务请求及其他控制台接口暂不可用；请按下方提示恢复服务并刷新状态。"
             />
           )
         ) : null}
@@ -203,9 +192,9 @@ function LocalDatabaseMigrationPage() {
               issues={activeOperation.issues}
             />
             {activeView !== 'migration' ? (
-              <Button onClick={() => selectView('migration')}>
+              <ToolbarButton onClick={() => selectView('migration')}>
                 查看当前操作
-              </Button>
+              </ToolbarButton>
             ) : null}
           </div>
         ) : null}
@@ -218,7 +207,7 @@ function LocalDatabaseMigrationPage() {
           canRestart={canRestart}
           canPrepare={canPrepare}
           migrationFlow={migrationFlow}
-          onPrepare={() => start('prepare')}
+          onUpgrade={() => start('upgrade')}
           onRestart={() => start('restart')}
           onReadback={readbackOperation}
           onViewOperation={setOperationDetail}

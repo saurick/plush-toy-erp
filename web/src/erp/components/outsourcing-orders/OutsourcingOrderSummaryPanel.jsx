@@ -9,6 +9,7 @@ import React, {
 } from 'react'
 import { Alert, Button, Space, Tag } from 'antd'
 import { DownloadOutlined, SettingOutlined } from '@ant-design/icons'
+import { PRODUCT_SKU_LABEL } from '../../utils/referenceSelectOptions.mjs'
 import useBusinessSearchParams from '../../hooks/useBusinessSearchParams.js'
 
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
@@ -243,7 +244,7 @@ export default forwardRef((
           row.subject_type ? row.subject_type === 'MATERIAL' ? '材料' : '产品 / 半成品' : '',
       },
       {
-        title: '产品规格',
+        title: PRODUCT_SKU_LABEL,
         dataIndex: 'sku_code_snapshot',
         width: 160,
         render: valueOrDash,

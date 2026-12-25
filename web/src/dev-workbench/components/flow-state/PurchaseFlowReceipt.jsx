@@ -1,10 +1,10 @@
 import React, { useEffect, useId, useState } from 'react'
 import { Button, Flex, Space, Tag } from 'antd'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import { chainStepAuditURL, readChainAuditReport, readChainVerificationBatches } from '../../config/devBusinessChainVerification.mjs'
 import { chainAuditStepKeysWithEvidence } from '../../config/devBusinessChainAudit.mjs'
 import { DevReadingLink } from '../DevReadingNavigation.jsx'
-import SceneVerification from './SceneVerification.jsx'
 import { NodeFlow } from './BusinessNodeFlow.jsx'
 import './purchaseFlowReceipt.css'
 import { WorkbenchNotice } from '../WorkbenchPattern.jsx'
@@ -47,7 +47,7 @@ function ReceiptOrigins({ steps, selected, onSelect }) {
 
 // Read one published batch at a time. A later partial run cannot borrow
 // individual results from a previous order or a rules-only batch.
-export default function PurchaseFlowReceipt({ chainKey, onOpenVerification }) {
+export default function PurchaseFlowReceipt({ chainKey }) {
   const indexId = useId()
   const [reload, setReload] = useState(0)
   const [batches, setBatches] = useState([])
@@ -111,7 +111,7 @@ export default function PurchaseFlowReceipt({ chainKey, onOpenVerification }) {
           onChange={setBatch}
           options={batches.map((b) => ({ value: b.id, label: new Date(b.generatedAt).toLocaleString('zh-CN', { hour12: false }) }))}
         />
-        <DevReadingLink to={chainStepAuditURL(chain, '', batch)} fromLabel="采购试跑">完整证据与适用范围</DevReadingLink>
+        <DevReadingLink buttonType="default" to={chainStepAuditURL(chain, '', batch)} fromLabel="采购试跑">完整证据与适用范围</DevReadingLink>
       </Flex>
       <Space wrap>
         {report.chains.filter((c) => purchaseScenes.includes(c.key)).map((c) => (
@@ -142,18 +142,17 @@ export default function PurchaseFlowReceipt({ chainKey, onOpenVerification }) {
           </div>
           <table aria-label="本批登记步骤" data-table-lines="appearance">
             <tbody>{current.steps.map((s, i) => (
-              <tr key={s.key} data-active={s === selected}>
+              <tr key={s.key} data-active={s === selected} {...recordRowAction(() => setFocus(s.key), { popup: false })}>
                 <th scope="row">
-                  <button type="button" aria-pressed={s === selected} onClick={() => setFocus(s.key)}>
+                  <div>
                     <small>{String(i + 1).padStart(2, '0')}</small>
                     <strong>
                       {current.steps.some((other) => other.key !== s.key && other.label === s.label) && `${s.fromLabel} · `}
                       {s.label}
                     </strong>
                     <Tag color={verified(chain, s) ? 'green' : 'orange'}>{verified(chain, s) ? '通过' : s.status === 'passed' ? '依据不足' : s.statusLabel}</Tag>
-                  </button>
+                  </div>
                 </th>
-                <td><DevReadingLink to={chainStepAuditURL(chain, s.key, batch)} fromLabel="采购试跑">核对原证</DevReadingLink></td>
               </tr>
             ))}
             </tbody>
@@ -161,12 +160,9 @@ export default function PurchaseFlowReceipt({ chainKey, onOpenVerification }) {
         </div>
         <article aria-live="polite">
           <NodeFlow row={selected} role={selected.responsibleRole} ports={[selected.fromLabel, selected.toLabel]} />
-          <SceneVerification
-            row={{ chainKey: chain, stepKey: selected.key }}
-            from={current.label}
-            batch={verified(chain, selected) ? batch : undefined}
-            onOpenVerification={onOpenVerification}
-          />
+          <Space wrap role="group" aria-label="当前步骤操作">
+            <DevReadingLink buttonType="default" to={chainStepAuditURL(chain, selected.key, batch)} fromLabel="采购试跑">核对本步骤原证</DevReadingLink>
+          </Space>
           <h3>本批实际结果</h3>
           <p>{selected.observed}</p>
           <h3>办理条件</h3>

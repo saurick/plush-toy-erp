@@ -974,7 +974,7 @@ export default function ProductionOrdersPage() {
     const operations = {
       release: [
         releaseProductionOrder,
-        '生产订单已发布，排产确认已进入 PMC 待办',
+        '生产订单已发布，排产确认已交给计划人员（PMC）',
       ],
       close: [closeProductionOrder, '生产订单关闭成功'],
       cancel: [cancelProductionOrder, '生产订单取消成功'],

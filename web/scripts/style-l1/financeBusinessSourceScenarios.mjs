@@ -545,6 +545,79 @@ export function createFinanceBusinessSourceScenarios(deps) {
       }
     })(),
     {
+      name: 'purchase-invoice-comparison',
+      path: '/erp/warehouse/inbound',
+      auth: 'admin',
+      effectiveSession: {
+        ...customerRuntimeEffectiveSession,
+        actions: [...customerRuntimeEffectiveSession.actions, 'finance.invoice.read', 'finance.invoice.confirm', 'finance.payable.read', 'purchase.order.read', 'purchase.receipt.read', 'finance.reconciliation.read'],
+      },
+      viewport: { width: 1440, height: 900 },
+      beforeNavigate: async (page) => {
+        const line = { receipt_item_id: 3, order_no: 'PO-CHECK', line_no: 1, material: '短毛绒', unit: '米', ordered: '10', received: '4', order_price: '5', receipt_price: '5', invoiced: '0', invoice_amount: '0', differences: [] }
+        let check = { revision: 0, created_at: 0, supplier_name: '示例供应商', receipt_no: 'PR-STYLE-L1', currency: 'CNY', items: [], lines: [line], differences: ['尚未登记发票'] }
+        let receiptID
+        await page.route('**/rpc/purchase', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method === 'save_purchase_invoice_check') {
+            receiptID = params.receipt_id
+            assert.equal(params.expected_revision, 0)
+            assert.ok(params.idempotency_key)
+            assert.deepEqual(params.items, [{ receipt_item_id: 3, invoice_no: 'FP-1', quantity: '4', unit_price: '5', amount: '18' }])
+            assert.equal(params.invoice_currency, 'CNY')
+            check = { ...check, revision: 1, invoice_supplier: params.invoice_supplier, invoice_currency: params.invoice_currency,
+              items: params.items, differences: [], lines: [{ ...line, invoiced: '4', invoice_amount: '18', differences: ['分摊金额与净入库金额相差 2 CNY'] }] }
+          } else if (method === 'list_purchase_receipts' && check.revision === 1 && params.status === 'POSTED') {
+            const rows = [{ id: receiptID, status: 'POSTED', receipt_no: check.receipt_no, supplier_name: check.supplier_name, purchase_order_no: line.order_no, posted_lines: 1, received_at: 1790000000 }]
+            return route.fulfill({ json: { id, jsonrpc: '2.0', result: styleRpcResult(stylePaginatedRpcData(rows, 'purchase_receipts', params)) } })
+          } else if (method === 'get_purchase_invoice_check' && check.revision === 1) {
+            assert.equal(params.receipt_id, receiptID)
+          } else if (method !== 'get_purchase_invoice_check') return route.fallback()
+          await route.fulfill({ json: { id, jsonrpc: '2.0', result: styleRpcResult(check) } })
+        })
+      },
+      verify: async (page) => {
+        await selectRow(page, 'PR-STYLE-L1')
+        await clickSelectionAction(page, '三单核对')
+        const modal = page.getByRole('dialog', { name: /采购三单核对/u })
+        await modal.getByText('尚未登记发票', { exact: true }).waitFor()
+        await modal.getByLabel('发票销方').fill('示例供应商')
+        await modal.getByLabel('发票币种').locator("xpath=ancestor::div[contains(@class,'ant-select-selector')][1]").click()
+        await page.locator('.ant-select-dropdown:visible').getByText('人民币（CNY）', { exact: true }).click()
+        for (const [label, value] of [['发票号码', 'FP-1'], ['本次开票量', '4'], ['发票单价', '5'], ['本次分摊金额', '18']]) {
+          await modal.getByLabel(label + ' 1', { exact: true }).fill(value)
+        }
+        await modal.getByRole('button', { name: '保存并核对' }).click()
+        await modal.getByText('分摊金额与净入库金额相差 2 CNY').waitFor()
+        await assertNoHorizontalOverflow(page, 'purchase-invoice-comparison')
+        await page.screenshot({ path: path.join(deps.outputDir, 'invoice-difference.png') })
+        await modal.getByRole('button', { name: /^关\s*闭$/u }).last().click()
+        await modal.waitFor({ state: 'hidden' })
+        await clickSelectionAction(page, '生成应付')
+        const payable = await assertFinanceSourceModal(page, { title: '从采购入库生成应付', sourceNo: 'PR-STYLE-L1' })
+        await payable.getByRole('button', { name: '生成应付草稿' }).click()
+        await expectText(page, '应付草稿已生成，待核对并过账')
+        await payable.waitFor({ state: 'hidden' })
+        await page.goto(new URL('/erp/finance/reconciliation', page.url()).href)
+        await page.getByRole('tab', { name: '三单核对', exact: true }).click()
+        await page.getByRole('row').filter({ hasText: 'PR-STYLE-L1' }).getByRole('button', { name: '核对发票' }).click()
+        await modal.getByText('分摊金额与净入库金额相差 2 CNY').waitFor()
+        assert.equal(await modal.getByLabel('发票号码 1').inputValue(), 'FP-1')
+        await modal.getByRole('button', { name: /^关\s*闭$/u }).last().click()
+        await modal.waitFor({ state: 'hidden' })
+        await page.reload()
+        await page.getByRole('tab', { name: '三单核对', selected: true }).waitFor()
+        await page.getByRole('button', { name: '核对发票', exact: true }).waitFor()
+        await page.locator('.ant-spin-blur').waitFor({ state: 'detached' })
+        await page.waitForFunction(() => [...document.querySelectorAll('button')].some((node) => node.innerText.trim() === '核对发票' && !node.disabled))
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((animation) => Number.isFinite(animation.effect?.getTiming().iterations)).map((animation) => animation.finished.catch(() => {}))))
+
+        await assertNoHorizontalOverflow(page, 'finance-invoice-checks')
+        await page.screenshot({ path: path.join(deps.outputDir, 'finance-invoice-checks.png') })
+
+      },
+    },
+    {
       name: 'finance-purchase-payable-source-desktop',
       path: '/erp/warehouse/inbound',
       auth: 'admin',
@@ -564,7 +637,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
         )
         await modal.getByLabel('备注').fill('采购入库应付核对')
         await modal.getByRole('button', { name: '生成应付草稿' }).click()
-        await expectText(page, '应付草稿已生成，请到应付管理核对并确认')
+        await expectText(page, '应付草稿已生成，待核对并过账')
         await modal.waitFor({ state: 'hidden', timeout: 10_000 })
         await assertNoHorizontalOverflow(
           page,
@@ -624,7 +697,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
                   original_lot_status: 'HOLD',
                   inspected_at: 0,
                   inspector_id: null,
-                  decision_note: '等待出货前检验判定',
+                  decision_note: '等待客户出货验货判定',
                   created_at: now,
                   updated_at: now,
                 },
@@ -654,7 +727,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
         await selectRow(page, 'SHIP-STYLE-L1')
         await clickSelectionAction(page, '相关单据')
         await page
-          .getByRole('menuitem', { name: '出货前检验', exact: true })
+          .getByRole('menuitem', { name: '客户出货验货', exact: true })
           .click()
         await expectHeading(page, '质量检验')
         await expectText(page, 'QI-SHIP-RELATED-L1')

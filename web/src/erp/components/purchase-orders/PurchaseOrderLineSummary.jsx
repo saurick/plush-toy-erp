@@ -1,11 +1,17 @@
 import React from 'react'
-import { Form } from 'antd'
+import BusinessLineFields from '../business-list/BusinessLineFields.jsx'
 
 const text = (value) => String(value ?? '').trim()
 
-export default function PurchaseOrderLineSummary({ form, fieldName, materials, identityOnly = false }) {
-  const items = Form.useWatch('items', { form, preserve: true })
-  const line = items?.[fieldName] || {}
+export default function PurchaseOrderLineSummary({ fieldName, materials, identityOnly = false }) {
+  return (
+    <BusinessLineFields index={fieldName} fields={['material_id', 'material_name_snapshot', 'color_snapshot']}>
+      {(line) => <MaterialSummary line={line} materials={materials} identityOnly={identityOnly} />}
+    </BusinessLineFields>
+  )
+}
+
+function MaterialSummary({ line, materials, identityOnly }) {
   const display = { materialID: line.material_id, name: text(line.material_name_snapshot), color: text(line.color_snapshot) }
   const material = materials.find((item) => Number(item.id) === Number(display?.materialID))
   if (identityOnly) return display?.name || material?.name || '待选择材料'

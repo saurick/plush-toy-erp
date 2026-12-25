@@ -243,7 +243,7 @@ type SalesOrderUsecase struct {
 }
 
 func NewSalesOrderUsecase(repo SalesOrderRepo) *SalesOrderUsecase {
-	return &SalesOrderUsecase{repo: repo, exportSlots: make(chan struct{}, SalesOrderExportConcurrency)}
+	return &SalesOrderUsecase{repo: repo, exportSlots: make(chan struct{}, WorkbookExportConcurrency)}
 }
 
 func (uc *SalesOrderUsecase) CreateSalesOrder(ctx context.Context, in *SalesOrderMutation) (*SalesOrder, error) {

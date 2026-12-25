@@ -6,21 +6,25 @@ import {
 } from '@ant-design/icons'
 import { Alert, Button, Checkbox, Dropdown, List, Progress, Skeleton, Space, Tag, Typography } from 'antd'
 import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
+import { EMBEDDED_ROWS } from '../config/devPagination.mjs'
 import { Loading } from '@/common/components/loading'
 import AppPagination from '@/common/components/pagination/AppPagination'
 import Table from '@/common/components/table/AppTable'
-import Drawer from '@/common/components/drawer/AppDrawer'
+import AppPanel from '@/common/components/layout/AppPanel'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import strategySource from '../../../../docs/engineering/testing/自动化测试策略.md?raw'
-import DevPageHeader from '../components/DevPageHeader.jsx'
-import DevPageNav from '../components/DevPageNav.jsx'
+import DevPageHeader, { DevPageRefresh } from '../components/DevPageHeader.jsx'
+import DevPageNav, { useDevWorkspaceNavigation } from '../components/DevPageNav.jsx'
 import { DevQualityChecksNavigation } from '../components/DevCiNavigation.jsx'
 import DevChainScenarioMatrix from '../components/DevChainScenarioMatrix.jsx'
-import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
+import { DevReferenceLink, DevReadingReturn } from '../components/DevReadingNavigation.jsx'
 import { useDevTestingMobileNavigation } from '../components/DevTestingMobileNavigation.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
-import { WorkbenchEvidenceMeter, WorkbenchFacts, WorkbenchNotice, WorkbenchReading, WorkbenchSection, WorkbenchSurface, WorkbenchToolbar, useWorkbenchDrawerFocus } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchEvidenceMeter, WorkbenchFacts, WorkbenchNotice, WorkbenchReading, WorkbenchSection, WorkbenchSurface, WorkbenchToolbar, useWorkbenchPanelFocus } from '../components/WorkbenchPattern.jsx'
 import DevPressurePanel from '../components/DevPressurePanel.jsx'
 import DevBusinessRulesPanel from '../components/DevBusinessRulesPanel.jsx'
 import DevTestingDetails from '../components/DevTestingDetails.jsx'
@@ -53,27 +57,28 @@ import {
   parseDevTestingStrategyGuide,
   resolveDevTestingPage,
   resolveDevTestingServerSection,
-  resolveDevTestingView,
 } from '../config/devTesting.mjs'
 import {
   DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
   DEV_QUALITY_GATES_ROUTE,
 } from '../config/devRoutes.mjs'
 import { resolveDevWorkspaceTool } from '../config/devWorkspaceTools.mjs'
+import { testingDetailTarget } from '../config/devTestingProjectReader.mjs'
 import { DevTestingReadingContext, useDevTestingReading, useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import {
   DEV_TESTING_GIT_CLOSEOUT_STAGES,
   createDevTestingOperationClient,
   getDevTestingGitHookStatusMeta,
 } from '../config/devTestingOperation.mjs'
-import { DEV_PAGINATION } from '../config/devPagination.mjs'
 import { describeTestingCoverage } from '../config/devTestingOverview.mjs'
 import { buildDevDocsLocation } from './devDocsNavigation.mjs'
 
 const { Paragraph, Text, Title } = Typography
 const DataPreparationReport = React.lazy(() => import('./data-preparation/DataPreparationReport.jsx'))
 const ChainAuditReport = React.lazy(() => import('./DevBusinessChainAuditPage.jsx'))
-const QualityGateRulesView = React.lazy(() => import('../components/quality-gates/QualityGateRulesView.jsx'))
+
+const ReceiptConsistency = React.lazy(() => import('../components/DevReceiptConsistency.jsx'))
+const ExecutionRecords = React.lazy(() => import('../components/DevExecutionRecords.jsx'))
 const RoundArchive = React.lazy(() => import('../components/DevVerificationArchive.jsx'))
 const ChainCoverage = React.lazy(() => import('../components/DevTestingBusinessChains.jsx'))
 const SourceCases = React.lazy(() => import('../components/DevTestingSourceCases.jsx'))
@@ -100,7 +105,7 @@ const REPORT_SECTIONS = {
   'full-acceptance': [{ value: 'history', label: '回归结果' }, { value: 'scope', label: '验证范围' }],
   pressure: [{ value: 'results', label: '关键结果' }, { value: 'performance', label: '性能读数' }, { value: 'recovery', label: '对账与恢复' }],
   server: [{ value: 'targets', label: '环境核验' }],
-  archive: [{ value: 'directory', label: '历史目录' }, { value: 'conclusions', label: '保存结论' }, { value: 'receipts', label: '执行回执' }],
+  archive: [{ value: 'directory', label: '旧版归档' }],
 }
 
 function coverageSource(search) {
@@ -114,7 +119,9 @@ function coverageSection(search, sections, pageTabs = false) {
 
 function testingPageTabs(key, search, hash) {
   if (key === 'server') return { items: REPORT_SECTIONS.server, field: 'section', value: resolveDevTestingServerSection(search, hash) }
-  if (key === 'data-records') return { items: REPORT_SECTIONS.archive, value: key }
+  if (key === 'data-records' || key === 'archive') {
+    return { items: REPORT_SECTIONS.archive, field: 'section', value: key === 'archive' ? 'directory' : key }
+  }
   if (key === 'data-coverage') return { items: REPORT_SECTIONS.acceptance, field: DEV_TESTING_COVERAGE_SECTION_QUERY_KEY, value: key }
   if (key === 'coverage') {
     const value = parseDevTestingCoverageSection(search)
@@ -128,9 +135,7 @@ function testingPageTabs(key, search, hash) {
     : REPORT_SECTIONS[key] && { items: REPORT_SECTIONS[key], field: 'section' }
   if (!scope) return null
   const selected = scope.items.find(({ value }) => value === search.get(scope.field))
-  const historical = key === 'archive' && search.has('round')
-    ? (search.has('roundAttempt') || search.has('candidate') ? 'receipts' : 'conclusions') : undefined
-  return { ...scope, value: selected?.value || historical || scope.items[0].value }
+  return { ...scope, value: selected?.value || scope.items[0].value }
 }
 
 const COVERAGE_METRIC_LABELS = Object.freeze({
@@ -175,7 +180,7 @@ function CoverageStatusTag({ status }) {
 
 function CoverageMatchedTests({ tests }) {
   const [page, setPage] = useState(1)
-  const pageSize = 8
+  const { pageSize } = EMBEDDED_ROWS
   const current = Math.min(page, Math.max(1, Math.ceil(tests.length / pageSize)))
   const start = (current - 1) * pageSize
   return (
@@ -187,12 +192,10 @@ function CoverageMatchedTests({ tests }) {
         renderItem={(test) => <List.Item><code>{test}</code></List.Item>}
       />
       <AppPagination
-        {...DEV_PAGINATION}
+        {...EMBEDDED_ROWS}
         aria-label="执行记录分页"
         current={current}
-        pageSize={pageSize}
         total={tests.length}
-        hideOnSinglePage
         onChange={setPage}
       />
     </>
@@ -201,10 +204,10 @@ function CoverageMatchedTests({ tests }) {
 
 function CoverageScenarioEvidence({ scenarios }) {
   const [onlyIncomplete, setOnlyIncomplete] = useState(false)
-  const [page, setPage] = useState(1)
   const [requestedKey, setRequestedKey] = useState('')
   const detail = useRef(null)
   const filtered = onlyIncomplete ? scenarios.filter(({ status }) => status !== 'passed') : scenarios
+  const [page, setPage] = useState(1)
   const selected = filtered.find(({ key }) => key === requestedKey)
   useLayoutEffect(() => {
     detail.current?.focus()
@@ -218,6 +221,7 @@ function CoverageScenarioEvidence({ scenarios }) {
         onChange={(event) => {
           setOnlyIncomplete(event.target.checked)
           setPage(1)
+          setRequestedKey('')
         }}
       >
         仅看未通过场景
@@ -225,9 +229,19 @@ function CoverageScenarioEvidence({ scenarios }) {
       <Table
         size="small"
         rowKey="key"
-        pagination={{ ...DEV_PAGINATION, current: page, pageSize: 8, hideOnSinglePage: true, onChange: setPage }}
+        pagination={{ ...EMBEDDED_ROWS, current: page, onChange: setPage }}
         scroll={{ x: 420 }}
         dataSource={filtered}
+        onRow={(scenario) => {
+          if (!scenario.matchedTests.length && !scenario.package) return {}
+          return {
+            ...recordRowAction(() => {
+              if (selected?.key === scenario.key) detail.current?.focus()
+              else setRequestedKey(scenario.key)
+            }, { title: '查看执行记录', popup: false }),
+            'aria-current': selected?.key === scenario.key || undefined,
+          }
+        }}
         locale={{ emptyText: '没有未通过场景。' }}
         columns={[
           {
@@ -244,17 +258,7 @@ function CoverageScenarioEvidence({ scenarios }) {
             title: '执行记录',
             width: 128,
             render: (_, scenario) => scenario.matchedTests.length || scenario.package ? (
-              <Button
-                type="link"
-                aria-label={`查看 ${scenario.label} 执行记录`}
-                aria-current={selected?.key === scenario.key ? 'true' : undefined}
-                onClick={() => {
-                  if (selected?.key === scenario.key) detail.current?.focus()
-                  else setRequestedKey(scenario.key)
-                }}
-              >
-                {scenario.matchedTests.length ? `${scenario.matchedTests.length} 条记录` : '查看执行来源'}
-              </Button>
+              scenario.matchedTests.length ? `${scenario.matchedTests.length} 条记录` : '已登记来源'
             ) : <Text type="secondary">未记录</Text>,
           },
         ]}
@@ -386,6 +390,7 @@ function getGitStageWiring(stage, hooks) {
 }
 
 function GitCloseoutView({ hooks, loading, error, onReload }) {
+  const reading = useDevTestingReading()
   const readyCount =
     hooks?.checks?.filter((check) => check.status === 'ready').length || 0
   const checkCount = hooks?.checks?.length || 0
@@ -408,6 +413,7 @@ function GitCloseoutView({ hooks, loading, error, onReload }) {
           </Paragraph>
         </div>
         <Tag>只读接线检查</Tag>
+        <DevPageRefresh local={Boolean(reading)} label="重新读取 Hook 接线" loading={loading} onClick={onReload} />
       </div>
 
       {loading ? (
@@ -437,11 +443,6 @@ function GitCloseoutView({ hooks, loading, error, onReload }) {
             type={ready ? 'success' : 'warning'}
             message={ready ? 'Hook 接线完整' : 'Hook 接线未完整'}
             description={`${readyCount}/${checkCount} 项接线完整；当前 core.hooksPath：${hooks.configuredHooksPath}。这只证明入口与可执行权限，不代表任何门禁已经运行。`}
-            action={
-              <Button icon={<ReloadOutlined />} onClick={onReload}>
-                重新读取
-              </Button>
-            }
           />
 
           <section
@@ -491,8 +492,8 @@ function GitCloseoutView({ hooks, loading, error, onReload }) {
             </ol>
           </section>
 
-          <details>
-            <summary>检查接线状态</summary>
+          <section>
+            <h3>检查接线状态</h3>
             <section
               className="erp-dev-testing-closeout-section"
               aria-labelledby="git-hook-wiring-title"
@@ -525,7 +526,7 @@ function GitCloseoutView({ hooks, loading, error, onReload }) {
                 ))}
               </div>
             </section>
-          </details>
+          </section>
 
           <Alert
             showIcon
@@ -561,7 +562,7 @@ const COVERAGE_MATRIX_STATES = ['passed', 'failed', 'skipped', 'blocked', 'missi
 function BusinessCoverageReview({ report }) {
   const [params, setParams] = useDevTestingReportSearch()
   const { state } = useLocation()
-  const drawer = useWorkbenchDrawerFocus()
+  const drawer = useWorkbenchPanelFocus()
   const business = report?.businessCoverage
   const domains = business?.domains || []
   const selected = domains.find(({ key }) => key === params.get('coverageDomain'))
@@ -569,7 +570,7 @@ function BusinessCoverageReview({ report }) {
   const currentState = COVERAGE_MATRIX_STATES.includes(stateKey) ? stateKey : ''
   const changeSelection = (domain, result, trigger) => {
     if (trigger) drawer.remember(trigger)
-    else drawer.close()
+    else if (!domain) drawer.close()
     const next = new URLSearchParams(params)
     next.delete('coverageDomain')
     next.delete('coverageStatus')
@@ -581,7 +582,7 @@ function BusinessCoverageReview({ report }) {
   const filtered = selected && currentState ? selected.scenarios.filter(({ status }) =>
     status === currentState || (currentState === 'missing' && status === 'not_collected')) : null
   return (
-    <CoverageSection title="业务覆盖矩阵" description="从业务域或结果格查看本报告登记的场景、具名测试和执行依据。">
+    <CoverageSection title="业务覆盖矩阵" description="选择业务域查看场景、具名测试和执行依据，可在详情中按结果筛选。">
       {domains.length ? (
         <div className="erp-dev-testing-coverage-domain-table-wrap">
           <table className="erp-dev-testing-coverage-domain-table" data-table-lines="appearance" aria-label="业务域覆盖总览">
@@ -595,44 +596,18 @@ function BusinessCoverageReview({ report }) {
             </thead>
             <tbody>
               {domains.map((item) => (
-                <tr key={item.key}>
-                  <th scope="row">
-                    <Button
-                      type="link"
-                      aria-label={`查看 ${item.label} 场景与证据`}
-                      aria-haspopup="dialog"
-                      onClick={(event) => changeSelection(item.key, '', event.currentTarget)}
-                    >
-                      {item.label}
-                    </Button>
-                  </th>
+                <tr key={item.key} {...recordRowAction((trigger) => changeSelection(item.key, '', trigger))} aria-expanded={selected === item}>
+                  <th scope="row">{item.label}</th>
                   <td><CoverageStatusTag status={item.status} /></td>
                   <td>{item.counts.executed ?? '—'} / {item.counts.total ?? '—'}</td>
-                  {COVERAGE_MATRIX_STATES.map((key) => {
-                    const count = item.counts[key]
-                    return (
-                      <td key={key}>
-                        {count > 0 ? (
-                          <Button
-                            size="small"
-                            type="link"
-                            aria-label={`查看 ${item.label} ${COVERAGE_COUNT_LABELS[key]} ${count} 项`}
-                            aria-haspopup="dialog"
-                            onClick={(event) => changeSelection(item.key, key, event.currentTarget)}
-                          >
-                            {count}
-                          </Button>
-                        ) : count ?? '—'}
-                      </td>
-                    )
-                  })}
+                  {COVERAGE_MATRIX_STATES.map((key) => <td key={key}>{item.counts[key] ?? '—'}</td>)}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : <CoverageEvidenceCard item={business} />}
-      <Drawer
+      <AppPanel
         title="业务域场景与证据"
         width={900}
         open={Boolean(selected)}
@@ -640,13 +615,27 @@ function BusinessCoverageReview({ report }) {
         afterOpenChange={drawer.afterOpenChange}
         destroyOnHidden
       >
+        {selected && (
+          <WorkbenchToolbar>
+            <FixedFilterPicker
+              label="执行结果"
+              value={currentState || 'all'}
+              options={[
+                { value: 'all', label: '全部场景' },
+                ...COVERAGE_MATRIX_STATES.filter((key) => selected.counts[key] > 0 || currentState === key)
+                  .map((key) => ({ value: key, label: `${COVERAGE_COUNT_LABELS[key]} ${selected.counts[key] ?? 0} 项` })),
+              ]}
+              onChange={(key) => changeSelection(selected.key, key === 'all' ? '' : key)}
+            />
+          </WorkbenchToolbar>
+        )}
         {selected && filtered ? (
           <>
             <p>{selected.label} · {COVERAGE_COUNT_LABELS[currentState]} {selected.counts[currentState] ?? '—'} 项</p>
             {filtered.length ? <CoverageScenarioEvidence key={`${selected.key}:${currentState}`} scenarios={filtered} /> : <p>当前报告未登记这个结果的逐场景记录。</p>}
           </>
         ) : selected ? <CoverageEvidenceCard key={selected.key} item={selected} showScenarios /> : null}
-      </Drawer>
+      </AppPanel>
     </CoverageSection>
   )
 }
@@ -724,7 +713,7 @@ function CoverageReportView({
       ]}
     />
   ) : null
-  const reloadControl = <Button aria-label="重读报告" icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={onReload}>重读报告</Button>
+  const reloadControl = <DevPageRefresh local={!pageTabs || section === 'rules'} label="重读报告" loading={loading} onClick={onReload} />
   const reportNotice = !loading && alert?.type === 'error'
     ? <WorkbenchNotice tone="error" title={alert.title} description={alert.description} />
     : null
@@ -822,7 +811,7 @@ function CoverageReportView({
         <WorkbenchFacts
           aria-live="polite"
           items={[
-            { label: '本机覆盖采集', value: progress.stageLabel },
+            { label: import.meta.env.PLUSH_STANDALONE_WORKBENCH ? '服务端覆盖采集' : '本机覆盖采集', value: progress.stageLabel },
             { label: '采集基线', value: collection.repository.commit.slice(0, 12) },
             { label: '最近更新', value: <DevTimestamp value={collection.updatedAt} /> },
             { label: '证据范围', value: '采集中，下方仍为已有报告' },
@@ -881,10 +870,10 @@ function CoverageReportView({
   )
 }
 
-function useCoverageReports(active) {
+function useCoverageReports(active, overview) {
   const [reports, setReports] = useState(null)
   const [revision, setRevision] = useState(0)
-  const loading = reports?.revision !== revision
+  const loading = reports?.revision !== revision || reports?.overview !== overview
   useEffect(() => {
     if (!active || !loading) return undefined
     const controller = new AbortController()
@@ -899,10 +888,16 @@ function useCoverageReports(active) {
         return normalize({ status: 'failed', message: '覆盖报告读取失败' }, { httpStatus: 500 })
       }
     }
-    Promise.all([
-      read(DEV_TESTING_COVERAGE_API_PATH, normalizeDevTestingCoverageEnvelope),
-      read(DEV_TESTING_COVERAGE_SNAPSHOT_API_PATH, normalizeDevTestingCoverageSnapshot),
-    ]).then(([workspace, snapshot]) => {
+    async function readReports() {
+      // 覆盖明细并行准备两个来源。概览有工作区报告或正在采集时不读历史快照。
+      const readSnapshot = () => read(DEV_TESTING_COVERAGE_SNAPSHOT_API_PATH, normalizeDevTestingCoverageSnapshot)
+      const snapshotRequest = overview ? null : readSnapshot()
+      const workspace = await read(DEV_TESTING_COVERAGE_API_PATH, normalizeDevTestingCoverageEnvelope)
+      if (controller.signal.aborted) return
+      const snapshot = await (snapshotRequest || (
+        !isDevCoverageOperationActive(workspace.operation) && !describeTestingCoverage(workspace).source
+          ? readSnapshot() : null
+      ))
       if (controller.signal.aborted) return
       setReports((previous) => {
         const retainPrevious = (next, old) => {
@@ -911,13 +906,15 @@ function useCoverageReports(active) {
         }
         return {
           workspace: retainPrevious(workspace, previous?.workspace),
-          snapshot: retainPrevious(snapshot, previous?.snapshot),
+          snapshot: snapshot && retainPrevious(snapshot, previous?.snapshot),
+          overview,
           revision,
         }
       })
-    })
+    }
+    readReports()
     return () => controller.abort()
-  }, [active, loading, revision])
+  }, [active, loading, overview, revision])
   const operation = reports?.workspace?.operation
   const runningId = isDevCoverageOperationActive(operation) ? operation.id : null
   useEffect(() => {
@@ -980,12 +977,12 @@ function TestingGuideTools() {
   }))
   return (
     <Dropdown trigger={['click']} placement="bottomRight" menu={{ items }} open={open} onOpenChange={setOpen} autoFocus destroyOnHidden>
-      <Button aria-haspopup="menu" aria-expanded={open}>范围与命令 <DownOutlined aria-hidden="true" /></Button>
+      <ToolbarButton aria-haspopup="menu" aria-expanded={open}>范围与命令 <DownOutlined aria-hidden="true" /></ToolbarButton>
     </Dropdown>
   )
 }
 
-function TestingGuide({ coverage, onRead, pageTabs = false }) {
+function TestingGuide({ navigation, coverage, onRead, pageTabs = false }) {
   const [params, setParams] = useDevTestingReportSearch()
   const { pathname, search, hash, state } = useLocation()
   const navigate = useNavigate()
@@ -1020,6 +1017,7 @@ function TestingGuide({ coverage, onRead, pageTabs = false }) {
 
   const content = topic.value === 'project' ? (
     <DevTestingProcessMap
+      navigation={navigation}
       guide={guide}
       context={state?.testingMapContext}
       onContextChange={saveMapContext}
@@ -1048,15 +1046,10 @@ function TestingGuide({ coverage, onRead, pageTabs = false }) {
   )
 }
 
-function TestingReportBody({ navigation, view, section, coverage, onRead, inPage = false }) {
+function TestingReportBody({ recordTools, navigation, view, section, coverage, onRead, inPage = false }) {
   const [params, setParams] = useDevTestingReportSearch()
   const { hash, state } = useLocation()
   const serverSection = view === 'server' ? section || resolveDevTestingServerSection(params, hash) : null
-  const selectQualityGuide = (guide) => {
-    const next = new URLSearchParams(params)
-    next.set('guide', guide)
-    setParams(next, { state, replace: true })
-  }
   const selectCoverageSection = (section) => {
     const next = new URLSearchParams(params)
     if (section === 'code') next.delete(DEV_TESTING_COVERAGE_SECTION_QUERY_KEY)
@@ -1068,7 +1061,7 @@ function TestingReportBody({ navigation, view, section, coverage, onRead, inPage
 
   return (
     <React.Suspense fallback={<Loading title="正在读取报告" />}>
-      {serverSection === 'targets' ? <DevVerificationEvidence targetsOnly navigation={<Link to={`/__dev/delivery?${new URLSearchParams({ ...Object.fromEntries(params), view: 'environments', section: '' })}`}>查看环境与验收事实</Link>} /> : null}
+      {serverSection === 'targets' ? <DevVerificationEvidence local={!inPage} targetsOnly navigation={<DevReferenceLink buttonType="default" to={`/__dev/delivery?${new URLSearchParams({ ...Object.fromEntries(params), view: 'environments', section: '' })}`}>查看环境与验收事实</DevReferenceLink>} /> : null}
       {view === 'coverage' ? (
         <>
           {inPage && parseDevTestingCoverageSection(params) === 'acceptance' ? <LatestScenarioMatrix /> : null}
@@ -1083,40 +1076,22 @@ function TestingReportBody({ navigation, view, section, coverage, onRead, inPage
           />
         </>
       ) : null}
-      {view === 'source-cases' ? <SourceCases /> : null}
+      {view === 'source-cases' ? <SourceCases navigation={navigation} /> : null}
       {view === 'acceptance-matrix' ? (
-        <>
+        <ChainCoverage onRead={onRead}>
           <DevChainScenarioMatrix title="验收矩阵" fromLabel="验收矩阵" />
-          <ChainCoverage onRead={onRead} />
-        </>
+        </ChainCoverage>
       ) : null}
       {view === 'chains' ? <ChainAuditReport /> : null}
       {view === 'pressure' ? <DevPressurePanel section={section} /> : null}
       {view === 'closeout' ? <CloseoutReport /> : null}
-      {view === 'guide' ? <TestingGuide coverage={coverage} pageTabs={section !== undefined} onRead={onRead} /> : null}
+      {view === 'guide' ? <TestingGuide navigation={navigation} coverage={coverage} pageTabs={section !== undefined} onRead={onRead} /> : null}
       {view === 'archive' ? <RoundArchive navigation={navigation} section={section} /> : null}
       {[DEV_TESTING_FULL_ACCEPTANCE_VIEW, 'data-coverage', 'data-records'].includes(view) ? (
-        <DataPreparationReport key={view} view={view} section={section} />
-      ) : null}
-      {view === 'quality' ? (
-        <>
-          <QualityGateRulesView active guide={['hooks', 'review'].includes(params.get('guide')) ? params.get('guide') : 'flows'} onGuide={selectQualityGuide} sectionOnly />
-          <DevVerificationEvidence />
-        </>
+        <DataPreparationReport recordTools={recordTools} local={!inPage} key={view} view={view} />
       ) : null}
     </React.Suspense>
   )
-}
-
-function getTestingReadingTarget(to, title) {
-  const url = new URL(to, 'http://localhost')
-  const params = url.searchParams
-  if (url.hash === '#coverage-browser') params.set('acceptanceItem', 'browser')
-  const views = {
-    [DEV_BUSINESS_CHAIN_AUDIT_ROUTE]: 'chains',
-    [DEV_QUALITY_GATES_ROUTE]: 'quality',
-  }
-  return { title, view: views[url.pathname] || resolveDevTestingView(params), search: params.toString() }
 }
 
 function TestingReadingPanel({ target, coverage }) {
@@ -1132,21 +1107,24 @@ export default function DevTestingPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const { menuTrigger, menuDrawer } = useDevTestingMobileNavigation()
+  const { menuTrigger, menuPanel } = useDevTestingMobileNavigation()
   const [reading, setReading] = useState(null)
   const [readingOpen, setReadingOpen] = useState(false)
   const readingVisible = readingOpen && reading?.locationKey === location.key
   const [readingPanel, setReadingPanel] = useState(null)
+  const [recordTools, setRecordTools] = useState(null)
   const trigger = useRef(null)
   const isChain = location.pathname.replace(/\/+$/u, '') === DEV_BUSINESS_CHAIN_AUDIT_ROUTE
   const { view, key, label } = resolveDevTestingPage(params, location.hash)
   const overview = view === 'overview'
   const tabs = testingPageTabs(key, params, location.hash)
   const readingRules = view === 'guide' && tabs.value === 'project' && location.state?.testingMapContext?.selection?.group === 'rules'
-  const coverage = useCoverageReports(!isChain && (overview || view === 'coverage' || readingRules || (readingVisible && reading.view === 'coverage')))
+  const coverage = useCoverageReports(!isChain && (overview || view === 'coverage' || readingRules || (readingVisible && reading.view === 'coverage')), overview)
   const environment = view === 'server' && tabs.value === 'targets'
-  const records = key === 'archive' || key === 'data-records'
-  const localTabs = records || ['coverage', 'rules', 'data-coverage', 'full-acceptance', 'pressure', 'guide'].includes(key) ? tabs : null
+  const lookup = key === 'archive' && !params.has('round') && ['batches', 'diagnostics', 'preparations'].includes(params.get('section'))
+  const inReader = useDevWorkspaceNavigation()?.reading
+  const records = !inReader && !lookup && (key === 'archive' || key === 'data-records')
+  const localTabs = records || ['coverage', 'rules', 'data-coverage', 'guide'].includes(key) ? tabs : null
   const pageLabel = resolveDevWorkspaceTool(location.pathname, location.search, location.hash)?.tool.label || label
   const tabId = records ? 'testing-archive' : `testing-${key}`
   const caseIndex = ['rules', 'source-cases'].includes(key)
@@ -1179,16 +1157,14 @@ export default function DevTestingPage() {
     }
     if (tabs.field === DEV_TESTING_COVERAGE_SECTION_QUERY_KEY) next.delete('acceptanceItem')
     if (key === 'rules') next.delete('rule')
-    if (value === tabs.items[0].value && key !== 'archive' && tabs.field !== DEV_TESTING_COVERAGE_SECTION_QUERY_KEY) next.delete(tabs.field)
+    if (value === tabs.items[0].value && tabs.field !== DEV_TESTING_COVERAGE_SECTION_QUERY_KEY) next.delete(tabs.field)
     else next.set(tabs.field, value)
     setParams(next, { state: location.state, preventScrollReset: true })
   }
   const coverageTab = view === 'coverage' && parseDevTestingCoverageSection(params)
-  const showMatrixLink = coverageTab === 'rules' || coverageTab === 'business' || key === 'source-cases'
-  const directory = key === 'archive' && !params.has('round')
-  const inlineNavigation = directory || coverageTab === 'rules' || coverageTab === 'business'
-  const matrixLink = showMatrixLink ? <Link to={`/__dev/testing?${new URLSearchParams({ view: 'coverage', coverage: 'acceptance', reportSource: coverageSource(params) })}`}>逐链验收矩阵</Link> : null
-  const reportNavigation = coverageTab === 'business' ? matrixLink : localTabs || caseIndex || showMatrixLink || key === 'closeout' ? (
+  const directory = key === 'archive'
+  const inlineNavigation = directory || (key === 'guide' && tabs?.value === 'project') || key === 'source-cases' || coverageTab === 'rules' || coverageTab === 'business'
+  const reportNavigation = localTabs || caseIndex || key === 'closeout' ? (
     <WorkbenchToolbar
       surface={!inlineNavigation}
       className="erp-dev-testing-report-toolbar"
@@ -1203,15 +1179,15 @@ export default function DevTestingPage() {
           onChange={selectCaseSource}
         />
       ) : null}
-      {matrixLink}
       {records ? (
         <DevEvidenceNavigation idPrefix={tabId} sections={localTabs.items} value={localTabs.value} onChange={selectTab} />
       ) : localTabs ? <DevTaskNav key={key} compact wrap idPrefix={tabId} ariaLabel={`${label}内容`} items={localTabs.items} value={localTabs.value} onChange={selectTab} /> : null}
+      {key === 'data-records' && <div ref={setRecordTools} />}
       {key === 'closeout' ? (
         <DevQualityChecksNavigation
           value="closeout"
           onChange={(value) => {
-            if (value === 'workspace') navigate(`${DEV_QUALITY_GATES_ROUTE}?view=run`, { state: location.state })
+            if (value === 'workspace') navigate(`${DEV_QUALITY_GATES_ROUTE}?view=checks`, { state: location.state })
         }}
         />
       ) : null}
@@ -1220,7 +1196,8 @@ export default function DevTestingPage() {
   const panel = localTabs ? [tabId, localTabs.value] :
         key === 'closeout' ? ['quality-gates-group', 'closeout'] : null
   const panelProps = panel ? { role: 'tabpanel', id: `${panel[0]}-panel-${panel[1]}`, 'aria-labelledby': `${panel[0]}-tab-${panel[1]}` } : undefined
-  const ownsSurfaces = key === 'source-cases' || environment ||
+  const ownsSurfaces = key === 'acceptance-matrix' || environment || key === 'pressure' ||
+    key === DEV_TESTING_FULL_ACCEPTANCE_VIEW ||
     key === 'data-records' || inlineNavigation ||
     (view === 'coverage' && ['code', 'business'].includes(coverageTab))
   const ReportPanel = ownsSurfaces ? 'div' : WorkbenchSurface
@@ -1232,9 +1209,10 @@ export default function DevTestingPage() {
   )
 
   const openReading = useCallback((to, label, element) => {
-    const target = getTestingReadingTarget(to, label)
+    const target = testingDetailTarget(to)
+    if (!target) throw new Error('查阅区只接受具体环节或规则')
     trigger.current = { element }
-    setReading({ ...target, locationKey: location.key })
+    setReading({ ...target, title: label, locationKey: location.key })
     setReadingOpen(true)
   }, [location.key])
 
@@ -1256,7 +1234,7 @@ export default function DevTestingPage() {
   }, [reading, readingVisible, readingPanel])
 
   const matrixBookmark = coverageTab === 'business' && !params.has('section') && params.has('coverageChain') && params.has('coverageScenario')
-  if (matrixBookmark || (coverageTab && showMatrixLink && params.get('section') === (coverageTab === 'rules' ? 'scenarios' : 'matrix'))) {
+  if (matrixBookmark || (['rules', 'business'].includes(coverageTab) && params.get('section') === (coverageTab === 'rules' ? 'scenarios' : 'matrix'))) {
     const next = new URLSearchParams(params)
     next.set('coverage', 'acceptance')
     next.delete('section')
@@ -1273,6 +1251,7 @@ export default function DevTestingPage() {
       ) : (
         <>
           <DevPageHeader
+            showSharedReadingReturn={!overview}
             className="erp-dev-testing-header"
             title={(
               <div className="erp-dev-testing-header__copy">
@@ -1287,16 +1266,20 @@ export default function DevTestingPage() {
             <DevReadingReturn />
           </DevPageHeader>
           <main className="erp-dev-testing-shell">
-            {renderReport(
-              overview ? <DevTestingOverview coverage={coverage} /> : (
-                <TestingReportBody navigation={inlineNavigation ? reportNavigation : null} view={view} coverage={coverage} inPage section={tabs?.value} onRead={openReading} />
+            {view === 'consistency' ? (
+              <React.Suspense fallback={<Loading title="正在核对采购入库规则" />}>
+                <ReceiptConsistency />
+              </React.Suspense>
+            ) : renderReport(
+              lookup ? <ExecutionRecords kind={params.get('section')} /> : overview ? <DevTestingOverview coverage={coverage} /> : (
+                <TestingReportBody recordTools={recordTools} navigation={inlineNavigation ? reportNavigation : null} view={view} coverage={coverage} inPage section={tabs?.value} onRead={openReading} />
               )
             )}
           </main>
         </>
       )}
       {reading ? (
-        <Drawer
+        <AppPanel
           title={reading.title}
           width="min(1040px, 100vw)"
           open={readingVisible}
@@ -1306,9 +1289,9 @@ export default function DevTestingPage() {
           destroyOnHidden
         >
           <TestingReadingPanel key={`${reading.view}:${reading.search}`} target={reading} coverage={coverage} />
-        </Drawer>
+        </AppPanel>
       ) : null}
-      {menuDrawer}
+      {menuPanel}
     </div>
   )
 }

@@ -200,6 +200,7 @@ export function useDatabaseMigration() {
     if (action.action === 'execute') setSubmittedOperationId(action.operationId)
     try {
       const operation = await client.act(action)
+      if (action.action === 'upgrade') setSubmittedOperationId(operation.id)
       updateSummary((current) =>
         current
           ? {
@@ -214,8 +215,8 @@ export function useDatabaseMigration() {
         message.success(operation.message)
       } else {
         message.info(
-          action.action === 'prepare'
-              ? '已开始检查、计划与备份恢复验证'
+          action.action === 'upgrade'
+              ? '正在检查并演练，常规变更通过后将自动升级'
               : action.action === 'restart'
                 ? '已开始重启本地后端'
                 : '已接受确认，开始升级数据库'
@@ -285,7 +286,7 @@ export function useDatabaseMigration() {
           ? `上次 ${formatDevSummaryCheckedAt(checkedAt)} · 仅供参考`
           : '尚未取得可用状态'
 
-  const columns = buildMigrationColumns({ setOperationDetail })
+  const columns = buildMigrationColumns()
 
   const readbackOperation = async () => {
     if (!readbackId || readingOperation) return

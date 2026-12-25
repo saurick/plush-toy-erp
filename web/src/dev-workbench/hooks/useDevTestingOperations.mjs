@@ -60,7 +60,7 @@ export default function useDevTestingOperations({ client } = {}) {
         ) {
           return
         }
-        setTestingSummaryError('固定验证状态读取失败，请检查当前工作台服务。')
+        setTestingSummaryError('固定验证状态读取失败，请检查当前控制台服务。')
       }
     }
 

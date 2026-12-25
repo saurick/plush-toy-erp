@@ -52,7 +52,7 @@
     "fake-indexeddb": "6.2.5",
     "happy-dom": "20.14.5",
     "mdn-data": "2.12.2",
-    "playwright": "^1.63.0",
+    "playwright": "1.66.1",
     "postcss": "^8.5.28",
     "postcss-selector-parser": "7.1.5",
     "prettier": "^3.9.9",
@@ -71,7 +71,8 @@
     },
     "patchedDependencies": {
       "rc-resize-observer@1.4.3": "patches/rc-resize-observer@1.4.3.patch",
-      "antd@5.29.3": "patches/antd@5.29.3.patch"
+      "antd@5.29.3": "patches/antd@5.29.3.patch",
+      "write-excel-file@4.1.1": "patches/write-excel-file@4.1.1.patch"
     }
   },
   "scripts": {

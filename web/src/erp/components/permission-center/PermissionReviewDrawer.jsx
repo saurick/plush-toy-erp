@@ -5,11 +5,12 @@ import {
   PlusCircleOutlined,
   UndoOutlined,
 } from '@ant-design/icons'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
+import { BusinessStateText } from '../business-list/BusinessEventMark.jsx'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 import { getPermissionLabel } from '../../utils/permissionCenterAccess.mjs'
 import { isSensitivePermission } from '../../utils/permissionMatrix.mjs'
-import { describeWarehouseScope } from './permissionCenterModel.mjs'
+import { describeWarehouseScope, MANUAL_PERMISSION_EDIT } from './permissionCenterModel.mjs'
 
 export default function PermissionReviewDrawer({
   open,
@@ -18,7 +19,6 @@ export default function PermissionReviewDrawer({
   accountCount,
   changes,
   permissionDetailMap,
-  history,
   savedScope,
   draftScope,
   scopeOptions,
@@ -32,18 +32,19 @@ export default function PermissionReviewDrawer({
   disabled,
   saving,
 }) {
-  const added = [...changes.values()].filter((item) => item.added).length
+  const items = [...changes.values()]
+  const addedCount = items.filter((item) => item.added).length
   const hasChanges = changes.size > 0 || scopeDirty
   const label = (key) => getPermissionLabel(permissionDetailMap, key)
   const changeSource = ({ triggerKey, reason, added }) => {
     if (!reason) return '与最新岗位设置不同，请核对'
-    if (!triggerKey) return reason
+    if (!triggerKey) return reason === MANUAL_PERMISSION_EDIT ? null : reason
     return added
       ? `勾选「${label(triggerKey)}」时自动补齐入口`
       : `关闭「${label(triggerKey)}」时自动取消本页独有操作`
   }
   return (
-    <AppDrawer
+    <AppPanel
       sidePanel={{ purpose: 'permission-review' }}
       title={
         <Space wrap>
@@ -75,68 +76,77 @@ export default function PermissionReviewDrawer({
       }
     >
       <div className="erp-role-review">
-        <div className="erp-role-review__summary">
-          <div>
-            新增<strong>+{added}</strong>
+        {changes.size > 0 && (
+          <div className="erp-role-review__summary" role="status">
+            <span>新增 <strong>{addedCount}</strong> 项</span>
+            <span>撤销 <strong>{changes.size - addedCount}</strong> 项</span>
+            {scopeDirty && <strong>仓库范围已改</strong>}
+            <Button
+              size="small"
+              icon={<UndoOutlined aria-hidden="true" />}
+              disabled={disabled}
+              onClick={onReset}
+            >
+              全部还原
+            </Button>
           </div>
-          <div>
-            撤销<strong>−{changes.size - added}</strong>
-          </div>
-          {accountCount != null && (
-            <div>
-              关联账号<strong>{accountCount}</strong>
-            </div>
-          )}
-          <Button
-            size="small"
-            icon={<UndoOutlined aria-hidden="true" />}
-            disabled={disabled || !hasChanges}
-            onClick={onReset}
-          >
-            撤销全部
-          </Button>
-        </div>
-        <BusinessFormSection title={`功能差异 · ${changes.size} 项`} layout="content">
-          {!changes.size && <Typography.Text type="secondary">暂无功能差异</Typography.Text>}
-          {[...changes.values()].map((change) => {
-            const { key, added } = change
-            const Icon = added ? PlusCircleOutlined : MinusCircleOutlined
-            return (
-              <div className="erp-role-review__change" key={key}>
-                <Icon aria-label={added ? '新增' : '撤销'} />
-                <div>
-                  <strong>{label(key)}</strong>
-                  {isSensitivePermission(permissionDetailMap.get(key)) && (
-                    <Tag color="orange">敏感操作</Tag>
-                  )}
+        )}
+        {changes.size > 0 ? (
+          <ul className="erp-role-review__changes" aria-label="功能差异">
+            {items.map((change) => {
+              const { key, added } = change
+              const Icon = added ? PlusCircleOutlined : MinusCircleOutlined
+              const source = changeSource(change)
+              return (
+                <li className="erp-role-review__change" key={key}>
+                  <BusinessStateText tone={added ? 'success' : 'danger'}>
+                    <Icon aria-hidden="true" /> {added ? '新增' : '撤销'}
+                  </BusinessStateText>
                   <div>
-                    <Typography.Text type="secondary">
-                      {added ? '未选 → 已选' : '已选 → 未选'} · {changeSource(change)}
-                    </Typography.Text>
+                    <div className="erp-role-review__name">
+                      <strong>{label(key)}</strong>
+                      {isSensitivePermission(permissionDetailMap.get(key)) && (
+                        <Tag color="orange">敏感操作</Tag>
+                      )}
+                    </div>
+                    {source && <div className="erp-role-review__note">{source}</div>}
                   </div>
-                </div>
-                <Button
-                  size="small"
-                  aria-label={`撤销调整：${label(key)}`}
-                  onClick={() => onRevert(change)}
-                  disabled={disabled}
-                >
-                  撤销
-                </Button>
-              </div>
-            )
-          })}
-        </BusinessFormSection>
-        <BusinessFormSection title="仓库数据范围" layout="content">
+                  <Button
+                    size="small"
+                    aria-label={`还原：${label(key)}`}
+                    onClick={() => onRevert(change)}
+                    disabled={disabled}
+                  >
+                    还原
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <span>{scopeDirty ? '仅调整仓库范围，功能权限未变' : '暂无功能差异'}</span>
+        )}
+        <BusinessFormSection title="影响范围" layout="content">
           <dl className="erp-role-review__scope">
-            <dt>已保存</dt>
-            <dd>{describeWarehouseScope(savedScope, scopeOptions)}</dd>
-            {scopeDirty && (
+            {accountCount != null && (
               <>
-                <dt>当前草稿</dt>
-                <dd><strong>{describeWarehouseScope(draftScope, scopeOptions)}</strong></dd>
+                <dt>关联账号</dt>
+                <dd>{accountCount} 个</dd>
               </>
             )}
+            <dt>仓库数据范围</dt>
+            <dd>
+              {scopeDirty ? (
+                <dl className="erp-role-review__scope">
+                  <dt>已保存</dt>
+                  <dd>{describeWarehouseScope(savedScope, scopeOptions)}</dd>
+                  <dt>调整后</dt>
+                  <dd><strong>{describeWarehouseScope(draftScope, scopeOptions)}</strong></dd>
+                </dl>
+              ) : (
+                <>{describeWarehouseScope(savedScope, scopeOptions)}（未变）</>
+              )}
+            </dd>
           </dl>
           {scopeInvalid && (
             <Typography.Text type="danger" role="alert">
@@ -145,37 +155,17 @@ export default function PermissionReviewDrawer({
           )}
           {scopeDirty && (
             <Button size="small" disabled={disabled} onClick={onRevertScope}>
-              撤销范围调整
+              还原仓库范围
             </Button>
           )}
+          <span className="erp-role-review__note">
+            兼岗员工仍可使用其他岗位授予的权限。实际办理还受数据范围、审批责任和单据状态限制。
+          </span>
         </BusinessFormSection>
-        {history.length > 0 && (
-          <details
-            open={history.some((batch) =>
-              batch.some((edit) => edit.triggerKey)
-            )}
-          >
-            <summary>本次操作记录（{history.length}）</summary>
-            <ol>
-              {history.map((batch, index) => (
-                <li key={index}>
-                  {batch.map((edit) => (
-                    <div key={edit.key}>
-                      {edit.added ? '勾选' : '取消'}
-                      {label(edit.key)} · {changeSource(edit)}
-                    </div>
-                  ))}
-                </li>
-              ))}
-            </ol>
-          </details>
-        )}
-        <BusinessFormSection title="影响范围" layout="content">
-          <Typography.Text type="secondary">
-            员工兼岗时会合并各岗位的权限。实际能否办理还取决于数据范围、审批责任和单据状态。
-          </Typography.Text>
-        </BusinessFormSection>
+        <div className="erp-role-review__note">
+          保存后可查「系统操作记录」→「岗位设置变更」
+        </div>
       </div>
-    </AppDrawer>
+    </AppPanel>
   )
 }

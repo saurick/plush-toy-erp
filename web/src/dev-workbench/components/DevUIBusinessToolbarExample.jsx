@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { Button, Calendar, Checkbox, List, Tag } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
+import DevSimulationControls from './DevSimulationControls.jsx'
 import { recordActionIcons } from '@/erp/components/business-list/recordActionIcons.jsx'
 import AppSelect from '@/common/components/select/AppSelect'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
@@ -665,7 +666,7 @@ function ExamplePage({ business, scenario, annotations, active, usageExample, on
   )
 }
 
-export default function DevUIBusinessToolbarExample({ usageExample, onLocalLocate, onDialogClose }) {
+export default function DevUIBusinessToolbarExample({ usageExample, onLocalLocate, onDialogClose, simulating }) {
   const [business, setBusiness] = useState('inventory')
   const [visited, setVisited] = useState(['inventory'])
   const [scenarios, setScenarios] = useState({})
@@ -687,7 +688,13 @@ export default function DevUIBusinessToolbarExample({ usageExample, onLocalLocat
   }, [business, usageExample])
   return (
     <>
-      <DevUIBusinessTabComparison />
+      {simulating ? (
+        <DevSimulationControls
+          options={TOOLBAR_SCENARIOS}
+          value={scenario}
+          onChange={(value) => setScenarios((previous) => ({ ...previous, [business]: value }))}
+        />
+      ) : <DevUIBusinessTabComparison />}
       <section className="erp-dev-toolbar-example" aria-label="四业务工具栏组合">
         <h3>更多业务组合与增长场景</h3>
         <div className="erp-dev-toolbar-example__settings">
@@ -706,17 +713,19 @@ export default function DevUIBusinessToolbarExample({ usageExample, onLocalLocat
               onLocalLocate?.()
             }}
           />
-          <AppSelect
-            aria-label="组合示例增长场景"
-            allowClear={false} // 不可清空：场景切换必须保留一个当前演示场景。
-            value={scenario}
-            options={TOOLBAR_SCENARIOS}
-            onChange={(value) => {
-              onLocalLocate?.()
-              setScenarios((previous) => ({ ...previous, [business]: value }))
-            }}
-            className="erp-dev-toolbar-example__scenario"
-          />
+          {!simulating && (
+            <AppSelect
+              aria-label="组合示例增长场景"
+              allowClear={false} // 不可清空：场景切换必须保留一个当前演示场景。
+              value={scenario}
+              options={TOOLBAR_SCENARIOS}
+              onChange={(value) => {
+                onLocalLocate?.()
+                setScenarios((previous) => ({ ...previous, [business]: value }))
+              }}
+              className="erp-dev-toolbar-example__scenario"
+            />
+          )}
           <Checkbox
             checked={annotations}
             onChange={(event) => setAnnotations(event.target.checked)}

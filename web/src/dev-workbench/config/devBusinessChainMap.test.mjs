@@ -146,7 +146,7 @@ test('聚焦、回到整体及不同链路往返保留已缓存和手动调整�
     'outsourcing_to_inventory'
   )
   draft.nodes = storedPosition(draft.nodes, start, { x: -300, y: 42, manual: true })
-  draft.presentation = { mode: 'all', highlightedRoles: ['quality', 'warehouse'] }
+  draft.presentation = { mode: 'all' }
   const whole = structuredClone(draft)
   draft = focusBusinessChainMap(draft, library, start)
   assert.equal(draft.map.scope, 'local')
@@ -234,7 +234,7 @@ test('保存往返完整保留局部范围、颗粒度、局部细节与手动�
   draft = focusBusinessChainMap(draft, library, start)
   draft.map.focusPositions = storedPosition(draft.map.focusPositions, start, { x: -800, y: -60 })
   draft.map.focusPositions = storedPosition(draft.map.focusPositions, 'map:outsourcing_to_inventory', { x: 33, y: 55 })
-  draft.presentation = { mode: 'overview', highlightedRoles: [], direction: 'TB' }
+  draft.presentation = { mode: 'overview', direction: 'TB' }
   draft.map.expandedNodes = [start]
   const parsed = parseBusinessChainDraft(
     JSON.stringify({ ...draft, rules: ['not a source'] }),

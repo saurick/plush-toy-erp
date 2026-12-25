@@ -203,13 +203,18 @@ test('主线归并不允许跳过动作连线；未知、未接完整节点仍�
   assert(graph.edges.some((edge) => edge.dependency))
 })
 
-test('状态图按节点区分新建、原单和拆分动作，切换对象从该对象的登记状态开始', () => {
+test('状态图同时展示各对象，仅标记本步明确登记的状态', () => {
   const preview = (node) => businessNodeStatePreview(catalog, node, businessChainNodeContext(library, node.id))
   for (const node of library.nodes) {
     const { flows, first, initial, associated } = preview(node)
     assert(flows.includes(first), node.id)
     assert.equal(associated, !node.machineKeys.length)
-    for (const flow of flows) assert(flow.states.some(({ key }) => key === initial(flow)), node.id)
+    assert.equal(flows[0], first)
+    assert.equal(new Set(flows).size, flows.length)
+    for (const flow of flows) {
+      if (associated) assert.equal(initial(flow), undefined, node.id)
+      if (initial(flow)) assert(flow.states.some(({ key }) => key === initial(flow)), node.id)
+    }
     if (node.statePreviewStart) assert.equal(initial(first), node.statePreviewStart, node.id)
   }
   const receipt = preview(library.byId.get('step:purchase_order:creates_fact_draft:purchase_receipt'))
@@ -221,7 +226,7 @@ test('状态图按节点区分新建、原单和拆分动作，切换对象从�
   assert.equal(iqc.initial(iqc.first), 'SUBMITTED')
 })
 
-test('任务与单据按登记关系连接，保留所有可点对象和同一动作的不同来源', () => {
+test('任务与单据按登记关系连接，保留全部关联对象和同一动作的不同来源', () => {
   const kinds = new Set(['task', 'document', 'record', 'master', 'process', 'business_action', 'system'])
   for (const node of library.nodes) {
     const context = businessChainNodeContext(library, node.id)
@@ -264,7 +269,9 @@ test('采购审批呈现订单、一次提交和两个独立的决定，来源�
     ['通过', '批准采购订单'], ['驳回', '驳回采购订单'],
   ])
   assert.deepEqual(view.below[0].next.map((item) => item.node.label), ['登记采购到货实点', '采购到货实点记录'])
-  assert.equal(view.below[1].end, '采购订单审批驳回结束')
+  assert.equal(view.below[1].end.node.label, '采购订单审批驳回结束')
+  assert.equal(view.below[1].end.edge.from, view.below[1].node.id)
+  assert.equal(view.below[1].end.edge.to, view.below[1].end.node.id)
   assert.equal(view.below[1].next, undefined)
   assert.equal(view.related.length, 0)
 })

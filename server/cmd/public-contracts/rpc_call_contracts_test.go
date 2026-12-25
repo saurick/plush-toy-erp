@@ -283,6 +283,10 @@ func TestAllRegisteredRPCCallsHaveValidatedExamples(t *testing.T) {
 	for domain, names := range methods {
 		for _, method := range names {
 			count++
+			sequence := index[domain][method].Sequence
+			if sequence == nil || sequence.Result == "" || sequence.Result != calls[domain][method].DataType {
+				t.Fatalf("missing or stale sequence for %s.%s", domain, method)
+			}
 			contract, ok := calls[domain][method]
 			if !ok {
 				t.Fatalf("missing %s.%s", domain, method)
@@ -297,5 +301,20 @@ func TestAllRegisteredRPCCallsHaveValidatedExamples(t *testing.T) {
 	}
 	if count == 0 || fixtures == 0 || fixtures >= count {
 		t.Fatalf("missing method or example provenance coverage: %d methods, %d fixtures", count, fixtures)
+	}
+	password := index["admin"]["change_password"].Sequence
+	if len(password.Calls) != 1 || password.Calls[0].Target != "AdminManageUsecase.ChangePassword" ||
+		len(password.Calls[0].Access) != 1 || password.Calls[0].Access[0] != "AdminManageRepo.ChangeAdminPasswordWithAudit" ||
+		len(password.Checks) != 1 || password.Checks[0] != "requireAdmin" || password.Result != "null" {
+		t.Fatalf("wrong password call boundary: %+v", password)
+	}
+	if ping := index["system"]["ping"].Sequence; len(ping.Calls) != 0 || len(ping.Checks) != 0 {
+		t.Fatalf("service-only method inherited other targets: %+v", ping)
+	}
+	for action, target := range map[string]string{"cancel": "CancelSalesOrderWithAction", "close": "CloseSalesOrderWithAction"} {
+		path := index["sales_order"][action+"_sales_order"].Sequence
+		if len(path.Calls) != 1 || path.Calls[0].Target != "SalesOrderUsecase."+target {
+			t.Fatalf("mixed lifecycle callbacks: %+v", path)
+		}
 	}
 }

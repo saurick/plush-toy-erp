@@ -1,3 +1,9 @@
+/* 并排查原文时，章节定位和回到顶部共用正文的滚动容器。 */
+.erp-dev-reference:has(> .erp-dev-docs-view) {
+  display: flex;
+  height: 100%;
+}
+
 .erp-dev-docs-page {
   height: 100vh;
   grid-template-rows: auto minmax(0, 1fr);
@@ -35,6 +41,10 @@
   .erp-dev-document-workspace__subnav {
     padding-inline: 0;
   }
+
+  .erp-dev-docs-controls {
+    padding-inline: var(--erp-layout-panel-inline);
+  }
 }
 
 .erp-dev-docs-shell {
@@ -59,32 +69,28 @@
 }
 
 .erp-dev-docs-sidebar {
+  container: docs-sidebar / inline-size;
   display: flex;
   flex-direction: column;
 }
 
 .erp-dev-docs-controls {
-  --dev-workbench-panel-padding: calc(var(--erp-page-gap) / 2) var(--dev-workbench-panel-padding-inline);
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 34rem;
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;
-  gap: 6px 8px;
+  gap: var(--erp-layout-gap) 8px;
 }
 
-.erp-dev-docs-controls__filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-}
-
-.erp-dev-docs-controls > .erp-dev-docs-search,
-.erp-dev-docs-controls > .erp-dev-docs-controls__filters,
-.erp-dev-docs-controls > .erp-dev-docs-controls__map-group {
-  flex: 1 1 100%;
+.erp-dev-docs-controls > .erp-dev-docs-search {
+  flex: 1 1 240px;
+  max-width: min(100%, 400px);
   min-width: 0;
+}
+
+.erp-dev-docs-controls__map-group {
+  flex: 0 1 220px;
 }
 
 .erp-dev-docs-sidebar__section {
@@ -233,6 +239,7 @@
 }
 
 .erp-dev-docs-tree__name {
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -240,6 +247,7 @@
 }
 
 .erp-dev-docs-tree__count {
+  white-space: nowrap;
   margin-left: auto;
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
@@ -319,6 +327,7 @@
   flex-direction: column;
   min-height: 0;
   padding: 12px;
+  overflow: auto;
 }
 
 .erp-dev-docs-map__surface,
@@ -331,7 +340,8 @@
 }
 
 .erp-dev-docs-map__surface {
-  /* Keep the flex canvas fitted at the same scale while reading a node. */
+  /* 关系清单与图例随正文滚动，给图保留稳定的阅读高度。 */
+  flex: none;
   --mermaid-inspection-reserved: 1;
 }
 
@@ -339,8 +349,22 @@
   flex-shrink: 0;
 }
 
-.erp-dev-docs-map__surface > .erp-markdown-mermaid:not(.erp-markdown-mermaid--fullscreen) > .erp-markdown-mermaid__viewport {
-  flex: 1;
+.erp-dev-docs-map__surface .erp-connections {
+  align-items: stretch;
+}
+
+.erp-dev-docs-map__surface .erp-connections__plot {
+  display: flex;
+  flex-direction: column;
+}
+
+.erp-dev-docs-map__surface .erp-connections__legend {
+  overflow: auto;
+}
+
+.erp-dev-docs-map__surface > .erp-markdown-mermaid:not(.erp-markdown-mermaid--fullscreen) .erp-markdown-mermaid__viewport {
+  flex: none;
+  height: 70dvh;
   min-height: 0;
   max-height: none;
   border: 1px solid var(--erp-border);
@@ -351,8 +375,11 @@
 }
 
 .erp-dev-docs-map__surface .erp-markdown-mermaid__canvas {
-  align-items: flex-start;
   padding-block: 20px;
+}
+
+.erp-dev-docs-map__surface[data-filtered] .erp-markdown-mermaid__canvas {
+  align-items: flex-start;
 }
 
 .erp-dev-docs-map__status {
@@ -362,7 +389,8 @@
 }
 
 .erp-dev-docs-map__relations {
-  max-height: min(36%, 16rem);
+  flex: none;
+  max-height: 16rem;
   overflow: auto;
   overflow-wrap: anywhere;
 }
@@ -456,42 +484,9 @@
   overflow-wrap: anywhere;
 }
 
-.erp-dev-docs-narrow-directory.ant-btn {
-  display: none;
-}
-
-@media (min-width: 1024px) {
-  .erp-dev-docs-shell[data-reading-section] {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .erp-dev-docs-shell[data-reading-section] > .erp-dev-docs-narrow-directory.ant-btn {
-    display: inline-flex;
-    justify-self: start;
-    grid-column: 1 / -1;
-  }
-
-  .erp-dev-docs-shell[data-reading-section]:not([data-directory-open]) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .erp-dev-docs-shell[data-reading-section]:not([data-directory-open]) > :is(.erp-dev-docs-sidebar, .erp-dev-docs-divider) {
-    display: none;
-  }
-}
-
 @media (max-width: 1023px) {
-  .erp-dev-docs-narrow-directory.ant-btn {
-    display: inline-flex;
-    justify-self: start;
-  }
-
   .erp-dev-docs-sidebar {
-    max-block-size: min(70dvh, 42rem);
-  }
-
-  .erp-dev-docs-shell:not([data-directory-open]) > .erp-dev-docs-sidebar {
-    display: none;
+    max-block-size: min(42dvh, 26rem);
   }
 }
 
@@ -525,11 +520,9 @@
   margin: 6px 8px 0;
 }
 
-.erp-dev-docs-toc__compact-toggle.ant-btn {
-  display: none;
-}
 
 .erp-dev-docs-toc {
+  --erp-font-small: var(--erp-font-body);
   min-height: 0;
   margin: 0;
   overflow-y: auto;
@@ -553,17 +546,8 @@
   }
 }
 
-@container dev-docs-reader (max-width: 34rem) {
-  .erp-dev-docs-reader__toolbar {
-    padding-block: 3px;
-    row-gap: 3px;
-  }
-
-  .erp-dev-docs-reader__path {
-    order: 1;
-    flex-basis: 100%;
-  }
-
+/* 左栏展开后正文空间不足时，先把章节目录移到上方，再按需折叠。 */
+@container dev-docs-reader (max-width: 38rem) {
   .erp-dev-docs-reader__body {
     flex-direction: column;
   }
@@ -578,20 +562,19 @@
     margin-block: 0;
   }
 
-  .erp-dev-docs-toc__compact-toggle.ant-btn {
-    display: inline-flex;
-    min-block-size: 36px;
-    padding-inline: 6px;
-    font-weight: 600;
-  }
-
   .erp-dev-docs-toc {
     max-height: min(8rem, 24dvh);
   }
+}
 
-  .erp-dev-docs-toc__title,
-  .erp-dev-docs-toc-shell:not([data-compact-open]) .erp-dev-docs-toc {
-    display: none;
+@container dev-docs-reader (max-width: 34rem) {
+  .erp-dev-docs-reader__toolbar--document .erp-workbench-toolbar__controls {
+    row-gap: 0;
+  }
+
+  .erp-dev-docs-reader__path {
+    order: 1;
+    flex-basis: 100%;
   }
 }
 
@@ -776,8 +759,7 @@
 }
 
 .erp-doc-guide__row > .anticon,
-.erp-doc-guide__bar .anticon,
-.erp-doc-guide summary > .anticon {
+.erp-doc-guide__bar .anticon {
   color: var(--erp-primary-strong);
 }
 
@@ -834,7 +816,7 @@
 }
 
 .erp-doc-guide__bar,
-.erp-doc-guide summary {
+.erp-doc-guide h3 {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -863,36 +845,17 @@
   min-width: 0;
 }
 
-.erp-doc-guide details,
+.erp-doc-guide [data-reading-group],
 .erp-doc-guide[data-guide='checks'] .erp-doc-guide__row {
   border-block-start: 1px solid var(--erp-border);
 }
 
-.erp-doc-guide summary {
-  justify-content: space-between;
-  font-weight: 600;
-  cursor: pointer;
-  list-style: none;
+.erp-doc-guide h3 {
+  margin: 0;
+  font-size: inherit;
 }
 
-.erp-doc-guide summary::-webkit-details-marker {
-  display: none;
-}
-
-.erp-doc-guide summary:focus-visible {
-  outline: 2px solid var(--erp-primary);
-  outline-offset: -2px;
-}
-
-.erp-doc-guide details[open] > summary {
-  color: var(--erp-primary-strong);
-}
-
-.erp-doc-guide details[open] > summary .anticon {
-  transform: rotate(180deg);
-}
-
-.erp-doc-guide details > div {
+.erp-doc-guide [data-reading-group] > div {
   padding-block-end: 12px;
   max-inline-size: 50em;
 }

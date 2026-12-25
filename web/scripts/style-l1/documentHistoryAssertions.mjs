@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
 import { styleRpcResult } from './rpcMockResult.mjs'
 
-export async function assertDocumentHistory(page, panel, type, documentID, { inline = false, event } = {}) {
+export async function prepareDocumentHistory(page, event) {
   const calls = []
   const handler = async (route) => {
     const { id, method, params } = route.request().postDataJSON()
@@ -12,9 +12,14 @@ export async function assertDocumentHistory(page, panel, type, documentID, { inl
     await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ events, total: events.length, offset: 0, limit: 10 }) } })
   }
   await page.route('**/rpc/admin', handler)
+  return { calls, handler }
+}
+
+export async function assertDocumentHistory(page, panel, type, documentID, { prepared, event } = {}) {
+  const { calls, handler } = prepared || await prepareDocumentHistory(page, event)
   try {
-    const trigger = panel.getByRole('button', { name: inline ? '查看状态记录' : '状态记录', exact: true })
-    await trigger.click({ timeout: 7000 })
+    const trigger = panel.getByRole('button', { name: '状态记录', exact: true })
+    if (!prepared) await trigger.click({ timeout: 7000 })
     const history = page.locator('.erp-status-history:visible').filter({ has: page.locator('ol, [role="status"]') })
     await expect(history).toContainText(event?.action_label || '暂无可查看的状态记录')
     assert.deepEqual(calls, [{ document_type: type, document_id: documentID, offset: 0 }])
@@ -30,8 +35,12 @@ export async function assertDocumentHistory(page, panel, type, documentID, { inl
       await expect(history).not.toContainText('已出货')
     }
     assert.ok(await history.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
-    await page.getByRole('button', { name: inline ? '收起状态记录' : '返回详情', exact: true }).click()
-    await expect(trigger).toBeVisible()
+    if (prepared) {
+      await expect(panel.getByRole('heading', { name: '单据状态记录' })).toBeVisible()
+    } else {
+      await page.getByRole('button', { name: '返回详情', exact: true }).click()
+      await expect(trigger).toBeVisible()
+    }
   } finally {
     await page.unroute('**/rpc/admin', handler)
   }

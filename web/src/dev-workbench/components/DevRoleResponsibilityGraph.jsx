@@ -1,5 +1,6 @@
 import React from 'react'
-import { Button, Space, Tag, Typography } from 'antd'
+import { Space, Tag, Typography } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import BusinessActionRelations from './flow-state/BusinessActionRelations.jsx'
 import { WorkbenchEmpty } from './WorkbenchPattern.jsx'
 
@@ -71,8 +72,9 @@ export default function DevRoleResponsibilityGraph({
                 </div>
               ) : null}
               <section className="erp-dev-role-responsibilities__core">
-                <h3>预设功能与当前可用情况</h3>
-                {role.defaults.map((item) => (
+                <h3>预设功能差异</h3>
+                {role.defaults.every((item) => item.status === '可用') && <Text type="secondary">没有预设功能差异</Text>}
+                {role.defaults.filter((item) => item.status !== '可用').map((item) => (
                   <div key={item.key}>
                     <span>{item.label}</span>
                     <Tag color={statusColor(item.status)}>{item.status}</Tag>
@@ -80,12 +82,12 @@ export default function DevRoleResponsibilityGraph({
                 ))}
               </section>
               <Space wrap>
-                <Button type="link" onClick={() => onViewRole(role.key)}>
+                <ToolbarButton onClick={() => onViewRole(role.key)}>
                   查看岗位功能
-                </Button>
-                <Button type="link" onClick={() => onOpenRole(role.key)}>
+                </ToolbarButton>
+                <ToolbarButton onClick={() => onOpenRole(role.key)}>
                   配置此岗位
-                </Button>
+                </ToolbarButton>
               </Space>
             </section>
           ))}
@@ -98,12 +100,11 @@ export default function DevRoleResponsibilityGraph({
             <>
               <div className="erp-dev-role-responsibilities__heading">
                 <Text strong>{selected.label}</Text>
-                <Button
-                  type="link"
+                <ToolbarButton
                   onClick={() => onOpenChain(selected, actionKey)}
                 >
                   打开业务链路
-                </Button>
+                </ToolbarButton>
               </div>
               <Text type="secondary">
                 标准职责与办理条件；当前单据的责任人、审批设置仍由业务规则确定。
@@ -134,9 +135,9 @@ export default function DevRoleResponsibilityGraph({
         </p>
         {model.gaps.map((gap) => (
           <div key={gap.key}>
-            <Button type="link" onClick={() => onViewRole(gap.key)}>
+            <ToolbarButton size="small" onClick={() => onViewRole(gap.key)}>
               {gap.name}
-            </Button>
+            </ToolbarButton>
             <span>{gap.reasons.join('；')}</span>
           </div>
         ))}

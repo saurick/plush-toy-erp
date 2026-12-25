@@ -44,6 +44,15 @@ export function bindBOMMaterialReference(item, material) {
   }
 }
 
+// 仅手工新行可用 null 表示未填，计算和提交沿用零损耗。原表缺值仍需核对。
+export function canLeaveBOMLossBlank(item) {
+  return !item.id && !item._import_source && !item.source_snapshot
+}
+
+export function isValidBOMDraftLoss(value, allowBlank) {
+  return (allowBlank && value === null) || parseBOMSourceNumber(value) !== null
+}
+
 export function calculateBOMUsage(quantity, lossRate, productionQuantity) {
   const factor = sumBOMSourceNumbers(['1', lossRate ?? '0'])
   return factor ? multiplyBOMNumbers([quantity, factor, productionQuantity]) : ''

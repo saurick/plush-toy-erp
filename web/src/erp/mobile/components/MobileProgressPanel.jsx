@@ -7,19 +7,20 @@ import React, {
   useState,
 } from 'react'
 import { Alert, Button, Spin } from 'antd'
-import { RightOutlined } from '@ant-design/icons'
+import { DownOutlined, RightOutlined } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
+import MobilePicker from '@/common/components/navigation/MobilePicker.jsx'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import useAppendPages from '@/common/hooks/useAppendPages.js'
 import { listBusinessProgress } from '../../api/businessProgressApi.mjs'
 import { loadDocumentGalleryProducts } from '../../api/documentProductGalleryApi.mjs'
-import BusinessProgressFilterFields, { ProgressDueFilters, ProgressBlockedFilter, ProgressDeliveryFilters, ProgressDeliverySwitch } from '../../components/business-visualizations/BusinessProgressFilters.jsx'
+import BusinessProgressFilterFields, { ProgressDueFilters, ProgressBlockedFilter, ProgressDeliveryFilters } from '../../components/business-visualizations/BusinessProgressFilters.jsx'
 import BusinessProgressDrawer from '../../components/business-visualizations/BusinessProgressDrawer'
 import SalesDeliveryWorkspace from '../../components/sales-orders/SalesDeliveryWorkspace.jsx'
 import { useSalesDeliveryWorkspace } from '../../components/sales-orders/useSalesDeliveryWorkspace.js'
 import { progressBoardViews, scopeProgressBoardQuery } from '../../utils/progressBoardAccess.mjs'
-import WorkflowTaskCard from '../../components/workflow/WorkflowTaskCard.jsx'
+import BusinessCard from '@/common/components/layout/BusinessCard.jsx'
 import { ProgressIdentity,
   ProgressMetrics, ProgressDelivery, ProgressAttention, ProgressDocumentNumber, ProgressLineProduct, ProgressLineRemaining, ProgressLineStatus } from '../../components/business-visualizations/ProgressCompactContent.jsx'
 import {
@@ -27,6 +28,7 @@ import {
   progressExtraFilters,
   progressAttention,
   PROGRESS_DELIVERY_STATUS_OPTIONS,
+  PROGRESS_DELIVERY_VIEW_OPTIONS,
   PROGRESS_DUE_OPTIONS,
   progressFilterCount,
   progressFilterReset,
@@ -66,6 +68,35 @@ const timeLabel = (value) =>
         hour12: false,
       })
     : ''
+
+function DeliveryViewPicker({ lines, onChange }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button
+        className="mobile-list-view-trigger"
+        aria-label={lines ? '交付查看方式，当前产品明细' : '交付查看方式，当前整单'}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+      >
+        <span>{lines ? '明细' : '整单'}</span>
+        <DownOutlined aria-hidden="true" />
+      </Button>
+      <MobilePicker
+        title="交付查看方式"
+        open={open}
+        options={PROGRESS_DELIVERY_VIEW_OPTIONS}
+        value={lines ? 'lines' : 'orders'}
+        onClose={() => setOpen(false)}
+        onChange={(value) => {
+          setOpen(false)
+          onChange(value)
+        }}
+      />
+    </>
+  )
+}
 
 export default function MobileProgressPanel({
   active,
@@ -308,58 +339,46 @@ export default function MobileProgressPanel({
     const matchedOwner = ownerMatches && !attention?.detail?.includes(row.sales_owner)
     if (row.line) {
       return (
-        <article key={row.id} className="mobile-progress-card">
-          <WorkflowTaskCard
-            className="mobile-progress-card-selection"
-            contentClassName="mobile-progress-card-main"
-            label={`查看 ${row.order_no} · ${row.product} · 第 ${row.line.line_no} 行进度`}
-            onOpen={() => open(row, 'lines')}
-          >
-            <span className="mobile-progress-line-identity">
-              <ProgressLineProduct row={row}>
-                <span className="mobile-progress-line-title">
-                  <strong><SearchMatch>{row.product || '产品名称未填写'}</SearchMatch></strong>
-                  <ProgressLineStatus row={row} snapshotAt={cardData.snapshot_at} />
-                </span>
-              </ProgressLineProduct>
-              <span className="mobile-progress-line-reference">
-                <ProgressDocumentNumber number={row.order_no} />
-                <span className="erp-progress-customer"><SearchMatch>{row.customer || '客户未填写'}</SearchMatch></span>
+        <BusinessCard
+          as="article"
+          key={row.id}
+          className="mobile-progress-card mobile-progress-card-selection"
+          contentClassName="mobile-progress-card-main"
+          label={`查看 ${row.order_no} · ${row.product} · 第 ${row.line.line_no} 行进度`}
+          onOpen={() => open(row, 'lines')}
+        >
+          <span className="mobile-progress-line-identity">
+            <ProgressLineProduct row={row}>
+              <span className="mobile-progress-line-title">
+                <strong><SearchMatch>{row.product || '产品名称未填写'}</SearchMatch></strong>
+                <ProgressLineStatus row={row} snapshotAt={cardData.snapshot_at} />
               </span>
+            </ProgressLineProduct>
+            <span className="mobile-progress-line-reference">
+              <ProgressDocumentNumber number={row.order_no} />
+              <span className="erp-progress-customer"><SearchMatch>{row.customer || '客户未填写'}</SearchMatch></span>
             </span>
-            {matchedOwner && <span>业务负责人：<SearchMatch>{row.sales_owner}</SearchMatch></span>}
-            <span className="mobile-progress-line-facts">
-              <span className="mobile-progress-line-due">
-                <span>交期 <strong>{row.due_date || '未排交期'}</strong></span>
-                <span>剩余待交 <strong><ProgressLineRemaining row={row} /></strong></span>
-              </span>
-              <ProgressDelivery row={row} showProgress />
+          </span>
+          {matchedOwner && <span>业务负责人：<SearchMatch>{row.sales_owner}</SearchMatch></span>}
+          <span className="mobile-progress-line-facts">
+            <span className="mobile-progress-line-due">
+              <span>交期 <strong>{row.due_date || '未排交期'}</strong></span>
+              <span>剩余待交 <strong><ProgressLineRemaining row={row} /></strong></span>
             </span>
-          </WorkflowTaskCard>
-        </article>
+            <ProgressDelivery row={row} showProgress />
+          </span>
+        </BusinessCard>
       )
     }
     const taskSummary = mobileProgressTaskSummary(row, roleLabel)
     const directTaskID = onOpenTask ? taskSummary.taskID : null
     return (
-      <article key={row.id} className="mobile-progress-card">
-        <WorkflowTaskCard
-          className="mobile-progress-card-selection"
-          contentClassName="mobile-progress-card-main mobile-progress-card-main--summary"
-          label={`查看 ${row.order_no} 进度`}
-          onOpen={() => open(row)}
-        >
-          <span className="mobile-progress-card-identity">
-            <ProgressIdentity row={row} loadGalleryProducts={loadDocumentGalleryProducts} />
-          </span>
-          {matchedOwner && <span>业务负责人：<SearchMatch>{row.sales_owner}</SearchMatch></span>}
-          <ProgressMetrics
-            snapshotAt={cardData.snapshot_at}
-            row={row}
-            onOpenDetails={() => open(row, 'lines')}
-          />
-        </WorkflowTaskCard>
-        {cardData.access.tasks && row.open_tasks > 0 ? (
+      <BusinessCard
+        as="article"
+        key={row.id}
+        className="mobile-progress-card mobile-progress-card-selection"
+        contentClassName="mobile-progress-card-main mobile-progress-card-main--summary"
+        actions={cardData.access.tasks && row.open_tasks > 0 ? (
           <button
             type="button"
             className="mobile-progress-task-entry"
@@ -390,7 +409,19 @@ export default function MobileProgressPanel({
             <ProgressAttention row={row} access={cardData.access} compact />
           </div>
         )}
-      </article>
+        label={`查看 ${row.order_no} 进度`}
+        onOpen={() => open(row)}
+      >
+        <span className="mobile-progress-card-identity">
+          <ProgressIdentity row={row} loadGalleryProducts={loadDocumentGalleryProducts} />
+        </span>
+        {matchedOwner && <span>业务负责人：<SearchMatch>{row.sales_owner}</SearchMatch></span>}
+        <ProgressMetrics
+          snapshotAt={cardData.snapshot_at}
+          row={row}
+          onOpenDetails={() => open(row, 'lines')}
+        />
+      </BusinessCard>
     )
   }
   const searchQuery = (filters, keyword = '') => scopeProgressBoardQuery(
@@ -518,9 +549,14 @@ export default function MobileProgressPanel({
               )}
             />
             <div className="mobile-progress-control-row erp-mobile-action-row">
-              {hasDeliverySwitch && (
-                <ProgressDeliverySwitch
-                  query={query}
+              <HorizontalScroll className="mobile-progress-risks" role="group" aria-label="进度快捷筛选">
+                {lines ? (
+                  <ProgressDeliveryFilters compact query={query} counts={filterCounts} onChange={update} />
+                ) : renderProgressShortcuts(query, update, filterCounts)}
+              </HorizontalScroll>
+              {hasDeliverySwitch && active && (
+                <DeliveryViewPicker
+                  lines={lines}
                   onChange={(display) => update({
                     display: display === 'lines' ? 'lines' : '',
                     due_status: '',
@@ -529,11 +565,6 @@ export default function MobileProgressPanel({
                   })}
                 />
               )}
-              <HorizontalScroll className="mobile-progress-risks" role="group" aria-label="进度快捷筛选">
-                {lines ? (
-                  <ProgressDeliveryFilters compact query={query} counts={filterCounts} onChange={update} />
-                ) : renderProgressShortcuts(query, update, filterCounts)}
-              </HorizontalScroll>
               {filters}
             </div>
             <MobileScrollEdge scrollContainerRef={scrollRef} enabled={active && !selection} />

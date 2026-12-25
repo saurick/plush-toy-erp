@@ -1,23 +1,56 @@
+import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Space, Typography } from 'antd'
-import AppSelect from '@/common/components/select/AppSelect.jsx'
+import { ArrowRightOutlined, AuditOutlined, FileTextOutlined, TeamOutlined, FlagOutlined } from '@ant-design/icons'
+import { Space, Tag } from 'antd'
+import SupplementalHelp from '@/common/components/help/SupplementalHelp'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { explainProcessDefinition, getEffectiveSession } from '@/common/api/customerConfigAdminApi.mjs'
 import { AUTH_SESSION_CHANGED_EVENT, getToken } from '@/common/auth/auth.js'
 import { PERMISSION_CENTER_TAB_KEYS } from '@/common/consts/permissionCenterTabs.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
-import { DevReadingLink } from '../../components/DevReadingNavigation.jsx'
 import DevTimestamp from '../../components/DevTimestamp.jsx'
 import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
 import { compareCustomerChainReadback, CUSTOMER_CHAIN_REVIEW_KEYS, customerChainReview } from '../../config/devCustomerChainReview.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../../config/devFlowStateCatalog.mjs'
-import { DEV_ERP_PERMISSION_ROUTE, DEV_FLOW_EXPLORER_ROUTE } from '../../config/devRoutes.mjs'
+import { DEV_ERP_PERMISSION_ROUTE } from '../../config/devRoutes.mjs'
 
 const options = CUSTOMER_CHAIN_REVIEW_KEYS.map((key) => ({ value: key, label: DEV_FLOW_STATE_CATALOG.businessChains.find((chain) => chain.key === key).label }))
 const canOpenErp = !import.meta.env.PLUSH_STANDALONE_WORKBENCH || import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT
 const erpConfigurationPath = `${DEV_ERP_PERMISSION_ROUTE}?tab=${PERMISSION_CENTER_TAB_KEYS.NAVIGATION}`
-const { Text } = Typography
 
-function ChainReviewContent({ route, review, summary, onRelease }) {
+function BranchPreview({ step }) {
+  return (
+    <div className="erp-dev-branch-preview" role="group" aria-label="所选分支的登记结果" aria-live="polite">
+      <ol>
+        <li>
+          <strong><FileTextOutlined /> 输入</strong>
+          <span>{step.input}</span>
+        </li>
+        <li>
+          <strong><AuditOutlined /> 判断条件</strong>
+          {step.conditions.length ? step.conditions.map((condition) => <span key={condition}>{condition}</span>) : <span>未登记额外条件</span>}
+        </li>
+        <li>
+          <strong><TeamOutlined /> 办理岗位</strong>
+          <span>{step.responsibility}</span>
+        </li>
+        <li>
+          <strong><FlagOutlined /> 预期结果</strong>
+          <b>{step.output}</b>
+          {step.results.map((result) => <span key={result}>{result}</span>)}
+          {step.continuation.length > 0 && (
+            <div className="erp-dev-branch-next" aria-label="后续路径">
+              {step.continuation.map((label) => <span key={label}><ArrowRightOutlined /> {label}</span>)}
+            </div>
+          )}
+        </li>
+      </ol>
+    </div>
+  )
+}
+
+function ChainReviewContent({ route, review, summary, onRelease, controlsHost }) {
   const [readback, setReadback] = useState(null)
   const readRequest = useRef(null)
   useEffect(() => {
@@ -70,99 +103,79 @@ function ChainReviewContent({ route, review, summary, onRelease }) {
   const result = readback?.status === 'ready' ? compareCustomerChainReadback({
     customerKey: summary.customerKey, configuration: review, session: readback.session, active: readback.active, expected,
   }) : null
-  const configuration = review.processKey ? (
-    <Space wrap size={[8, 4]}>
-      {expected ? <code>{expected.variantKey} · {expected.processVersion}</code> : '当前方案未选择此流程'}
-    </Space>
-  ) : '固定领域规则 · 按采购和库存的正式条件办理'
-  const validation = review.processKey ? (
-    expected ? '已登记候选，按目标读回核对' : '当前客户包未选择'
-  ) : '从所选动作查正式状态、权限、恢复及验证证据'
+  const source = review.processKey ? (
+    expected ? <Space wrap size={6}><Tag color="processing">发布候选</Tag><code>{expected.variantKey} · {expected.processVersion}</code></Space>
+      : <Tag color="warning">当前客户包未选择此流程</Tag>
+  ) : <Tag>固定领域规则</Tag>
+  const controls = (
+    <WorkbenchToolbar>
+      <FixedFilterPicker label="业务链路" value={review.key} options={options} onChange={(key) => route.selectReviewChain(key)} />
+      <FixedFilterPicker
+        label="分支预演"
+        options={review.cases.map(({ key, label }) => ({ value: key, label }))}
+        value={step.key}
+        onChange={(key) => {
+          if (!route.reviewChain) route.selectReviewChain(review.key, key)
+          else route.selectReviewStep(key)
+        }}
+      />
+    </WorkbenchToolbar>
+  )
   return (
-    <>
-      <WorkbenchFacts
-        layout="rows"
-        items={[
-          { label: review.processKey ? '配置来源' : '规则来源', value: configuration },
-          { label: review.processKey ? '候选校验' : '规则校验', value: validation },
-        ]}
-      />
-      <WorkbenchToolbar
-        tools={(
-          <DevReadingLink
-            to={`${DEV_FLOW_EXPLORER_ROUTE}?${new URLSearchParams({ chain: review.key, step: step.key })}`}
-            fromLabel="流程配置与核对"
-            returnFocusLabel="查看本动作的校验依据"
-          >
-            查看本动作的校验依据
-          </DevReadingLink>
-        )}
-      >
-        <AppSelect
-          label="分支预演"
-          aria-label="分支预演"
-          allowClear={false /* 不可清空：分支预演需要一个已登记动作。 */}
-          options={review.cases.map(({ key, label }) => ({ value: key, label }))}
-          value={step.key}
-          onChange={(key) => {
-            if (!route.reviewChain) route.selectReviewChain(review.key, key)
-            else route.selectReviewStep(key)
-          }}
-        />
-      </WorkbenchToolbar>
-      <WorkbenchFacts
-        layout="rows"
-        aria-label="所选分支的登记结果"
-        items={[
-          { label: '输入', value: step.input },
-          { label: '判断', value: step.conditions.join('；') || '查看动作登记的校验依据' },
-          { label: '办理', value: step.responsibility },
-          { label: '预期结果', value: <>{step.output}{step.results.length ? ` · ${step.results.join('；')}` : null}</> },
-          ...(step.continuation.length ? [{ label: '后续路径', value: step.continuation.join('、') }] : []),
-        ]}
-      />
-      <WorkbenchToolbar tools={<Button aria-label="重新读取生效配置" loading={readback?.status === 'loading'} onClick={checkActive}>重新读取生效配置</Button>}>
-        <Text type="secondary">从当前连接的 ERP 只读核对配置版本。</Text>
-        {review.processKey ? <Button type="link" onClick={onRelease}>查发布交接</Button> : null}
-      </WorkbenchToolbar>
+    <WorkbenchSection
+      flat
+      title="链路配置与核对"
+      description={(
+        <Space wrap size={6}>
+          {source}
+          <SupplementalHelp label="链路" content={review.summary} />
+        </Space>
+      )}
+      tools={(
+        <Space wrap>
+          {!readback && <Tag>生效配置未核对</Tag>}
+          {result?.status === 'active-process' && result.matches !== null && (
+            <Tag color={result.matches ? 'success' : 'warning'}>{result.matches ? '已生效走法与所选流程相同' : '已生效走法与所选流程不同'}</Tag>
+          )}
+          {review.processKey ? <ToolbarButton onClick={onRelease}>查发布交接</ToolbarButton> : null}
+          <ToolbarButton aria-label="重新读取生效配置" loading={readback?.status === 'loading'} onClick={checkActive}>重新读取生效配置</ToolbarButton>
+        </Space>
+      )}
+    >
+      {controlsHost ? createPortal(controls, controlsHost) : controls}
+      <BranchPreview step={step} />
       {readback?.status === 'sign-in' ? (
         <WorkbenchNotice
           tone="warning"
           title="当前入口没有 ERP 登录会话"
           description="可在目标 ERP 的「权限管理 → 岗位导航 → 页面访问 → 查看配置版本」核对当前版本。"
-          action={canOpenErp ? <Button href={erpConfigurationPath} target="_blank" rel="noopener noreferrer">去 ERP 核对配置版本</Button> : null}
+          action={canOpenErp ? <ToolbarButton href={erpConfigurationPath} target="_blank" rel="noopener noreferrer">去 ERP 核对配置版本</ToolbarButton> : null}
         />
       ) : null}
       {readback?.status === 'failed' ? <WorkbenchNotice tone="error" title="生效配置读取失败" description={readback.error} /> : null}
       {result?.status === 'unproven' ? <WorkbenchNotice tone="warning" title="目标或同版本结果尚未核实" description="请刷新后核对两个回执对应的客户与配置版本。" /> : null}
       {result?.revision ? (
         <WorkbenchFacts
-          layout="rows"
+          className="erp-dev-delivery-summary"
           aria-label="实际生效读回"
           items={[
             { label: '目标生效配置', value: <><code>{result.revision}</code>{result.target ? ` · ${result.target}` : ''}</> },
             { label: '读回时间', value: <DevTimestamp value={readback.checkedAt} /> },
-            ...(result.status === 'configuration' ? [{ label: '核对范围', value: '已读取当前环境的客户配置版本；领域动作按所选单据的正式状态和权限校验。' }] : []),
+            ...(result.status === 'configuration' ? [{ label: '核对范围', value: '仅核对配置版本，单据状态与权限另行校验。' }] : []),
             ...(result.status === 'active-process' ? [
-              { label: '同版本流程', value: <code>{result.variant} · {result.version}</code> },
+              ...(result.matches === true ? [] : [{ label: '同版本流程', value: <code>{result.variant} · {result.version}</code> }]),
               { label: '运行条件', value: `${result.canStart ? '流程符合启动条件' : '启动条件未满足'} · ${result.canExecute ? '已登记可执行命令' : '命令执行条件未满足'}` },
-              ...(result.matches === null ? [] : [{ label: '走法对照', value: result.matches ? '已生效走法与所选流程相同' : '已生效走法与所选流程不同' }]),
             ] : []),
           ]}
         />
       ) : null}
-    </>
+    </WorkbenchSection>
   )
 }
 
 export default function CustomerChainReview({ route, summary, ...props }) {
   const review = customerChainReview(DEV_FLOW_STATE_CATALOG, route.reviewChain || CUSTOMER_CHAIN_REVIEW_KEYS[0])
   return (
-    <WorkbenchSection flat title="链路配置与核对" description={review.summary}>
-      <WorkbenchToolbar>
-        <AppSelect label="业务链路" aria-label="核对的业务链路" allowClear={false /* 不可清空：核对范围需要一条已登记链路。 */} value={review.key} options={options} onChange={(key) => route.selectReviewChain(key)} />
-      </WorkbenchToolbar>
-      <ChainReviewContent key={`${summary.customerKey}/${review.key}`} route={route} review={review} summary={summary} {...props} />
-    </WorkbenchSection>
+    <ChainReviewContent key={`${summary.customerKey}/${review.key}`} route={route} review={review} summary={summary} {...props} />
   )
 }

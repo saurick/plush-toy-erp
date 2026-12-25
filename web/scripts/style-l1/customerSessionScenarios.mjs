@@ -109,7 +109,7 @@ export function createCustomerSessionScenarios({
     return metrics
   }
   const salesRoleItems = [
-    '工作台',
+    '工作概览',
     '任务管理',
     '进度看板',
     '基础资料',
@@ -122,7 +122,7 @@ export function createCustomerSessionScenarios({
     '历史记录中心',
   ]
   const financeRoleItems = [
-    '工作台',
+    '工作概览',
     '任务管理',
     '财务管理',
     '基础资料',
@@ -340,8 +340,8 @@ export function createCustomerSessionScenarios({
           }
         })
         assert(
-          homeMetrics.ariaLabel === '返回首页：工作台' &&
-            homeMetrics.title === '返回工作台' &&
+          homeMetrics.ariaLabel === '返回首页：工作概览' &&
+            homeMetrics.title === '返回工作概览' &&
             homeMetrics.tagName === 'BUTTON' &&
             homeMetrics.cursor === 'pointer' &&
             homeMetrics.focused &&
@@ -383,7 +383,7 @@ export function createCustomerSessionScenarios({
         assert.deepEqual(
           sameRouteRPCMethods,
           [],
-          `已在工作台时点击品牌区不应重复读取页面: ${JSON.stringify(sameRouteRPCMethods)}`
+          `已在工作概览时点击品牌区不应重复读取页面: ${JSON.stringify(sameRouteRPCMethods)}`
         )
         await assertNoHorizontalOverflow(page, 'yoyoosun-brand-home-desktop')
       },
@@ -430,7 +430,7 @@ export function createCustomerSessionScenarios({
           }
         })
         assert(
-          homeMetrics.ariaLabel === '返回首页：工作台' &&
+          homeMetrics.ariaLabel === '返回首页：工作概览' &&
             homeMetrics.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
             homeMetrics.boxShadow !== 'none' &&
             homeMetrics.contained &&
@@ -471,7 +471,7 @@ export function createCustomerSessionScenarios({
       verify: async (page) => {
         await page.getByRole('tab', { name: '待我处理', selected: true }).waitFor()
         assert.equal(new URL(page.url()).pathname, '/erp/task-board')
-        assert.equal(await page.getByRole('menuitem', { name: '工作台', exact: true }).count(), 0)
+        assert.equal(await page.getByRole('menuitem', { name: '工作概览', exact: true }).count(), 0)
         const riskRequests = []
         page.on('request', (request) => {
           if (request.url().endsWith('/rpc/workflow') && request.postDataJSON()?.method === 'get_workbench') riskRequests.push(request)
@@ -811,12 +811,12 @@ export function createCustomerSessionScenarios({
           state: 'visible',
           timeout: 10_000,
         })
-        await expectHeading(page, '工作台')
+        await expectHeading(page, '工作概览')
         await expectText(page, '功能预览：尚未连接客户环境，不显示客户业务数据。')
         await expectText(page, '本地功能预览')
         await expectText(page, '当前尚未启用客户业务设置')
-        await expectText(page, '工作台、任务管理和业务数据暂时不能使用')
-        await assertTextAbsent(page, '暂时无法进入工作台')
+        await expectText(page, '工作概览、任务管理和业务数据暂时不能使用')
+        await assertTextAbsent(page, '暂时无法进入工作概览')
         await assertTextAbsent(page, '优先处理队列')
 
         const shellMetrics = await page.evaluate(() => {
@@ -911,14 +911,14 @@ export function createCustomerSessionScenarios({
       },
       verify: async (page) => {
         await page
-          .getByRole('region', { name: '工作台', exact: true })
+          .getByRole('region', { name: '工作概览', exact: true })
           .waitFor({ state: 'visible' })
         await expectText(page, '待我处理')
-        await assertTextAbsent(page, '暂时无法进入工作台')
+        await assertTextAbsent(page, '暂时无法进入工作概览')
         assert.equal(
           transientProfileSyncCustomerConfigRequests,
           3,
-          '首次进入工作台应在两次瞬时失败后恢复，不要求用户手动重试'
+          '首次进入工作概览应在两次瞬时失败后恢复，不要求用户手动重试'
         )
         assert.equal(
           transientProfileSyncAdminMeRequests,
@@ -971,7 +971,7 @@ export function createCustomerSessionScenarios({
         })
       },
       verify: async (page) => {
-        await expectText(page, '正在进入工作台')
+        await expectText(page, '正在进入工作概览')
         await expectText(page, '正在准备您的工作内容，请稍候...')
         await assertTextAbsent(page, '正在进入客户工作台')
         await expectText(page, '暂时无法连接服务')
@@ -1103,7 +1103,7 @@ export function createCustomerSessionScenarios({
         menus: [
           {
             key: 'global-dashboard',
-            label: '工作台',
+            label: '工作概览',
             path: '/erp/dashboard',
             required_any: ['erp.workbench.read'],
             required_all: [],
@@ -1128,7 +1128,7 @@ export function createCustomerSessionScenarios({
       },
       verify: async (page) => {
         await page
-          .getByRole('region', { name: '工作台', exact: true })
+          .getByRole('region', { name: '工作概览', exact: true })
           .waitFor({ state: 'visible' })
         assert.equal(
           unauthorizedProductionFactRequests,
@@ -1568,10 +1568,7 @@ export function createCustomerSessionScenarios({
         await page.goto(new URL('/erp/help-center?view=reference&book=business', page.url()).href)
         await page.waitForURL((url) => ['/erp/dashboard', '/erp/task-board'].includes(url.pathname))
         await assertDirectRoleNavigation(menu, salesRoleItems)
-        await page.getByRole('button', { name: '收起侧边菜单' }).click()
-        await page
-          .locator('.erp-admin-sider[data-sidebar-collapsed="true"]')
-          .waitFor({ state: 'visible' })
+        assert.equal(await page.locator('.erp-admin-brand__collapse').count(), 0)
         assert.equal(
           await menu.locator('.ant-menu-item').count(),
           salesRoleItems.length
@@ -1584,14 +1581,7 @@ export function createCustomerSessionScenarios({
           .locator('.ant-menu-item-selected')
           .filter({ hasText: '仓储管理' })
           .waitFor({ state: 'visible' })
-        assert.equal(
-          await page
-            .locator('.erp-admin-sider')
-            .getAttribute('data-sidebar-collapsed'),
-          'true',
-          '图标入口直达模块时应保留侧栏收起状态'
-        )
-        await page.getByRole('button', { name: '展开侧边菜单' }).click()
+        assert.equal(await menu.isVisible(), true)
         await menu
           .locator('.ant-menu-item-selected')
           .filter({ hasText: '仓储管理' })
@@ -1710,7 +1700,7 @@ export function createCustomerSessionScenarios({
       verify: async (page) => {
         const menu = page.locator('.erp-admin-menu')
         const expectedItems = [
-          '工作台',
+          '工作概览',
           '任务管理',
           '进度看板',
           '销售管理',
@@ -1796,7 +1786,7 @@ export function createCustomerSessionScenarios({
           '刷新模块页面后应保留选中态'
         )
         await menu
-          .getByRole('menuitem', { name: '工作台', exact: true })
+          .getByRole('menuitem', { name: '工作概览', exact: true })
           .click()
         await waitForPath(page, '/erp/dashboard')
         await assertDirectRoleNavigation(menu, financeRoleItems)
@@ -1830,7 +1820,7 @@ export function createCustomerSessionScenarios({
         const metrics = await assertDirectRoleNavigation(menu)
         assert.deepEqual(
           metrics.items.slice(0, 3),
-          ['工作台', '任务管理', '财务管理'],
+          ['工作概览', '任务管理', '财务管理'],
           '自定义常用模块应优先排列'
         )
         assert.deepEqual(

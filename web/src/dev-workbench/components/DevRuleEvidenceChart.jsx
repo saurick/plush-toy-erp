@@ -9,6 +9,7 @@ import {
   RollbackOutlined,
   SyncOutlined,
 } from '@ant-design/icons'
+import { DiagramHeading } from '@/common/components/diagram/DiagramNotationHelp.jsx'
 import DevEvidenceRing from './DevEvidenceRing.jsx'
 import { BUSINESS_RULE_CATEGORIES, CASE_RESULTS, caseResult, summarizeCaseResults } from '../config/devBusinessRules.mjs'
 
@@ -44,6 +45,7 @@ export default function DevRuleEvidenceChart({ rows, onSelect }) {
   const highest = Math.max(1, ...groups.map(({ total }) => total))
   return (
     <section className="erp-dev-rule-chart" aria-label="业务用例验证分布">
+      <DiagramHeading title="业务用例验证分布" notation="distribution" section />
       <CaseSummary rows={rows} onSelect={onSelect} />
       <div className="erp-dev-rule-chart__groups">
         {groups.map(({ value, label, items, counts, total }) => {

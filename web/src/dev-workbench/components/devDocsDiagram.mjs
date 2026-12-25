@@ -112,7 +112,7 @@ export function parseDevDocsDiagram(source) {
   }
   checkObject(diagram, '图示声明', ['kind', 'title'], ['layers', 'crosscutting', 'integration', 'input', 'node', 'output', 'related', 'source'])
   if (Object.hasOwn(diagram, 'source')) {
-    invalid('source', '引用请使用已登记的工作台专用视图链接')
+    invalid('source', '引用请使用已登记的控制台专用视图链接')
   }
   checkText(diagram.title, 'title')
   if (diagram.kind === 'architecture') {

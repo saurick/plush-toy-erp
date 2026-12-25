@@ -146,6 +146,7 @@ function buildPurchaseOrderParams(values = {}, extra = {}) {
     purchase_order_no: trimOptional(values.purchase_order_no),
     currency: normalizeSourceOrderCurrency(values.currency, extra),
     supplier_id: Number(values.supplier_id || 0),
+    purchase_purpose: trimOptional(values.purchase_purpose),
     supplier_purchase_order_no: trimOptional(values.supplier_purchase_order_no),
     supplier_snapshot: supplierSnapshot,
     contract_party_snapshot: buildOptionalContractPartySnapshotParam(values),

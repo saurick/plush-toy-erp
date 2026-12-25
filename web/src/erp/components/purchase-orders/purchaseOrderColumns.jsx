@@ -1,5 +1,6 @@
 import React from 'react'
 import { Button } from 'antd'
+import { purchasePurposeLabel } from './purchasePurpose.mjs'
 
 import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import {
@@ -187,6 +188,13 @@ export function buildPurchaseOrderColumns({ resolveSupplierName }) {
       render: formatUnixDate,
       exportValue: (record) =>
         formatUnixDate(record?.supplier_confirmed_arrival_date, { emptyText: '' }),
+    },
+    {
+      title: '采购用途',
+      dataIndex: 'purchase_purpose',
+      width: 108,
+      render: purchasePurposeLabel,
+      exportValue: (row) => purchasePurposeLabel(row.purchase_purpose),
     },
     {
       align: 'left',

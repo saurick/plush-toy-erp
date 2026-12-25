@@ -1,0 +1,93 @@
+.app-panel:not(.app-panel-dialog),
+.app-panel-frame,
+.app-panel-content {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.app-panel[hidden] {
+  pointer-events: none;
+}
+
+.app-panel-content {
+  display: flex;
+  flex-direction: column;
+  color: var(--erp-text);
+  background: var(--erp-surface-bg);
+  outline: none;
+}
+
+.app-panel-dialog .app-panel-content {
+  height: auto;
+  max-height: calc(var(--erp-overlay-height, 100dvh) - 32px);
+}
+
+.app-panel-dialog--full {
+  --erp-modal-viewport-gap: 0px;
+}
+
+.app-panel-dialog--full .app-panel-content {
+  height: var(--erp-overlay-height, 100dvh);
+  max-height: var(--erp-overlay-height, 100dvh);
+}
+
+.app-panel-header,
+.app-panel-header-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app-panel-header {
+  flex: none;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--erp-border);
+}
+
+.app-panel-header-title,
+.app-panel-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-panel-title {
+  font-size: var(--erp-font-emphasis, 16px);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.app-panel-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--erp-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.app-panel-close:hover,
+.app-panel-close:focus-visible {
+  background: var(--erp-page-bg);
+  color: var(--erp-text);
+}
+
+.app-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+}
+
+.app-panel-footer {
+  flex: none;
+  padding: 10px 16px;
+  border-top: 1px solid var(--erp-border);
+}

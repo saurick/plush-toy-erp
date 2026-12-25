@@ -7,6 +7,7 @@ import {
   buildIntegrationEntries,
   filterIntegrationEntries,
   integrationContractLocation,
+  integrationFieldRows,
   integrationPermissions,
   readIntegrationScenarios,
   readIntegrationEvidence,
@@ -16,10 +17,12 @@ import {
   readIntegrationCallDetails,
   readIntegrationNames,
   readIntegrationBoundary,
-  readIntegrationRelationshipExamples,
   buildIntegrationCurl,
 } from './devIntegration.mjs'
 import { parseIntegrationSearch } from './devIntegrationQuery.mjs'
+import { integrationOperations, sequenceType } from './devIntegrationOperations.mjs'
+import { buildCallSequence, layoutRequestSequence } from './devIntegrationArchitecture.mjs'
+import { renderIntegrationArchitectureSvg } from './devIntegrationArchitectureSvg.mjs'
 import { RpcInspection } from './rpcInspection.generated.mjs'
 import { buildIntegrationDomainSelectOptions } from './devCatalogSelectOptions.mjs'
 
@@ -36,6 +39,41 @@ test('the domain selector groups every registered domain once with its catalog l
   const options = groups.flatMap((group) => group.options)
   assert.equal(options.length, expected.size)
   assert.deepEqual(new Map(options.map(({ value, label }) => [value, label])), expected)
+})
+
+test('contract field details distinguish optional values from conditional validation and preserve examples', () => {
+  const docs = readIntegrationCallDetails(api, RpcMethod)
+  const examples = JSON.parse(readFileSync(new URL('../../../../server/cmd/public-contracts/testdata/rpc_examples.json', import.meta.url), 'utf8'))
+  for (const key of ['attachment.download_attachment', 'admin.create', 'admin.audit_logs']) {
+    const { request, response, generated } = docs.get(key)
+    assert.equal(generated, false)
+    assert.deepEqual(request.example.params, examples[key].params)
+    assert.deepEqual(response.example.result.data, examples[key].data)
+    for (const part of [request, response]) {
+      assert.doesNotMatch(part.notesSource, /顶层字段|（续）/u)
+      assert(part.fields.every((field) => field.description && !/^(?:依据：|解析器 )/u.test(field.description)))
+    }
+  }
+  assert.equal(docs.get('workflow.urge_task').generated, true)
+  const download = docs.get('attachment.download_attachment').request
+  assert.deepEqual(download.fields.map(({ name, type, required }) => [name, type, required]), [
+    ['id', 'integer', '必填'], ['variant', 'string', '可选'],
+  ])
+  assert.match(download.fields[1].description, /thumbnail/u)
+  const audit = docs.get('admin.audit_logs').request
+  assert.equal(audit.fields.filter((field) => field.type === 'string' && field.required === '可选').length, 8)
+  assert.match(audit.fields.find((field) => field.name === 'document_id').description, /source = business.*target_type/u)
+  assert.equal(docs.get('admin.create').request.fields.find((field) => field.name === 'password').required, '必填')
+})
+
+test('response tree only shortens actual descendants and keeps exact copy paths', () => {
+  const fields = ['result.data', 'result.data.events', 'result.data.events[]', 'result.data.events[].id', 'result.data.event_id', 'meta.extra.id'].map((name) => ({ name }))
+  const rows = integrationFieldRows(fields, true)
+  assert.deepEqual(rows.map((row) => row.label), ['result.data', 'events', '[] 数组项', 'id', 'event_id', 'meta.extra.id'])
+  assert.deepEqual(rows.map((row) => row.branch), [true, true, true, false, false, false])
+  assert.deepEqual(rows[3].ancestors, ['result.data.events[]', 'result.data.events', 'result.data'])
+  assert.equal(rows[3].field.name, 'result.data.events[].id')
+  assert.deepEqual(integrationFieldRows(fields, false).map((row) => row.label), fields.map((field) => field.name))
 })
 
 test('integration field tables preserve nullable unions, conditions and escaped pipes in descriptions', () => {
@@ -76,12 +114,8 @@ test('integration selection reads the formal guide and links to its chapter', ()
   assert.match(guide.source, /增加小型适配器/u)
   assert.match(guide.source, /合作方身份、真实联调和验收/u)
   assert.match(guide.selectionSource, /增加小型适配器/u)
-  assert.match(guide.choiceTableSource, /接入情况.*选择方式/u)
-  assert.match(guide.choiceTableSource, /直接调用已有 API/u)
-  assert.doesNotMatch(guide.choiceTableSource, /当前优先保障|模拟验证/u)
   assert.doesNotMatch(guide.selectionSource, /适配器负责/u)
   assert.match(guide.boundarySource, /授权、状态、数量、并发幂等/u)
-  assert.match(guide.detailsSource, /合作方身份、真实联调和验收/u)
   assert.equal(
     new URLSearchParams(guide.location.search).get('path'),
     INTEGRATION_GUIDE_DOCUMENT
@@ -270,6 +304,12 @@ test('integration permissions invert existing exact method registrations without
         { domain: 'sales_order', method: 'get_sales_order' },
         { domain: 'sales_order', method: 'get_sales_order' },
       ],
+      pages: [
+        { name: '订单', section_name: '销售订单', control_name: '查看', backend_methods: [{ domain: 'sales_order', method: 'get_sales_order' }] },
+        { name: '合作方', backend_methods: [{ domain: 'partner', method: 'get_sales_order' }] },
+        { name: '取消订单', backend_methods: [{ domain: 'sales_order', method: 'cancel_sales_order' }] },
+        { name: '无对应方法' },
+      ],
       conditions: ['受对象范围限制'],
     },
   }
@@ -281,6 +321,7 @@ test('integration permissions invert existing exact method registrations without
     {
       key: PermissionCode.SALES_ORDER_READ,
       name: '查看销售订单',
+      pages: ['订单 → 销售订单 → 查看'],
       conditions: ['受对象范围限制'],
     },
   ])
@@ -330,10 +371,10 @@ test('integration search combines domain and case-insensitive method words and k
       view: 'inventory',
       page: 2,
       rpc: 'sales_order.cancel_sales_order',
+      timing: 'all',
       detail: 'request',
       section: '',
       format: 'json',
-      example: '',
       node: '',
     }
   )
@@ -347,10 +388,10 @@ test('integration search combines domain and case-insensitive method words and k
       view: 'inventory',
       page: 1,
       rpc: '',
+      timing: 'all',
       detail: 'request',
       section: '',
       format: 'json',
-      example: '',
       node: '',
     }
   )
@@ -371,7 +412,7 @@ test('integration view selection preserves explicit tabs and direct graph links'
   }
   assert.deepEqual(
     parseIntegrationSearch('?view=guide&domain=sales_order&q=cancel&page=2&node=access'),
-    { view: 'guide', domain: 'sales_order', q: 'cancel', page: 2, node: 'access', rpc: '', detail: 'request', section: '', format: 'json', example: '' }
+    { view: 'guide', domain: 'sales_order', q: 'cancel', page: 2, node: 'access', rpc: '', timing: 'all', detail: 'request', section: '', format: 'json' }
   )
 })
 
@@ -500,24 +541,60 @@ test('integration access and future examples reuse formal sources without invent
   const specification = readFileSync(
     new URL(`../../../../${INTEGRATION_GUIDE_DOCUMENT}`, import.meta.url), 'utf8'
   )
-  const examples = readIntegrationRelationshipExamples(specification)
-  assert.deepEqual(examples.rows.map((row) => row.label), ['直接调用', '适配后调用', 'ERP 主动对接'])
-  assert.deepEqual(examples.rows[1].steps.map((step) => step.title), ['对接方', '入站适配器', '现有受控业务 API'])
-  assert.equal(examples.rows[1].steps[1].description, '协议、单位与外部编号转换')
-  assert.match(examples.rows[2].note, /不一定新增本地 API/u)
+  assert.match(specification, /接入关系展示 \/ Integration Relationships/u)
   assert.match(specification, /均未实施/u)
-  assert.equal(readIntegrationRelationshipExamples('# 缺失'), null)
+  assert.match(specification, /入站适配器/u)
+  assert.doesNotMatch(readIntegrationGuide(specification).selectionSource, /入站适配器/u)
   assert.equal(parseIntegrationSearch('?detail=response').detail, 'response')
   assert.equal(parseIntegrationSearch('?detail=response&detail=governance').detail, 'request')
   assert.equal(parseIntegrationSearch('?detail=unknown').detail, 'request')
 })
 
-test('integration detail links validate section and format and preserve the selected relationship example', () => {
+test('接口目录按真实调用证据分类，业务图优先，缺失证据不补造调用', () => {
+  const entries = buildIntegrationEntries(RpcMethod, api, RpcInspection)
+  const groups = Object.groupBy(entries, sequenceType)
+  assert.deepEqual(groups.business.map((entry) => entry.key).sort(), integrationOperations.map((item) => item.rpc).sort())
+  assert.equal(groups.call.length + groups.business.length, entries.length)
+  assert.equal(sequenceType({ key: 'other.change_password' }), 'missing')
+  assert.equal(sequenceType({ key: 'admin.change_password', inspection: { entry: { symbol: 'handleAdmin' } } }), 'missing')
+  for (const item of groups.call) {
+    const diagram = buildCallSequence(item)
+    assert.equal(diagram.activation, null, item.key)
+    assert.deepEqual(diagram.outcomes, [])
+    assert(diagram.messages[0].detail.includes(item.key))
+    for (const call of item.inspection.sequence.calls || []) {
+      assert(diagram.messages.some(({ detail }) => detail.includes(call.target)), item.key)
+      for (const target of call.access || []) assert(diagram.messages.some(({ detail }) => detail.includes(target)), target)
+    }
+    for (const view of [diagram, layoutRequestSequence(diagram, true)]) {
+      const svg = renderIntegrationArchitectureSvg(view)
+      assert.doesNotMatch(svg, /NaN|undefined|Infinity|class="ia-transaction"/u)
+      assert.equal(svg.match(/data-architecture-item=/gu).length, view.messages.length)
+      assert(view.lanes.every(({ x }) => x > 0 && x < view.width))
+      assert(view.messages.at(-1).y < view.lifeEnd && view.lifeEnd < view.height)
+    }
+  }
+  assert.equal(parseIntegrationSearch('?timing=business').timing, 'business')
+  assert.equal(parseIntegrationSearch('?timing=call&timing=business').timing, 'all')
+  assert.equal(parseIntegrationSearch('?timing=unknown').timing, 'all')
+})
+
+test('接口目录的操作时序按完整方法定位，与架构图和请求参数分别选择', () => {
+  const query = parseIntegrationSearch('?rpc=operational_fact.post_production_fact&detail=sequence')
+  assert.equal(query.view, 'inventory')
+  assert.equal(query.rpc, 'operational_fact.post_production_fact')
+  assert.equal(query.detail, 'sequence')
+  assert.equal(parseIntegrationSearch('?architecture=sequence').detail, 'request')
+  assert.equal(parseIntegrationSearch('?detail=sequence&detail=request').detail, 'request')
+})
+
+test('integration detail links validate section and format and reject obsolete example choices', () => {
   const selected = parseIntegrationSearch('?detail=governance&section=evidence&format=curl&example=适配后调用')
   assert.equal(selected.section, 'evidence')
   assert.equal(selected.format, 'curl')
-  assert.equal(selected.example, '适配后调用')
-  for (const section of ['access', 'permissions', 'contract', 'evidence']) {
+  assert(!Object.hasOwn(selected, 'example'))
+  assert.equal(parseIntegrationSearch('?detail=relations').detail, 'governance')
+  for (const section of ['access', 'permissions', 'contract', 'evidence', 'example']) {
     assert.equal(parseIntegrationSearch(`?section=${section}`).section, section)
   }
   for (const search of [
@@ -527,6 +604,5 @@ test('integration detail links validate section and format and preserve the sele
     const parsed = parseIntegrationSearch(search)
     assert.equal(parsed.section, '')
     assert.equal(parsed.format, 'json')
-    assert.equal(parsed.example, '')
   }
 })

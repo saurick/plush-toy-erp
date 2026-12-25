@@ -635,6 +635,13 @@ chmod 600 "$release_dir/.plush-release-identity.json"
 cmp --silent "$incoming/remote-promotion.sh" "$release_dir/scripts/deploy/remote-target-initialization.sh" || fail "initializer is not part of the exact release"
 cmp --silent "$incoming/remote-release-acquire.sh" "$release_dir/scripts/deploy/remote-release-acquire.sh" || fail "release acquisition helper is not part of the exact release"
 
+identity_helper=$release_dir/scripts/deploy/release-runtime-identity.sh
+[[ -f "$identity_helper" && ! -L "$identity_helper" ]] || fail "release identity helper is unavailable"
+# shellcheck source=scripts/deploy/release-runtime-identity.sh
+source "$identity_helper"
+minimum_available_bytes=32212254720
+verify_release_capacity "$root" "$minimum_available_bytes" || fail "target disk capacity check failed"
+
 stage=image_load_and_readback
 server_ref="$(jq -r '.images[] | select(.kind == "server") | .ref' "$incoming/release-artifact.json")"
 web_ref="$(jq -r '.images[] | select(.kind == "web") | .ref' "$incoming/release-artifact.json")"

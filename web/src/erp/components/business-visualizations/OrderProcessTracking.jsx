@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Button } from 'antd'
-import { DownOutlined, ForkOutlined, UpOutlined } from '@ant-design/icons'
+import { ForkOutlined } from '@ant-design/icons'
 import { listWorkflowTracking } from '../../api/workflowApi.mjs'
 import { trackingStatus, trackingTitle } from '../../utils/workflowTracking.mjs'
 import { WorkflowTrackingDetailPane } from '../workflow/WorkflowTrackingDrawer.jsx'
@@ -151,11 +151,6 @@ export default function OrderProcessTracking({
   visible = true,
   scrollRef,
 }) {
-  const [open, setOpen] = useState(false)
-  // 电脑端切入时重读当前订单，保留所选流程和已展开的历史记录。
-  useEffect(() => {
-    if (!mobile && visible) setOpen(true)
-  }, [mobile, visible])
   return (
     <section className="erp-order-process" aria-label="本单流程跟踪" hidden={!mobile && !visible}>
       {mobile && (
@@ -163,42 +158,20 @@ export default function OrderProcessTracking({
           <h3>
             <ForkOutlined aria-hidden="true" /> 流程跟踪
           </h3>
-          <Button
-            type="link"
-            size="small"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            {open ? (
-              <>
-                收起流程
-                <UpOutlined />
-              </>
-            ) : (
-              <>
-                查看流程详情
-                <DownOutlined />
-              </>
-            )}
-          </Button>
         </div>
       )}
-      {open && (
-        <>
-          <OrderProcesses orderID={orderID} onOpenTask={onOpenTask} mobile={mobile} visible={visible} scrollRef={scrollRef} />
-          {onShowTasks && (
-            <button
-              type="button"
-              className="erp-order-process__related"
-              onClick={onShowTasks}
-            >
-              <strong>
-                相关工作{Number.isSafeInteger(total) ? ` · ${total} 项` : ''}
-              </strong>
-              <span>查看任务和记录 ›</span>
-            </button>
-          )}
-        </>
+      <OrderProcesses orderID={orderID} onOpenTask={onOpenTask} mobile={mobile} visible={visible} scrollRef={scrollRef} />
+      {onShowTasks && (
+        <button
+          type="button"
+          className="erp-order-process__related"
+          onClick={onShowTasks}
+        >
+          <strong>
+            相关工作{Number.isSafeInteger(total) ? ` · ${total} 项` : ''}
+          </strong>
+          <span>查看任务和记录 ›</span>
+        </button>
       )}
     </section>
   )

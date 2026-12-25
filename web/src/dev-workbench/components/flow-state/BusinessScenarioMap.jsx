@@ -1,5 +1,6 @@
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Button, Typography } from 'antd'
+import { useLocation } from 'react-router-dom'
+import { Typography } from 'antd'
 import {
   ArrowRightOutlined,
   BranchesOutlined,
@@ -15,41 +16,37 @@ import {
   ToolOutlined,
   UserOutlined,
 } from '@ant-design/icons'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import WorkbenchObject from '../WorkbenchObject.jsx'
-import { ConnectionPath } from '@/common/components/diagram/DiagramConnections.jsx'
-import { CONNECTIONS, connectionStyle } from '@/common/components/diagram/diagramConnections.mjs'
+import { ConnectionPath, ConnectionTarget } from '@/common/components/diagram/DiagramConnections.jsx'
+import { bpmnPathTypes } from '../../config/devBpmn.mjs'
+import { bpmnSymbolTypes } from './BpmnLegend.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import TableScrollRegion from '@/common/components/table/TableScrollRegion.jsx'
-import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import DevPageHeader from '../DevPageHeader.jsx'
-import { DevReadingReturn } from '../DevReadingNavigation.jsx'
-import { WorkbenchSection, WorkbenchSurface, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
-import { PRODUCTION_SCENE, SCENE_MODES, planReviewActions, sceneRoleLanes } from '../../config/devBusinessScenes.mjs'
+import { DevReadingReturn, DevReferenceLink } from '../DevReadingNavigation.jsx'
+import { WorkbenchSection, WorkbenchSurface, WorkbenchToolbar, useWorkbenchPanelFocus } from '../WorkbenchPattern.jsx'
+import { BpmnFlow } from './TaskSwimlanes.jsx'
+import { PRODUCTION_SCENE, SCENE_PANELS, fulfillmentTarget, planReviewActions, sceneRoleLanes } from '../../config/devBusinessScenes.mjs'
 import BusinessScenarioMapCanvas from './BusinessScenarioMapCanvas.jsx'
-import BusinessSceneLanes from './BusinessSceneLanes.jsx'
-import { FlowLink, NodeFlow } from './BusinessNodeFlow.jsx'
+import BusinessSceneLanes, { RoleMatrix } from './BusinessSceneLanes.jsx'
+import { NodeFlow } from './BusinessNodeFlow.jsx'
 import { ProductionHandoffDiagram } from './BusinessConnectionRules.jsx'
 import { connectionCaption, scenePorts } from '../../config/devBusinessComposition.mjs'
-import { isModelAction } from '../../config/devBusinessModeling.mjs'
-import SceneVerification from './SceneVerification.jsx'
 import ProductionCycleCase from './ProductionCycleCase.jsx'
-import { devFlowExplorerChainURL, devFlowExplorerLibraryURL, devFlowModelURL } from '../../config/devRoutes.mjs'
-import FlowCheckLink from './FlowCheckLink.jsx'
 import BusinessChainDesignPicker from './BusinessChainDesignPicker.jsx'
 import BusinessMapViewSwitch from './BusinessMapViewSwitch.jsx'
 import BusinessFlowProposal, { ReadingHelp } from './BusinessFlowProposal.jsx'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import PurchaseFlowReceipt, { purchaseScenes } from './PurchaseFlowReceipt.jsx'
 import FlowQuantitySteps from './FlowQuantitySteps.jsx'
 import { productionReadbackLabel } from './productionMaterialReadback.mjs'
 import { layoutScenarioRoute, scenarioWireLabel, SCENE_ROUTE_ARROW_SIZE } from './businessScenarioMapLayout.mjs'
 import './businessScenarioMap.css'
-
-const objectModes = SCENE_MODES.map((mode) => mode.value === 'route' ? { ...mode, label: '按业务对象' } : mode)
-const checkModes = SCENE_MODES.map((mode) => mode.value === 'route' ? { ...mode, label: '按校验情形' } : mode)
 
 const icons = {
   release: FileTextOutlined,
@@ -107,8 +104,9 @@ function Stage({ item, section, select, detailId, parent, column, destination })
       aria-describedby={parent ? description : undefined}
       onClick={() => select(item)}
     >
-      <strong><Icon className="erp-scene__stage-icon" aria-hidden="true" />{item.title}</strong>
+      <strong>{!column && <Icon className="erp-scene__stage-icon" aria-hidden="true" />}{item.title}</strong>
       <span className="erp-scene__hint">{item.hint}</span>
+      {column && <span className="erp-scene__subprocess" aria-hidden="true">+</span>}
       {parent && (
         <span id={description} hidden>
           {[parent.title, branch.outcome, destination?.title].filter(Boolean).join(' → ')}
@@ -189,13 +187,13 @@ function RouteLines({ scene, section, vertical, connections }) {
           const position = layout?.positions[key]
           const leader = position?.leader
           return (
-            <g key={key} data-kind={branch.next ? 'resume' : 'branch'} data-graph-edge={edge.key} style={{ color: connectionStyle(edge.kind).color }}>
+            <ConnectionTarget key={key} data-kind={branch.next ? 'resume' : 'branch'} edgeKey={edge.key} style={{ color: edge.pathColor }}>
               {leader && <line className="erp-scene__label-leader" x1={leader[0][0]} y1={leader[0][1]} x2={leader[1][0]} y2={leader[1][1]} />}
               <g transform={position && `translate(${position.translate.join(' ')})`} visibility={position ? undefined : 'hidden'}>
                 {position && <rect {...position.frame} rx="6" />}
                 <text data-scene-label={key}>{scenarioWireLabel(item)}</text>
               </g>
-            </g>
+            </ConnectionTarget>
           )
         })}
       </svg>
@@ -210,29 +208,93 @@ function RouteLines({ scene, section, vertical, connections }) {
   )
 }
 
-function sceneConnections(scene) {
-  const nodes = scene.sections.map(({ key, title }) => ({ key, label: title }))
-  const titles = new Map(nodes.map((node) => [node.key, node.label]))
-  const edges = []
-  const add = (from, to, kind, label, description) => edges.push({
-    key: `${from}:${to}`,
-    from,
-    to,
-    kind,
-    label,
-    description,
-    accessibleLabel: `${CONNECTIONS[kind].name}：${titles.get(from)} 到 ${titles.get(to)}`,
-  })
-  scene.routes.slice(1).forEach((item, i) => add(scene.routes[i].key, item.key, 'main', item.hint))
-  for (const { key, branch, hint } of scene.branches) {
-    add(branch.at, key, branch.exception ? 'exception' : 'condition', hint, branch.outcome)
-    if (branch.next) add(key, branch.next, branch.handoff ? 'handoff' : 'return', branch.outcome)
-  }
-  return { scope: scene.key, nodes, edges, byId: new Map(edges.map((edge) => [edge.key, edge])) }
+const scenePaths = {
+  main: bpmnPathTypes.main,
+  otherwise: { ...bpmnPathTypes.main, name: '默认路径', flowOrigin: 'default' },
+  branch: { ...bpmnPathTypes.branch, flowOrigin: 'conditional' },
+  exception: { ...bpmnPathTypes.exception, flowOrigin: 'conditional' },
+  recovery: bpmnPathTypes.recovery,
+  handoff: { ...bpmnPathTypes.passed, name: '移交包装' },
 }
 
-function Route({ scene, section, select, row, detailId, summary }) {
-  const production = scene.key === PRODUCTION_SCENE && !section.check
+function sceneConnections(scene) {
+  const nodes = scene.sections.map(({ key, title }) => ({ key, label: title, symbol: 'subprocess' }))
+  const titles = new Map(nodes.map((node) => [node.key, node.label]))
+  const edges = []
+  const add = (from, to, tone, label, description) => {
+    const path = scenePaths[tone]
+    edges.push({
+      key: `${from}:${to}`,
+      from,
+      to,
+      kind: 'main',
+      tone,
+      label,
+      description,
+      flowOrigin: path.flowOrigin,
+      pathColor: path.color,
+      accessibleLabel: [titles.get(from), label, titles.get(to)].join(' → '),
+    })
+  }
+  // 余料退仓可单独办理，不会排除完工后的送检。
+  const alternatives = new Set(scene.branches.filter(({ branch }) => branch.next).map(({ branch }) => branch.at))
+  scene.routes.slice(1).forEach((item, i) => {
+    const from = scene.routes[i].key
+    add(from, item.key, alternatives.has(from) ? 'otherwise' : 'main', item.hint)
+  })
+  for (const { key, branch, hint } of scene.branches) {
+    add(branch.at, key, branch.exception ? 'exception' : 'branch', hint, branch.outcome)
+    if (branch.next) add(key, branch.next, branch.handoff ? 'handoff' : 'recovery', branch.outcome)
+  }
+  return {
+    scope: scene.key,
+    nodes,
+    edges,
+    notation: 'bpmn',
+    pathTypes: scenePaths,
+    symbolTypes: bpmnSymbolTypes,
+    byId: new Map(edges.map((edge) => [edge.key, edge])),
+  }
+}
+
+function SceneHandoff({ handoff, rowId, onBack, initial }) {
+  const { flow, stage, key, label } = handoff
+  const [selected, select] = useState(flow.nodes.some((item) => item.key === initial) ? initial : key)
+  const node = flow.nodes.find((item) => item.key === selected)
+  return (
+    <WorkbenchSurface className="erp-workbench-stack" aria-label="场景岗位交接">
+      <BpmnFlow
+        flow={flow}
+        stage={stage}
+        label={`${label}岗位交接`}
+        selectedKey={selected}
+        onSelect={select}
+        toolbar={(
+          <WorkbenchToolbar>
+            <ToolbarButton onClick={onBack}>返回场景总览</ToolbarButton>
+          </WorkbenchToolbar>
+        )}
+      />
+      <WorkbenchToolbar
+        view={<strong>{node.label} · {node.role || '按登记条件办理'}</strong>}
+        actions={(
+          <DevReferenceLink
+            buttonType="default"
+            to={fulfillmentTarget(stage, selected)}
+            captureSourceContext={() => ({ sceneHandoff: { rowId, stage, selected } })}
+          >
+            查看履约依据
+          </DevReferenceLink>
+        )}
+      >
+        <span aria-live="polite">{node.details[0]?.text}</span>
+      </WorkbenchToolbar>
+    </WorkbenchSurface>
+  )
+}
+
+function Route({ scene, section, select, row, detailId, handoffButton }) {
+  const production = scene.key === PRODUCTION_SCENE
   const connections = useMemo(() => production ? sceneConnections(scene) : null, [production, scene])
   const controls = { section, select, detailId }
   if (!production) {
@@ -261,7 +323,14 @@ function Route({ scene, section, select, row, detailId, summary }) {
     )
   }
   return (
-    <DiagramViewer renderer={BusinessScenarioMapCanvas} connectionLegend={connections} summary={summary} selection={section}>
+    <DiagramViewer
+      renderer={BusinessScenarioMapCanvas}
+      notation="bpmn"
+      connectionLegend={connections}
+      heading={{ title: '生产场景总览', counts: `主线 ${scene.routes.length} 个环节 · ${scene.branches.length} 个分支` }}
+      handoffButton={handoffButton}
+      selection={section}
+    >
       {(vertical, zoom) => (
         <div className="erp-scene__route" data-vertical={vertical} style={{ '--scene-steps': scene.routes.length, transform: `scale(${zoom})` }}>
           <RouteLines connections={connections} scene={scene} section={section} vertical={vertical} />
@@ -292,9 +361,9 @@ function Route({ scene, section, select, row, detailId, summary }) {
   )
 }
 
-function Steps({ scene, section, row, select, composition, detailId, onOpenVerification }) {
+function Steps({ scene, section, row, select, composition, detailId }) {
   return (
-    <TableScrollRegion className="erp-scene__scroll" role="region" tabIndex={0} aria-label="场景步骤明细">
+    <TableScrollRegion useToolbar stickyHeader className="erp-scene__scroll" role="region" tabIndex={0} aria-label="场景全部步骤">
       <table data-table-lines="appearance" className="erp-scene__grid erp-scene__model">
         <colgroup>
           <col className="erp-scene__step-stage" />
@@ -315,22 +384,19 @@ function Steps({ scene, section, row, select, composition, detailId, onOpenVerif
         <tbody>
           {scene.sections.flatMap((item) =>
             item.rows.map((action, index) => {
-              const [input, output] = scenePorts(composition, action, section.check)
+              const [input, output] = scenePorts(composition, action)
               const active = item === section && row === action
               return (
-                <tr key={item.key + action.id} data-active={active}>
+                <tr key={item.key + action.id} data-active={active} aria-controls={detailId} {...recordRowAction(() => select(item, action), { popup: false })}>
                   <td>{item.branch && <BranchesOutlined aria-label="条件分支" />} {item.title} · {index + 1}</td>
                   <td>{input}{active && action.condition && <small>{action.condition}</small>}</td>
                   <th scope="row">
-                    <button type="button" className="erp-scene__pick" aria-pressed={active} aria-controls={detailId} onClick={() => select(item, action)}>
-                      {action.label}
-                      <small><UserOutlined /> {action.roles.join('、')}</small>
-                    </button>
+                    {action.label}
+                    <small><UserOutlined /> {action.roles.join('、')}</small>
                   </th>
                   <td>{action.required && '需核对 · '}{output}</td>
                   <td>
-                    {action.stageKey ? '履约工序' : '标准节点'} · {action.action}
-                    <div><SceneVerification row={action} from={scene.label} onOpenVerification={onOpenVerification} /></div>
+                    {action.nodeID ? '标准节点' : '履约工序'} · {action.action}
                   </td>
                 </tr>
               )
@@ -339,6 +405,46 @@ function Steps({ scene, section, row, select, composition, detailId, onOpenVerif
         </tbody>
       </table>
     </TableScrollRegion>
+  )
+}
+
+function SceneLookup({ view, display, inlineHandoff, closePanel }) {
+  const content = useRef(null)
+  const { section, row } = view
+  useLayoutEffect(() => {
+    const body = content.current
+    const viewport = body.parentElement
+    // 停靠后列宽和行高会变化，只在查阅区内重新定位，不滚动主图。
+    const reveal = () => {
+      const selected = body.querySelector('.erp-scene__lanes [aria-pressed="true"], tr[data-active="true"] th')
+      const active = body.querySelector('.erp-lanes__action[aria-pressed="true"]') || selected
+      if (active) {
+        const rect = active.getBoundingClientRect()
+        viewport.scrollTop += rect.top - viewport.getBoundingClientRect().top + (rect.height - viewport.clientHeight) / 2
+      }
+      if (selected) {
+        const table = selected.closest('.erp-scene__scroll')
+        const rect = selected.getBoundingClientRect()
+        const bounds = table.getBoundingClientRect()
+        if (rect.left < bounds.left + 1 || rect.right > bounds.right - 1) {
+          table.scrollLeft += rect.left - bounds.left + (rect.width - table.clientWidth) / 2
+        }
+      }
+    }
+    const observer = new ResizeObserver(reveal)
+    observer.observe(body)
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [display, row, section])
+  return (
+    <div ref={content} className="erp-scene erp-scene__lookup" data-table-scroll-scope>
+      {display === 'roles' && !inlineHandoff && <BusinessSceneLanes {...view} group={sceneRoleLanes(section, row)} />}
+      <div className="erp-scene__heading">
+        <h3>{display === 'roles' ? '全链岗位分工' : view.scene.label}</h3>
+        <div data-table-scroll-toolbar />
+      </div>
+      {display === 'roles' ? <RoleMatrix {...view} select={closePanel} /> : <Steps {...view} select={closePanel} />}
+    </div>
   )
 }
 
@@ -374,21 +480,24 @@ function SceneStepPicker({ sections, section, row, locate }) {
   )
 }
 
-function revealSceneSelection(detail, bar, kind) {
+function revealSceneSelection(detail, bar, locate) {
   const area = detail?.previousElementSibling
   if (!area) return
   const action = area.querySelector('.erp-scene__pick[aria-pressed="true"]')
   const active = action || area.querySelector('.erp-scene__stage[aria-pressed="true"]')
   if (active) revealChildInScrollContainer(area, active, 'inline')
-  if (!kind && !area.matches('.erp-lanes')) return
-  // The production map selects a stage. Its individual actions live in the detail list.
-  const target = (!kind && area.matches('.erp-lanes')) || (kind === 'action' && !action)
-    ? detail.querySelector('.erp-scene__list [aria-pressed="true"]')
-    : active
+  if (!locate) return
+  const target = action || detail.querySelector('.erp-scene__list [aria-pressed="true"]')
   if (!target) return
-  const { top, bottom } = target.getBoundingClientRect()
   const clearance = bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight + 12 : 12
-  // 仅滚动被遮挡的距离，保留步骤选择器与邻近节点。
+  // 空间足够时把审批交接和动作一起带入视口，窄窗优先定位选中动作。
+  const handoff = detail.parentElement.querySelector(':scope > .erp-lanes')
+  const available = window.innerHeight - clearance - 8
+  const fits = (first, last) => last && last.getBoundingClientRect().bottom - first.getBoundingClientRect().top <= available
+  const whole = fits(detail, handoff)
+  const drawing = handoff?.querySelector('.erp-task-pool')
+  const { top } = (whole ? detail : target).getBoundingClientRect()
+  const { bottom } = (whole ? handoff : fits(target, drawing) ? drawing : target).getBoundingClientRect()
   const delta = top < clearance ? top - clearance : Math.max(0, bottom - window.innerHeight + 8)
   if (delta) window.scrollBy({ top: delta, behavior: 'instant' })
 }
@@ -399,32 +508,42 @@ export default function BusinessScenarioMap({
   composition,
   selection,
   onSelect,
-  onOpenVerification,
   onOpenMaterialReadback,
 }) {
   const { scene, section, row, display, plan, run } = selection
-  const showSteps = display === 'model'
-  const laneGroup = display === 'roles' ? sceneRoleLanes(section, row) : null
+  const panel = SCENE_PANELS.find((item) => item.value === display)
+  const panelFocus = useWorkbenchPanelFocus()
   const [stepping, setStepping] = useState(false)
+  const handoff = scene.handoffs.get(row)
+  const saved = useLocation().state?.flowRestoreFrame?.sourceContext?.sceneHandoff
+  const [opened, setOpened] = useState(() => saved && saved.rowId === row.id && saved.stage === handoff?.stage
+    ? { row, selected: saved.selected } : null)
   const [failedRecheck, setFailedRecheck] = useState(false)
   const [cycleOpen, setCycleOpen] = useState(false)
   const [purchaseReview, setPurchaseReview] = useState(false)
   const planReview = planReviewActions(section)
+  const inlineHandoff = Boolean(planReview || (scene.key === PRODUCTION_SCENE && section.key === 'exception'))
   const declined = row === planReview?.declined
 
   const detailId = useId()
   const actionsId = useId()
   const detail = useRef(null)
   const toolbar = useRef(null)
-  const pendingReveal = useRef(null)
+  const pendingReveal = useRef(false)
   useLayoutEffect(() => {
-    revealSceneSelection(detail.current, toolbar.current, pendingReveal.current)
-    pendingReveal.current = null
-  }, [display, row, section])
+    const locate = pendingReveal.current || (inlineHandoff && !panel)
+    pendingReveal.current = false
+    const reveal = () => revealSceneSelection(detail.current, toolbar.current, locate)
+    reveal()
+    // 泳道在画布首次测量后适配宽度，按最终尺寸再定位一次。
+    if (!inlineHandoff || !locate) return undefined
+    const frame = requestAnimationFrame(reveal)
+    return () => cancelAnimationFrame(frame)
+  }, [display, row, section, inlineHandoff, panel])
   const position = section.rows.indexOf(row)
   const home = { scene: scene.key, stage: section.key, at: row.id, display }
   const change = (item, target = item.rows[0]) => onSelect({ ...home, stage: item.key, at: target.id })
-  const main = scene.key === PRODUCTION_SCENE && !section.branch && !section.check
+  const main = scene.key === PRODUCTION_SCENE && !section.branch
   const recovery = section.key === 'exception' && failedRecheck
   const retest = section.key === 'rework' && row.stepKey === 'wip_batch:requires:finished_quality'
   const optional = section.rows[position + 1]
@@ -443,7 +562,6 @@ export default function BusinessScenarioMap({
       ? scene.routes[scene.routes.indexOf(section) + 1]
       : null
   const last = position + 1 === section.rows.length || row === planReview?.approved
-  const destination = row.href
   const readbackLabel = scene.key === PRODUCTION_SCENE && section.key === 'short'
     ? '核对齐套与采购入库'
     : productionReadbackLabel(row.stepKey)
@@ -456,47 +574,38 @@ export default function BusinessScenarioMap({
   }
   const locate = (item, action) => {
     if (item === section && action === row) {
-      revealSceneSelection(detail.current, toolbar.current, 'action')
+      revealSceneSelection(detail.current, toolbar.current, true)
       return
     }
-    pendingReveal.current = 'action'
+    pendingReveal.current = true
     select(item, action)
+  }
+  const closePanel = (item = section, action = row) => {
+    panelFocus.close()
+    if (item !== section) setFailedRecheck(false)
+    pendingReveal.current = item !== section || action !== row
+    onSelect({ scene: scene.key, stage: item.key, at: action.id, display: 'route' }, { replace: true })
   }
   const view = {
     composition,
     detailId,
-    scene: section.check
-      ? {
-          ...scene,
-          sections: scene.checks,
-          routes: scene.checks,
-          branches: [],
-          roles: [...new Set(scene.checks.flatMap((check) => check.rows.flatMap((r) => r.roles)))],
-        }
-      : scene,
+    scene,
     section,
     row,
     select,
   }
   const cycleAction = scene.key === PRODUCTION_SCENE && (
-    <Button aria-haspopup="dialog" onClick={() => setCycleOpen(true)}>100 只熊 · 整单案例</Button>
+    <ToolbarButton aria-haspopup="dialog" onClick={() => setCycleOpen(true)}>100 只熊 · 整单案例</ToolbarButton>
   )
   const purchaseAction = purchaseScenes.includes(scene.key) && (
     <>
-      <Button onClick={() => setPurchaseReview(true)}>采购分支实测</Button>
-      <AppDrawer title="采购入库与纠正" open={purchaseReview} onClose={() => setPurchaseReview(false)} width="min(1080px, 100vw)">
-        {purchaseReview && <PurchaseFlowReceipt key={scene.key} chainKey={scene.key} onOpenVerification={onOpenVerification} />}
-      </AppDrawer>
+      <ToolbarButton onClick={() => setPurchaseReview(true)}>采购分支实测</ToolbarButton>
+      <AppPanel title="采购入库与纠正" open={purchaseReview} onClose={() => setPurchaseReview(false)} width="min(1080px, 100vw)">
+        {purchaseReview && <PurchaseFlowReceipt key={scene.key} chainKey={scene.key} />}
+      </AppPanel>
     </>
   )
-  const summary = (
-    <div className="erp-scene__summary">
-      <h2>
-        {scene.key === PRODUCTION_SCENE ? '生产流程' : section.check ? '校验办理结果' : '业务对象'}
-      </h2>
-      {scene.key === PRODUCTION_SCENE && <span>主线 {scene.routes.length} 个环节 · {scene.branches.length} 个分支</span>}
-    </div>
-  )
+  const handoffButton = handoff && <ToolbarButton onClick={() => setOpened({ row })}>岗位交接</ToolbarButton>
   if (plan) {
     return (
       <WorkbenchSection flat className="erp-scene" aria-label="流程探索">
@@ -508,29 +617,49 @@ export default function BusinessScenarioMap({
           scene={scene}
           plan={plan}
           run={run}
-          onOpenVerification={onOpenVerification}
         />
       </WorkbenchSection>
     )
   }
-  return (
-    <WorkbenchSection flat className="erp-scene" aria-label="流程探索">
+  const sceneHeader = (
+    <div className="erp-workbench-stack erp-scene__header" ref={toolbar}>
       <DevPageHeader
-        navigation={<BusinessMapViewSwitch value="scene" />}
+        navigation={(
+          <BusinessMapViewSwitch
+            value="scene"
+            chain={scene.key}
+            node={nodeID}
+            fulfillment={handoff ? fulfillmentTarget(handoff.stage, handoff.key) : row.href}
+          />
+        )}
         title={<Typography.Title level={1}>{title}</Typography.Title>}
       >
         <DevReadingReturn />
       </DevPageHeader>
-      <WorkbenchSurface kind="operations" className="erp-scene__tools" data-step-tools={showSteps || undefined} ref={toolbar}>
+      <WorkbenchSurface kind="operations" className="erp-scene__tools">
         <WorkbenchToolbar
           className="erp-flow-explorer__toolbar"
           aria-label="场景探索工具"
           role="group"
           tools={(
             <>
-              <FlowLink from={scene.label} to={devFlowExplorerChainURL(scene.key)}>查看完整链路图</FlowLink>
+              {SCENE_PANELS.map(({ value, label }) => (
+                <ToolbarButton
+                  key={value}
+                  aria-haspopup="dialog"
+                  aria-expanded={display === value}
+                  onClick={(event) => {
+                    if (display === value) return closePanel()
+                    panelFocus.remember(event.currentTarget)
+                    onSelect({ ...home, display: value }, { replace: Boolean(panel) })
+                  }}
+                >
+                  {label}
+                </ToolbarButton>
+              ))}
               {cycleAction}
-              {!showSteps && <>{purchaseAction}<ReadingHelp /></>}
+              {purchaseAction}
+              <ReadingHelp />
             </>
           )}
         >
@@ -541,33 +670,7 @@ export default function BusinessScenarioMap({
             onChange={(key) => {
               setStepping(false)
               setFailedRecheck(false)
-              if (showSteps) pendingReveal.current = 'view'
-              onSelect({ scene: key, display })
-            }}
-          />
-          {scene.key !== PRODUCTION_SCENE && (
-            <AppSelect
-              aria-label="查看业务或校验情形"
-              label="查看内容"
-              value={section.check ? section.key : 'business'}
-              options={[
-                { label: '业务动作', value: 'business' },
-                ...scene.checks.map((check) => ({ label: `校验 · ${check.title}`, value: check.key })),
-              ]}
-              onChange={(key) => {
-                setStepping(false)
-                if (showSteps) pendingReveal.current = 'view'
-                change(scene.checks.find((item) => item.key === key) || scene.sections[0])
-              }}
-            />
-          )}
-          <SlidingSegmented
-            aria-label="场景展示方式"
-            value={display}
-            options={section.check ? checkModes : scene.key === PRODUCTION_SCENE ? SCENE_MODES : objectModes}
-            onChange={(value) => {
-              pendingReveal.current = 'view'
-              onSelect({ ...home, display: value })
+              onSelect({ scene: key, display: 'route' })
             }}
           />
           <SceneStepPicker sections={view.scene.sections} section={section} row={row} locate={locate} />
@@ -578,57 +681,48 @@ export default function BusinessScenarioMap({
           summary={<span>{row.source}{row.action !== row.label && ` · ${row.action}`}</span>}
           actions={(
             <>
-              <FlowCheckLink chainKey={row.chainKey} reference={[section.title, row.label].join(' / ')} />
-              {nodeID && (
-                <FlowLink from={scene.label} to={devFlowExplorerLibraryURL({ node: nodeID })}>节点与连线</FlowLink>
-              )}
-              {!section.check && isModelAction(composition.get(nodeID)?.node) && (
-                <FlowLink from={scene.label} to={devFlowModelURL(scene.key, nodeID)}>带入组合</FlowLink>
-              )}
-              {destination && <FlowLink from={scene.label} to={destination}>查看履约工序</FlowLink>}
               {onOpenMaterialReadback && readbackLabel && (
-                <Button type="link" aria-haspopup="dialog" onClick={onOpenMaterialReadback}>{readbackLabel}</Button>
+                <ToolbarButton aria-haspopup="dialog" onClick={onOpenMaterialReadback}>{readbackLabel}</ToolbarButton>
               )}
-              <SceneVerification row={row} from={scene.label} onOpenVerification={onOpenVerification} />
               <div className="erp-scene__footer">
                 {stepping && (
                   <div>
                     <span>按条件试走，不写入 ERP</span>
                     {(customer || reverse) && (
-                      <Button onClick={() => change(section, optional)}>
+                      <ToolbarButton onClick={() => change(section, optional)}>
                         {customer ? '需要客户验货' : '退仓有误，查看冲正'}
-                      </Button>
+                      </ToolbarButton>
                     )}
                     {(row === planReview?.submit || row === planReview?.review) && (
-                      <Button onClick={() => change(section, planReview.declined)}>
+                      <ToolbarButton onClick={() => change(section, planReview.declined)}>
                         {row === planReview.submit ? '申请人撤回' : '驳回'}
-                      </Button>
+                      </ToolbarButton>
                     )}
                     {retest && (
-                      <Button
+                      <ToolbarButton
                         onClick={() => {
                           setFailedRecheck(true)
                           change(scene.sections.find((item) => item.key === 'exception'))
                         }}
                       >
                         复检不合格
-                      </Button>
+                      </ToolbarButton>
                     )}
                     {recovery && <span>补制批未收仓，批准后另行执行，库存不再扣减</span>}
                     {scene.branches
                       .filter((item) => item.branch.at === section.key)
                       .map((item) => (
-                        <Button key={item.key} onClick={() => change(item)}>
+                        <ToolbarButton key={item.key} onClick={() => change(item)}>
                           {item.title}
-                        </Button>
+                        </ToolbarButton>
                       ))}
-                    <Button type="text" onClick={() => setStepping(false)}>
+                    <ToolbarButton onClick={() => setStepping(false)}>
                       退出试走
-                    </Button>
+                    </ToolbarButton>
                   </div>
                 )}
                 <div>
-                  <Button
+                  <ToolbarButton
                     disabled={!position && (!main || section === scene.routes[0])}
                     onClick={() => {
                       if (declined) change(section, planReview.review)
@@ -640,9 +734,9 @@ export default function BusinessScenarioMap({
                     }}
                   >
                     上一步
-                  </Button>
+                  </ToolbarButton>
                   {!stepping ? (
-                    <Button
+                    <ToolbarButton
                       type="primary"
                       onClick={() => {
                         setStepping(true)
@@ -650,9 +744,9 @@ export default function BusinessScenarioMap({
                       }}
                     >
                       逐步试走
-                    </Button>
+                    </ToolbarButton>
                   ) : (
-                    <Button
+                    <ToolbarButton
                       type="primary"
                       onClick={() => {
                         if (declined) change(scene.routes.find((s) => s.key === 'make'))
@@ -682,7 +776,7 @@ export default function BusinessScenarioMap({
                                 : next
                                   ? `转到${next.title}`
                                   : '结束试走'}
-                    </Button>
+                    </ToolbarButton>
                   )}
                 </div>
               </div>
@@ -690,12 +784,16 @@ export default function BusinessScenarioMap({
           )}
         />
       </WorkbenchSurface>
+    </div>
+  )
+  return (
+    <WorkbenchSection flat className="erp-scene" aria-label="流程探索">
+      {sceneHeader}
       {scene.key === PRODUCTION_SCENE && (
-        <AppDrawer title="100 只熊 · 整单案例" open={cycleOpen} onClose={() => setCycleOpen(false)} width="min(1050px, 100vw)" destroyOnHidden>
+        <AppPanel title="100 只熊 · 整单案例" open={cycleOpen} onClose={() => setCycleOpen(false)} width="min(1050px, 100vw)" destroyOnHidden>
           {cycleOpen && (
             <ProductionCycleCase
               scene={scene}
-              onOpenVerification={onOpenVerification}
               onLocate={(item, action) => {
                 setCycleOpen(false)
                 locate(item, action)
@@ -706,25 +804,15 @@ export default function BusinessScenarioMap({
               }}
             />
           )}
-        </AppDrawer>
+        </AppPanel>
       )}
-      {!showSteps && (scene.key !== PRODUCTION_SCENE || display !== 'route') && summary}
-      {showSteps && (
-        <details className="erp-scene__step-notes">
-          <summary>场景说明与辅助操作</summary>
-          {summary}
-          <div className="erp-scene__note-actions">
-            {purchaseAction}
-            <ReadingHelp />
-          </div>
-        </details>
-      )}
-      {display === 'route' ? (
-        <Route {...view} summary={summary} />
-      ) : display === 'roles' ? (
-        <BusinessSceneLanes {...view} group={laneGroup} />
+      {handoff && opened?.row === row ? (
+        <SceneHandoff key={row.id} handoff={handoff} rowId={row.id} initial={opened.selected} onBack={() => setOpened(null)} />
       ) : (
-        <Steps {...view} onOpenVerification={onOpenVerification} />
+        <>
+          {scene.key !== PRODUCTION_SCENE && <div className="erp-scene__summary"><h2>业务对象</h2>{handoffButton}</div>}
+          <Route {...view} handoffButton={handoffButton} />
+        </>
       )}
       <SplitLayout
         as="section"
@@ -750,7 +838,7 @@ export default function BusinessScenarioMap({
             </span>
           </div>
           <div className="erp-scene__list" role="group" aria-label="本环节动作">
-            {(laneGroup?.visible || section.rows).map((action) => (
+            {section.rows.map((action) => (
               <button
                 key={action.id}
                 type="button"
@@ -766,8 +854,8 @@ export default function BusinessScenarioMap({
           </div>
         </div>
         <article aria-live="polite">
-          <NodeFlow node={entry?.node} row={row} ports={scenePorts(composition, row, section.check)} role={row.roles.join('、')} />
-          {!section.check && handoffs.length > 0 && (
+          <NodeFlow node={entry?.node} row={row} ports={scenePorts(composition, row)} role={row.roles.join('、')} />
+          {handoffs.length > 0 && (
             <div className="erp-scene__connections" aria-label="关联条件与去向" role="group">
               {handoffs.map((edge) => {
                 const target = composition.get(edge.to).node
@@ -776,11 +864,7 @@ export default function BusinessScenarioMap({
                   <span key={edge.to} data-dependency={!edge.matched || undefined}>
                     {connectionCaption(edge)}
                     {edge.matched ? <ArrowRightOutlined aria-hidden="true" /> : <BranchesOutlined aria-label="关联条件" />}
-                    {local ? (
-                      <Button type="link" size="small" onClick={() => change(section, local)}>{local.label}</Button>
-                    ) : (
-                      <FlowLink from={scene.label} to={devFlowExplorerLibraryURL({ node: target.id })}>{target.label}</FlowLink>
-                    )}
+                    {local?.label || target.label}
                   </span>
                 )
               })}
@@ -799,9 +883,7 @@ export default function BusinessScenarioMap({
             <div className="erp-scene__outcome">
               <BranchesOutlined aria-hidden="true" />
               <span>{section.hint} · {section.branch.outcome}</span>
-              {!stepping && next && (
-                <Button type="link" onClick={() => change(next)}>查看{next.title}</Button>
-              )}
+              {!stepping && next && <span>后续环节 · {next.title}</span>}
             </div>
           )}
           {scene.key === PRODUCTION_SCENE && section.key === 'rework' && (
@@ -809,6 +891,20 @@ export default function BusinessScenarioMap({
           )}
         </article>
       </SplitLayout>
+      {inlineHandoff && <BusinessSceneLanes {...view} group={sceneRoleLanes(section, row)} />}
+      <AppPanel
+        title={panel?.label}
+        styles={{ body: { paddingBlockStart: 0 } }}
+        open={Boolean(panel)}
+        onClose={() => closePanel()}
+        afterOpenChange={panelFocus.afterOpenChange}
+        width="min(1100px, 96vw)"
+        destroyOnHidden
+      >
+        {panel && (
+          <SceneLookup view={view} display={display} inlineHandoff={inlineHandoff} closePanel={closePanel} />
+        )}
+      </AppPanel>
     </WorkbenchSection>
   )
 }

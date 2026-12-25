@@ -16,6 +16,64 @@ func (d *jsonrpcDispatcher) handlePurchaseReceipt(
 	actorID int,
 ) (string, *v1.JsonrpcResult, error) {
 	switch method {
+	case "get_purchase_invoice_check":
+		if res := d.purchaseInvoiceAccess(ctx, method); res != nil {
+			return id, res, nil
+		}
+		receiptID, ok := getRequiredJSONRPCPositiveInt(pm, "receipt_id")
+		if !ok || !jsonRPCParamsAllowed(pm, "receipt_id", "revision") {
+			return id, invalidParamResult(), nil
+		}
+		rev, ok := getOptionalJSONRPCID(pm, "revision")
+		if !ok {
+			return id, invalidParamResult(), nil
+		}
+		scope, res := d.currentWarehouseDataScope(ctx)
+		if res != nil {
+			return id, res, nil
+		}
+		check, err := d.inventoryUC.CheckPurchaseInvoice(ctx, receiptID, scope, actorID, rev, nil)
+		if err != nil {
+			return id, d.mapPurchaseError(ctx, err), nil
+		}
+		return id, invoiceCheckResult(check), nil
+	case "save_purchase_invoice_check":
+		if res := d.purchaseInvoiceAccess(ctx, method); res != nil {
+			return id, res, nil
+		}
+		if !jsonRPCParamsAllowed(pm, "receipt_id", "expected_revision", "idempotency_key", "invoice_supplier", "invoice_currency", "items") {
+			return id, invalidParamResult(), nil
+		}
+		receiptID, ok := getRequiredJSONRPCPositiveInt(pm, "receipt_id")
+		if !ok {
+			return id, invalidParamResult(), nil
+		}
+		rev, ok := getOptionalJSONRPCNonNegativeInt(pm, "expected_revision")
+		if !ok || rev == nil {
+			return id, invalidParamResult(), nil
+		}
+		lines, ok := parseSourceOrderItems(pm, purchaseInvoiceAllocationFromParams)
+		if !ok {
+			return id, invalidParamResult(), nil
+		}
+		supplier, ok := getOptionalJSONRPCString(pm, "invoice_supplier")
+		if !ok || supplier == nil {
+			return id, invalidParamResult(), nil
+		}
+		key, ok := getOptionalJSONRPCString(pm, "idempotency_key")
+		if !ok || key == nil {
+			return id, invalidParamResult(), nil
+		}
+		in := &biz.PurchaseInvoiceInput{SupplierName: *supplier, Currency: getString(pm, "invoice_currency"), Items: lines, IdempotencyKey: *key}
+		scope, res := d.currentWarehouseDataScope(ctx)
+		if res != nil {
+			return id, res, nil
+		}
+		check, err := d.inventoryUC.CheckPurchaseInvoice(ctx, receiptID, scope, actorID, *rev, in)
+		if err != nil {
+			return id, d.mapPurchaseError(ctx, err), nil
+		}
+		return id, invoiceCheckResult(check), nil
 	case "create_purchase_receipt_from_purchase_order":
 		if res := d.RequireAdminPermission(ctx, biz.PermissionPurchaseReceiptCreate); res != nil {
 			return id, res, nil

@@ -1,6 +1,7 @@
 import { expect } from 'playwright/test'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 import { captureBusinessView } from './businessViewDetailAssertions.mjs'
+import { usageRow } from './devSampleUsageAssertions.mjs'
 
 export function createDevPaginationScenarios({ assert, assertNoHorizontalOverflow, outputDir }) {
   return [{
@@ -170,7 +171,7 @@ export function createDevPaginationScenarios({ assert, assertNoHorizontalOverflo
       const firstMore = footer.getByRole('button', { name: '再显示 12 条', exact: true })
 
       await expect(items).toHaveCount(12)
-      await usage.getByRole('button', { name: '点击追加', exact: true }).click()
+      await usageRow(usage, '点击追加').click()
       await expect(footer).toHaveAttribute('data-sample-usage-highlight', '')
       await scrollToEnd()
       await expect(firstMore).toBeInViewport()
@@ -181,7 +182,7 @@ export function createDevPaginationScenarios({ assert, assertNoHorizontalOverflo
       await expect(items).toHaveCount(24)
       await expect(items.first()).toHaveText('演示记录 01')
 
-      await usage.getByRole('button', { name: '读取与重试', exact: true }).click()
+      await usageRow(usage, '读取与重试').click()
       await expect(stage.locator('.erp-control-mobile-list-failure-toggle')).toHaveAttribute('data-sample-usage-highlight', '')
       await stage.getByRole('checkbox', { name: '模拟下一批读取失败', exact: true }).check()
       await scrollToEnd()

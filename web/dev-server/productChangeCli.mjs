@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { stableSha256, stableStringify } from '../../scripts/lib/stable-json.mjs'
 import { readRepositoryIdentity, repositoryIdentitiesEqual } from '../../scripts/qa/lib/repository-identity.mjs'
 import { verifyNodeTestSummary } from '../../scripts/qa/verify-node-test-summary.mjs'
+import { readChangeFiles } from './productChangeFiles.mjs'
 import { createProductChangeStore } from './devProductChangeDatabase.mjs'
 import { createChangeTraceReader, decisionTrailer } from './productChangeTrace.mjs'
 import {
@@ -97,6 +98,7 @@ export async function runChangeCommand(
   { store, trace = createChangeTraceReader({ projectRoot: root }), check = verify }
 ) {
   const { action, id, version, revision, values, key } = input
+  if ((input.files !== undefined || input.removeBasis !== undefined) && !['create', 'correct', 'decide'].includes(action)) invalid()
   if (action === 'find') {
     if (typeof input.query !== 'string' || !input.query.trim()) invalid()
     return filterProductChangeRecords(await store.list(), { query: input.query }).map(summary)
@@ -148,11 +150,15 @@ export async function runChangeCommand(
     invalid()
   }
   // 修正沿用现有完整表单合同，未给出的字段保持原值。空串表示明确清空。
-  const fields = action === 'correct' ? await read() : null
+  // 附件修正可能改变确认状态。用原始输入计算回执，补全字段留在持锁的事务内。
+  const filePatch = action === 'correct' && (input.files !== undefined || input.removeBasis !== undefined)
+  const fields = action === 'correct' && !filePatch ? await read() : null
   const merged = fields
     ? { ...Object.fromEntries(Object.keys(PRODUCT_CHANGE_FIELDS).map((field) => [field, fields[field]])), ...values }
     : values
-  const saved = await store.save({ ...command, values: JSON.parse(stableStringify(merged)) })
+  if (input.files !== undefined) command.uploads = await readChangeFiles(input.files)
+  if (input.removeBasis !== undefined) command.removeBasis = input.removeBasis
+  const saved = await store.save({ ...command, values: JSON.parse(stableStringify(merged)) }, { filePatch })
   return summary(saved)
 }
 
@@ -191,7 +197,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     console.error(
       error instanceof ProductChangeError
         ? error.message
-        : '需求操作未完成。请核对输入、工作台专用库和证据来源，写入结果未知时先读回。'
+        : '需求操作未完成。请核对输入、控制台专用库和证据来源，写入结果未知时先读回。'
     )
     process.exitCode = 1
   })

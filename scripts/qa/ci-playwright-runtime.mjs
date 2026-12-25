@@ -26,14 +26,14 @@ import { pathToFileURL } from "node:url";
 export const CI_PLAYWRIGHT_RUNTIME_SCHEMA = "plush.ci-playwright-runtime/v1";
 const EXPECTED_PROJECT = "saurick/plush-toy-erp";
 const EXPECTED_API_URL = "https://gitlab.saurick.me/api/v4";
-const PLAYWRIGHT_VERSION = "1.63.0";
-const CHROMIUM_VERSION = "153.0.8010.12";
-const CHROMIUM_REVISION = "1243";
-const FFMPEG_REVISION = "1011";
+const PLAYWRIGHT_VERSION = "1.66.1";
+const CHROMIUM_VERSION = "161.0.8219.4";
+const CHROMIUM_REVISION = "1260";
+const FFMPEG_REVISION = "1013";
 export const CI_PLAYWRIGHT_CHROMIUM_SANDBOX_SHA256 =
-  "c100b678a8c171ad0733e51b6f18d98d936d38ab945681c41da00f2ee22e7571";
+  "d6706039b430fce647b0e97acdac45db7889eefdfe2f83a655be945741ceed43";
 const PACKAGE_NAME = "plush-ci-playwright-runtime";
-const PACKAGE_VERSION = "playwright-1.63.0-linux-x64-r1243-v1";
+const PACKAGE_VERSION = "playwright-1.66.1-linux-x64-r1260-v1";
 const PACKAGE_FILE = "runtime.tar";
 const PACKAGE_TIMEOUT_MS = 10 * 60 * 1_000;
 export const CI_PLAYWRIGHT_RUNTIME_LOCAL_SEED_DIRECTORY =
@@ -44,20 +44,20 @@ const SHA_PATTERN = /^[0-9a-f]{40}$/u;
 export const CI_PLAYWRIGHT_RUNTIME_ASSETS = Object.freeze([
   Object.freeze({
     name: "chrome-linux64.zip",
-    size: 195_836_009,
-    sha256: "8aac35011c18f6e2d10696154af89a5728ac2ddd6dc6fad24ffdf243c3fcfd5a",
-    url: "https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-linux64.zip",
-    directory: "chromium-1243",
+    size: 218_035_902,
+    sha256: "bab3d35844e4db61a3393fef2347fb6c8f41d2e8a5eaafb2aa87e4696684d859",
+    url: "https://cdn.playwright.dev/builds/cft/161.0.8219.4/linux64/chrome-linux64.zip",
+    directory: "chromium-1260",
     executable: path.join("chrome-linux64", "chrome"),
     sandbox: path.join("chrome-linux64", "chrome_sandbox"),
     sandboxSha256: CI_PLAYWRIGHT_CHROMIUM_SANDBOX_SHA256,
   }),
   Object.freeze({
     name: "chrome-headless-shell-linux64.zip",
-    size: 119_809_080,
-    sha256: "a9da028861a0cf789ff25c2fed45f5f1aaf969ed9247835b6a7821a4f7af9d1d",
-    url: "https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-headless-shell-linux64.zip",
-    directory: "chromium_headless_shell-1243",
+    size: 138_014_538,
+    sha256: "5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430",
+    url: "https://cdn.playwright.dev/builds/cft/161.0.8219.4/linux64/chrome-headless-shell-linux64.zip",
+    directory: "chromium_headless_shell-1260",
     executable: path.join(
       "chrome-headless-shell-linux64",
       "chrome-headless-shell",
@@ -66,10 +66,10 @@ export const CI_PLAYWRIGHT_RUNTIME_ASSETS = Object.freeze([
   }),
   Object.freeze({
     name: "ffmpeg-linux.zip",
-    size: 2_376_500,
-    sha256: "ebc74fc5b94830176a3c2914ae96bd8bc7f6a91f4f33890230f84a172ee61ccc",
-    url: "https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1011/ffmpeg-linux.zip",
-    directory: "ffmpeg-1011",
+    size: 2_302_701,
+    sha256: "ee986434d158f74fb5d9c5ff1092026ceedb63f324fe90b5be89460926b7b679",
+    url: "https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1013/ffmpeg-linux.zip",
+    directory: "ffmpeg-1013",
     executable: "ffmpeg-linux",
     sandbox: null,
   }),

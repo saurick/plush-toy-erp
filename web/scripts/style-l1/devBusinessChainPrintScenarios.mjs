@@ -22,7 +22,7 @@ export function createDevBusinessChainPrintScenarios({ assert, assertNoHorizonta
         await page.getByLabel('业务地图视图', { exact: true }).getByText('订单履约', { exact: true }).waitFor()
         assert(await page.getByRole('radio', { name: '订单履约', exact: true }).isChecked(), '打印入口位于订单履约')
         await page.locator('[data-catalog-status="ready"]').waitFor()
-        const viewTools = page.locator('.erp-dev-flow-header').getByRole('group', { name: '流程探索工具', exact: true })
+        const viewTools = page.locator('.erp-dev-flow-main').getByRole('group', { name: '流程探索工具', exact: true })
         const exportButton = viewTools.getByRole('button', { name: '导出', exact: true })
         const openExport = async () => {
           await exportButton.hover()
@@ -138,7 +138,7 @@ export function createDevBusinessChainPrintScenarios({ assert, assertNoHorizonta
         await page.waitForFunction((count) => window.__flowPrintCount === count + 1, printCount)
         assert.equal(await page.locator('[data-flow-print-current="true"]').count(), 1)
         assert.equal(await page.locator('[data-customer-review-print-root]').count(), 0)
-        assert.equal(await viewTools.isVisible(), false, '当前视图打印隐藏页头操作组')
+        assert.equal(await viewTools.isVisible(), false, '当前视图打印隐藏当前视图操作组')
         await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
         await page.waitForFunction(() => !document.querySelector('[data-flow-print-current]'))
         await viewTools.waitFor()

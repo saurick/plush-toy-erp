@@ -675,7 +675,7 @@ async function productionReturn(c, verify) {
   const inspect = async () => (await client.rpc('quality', 'quality', 'list_production_stage_quality_inspections', {
     production_wip_batch_id: finished.id, limit: 100,
   })).quality_inspections;
-  for (const gate of ['FINISHED_GOODS', 'NEEDLE', 'SAMPLING']) {
+  for (const gate of ['FINISHED_GOODS', 'SAMPLING']) {
     const inspection = (await inspect()).find(row => row.gate_code === gate);
     assert.ok(inspection);
     if (inspection.status !== 'PASSED') await actions.decideQuality(client, inspection);

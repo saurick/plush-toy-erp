@@ -1,3 +1,5 @@
+import { getRoleDisplayName } from '../utils/roleKeys.mjs'
+
 const ERP_APP_DEFINITIONS = {
   desktop: {
     id: 'desktop',
@@ -56,9 +58,9 @@ export const mobileRoleDefinitions = Object.freeze([
   },
   {
     roleKey: 'pmc',
-    title: 'PMC 手机待办',
-    shortTitle: 'PMC 手机待办',
-    label: 'PMC',
+    title: '计划人员（PMC）手机待办',
+    shortTitle: '计划（PMC）手机待办',
+    label: getRoleDisplayName('pmc'),
     description: '跟进齐套、排产、延期、催办和异常分派。',
   },
   {

@@ -1,3 +1,5 @@
+import { expect } from 'playwright/test'
+import { createLinePressureScenario } from './lineEntryPerformance.mjs'
 import { openTestingDetails, closeTestingDetails } from './devTestingDetailsActions.mjs'
 import {
   DEV_PRESSURE_CHECKS,
@@ -189,6 +191,9 @@ export function createDevPressureScenarios({
       body: JSON.stringify(value),
     })
   return [
+    createLinePressureScenario(async (page) => {
+      await page.route('**/__dev/api/qa/testing/pressure-reports*', (route) => reply(route, envelope('')))
+    }),
     {
       name: 'dev-pressure-desktop',
       path: '/__dev/testing?view=pressure',
@@ -210,12 +215,22 @@ export function createDevPressureScenarios({
       verify: async (page) => {
         const panel = page.locator('.erp-dev-pressure-panel')
         await panel
-          .getByText('历史候选 · 源码已变化', { exact: true })
+          .getByText('历史候选 · 工作区已变化', { exact: true })
           .waitFor()
         const originalViewport = page.viewportSize()
         const toolbar = panel.locator('.erp-dev-pressure-report-select')
         for (const width of [1024, 1280, 1920, 3840]) {
           await page.setViewportSize({ ...originalViewport, width })
+          for (const name of ['性能明细', '对账与恢复', '报告环境与数据集', '档位、指标与维护规则']) {
+            const action = toolbar.getByRole('button', { name, exact: true })
+            await expect(action).toHaveClass(/erp-business-toolbar-button/u)
+            await expect(action).not.toHaveClass(/ant-btn-link/u)
+            assert(await action.evaluate((button) => {
+              const style = getComputedStyle(button)
+              return button.getBoundingClientRect().height === 36 && style.borderStyle !== 'none' && style.borderColor !== 'rgba(0, 0, 0, 0)' &&
+                button.scrollWidth <= button.clientWidth + 1
+            }), `${name} 应与按钮样例等高，边框可辨、文字完整`)
+          }
           const selectors = panel.locator('.erp-dev-pressure-report-select .ant-select')
           assert.equal(await selectors.count(), 1)
           for (const selector of await selectors.all()) {
@@ -243,9 +258,9 @@ export function createDevPressureScenarios({
         await panel.getByText('请选择运行报告', { exact: true }).waitFor()
         await panel.getByRole('combobox', { name: '选择运行报告' }).click()
         await page.locator('.ant-select-dropdown:visible .ant-select-item-option').first().click()
-        await panel.getByText('历史候选 · 源码已变化', { exact: true }).waitFor()
-        assert.equal(await panel.getByRole('table', { name: '压力测试关键结果', exact: true }).locator('tbody tr').count(), 4)
-        const tabs = page.getByRole('tablist', { name: '压力报告内容', exact: true })
+        await panel.getByText('历史候选 · 工作区已变化', { exact: true }).waitFor()
+        assert.equal(await panel.locator('[aria-label="压力测试关键结果"] .erp-dev-pressure-metric').count(), 4)
+        const tabs = page.getByRole('tablist', { name: '执行与证据视图', exact: true })
         const track = panel.getByRole('list', { name: '本次压力测试已记录的阶段', exact: true })
         const build = track.getByRole('button', { name: /^构建候选/u })
         await build.press('Enter')
@@ -254,17 +269,23 @@ export function createDevPressureScenarios({
         await panel.getByText('18.6 毫秒', { exact: true }).waitFor()
         await tabs.evaluate((node) => { node.dataset.qaOriginalTabs = 'true' })
         const reportId = new URL(page.url()).searchParams.get('report')
-        await tabs.getByRole('tab', { name: '性能读数', exact: true }).click()
-        await panel.getByRole('table', { name: '每方法延迟与样本' }).waitFor()
-        assert.equal(await panel.locator('.erp-dev-pressure-metric').count(), 4)
-        await tabs.getByRole('tab', { name: '对账与恢复', exact: true }).click()
-        await panel.getByRole('table', { name: '数据库前后对账' }).waitFor()
-        assert.equal(await panel.getByRole('table', { name: '每方法延迟与样本' }).count(), 0)
+        await panel.locator('.erp-dev-pressure-reading').first().click()
+        const performance = await openTestingDetails(page, panel.getByRole('button', { name: '性能明细', exact: true }), '性能明细')
+        await performance.getByRole('table', { name: '每方法延迟与样本' }).waitFor()
+        await expect(performance.locator('.erp-dev-pressure-metric')).toHaveCount(4)
+        await expect(build).toHaveAttribute('aria-pressed', 'true')
+        await expect(panel.locator('[aria-label="压力测试关键结果"] .erp-dev-pressure-metric')).toHaveCount(4)
+        const recoveryTrigger = panel.getByRole('button', { name: '对账与恢复', exact: true })
+        const recovery = await openTestingDetails(page, recoveryTrigger, '对账与恢复')
+        await recovery.getByRole('table', { name: '数据库前后对账' }).waitFor()
+        await expect(performance).toBeHidden()
+        await expect(page.getByRole('table', { name: '每方法延迟与样本' })).toHaveCount(0)
         assert.equal(new URL(page.url()).searchParams.get('report'), reportId)
         assert.equal(await tabs.getAttribute('data-qa-original-tabs'), 'true')
-        await tabs.getByRole('tab', { name: '关键结果', exact: true }).click()
-        await build.waitFor()
-        assert.equal(await build.getAttribute('aria-pressed'), 'true')
+        await closeTestingDetails(page)
+        await expect(recoveryTrigger).toBeFocused()
+        await expect(build).toHaveAttribute('aria-pressed', 'true')
+        await expect(panel.getByText('返回关键结果')).toHaveCount(0)
         const reportDetails = await openTestingDetails(page, panel.getByRole('button', { name: '报告环境与数据集', exact: true }), '压力测试报告详情')
         await reportDetails.getByText(/本次完整订单导出每次核对 762 张/u).waitFor()
         const paginationTable = reportDetails.getByRole('table', { name: '销售订单分页容量' })
@@ -293,7 +314,7 @@ export function createDevPressureScenarios({
           .getByText('基础 · 容量 · different-host', { exact: true })
           .click()
         await reportDetails
-          .getByText('源码、负载或运行环境不同，不能归因于数据规模。', {
+          .getByText('受测版本、负载或运行环境不同，不能归因于数据规模。', {
             exact: true,
           })
           .waitFor()
@@ -313,31 +334,34 @@ export function createDevPressureScenarios({
         await page.locator('.ant-select-dropdown:visible .ant-select-item-option').nth(1).click()
         await panel.getByText('压力报告读取失败', { exact: true }).waitFor()
         assert.equal(await reportPicker.isVisible(), true)
-        assert.equal(await panel.getByRole('table', { name: '压力测试关键结果' }).count(), 0)
+        assert.equal(await panel.locator('[aria-label="压力测试关键结果"]').count(), 0)
         assert.equal(new URL(page.url()).searchParams.get('report'), baseline.id)
         await selectTrigger.click()
         await page.locator('.ant-select-dropdown:visible .ant-select-item-option').first().click()
-        await panel.getByRole('table', { name: '压力测试关键结果' }).waitFor()
+        await panel.locator('[aria-label="压力测试关键结果"]').waitFor()
         mode = 'failed'
         await page.reload()
-        await panel.getByText('该次压力测试未形成完整通过证据', { exact: true }).waitFor()
+        await panel.getByRole('alert').filter({ hasText: '未通过' }).waitFor()
         await track.getByRole('button', { name: /业务负载与对账.*未通过/u }).waitFor()
         mode = 'build-failure'
         await page.reload()
-        await track.getByRole('button', { name: /构建候选.*未通过/u }).waitFor()
-        assert.equal(await track.getByRole('button').count(), 1)
+        const stopped = panel.getByRole('list', { name: '构建失败后的执行范围' })
+        await stopped.waitFor()
+        assert.deepEqual(await stopped.getByRole('listitem').allTextContents(), ['构建候选未通过', '业务负载未采集', '业务对账未采集', '资源清理通过'])
+        assert.equal(await track.count(), 0, '只有构建回执时不展示可交互的多阶段轨迹')
         await panel.getByText('所选报告没有业务负载主段读数。', { exact: true }).waitFor()
-        assert.equal(await panel.getByRole('table', { name: '压力测试关键结果' }).getByRole('cell', { name: /^—/u }).count(), 4)
+        assert.equal(await panel.locator('[aria-label="压力测试关键结果"]').count(), 0, '无主段读数不呈现空指标表')
+        assert.equal(await panel.getByRole('button', { name: '明细录入压测' }).count(), 0)
         mode = 'read-error'
         await page.reload()
         await panel.getByText('压力报告读取失败', { exact: true }).waitFor()
         mode = 'history'
-        await panel.getByRole('button', { name: '重新读取报告', exact: true }).click()
-        await panel.getByText('历史候选 · 源码已变化', { exact: true }).waitFor()
+        await page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '重新读取报告', exact: true }).click()
+        await panel.getByText('历史候选 · 工作区已变化', { exact: true }).waitFor()
         mode = 'unlisted'
         await page.goto(new URL(`/__dev/testing?view=pressure&report=${report.id}`, page.url()).href)
         await toolbar.getByText('10 分钟容量', { exact: true }).waitFor()
-        await toolbar.getByText('历史候选 · 源码已变化', { exact: true }).waitFor()
+        await toolbar.getByText('历史候选 · 工作区已变化', { exact: true }).waitFor()
         mode = 'empty'
         await page.goto(new URL('/__dev/testing?view=pressure', page.url()).href)
         await panel.getByText('暂无压力报告', { exact: true }).waitFor()

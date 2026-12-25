@@ -681,6 +681,20 @@
       "writeBoundary": "MasterDataUsecase 创建、修改和启停。"
     },
     {
+      "name": "purchase_invoice_checks",
+      "title": "采购三单核对记录",
+      "domain": "shipping-finance",
+      "kind": "Fact",
+      "purpose": "按修订号保存单张采购入库单对应的供应商发票分摊与当次三单（订单、净入库、发票）比对快照。",
+      "boundary": "核对记录属于辅助对账证据，差异只提示，不修改采购应付、付款、核销或税务状态，也不跨收货单扣减整票余额。",
+      "lifecycle": "按 (receipt_id, revision) 只追加新修订，不覆盖历史版本、不物理删除；以 (created_by, idempotency_key) 保障重复提交幂等重放。",
+      "writeBoundary": "仅由 PurchaseReceiptUsecase.CheckPurchaseInvoice 校验权限、仓库范围与分摊输入后在事务内追加新修订。",
+      "notes": "现有六类 kind 未单列 Evidence，本目录暂归 Fact；不得据此把三单核对记录解释成正式财务过账事实。",
+      "references": [
+        "docs/business/finance/财务业务与核销.md"
+      ]
+    },
+    {
       "name": "purchase_order_items",
       "title": "采购订单明细",
       "domain": "sales-purchase",

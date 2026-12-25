@@ -157,8 +157,8 @@ export function createMobileNavigationBadgeScenarios({
               nodes.map((node) => node.getAttribute('aria-label'))
             ),
           withProgress
-            ? ['进度', '工作台', '任务管理', '我的']
-            : ['工作台', '任务管理', '我的']
+            ? ['进度', '工作概览', '任务管理', '我的']
+            : ['工作概览', '任务管理', '我的']
         )
         assert.equal(
           await nav
@@ -472,7 +472,7 @@ actions,
       },
       verify: async (page) => {
         const nav = page.getByTestId('mobile-role-bottom-nav')
-        const home = page.getByRole('region', { name: '岗位工作台' })
+        const home = page.getByRole('region', { name: '工作概览' })
         const switchHome = () => page.getByTestId('mobile-role-nav-workbench').tap({ timeout: 10000 })
         const riskLabel = supervisor ? '跨岗风险' : '风险'
         const total = supervisor ? 47 : 46
@@ -523,7 +523,7 @@ actions,
         await switchHome()
         await all.tap()
         await risk.locator('[data-mobile-task-id="9200"]').waitFor({ timeout: 8000 })
-        assert.ok(!queries.at(-1).due, '工作台完整风险入口不会沿用超时条件')
+        assert.ok(!queries.at(-1).due, '工作概览完整风险入口不会沿用超时条件')
         await openMobileTaskView(page, '待办')
         assert.equal(await page.getByText('复核来料差异', { exact: true }).count(), 0)
         if (supervisor) await page.getByTestId('mobile-role-filter-overdue').getByText('跨岗超时', { exact: true }).waitFor({ timeout: 5000 })

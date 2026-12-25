@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { BusinessPaginationPolicy } from '../src/common/consts/policies.generated.mjs'
 import { BUSINESS_RULES } from '../../scripts/qa/lib/business-rule-catalog.mjs'
 import { GATE_PROFILES } from '../../scripts/qa/gate-profiles.mjs'
 import { consistencyCommands } from '../../scripts/qa/business-data-consistency.mjs'
@@ -406,13 +407,18 @@ function mapRequestError(status, message) {
 }
 
 export async function selectDevQaTestingMap(projectRoot, params) {
-  const allowed = ['group', 'q', 'page']
+  const allowed = ['group', 'q', 'page', 'pageSize']
   if ([...params.keys()].some((key) => !allowed.includes(key) || params.getAll(key).length !== 1)) {
     throw mapRequestError(400, '测试流程查询参数无效')
   }
   const groupId = params.get('group') || ''
   const query = (params.get('q') || '').trim().toLocaleLowerCase()
   const page = params.get('page') || '1'
+  const size = params.get('pageSize') ?? String(BusinessPaginationPolicy.defaultPageSize)
+  const pageSize = Number(size)
+  if (!/^[1-9]\d{0,2}$/u.test(size) || pageSize > BusinessPaginationPolicy.maxPageSize || (params.has('pageSize') && !query)) {
+    throw mapRequestError(400, '测试流程每页条数无效')
+  }
   if (query.length > 200 || (groupId && query) || !/^\d{1,5}$/u.test(page) || Number(page) < 1) {
     throw mapRequestError(400, '测试流程查询范围无效')
   }
@@ -434,7 +440,6 @@ export async function selectDevQaTestingMap(projectRoot, params) {
       if (!words.every((word) => text.includes(word))) return []
       return [{ group: current.id, groupLabel: current.label, process: entry.id, processLabel: entry.label, step: item.id, label: item.title }]
     })))
-    const pageSize = 20
     const currentPage = Math.min(Number(page), Math.max(1, Math.ceil(rows.length / pageSize)))
     return { matches: rows.slice((currentPage - 1) * pageSize, currentPage * pageSize), total: rows.length, page: currentPage, pageSize }
   }

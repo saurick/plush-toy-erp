@@ -112,6 +112,7 @@ export function validateDatabaseMigrationOperation(operation) {
     assertObject(operation.plan, '迁移计划')
     if (
       !/^[0-9a-f]{64}$/u.test(String(operation.plan.hash || '')) ||
+      (operation.plan.execution !== undefined && !['automatic', 'review'].includes(operation.plan.execution)) ||
       !isDevTimestamp(operation.plan.preparedAt)
     ) {
       throw new Error('迁移计划返回结构无效')
@@ -213,7 +214,7 @@ export function validateDatabaseMigrationSummary(summary) {
     summary.boundary.targetKey !== 'shared-dev' ||
     summary.boundary.arbitraryTargetAccepted !== false ||
     summary.boundary.arbitraryCommandAccepted !== false ||
-    summary.boundary.automaticApply !== false ||
+    summary.boundary.automaticApply !== (summary.readOnly ? false : 'verified-structure') ||
     summary.boundary.automaticRetry !== false ||
     summary.boundary.productionSupported !== false
   ) {
@@ -251,7 +252,7 @@ async function readJson(response, fallback) {
 }
 
 export function createDatabaseMigrationIdempotencyKey(kind) {
-  if (!['prepare', 'restart'].includes(kind)) {
+  if (!['prepare', 'upgrade', 'restart'].includes(kind)) {
     throw new Error('不支持的迁移操作类型')
   }
   return `database-migration:${kind}:${createDevOperationUUID()}`
@@ -513,7 +514,7 @@ export function databaseMigrationUpgradePresentation(summary) {
   if (planStatus === 'stale') { return {
     type: 'warning',
     label: '候选或目标发生变化，旧计划已失效',
-    description: '旧计划仍可在操作记录中查阅。重新检查并准备当前候选。',
+    description: '旧计划仍可在操作记录中查阅。请核对当前候选后重新发起升级。',
   } }
   if (planStatus === 'unverified') { return {
     type: 'warning',

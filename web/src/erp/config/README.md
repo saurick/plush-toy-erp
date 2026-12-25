@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-本目录维护正式 ERP 的前端导航、客户投影、字段／打印／状态展示与帮助配置。开发工作台的工具导航、文档、测试及配置预检位于 `web/src/dev-workbench/config/`。业务权限、配置生效、领域动作、结构和发布各自查正式后端与对应回执。
+本目录维护正式 ERP 的前端导航、客户投影、字段／打印／状态展示与帮助配置。研发控制台的工具导航、文档、测试及配置预检位于 `web/src/dev-workbench/config/`。业务权限、配置生效、领域动作、结构和发布各自查正式后端与对应回执。
 
 ## 主要分组
 
@@ -14,8 +14,8 @@
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | 正式入口与菜单 | `seedData.mjs`、`menuPermissions.mjs`、`businessModules.mjs`、`appRegistry.mjs`、`entryConfig.mjs`                                  | 桌面菜单、岗位入口、权限码映射和登录入口展示            |
 | 客户配置投影   | `customerMenuConfig.mjs` | 消费静态品牌和菜单候选。生效范围继续读当前会话。 |
-| 工作台工具入口 | `web/src/dev-workbench/config/` 的 `devHub.mjs`、`devRoutes.mjs`、`devDocs.mjs`、`devCustomerConfigRoute.mjs` | 独立维护 `/__dev/*` 的导航、文档与配置预检，测试和原型同在工作台。 |
-| 展示配置       | `commandCenter.mjs`、`dashboardModules.mjs`、`workflowStatus.mjs`、`printTemplates.mjs`                                             | 工作台、看板、Workflow 状态、打印模板说明与字段预检展示       |
+| 控制台工具入口 | `web/src/dev-workbench/config/` 的 `devHub.mjs`、`devRoutes.mjs`、`devDocs.mjs`、`devCustomerConfigRoute.mjs` | 独立维护 `/__dev/*` 的导航、文档与配置预检，测试和原型同在控制台。 |
+| 展示配置       | `commandCenter.mjs`、`dashboardModules.mjs`、`workflowStatus.mjs`、`printTemplates.mjs`                                             | 工作概览、看板、Workflow 状态、打印模板说明与字段预检展示       |
 | 岗位与页内帮助 | `roleHelpContent.mjs`、`businessUsabilityCatalog.mjs`、`businessHandbook.mjs` | 岗位导航说明、页内办理规则和离线产品手册来源 |
 
 ## 边界
@@ -23,7 +23,7 @@
 - 前端隐藏菜单、按钮或字段不是安全边界；后端仍按 RBAC、active module states、业务状态机、Workflow / Fact usecase、幂等和审计决定是否允许写入。
 - `seedData.mjs` 和 `menuPermissions.mjs` 是前端导航 / 权限码消费层，不新增后端权限语义；新增敏感动作应先有后端权限码和 JSON-RPC 守卫。
 - `customerMenuConfig.mjs` 的静态客户配置只控制候选品牌、菜单和展示，不代表 active customer config revision 已发布或已生效。
-- `/__dev` 工具各由工作台入口装配。测试数据准备使用 loopback Bridge 的固定 profile 调用既有 seed 和验收入口，保持与正式菜单、RBAC 及生产构建隔离。
+- `/__dev` 工具各由控制台入口装配。测试数据准备使用 loopback Bridge 的固定 profile 调用既有 seed 和验收入口，保持与正式菜单、RBAC 及生产构建隔离。
 - 配置文件里的测试通常锁住展示合同和入口边界，不证明目标环境 release evidence、真实账号 RBAC 或客户验收完成。
 
 业务对象类型、名称与所属模块来自 `server/internal/biz/workflow_task_catalog.json.documents` 的同源生成目录，由 `businessModules.mjs` 统一接入：菜单标签由页面 `title` 派生，列表标题、任务关联信息和“单据类型”选项复用 `getBusinessDocumentTitle()`；`section_key` 对应既有业务菜单分组，任务筛选复用其顺序和名称。入库办理等汇总入口内的具体记录使用各自登记的名称；打印模板名称沿用纸面合同。

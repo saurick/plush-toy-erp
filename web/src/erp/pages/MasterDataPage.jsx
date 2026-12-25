@@ -11,6 +11,7 @@ import {
 } from '@ant-design/icons'
 import { Alert, Button, Form, Popconfirm, Space } from 'antd'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { supplierTypesForFilter } from '../utils/supplierRoles.mjs'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
@@ -76,6 +77,7 @@ import { currentBusinessDate } from '../utils/businessDate.mjs'
 import { businessFormSnapshot } from '../utils/businessFormSnapshot.mjs'
 import { filterColumnsByEffectiveFieldPolicy } from '../utils/adminProfileSync.mjs'
 import {
+  PRODUCT_SKU_LABEL,
   processOption,
   productOption,
   uniqueReferenceOptions,
@@ -336,7 +338,7 @@ export default function MasterDataPage({ type }) {
       recordForm.setFieldValue('unit_net_weight_g', undefined)
       message.info(
         effectiveType === 'product_skus'
-          ? '所属产品或 SKU 默认单位已变更，SKU 单重已清空，请重新确认'
+          ? '所属产品或规格默认单位已变更，规格单重已清空，请重新确认'
           : '默认单位已变更，产品单重已清空，请重新确认'
       )
     },
@@ -529,7 +531,7 @@ export default function MasterDataPage({ type }) {
         ? { stock_category: stockCategory }
         : {}),
       ...(effectiveType === 'suppliers' && supplierTypeFilter
-        ? { supplier_types: [supplierTypeFilter] }
+        ? { supplier_types: supplierTypesForFilter(supplierTypeFilter) }
         : {}),
     }),
     [effectiveType, keyword, lifecycleScope, supplierTypeFilter, stockCategory]
@@ -959,7 +961,7 @@ export default function MasterDataPage({ type }) {
           ? { key: 'products', label: '产品基础信息', children: null }
           : null,
         canReadProductSKUs
-          ? { key: 'product_skus', label: '产品规格', children: null }
+          ? { key: 'product_skus', label: PRODUCT_SKU_LABEL, children: null }
           : null,
       ].filter(Boolean),
     [canReadProductSKUs, canReadProducts]

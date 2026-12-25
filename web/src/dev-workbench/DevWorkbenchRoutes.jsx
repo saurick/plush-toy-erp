@@ -1,6 +1,8 @@
-import React, { Suspense, useEffect } from 'react'
+import React, { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
+import { closeDevReading } from './components/DevReadingNavigation.jsx'
 import SidePanelLayout from '@/common/components/layout/SidePanelLayout.jsx'
 import { Loading } from '@/common/components/loading'
 import { DevWorkspaceNavigation } from './components/DevPageNav.jsx'
@@ -14,6 +16,7 @@ import {
   DEV_DELIVERY_ROUTE,
   DEV_DEVELOPMENT_RESOURCES_ROUTE,
   DEV_DOCS_ROUTE,
+  isDevReadingDetail,
   DEV_PROJECT_SKILLS_ROUTE,
   DEV_VISUALIZATION_ROUTE,
   DEV_DRILL_RECOVERY_ROUTE,
@@ -155,7 +158,7 @@ function DevProductEngineeringEntry() {
   return <DevProductEngineeringPage areaKey={DEV_WORKBENCH_AREA_KEYS.productEngineering} />
 }
 
-function DevRouteLoadingFallback({ title = '正在加载研发效能工作台' }) {
+function DevRouteLoadingFallback({ title = '正在加载研发控制台' }) {
   return (
     <Loading
       title={title}
@@ -167,7 +170,9 @@ function DevRouteLoadingFallback({ title = '正在加载研发效能工作台' }
 }
 
 export default function DevWorkbenchRoutes() {
-  const location = useLocation()
+  const current = useLocation()
+  const source = current.state?.readingSource && isDevReadingDetail(current) ? current.state.readingSource : undefined
+  const location = source || current
   const appTitle = import.meta.env.VITE_APP_TITLE || '毛绒玩具管理系统'
   const workspaceTool = resolveDevWorkspaceTool(location.pathname, location.search, location.hash)?.tool
   // 共享测试路由同时承载 CI 和环境核验，浏览器标题跟随当前任务。独立工具保留专用标题。
@@ -183,69 +188,106 @@ export default function DevWorkbenchRoutes() {
   }, [])
 
   return (
-    <DevWorkspaceNavigation>
+    <DevWorkspaceNavigation source={source}>
       <Helmet>
         <title>{documentTitle}</title>
       </Helmet>
       <SidePanelLayout storageKey={`plush_dev_side_panel:${workspaceTool?.key || route}`} documentFlow>
         <Suspense fallback={<DevRouteLoadingFallback />}>
-          <Routes>
-            <Route index element={<Navigate to={DEV_PRODUCT_ENGINEERING_ROUTE} replace />} />
-            <Route
-              path="product-engineering"
-              element={<DevProductEngineeringEntry />}
-            />
-            <Route
-              path="development-resources"
-              element={
-                <DevDevelopmentResourcesPage
-                  areaKey={DEV_WORKBENCH_AREA_KEYS.developmentResources}
-                />
-              }
-            />
-            <Route
-              path="delivery"
-              element={
-                <DevDeliveryPage areaKey={DEV_WORKBENCH_AREA_KEYS.delivery} />
-              }
-            />
-            <Route path="product-core" element={<DevProductCorePage />} />
-            <Route
-              path="permission-relationships"
-              element={<DevPermissionRelationshipsPage />}
-            />
-            <Route element={<BusinessMapNavigation />}>
-              <Route path="status-flows" element={<DevFlowStateObservatoryPage />} />
-              <Route path="flow-explorer" element={<DevFlowExplorerPage />} />
-            </Route>
-            <Route path="task-handling" element={<DevTaskHandlingPage />} />
-            <Route path="business-rules" element={<DevBusinessRulesPage />} />
-            <Route path="infrastructure" element={<DevInfrastructurePage />} />
-            <Route path="integration" element={<DevIntegrationPage />} />
-            <Route element={<DevWorkspaceDocuments />}>
-              <Route path="docs" element={<DevDocsPage />} />
-              <Route path="project-skills" element={<DevProjectSkillsPage />} />
-              <Route path="visualization" element={<DevVisualizationPage />} />
-            </Route>
-            <Route element={<DevTestingPage />}>
-              <Route path="quality" element={null} />
-              <Route path="testing" element={null} />
-              <Route path="business-chain-audit" element={<DevBusinessChainAuditPage />} />
-            </Route>
-            <Route path="quality-gates" element={<DevQualityGatesPage />} />
-            <Route path="ui-design" element={<DevUIDesignPage />} />
-            <Route path="customer-config" element={<DevCustomerConfigPage />} />
-            <Route
-              path="database-migration"
-              element={<DevDatabaseMigrationPage />}
-            />
-            <Route path="version-center" element={<DevVersionCenterPage />} />
-            <Route path="version-center/guide" element={<DevVersionGuidePage />} />
-            <Route path="drill-recovery" element={<DevDrillRecoveryPage />} />
-            <Route path="*" element={<Navigate to={DEV_PRODUCT_ENGINEERING_ROUTE} replace />} />
-          </Routes>
+          <WorkbenchContent location={location} />
+          {source && <ReadingPanel location={current} source={source} />}
         </Suspense>
       </SidePanelLayout>
     </DevWorkspaceNavigation>
+  )
+}
+
+// 查阅原文和单条回执时保留来源路由，关闭后恢复原来的定位。
+function WorkbenchContent({ location }) {
+  return (
+    <Routes location={location}>
+      <Route index element={<Navigate to={DEV_PRODUCT_ENGINEERING_ROUTE} replace />} />
+      <Route
+        path="product-engineering"
+        element={<DevProductEngineeringEntry />}
+      />
+      <Route
+        path="development-resources"
+        element={
+          <DevDevelopmentResourcesPage
+            areaKey={DEV_WORKBENCH_AREA_KEYS.developmentResources}
+          />
+        }
+      />
+      <Route
+        path="delivery"
+        element={
+          <DevDeliveryPage areaKey={DEV_WORKBENCH_AREA_KEYS.delivery} />
+        }
+      />
+      <Route path="product-core" element={<DevProductCorePage />} />
+      <Route
+        path="permission-relationships"
+        element={<DevPermissionRelationshipsPage />}
+      />
+      <Route element={<BusinessMapNavigation />}>
+        <Route path="status-flows" element={<DevFlowStateObservatoryPage />} />
+        <Route path="flow-explorer" element={<DevFlowExplorerPage />} />
+      </Route>
+      <Route path="task-handling" element={<DevTaskHandlingPage />} />
+      <Route path="business-rules" element={<DevBusinessRulesPage />} />
+      <Route path="infrastructure" element={<DevInfrastructurePage />} />
+      <Route path="integration" element={<DevIntegrationPage />} />
+      <Route element={<DevWorkspaceDocuments />}>
+        <Route path="docs" element={<DevDocsPage />} />
+        <Route path="project-skills" element={<DevProjectSkillsPage />} />
+        <Route path="visualization" element={<DevVisualizationPage />} />
+      </Route>
+      <Route element={<DevTestingPage />}>
+        <Route path="quality" element={null} />
+        <Route path="testing" element={null} />
+        <Route path="business-chain-audit" element={<DevBusinessChainAuditPage />} />
+      </Route>
+      <Route path="quality-gates" element={<DevQualityGatesPage />} />
+      <Route path="ui-design" element={<DevUIDesignPage />} />
+      <Route path="customer-config" element={<DevCustomerConfigPage />} />
+      <Route
+        path="database-migration"
+        element={<DevDatabaseMigrationPage />}
+      />
+      <Route path="version-center" element={<DevVersionCenterPage />} />
+      <Route path="version-center/guide" element={<DevVersionGuidePage />} />
+      <Route path="drill-recovery" element={<DevDrillRecoveryPage />} />
+      <Route path="*" element={<Navigate to={DEV_PRODUCT_ENGINEERING_ROUTE} replace />} />
+    </Routes>
+  )
+}
+
+function ReadingPanel({ location, source }) {
+  const navigate = useNavigate()
+  const [panel, setPanel] = useState(null)
+  // 在同一栏继续查阅时，原链接可能被新内容卸载。只补回已经丢失的键盘焦点。
+  useLayoutEffect(() => {
+    if (panel && document.activeElement === document.body) panel.focus({ preventScroll: true })
+  }, [panel, location.key])
+  const title = resolveDevWorkspaceTool(location.pathname, location.search, location.hash)?.tool.label
+  return (
+    <AppPanel
+      title={<span role="heading" aria-level={1}>{title || '查阅资料'}</span>}
+      width={1080}
+      open
+      panelRef={setPanel}
+      onClose={() => closeDevReading(navigate, source)}
+    >
+      {panel && (
+        <DevWorkspaceNavigation reading>
+          <div className="erp-dev-reference">
+            <Suspense fallback={<p role="status">正在加载资料…</p>}>
+              <WorkbenchContent location={location} />
+            </Suspense>
+          </div>
+        </DevWorkspaceNavigation>
+      )}
+    </AppPanel>
   )
 }

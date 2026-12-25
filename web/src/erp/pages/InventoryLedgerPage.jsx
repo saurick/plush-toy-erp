@@ -245,6 +245,7 @@ export default function InventoryLedgerPage() {
   )
   const [warehouseID, setWarehouseID] = useBusinessPageState('warehouseID', '')
   const [lotID, setLotID] = useBusinessPageState('lotID', '')
+  const [quantityFilter, setQuantityFilter] = useBusinessPageState('balanceQuantity', '')
   const [lotStatus, setLotStatus] = useBusinessPageState('lotStatus', '')
   const [txnType, setTxnType] = useBusinessPageState('txnType', '')
   const [sourceType, setSourceType] = useBusinessPageState('sourceType', '')
@@ -481,13 +482,14 @@ export default function InventoryLedgerPage() {
         )
       }
       const list = all ? listAllInventoryBalances : listInventoryBalances
-      return list({ ...commonParams, ...sort }, { signal })
+      return list({ ...commonParams, ...sort, quantity_filter: quantityFilter || undefined }, { signal })
     },
     [
       activeView,
       dateFilterEnd,
       dateFilterStart,
       inventoryCommonParams,
+      quantityFilter,
       lotStatus,
       pagination,
       routeSourceID,
@@ -617,7 +619,11 @@ export default function InventoryLedgerPage() {
           { value: 'list', label: '余额明细' },
           { value: 'distribution', label: '仓库分布' },
         ]}
-        onChange={setBalanceDisplay}
+        onChange={(display) => {
+          setBalanceDisplay(display)
+          setQuantityFilter('')
+          resetCurrentPage()
+        }}
       />
     </div>
   )
@@ -1192,6 +1198,7 @@ export default function InventoryLedgerPage() {
   })
 
   const activeFilterCount = [
+    activeView === VIEW_BALANCES && balanceDisplay === 'list' && quantityFilter,
     subjectType,
     stockCategory,
     subjectID,
@@ -1205,6 +1212,7 @@ export default function InventoryLedgerPage() {
     Boolean(routeLotID),
   ].filter(Boolean).length
   const clearFilters = useCallback(() => {
+    setQuantityFilter('')
     setSubjectType('')
     setStockCategory('')
     setSubjectID('')
@@ -1227,6 +1235,7 @@ export default function InventoryLedgerPage() {
     setLotID,
     setProductSkuID,
     setSourceType,
+    setQuantityFilter,
     setStockCategory,
     setSubjectID,
     setSubjectType,
@@ -1495,6 +1504,25 @@ export default function InventoryLedgerPage() {
                 resetCurrentPage()
               }}
                 />
+                {activeView === VIEW_BALANCES && balanceDisplay === 'list' && (
+                  <SelectFilter
+                    aria-label="库存数量范围"
+                    value={quantityFilter}
+                    options={[
+                      { label: '全部数量', value: '' },
+                      { label: '有待检', value: 'pending_inspection_quantity' },
+                      { label: '有待包装', value: 'pending_packaging_quantity' },
+                      { label: '可发货', value: 'ready_to_ship_quantity' },
+                      { label: '可领用', value: 'issuable_quantity' },
+                      { label: '有预留', value: 'active_reserved_quantity' },
+                      { label: '有受限库存', value: 'restricted_quantity' },
+                    ]}
+                    onChange={(value) => {
+                      setQuantityFilter(value || '')
+                      resetCurrentPage()
+                    }}
+                  />
+                )}
                 <SelectFilter
                   className="erp-business-filter-control--status"
                   aria-label="存货类型"
@@ -1549,10 +1577,10 @@ export default function InventoryLedgerPage() {
                   referenceType="product_skus"
                   params={{ product_id: Number(subjectID) || undefined, active_only: false }}
                   className="erp-business-filter-control--status"
-                  aria-label="产品规格"
+                  aria-label={businessSubjectLabel('PRODUCT_SKU')}
                   value={productSkuID}
                   options={[
-                { label: '全部产品规格', value: '' },
+                { label: `全部${businessSubjectLabel('PRODUCT_SKU')}`, value: '' },
                 ...productSKUOptions,
               ]}
                   placeholder={

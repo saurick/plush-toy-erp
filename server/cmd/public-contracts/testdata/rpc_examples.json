@@ -139,7 +139,7 @@
           {
             "effective": true,
             "key": "global-dashboard",
-            "label": "工作台",
+            "label": "工作概览",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/dashboard",
@@ -1150,7 +1150,7 @@
       "menus": [
         {
           "key": "global-dashboard",
-          "label": "工作台",
+          "label": "工作概览",
           "path": "/erp/dashboard",
           "required_all": [],
           "required_any": [
@@ -2262,7 +2262,7 @@
       "menus": [
         {
           "key": "global-dashboard",
-          "label": "工作台",
+          "label": "工作概览",
           "path": "/erp/dashboard",
           "required_all": [],
           "required_any": [
@@ -2422,7 +2422,7 @@
       "menus": [
         {
           "key": "global-dashboard",
-          "label": "工作台",
+          "label": "工作概览",
           "path": "/erp/dashboard",
           "required_all": [],
           "required_any": [
@@ -2572,6 +2572,62 @@
       "source_id": 1
     },
     "test": "TestJsonrpcDispatcher_BOMVersionLifecycle"
+  },
+  "bom.export_bom_usage": {
+    "basis": "handler-fixture",
+    "data": {
+      "bom_items": [
+        {
+          "bom_header_id": 1,
+          "id": 1,
+          "loss_rate": "0",
+          "material_id": 1,
+          "quantity": "2.5",
+          "unit_id": 1
+        }
+      ],
+      "bom_versions": [
+        {
+          "edit_version": 1,
+          "id": 1,
+          "item_count": 1,
+          "product_id": 1,
+          "status": "DRAFT",
+          "version": "V1"
+        }
+      ],
+      "materials": [
+        {
+          "code": "M1",
+          "id": 1,
+          "name": "面料"
+        }
+      ],
+      "products": [
+        {
+          "code": "P1",
+          "id": 1,
+          "name": "样品"
+        }
+      ],
+      "total": 1,
+      "units": [
+        {
+          "code": "m",
+          "id": 1,
+          "name": "米"
+        }
+      ]
+    },
+    "message": "OK",
+    "params": {
+      "status": "DRAFT"
+    },
+    "test": "TestRPCDocumentedExamples",
+    "verification": {
+      "case": "bom.export_bom_usage",
+      "test": "TestRPCDocumentedExamples"
+    }
   },
   "bom.get_bom_version": {
     "basis": "handler-fixture",
@@ -3057,7 +3113,7 @@
           "id": 7,
           "kind": "task",
           "number": "TASK-0007",
-          "label": "办理出货前检验",
+          "label": "记录客户出货验货",
           "status": "ready",
           "quantity": "",
           "unit": "",
@@ -13872,6 +13928,7 @@
     },
     "message": "OK",
     "params": {
+      "quantity_filter": "ready_to_ship_quantity",
       "sort_by": "available_quantity",
       "sort_direction": "desc",
       "subject_id": 1,
@@ -18370,6 +18427,7 @@
     },
     "message": "OK",
     "params": {
+      "contract_kind": "stage",
       "limit": 20
     },
     "test": "TestJsonrpcDispatcher_OutsourcingOrderAPIRequiresEnabledModule"
@@ -20278,6 +20336,103 @@
     },
     "test": "TestJsonrpcDispatcher_PurchaseCorrectionAPILifecycle"
   },
+  "purchase.get_purchase_invoice_check": {
+    "basis": "backend-wire-shape",
+    "params": {
+      "receipt_id": 1
+    },
+    "data": {
+      "revision": 1,
+      "created_at": 1790000000,
+      "created_by": 2,
+      "receipt_no": "DEMO-R-01",
+      "supplier_name": "示例供应商",
+      "currency": "CNY",
+      "invoice_supplier": "示例供应商",
+      "invoice_currency": "CNY",
+      "items": [
+        {
+          "receipt_item_id": 3,
+          "invoice_no": "DEMO-INV-003",
+          "quantity": "4",
+          "unit_price": "5",
+          "amount": "20"
+        }
+      ],
+      "lines": [
+        {
+          "receipt_item_id": 3,
+          "order_no": "DEMO-PO-01",
+          "line_no": 1,
+          "material": "示例材料",
+          "unit": "米",
+          "ordered": "10",
+          "received": "4",
+          "order_price": "5",
+          "receipt_price": "5",
+          "invoiced": "4",
+          "invoice_amount": "20",
+          "differences": []
+        }
+      ],
+      "differences": []
+    }
+  },
+  "purchase.save_purchase_invoice_check": {
+    "basis": "backend-wire-shape",
+    "params": {
+      "receipt_id": 1,
+      "expected_revision": 0,
+      "idempotency_key": "demo-purchase-invoice-01",
+      "invoice_supplier": "示例供应商",
+      "invoice_currency": "CNY",
+      "items": [
+        {
+          "receipt_item_id": 3,
+          "invoice_no": "DEMO-INV-003",
+          "quantity": "4",
+          "unit_price": "5",
+          "amount": "20"
+        }
+      ]
+    },
+    "data": {
+      "revision": 1,
+      "created_at": 1790000000,
+      "created_by": 2,
+      "receipt_no": "DEMO-R-01",
+      "supplier_name": "示例供应商",
+      "currency": "CNY",
+      "invoice_supplier": "示例供应商",
+      "invoice_currency": "CNY",
+      "items": [
+        {
+          "receipt_item_id": 3,
+          "invoice_no": "DEMO-INV-003",
+          "quantity": "4",
+          "unit_price": "5",
+          "amount": "20"
+        }
+      ],
+      "lines": [
+        {
+          "receipt_item_id": 3,
+          "order_no": "DEMO-PO-01",
+          "line_no": 1,
+          "material": "示例材料",
+          "unit": "米",
+          "ordered": "10",
+          "received": "4",
+          "order_price": "5",
+          "receipt_price": "5",
+          "invoiced": "4",
+          "invoice_amount": "20",
+          "differences": []
+        }
+      ],
+      "differences": []
+    }
+  },
   "purchase.list_purchase_receipts": {
     "basis": "handler-fixture",
     "data": {
@@ -20853,6 +21008,7 @@
     },
     "message": "OK",
     "params": {
+      "purchase_purpose": "regular",
       "id": 7,
       "include_receipt_progress": true
     },
@@ -20892,6 +21048,7 @@
     },
     "message": "OK",
     "params": {
+      "purchase_purpose": "supplement",
       "purchase_date": "2026-06-15",
       "purchase_order_no": "PO-JSONRPC-PERM",
       "supplier_id": 1
@@ -21443,6 +21600,21 @@
     },
     "params": {
       "include_superseded": false
+    }
+  },
+  "quality.list_quality_worklist": {
+    "basis": "backend-wire-shape",
+    "data": {
+      "limit": 50,
+      "offset": 0,
+      "pending_counts": {"ALL": 0, "INCOMING": 0},
+      "quality_inspections": [],
+      "status_counts": {},
+      "total": 0
+    },
+    "params": {
+      "inspection_group": "ALL",
+      "include_status_counts": true
     }
   },
   "quality.list_quality_inspections": {

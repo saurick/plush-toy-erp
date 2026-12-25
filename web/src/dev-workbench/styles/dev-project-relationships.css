@@ -183,29 +183,21 @@
   font-size: var(--erp-font-small);
 }
 
-.erp-dev-relations__example .ant-select {
+.erp-dev-relations__example .erp-choice-popover {
   width: min(190px, 100%);
   min-width: 156px;
 }
 
 .erp-dev-relations__card-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: baseline;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 4px 8px;
   padding: 10px 13px;
   border-bottom: 1px solid var(--erp-border);
 }
 
-.erp-dev-relations__card-title {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-}
-
-.erp-dev-relations__card-title h3 {
+.erp-dev-relations__card-header h3 {
   margin: 0;
   font-size: var(--erp-font-emphasis);
   font-weight: 620;
@@ -220,17 +212,12 @@
 
 .erp-dev-relations__legend {
   display: flex;
+  padding: 6px 10px;
   align-items: center;
   flex-wrap: wrap;
   gap: 5px 12px;
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
-}
-
-.erp-dev-relations__legend > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
 }
 
 .erp-dev-relations__swatch {
@@ -248,10 +235,6 @@
 .erp-dev-relations__swatch.erp-dev-relations-line--return {
   border-color: var(--erp-relations-return);
   border-top-style: dashed;
-}
-
-.erp-dev-relations__swatch.erp-dev-relations-line--resume {
-  border-color: var(--erp-visual-success-text);
 }
 
 .erp-dev-relations__storage-key {
@@ -284,7 +267,7 @@
   border-bottom: 1px solid var(--erp-border);
 }
 
-.erp-dev-relations-plot__toolbar > .erp-diagram-view-controls {
+.erp-dev-relations-plot__toolbar > .erp-connections__toolbar {
   min-width: 0;
   max-width: 100%;
   margin-inline-start: auto;
@@ -330,7 +313,7 @@
 
 .erp-dev-relations-line {
   fill: none;
-  stroke: var(--erp-relations-line);
+  stroke: currentColor;
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -348,39 +331,18 @@
   --erp-relations-edge-color: var(--erp-visual-success-text);
 }
 
-.erp-dev-relations-line:is(.erp-dev-relations-line--reference, .erp-dev-relations-line--return) {
-  stroke: var(--erp-relations-edge-color);
-  stroke-dasharray: 5 4;
-}
-
-[data-workbench-flow] .erp-dev-relations-line.erp-dev-relations-line--return {
-  stroke-dasharray: 4 3;
-}
-
-.erp-dev-relations-line.erp-dev-relations-line--resume {
-  stroke: var(--erp-relations-edge-color);
-}
-
-.erp-dev-relations-line[data-active='true'] {
+.erp-dev-relations-line[data-active='true']:not([data-connection-focus]) {
   stroke: var(--erp-relations-edge-color, var(--erp-primary));
   stroke-width: 2.4;
 }
 
-.erp-dev-relations-line[data-muted='true'] {
+.erp-dev-relations-line[data-muted='true']:not([data-connection-focus]) {
   opacity: .68;
 }
 
-.erp-dev-relations-arrow {
-  fill: var(--erp-relations-edge-color, var(--erp-relations-line));
-}
-
-.erp-dev-relations-arrow.erp-dev-relations-line--active {
-  --erp-relations-edge-color: var(--erp-primary);
-}
-
 .erp-dev-relations-line-label {
-  fill: var(--erp-relations-edge-color, var(--erp-text-muted));
-  stroke: var(--erp-surface-bg-soft);
+  fill: var(--erp-wire-text, var(--erp-relations-edge-color, var(--erp-text-muted)));
+  stroke: var(--erp-wire-bg, var(--erp-surface-bg-soft));
   stroke-width: 4px;
   stroke-linejoin: round;
   paint-order: stroke;
@@ -391,12 +353,12 @@
 }
 
 .erp-dev-relations-line-label-bg {
-  fill: var(--erp-surface-bg);
+  fill: var(--erp-wire-bg, var(--erp-surface-bg));
   stroke: var(--erp-relations-edge-color, var(--erp-border-strong));
 }
 
 .erp-dev-relations-line-label-bg + .erp-dev-relations-line-label {
-  fill: var(--erp-text);
+  fill: var(--erp-wire-text, var(--erp-text));
   stroke: none;
 }
 

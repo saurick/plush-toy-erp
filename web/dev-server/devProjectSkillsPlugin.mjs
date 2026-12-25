@@ -112,7 +112,7 @@ export function createDevProjectSkillsPlugin({
             ))
         ) {
           return reply(403, {
-            message: '请从受控的开发工作台入口查看项目 Skill',
+            message: '请从受控的研发控制台入口查看项目 Skill',
           })
         }
         if (request.method !== 'GET') {

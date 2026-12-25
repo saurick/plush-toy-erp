@@ -6,7 +6,6 @@ import {
   DEV_FLOW_EXPLORER_ROUTE,
   DEV_PERMISSION_RELATIONSHIPS_ROUTE,
   DEV_PRODUCT_CORE_ROUTE,
-  DEV_STATUS_FLOWS_ROUTE,
   DEV_TASK_HANDLING_ROUTE,
   DEV_TESTING_ROUTE,
   DEV_VERSION_CENTER_ROUTE,
@@ -49,8 +48,6 @@ export const PRODUCT_CAPABILITY_LEDGER = Object.freeze({
   headingId: '能力状态',
 })
 
-export const PRODUCT_CORE_RELEASE_EVIDENCE_URL = `${DEV_VERSION_CENTER_ROUTE}?view=history`
-
 export function isProductCoreReadingDestination(value) {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return false
   const url = new URL(value, 'https://workbench.invalid')
@@ -65,10 +62,8 @@ export function isProductCoreReadingDestination(value) {
   if (url.pathname === DEV_FLOW_EXPLORER_ROUTE) {
     if (onlyKeys(['library']) && query.get('library') === 'all') return true
     const chain = DEV_FLOW_STATE_CATALOG.businessChains.find(({ key }) => key === query.get('chain'))
-    return Boolean(chain && onlyKeys(['chain', 'node', 'step', 'panel']) &&
-      (!query.has('node') || (!query.has('step') && !query.has('panel') && chain.nodes.some(({ key }) => key === query.get('node')))) &&
-      (!query.has('step') || chain.steps.some(({ key }) => key === query.get('step'))) &&
-      (!query.has('panel') || (query.has('step') && ['rules', 'relations', 'evidence'].includes(query.get('panel')))))
+    return Boolean(chain && onlyKeys(['chain', 'node']) &&
+      (!query.has('node') || chain.nodes.some(({ key }) => key === query.get('node'))))
   }
   if (url.pathname === DEV_BUSINESS_CHAIN_AUDIT_ROUTE) {
     const scenario = findChainAcceptanceScenario(query.get('chain'), query.get('scenario'))
@@ -86,12 +81,6 @@ export function isProductCoreReadingDestination(value) {
   }
   if (url.pathname === DEV_BUSINESS_RULES_ROUTE) {
     return onlyKeys(['view']) && query.get('view') === 'finance_records'
-  }
-  if (url.pathname === DEV_STATUS_FLOWS_ROUTE) {
-    if (!onlyKeys(['view', 'chain', 'node']) || query.get('view') !== 'tracking') return false
-    if (!query.has('chain')) return !query.has('node')
-    const chain = DEV_FLOW_STATE_CATALOG.businessChains.find(({ key }) => key === query.get('chain'))
-    return Boolean(chain && (!query.has('node') || chain.nodes.some(({ key }) => key === query.get('node'))))
   }
   if (url.pathname === DEV_CUSTOMER_CONFIG_ROUTE) {
     return onlyKeys(['customer', 'view', 'section']) && query.get('view') === 'preflight' &&

@@ -98,7 +98,7 @@ export async function verifyStickyToolbarFilter(page) {
   return trigger
 }
 
-async function verifySplitCollapseHeader(page, outputDir, layout, collapsedRail = false) {
+async function verifySplitCollapseHeader(page, outputDir, layout) {
   const root = page.locator('.erp-admin-content')
   const workspace = root.locator('.erp-split-workspace')
   const left = workspace.locator('.erp-split-pane--left')
@@ -163,7 +163,7 @@ async function verifySplitCollapseHeader(page, outputDir, layout, collapsedRail 
     for (const frame of closed) {
       const target = layout === 'side' ? frame.paneTop : frame.toolbarBottom
       assert.equal(frame.side, layout === 'side', '还原后的首帧应使用当前偏好的布局')
-      if (collapsedRail) assert.equal(frame.railWidth, 40, '收起分栏后首帧恢复已收起的侧栏')
+      if (layout === 'side') assert.equal(frame.railWidth, 246, '关闭分栏后侧栏保持完整宽度')
       assert.equal(frame.record, before.record, '收起后每一帧保留分栏内正在阅读的记录')
       assert(frame.headerTop !== null && target !== null && Math.abs(frame.headerTop - target) <= 1, `表头首帧与工具栏边缘对齐：${JSON.stringify(frame)}`)
       assert(frame.columnError !== null && frame.columnError <= 1, `表头首帧与数据列对齐：${JSON.stringify(frame)}`)
@@ -311,23 +311,23 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
       const root = page.locator('.erp-admin-content')
       const left = root.locator('.erp-split-pane--left')
       const right = root.locator('.erp-split-pane--right')
-      const toggle = (pane) => pane.getByRole('button', { name: /^(收起|展开)操作区$/u })
+      const sideRail = (pane) => pane.locator('[data-erp-list-operation-rail]:visible')
       const openSplit = () => root.getByRole('button', { name: '分栏', exact: true }).click()
-      await expect(toggle(left)).toHaveAccessibleName('收起操作区')
+      await expect(sideRail(left)).toHaveCSS('width', '246px')
       await openSplit()
       await right.getByRole('combobox', { name: '选择右栏页面' }).click()
       await page.locator('.ant-select-dropdown:visible').getByText('销售订单', { exact: true }).click()
-      await expect(toggle(right)).toHaveAccessibleName('收起操作区')
-      await expect(toggle(left)).toHaveAccessibleName('收起操作区')
+      await expect(sideRail(right)).toHaveCSS('width', '246px')
+      await expect(sideRail(left)).toHaveCSS('width', '246px')
       await right.locator('tr[data-row-key="20"] input').check()
       await right.evaluate((pane) => { pane.scrollTop = 660 })
       await waitForFiniteAnimations(page)
-      await toggle(right).click()
-      await expect(toggle(right)).toHaveAccessibleName('展开操作区')
-      await expect(toggle(left)).toHaveAccessibleName('收起操作区')
+      assert.equal(await right.locator('.erp-list-operation-rail__control').count(), 0)
+      await expect(sideRail(right)).toHaveCSS('width', '246px')
+      await expect(sideRail(left)).toHaveCSS('width', '246px')
       const readScroll = () => right.evaluate((pane) => pane.scrollTop)
       const scrolled = await readScroll()
-      assert(scrolled > 500, '验证右栏处于滚动后的收起状态')
+      assert(scrolled > 500, '验证右栏处于滚动后的状态')
       const rightBody = right.locator('.ant-table-body')
       const rightHeader = right.locator('.ant-table-sticky-holder')
       const rightColumn = await rightBody.evaluate((node) => {
@@ -345,8 +345,8 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
       await expect(root.locator('[data-erp-list-operation-rail]')).toHaveCount(0)
       await waitForFiniteAnimations(page)
       await page.setViewportSize({ width: 2560, height: 900 })
-      await expect(toggle(right)).toHaveAccessibleName('展开操作区')
-      await expect(toggle(left)).toHaveAccessibleName('收起操作区')
+      await expect(sideRail(right)).toHaveCSS('width', '246px')
+      await expect(sideRail(left)).toHaveCSS('width', '246px')
       await expect.poll(readScroll).toBe(scrolled)
       await assertIndependentColumns()
       await expect(left.locator('tr[data-row-key="20"] input')).not.toBeChecked()
@@ -354,13 +354,13 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
       // Preserve the current row when activating the page header by keyboard.
       await close.evaluate((button) => button.focus({ preventScroll: true }))
       await page.keyboard.press('Enter')
-      await expect(toggle(right)).toHaveCount(0)
+      await expect(sideRail(right)).toHaveCount(0)
       await openSplit()
-      await expect(toggle(right)).toHaveAccessibleName('展开操作区')
+      await expect(sideRail(right)).toHaveCSS('width', '246px')
       await expect(right.locator('tr[data-row-key="20"] input')).toBeChecked()
       await expect.poll(readScroll).toBe(scrolled)
       await assertIndependentColumns()
-      await expect(toggle(left)).toHaveAccessibleName('收起操作区')
+      await expect(sideRail(left)).toHaveCSS('width', '246px')
     },
   }, {
     name: 'desktop-list-rail-permissions',
@@ -387,9 +387,7 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
         })
         assert(previous > 100, `${tab}列表应能横向查看后续列`)
         await waitForFiniteAnimations(page)
-        await rail.getByRole('button', { name: '收起操作区', exact: true }).click()
-        await expect.poll(() => table.evaluate((node) => node.scrollLeft)).toBeLessThan(previous)
-        await rail.getByRole('button', { name: '展开操作区', exact: true }).click()
+        await expect(rail).toHaveCSS('width', '246px')
         await expect.poll(() => table.evaluate((node) => node.scrollLeft)).toBe(previous)
         await expect.poll(() => table.evaluate((node) => node.parentElement.querySelector('.ant-table-header').scrollLeft)).toBe(previous)
       }
@@ -468,7 +466,7 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
           await expect.poll(() => body.evaluate((node) => node.scrollLeft)).toBe(left)
           await expect.poll(() => header.evaluate((node) => node.scrollLeft)).toBe(left)
         }
-        const metrics = () => railToggle.evaluate((button) => {
+        const metrics = () => rail.evaluate((button) => {
           const pane = button.closest('.erp-admin-content')
           const body = pane.querySelector('.ant-table-body')
           const rect = button.getBoundingClientRect()
@@ -483,16 +481,8 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
         await body.evaluate((node) => { node.scrollLeft = node.scrollWidth })
         await waitForFiniteAnimations(page)
         const before = await metrics()
-        await railToggle.click()
-        await waitForFiniteAnimations(page)
-        const collapsed = await metrics()
-        await railToggle.click()
-        await waitForFiniteAnimations(page)
-        const expanded = await metrics()
-        await writeFile(path.join(outputDir, 'list-rail-scroll-sales.json'), JSON.stringify({ before, collapsed, expanded }, null, 2))
-        assert(before.left > 0 && collapsed.max < before.left, '收起操作区使原列位置超出横向滚动范围')
-        assert(Math.abs(expanded.left - before.left) <= 1, `展开操作区后恢复正在查看的列：${JSON.stringify({ before, collapsed, expanded })}`)
-        assert(Math.abs(before.x - collapsed.x) <= 1 && Math.abs(before.y - collapsed.y) <= 1, '收起和展开图标在同一位置')
+        await writeFile(path.join(outputDir, 'list-rail-scroll-sales.json'), JSON.stringify(before, null, 2))
+        assert(before.left > 0 && before.left === before.header, '查看末列时表头与正文同步')
         await expectLeft(before.left)
         const firstRow = await readingRow()
         await page.setViewportSize({ ...desktop, height: 480 })
@@ -508,12 +498,10 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
         await confirmSide()
         await body.evaluate((node) => { node.scrollLeft = node.scrollWidth })
         await waitForFiniteAnimations(page)
-        await railToggle.click()
-        await expect(railToggle).toHaveAccessibleName('展开操作区')
+        await expect(rail).toHaveCSS('width', '246px')
         await body.evaluate((node) => { node.scrollLeft = 75 })
         await expectLeft(75)
-        await railToggle.click()
-        await expect(railToggle).toHaveAccessibleName('收起操作区')
+        await expect(rail).toHaveCSS('width', '246px')
         await waitForFiniteAnimations(page)
         await expectLeft(75)
         await body.evaluate((node) => { node.scrollLeft = 0 })
@@ -522,30 +510,13 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
         await confirmSide()
         await expectLeft(0)
       }
-      const verifyRailCollapse = async (view, fallbackSizes, verifyPageState) => {
+      const verifyRailLayout = async (view, fallbackSizes, verifyPageState) => {
         const preference = await page.evaluate(() => localStorage.getItem('admin_erp_preferences'))
         const firstRow = await readingRow()
-        assert(firstRow, '收起前记录正在阅读的数据行')
-        await expect(railToggle).toHaveAccessibleName('收起操作区')
-        await expect(railToggle).toHaveAttribute('aria-expanded', 'true')
-        const originalWidth = (await table.boundingBox()).width
-        assert(Math.abs((await rail.boundingBox()).width - 246) <= 1, '侧栏默认展开至 246px')
-
-        await railToggle.click()
-        const assertCollapsed = async () => {
-          await expect(railToggle).toHaveAccessibleName('展开操作区')
-          await expect(railToggle).toHaveAttribute('aria-expanded', 'false')
-          await confirmSide()
-          await expect.poll(async () => (await rail.boundingBox()).width).toBe(40)
-          await expect(rail.getByRole('button')).toHaveCount(1)
-          const button = await railToggle.boundingBox()
-          const pane = await root.boundingBox()
-          assert(button.y >= pane.y - 1 && button.y + button.height <= pane.y + 40, '展开入口随窄条吸顶')
-          await expect.poll(readingRow).toBe(firstRow)
-        }
-        await assertCollapsed()
-        assert(Math.abs((await table.boundingBox()).width - originalWidth - 206) <= 1, '收起后释放 206px 给表格')
-        await page.screenshot({ path: path.join(outputDir, `desktop-list-operations-collapsed-${view}.png`) })
+        assert(firstRow, '切换布局前记录正在阅读的数据行')
+        await expect(railToggle).toHaveCount(0)
+        await expect(rail).toHaveCSS('width', '246px')
+        await page.screenshot({ path: path.join(outputDir, `desktop-list-operations-${view}.png`) })
 
         for (const size of fallbackSizes) {
           await page.setViewportSize({ ...desktop, ...size })
@@ -554,17 +525,14 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
           await verifyPageState()
           await expect.poll(readingRow).toBe(firstRow)
           await page.setViewportSize(desktop)
-          await assertCollapsed()
+          await confirmSide()
+          await expect(rail).toHaveCSS('width', '246px')
         }
-
-        await railToggle.press('Enter')
-        await expect(railToggle).toHaveAccessibleName('收起操作区')
-        await expect(railToggle).toHaveAttribute('aria-expanded', 'true')
         await confirmSide()
         await expect.poll(readingRow).toBe(firstRow)
-        assert(Math.abs((await rail.boundingBox()).width - 246) <= 1, '展开后恢复原侧栏宽度')
+        assert(Math.abs((await rail.boundingBox()).width - 246) <= 1, '恢复原侧栏宽度')
         await verifyPageState()
-        assert.equal(await page.evaluate(() => localStorage.getItem('admin_erp_preferences')), preference, '收起和展开是本页状态')
+        assert.equal(await page.evaluate(() => localStorage.getItem('admin_erp_preferences')), preference, '窗口宽度变化不覆盖布局偏好')
       }
 
       await table.locator('tr[data-row-key="20"]').waitFor()
@@ -599,7 +567,7 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
       await closeBusinessFormPage(page, editor)
       await confirmSide()
       await expect.poll(readingRow).toBe(salesRow)
-      await verifyRailCollapse('sales', [{ width: 1120 }, { width: 720 }, { height: 600 }], async () => {
+      await verifyRailLayout('sales', [{ width: 1120 }, { width: 720 }, { height: 600 }], async () => {
         await expect(search).toBeVisible()
         await expect(search).toHaveValue('SO-STICKY-')
         await expect(root.locator('.erp-business-data-table-card tr[data-row-key="20"] input')).toBeChecked()
@@ -611,7 +579,7 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
       await expect(rail).toHaveCount(0)
       await page.setViewportSize(desktop)
       await confirmSide()
-      await expect(railToggle).toHaveAccessibleName('收起操作区')
+      await expect(rail).toHaveCSS('width', '246px')
       await expect.poll(readingRow).toBe(salesRow)
       await expect(table.locator('tr[data-row-key="20"] input')).toBeChecked()
 
@@ -634,7 +602,7 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
       await table.locator('tr[data-row-key="20"] input').check()
       await scrollList()
       await confirmSide()
-      await verifyRailCollapse('customers', [{ width: 1120 }], async () => {
+      await verifyRailLayout('customers', [{ width: 1120 }], async () => {
         await expect(search).toBeVisible()
         await expect(search).toHaveValue('C-RAIL-')
         await expect(table.locator('tr[data-row-key="20"] input')).toBeChecked()
@@ -660,14 +628,12 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
       await expect.poll(readingRow).toBe(auditRow)
       await expect(auditSource).toHaveAttribute('aria-pressed', 'true')
       await expect(auditOperation).toHaveAttribute('aria-pressed', 'true')
-      await verifyRailCollapse('audit', [{ height: 600 }], async () => {
+      await verifyRailLayout('audit', [{ height: 600 }], async () => {
         await expect(auditSource).toHaveAttribute('aria-pressed', 'true')
         await expect(auditOperation).toHaveAttribute('aria-pressed', 'true')
       })
-      await railToggle.click()
-      await verifySplitCollapseHeader(page, outputDir, 'side', true)
-      await expect(railToggle).toHaveAccessibleName('展开操作区')
-      await railToggle.press('Enter')
+      await verifySplitCollapseHeader(page, outputDir, 'side')
+      await expect(rail).toHaveCSS('width', '246px')
       await expect(auditOperation).toHaveAttribute('aria-pressed', 'true')
       await page.screenshot({ path: path.join(outputDir, 'desktop-list-operation-layout-audit.png') })
 
@@ -677,7 +643,7 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
       await root.locator('tr[data-row-key="lots-420"] input').check()
       await scrollList()
       await confirmSide()
-      await verifyRailCollapse('lots', [{ height: 600 }], async () => {
+      await verifyRailLayout('lots', [{ height: 600 }], async () => {
         await expect(root.locator('tr[data-row-key="lots-420"] input')).toBeChecked()
         await expect(toolbar.getByRole('tab', { name: '库存批次', exact: true })).toHaveAttribute('aria-selected', 'true')
       })

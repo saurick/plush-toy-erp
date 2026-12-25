@@ -186,7 +186,7 @@ function RouteRuntimeErrorFallback({ error }) {
             className="loading-page__action-button"
             onClick={() => window.location.assign(mobileBusinessPath('/erp/dashboard', roleKey))}
           >
-            {roleKey ? '返回任务' : '返回工作台'}
+            {roleKey ? '返回任务' : '返回工作概览'}
           </button>
         </>
       }

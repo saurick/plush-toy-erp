@@ -10,7 +10,7 @@
 .erp-receipt-check tr { border-top: 1px solid var(--erp-border); }
 .erp-receipt-check tr[data-active="true"] { background: var(--erp-surface-bg-soft); }
 .erp-receipt-check th { padding: 0; }
-.erp-receipt-check th button {
+.erp-receipt-check th > div {
   display: grid;
   width: 100%;
   grid-template-columns: auto 1fr auto;
@@ -24,8 +24,7 @@
   font: inherit;
   cursor: pointer;
 }
-.erp-receipt-check th button:is(:hover, [aria-pressed="true"]) { color: var(--erp-primary-strong); }
-.erp-receipt-check td { white-space: nowrap; padding-right: 14px; }
+.erp-receipt-check tr:is(:hover, [data-active="true"]) th { color: var(--erp-primary-strong); }
 .erp-receipt-check article { padding: 20px; min-width: 0; }
 .erp-receipt-check article h3 { margin: 18px 0 6px; }
 .erp-receipt-check article p { line-height: 1.8; margin: 0 0 16px; }

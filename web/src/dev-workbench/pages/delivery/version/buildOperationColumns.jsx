@@ -1,4 +1,4 @@
-import { Button, Space, Typography } from 'antd'
+import { Space, Typography } from 'antd'
 import {
   StatusTag,
   issueDescription,
@@ -15,7 +15,7 @@ import {
 
 const { Text } = Typography
 
-export function buildOperationColumns({ openOperationDetail }) {
+export function buildOperationColumns() {
   return [
     {
       title: '动作',
@@ -44,9 +44,7 @@ export function buildOperationColumns({ openOperationDetail }) {
       key: 'identity',
       render: (_value, record) => (
         <Space direction="vertical" size={2}>
-          <Button type="link" aria-label="查看详情" onClick={(event) => openOperationDetail(record, event.currentTarget)}>
-            {record.version || '查看详情'}
-          </Button>
+          <span>{record.version || '未记录版本'}</span>
           <Text type="secondary" code>
             {shortGitSha(record.gitSha)}
           </Text>

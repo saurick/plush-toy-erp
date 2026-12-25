@@ -5,7 +5,7 @@ import { HelmetProvider } from 'react-helmet-async'
 import { IDBFactory } from 'fake-indexeddb'
 import { persistAuth, logout, getToken } from '../../common/auth/auth.js'
 import { installAdminRpcMocks } from '../../../scripts/style-l1/adminRpcMocks.mjs'
-import sampleImage from '../../../../scripts/qa/fixtures/manual-acceptance-image.png?inline'
+import sampleImage from '../../../../scripts/qa/fixtures/plush-products/cloud_bear.jpg?inline'
 import {
   ERP_DESIGN_PREVIEW_CHANNEL,
   ERP_DESIGN_PREVIEW_DOCUMENT,
@@ -71,7 +71,7 @@ function reportFailure(error) {
 
 async function boot() {
   if (host === window) {
-    rootElement.textContent = '请从工作台的设计与组件打开 ERP 演示。'
+    rootElement.textContent = '请从控制台的设计与组件打开 ERP 演示。'
     return
   }
   Object.defineProperties(window, {
@@ -115,7 +115,7 @@ async function boot() {
       adminProfileOverride: profile,
       effectiveSessionOverride: profile.effective_session,
       workflowTaskFixtures: tasks,
-      productImageBase64: sampleImage.split(',')[1],
+      loadProductImage: async () => ({ mime_type: 'image/jpeg', content_base64: sampleImage.split(',')[1] }),
       readUnits: (params, productionUnit) =>
         readPreviewUnits(profile, params, productionUnit),
     })

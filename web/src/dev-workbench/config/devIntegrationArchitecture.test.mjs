@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
-import { buildIntegrationERD, INTEGRATION_SEQUENCE, resolveIntegrationLineageNode } from './devIntegrationArchitecture.mjs'
+import { buildIntegrationERD, INTEGRATION_SEQUENCE, layoutRequestSequence, resolveIntegrationLineageNode } from './devIntegrationArchitecture.mjs'
+import { integrationOperations, operationDiagram } from './devIntegrationOperations.mjs'
+import { integrationLabelWidth } from './devIntegrationDiagramLayout.mjs'
 import { buildIntegrationChainDiagram, PURCHASE_INTEGRATION_CHAIN } from './devIntegrationChainDiagrams.mjs'
 import { renderIntegrationArchitectureSvg } from './devIntegrationArchitectureSvg.mjs'
 
@@ -24,6 +26,28 @@ test('purchase request diagram presents eight real contract steps and distinguis
   const markup = renderIntegrationArchitectureSvg(INTEGRATION_SEQUENCE)
   for (const outcome of outcomes) assert(markup.includes(outcome.copy))
   assert.doesNotMatch(markup, /posting_ref|幂等记录/u)
+})
+
+test('目录分栏与业务链路同源，紧凑时序完整保留消息、事务与结果', () => {
+  for (const operation of integrationOperations) {
+    const original = operationDiagram(operation)
+    const compact = layoutRequestSequence(original, true)
+    assert.deepEqual(layoutRequestSequence(compact), original)
+    assert(compact.width < original.width)
+    assert(compact.activation.y < compact.messages[2].y && compact.activation.end > compact.messages[5].y)
+    assert(compact.lifeEnd > compact.messages.at(-1).y && compact.lifeEnd < compact.height)
+    for (const lane of compact.lanes) assert(integrationLabelWidth(lane.label) <= compact.laneWidth - 12, lane.label)
+    for (const { number, label, from, to } of compact.messages) {
+      const span = Math.abs(compact.lanes[from].x - compact.lanes[to].x)
+      assert(integrationLabelWidth(`${number} ${label}`) <= span - 12, label)
+    }
+    const svg = renderIntegrationArchitectureSvg(compact)
+    assert.doesNotMatch(svg, /NaN|undefined|Infinity/u)
+    for (const outcome of compact.outcomes) {
+      assert(outcome.x > compact.lanes.at(-1).x && outcome.x + 134 <= compact.width)
+      assert(svg.includes(outcome.copy))
+    }
+  }
 })
 
 test('purchase ERD reads field types, key roles and card joins from generated schema documentation', () => {

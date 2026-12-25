@@ -19,6 +19,7 @@ import {
   Typography,
   theme,
 } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { deferSplitMeasure } from '@/common/components/layout/splitMeasure.mjs'
 import { recordActionIcons } from './recordActionIcons.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
@@ -114,7 +115,7 @@ function callSelectionActionThenClose(handler, close, ...args) {
 function wrapSelectionAction(action, close, onOverlayChange) {
   if (!React.isValidElement(action)) return action
 
-  if (action.type === Button) {
+  if (action.type === Button || action.type === ToolbarButton) {
     return close ? React.cloneElement(action, {
       onClick: (...args) =>
         callSelectionActionThenClose(action.props.onClick, close, ...args),
@@ -741,44 +742,6 @@ export function PageHeaderCard({
   )
 }
 
-export function BusinessFilterPanel({
-  children,
-  actions = null,
-  summary = null,
-  compact = false,
-}) {
-  const hasAside = Boolean(actions || summary)
-  return (
-    <Card
-      className={joinClassNames(
-        'erp-business-filter-panel erp-business-module-filter-panel erp-business-module-toolbar',
-        hasAside ? 'erp-business-filter-panel--with-actions' : '',
-        compact ? 'erp-business-filter-panel--compact' : ''
-      )}
-    >
-      <div className="erp-business-filter-panel__row erp-business-module-toolbar__row">
-        <div className="erp-business-filter-panel__grid erp-business-module-toolbar__filters">
-          {children}
-        </div>
-        {hasAside ? (
-          <div className="erp-business-filter-panel__aside">
-            {summary ? (
-              <div className="erp-business-filter-panel__summary">
-                {summary}
-              </div>
-            ) : null}
-            {actions ? (
-              <div className="erp-business-filter-panel__actions erp-business-module-toolbar__actions">
-                {actions}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </Card>
-  )
-}
-
 export function BusinessSearchInput({
   value,
   inputRef,
@@ -928,35 +891,6 @@ export function SelectFilter({
   ) : select
 }
 
-export function BusinessListToolbar({ stats = [], actions = null }) {
-  const hasStats = stats.length > 0
-  if (!hasStats && !actions) return null
-  return (
-    <Card className="erp-business-list-toolbar erp-business-module-toolbar">
-      <div className="erp-business-list-toolbar__row erp-business-module-toolbar__row">
-        {hasStats ? (
-          <div className="erp-business-list-toolbar__stats">
-            {stats.map((item) => (
-              <span
-                key={item.key || item.label}
-                className="erp-business-list-toolbar__stat"
-              >
-                <Text type="secondary">{item.label}</Text>
-                <strong>{item.value}</strong>
-              </span>
-            ))}
-          </div>
-        ) : null}
-        {actions ? (
-          <div className="erp-business-list-toolbar__actions erp-business-module-toolbar__actions">
-            {actions}
-          </div>
-        ) : null}
-      </div>
-    </Card>
-  )
-}
-
 // 分类条由父工作区持续挂载，切换的业务页只向同一工具栏提供查询和操作。
 export function BusinessToolbarWorkspace({ contentSwitch, children, compact = true, switching = false }) {
   const { taskBusiness } = useBusinessPageContext() || {}
@@ -1063,38 +997,39 @@ export function BusinessOperationPanel({
       ) : null}
       {additionalFilters.length > 0 ? (
         <div className="erp-business-operation-panel__filter">
-          <div className="erp-business-filter-trigger-anchor">
-            <Space.Compact className="erp-business-filter-trigger-group" role="group" aria-label="筛选操作">
-              <AnchoredControlPopover
-                trigger="click"
-                placement="bottomRight"
+          {/* 面板对齐整组右缘，清空按钮出现时仍保持原位。 */}
+          <AnchoredControlPopover
+            trigger="click"
+            placement="bottomRight"
+            open={filtersOpen}
+            onOpenChange={setFiltersOpen}
+            classNames={{ root: 'erp-business-filter-popover' }}
+            afterOpenChange={(open) => {
+              // Opening motion must not take focus back from a field already in use.
+              if (
+                open &&
+                (document.activeElement === filterTriggerRef.current ||
+                  document.activeElement === document.body)
+              ) {
+                filterPanelRef.current?.focus({ preventScroll: true })
+              }
+            }}
+            content={
+              <BusinessFilterPopoverContent
+                id={filterPanelId}
+                panelRef={filterPanelRef}
+                triggerRef={filterTriggerRef}
                 open={filtersOpen}
-                onOpenChange={setFiltersOpen}
-                classNames={{ root: 'erp-business-filter-popover' }}
-                afterOpenChange={(open) => {
-                  // Opening motion must not take focus back from a field already in use.
-                  if (
-                    open &&
-                    (document.activeElement === filterTriggerRef.current ||
-                      document.activeElement === document.body)
-                  ) {
-                    filterPanelRef.current?.focus({ preventScroll: true })
-                  }
-                }}
-                content={
-                  <BusinessFilterPopoverContent
-                    id={filterPanelId}
-                    panelRef={filterPanelRef}
-                    triggerRef={filterTriggerRef}
-                    open={filtersOpen}
-                    onDismiss={closeFilters}
-                    onClear={onClearFilters}
-                    clearDisabled={!hasActiveFilters}
-                  >
-                    {additionalFilters}
-                  </BusinessFilterPopoverContent>
-                }
+                onDismiss={closeFilters}
+                onClear={onClearFilters}
+                clearDisabled={!hasActiveFilters}
               >
+                {additionalFilters}
+              </BusinessFilterPopoverContent>
+            }
+          >
+            <div className="erp-business-filter-trigger-anchor">
+              <Space.Compact className="erp-business-filter-trigger-group" role="group" aria-label="筛选操作">
                 <FilterPopoverButton
                   ref={filterTriggerRef}
                   count={activeFilterCount}
@@ -1103,23 +1038,23 @@ export function BusinessOperationPanel({
                   aria-controls={filtersOpen ? filterPanelId : undefined}
                   aria-expanded={filtersOpen}
                 />
-              </AnchoredControlPopover>
-              {hasActiveFilters && hasClearFilters ? (
-                <Tooltip title="清空额外条件，保留搜索与快捷筛选">
-                  <Button
-                    className="erp-business-filter-clear"
-                    aria-label="清空筛选"
-                    icon={<CloseOutlined aria-hidden />}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      onClearFilters()
-                      closeFilters()
-                    }}
-                  />
-                </Tooltip>
-              ) : null}
-            </Space.Compact>
-          </div>
+                {hasActiveFilters && hasClearFilters ? (
+                  <Tooltip title="清空额外条件，保留搜索与快捷筛选">
+                    <Button
+                      className="erp-business-filter-clear"
+                      aria-label="清空筛选"
+                      icon={<CloseOutlined aria-hidden />}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onClearFilters()
+                        closeFilters()
+                      }}
+                    />
+                  </Tooltip>
+                ) : null}
+              </Space.Compact>
+            </div>
+          </AnchoredControlPopover>
         </div>
       ) : null}
       {!actions ? <span data-table-scroll-toolbar /> : null}
@@ -1210,7 +1145,7 @@ export function SelectionActionBar({
   const recordActions = selectionActions.map((action, index) => {
     const node = withSelectionActionKey(action, index)
     const control = hasSelection ? node : disableUnselectedAction(node)
-    if (node.type !== Button) return control
+    if (node.type !== Button && node.type !== ToolbarButton) return control
     return (
       <BusinessActionTooltip
         key={node.key}
@@ -1558,7 +1493,7 @@ export function BusinessDataTable({
   const toolbar = React.useContext(BusinessToolbarContext)
   const { taskBusiness } = useBusinessPageContext() || {}
   const tableCardRef = React.useRef(null)
-  const { sticky, railToggle } = useBusinessListStickyHeader(tableCardRef, !taskBusiness && !scroll?.y, toolbar?.toolbarRef)
+  const { sticky } = useBusinessListStickyHeader(tableCardRef, !taskBusiness && !scroll?.y, toolbar?.toolbarRef)
   const busy = useBusinessSelectionAvailability({ rowSelection, dataSource, loading, taskBusiness })
   const paginated = Boolean(pagination)
   const resolvedColumns = React.useMemo(() => {
@@ -1627,24 +1562,24 @@ export function BusinessDataTable({
   }
 
   return (
-    <>
-      {railToggle}
-      <Card ref={tableCardRef} data-split-table="" className={joinClassNames('erp-business-data-table-card erp-business-module-table-card', sticky && 'erp-business-data-table-card--sticky')} onClickCapture={captureRowClick} onDoubleClickCapture={captureRowClick}>
-        {tableHeader ? (
-          <div className="erp-business-data-table-card__header">{tableHeader}</div>
-        ) : null}
-        {renderedTable}
-      </Card>
-    </>
+    <Card
+      ref={tableCardRef}
+      data-split-table=""
+      data-table-header={tableHeader ? 'present' : undefined}
+      data-table-rows={dataSource?.length || 0}
+      data-table-pagination={paginated ? (pagination.hideOnSinglePage ? 'multiple' : 'enabled') : 'none'}
+      data-table-total={pagination?.total}
+      data-table-page-size={pagination?.pageSize}
+      className={joinClassNames('erp-business-data-table-card erp-business-module-table-card', sticky && 'erp-business-data-table-card--sticky')}
+      onClickCapture={captureRowClick}
+      onDoubleClickCapture={captureRowClick}
+    >
+      {tableHeader ? (
+        <div className="erp-business-data-table-card__header">{tableHeader}</div>
+      ) : null}
+      {renderedTable}
+    </Card>
   )
 }
 
-export const ToolbarButton = React.forwardRef(({ className = '', ...props }, ref) => {
-  return (
-    <Button
-      ref={ref}
-      className={joinClassNames('erp-business-toolbar-button', className)}
-      {...props}
-    />
-  )
-})
+export { ToolbarButton }

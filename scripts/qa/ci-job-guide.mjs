@@ -46,7 +46,7 @@ function diagnosticsFor(guide) {
     if (guide.name !== definition.job) continue;
     return make(
       `node scripts/qa/ci-node-test-lane.mjs --lane ${lane}`,
-      "CI 专用入口；锁定 Node 与 pnpm 依赖。分组名 database / browser 在这里指 Node 合同测试，不等于真实数据库或浏览器验收。",
+      "每个 Runner 账号最多同时执行两次离线安装，安装结束后即可并行测试。分组名 database / browser 在这里指 Node 合同测试，不等于真实数据库或浏览器验收。",
       [
         identityStep,
         `按正式目录选择 ${definition.profiles.join(" / ")} 分组${definition.testPartition ? `的 ${definition.testPartition} 分区` : ""}，运行测试并解析 TAP，要求实际执行、零失败与零 skip。`,
@@ -74,7 +74,7 @@ function diagnosticsFor(guide) {
     for (const [lane, definition] of Object.entries(registry)) {
       if (guide.name !== definition.job) continue;
       const requirements = [
-        definition.pnpm ? "锁定 pnpm 依赖" : "无需恢复 pnpm 缓存",
+        definition.pnpm ? "使用共享安装名额离线安装锁定的 pnpm 依赖" : "无需恢复 pnpm 缓存",
         definition.postgres
           ? "本 Job 独立 PostgreSQL、随机端口与正式迁移"
           : "不持有 PostgreSQL",
@@ -112,7 +112,7 @@ function diagnosticsFor(guide) {
     if (guide.name !== definition.job) continue;
     return make(
       `node scripts/qa/ci-quality-shard.mjs --shard ${shard}`,
-      "CI 专用入口；依赖以对应 SHA 的真实 needs 为准。汇总读取上游回执，静态、安全及 Node shared 收口仍有自身检查。",
+      "CI 专用入口；依赖以对应 SHA 的真实 needs 为准。汇总读取上游回执，静态、安全及 Node shared 收口仍有自身检查。Node 汇总先使用共享名额离线安装依赖。",
       [
         identityStep,
         `领域职责：${guide.summary}`,
@@ -149,7 +149,7 @@ function diagnosticsFor(guide) {
         "唯一 cache writer；Runner 容量、root-owned sandbox helper、精确 sudo policy、包源与受校验 Playwright Package。",
       steps: [
         "读取容量证据并执行 sandbox preflight，失败则停止准备。",
-        "pnpm frozen-lockfile 安装；准备受校验的 Playwright ZIP；Go mod download。",
+        "按 CI 的 PNPM_MAX_WORKERS 上限安装锁定的 pnpm 依赖，准备校验过的 Playwright ZIP，再执行 go mod download。",
         "验证缓存目录存在，运行时解压目录尚未创建；输出 cache=prepared。",
       ],
       evidence: ["output/ci/runner-capacity-observation.json"],
@@ -167,7 +167,7 @@ function diagnosticsFor(guide) {
       environment: "同 SHA 的 docs 计划与 Node。按选中的检查准备锁定的 Web 依赖。",
       steps: [
         "确认计划只包含普通 Markdown；数据库生成文档和任何非 Markdown 改动走 full。",
-        "检查文档登记、链接、命名和相关边界。计划命中岗位手册、接口消费者或工作台测试时，安装锁定的 Web 依赖并运行对应检查。",
+        "检查文档登记、链接、命名和相关边界。计划命中岗位手册、接口消费者或控制台测试时，安装锁定的 Web 依赖并运行对应检查。",
         "核对工作区零漂移；通过只表示文档检查成功，不产生 strict 证据。",
       ],
       evidence: ["output/ci/plan.json", "output/ci/checks/quality_docs", "GitLab quality_docs Job 日志"],

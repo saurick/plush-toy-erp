@@ -778,7 +778,7 @@ function usage() {
 默认使用 volume 来源资料档；--source-scale-profile acceptance 可显式选择轻量档。
 规模纳入计划与语义摘要；已有同批报告不匹配时停止，不能隐式覆盖。
 执行前自动保存当前源码（含未提交修改）与参数，回执位于 output/qa/scenario-generations/。
-代码按内容指纹去重；--execution-id <UUID> 可绑定现有工作台操作，不代替业务批次。
+代码按内容指纹去重；--execution-id <UUID> 可绑定现有控制台操作，不代替业务批次。
 
 执行当前登记的长期批次：
   SCENARIO_DEMO_CONFIRM='APPLY_SCENARIO_DEMO:scenario-demo:<database>:${CURRENT_MANUAL_ACCEPTANCE_DATA_VERSION}:${CURRENT_MANUAL_ACCEPTANCE_RUN_ID}:<plan-digest>' \\

@@ -180,7 +180,7 @@ export function createTaskFlowRecordScenarios({
             ? page.getByTestId('mobile-task-detail-screen')
             : page.locator('.erp-task-action-drawer')
           const records = detail.getByTestId('workflow-task-event-trail')
-          await records.getByRole('button', { name: '展开记录', exact: true }).click()
+          await records.locator('.workflow-task-event-trail__body').first().waitFor()
           await records
             .getByRole('heading', { name: '本任务处理记录', exact: true })
             .waitFor()
@@ -436,7 +436,7 @@ export function createTaskFlowRecordScenarios({
           })
           if (themeMode === 'light') {
             const box = await records.boundingBox()
-            const area = await detail.locator(mobile ? 'main' : '.ant-drawer-body').boundingBox()
+            const area = await detail.locator(mobile ? 'main' : '.app-panel-body').boundingBox()
             assert.ok(box.y >= area.y - 1 && box.y + box.height <= area.y + area.height + 1, JSON.stringify({ box, area }))
             await records.screenshot({ path: path.join(outputDir, `records-${surface}.png`), animations: 'disabled' })
             if (!mobile) await detail.screenshot({ path: path.join(outputDir, 'records-desktop-drawer.png'), animations: 'disabled' })

@@ -1,5 +1,5 @@
 import { Tag, Typography } from 'antd'
-import { Link } from 'react-router-dom'
+import { DevRouteAction } from '../../components/DevReadingNavigation.jsx'
 import WorkbenchMarkdown from '../../components/WorkbenchMarkdown.jsx'
 import { PERMISSION_CENTER_TAB_KEYS } from '@/common/consts/permissionCenterTabs.mjs'
 import policySource from '../../../../../docs/architecture/配置与权限策略.md?raw'
@@ -21,9 +21,9 @@ export default function CustomerApprovalPolicy() {
       footer={import.meta.env.MODE === 'workbench' ? (
         <Text type="secondary">在 ERP 权限管理的「审批责任」调整条件和人员。</Text>
       ) : (
-        <Link to={`/erp/system/permissions?tab=${PERMISSION_CENTER_TAB_KEYS.APPROVALS}`}>
+        <DevRouteAction to={`/erp/system/permissions?tab=${PERMISSION_CENTER_TAB_KEYS.APPROVALS}`}>
           打开权限管理 · 审批责任
-        </Link>
+        </DevRouteAction>
       )}
     >
       {approvalRule ? (

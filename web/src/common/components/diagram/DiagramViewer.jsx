@@ -1,12 +1,24 @@
-import React, { useLayoutEffect, useRef, useState } from 'react'
-import { ConnectionProvider, ConnectionToolbar } from './DiagramConnections.jsx'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ConnectionProvider, ConnectionToolbar, DiagramLegendProvider, useConnectionLegendId, useDiagramLegendVisibility } from './DiagramConnections.jsx'
+import { viewerConnectionLegend } from './diagramConnections.mjs'
+import { resolveDiagramNotation, mermaidSourceType } from './diagramNotation.mjs'
 import DiagramViewControls from './DiagramViewControls.jsx'
 import { MermaidRenderer } from './MermaidRenderer.jsx'
 
 const COMPACT_DIAGRAM_WIDTH = 820
 
-function ViewerControls(props) {
-  return <ConnectionToolbar><DiagramViewControls {...props} /></ConnectionToolbar>
+function ViewerControls({ legendId, sourceType, ...props }) {
+  const connectionId = useConnectionLegendId()
+  const visibility = useDiagramLegendVisibility()
+  const target = connectionId ?? legendId
+  const notation = sourceType && visibility?.notation === 'flowchart'
+    ? resolveDiagramNotation({ sourceType })
+    : visibility?.notation
+  return (
+    <ConnectionToolbar>
+      <DiagramViewControls {...props} notation={notation} legend={target ? { id: target, ...visibility } : undefined} />
+    </ConnectionToolbar>
+  )
 }
 
 function ResponsiveChart(props) {
@@ -33,11 +45,26 @@ function ResponsiveChart(props) {
 
 // Native renderers own their domain model, camera and selection. They receive
 // the same controls as source charts without nesting a second viewport.
-export function DiagramViewer({ connectionLegend, ...props }) {
+export function DiagramViewer({ connectionLegend, connectionScope, diagramKind, notation, ...props }) {
+  const { graph, label, printSize, interactiveEdges, renderer, diagram } = props
+  const legend = useMemo(
+    () => viewerConnectionLegend({ graph, label, printSize, interactiveEdges, connectionLegend, connectionScope, renderer, diagramKind, diagram }),
+    [connectionLegend, connectionScope, graph, label, printSize, interactiveEdges, renderer, diagramKind, diagram]
+  )
+  const chart = graph?.chart ?? props.chart
+  const type = resolveDiagramNotation({
+    notation: notation ?? graph?.notation,
+    sourceType: mermaidSourceType(chart),
+    diagram,
+    diagramKind,
+    legend: legend ?? graph?.connections,
+  })
   return (
-    <ConnectionProvider legend={connectionLegend}>
-      <DiagramRenderer {...props} />
-    </ConnectionProvider>
+    <DiagramLegendProvider notation={type}>
+      <ConnectionProvider legend={legend} native={Boolean(renderer)}>
+        <DiagramRenderer {...props} />
+      </ConnectionProvider>
+    </DiagramLegendProvider>
   )
 }
 
@@ -47,6 +74,10 @@ function DiagramRenderer({ renderer: Renderer, responsive = false, ...props }) {
   if (graph) {
     source.chart = graph.chart
     source.fanOut = graph.fanOut
+    if (graph.connections && !source.printSize) {
+      source.interactiveNodes ??= graph.nodes
+      source.interactiveEdges ??= graph.edges
+    }
   }
   if (responsive) return <ResponsiveChart {...source} />
   return <MermaidRenderer {...source} ViewControls={ViewerControls} />

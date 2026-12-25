@@ -1,4 +1,4 @@
-import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useId, useLayoutEffect, useMemo, useRef } from 'react'
 import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import useDirectoryReading from '../hooks/useDirectoryReading.js'
 
@@ -27,13 +27,10 @@ export default function DevUIDirectoryExample({ variant, usageExample }) {
   const prefix = useId()
   const scrollRef = useRef(null)
   const contentRef = useRef(null)
-  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
   const ids = useMemo(() => sections.map(({ key }) => `${prefix}-${key}`), [prefix])
   const { currentId, jumpTo } = useDirectoryReading(ids, contentRef, scrollRef)
   useLayoutEffect(() => {
     if (usageExample !== 'directory-submit') return
-    setCollapsedGroups((current) => current.has(submission.key)
-      ? new Set([...current].filter((key) => key !== submission.key)) : current)
     jumpTo(`${prefix}-submit`)
   }, [jumpTo, prefix, usageExample])
 
@@ -64,21 +61,11 @@ export default function DevUIDirectoryExample({ variant, usageExample }) {
         title={<strong>目录</strong>}
       >
         {hierarchical ? groups.map(({ key, title, entries, anchor }) => {
-          const collapsed = collapsedGroups.has(key)
           return (
             <DirectoryGroup
               key={key}
               label={<span>{title}</span>}
-              expanded={!collapsed}
-              onToggle={() => setCollapsedGroups((current) => {
-                const next = new Set(current)
-                if (!next.delete(key)) next.add(key)
-                return next
-              })}
-              itemProps={{
-                ...anchor,
-                'aria-current': collapsed && entries.some((entry) => currentId === `${prefix}-${entry.key}`) ? 'location' : undefined,
-              }}
+              itemProps={anchor}
             >
               {entries.map(renderLink)}
             </DirectoryGroup>

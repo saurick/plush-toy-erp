@@ -67,6 +67,8 @@ variables:
   DISPOSABLE_DATABASE_BASE_URL: "postgres://postgres:ci-local-password@127.0.0.1:55432/postgres?sslmode=disable"
   RELEASE_CUSTOMER: "yoyoosun"
   PNPM_INSTALL_REGISTRY: "https://registry.npmmirror.com"
+  # Concurrent installs share the VM. Keep each pnpm pool independent of its vCPU count.
+  PNPM_MAX_WORKERS: "2"
   GIT_STRATEGY: fetch
   GIT_DEPTH: "0"
   # Preserve download caches only; every job recreates runtime and evidence.
@@ -776,7 +778,7 @@ quality_aggregate:
 
 quality_docs:
   stage: quality
-  <<: [*lightweight_setup, *pnpm_cache_pull]
+  <<: [*lightweight_setup, *browser_cache_pull]
   needs:
     - job: plan
       artifacts: true
@@ -806,6 +808,12 @@ quality_docs:
       [[ "$range" =~ ^[0-9a-f]{40}\.\.HEAD$ ]]
       bash scripts/qa/affected.sh --base "$range" --run
       test -z "$(git --no-optional-locks status --porcelain --untracked-files=all)"
+    - |
+      case "$(jq -r '.flags.diagram' output/ci/plan.json)" in
+        true) bash scripts/qa/ci-diagram.sh ;;
+        false) ;;
+        *) exit 1 ;;
+      esac
     - &write_quality_completion |
       mkdir -p output/ci/checks
       plan_digest="$(sha256sum output/ci/plan.json | awk '{print $1}')"
@@ -815,6 +823,7 @@ quality_docs:
     expire_in: 30 days
     paths:
       - output/ci/checks/quality_docs
+      - output/ci/diagram/
       - output/qa/test-gates/
 
 quality_affected:
@@ -925,6 +934,11 @@ quality_affected:
         node scripts/deploy/source-archive-release-check.mjs --light --ref HEAD
       fi
       test -z "$(git --no-optional-locks status --porcelain --untracked-files=all)"
+      case "$(jq -r '.flags.diagram' "$plan_file")" in
+        true) bash scripts/qa/ci-diagram.sh ;;
+        false) ;;
+        *) exit 1 ;;
+      esac
       trap - EXIT
       cleanup
     - *write_quality_completion
@@ -933,6 +947,7 @@ quality_affected:
     expire_in: 30 days
     paths:
       - output/ci/checks/quality_affected
+      - output/ci/diagram/
       - output/ci/critical-postgres.json
       - output/dev-workbench/receipts/
 

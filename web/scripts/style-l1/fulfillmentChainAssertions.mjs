@@ -43,6 +43,18 @@ export async function assertFulfillmentChainClickTargets(canvas) {
   await expect(canvas.locator('[data-chain-stage]')).toHaveCount(17)
   const stages = await canvas.locator('[data-chain-stage]').all()
   assert.equal(stages.length, 17)
+  const page = canvas.page()
+  const detail = page.locator('.app-side-target [aria-label="流程详情"]')
+  const close = page.locator('.app-side-target .app-panel-close:visible')
+  const initial = stages[0].locator('[data-stage-card]')
+  await expect(initial).toHaveAttribute('aria-pressed', 'false')
+  await expect(detail).toHaveCount(0)
+  await canvas.getByRole('button', { name: '生产超领材料', exact: true }).click()
+  await expect(canvas.locator('[data-stage-card][data-selected]')).toHaveCount(0)
+  await expect(detail.locator('[data-exception-guide="over_issue"]')).toBeVisible()
+  await close.click()
+  await expect(detail).toHaveCount(0)
+  await expect(initial).toHaveAttribute('aria-pressed', 'false')
   for (const stage of stages) {
     const card = stage.locator('[data-stage-card]')
     await stage.scrollIntoViewIfNeeded()
@@ -75,11 +87,63 @@ export async function assertFulfillmentChainClickTargets(canvas) {
     assert(target.notesClickable, `${target.stage} 说明文字应进入该环节`)
     const box = await card.boundingBox()
     await card.click({ position: { x: box.width - 6, y: box.height - 6 } })
-    await stage.locator('.erp-dev-chain__stage-main[aria-expanded="true"]').waitFor()
+    await expect(card).toHaveAttribute('aria-pressed', 'true')
+    await expect(card).toHaveAttribute('aria-controls', /.+/u)
+    await expect(detail.locator('[data-stage-normal]')).toHaveAttribute('data-stage-normal', target.stage)
+    await expect(detail).toHaveCount(1)
+    await expect(page.locator('.app-side-layout[data-split-layout="right"]')).toBeVisible()
+    const [left, right] = await Promise.all([canvas.boundingBox(), detail.boundingBox()])
+    assert(left.x + left.width <= right.x && right.y >= 0 && right.y < page.viewportSize().height / 2, '连续换环节时右栏从首屏开始')
   }
-  await canvas.locator('xpath=ancestor::*[@id="task-fulfillment-guide"]').getByRole('button', { name: '收起详情', exact: true }).click()
-  await expect(canvas.locator('[data-stage-card][data-selected]')).toHaveCount(0)
-  assert.equal(await canvas.locator('[data-stage-card][data-selected]').count(), 0)
+  await expect(canvas.locator('[data-stage-card][data-selected]')).toHaveCount(1)
+}
+
+export async function assertFulfillmentViewer(page, canvas) {
+  const close = page.locator('.app-side-target .app-panel-close:visible')
+  const detail = page.locator('.app-side-target [aria-label="流程详情"]')
+  const stage = (number) => canvas.locator('[data-stage-card]').nth(number - 1)
+  const control = (name) => canvas.getByRole('button', { name, exact: true })
+  const zoom = canvas.locator('[data-diagram-zoom-label]')
+  await close.click()
+  await expect(stage(11)).toBeFocused()
+  await page.setViewportSize({ width: 1440, height: 810 })
+  await control('切换订单履约总图为纵向布局').click()
+  await expect(canvas.locator('[data-direction="TB"]')).toHaveCount(1)
+  await assertFulfillmentChainGeometry(canvas)
+  await control('切换订单履约总图为横向布局').click()
+  await expect(canvas.locator('[data-direction="LR"]')).toHaveCount(1)
+  await control('放大订单履约总图').click()
+  await expect(zoom).not.toHaveText('100%')
+  const level = await zoom.innerText()
+  await stage(17).click()
+  await expect(detail.locator('[data-stage-normal]')).toBeVisible()
+  await expect(stage(17)).toBeInViewport({ ratio: 0.95 })
+  await expect(zoom).toHaveText(level)
+  const handle = page.getByRole('slider', { name: '调整右侧面板宽度', exact: true })
+  const width = await handle.getAttribute('aria-valuenow')
+  await handle.press('ArrowLeft')
+  await expect(handle).not.toHaveAttribute('aria-valuenow', width)
+  await expect(zoom).toHaveText(level)
+  await handle.press('ArrowRight')
+  await expect(handle).toHaveAttribute('aria-valuenow', width)
+  await close.click()
+  await expect(stage(17)).toBeFocused()
+  await expect(zoom).toHaveText(level)
+  await control('适应订单履约总图全图').click()
+  await control('全屏查看订单履约总图').click()
+  await expect(canvas.locator(':fullscreen')).toHaveCount(1)
+  await stage(3).click()
+  await expect(canvas.locator(':fullscreen')).toHaveCount(0)
+  await expect(detail.locator('[data-stage-normal="purchasing"]')).toBeVisible()
+  await close.click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await stage(6).click()
+  await expect(page.locator('.app-side-layout[data-split-layout="stack"] [data-stage-normal="incoming_quality"]')).toBeVisible()
+  await close.click()
+  await expect(stage(6)).toBeFocused()
+  await expect(stage(6)).toBeInViewport()
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await assertFulfillmentChainGeometry(canvas)
 }
 
 export function fulfillmentWireCollisions({ boxes, paths, source, target }) {
@@ -127,7 +191,8 @@ export async function assertFulfillmentChainGeometry(canvas) {
       mapWidth: map.clientWidth,
       height: base.height,
       printing: Boolean(root.closest('[data-flow-print-current]')),
-      graphViewers: root.querySelectorAll('.erp-markdown-mermaid').length,
+      graphViewers: root.querySelectorAll('[aria-label="订单履约总图画布"]').length,
+      conditional: root.querySelectorAll('[data-conditional-wire][data-connection-kind="condition"]').length,
       width: root.clientWidth,
       scrollWidth: root.scrollWidth,
       source: root.querySelector('[data-origin]')?.dataset.chainStage,
@@ -147,9 +212,10 @@ export async function assertFulfillmentChainGeometry(canvas) {
     }
   })
   assert.equal(geometry.count, 17)
-  assert.equal(geometry.graphViewers, 0, '总览保持连续网格，不拆成独立关系画布')
+  assert.equal(geometry.graphViewers, geometry.printing ? 0 : 1, '共用一张交互总图，打印按原尺寸输出')
+  assert.equal(geometry.conditional, 2, '仅两条首付约定分支')
   assert.equal(geometry.paths.length, 16, '保留全部阅读顺序与约定分支')
-  for (const [from, to] of [['incoming_quality', 'cutting_issue'], ['handwork_execute', 'finished_inbound']]) {
+  for (const [from, to] of [['incoming_quality', 'cutting_issue'], ['handwork_execute', 'finished_quality'], ['finished_quality', 'finished_inbound'], ['finished_inbound', 'packaging']]) {
     assert(geometry.paths.some((path) => path.from === from && path.to === to), `${from} 到 ${to} 的跨阶段连线不能丢失`)
   }
   if (!geometry.printing && geometry.mapWidth >= 1100) assert(geometry.height <= 660, '桌面总览应紧凑展示三个阶段，不把后续阶段推到长页底部')

@@ -486,7 +486,7 @@ export function createBusinessColumnWidthScenarios({
           '可发货数量',
         ])
           { assert.ok(headers.includes(label), label) }
-        await selectWarehouseView(page, '库存变动记录')
+        await selectWarehouseView(page, '库存变动记录（库存流水）')
         await page.locator(rowSelector).first().waitFor()
         const transactions = await grid(page)
         assertAlignedGrid(transactions)

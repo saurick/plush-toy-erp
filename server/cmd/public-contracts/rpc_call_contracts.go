@@ -115,7 +115,11 @@ func rpcCallContracts(root string, methods map[string]map[string]string, index m
 					sample.Verification.Source = &ref
 				}
 			}
+			// 同一次分支解析同时提供成功响应与控制台的静态调用依据。
+			sequence := &rpcCallSequence{}
+			r.sequence = sequence
 			result := r.result(domain, method)
+			r.sequence = nil
 			shape := result.Fields["data"]
 			if shape == nil {
 				return nil, fmt.Errorf("unresolved RPC result %s", key)
@@ -142,7 +146,11 @@ func rpcCallContracts(root string, methods map[string]map[string]string, index m
 					return nil, fmt.Errorf("unresolved RPC response field %s.%s", key, field.Name)
 				}
 			}
-			parameters := index[domain][method].Parameters
+			inspection := index[domain][method]
+			sequence.Result = shape.Type
+			inspection.Sequence = sequence
+			index[domain][method] = inspection
+			parameters := inspection.Parameters
 			if err := invalid(key, validateRPCParameterExample(parameters, sample.Params, key)); err != nil {
 				return nil, err
 			}

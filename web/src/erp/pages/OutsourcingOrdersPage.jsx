@@ -157,6 +157,8 @@ export default function OutsourcingOrdersPage() {
     setLifecycleScope,
     statusFilter,
     setStatusFilter,
+    contractKind,
+    setContractKind,
     supplierFilter,
     setSupplierFilter,
     dateField,
@@ -723,6 +725,22 @@ export default function OutsourcingOrdersPage() {
             <BusinessOperationPanel
               inWorkspace
               compact
+              viewSwitch={!routeOutsourcingOrderID && !routeOutsourcingFactID && !outletContext?.taskBusiness && (
+                <BusinessViewSwitch
+                  aria-label="委外合同分类"
+                  value={contractKind || 'all'}
+                  options={[
+                    { value: 'all', label: '全部合同' },
+                    { value: 'ordinary', label: '普通委外' },
+                    { value: 'stage', label: '工序委外' },
+                  ]}
+                  onChange={(kind) => {
+                    setContractKind(kind === 'all' ? '' : kind)
+                    setSelectedRow(null)
+                    setPagination((current) => ({ ...current, current: 1 }))
+                  }}
+                />
+              )}
               onClearFilters={clearFilters}
               activeFilterCount={activeFilterCount}
               filters={

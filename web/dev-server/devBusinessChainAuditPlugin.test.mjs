@@ -182,6 +182,9 @@ test('audit reads frozen failures and evidence while keeping current source dist
   const { service } = await fixture(t)
   const [indexed] = (await service.list()).batches
   assert.equal(indexed.status, 'ready')
+  assert.equal(indexed.stepStatus, 'failed')
+  assert.equal(indexed.stepCount, 1)
+  assert.equal(indexed.passedSteps, 0)
   assert.deepEqual(indexed.stepKeysWithEvidence, { purchase_posting_corrections: ['payable'] })
   const result = await service.report(batch)
   assert.equal(result.freshness, 'historical')

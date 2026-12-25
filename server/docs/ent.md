@@ -61,12 +61,12 @@ CHECK/UNIQUE/FK 约束。
     非事务执行合同、状态读回和中断恢复方案，不能靠元数据绕过门禁。
 
 3.  **检查、预演、应用迁移**:
-    登记共享开发库在人机终端只运行一个主入口：
+    登记共享开发库在终端与非交互环境共用主入口：
     ```bash
     make migrate
     ```
     命令先只读核对 status。需要升级时，沿[共享开发库升级步骤](#shared-dev-upgrade)
-    准备候选及隔离恢复证据，收到本次完整确认串后才进入原库维护窗口。
+    准备候选及隔离恢复证据，常规结构变更自动继续。
 
     开发过程中可单独运行 `make migrate_check`，无需先提交代码。它验证当前
     工作流与流程节点的 schema 合法状态与存量预检规则、实际备份脚本的参数，以及准备 / 执行 / 恢复
@@ -77,17 +77,16 @@ CHECK/UNIQUE/FK 约束。
     替代真实数据预演和备份恢复。操作记录保留失败阶段，以及已核对到的目标
     版本和迁移文件指纹；原始诊断仅留本地终端，公开记录不返回敏感日志。
 
-    CI / Codex 等非交互环境必须显式分成两个阶段：
+    仅需准备或需要先审查风险时，可显式分成两个阶段：
     ```bash
     make migrate_prepare
-    # 原样执行 ready 输出的下一条命令，例如：
+    # 审查数据影响并取得当次授权后，使用同次 ready 输出
     MIGRATE_OPERATION_ID='<同一次 ready 输出>' \
     MIGRATE_OPERATION_CONFIRM='<同一次 ready 输出>' \
     make migrate_execute
     ```
-    `migrate_prepare` 成功只表示 `writes=0 / ready`，不能冒充迁移完成；裸
-    `make migrate` 在非交互环境以 `ACTION_REQUIRED` / exit 2 停止，且不会先做
-    plan、备份或写库。`migrate_status` 保留为只读版本诊断，`migrate_audit`
+    `migrate_prepare` 成功只表示 `writes=0 / ready`，尚未迁移。
+    `make migrate` 仅在需要审查时等待人工确认，非交互环境此时返回 `ACTION_REQUIRED` / exit 2。`migrate_status` 保留为只读版本诊断，`migrate_audit`
     只读检查现库已登记的存量升级规则，不停止后端，不进行事务写入预演。
     入口从待执行迁移的 `-- preflight: scripts/qa/<name>.sql` 声明选取并去重
     执行 SQL，以只读 PostgreSQL 会话运行；新增 SQL 预检无需另加版本分支。
@@ -100,7 +99,7 @@ CHECK/UNIQUE/FK 约束。
     `make data` 完成后会提示这两个交付检查，但不会自动连接目标库或 apply。
     空库和合成样本测试不能证明现库可升级；只读审计通过后，仍须经正式 prepare
     完成事务回滚、真实备份与隔离恢复升级验证，再按授权 execute。
-    准备期间保留日常服务。确认后才允许停止后端、停写和执行原库迁移。
+    准备期间保留日常服务。通过风险判断后才允许停服和写入。
     为兼容旧操作习惯，裸
     `make migrate_plan` 进入同一高层 prepare；裸 TTY `make migrate_apply`
     恢复唯一 ready operation，找不到时重新准备并等待完整确认。只有携带完整
@@ -137,7 +136,7 @@ schema inspect 不覆盖 Function / Trigger，因此零结构漂移之外还必�
 
 ### 应用已有迁移
 
-代码和迁移文件都已存在、当前开发库只差升级时，沿[共享开发库升级步骤](#shared-dev-upgrade)使用已有迁移。在 `server/` 目录运行 `make migrate`，非交互环境使用同一次 operation 的 `migrate_prepare → migrate_execute`。成功结果须同时证明以下各项。
+代码和迁移文件都已存在、当前开发库只差升级时，沿[共享开发库升级步骤](#shared-dev-upgrade)使用已有迁移。在 `server/` 目录运行 `make migrate`。成功结果须同时证明以下各项。
 
 - 准备阶段的真实事务预演明确 `ROLLBACK`，备份与隔离恢复通过
 - execute 返回 `applied_verified`，且执行前重新核对了备份文件身份
@@ -176,7 +175,7 @@ schema inspect 不覆盖 Function / Trigger，因此零结构漂移之外还必�
 
 *   **Checksum Mismatch (校验和不匹配)**: 先用 Git 恢复被改写的已有 migration SQL；禁止重新 hash 掩盖历史漂移。`make migrate_hash` 只允许在新增、尚未跟踪的 custom migration 后更新 `atlas.sum`，并会拒绝任何已跟踪 SQL diff。
 *   **Atlas 版本不一致**: 本地、CI 和发布统一使用 `v1.3.0`。`make data` / `make migrate_hash` 只检查版本，不再联网自动安装或静默替换 Atlas。
-*   **开发库只是落后于仓库已有 migration**: 登记共享开发库执行 `make migrate`，非交互环境执行同一次 operation 的 `migrate_prepare → migrate_execute`；不要因为“缺字段”就重新 `make data`，也不要跳版本。
+*   **开发库只是落后于仓库已有 migration**: 登记共享开发库执行 `make migrate`；不要因为“缺字段”就重新 `make data`，也不要跳版本。
 *   **Drift Detected / Duplicate Column (字段已存在)**: 这通常表示数据库曾被手动改过，或当前库状态已经偏离迁移历史；不要把它和“开发库单纯还没 apply 最新 migration”混为一谈。先做结构和 revision 对账。
 
   通用 `make migrate_set` 已封闭；极少数“SQL 已完整执行但 revision 回执缺失”的异常只能另建一次性专项修复，绑定备份、schema 指纹、checksum、停写确认和修复后读回，不能用于跳过失败的数据门禁。
@@ -200,11 +199,15 @@ go run ./cmd/schema-doc --check
 
 ## 共享开发库升级 / Shared Dev Upgrade
 
-[数据库迁移页](/__dev/database-migration)日常只读，升级在 `server/` 使用 `make migrate`。启动预检进入恢复模式时，本机恢复页与高层 CLI 使用同一登记开发库、排他锁、确认和 operation 回执。准备期间可继续使用日常服务。
+[数据库迁移页](/__dev/database-migration)日常只读，升级在 `server/` 使用 `make migrate`。启动预检进入恢复模式时，本机恢复页与高层 CLI 使用同一登记开发库、排他锁、风险判断和操作回执。准备期间可继续使用日常服务。
+
+- **常规升级** 在本机恢复模式点击「检查并升级」或运行 `make migrate`。对本次待执行的全部 SQL 判断，仅识别范围内的建表、建索引、加列、默认值、非空和约束等结构变更自动继续。没有待迁移项时不写库。
+- **风险审查** 任一文件含删表删列、类型转换、数据改写、过程代码或无法识别的语句，整批暂停。核对待执行文件、存量影响和恢复点后才可确认同次计划。无法证明可安全预演、身份漂移或门禁失败直接阻断，人工确认不能跳过检查。
+- **留痕** [操作记录](/__dev/database-migration?view=history)可查自动执行或转审查、备份、迁移、读回和切换结果。页面刷新和服务启动不执行升级，不自动重试。
 
 1. **固定候选。** 通过迁移合同检查，在同一次只读计划中执行存量审计和迁移预览，记录目标、版本基线以及前后端、运行配置、migration、审计与恢复输入的身份。已到最新版本时只读核对，无需准备或执行。
 2. **演练恢复。** 将成套备份恢复到临时库，验证存量升级、事务回滚、数据库权限和附件恢复，再以固定候选检查 health / ready、登录和业务读取。空业务库的回执只证明对应范围。
-3. **确认并停写。** 复核并消费本次计划的确认，停止原后端、隔离应用写入，重新制作成套恢复点并验证。准备期间的备份仅供演练。
+3. **复核并停写。** 复核本次计划和恢复证据，停止原后端、隔离应用写入，重新制作成套恢复点并验证。准备期间的备份仅供演练。
 4. **迁移并读回。** 通过 Atlas 串行锁以 `tx-mode=all` 执行一次正式 apply，核对同一目标的版本、schema 和数据库对象。
 5. **验证业务。** 恢复应用登录，启动固定候选，核对 health / ready、登录和业务读取。
 6. **切换运行版本。** 验证后原子更新后端指针，记录进程和日志。无待执行迁移的代码改动走[日常重启](../README.md#冷启动与日常调试)。

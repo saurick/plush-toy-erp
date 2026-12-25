@@ -466,7 +466,7 @@ export function createBusinessFollowupScenarios({ assert, outputDir, path, asser
       pagedTasks[0].task_status_key = 'done'
       await panel.getByRole('button', { name: '核对任务 21', exact: true }).click()
       const drawer = page.locator('.erp-task-action-drawer:visible')
-      await drawer.locator('.ant-drawer-close').click()
+      await drawer.locator('.app-panel-close').click()
       await cards.first().getByText('已完成', { exact: true }).waitFor()
       await page.setViewportSize({ width: 844, height: 390 })
       await panel.getByRole('cell', { name: pagedTasks[0].task_name, exact: true }).waitFor()

@@ -63,7 +63,7 @@ export function createInformationDensityScenarios({ assert, path, outputDir, cus
         await page.getByRole('button', { name: '查看核对订单资料详情', exact: true }).click()
         const detail = mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
         await detail.locator('.workflow-task-info-card[aria-label="任务信息"]').waitFor()
-        await detail.getByRole('button', { name: '展开记录', exact: true }).click()
+        await detail.locator('.workflow-task-event-trail__body').first().waitFor()
         await detail.getByText('产品资料已交接。', { exact: false }).waitFor()
         await capture(page, `task-info-${surface}`, detail.locator('.workflow-task-info-card[aria-label="任务信息"]'))
         await capture(page, `task-records-${surface}`, detail.getByTestId('workflow-task-event-trail'))

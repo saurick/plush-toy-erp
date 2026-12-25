@@ -1,5 +1,6 @@
 import { DEV_WORKSPACE_TOOLS } from '../../src/dev-workbench/config/devWorkspaceTools.mjs'
-import { measurePageMetrics } from './pageLayoutMetrics.mjs'
+import { CUSTOMER_CONFIG_REVIEW_TABS, REVIEW_FIELDS } from '../../src/dev-workbench/pages/customer-config/navigation.mjs'
+import { readPageMetrics } from './pageLayoutMetrics.mjs'
 import { installChangeList } from './devBusinessNavigationAcceptance.mjs'
 import { checkDensitySample } from './pageLayoutDensity.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -8,49 +9,7 @@ import { installDatabaseMigrationFixture } from './devDeliveryWorkspaceScenarios
 import { installPermissionRelationshipMock } from './permissionRelationshipScenarios.mjs'
 import { createDataPreparationBrowserFixture, installDataPreparationBrowserRoutes } from './devDataPreparationScenarios.mjs'
 import { selectAppearance } from './devWorkbenchThemeScenarios.mjs'
-
-// 只测页面层。目录与阅读栏共同构成正文，图内控件、嵌入表格不另计一块。
-const selectors = {
-  title: '.erp-dev-page-header',
-  operations: '[data-workbench-area="operations"], .erp-business-operation-panel',
-  content: '[data-workbench-area="content"], .erp-business-data-table-card, .erp-dev-docs-shell, .erp-dev-skills__workspace, .erp-design-reader-pane',
-}
-
-function measure(root, { mode, selectors }) {
-  const visible = (node) => node.getClientRects().length && node.offsetHeight && getComputedStyle(node).visibility === 'visible'
-  const nodes = [...root.querySelectorAll(Object.values(selectors).join(','))]
-    .filter((node) => visible(node) && !node.closest('[role="dialog"]'))
-  const panels = nodes.filter((node) => !nodes.some((other) => other !== node && other.contains(node)))
-  const kinds = panels.map((node) => Object.keys(selectors).find((key) => node.matches(selectors[key])))
-  const reading = panels.some((node) => node.matches('.erp-design-reader-pane'))
-  const errors = []
-  if (kinds.join('/') !== (reading ? 'title/content' : 'title/operations/content')) errors.push('分区数量或顺序')
-  if (document.documentElement.dataset.erpTheme !== mode) errors.push('主题未生效')
-  if (document.documentElement.scrollWidth > innerWidth + 1) errors.push('页面横向溢出')
-  const expected = parseFloat(getComputedStyle(root).getPropertyValue('--erp-page-gap'))
-  const gaps = panels.slice(1).map((node, i) => node.getBoundingClientRect().top - panels[i].getBoundingClientRect().bottom)
-  if (!expected || gaps.some((gap) => Math.abs(gap - expected) > 1)) errors.push('间距不一致')
-  const probe = document.createElement('span')
-  probe.style.cssText = 'position:absolute;visibility:hidden;background:var(--erp-surface-bg)'
-  root.append(probe)
-  const surface = getComputedStyle(probe).backgroundColor
-  probe.remove()
-  const content = panels.find((node) => node.matches(selectors.content))
-  for (const panel of panels) {
-    if (panel.matches('.erp-dev-docs-shell, .erp-dev-skills__workspace')) continue
-    if (getComputedStyle(panel).backgroundColor !== surface) errors.push('分区底色')
-    if (!panel.matches(selectors.operations)) continue
-    if (panel.querySelectorAll('a, button, input, [role="tab"]').length === 1 && panel.querySelector('a')) errors.push('链接独占操作区')
-    for (let parent = panel.parentElement; parent; parent = parent.parentElement) {
-      if (content && parent.contains(content) && getComputedStyle(parent).backgroundColor === surface) {
-        errors.push('操作和正文共用外框')
-        break
-      }
-      if (parent === root) break
-    }
-  }
-  return { kinds, gaps, errors }
-}
+import { measureWorkbenchAreas, workbenchAreas as selectors } from './pageLayoutAreas.mjs'
 
 export async function auditWorkbenchLayouts(page, density) {
   if (density) await installChangeList(page)
@@ -66,23 +25,38 @@ export async function auditWorkbenchLayouts(page, density) {
     await page.setViewportSize({ width, height: 900 })
     await selectAppearance(page, mode, 'blue')
     for (const tool of DEV_WORKSPACE_TOOLS) {
-      for (const view of tool.views) {
+      const review = tool.key === 'customer-config' ? CUSTOMER_CONFIG_REVIEW_TABS
+        .filter(({ value }) => value !== REVIEW_FIELDS)
+        .map(({ value, label }) => ({ route: tool.route, search: `?view=preflight&section=${value}`, label, primaryLabel: tool.views[0].label })) : []
+      for (const view of [...tool.views, ...tool.subviews, ...review]) {
         const route = view.route + view.search
         await page.goto(new URL(route, origin).href, { waitUntil: 'domcontentloaded' })
-        await root.getByRole('heading', { name: tool.label, level: 1, exact: true }).waitFor()
-        if (tool.views.length > 1) {
+        const title = root.locator('.erp-dev-page-header h1').first()
+        await title.waitFor()
+        const actualTitle = (await title.innerText()).trim()
+        if (actualTitle !== tool.label && !(view.primaryLabel && actualTitle === view.label)) {
+          throw new Error(`${route} 未进入目标工作区，实际标题为 ${actualTitle}`)
+        }
+        if (review.includes(view)) {
+          await root.getByRole('tab', { name: view.label, selected: true, exact: true }).waitFor()
+        }
+        if (view.headerAction) {
+          const action = root.locator('.erp-dev-page-header').getByRole('link', { name: view.headerAction, exact: true })
+          await action.and(root.locator('[aria-current="page"]')).waitFor({ timeout: 10000 })
+        } else if (!view.primaryLabel && tool.views.length > 1) {
           await root.locator('.erp-dev-page-header').getByRole('tab', { name: view.label, exact: true, selected: true }).waitFor({ timeout: 10000 })
         }
         await root.locator(`:is(${selectors.content}):visible`).first().waitFor({ timeout: 10000 })
-        if (route === '/__dev/ui-design') {
+        if (tool.key === 'ui-design' && view.value === 'preview') {
           await page.frameLocator('iframe.erp-dev-erp-design-frame').locator('#root[data-erp-path]').waitFor({ state: 'attached' })
         }
+        await root.locator('[aria-busy="true"]:visible').first().waitFor({ state: 'hidden', timeout: 12000 })
         await waitForFiniteAnimations(page)
-        const result = await root.evaluate(measure, { mode, selectors })
-        const metrics = await root.evaluate(measurePageMetrics, Object.values(selectors))
+        const result = await root.evaluate(measureWorkbenchAreas, { mode, selectors })
+        const metrics = await readPageMetrics(root, Object.values(selectors), route)
         result.errors.push(...metrics.errors)
         evidence.push({ route, width, mode, ...result, metrics })
-        if (density && mode === 'light') await checkDensitySample(page, route, density)
+        if (density && !view.primaryLabel && mode === 'light') await checkDensitySample(page, route, density)
         console.info('[workbench-layout]', mode, route, result.gaps, result.errors)
       }
     }

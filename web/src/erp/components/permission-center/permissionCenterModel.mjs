@@ -204,6 +204,15 @@ export {
   getPermissionVisibleName,
 }
 
+export const MANUAL_PERMISSION_EDIT = '手动调整'
+
+export const sensitiveFieldGroups = [
+  { key: PermissionCode.FIELD_PARTY_PRIVATE_READ, label: '客商隐私', description: '电话、地址、税号和账户' },
+  { key: PermissionCode.FIELD_SALES_COMMERCIAL_READ, label: '销售商业', description: '销售单价、折扣和金额' },
+  { key: PermissionCode.FIELD_PROCUREMENT_COMMERCIAL_READ, label: '采购商业', description: '采购与委外单价、折扣和金额' },
+  { key: PermissionCode.FIELD_FINANCE_SETTLEMENT_READ, label: '财务结算', description: '应收、应付、发票、核销和结算账户' },
+]
+
 export const warehouseScopeModes = [
   { value: 'ALL', label: '全部仓库' },
   { value: 'ASSIGNED', label: '指定仓库' },
@@ -229,17 +238,13 @@ export function permissionEdit(previousKeys, nextKeys, result, reason) {
     .map((key) => ({ key, added: after.has(key), reason, triggerKey: automatic.get(key) }))
 }
 
-export function permissionDifferences(savedKeys, draftKeys, history) {
-  const edits = new Map()
-  for (const batch of history) {
-    for (const edit of batch) edits.set(edit.key, edit)
-  }
+export function permissionDifferences(savedKeys, draftKeys, edits) {
   const saved = new Set(savedKeys)
   const draft = new Set(draftKeys)
   const changes = new Map()
   for (const key of new Set([...saved, ...draft])) {
     if (saved.has(key) === draft.has(key)) continue
-    const edit = edits.get(key)
+    const edit = edits?.get(key)
     changes.set(key, { ...edit, key, added: draft.has(key) })
   }
   return changes

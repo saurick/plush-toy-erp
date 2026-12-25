@@ -56,12 +56,6 @@ export function migrationWorkflowExitCode(error) {
   return error instanceof LocalMigrationActionRequired ? 2 : 1;
 }
 
-function nonInteractiveRunError() {
-  return new LocalMigrationActionRequired(
-    "非交互环境不会代替操作者确认共享开发库写入；请先运行 make migrate_prepare，再按 ready 输出运行 make migrate_execute",
-  );
-}
-
 function nonInteractiveResumeError() {
   return new LocalMigrationActionRequired(
     "非交互环境不能裸执行 make migrate_apply；请先运行 make migrate_prepare，再按 ready 输出运行 make migrate_execute",
@@ -397,6 +391,10 @@ async function executeReadyOperation({
     completeStatuses: EXECUTE_COMPLETE_STATUSES,
     ...waitOptions,
   });
+  return reportExecution(completed, receipt, output);
+}
+
+function reportExecution(completed, receipt, output) {
   updateReceiptFromOperation(receipt, completed, "runtime_readback");
   assertSuccessfulOperation(completed, "execute");
   writeLine(
@@ -445,9 +443,6 @@ export async function runLocalMigrationWorkflow({
       throw new LocalMigrationWorkflowError(
         `unsupported local migration workflow mode: ${mode}`,
       );
-    }
-    if (mode === "run" && !interactive) {
-      throw nonInteractiveRunError();
     }
     if (mode === "resume" && !interactive) {
       throw nonInteractiveResumeError();
@@ -557,10 +552,13 @@ export async function runLocalMigrationWorkflow({
         output,
         `[migration-workflow] preparing current=${summary.target.currentVersion || "none"} latest=${summary.target.latestVersion || "none"} pending=${summary.target.pendingFiles}`,
       );
+      const action = mode === "run" ? "upgrade" : "prepare";
       const preparedResult = await service.act({
-        action: "prepare",
-        idempotencyKey: `database-migration:prepare:${randomUUID()}`,
+        action,
+        idempotencyKey: `database-migration:${action}:${randomUUID()}`,
       });
+      // A disconnected waiter cannot assume that the service stopped before apply.
+      if (action === "upgrade") receipt.update({ phase: "apply", writes: "unknown", apply: "attempted_once" });
       receipt.update({ operation: preparedResult.operation.id });
       prepared = await waitForMigrationOperation(
         service,
@@ -571,6 +569,16 @@ export async function runLocalMigrationWorkflow({
         },
       );
       if (prepared.status !== "ready") {
+        if (prepared.status === "passed" && prepared.target?.pendingFiles === 0) {
+          updateReceiptFromOperation(receipt, prepared, "status_readback");
+          receipt.finish({ phase: "status_readback", result: "up_to_date", writes: "0", apply: "skipped", nextAction: "none" });
+          return prepared;
+        }
+        if (action === "upgrade" && (prepared.status === "passed" ||
+            prepared.status === "not_proven" || prepared.readback?.applyStarted !== undefined ||
+            prepared.readback?.migrationVerified)) {
+          return reportExecution(prepared, receipt, output);
+        }
         updateReceiptFromOperation(receipt, prepared, "preflight");
         assertSuccessfulOperation(prepared, "prepare");
       }
@@ -578,6 +586,13 @@ export async function runLocalMigrationWorkflow({
     updateReceiptFromOperation(receipt, prepared, "ready");
     printReadyOperation(output, prepared);
 
+    if (mode === "run") writeLine(output, `[migration-workflow] ${prepared.message}`);
+    if (mode === "run" && !interactive) {
+      printNonInteractiveContinuation(output, prepared);
+      throw new LocalMigrationActionRequired("请核对超出自动范围的迁移及数据影响，尚未写入共享库", {
+        phase: "ready", errorCode: "migration_review_required", nextAction: "review_migration_plan",
+      });
+    }
     if (mode === "prepare") {
       printNonInteractiveContinuation(output, prepared);
       receipt.finish({
@@ -654,7 +669,9 @@ async function main() {
   });
   let terminal;
   try {
-    if (mode === "run" && !interactive) throw nonInteractiveRunError();
+    if (!process.env.LOCAL_MIGRATION_WORKFLOW_MODE) {
+      throw new LocalMigrationActionRequired("请使用 make migrate 发起升级，仅需准备时使用 make migrate_prepare");
+    }
     if (mode === "resume" && !interactive) throw nonInteractiveResumeError();
     const service = createDevDatabaseMigrationService({
       projectRoot: repoRoot,

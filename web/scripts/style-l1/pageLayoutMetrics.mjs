@@ -1,3 +1,17 @@
+import { measureTableSpacing } from './pageLayoutTables.mjs'
+import { readButtonSpacing } from './buttonSpacingAssertions.mjs'
+
+export async function readPageMetrics(root, selectors, route) {
+  const metrics = await root.evaluate(measurePageMetrics, selectors)
+  const { tables, insets, errors } = await root.evaluate(measureTableSpacing, route)
+  const areas = root.locator(`:is(${selectors.join(',')})`)
+  const spacing = await readButtonSpacing(areas, route)
+  return {
+    ...metrics, tables, insets, buttons: spacing.buttons,
+    errors: [...metrics.errors, ...errors, ...spacing.errors],
+  }
+}
+
 // 在当前浏览器内比较实际盒模型。令牌取自根节点，防止页面局部覆写后与自身比较。
 export function measurePageMetrics(root, selectors) {
   const errors = []
@@ -18,6 +32,7 @@ export function measurePageMetrics(root, selectors) {
   const gap = px('page-gap')
   const block = px('panel-padding-block')
   const inline = px('panel-padding-inline')
+  const cellBlock = px('table-cell-padding-block')
   const radius = px('business-card-radius')
   const control = px('business-control-height')
   const text = px('font-body')
@@ -25,6 +40,13 @@ export function measurePageMetrics(root, selectors) {
   probe.remove()
   const check = (value, expected, label, tolerance = 0.5) => {
     if (!(Math.abs(value - expected) <= tolerance)) errors.push(`${label} 实测 ${value}，应为 ${expected}`)
+  }
+  if (innerWidth >= 768) {
+    check(outer, 8, '桌面外围')
+    check(gap, 6, '独立分区间隔')
+    check(block, 6, '面板上下留白')
+    check(inline, 12, '面板左右留白')
+    check(cellBlock, document.documentElement.dataset.erpDensity === 'compact' ? 4 : 9, '单元格上下留白')
   }
   const padding = (node, label, y, x, left = x) => {
     const style = getComputedStyle(node)

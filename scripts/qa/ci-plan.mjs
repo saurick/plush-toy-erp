@@ -6,6 +6,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { buildAffectedPlan, collectChangedFiles } from "./affected.mjs";
+import { DIAGRAM_TEST } from "./lib/diagram-gate.mjs";
 import { runGit } from "./lib/git-range.mjs";
 import { CUSTOMER_ROLE_HANDBOOK_TEST } from "./lib/customer-role-handbook.mjs";
 
@@ -65,7 +66,9 @@ export function buildCIPlan({ files, mode, root = process.cwd() }) {
       ["business-consistency", "critical-pg-test", "public-contracts-sync", "public-contract-examples"].includes(id));
   const mcp = affected.commands.find(({ id }) => id === "mcp-integration");
   const mcpViewer = mcp?.args.includes("--viewer") === true;
+  const diagram = full || affected.prePushNodeTests.includes(DIAGRAM_TEST);
   const needsWeb =
+    diagram ||
     mcpViewer ||
     full ||
     changedWeb ||
@@ -99,7 +102,8 @@ export function buildCIPlan({ files, mode, root = process.cwd() }) {
       full,
       makeData,
       needsAtlas,
-      needsChromium: full || mcpViewer,
+      needsChromium: full || mcpViewer || diagram,
+      diagram,
       needsGo,
       needsPostgres,
       needsSystemTools: full || Boolean(mcp),

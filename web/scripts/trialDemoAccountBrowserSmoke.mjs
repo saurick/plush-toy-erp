@@ -183,7 +183,7 @@ const desktopAccounts = [
     username: 'demo_admin',
     expectedMenus: ['权限管理', '系统操作记录'],
     forbiddenMenus: [
-      '工作台',
+      '工作概览',
       '任务看板',
       '进度看板',
       '客户档案',
@@ -474,7 +474,7 @@ function buildMenuProjectionCoverage(plan = buildMenuProjectionPlan()) {
         adminDesktop.visibleExpectedMenus.includes(label)
       ),
     coversAdminBusinessMenuDenial: [
-      '工作台',
+      '工作概览',
       '任务看板',
       '进度看板',
       '销售订单',

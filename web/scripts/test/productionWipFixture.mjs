@@ -156,7 +156,7 @@ export function productionWipFixture(patch = {}) {
         inhouse_allowed: true,
         outsourcing_allowed: true,
         planned_quantity: '120',
-        required_quality_gates: ['FINISHED_GOODS', 'NEEDLE', 'SAMPLING'],
+        required_quality_gates: ['FINISHED_GOODS', 'SAMPLING'],
         business_confirmation_code: null,
         created_at: 1784210000,
       },

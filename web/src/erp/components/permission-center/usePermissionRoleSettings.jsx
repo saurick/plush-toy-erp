@@ -1,5 +1,5 @@
 import { Typography, Alert, Button, Tag } from 'antd'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ReloadOutlined,
   SaveOutlined,
@@ -12,6 +12,7 @@ import {
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
+import { OverlayDialogOpenContext } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import { ToolbarButton } from '../business-list/BusinessListLayout.jsx'
 import BusinessFormModal from '../business-list/BusinessFormModal.jsx'
@@ -22,6 +23,7 @@ import {
   READ_PERMISSION_PERMISSION,
   READ_CUSTOMER_CONFIG_PERMISSION,
   MANAGE_ROLE_PERMISSION,
+  MANUAL_PERMISSION_EDIT,
   ROLE_NAVIGATION_VIEW_KEYS,
   buildPermissionSignature,
   getRoleWarehouseScope,
@@ -43,6 +45,7 @@ import {
   getMatchingRoleAccess,
   getRolePermissionReadOnlyReason,
   getRoleTypeLabel,
+  isSystemRole,
   normalizeStringList,
   getPermissionLabel,
 } from '../../utils/permissionCenterAccess.mjs'
@@ -98,7 +101,7 @@ export function usePermissionRoleSettings({
   permissions,
   initialRoleKey = '',
   permissionMenuOptions,
-  roles,
+  roles: allRoles,
   currentAdmin,
   warehouseScopeOptions,
   admins,
@@ -160,7 +163,13 @@ export function usePermissionRoleSettings({
   const [permissionDraftAccessError, setPermissionDraftAccessError] =
     useState('')
 
-  const [selectedRoleKey, setSelectedRoleKey] = useState(initialRoleKey)
+  const [requestedRoleKey, setRequestedRoleKey] = useState(initialRoleKey)
+  const roleDirectory = useRef(null)
+  // 只限定岗位编辑器的目录，员工账号仍按服务端授权分配系统角色。
+  const roles = useMemo(
+    () => allRoles.filter((role) => !isSystemRole(role)),
+    [allRoles]
+  )
 
   const [roleDraft, setRoleDraft] = useState(null)
 
@@ -201,10 +210,15 @@ export function usePermissionRoleSettings({
     [permissionGroups]
   )
 
-  const selectedRole = useMemo(
-    () => roles.find((role) => getRoleKey(role) === selectedRoleKey) || null,
-    [roles, selectedRoleKey]
-  )
+  const selectedRole =
+    roles.find((role) => getRoleKey(role) === requestedRoleKey) ?? roles[0] ?? null
+  const selectedRoleKey = getRoleKey(selectedRole)
+
+  useLayoutEffect(() => {
+    if (fullscreen || (!navigationMode && !settingsVisible)) return
+    const item = roleDirectory.current?.querySelector('[aria-pressed="true"]')
+    item?.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' })
+  }, [selectedRoleKey, navigationMode, settingsVisible, fullscreen])
 
   const selectedRoleSavedPermissionKeys = useMemo(
     () =>
@@ -214,7 +228,7 @@ export function usePermissionRoleSettings({
     [assignablePermissionKeySet, selectedRole]
   )
 
-  const selectedRoleVersion = Number(selectedRole?.version || 0)
+  const selectedRoleVersion = getPermissionCenterRoleVersion(selectedRole)
 
   const selectedRoleSavedWarehouseScope = useMemo(
     () => getRoleWarehouseScope(selectedRole || {}),
@@ -243,12 +257,11 @@ export function usePermissionRoleSettings({
     currentRoleDraft?.warehouseScopeIDs ??
     selectedRoleSavedWarehouseScope.warehouseIds
 
-  const editHistory = currentRoleDraft?.history ?? []
   const changes = useMemo(
     () => permissionDifferences(
       selectedRoleSavedPermissionKeys,
       selectedRolePermissionKeys,
-      currentRoleDraft?.history || []
+      currentRoleDraft?.edits
     ),
     [selectedRoleSavedPermissionKeys, selectedRolePermissionKeys, currentRoleDraft]
   )
@@ -404,19 +417,18 @@ export function usePermissionRoleSettings({
     MANAGE_ROLE_PERMISSION
   )
 
-  const selectedRoleReadOnlyReason = getRolePermissionReadOnlyReason(
-    selectedRole || {},
-    { isProduction: IS_PRODUCTION_BUILD, currentAdmin }
-  ) || (selectedRole && !draftPolicy.registered
-    ? '岗位权限模板尚未核对，暂不支持调整。请刷新后重试。'
-    : '')
+  const roleSettingsIncomplete = !selectedRoleVersion || !draftPolicy.registered
+  const selectedRoleReadOnlyReason =
+    getRolePermissionReadOnlyReason(selectedRole || {}, { currentAdmin }) ||
+    (!draftPolicy.registered ? '岗位权限模板尚未核对，暂不支持调整。请刷新后重试。' : '') ||
+    (!canManageRolePermissions ? '当前账号没有调整岗位设置的权限。' : '')
 
   const selectedRoleReadOnly = Boolean(selectedRoleReadOnlyReason)
 
   const selectedRoleConflict =
     roleSaveConflict?.roleKey === selectedRoleKey ? roleSaveConflict : null
 
-  const editorDisabled = !canManageRolePermissions || !selectedRoleKey || selectedRoleReadOnly || saving
+  const editorDisabled = !selectedRoleKey || selectedRoleReadOnly || saving
   const saveDisabled = editorDisabled || !roleConfigurationDirty || roleDataScopeInvalid ||
     rolePolicyInvalid || Boolean(selectedRoleConflict && !selectedRoleConflict.refreshed)
   const openReview = () => setDetailView('review')
@@ -463,7 +475,7 @@ export function usePermissionRoleSettings({
     [adminRpc, beginLatestRequest, canReadEffectiveRoleAccess]
   )
 
-  const changeSelectedRolePermissions = (requestedPermissionKeys, reason = '手动调整') => {
+  const changeSelectedRolePermissions = (requestedPermissionKeys, reason = MANUAL_PERMISSION_EDIT) => {
     if (editorDisabled) return
     const result = reconcilePermissionSelection({
       previousKeys: selectedRolePermissionKeys,
@@ -474,10 +486,14 @@ export function usePermissionRoleSettings({
     const permissionKeys = constrainRolePermissionSelection(selectedRole, result.permissionKeys)
     const batch = permissionEdit(selectedRolePermissionKeys, permissionKeys, result, reason)
     if (!batch.length) return
+    // 每项只保留最后一次调整的原因。当前批次另用于标出已联动回原值的入口。
+    const edits = new Map(changes)
+    for (const edit of batch) edits.set(edit.key, edit)
+    const restored = buildPermissionSignature(permissionKeys) === buildPermissionSignature(selectedRoleSavedPermissionKeys)
     changeRoleDraft({
       permissionKeys,
-      history: buildPermissionSignature(permissionKeys) === buildPermissionSignature(selectedRoleSavedPermissionKeys)
-        ? [] : [...editHistory, batch],
+      edits: restored ? undefined : edits,
+      lastEdit: restored ? undefined : batch,
     })
 
     const notices = batch.filter((edit) => edit.triggerKey).map((edit) => {
@@ -499,7 +515,7 @@ export function usePermissionRoleSettings({
       onDiscard: () => {
         setRoleDraft(null)
         setRoleSaveConflict(null)
-        setSelectedRoleKey(nextRoleKey)
+        setRequestedRoleKey(nextRoleKey)
       },
     })
   }
@@ -527,12 +543,10 @@ export function usePermissionRoleSettings({
   }
 
   useEffect(() => {
-    if (roles.length === 0) return
-    if (roles.some((role) => getRoleKey(role) === selectedRoleKey)) {
-      return
+    if (selectedRoleKey && selectedRoleKey !== requestedRoleKey) {
+      setRequestedRoleKey(selectedRoleKey)
     }
-    setSelectedRoleKey(getRoleKey(roles[0]))
-  }, [roles, selectedRoleKey])
+  }, [requestedRoleKey, selectedRoleKey])
 
   useEffect(() => {
     loadEffectiveRoleAccess(selectedRoleKey)
@@ -599,7 +613,7 @@ export function usePermissionRoleSettings({
   ])
 
   const saveRolePermissions = async () => {
-    const expectedVersion = getPermissionCenterRoleVersion(selectedRole || {})
+    const expectedVersion = selectedRoleVersion
     if (saveDisabled || !expectedVersion) {
       if (selectedRoleReadOnlyReason) {
         message.info(selectedRoleReadOnlyReason)
@@ -678,13 +692,13 @@ export function usePermissionRoleSettings({
             access={roleAccessForCurrentDraft}
             loading={roleAccessForCurrentDraftLoading}
           />
-          <details className="erp-role-permission-impact">
-            <summary>查看功能与页面操作的对应关系</summary>
+          <section data-reading-group className="erp-role-permission-impact">
+            <h3>功能与页面操作的对应关系</h3>
             <PermissionImpactMap
               permissions={[...permissionDetailMap.values()]}
               permissionKeys={selectedRolePermissionKeys}
             />
-          </details>
+          </section>
         </div>
       ),
     },
@@ -704,6 +718,7 @@ export function usePermissionRoleSettings({
     <>
       <div className="erp-role-center-layout">
         <Directory
+          ref={roleDirectory}
           className="erp-directory-list erp-role-center-sidebar"
           aria-label="岗位列表"
           title={<strong>岗位</strong>}
@@ -711,7 +726,7 @@ export function usePermissionRoleSettings({
         >
           {roles.length === 0 ? (
             <Empty
-              description="暂无岗位"
+              description="暂无业务岗位"
             />
           ) : (
             roles.map((role) => {
@@ -765,8 +780,9 @@ export function usePermissionRoleSettings({
               permissionDetailMap={permissionDetailMap}
               value={selectedRolePermissionKeys}
               changes={changes}
-              lastEdit={editHistory.at(-1)}
+              lastEdit={currentRoleDraft?.lastEdit}
               scopeDirty={roleDataScopeDirty}
+              popoverProps={popoverProps}
               onReview={openReview}
               disabled={editorDisabled}
               onChange={changeSelectedRolePermissions}
@@ -777,15 +793,17 @@ export function usePermissionRoleSettings({
                 <div className="erp-role-center-detail__identity">
                   <Title level={5}>{getRoleVisibleName(selectedRole)}</Title>
                   <Text type="secondary">{getRoleTypeLabel(selectedRole)}</Text>
+                  {selectedRoleReadOnly && <Tag>只读</Tag>}
                   <SupplementalHelp
                     label="菜单与操作"
-                    aria-label="菜单与操作说明"
+                    aria-label={selectedRoleReadOnly ? '只读原因与菜单操作说明' : '菜单与操作说明'}
                     className="erp-permission-help-trigger"
                     {...popoverProps('help')}
                     placement="bottomRight"
                     popoverClassName="erp-permission-help-popover"
                     content={
                       <div className="erp-permission-help">
+                        {selectedRoleReadOnly && <Text strong>{selectedRoleReadOnlyReason}</Text>}
                         <Text strong>菜单与操作</Text>
                         <Text>
                           查看类功能决定菜单是否出现；办理类功能决定进入页面后能做什么。
@@ -870,7 +888,7 @@ export function usePermissionRoleSettings({
                       icon={<FullscreenOutlined aria-hidden="true" />}
                       onClick={enterFullscreen}
                     >
-                      {selectedRoleReadOnly || !canManageRolePermissions ? '全屏查看' : '全屏编辑'}
+                      {selectedRoleReadOnly ? '全屏查看' : '全屏编辑'}
                     </ToolbarButton>
                   ) : null}
                   <ToolbarButton
@@ -913,17 +931,8 @@ export function usePermissionRoleSettings({
                 />
               ) : null}
 
-              {selectedRoleReadOnly ? (
-                <Alert
-                  type="warning"
-                  showIcon
-                  message={
-                    selectedRole.role_type === 'system'
-                      ? '系统内置岗位只能查看'
-                      : '当前岗位只能查看'
-                  }
-                  description={selectedRoleReadOnlyReason}
-                />
+              {roleSettingsIncomplete ? (
+                <Alert type="warning" showIcon message={selectedRoleReadOnlyReason} />
               ) : null}
 
               {!navigationMode && permissionDraftAccessError ? (
@@ -937,43 +946,45 @@ export function usePermissionRoleSettings({
             </RolePermissionPolicyPanel>
           ) : (
             <Empty
-              description="请选择一个岗位"
+              description="暂无业务岗位"
             />
           )}
         </section>
       </div>
-      <PermissionReviewDrawer
-        open={detailView === 'review'}
-        onClose={() => setDetailView(null)}
-        roleName={getRoleVisibleName(selectedRole)}
-        accountCount={canReadUsers ? selectedRoleAdmins.length : null}
-        changes={changes}
-        permissionDetailMap={permissionDetailMap}
-        history={editHistory}
-        savedScope={selectedRoleSavedWarehouseScope}
-        draftScope={{ mode: selectedWarehouseScopeMode, warehouseIds: selectedWarehouseScopeIDs }}
-        scopeOptions={warehouseScopeSelectOptions}
-        scopeDirty={roleDataScopeDirty}
-        scopeInvalid={roleDataScopeInvalid}
-        onRevert={({ key, added }) => changeSelectedRolePermissions(
-          added ? selectedRolePermissionKeys.filter((item) => item !== key)
-            : [...selectedRolePermissionKeys, key],
-          '撤销本项调整'
-        )}
-        onRevertScope={() => changeRoleDraft({
-          warehouseScopeMode: selectedRoleSavedWarehouseScope.mode,
-          warehouseScopeIDs: selectedRoleSavedWarehouseScope.warehouseIds,
-        })}
-        onReset={() => confirmDiscardRoleChanges({
-          title: '撤销本次全部调整？',
-          content: '功能和仓库范围将恢复为已保存的设置。',
-          onDiscard: () => setDetailView(null),
-        })}
-        onSave={saveRolePermissions}
-        disabled={editorDisabled}
-        saveDisabled={saveDisabled}
-        saving={saving}
-      />
+      {/* 全屏时常规右栏已隔离，核对面板与数据范围弹窗都应在当前工作区上方打开。 */}
+      <OverlayDialogOpenContext.Provider value={fullscreen || undefined}>
+        <PermissionReviewDrawer
+          open={detailView === 'review'}
+          onClose={() => setDetailView(null)}
+          roleName={getRoleVisibleName(selectedRole)}
+          accountCount={canReadUsers ? selectedRoleAdmins.length : null}
+          changes={changes}
+          permissionDetailMap={permissionDetailMap}
+          savedScope={selectedRoleSavedWarehouseScope}
+          draftScope={{ mode: selectedWarehouseScopeMode, warehouseIds: selectedWarehouseScopeIDs }}
+          scopeOptions={warehouseScopeSelectOptions}
+          scopeDirty={roleDataScopeDirty}
+          scopeInvalid={roleDataScopeInvalid}
+          onRevert={({ key, added }) => changeSelectedRolePermissions(
+            added ? selectedRolePermissionKeys.filter((item) => item !== key)
+              : [...selectedRolePermissionKeys, key],
+            '还原本项调整'
+          )}
+          onRevertScope={() => changeRoleDraft({
+            warehouseScopeMode: selectedRoleSavedWarehouseScope.mode,
+            warehouseScopeIDs: selectedRoleSavedWarehouseScope.warehouseIds,
+          })}
+          onReset={() => confirmDiscardRoleChanges({
+            title: '还原本次全部调整？',
+            content: '功能和仓库范围将恢复为已保存的设置。',
+            onDiscard: () => setDetailView(null),
+          })}
+          onSave={saveRolePermissions}
+          disabled={editorDisabled}
+          saveDisabled={saveDisabled}
+          saving={saving}
+        />
+      </OverlayDialogOpenContext.Provider>
       <BusinessFormModal
         afterClose={() => {
           if (pendingField.current) locatePermission.current?.(pendingField.current)

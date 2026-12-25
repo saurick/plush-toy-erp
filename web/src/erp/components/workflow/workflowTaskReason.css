@@ -22,31 +22,6 @@
   min-width: 0;
 }
 
-.erp-task-reason__text[data-expanded='false'] {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
-.erp-task-reason__toggle {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--erp-primary-strong);
-  font: inherit;
-  white-space: nowrap;
-  pointer-events: auto;
-  cursor: pointer;
-}
-
-.erp-task-reason__toggle:focus-visible {
-  outline: 2px solid var(--erp-primary);
-  outline-offset: 1px;
-}
-
 .erp-task-reason__label {
   font-weight: 600;
 }

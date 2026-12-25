@@ -3,12 +3,11 @@ import {
   ArrowRightOutlined,
   RightOutlined,
 } from '@ant-design/icons'
-import { Button } from 'antd'
-import { Link } from 'react-router-dom'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { DevReferenceLink } from './DevReadingNavigation.jsx'
 import {
   getProjectGraphRelations,
   projectGraphEdgeKey,
-  projectGraphFlowLineKind,
   projectGraphLineKind,
 } from '../config/devProjectGraph.mjs'
 import { DEV_PROJECT_GRAPH_EXAMPLES } from '../config/devRelationshipPerspectives.mjs'
@@ -18,20 +17,15 @@ import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 export function RelationshipCard({
   title,
   graph,
-  headingProps,
-  legend,
   children,
 }) {
   return (
     <section className="erp-dev-relations__card" aria-label={title}>
       <header className="erp-dev-relations__card-header">
-        <div className="erp-dev-relations__card-title">
-          <h3 {...headingProps}>{title}</h3>
-          <span className="erp-dev-relations__count">
-            {graph.nodes.length} 个节点 · {graph.edges.length} 条关系
-          </span>
-        </div>
-        {legend}
+        <h3>{title}</h3>
+        <span className="erp-dev-relations__count">
+          {graph.nodes.length} 个节点 · {graph.edges.length} 条关系
+        </span>
       </header>
       {children}
     </section>
@@ -44,36 +38,6 @@ function Swatch({ kind }) {
       className={`erp-dev-relations__swatch erp-dev-relations-line--${kind}`}
       aria-hidden="true"
     />
-  )
-}
-
-export function RelationshipLegend({ graph, reading, highlightReturns }) {
-  const kinds = new Set(
-    graph.edges.map((edge) => projectGraphFlowLineKind(edge, highlightReturns))
-  )
-  const labels = {
-    base: reading.relation,
-    reference: reading.reference,
-    return: '条件退回',
-    resume: '回接重试',
-  }
-  return (
-    <div className="erp-dev-relations__legend" aria-label="连线图例">
-      {['base', 'reference', 'return', 'resume']
-        .filter((kind) => kinds.has(kind))
-        .map((kind) => (
-          <span key={kind}>
-            <Swatch kind={kind} />
-            {labels[kind]}
-          </span>
-        ))}
-      {graph.nodes.some(({ shape }) => shape === 'cylinder') ? (
-        <span>
-          <i className="erp-dev-relations__storage-key" aria-hidden="true" />
-          数据库与附件存储
-        </span>
-      ) : null}
-    </div>
   )
 }
 
@@ -184,9 +148,9 @@ function RelationshipNodeEvidence({ node }) {
           const source = DEV_SYSTEM_ARCHITECTURE_SOURCES[key]
           return (
             <li key={key}>
-              <Link to={source.route ?? buildDevDocsLocation(source)}>
+              <DevReferenceLink to={source.route ?? buildDevDocsLocation(source)}>
                 {source.label}
-              </Link>
+              </DevReferenceLink>
             </li>
           )
         })}
@@ -244,21 +208,19 @@ export function RelationshipInspector({
           {node.relatedExample || onClear ? (
             <div className="erp-dev-relations__node-actions">
               {node.relatedExample && onRelated ? (
-                <Button
-                  size="small"
-                  type="link"
+                <ToolbarButton
                   data-related-example={node.relatedExample}
                   onClick={() => onRelated(node.relatedExample)}
                 >
                   相关专题 ·{' '}
                   {DEV_PROJECT_GRAPH_EXAMPLES[node.relatedExample].name}{' '}
                   <ArrowRightOutlined aria-hidden="true" />
-                </Button>
+                </ToolbarButton>
               ) : null}
               {onClear ? (
-                <Button size="small" type="link" onClick={onClear}>
+                <ToolbarButton onClick={onClear}>
                   显示全部关系
-                </Button>
+                </ToolbarButton>
               ) : null}
             </div>
           ) : null}

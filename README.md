@@ -48,7 +48,7 @@ pnpm start
 
 日常开发使用同一个 [永绅 ERP 入口](http://127.0.0.1:15200/erp)。电脑和手机共用前端，重复启动可复用同配置实例。数据库或后端预检失败时，启动器保留[迁移恢复页](http://127.0.0.1:15200/__dev/database-migration)，不会自动迁移。
 
-默认端口见 [config/dev-ports.env](config/dev-ports.env)。ERP 使用 `15200`，独立效能工作台使用 `15202`，后端 HTTP 使用 `8300`。隔离验证、本机覆盖与故障处理见 [Web README](web/README.md#启动命令)。
+默认端口见 [config/dev-ports.env](config/dev-ports.env)。ERP 使用 `15200`，独立控制台使用 `15202`，后端 HTTP 使用 `8300`。隔离验证、本机覆盖与故障处理见 [Web README](web/README.md#启动命令)。
 
 ### 岗位任务端
 
@@ -73,7 +73,7 @@ make run
 
 | 路径 | 职责 |
 | --- | --- |
-| [web/](web/README.md) | React 页面、共享组件、岗位任务端与开发工作台 |
+| [web/](web/README.md) | React 页面、共享组件、岗位任务端与研发控制台 |
 | [server/](server/README.md) | Go 业务、API、权限、Ent 模型与 Atlas 迁移 |
 | [docs/](docs/README.md) | 手册、业务合同、设计与操作说明 |
 | [config/](config/README.md) | 行业模板、客户配置与配置 schema |
@@ -100,6 +100,6 @@ make run
 
 ## 数据库约束
 
-Ent schema 是结构真源。`make data` 生成 Ent 与 Atlas 产物，不修改开发库。登记共享开发库使用 `make migrate`；非交互流程按同次 `make migrate_prepare` 的 ready 回执执行 `make migrate_execute`。实际 apply 须获明确授权，准备成功不等于已迁移。
+Ent schema 是结构真源。`make data` 生成 Ent 与 Atlas 产物，不修改开发库。登记共享开发库用 `make migrate`，常规结构变更通过演练后自动升级，风险变更先确认。见[升级与恢复](server/docs/ent.md#shared-dev-upgrade)。
 
 生成、存量预演、备份恢复与目标读回统一见 [Ent + Atlas](server/docs/ent.md)。

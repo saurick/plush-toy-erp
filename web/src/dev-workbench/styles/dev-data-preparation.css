@@ -7,24 +7,6 @@
   max-inline-size: 1040px;
 }
 
-.erp-dev-data-disclosure {
-  min-width: 0;
-  padding-block: 9px;
-  border-block-start: 1px solid var(--erp-border);
-}
-
-.erp-dev-data-disclosure > summary {
-  width: fit-content;
-  max-width: 100%;
-  color: var(--erp-primary-strong);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.erp-dev-data-disclosure[open] > :not(summary) {
-  margin-block-start: 12px;
-}
-
 .erp-dev-data-stages {
   columns: 2;
   margin-block-end: 0;

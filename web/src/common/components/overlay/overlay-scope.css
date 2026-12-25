@@ -31,8 +31,7 @@
   height: 100%;
 }
 
-.app-overlay-scope .ant-modal-wrap,
-.app-overlay-scope .ant-drawer-body {
+.app-overlay-scope .ant-modal-wrap {
   overscroll-behavior: contain;
 }
 
@@ -40,21 +39,7 @@
   top: var(--app-overlay-chrome-height, 0px);
 }
 
-.app-overlay-scope .ant-drawer-content-wrapper {
-  max-height: calc(100% - var(--app-overlay-chrome-height, 0px));
-}
-
-.app-overlay-scope .ant-drawer-left > .ant-drawer-content-wrapper,
-.app-overlay-scope .ant-drawer-right > .ant-drawer-content-wrapper {
-  top: var(--app-overlay-chrome-height, 0px);
-  height: calc(100% - var(--app-overlay-chrome-height, 0px));
-}
-
-.app-overlay-scope .ant-drawer-top > .ant-drawer-content-wrapper {
-  top: var(--app-overlay-chrome-height, 0px);
-}
-
-.app-overlay-scope > :not(.ant-drawer) {
+.app-overlay-scope > * {
   pointer-events: auto;
 }
 

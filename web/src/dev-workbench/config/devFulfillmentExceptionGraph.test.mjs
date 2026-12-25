@@ -19,7 +19,7 @@ test('exception connections share the formal task catalog and link only register
 
 test('rework, remake, scrap and concession retain distinct source and return positions', () => {
   const quality = guide('production_quality')
-  for (const [origin, next] of [['cutting_quality', 'sewing_execute'], ['shell_quality', 'handwork_execute'], ['finished_quality', 'packaging']]) {
+  for (const [origin, next] of [['cutting_quality', 'sewing_execute'], ['shell_quality', 'handwork_execute'], ['finished_quality', 'finished_inbound']]) {
     const rework = buildFulfillmentExceptionGraph(quality, { originStage: origin, planKey: 'original_rework' })
     assert.equal(rework.origin.stage, origin)
     assert.equal(rework.returnStage.stage, origin)
@@ -31,6 +31,7 @@ test('rework, remake, scrap and concession retain distinct source and return pos
     assert(remake.edges.some((edge) => edge.from === 'execute' && edge.to === 'end:original'))
     const concession = buildFulfillmentExceptionGraph(quality, { originStage: origin, planKey: 'concession' })
     assert.equal(concession.returnStage.stage, next)
+    assert.equal(concession.nodes.find((item) => item.key === 'main:return').stage, next)
     assert(concession.edges.some((edge) => edge.to === 'main:return' && /其余关口/u.test(edge.label)))
     assert(!concession.steps.some((node) => node.key === 'reinspect'))
     const scrap = buildFulfillmentExceptionGraph(quality, { originStage: origin, planKey: 'scrap' })

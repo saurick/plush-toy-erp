@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Button, Flex, Popover, Typography } from 'antd'
+import { Flex, Typography } from 'antd'
 import { useNavigate } from 'react-router-dom'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { useDevReadingHistory } from '../useDevReadingHistory.js'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { preferredDiagramDirection } from '@/common/components/diagram/mermaidViewport.mjs'
+import SearchInput from '@/common/components/SearchInput.jsx'
+import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
 import FilterChip from '@/common/components/navigation/FilterChip.jsx'
-import FlowCheckLink from './FlowCheckLink.jsx'
 import DevPageHeader from '../DevPageHeader.jsx'
 import {
   WorkbenchSection,
@@ -20,91 +23,89 @@ import {
 } from '../../config/devBusinessChainMap.mjs'
 import {
   CHAIN_READING_LAYERS, DEFAULT_BUSINESS_CHAIN_LAYOUT, MIN_READABLE_BUSINESS_CHAIN_SCALE,
-  businessChainBaseLayer, businessChainCanvasLayers, businessChainHandoffs, businessChainHandoffView, businessChainReadingFit,
+  businessChainHandoffView, businessChainReadingFit,
 } from '../../config/devBusinessChainReading.mjs'
+import { businessChainActionId } from '../../config/devBusinessChainDesign.mjs'
 import { useBusinessChainReading } from './useBusinessChainReading.mjs'
 import BusinessChainDesignExport from './BusinessChainDesignExport.jsx'
 import useBusinessChainDesignFullscreen from './useBusinessChainDesignFullscreen.mjs'
 import BusinessChainDesignCanvas from './BusinessChainDesignCanvas.jsx'
-import BusinessChainLegend from './BusinessChainLegend.jsx'
 import { createBusinessChainViewport } from './BusinessChainDesignViewport.jsx'
 import { CHAIN_DISPLAY_OPTIONS, CHAIN_LAYOUT_OPTIONS } from '../../config/devBusinessChainDesignView.mjs'
 import BusinessChainDesignPicker from './BusinessChainDesignPicker.jsx'
 import BusinessChainNodeLibrary from './BusinessChainNodeLibrary.jsx'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
-import { BusinessChainActionContracts } from './BusinessChainReadingDetails.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
+import { BusinessChainActions } from './BusinessChainReadingDetails.jsx'
 import { applyDevFlowExplorerEntry } from '../../pages/devFlowExplorerNavigation.mjs'
 import { DEV_FLOW_EXPLORER_ROUTE, DEV_PAGE_TITLE_BY_ROUTE } from '../../config/devRoutes.mjs'
 import './businessChainDesigner.css'
 
+const allLayers = CHAIN_READING_LAYERS.map(({ value }) => value)
 const initialFilters = () => ({ view: 'all', search: '', domain: '', type: '', role: '', chain: '' })
 
 export default function BusinessChainDesigner({
-  catalog, library, entry, onEntryApplied, initialRange,
-  onOpenVerification, onOpenPurchaseReadback, returnToSource, restoredPurpose, readingViewSwitch, nodeDirectory,
+  catalog, library, composition, entry, onEntryApplied, initialRange,
+  onOpenPurchaseReadback, returnToSource, renderReadingViewSwitch, nodeDirectory,
 }) {
   const navigate = useNavigate()
-  const actionContracts = useRef(null)
-  const legendId = useId()
+  const [actionChain, setActionChain] = useState(null)
+  const [actionKey, setActionKey] = useState(null)
+  const [actionSearch, setActionSearch] = useState('')
+  const libraryId = useId()
   const { fullscreen, toggleFullscreen, workspaceRef, buttonRef } =
     useBusinessChainDesignFullscreen()
   const [draft, change] = useBusinessChainReading(library, initialRange)
-  const [selection, setSelection] = useState(() =>
-    library.byId.has(restoredPurpose?.nodeId) || library.chainDefinitions.has(restoredPurpose?.chainKey) ? restoredPurpose : null
-  )
+  const [selection, setSelection] = useState(null)
   const [notice, setNotice] = useState('')
   const [exportOpen, setExportOpen] = useState(false)
   const exportTrigger = useRef(null)
   const [libraryVisible, setLibraryVisible] = useState(false)
   const resultTriggerId = useRef(null)
   const [filters, setFilters] = useState(initialFilters)
-  const [nodeScope, setNodeScope] = useState('current')
   const libraryList = useRef(null)
   const searchInput = useRef(null)
   const [camera] = useState(createBusinessChainViewport)
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0, fullWidth: 0, fullHeight: 0 })
-  const [showingFullRelations, setShowingFullRelations] = useState(false)
   const [modeRestore, setModeRestore] = useState(null)
   const [overviewNeighbors, setOverviewNeighbors] = useState(null)
   const [overviewView, setOverviewView] = useState('main')
   const [overviewReturn, setOverviewReturn] = useState(null)
-  const [legendOpen, setLegendOpen] = useState(false)
   const [handoffsOpen, setHandoffsOpen] = useState(false)
-  const legendTrigger = useRef(null)
+  const [handoffKey, setHandoffKey] = useState(null)
+  const handoff = handoffsOpen && library.overview.relations.find(({ key }) => key === handoffKey)
+  const selectHandoffChain = (chainKey) => {
+    setSelection({ chainKey })
+    setHandoffsOpen(false)
+  }
   const handoffsTrigger = useRef(null)
-  const legendPanel = useRef(null)
   const appliedEntry = useRef(null)
-  const { mode: viewMode = 'mainline', highlightedRoles = [] } = draft.presentation || {}
+  const { mode: viewMode = 'mainline' } = draft.presentation || {}
   const map = businessChainMapState(draft, library)
   const readingSingleChain = map.scope === 'whole' && map.chainKey !== 'all' && viewMode !== 'overview'
-  const selectedRoles = library.roles.filter(({ value }) => highlightedRoles.includes(value))
   const savedLayout = draft.presentation?.layout
   const savedDirection = draft.presentation?.direction
-  const baseLayer = map.chainKey === 'all' ? 'mainline' : businessChainBaseLayer(library.chainDefinitions.get(map.chainKey))
   const singleChainReading = useMemo(() => {
     if (!readingSingleChain) return null
     const layout = savedLayout ?? DEFAULT_BUSINESS_CHAIN_LAYOUT
     const direction = savedDirection ?? (layout === 'flow' ? 'TB' : 'LR')
     const complete = projectBusinessChainMap(draft, library, 'all', { automaticLayout: true })
-    const allLayers = businessChainCanvasLayers(complete, library, businessChainHandoffs(catalog, map.chainKey), true).map(({ value }) => value)
-    const baseLayers = [baseLayer]
-    if (!viewportSize.fullWidth || !viewportSize.fullHeight) return { baseLayers, allLayers, focus: true, layout, direction }
+    if (!viewportSize.fullWidth || !viewportSize.fullHeight) return { layout, direction }
     const fitOptions = {
-      baseLayers,
       allLayers,
       layout,
       direction,
       viewportSize: { width: viewportSize.fullWidth, height: viewportSize.fullHeight },
     }
-    const { focus, scale, straightLanes } = businessChainReadingFit(complete, library, fitOptions)
-    if (savedLayout) return { baseLayers, allLayers, focus, layout, direction }
+    const { scale, straightLanes } = businessChainReadingFit(complete, library, fitOptions)
+    // 手选布局只固定分组方式。用户没有切换横纵方向时仍按可用空间比较两种取景。
+    if (savedLayout && savedDirection) return { layout, direction }
     let visibleGraph = complete
     let visibleLayout = layout
-    if (!straightLanes && (focus || scale < MIN_READABLE_BUSINESS_CHAIN_SCALE)) {
+    if (!savedLayout && !straightLanes && scale < MIN_READABLE_BUSINESS_CHAIN_SCALE) {
       const staged = projectBusinessChainMap(
         { ...draft, presentation: { ...draft.presentation, layout: 'flow' } }, library, 'all', { automaticLayout: true }
       )
-      if (focus || businessChainReadingFit(staged, library, { ...fitOptions, layout: 'flow', baseLayers: undefined }).scale >= MIN_READABLE_BUSINESS_CHAIN_SCALE) {
+      if (businessChainReadingFit(staged, library, { ...fitOptions, layout: 'flow' }).scale >= MIN_READABLE_BUSINESS_CHAIN_SCALE) {
         visibleGraph = staged
         visibleLayout = 'flow'
       }
@@ -112,45 +113,30 @@ export default function BusinessChainDesigner({
     const visibleScale = (readingDirection) => businessChainReadingFit(visibleGraph, library, {
       layout: visibleLayout,
       direction: readingDirection,
-      allLayers: focus ? baseLayers : allLayers,
+      allLayers,
       viewportSize: fitOptions.viewportSize,
     }).scale
     return {
-      baseLayers,
-      allLayers,
-      focus,
       layout: visibleLayout,
       direction: savedDirection ?? preferredDiagramDirection({ LR: visibleScale('LR'), TB: visibleScale('TB') }, fitOptions.viewportSize),
     }
-  }, [readingSingleChain, draft, library, map.chainKey, catalog, baseLayer, savedLayout, savedDirection, viewportSize.fullWidth, viewportSize.fullHeight])
+  }, [readingSingleChain, draft, library, savedLayout, savedDirection, viewportSize.fullWidth, viewportSize.fullHeight])
   const layout = singleChainReading?.layout ?? savedLayout ?? DEFAULT_BUSINESS_CHAIN_LAYOUT
   const direction = singleChainReading?.direction ?? savedDirection ?? 'LR'
-  const automaticLayers = readingSingleChain && draft.presentation?.layers === undefined
-  const widthReadingHint = readingSingleChain && layout === 'flow' && (
-    (automaticLayers && singleChainReading.focus && !showingFullRelations) ||
-    (viewMode === 'mainline' && direction === 'TB')
-  )
-  const layers = useMemo(() => {
-    if (showingFullRelations && singleChainReading) return singleChainReading.allLayers
-    if (draft.presentation?.layers !== undefined) return draft.presentation.layers
-    if (!singleChainReading) return [baseLayer]
-    return singleChainReading.focus ? singleChainReading.baseLayers : singleChainReading.allLayers
-  }, [showingFullRelations, singleChainReading, draft.presentation?.layers, baseLayer])
-  const layerSummary = showingFullRelations && readingSingleChain ? '全部关系'
-    : automaticLayers ? singleChainReading.focus ? '优先看主线' : '全部关系' : null
+  const widthReadingHint = readingSingleChain && layout === 'flow' && direction === 'TB'
+  const layerSummary = readingSingleChain ? '全部关系' : null
   const cameraScope = JSON.stringify([
     map.chainKey, map.scope, map.scope === 'local' ? map.focusId : null,
-    viewMode, viewMode === 'overview' ? overviewView : layers, layout, direction,
+    viewMode, viewMode === 'overview' ? overviewView : null, layout, direction,
   ])
   const setPresentation = (patch) => {
-    if (patch.layers) setShowingFullRelations(false)
     change((previous) => ({ ...previous, presentation: { ...previous.presentation, ...patch } }))
   }
   const setViewMode = (mode) => {
     if (mode !== 'overview') setOverviewNeighbors(null)
     setPresentation({ mode })
   }
-  const handoffView = businessChainHandoffView(catalog, library, map, viewMode, layers)
+  const handoffView = businessChainHandoffView(catalog, library, map, viewMode, allLayers)
   const { related } = handoffView
   const projected = useMemo(
     () => projectBusinessChainMap(draft.presentation?.layout ? draft : { ...draft, presentation: { ...draft.presentation, layout } }, library, viewMode, {
@@ -170,23 +156,25 @@ export default function BusinessChainDesigner({
   const captureContext = useCallback(() => ({
     selection,
     filters,
-    nodeScope,
+    actionChain,
+    actionKey,
+    actionSearch,
     libraryVisible,
     overviewView,
     overviewNeighbors,
-    showingFullRelations,
     cameraScope,
     scrollTop: libraryList.current?.scrollTop || 0,
     resultTriggerId: resultTriggerId.current,
-  }), [selection, filters, nodeScope, libraryVisible, overviewView, overviewNeighbors, showingFullRelations, cameraScope])
+  }), [selection, filters, actionChain, actionKey, actionSearch, libraryVisible, overviewView, overviewNeighbors, cameraScope])
   const restoreContext = useCallback((frame) => {
     setSelection(frame?.selection ?? null)
     setFilters(frame?.filters ?? initialFilters())
-    setNodeScope(frame?.nodeScope ?? 'current')
+    setActionChain(frame?.actionChain ?? null)
+    setActionKey(frame?.actionKey ?? null)
+    setActionSearch(frame?.actionSearch ?? '')
     setLibraryVisible(frame?.libraryVisible ?? false)
     setOverviewView(frame?.overviewView ?? 'main')
     setOverviewNeighbors(frame?.overviewNeighbors ?? null)
-    setShowingFullRelations(frame?.showingFullRelations ?? false)
     resultTriggerId.current = frame?.resultTriggerId ?? null
     setNotice('')
     requestAnimationFrame(() => {
@@ -205,7 +193,6 @@ export default function BusinessChainDesigner({
     const target = entry.nodeId || entry.nodeKey ? library.byId.get(entry.nodeId || `node:${entry.nodeKey}`) : null
     setSelection(target ? { nodeId: target.representedBy || target.id } : null)
     setOverviewNeighbors(null)
-    setShowingFullRelations(false)
     onEntryApplied?.()
   }, [entry, library, onEntryApplied, change])
   const rememberMap = useDevReadingHistory(
@@ -213,31 +200,27 @@ export default function BusinessChainDesigner({
     (frame) => {
       change(frame.draft)
       restoreContext(frame)
-      if (frame.handoffFocus) {
-        requestAnimationFrame(() => {
-          const selector = `[data-handoff-focus="${CSS.escape(frame.handoffFocus)}"]`
-          const button = workspaceRef.current?.querySelector(selector)
-          const details = button?.closest('details')
-          if (details) details.open = true
-          button?.focus({ preventScroll: true })
-          button?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-        })
-      }
       if (frame.opener && (frame.draft.presentation?.mode === 'overview' || frame.opener.sectionKey)) {
         setOverviewReturn({ opener: frame.opener, view: frame.view, cameraScope: frame.cameraScope })
       } else setModeRestore(frame)
     }
   )
   const inspectSelection = (next) => {
-    if (selection && (next?.anchorId || next?.overview)) rememberMap({ kind: 'selection', handoffFocus: next.handoffFocus })
+    if (selection && (next?.anchorId || next?.overview)) rememberMap({ kind: 'selection' })
     setSelection(next)
   }
   const navigateReading = (next, selected = null, kind = 'focus', opener = null) => {
     rememberMap({ opener, kind })
+    setActionChain(null)
+    if (next.map?.chainKey !== map.chainKey) {
+      setActionKey(null)
+      setActionSearch('')
+      setFilters(initialFilters())
+      setLibraryVisible(false)
+    }
     change(next)
     setSelection(selected)
     setOverviewNeighbors(null)
-    setShowingFullRelations(kind === 'relations')
     setNotice('')
   }
   const navigateChain = (key, mode, opener = null, nodeKey = null) => {
@@ -261,14 +244,15 @@ export default function BusinessChainDesigner({
   const setLayout = (value) => {
     if (value === savedLayout) return
     const next = arrangeBusinessChainMap(draft, library, viewMode, value)
-    change({ ...next, presentation: { ...draft.presentation, mode: viewMode, highlightedRoles, layout: value } })
+    change({ ...next, presentation: { ...draft.presentation, mode: viewMode, layout: value } })
     setOverviewNeighbors(null)
     resetInteraction()
     setNotice(value === 'lanes' ? '已按业务领域划分泳道。' : '已按阶段排布。')
   }
-  const showLibrary = libraryVisible && !selection?.detailsOnly
+  const showLibrary = libraryVisible && (!selection || selection.highlightOnly)
   const showingOverview = map.chainKey === 'all' && map.scope === 'whole' && viewMode === 'overview'
-  const contractChain = onOpenVerification && catalog.businessChains.find(({ key }) => key === map.chainKey)
+  const contractChain = catalog.businessChains.find(({ key }) => key === map.chainKey)
+  const showActions = Boolean(contractChain && actionChain === map.chainKey && !fullscreen)
   const overviewTools = showingOverview ? (
     <Flex className="erp-flow-explorer__graph-layers" role="group" aria-label="业务地图关系" wrap gap={4}>
       {[
@@ -306,8 +290,7 @@ export default function BusinessChainDesigner({
         map.focusId ? library.byId.get(map.focusId)?.label : '',
         CHAIN_DISPLAY_OPTIONS[viewMode].label,
         viewMode === 'overview' ? '' : CHAIN_LAYOUT_OPTIONS[layout].label,
-        selectedRoles.length ? `高亮岗位：${selectedRoles.map(({ label }) => label).join('、')}` : '',
-        layers.map((key) => CHAIN_READING_LAYERS.find((layer) => layer.value === key)?.label).join('、'),
+        layerSummary,
       ].filter(Boolean).join(' · '),
     }
   }
@@ -315,6 +298,7 @@ export default function BusinessChainDesigner({
     <>
       <SplitLayout
         className="erp-chain-design__workspace"
+        hidden={showActions}
         resizable
         resizeRight
         role="region"
@@ -322,7 +306,7 @@ export default function BusinessChainDesigner({
         active={showLibrary}
         data-library-visible={showLibrary}
         label="调整节点查找结果宽度"
-        controls={`${legendId}-library`}
+        controls={libraryId}
         storageKey="plush_dev_chain_nodes_width"
         initial={284}
         min={232}
@@ -332,6 +316,8 @@ export default function BusinessChainDesigner({
       >
         <DiagramViewer
           renderer={BusinessChainDesignCanvas}
+          diagramKind="editor"
+          notation="dependency"
           libraryVisible={showLibrary}
           setLayout={setLayout}
           resultTriggerId={resultTriggerId}
@@ -346,6 +332,7 @@ export default function BusinessChainDesigner({
             onClick: () => setExportOpen(true),
           }}
           map={map}
+          composition={composition}
           projected={projected}
           handoffView={handoffView}
           overviewNeighbors={visibleOverviewNeighbors}
@@ -357,7 +344,6 @@ export default function BusinessChainDesigner({
           library={library}
           draft={draft}
           change={change}
-          selectedRoles={selectedRoles}
           selection={selection}
           setSelection={inspectSelection}
           notice={notice}
@@ -370,23 +356,45 @@ export default function BusinessChainDesigner({
           onNavigate={navigateReading}
           onBack={selection?.nodeId && selection.anchorId ? () => navigate(-1) : undefined}
           onNavigateChain={navigateChain}
-          onOpenVerification={onOpenVerification}
           onOpenPurchaseReadback={onOpenPurchaseReadback}
-          layers={layers}
+          layers={allLayers}
           layout={layout}
           direction={direction}
           readingSingleChain={readingSingleChain}
           layerSummary={layerSummary}
-          onShowAllRelations={readingSingleChain ? () => navigateReading(draft, null, 'relations') : undefined}
           widthReadingHint={widthReadingHint}
           setReadingOptions={setPresentation}
         />
         {resultsPanel}
       </SplitLayout>
-      {contractChain ? <BusinessChainActionContracts key={contractChain.key} catalog={catalog} chain={contractChain} detailsRef={actionContracts} hidden={fullscreen} onOpenVerification={onOpenVerification} /> : null}
+      {contractChain && (
+        <div hidden={!showActions} className="erp-chain-actions-host">
+          {actionChain === map.chainKey && (
+            <BusinessChainActions
+              key={contractChain.key}
+              catalog={catalog}
+              chain={contractChain}
+              selected={actionKey}
+              setSelected={setActionKey}
+              search={actionSearch}
+              onLocate={(step) => {
+                const nodeId = businessChainActionId(step.key)
+                const next = applyDevFlowExplorerEntry(draft, library, { chainKey: contractChain.key, nodeId })
+                navigateReading(next, { nodeId: next.map.focusId, actionKey: step.key }, 'chain')
+              }}
+            />
+          )}
+        </div>
+      )}
       {showingOverview ? (
-        <AppDrawer
+        <AppPanel
           title="跨链关系精确清单"
+          extra={handoff && (
+            <WorkbenchToolbar>
+              <ToolbarButton onClick={() => selectHandoffChain(handoff.fromChainKey)}>查看来源链路</ToolbarButton>
+              <ToolbarButton onClick={() => selectHandoffChain(handoff.toChainKey)}>查看目标链路</ToolbarButton>
+            </WorkbenchToolbar>
+          )}
           open={handoffsOpen}
           width="min(880px, 100vw)"
           destroyOnHidden
@@ -398,76 +406,39 @@ export default function BusinessChainDesigner({
               <thead><tr><th scope="col">来源链路</th><th scope="col">关系与条件</th><th scope="col">目标链路</th></tr></thead>
               <tbody>
                 {library.overview.relations.map((relation) => (
-                  <tr key={relation.key}>
-                    <th scope="row">
-                      <Button
-                        type="link"
-                        onClick={() => {
-                        setSelection({ chainKey: relation.fromChainKey })
-                        setHandoffsOpen(false)
-                      }}
-                      >{library.chainDefinitions.get(relation.fromChainKey).label}
-                      </Button>
-                    </th>
+                  <tr
+                    key={relation.key}
+                    aria-selected={handoff === relation}
+                    {...recordRowAction(() => setHandoffKey(relation.key), { popup: false, title: '选择链路关系' })}
+                  >
+                    <th scope="row">{library.chainDefinitions.get(relation.fromChainKey).label}</th>
                     <td>{relation.label}</td>
-                    <td>
-                      <Button
-                        type="link"
-                        onClick={() => {
-                        setSelection({ chainKey: relation.toChainKey })
-                        setHandoffsOpen(false)
-                      }}
-                      >{library.chainDefinitions.get(relation.toChainKey).label}
-                      </Button>
-                    </td>
+                    <td>{library.chainDefinitions.get(relation.toChainKey).label}</td>
                   </tr>
-            ))}
+                ))}
               </tbody>
             </table>
           </div>
-        </AppDrawer>
+        </AppPanel>
   ) : null}
-      <footer className="erp-chain-design__footer">
-        {showingOverview ? (
+      <footer hidden={showActions} className="erp-chain-design__footer">
+        {selection?.highlightOnly ? (
+          <>
+            <strong>{library.byId.get(selection.nodeId).label}</strong>
+            <ToolbarButton onClick={() => setSelection({ nodeId: selection.nodeId, shared: selection.shared })}>
+              查看节点资料
+            </ToolbarButton>
+          </>
+        ) : showingOverview ? (
           <span>图中 {projected.nodes.length} 条链路 · {projected.edges.length} 条连线 · 点连线看交接依据，点上下游看全部去向</span>
         ) : (
-          <span>{projected.wholeDetail || projected.salesAcceptance ? '已载入的原始流程' : '当前范围已载入'}：{scope.nodes.length} 个节点 · {scope.edges.length} 条关系</span>
+          <span>拖动空白处平移 · Ctrl / ⌘ + 滚轮缩放 · 点节点追线，点连线查条件</span>
         )}
         {showingOverview ? (
-          <Button ref={handoffsTrigger} type="text" onClick={() => setHandoffsOpen(true)}>
+          <ToolbarButton ref={handoffsTrigger} onClick={() => { setHandoffKey(null); setHandoffsOpen(true) }}>
             跨链关系精确清单 · {library.overview.relations.length}
-          </Button>
+          </ToolbarButton>
         ) : null}
-        <Popover
-          trigger="click"
-          open={legendOpen}
-          onOpenChange={setLegendOpen}
-          destroyOnHidden
-          placement="topRight"
-          arrow={false}
-          afterOpenChange={(visible) => {
-            // Escape can return focus before the opening animation finishes.
-            if (visible && legendTrigger.current?.getAttribute('aria-expanded') === 'true' &&
-              !legendPanel.current?.contains(document.activeElement)) {
-              legendPanel.current?.focus({ preventScroll: true })
-            }
-          }}
-          getPopupContainer={(element) => element.closest('.erp-chain-design')}
-          classNames={{ root: 'erp-chain-legend-popover' }}
-          content={(
-            <BusinessChainLegend
-              open={legendOpen}
-              workspaceRef={workspaceRef}
-              panelRef={legendPanel}
-              onClose={() => {
-                setLegendOpen(false)
-                legendTrigger.current?.focus({ preventScroll: true })
-              }}
-            />
-          )}
-        >
-          <Button ref={legendTrigger} type="text" aria-expanded={legendOpen} aria-label="图例与操作说明">图例与操作</Button>
-        </Popover>
       </footer>
     </>
   )
@@ -479,7 +450,7 @@ export default function BusinessChainDesigner({
     >
       <DevPageHeader
         className="erp-chain-design__header"
-        navigation={!fullscreen && readingViewSwitch}
+        navigation={!fullscreen && renderReadingViewSwitch?.(map.chainKey)}
         title={
           <Typography.Title level={1} aria-label={title}>
             {title}
@@ -490,37 +461,37 @@ export default function BusinessChainDesigner({
       </DevPageHeader>
       {!nodeDirectory && (
         <WorkbenchToolbar
+          surface
           className="erp-flow-explorer__toolbar"
           role="group"
           aria-label="链路探索工具"
         >
           {scopeField}
-          {search}
-          <div className="erp-workbench-toolbar__actions erp-flow-explorer__graph-actions" role="group" aria-label="链路操作">
-            <Button
-              aria-expanded={showLibrary}
-              onClick={() => {
-                setSelection(null)
-                setLibraryVisible((visible) => !visible)
-                setNodeScope('all')
+          {contractChain && !fullscreen && (
+            <SlidingSegmented
+              aria-label="链路查看方式"
+              hierarchy="secondary"
+              options={[{ label: '流程图', value: 'map' }, { label: '动作清单', value: 'actions' }]}
+              value={showActions ? 'actions' : 'map'}
+              onChange={(value) => {
+                if (value === 'actions' && selection?.nodeId) {
+                  const node = library.byId.get(selection.nodeId)
+                  const step = contractChain.steps.find((entry) => entry.key === selection.actionKey) ||
+                    contractChain.steps.find((entry) => node?.steps?.some(({ key }) => key === entry.key))
+                  if (step) {
+                    setActionKey(step.key)
+                    setActionSearch('')
+                  }
+                }
+                setActionChain(value === 'actions' ? map.chainKey : null)
               }}
-            >
-              节点目录
-            </Button>
-            {contractChain && !fullscreen && (
-              <Button
-                onClick={() => {
-                  actionContracts.current.open = true
-                  actionContracts.current.querySelector('summary')?.focus()
-                }}
-              >
-                动作合同
-              </Button>
-            )}
-            {map.chainKey !== 'all' && !selection?.nodeId && (
-              <FlowCheckLink chainKey={map.chainKey} selection={selection} />
-            )}
-          </div>
+            />
+          )}
+          {showActions ? (
+            <div className="erp-chain-design__search-tools">
+              <SearchInput key={contractChain.key} aria-label="搜索本链动作" placeholder="动作、岗位、条件或结果" value={actionSearch} onSearch={setActionSearch} allowClear />
+            </div>
+          ) : search}
           {overviewTools}
         </WorkbenchToolbar>
       )}
@@ -540,13 +511,14 @@ export default function BusinessChainDesigner({
     <div
       ref={workspaceRef}
       className="erp-chain-design-shell"
+      data-choice-popup-container=""
       data-fullscreen={fullscreen ? 'true' : undefined}
       role={fullscreen ? 'dialog' : undefined}
       aria-modal={fullscreen ? 'true' : undefined}
       aria-label={fullscreen ? '流程探索全屏' : undefined}
     >
       <BusinessChainNodeLibrary
-        id={`${legendId}-library`}
+        id={libraryId}
         searchRef={searchInput}
         searchDraft={modeRestore?.searchDraft}
         hidden={!showLibrary}
@@ -565,8 +537,6 @@ export default function BusinessChainDesigner({
         filters={filters}
         setFilters={setFilters}
         chainKey={map.chainKey}
-        nodeScope={nodeScope}
-        setNodeScope={setNodeScope}
         listRef={libraryList}
         onShowResults={() => { setLibraryVisible(true); setSelection(null) }}
       >

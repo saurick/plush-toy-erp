@@ -1096,7 +1096,7 @@ export function createPermissionCenterScenarios({
         )
         await assertTextAbsent(page.getByRole('region', { name: '岗位实际菜单' }), '系统管理')
         await assertTextAbsent(page, '更多功能')
-        await expectText(page, '工作台')
+        await expectText(page, '工作概览')
         await expectText(page, '任务管理')
         await expectText(page, '基础资料')
         await expectText(page, '销售管理')
@@ -1754,12 +1754,12 @@ export function createPermissionCenterScenarios({
           await dialog.screenshot({ path: `output/playwright/style-l1/permission-${label}.png` })
           const geometry = await dialog.evaluate((node) => {
             const rect = node.getBoundingClientRect()
-            const header = node.querySelector('.ant-modal-header, .ant-drawer-header')
-            const body = node.querySelector('.ant-modal-body, .ant-drawer-body')
-            const footer = node.querySelector('.ant-modal-footer, .ant-drawer-footer')
+            const header = node.querySelector('.ant-modal-header, .app-panel-header')
+            const body = node.querySelector('.ant-modal-body, .app-panel-body')
+            const footer = node.querySelector('.ant-modal-footer, .app-panel-footer')
             const buttons = [...footer.querySelectorAll('button')].map((btn) => btn.getBoundingClientRect())
             return {
-              business: Boolean(node.matches('.erp-business-action-modal, .ant-drawer-content')),
+              business: Boolean(node.matches('.erp-business-action-modal, .app-panel-content')),
               bodyOverflow: body.scrollWidth - body.clientWidth,
               clipped: rect.left < -1 || rect.top < -1 || rect.right > innerWidth + 1 || rect.bottom > innerHeight + 1,
               separate: header.getBoundingClientRect().bottom <= body.getBoundingClientRect().top + 1 &&
@@ -1777,7 +1777,7 @@ export function createPermissionCenterScenarios({
           if (narrow) await assertNoHorizontalOverflow(page, label)
         }
         const close = async (text) => {
-          const footer = dialog.locator('.ant-modal-footer, .ant-drawer-footer')
+          const footer = dialog.locator('.ant-modal-footer, .app-panel-footer')
           await footer.getByRole('button', { name: text, exact: true }).click()
           await dialog.waitFor({ state: 'hidden' })
         }

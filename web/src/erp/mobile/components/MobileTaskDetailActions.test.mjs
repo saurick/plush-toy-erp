@@ -220,6 +220,7 @@ test('mobile task keeps source context as text and offers only authorized task a
   assert.ok(calls.length > 0)
   assert.deepEqual([...new Set(calls)].sort(), [
     'get_task_process_context',
+    'get_tracking',
     'list_attachments',
     'list_task_events',
   ])

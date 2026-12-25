@@ -1,5 +1,6 @@
 import { RPC_CONTRACT_REVIEW_API } from '../../src/dev-workbench/config/devRPCContractReview.mjs'
 import { expect } from 'playwright/test'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { openTestingGuide } from './devTestingOverviewAssertions.mjs'
 import {
   DEV_TESTING_AVAILABLE_ACTIONS,
@@ -69,17 +70,26 @@ export async function verifyRPCContractReviewTable(page, { assert }) {
     const catalogSearch = page.getByRole('textbox', { name: '搜索接口名称、方法名或用途', exact: true })
     const previousSearch = await catalogSearch.inputValue()
     const catalogURL = page.url()
-    const openReport = page.getByRole('button', { name: '查看本轮变更', exact: true })
+    await expect(page.getByRole('button', { name: '查看本轮变更' })).toHaveCount(0)
+    const quality = page.getByRole('link', { name: '改动核对', exact: true })
+    await quality.click()
+    const openReport = page.getByRole('tab', { name: '接口变更', exact: true })
+    await expect(openReport).toHaveAttribute('href', '/__dev/integration?view=changes')
+    const qualityURL = page.url()
     await openReport.click()
-    await expect(inventory).toHaveAttribute('aria-selected', 'true')
+    await expect(openReport).toHaveAttribute('aria-selected', 'true')
+    await expect(quality).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { level: 1, name: '改动核对' })).toBeVisible()
+    await expect(page).toHaveTitle(/^改动核对 · /u)
+    await expect(inventory).toHaveCount(0)
     const report = page.getByRole('region', { name: '合同变更与兼容性', exact: true })
     const workspace = page.getByRole('region', { name: '本轮接口变更', exact: true })
-    await expect(report.getByRole('columnheader')).toHaveText(['', '对象', '差异', '兼容策略', '核验点'])
+    await expect(report.getByRole('columnheader')).toHaveText(['对象', '差异', '兼容策略', '核验点'])
     await expect(report.getByText(METHOD, { exact: true })).toBeVisible()
     await expect(report.getByText('待按合同和调用方核对', { exact: true })).toBeVisible()
     await expect(report.getByText('历史通过', { exact: true })).toBeVisible()
     const reportURL = page.url()
-    const change = report.getByRole('button', { name: '查看差异', exact: true })
+    const change = report.locator('tr[data-row-key]').filter({ has: page.getByText(METHOD, { exact: true }) })
     await change.click()
     const dialog = page.getByRole('dialog', { name: '查询库存批次 · 合同差异', exact: true })
     await expect(dialog.getByRole('cell', { name: 'string', exact: true })).toBeVisible()
@@ -91,13 +101,14 @@ export async function verifyRPCContractReviewTable(page, { assert }) {
     await dialog.getByRole('button', { name: '关闭合同差异', exact: true }).click()
     await expect(dialog).toBeHidden()
     await expect(change).toBeFocused()
-    const contract = report.getByRole('button', { name: '查看合同', exact: true })
-    await contract.click()
+    await expect(report.getByRole('button', { name: '打开正式合同' })).toHaveCount(0)
+    await change.press('Enter')
+    await dialog.getByRole('button', { name: '查看正式合同', exact: true }).click()
     const closeContract = page.getByRole('button', { name: '关闭接口合同', exact: true })
     await expect(page.getByRole('button', { name: '在清单中定位接口', exact: true })).toHaveCount(0)
     await closeContract.press('Escape')
     await expect(closeContract).toBeHidden()
-    await expect(contract).toBeFocused()
+    await expect(change).toBeFocused()
     assert.equal(new URL(page.url()).searchParams.get('view'), 'changes')
     await change.click()
     await dialog.getByRole('button', { name: '查看正式合同', exact: true }).click()
@@ -110,45 +121,49 @@ export async function verifyRPCContractReviewTable(page, { assert }) {
     await evidence.click()
     await expect(workspace.getByRole('heading', { name: '历史回执', exact: true })).toBeVisible()
 
-    const range = workspace.getByRole('combobox', { name: '比较范围', exact: true })
+    const range = workspace.getByRole('button', { name: /^比较范围：/u })
     await range.press('ArrowDown')
-    await page.getByRole('option', { name: 'HEAD → 暂存快照', exact: true }).click()
+    await page.getByRole('dialog', { name: '选择比较范围' }).getByRole('button', { name: 'HEAD → 暂存快照', exact: true }).click()
     await expect(report.getByText('暂无暂存的接口改动', { exact: true })).toBeVisible()
     assert.equal(new URL(page.url()).searchParams.get('contractRange'), 'staged')
-    assert(await range.evaluate((combobox) => {
-      const select = combobox.closest('.ant-select')
-      const value = select.querySelector('.ant-select-selection-item')
-      const arrow = select.querySelector('.ant-select-arrow')
-      const text = document.createRange()
-      text.selectNodeContents(value)
-      return !select.querySelector('.ant-select-prefix') &&
-        text.getBoundingClientRect().right <= arrow.getBoundingClientRect().left
+    assert(await range.evaluate((trigger) => {
+      const value = trigger.querySelector('span')
+      const arrow = trigger.querySelector('.anticon-down')
+      return trigger.scrollWidth <= trigger.clientWidth + 1 && value.getBoundingClientRect().right <= arrow.getBoundingClientRect().left
     }), '暂存快照选中值完整显示且不与箭头重叠')
     await range.press('ArrowDown')
-    await page.getByRole('option', { name: 'HEAD → 工作区', exact: true }).click()
+    await page.getByRole('dialog', { name: '选择比较范围' }).getByRole('button', { name: 'HEAD → 工作区', exact: true }).click()
     await expect(report.getByText(METHOD, { exact: true })).toBeVisible()
     invalid = true
-    await workspace.getByRole('button', { name: '重新读取', exact: true }).click()
+    await page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '重新读取接口变更', exact: true }).click()
     await expect(report.getByRole('alert')).toContainText('接口合同检查读取失败')
     invalid = false
     empty = true
     await report.getByRole('button', { name: '重试', exact: true }).click()
     await expect(report.getByText('本轮无接口合同变化', { exact: true })).toBeVisible()
     empty = false
-    leadingChanges = Array.from('abcdefgh', (suffix) => ({
-      key: `fixture.method_${suffix}`, label: `核验方法 ${suffix}`, kind: 'implementation', fields: [], consumers: [],
-    }))
-    await workspace.getByRole('button', { name: '重新读取', exact: true }).click()
+    leadingChanges = Array.from({ length: 50 }, (_, index) => {
+      const suffix = String.fromCharCode(97 + Math.floor(index / 26), 97 + index % 26)
+      return {
+        key: `fixture.method_${suffix}`,
+        label: `核验方法 ${suffix}`,
+        kind: 'implementation',
+        fields: [],
+        consumers: [],
+      }
+    })
+    await page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '重新读取接口变更', exact: true }).click()
+    await expect(report.locator('.app-pagination')).toContainText('第 1-50 条 / 共 51 条')
     await report.getByRole('button', { name: '下一页', exact: true }).click()
+    await expect(report.locator('.app-pagination')).toContainText('第 51-51 条 / 共 51 条')
     await change.click()
     await dialog.getByRole('button', { name: '关闭合同差异', exact: true }).press('Escape')
     await expect(dialog).toBeHidden()
     await expect(change).toBeFocused()
     await expect(report.getByText(METHOD, { exact: true })).toBeVisible()
     await page.goBack()
-    await expect(catalogSearch).toHaveValue(previousSearch)
-    await expect(openReport).toBeFocused()
-    await expect(page).toHaveURL(catalogURL)
+    await expect(page).toHaveURL(qualityURL)
+    await expect(page.getByRole('tab', { name: '本次验证' })).toHaveAttribute('aria-selected', 'true')
     await page.goForward()
     await expect(page).toHaveURL(reportURL)
     await expect(report).toBeVisible()
@@ -156,8 +171,11 @@ export async function verifyRPCContractReviewTable(page, { assert }) {
     await page.reload()
     await expect(report).toBeVisible()
     await page.goBack()
+    await expect(page).toHaveURL(qualityURL)
+    await expect(openReport).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(catalogURL)
     await expect(catalogSearch).toHaveValue(previousSearch)
-    await expect(openReport).toBeFocused()
   } finally {
     await page.unroute(pattern, routeReport)
   }
@@ -232,7 +250,7 @@ export async function verifyRPCContractReviewWorkspace(page, { assert, assertNoH
     assert.equal(await examples.getByText('手动复验与命令', { exact: true }).count(), 0)
     assert.equal(starts, 0)
     lastOperation = operation('running')
-    await workspace.getByRole('button', { name: '重新读取', exact: true }).click()
+    await page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '重新读取接口变更', exact: true }).click()
     await examples.getByText('运行中', { exact: true }).waitFor()
     await examples.getByText('本次回执覆盖当前比较对象，结果仅适用于已登记的样例。', { exact: false }).waitFor()
     assert.equal(starts, 0, '追踪已有回执不创建任务或申请执行会话')
@@ -241,7 +259,7 @@ export async function verifyRPCContractReviewWorkspace(page, { assert, assertNoH
       '旧执行消息不能覆盖当前回执结论')
     assert.equal(new URL(page.url()).pathname, '/__dev/integration', '直接在接口页核对，不跨页')
 
-    await workspace.locator('.erp-dev-rpc-review__toolbar .ant-select-selector').click()
+    await workspace.getByRole('button', { name: /^比较范围：/u }).click()
     await page.getByText('HEAD → 暂存快照', { exact: true }).last().click()
     await workspace.getByText('暂无暂存的接口改动', { exact: true }).waitFor()
     await workspace.getByText('暂无相关暂存', { exact: true }).waitFor()
@@ -252,11 +270,11 @@ export async function verifyRPCContractReviewWorkspace(page, { assert, assertNoH
     await workspace.getByText('暂无暂存的接口改动', { exact: true }).waitFor()
     assert.equal(new URL(page.url()).searchParams.get('contractRange'), 'staged')
 
-    await workspace.locator('.erp-dev-rpc-review__toolbar .ant-select-selector').click()
+    await workspace.getByRole('button', { name: /^比较范围：/u }).click()
     await page.getByText('HEAD → 工作区', { exact: true }).last().click()
     await workspace.getByText(METHOD, { exact: true }).waitFor()
     failRead = true
-    await workspace.getByRole('button', { name: '重新读取', exact: true }).click()
+    await page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '重新读取接口变更', exact: true }).click()
     await workspace.getByText('接口合同检查读取失败', { exact: true }).waitFor()
     failRead = false
     state.noChanges = true
@@ -270,6 +288,7 @@ export async function verifyRPCContractReviewWorkspace(page, { assert, assertNoH
     assert.deepEqual(await files.locator('dd').allTextContents(), ['1', '1', '0'])
     await expect(files).not.toContainText('server/docs/api.md')
     await page.setViewportSize({ width: 760, height: 900 })
+    await waitForFiniteAnimations(page)
     await assertNoHorizontalOverflow(page, '窄窗口接口检查与暂存统计')
     await page.setViewportSize({ width: 1280, height: 900 })
 
@@ -288,8 +307,8 @@ export async function verifyRPCContractReviewWorkspace(page, { assert, assertNoH
     await page.getByRole('tab', { name: '本次验证', exact: true }).click()
     await page.waitForURL((url) => url.pathname === '/__dev/quality')
     await verification.getByRole('group', { name: '验证路径', exact: true }).waitFor()
-    await navigation.getByRole('link', { name: '接口与数据', exact: true }).click()
-    await page.getByRole('button', { name: '查看本轮变更', exact: true }).click()
+    await page.getByRole('tab', { name: '接口变更', exact: true }).click()
+    await expect(page.getByRole('tab', { name: '接口变更', exact: true })).toHaveAttribute('aria-selected', 'true')
     await workspace.getByText('本轮无接口合同变化', { exact: true }).waitFor()
     assert.equal(new URL(page.url()).pathname, '/__dev/integration')
     assert.equal(starts, 0, '从常驻导航进入不自动启动执行')

@@ -34,7 +34,10 @@ async function readHeaderValue(editor, field) {
 async function assertTaskStepWidth(page, assert, step) {
   await waitForFiniteAnimations(page)
   const result = await page.locator('.erp-task-action-drawer-root').evaluate(async (root, nextStep) => {
-    const wrapper = root.querySelector('.ant-drawer-content-wrapper')
+    const wrapper = root.closest('.app-side-target')
+    const layout = wrapper.closest('.app-side-layout[data-split-layout="right"]')
+    const divider = layout.querySelector(':scope > .app-split-divider')
+    const available = layout.getBoundingClientRect().width - divider.getBoundingClientRect().width
     const strip = root.querySelector('[aria-label="任务处理步骤"]')
     const target = strip.querySelectorAll('[role="tab"]')[nextStep]
     const read = () => {
@@ -54,7 +57,7 @@ async function assertTaskStepWidth(page, assert, step) {
       }
       requestAnimationFrame(sample)
     })
-    return { before, frames, reduced, expected: nextStep === 1 ? innerWidth - 24 : Math.min(720, innerWidth - 24), selected: target.getAttribute('aria-selected') }
+    return { before, frames, reduced, expected: Math.round(available * (nextStep === 1 ? 0.6 : 0.45)), selected: target.getAttribute('aria-selected') }
   }, step)
   assert.equal(result.selected, 'true')
   assert.ok(result.frames.every((frame) => frame.mounted && Math.abs(frame.right - result.before.right) <= 1), 'resizing retains the drawer and navigation with a fixed right edge')
@@ -63,14 +66,14 @@ async function assertTaskStepWidth(page, assert, step) {
   const high = Math.max(result.before.width, result.expected)
   if (high - low > 2) {
     const intermediate = result.frames.some((frame) => frame.width > low + 1 && frame.width < high - 1)
-    assert.equal(intermediate, !result.reduced, 'width animates between steps and respects reduced motion')
+    assert.equal(intermediate, false, '分栏按用途直接切换到约定比例，避免中间宽度反复挤压表单')
   }
   return result
 }
 
 async function assertEditorFooter(page, name, assert, path, outputDir) {
   await waitForFiniteAnimations(page)
-  const footer = page.locator('.erp-task-action-drawer .ant-drawer-footer')
+  const footer = page.locator('.erp-task-action-drawer .app-panel-footer')
   const metrics = await footer.locator('button,[role="status"]').evaluateAll((nodes) => nodes.filter((node) => node.getBoundingClientRect().width > 0).map((node) => ({ text: node.textContent, tag: node.tagName, ...node.getBoundingClientRect().toJSON() })))
   const centers = metrics.map((item) => item.y + item.height / 2)
   const readonly = await page.locator('.erp-bom-editor:visible').getAttribute('data-readonly') === 'true'
@@ -136,7 +139,7 @@ async function assertTaskFormTabNavigation(page, editor, outputDir, path, assert
   const original = await note.inputValue()
   await note.fill('任务内长备注的阅读与恢复\n'.repeat(60))
   const identity = await tabs.elementHandle()
-  const scroller = page.locator('.erp-task-action-drawer .ant-drawer-body')
+  const scroller = page.locator('.erp-task-action-drawer .app-panel-body')
   await scroller.evaluate((node) => { node.scrollTop = 0 })
   const area = await scroller.boundingBox()
   await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2)
@@ -144,8 +147,8 @@ async function assertTaskFormTabNavigation(page, editor, outputDir, path, assert
   await page.waitForFunction((node) => node.scrollTop > 300, await scroller.elementHandle())
   const geometry = await tabs.evaluate((node) => {
     const page = node.closest('[data-business-form-page]')
-    const scroller = page.closest('.ant-drawer-body')
-    const taskNavigation = scroller.closest('.erp-task-action-drawer').querySelector('.ant-drawer-header .erp-task-action-drawer__navigation')
+    const scroller = page.closest('.app-panel-body')
+    const taskNavigation = scroller.closest('.erp-task-action-drawer').querySelector('.app-panel-header .erp-task-action-drawer__navigation')
     const workspaceNavigation = page.closest('[data-business-editor-workspace]').querySelector('[data-business-editor-navigation]')
     return { top: node.getBoundingClientRect().top, fixedBottom: Math.max(taskNavigation.getBoundingClientRect().bottom, workspaceNavigation.getBoundingClientRect().bottom), scrollTop: scroller.scrollTop }
   })
@@ -219,7 +222,9 @@ menus: [
           return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: { source_access: { applicable: true, resolved: true, allowed: true }, actions: [{ action_key: 'complete', allowed: true, owner_role_matched: true, required_permission: 'sales_order.engineering.update' }] } } } })
         }) }
         record = { id: 2, product_id: 1, status: 'DRAFT', edit_version: 2000000000000, ...HEADERS, print_date: 1793030400, item_count: 1, items: [{ id: 11, bom_header_id: 2, material_id: 1, unit_id: 1, quantity: '0.125', loss_rate: '0.03', position: '身体', piece_count: '2', process_base: '贴衬', process_method: '车缝', note: '原材料明细' }] }
-        files = []
+        files = definition.entry === 'mobile'
+          ? [{ id: 8010, owner_type: 'bom_header', owner_id: 2, attachment_type: 'evidence', file_name: '只读工艺说明.txt', mime_type: 'text/plain', file_size: 128 }]
+          : []
         calls = []
         uploads = 0
         await page.route('**/rpc/bom', async (route) => {
@@ -277,8 +282,11 @@ menus: [
         if (definition.entry === 'task') await assertEditorFooter(page, `task-editor-bom-${definition.key}-pristine`, assert, path, outputDir)
         await page.screenshot({ path: path.join(outputDir, `task-editor-bom-${definition.key}-editing.png`) })
         if (definition.entry === 'task') {
-          const geometry = await page.locator('.ant-drawer-content-wrapper:visible').evaluate((node) => ({ width: node.getBoundingClientRect().width, viewport: innerWidth }))
-          assert.ok(geometry.width >= geometry.viewport - 25, 'complex editors receive the available desktop workspace')
+          const geometry = await page.locator('.erp-task-action-drawer-root .app-panel-frame:visible').evaluate((node) => ({
+            width: node.getBoundingClientRect().width,
+            available: node.closest('.app-side-target').clientWidth,
+          }))
+          assert.equal(geometry.width, geometry.available, 'BOM 编辑器占满任务办理分栏的可用宽度')
           await editor.getByRole('heading', { name: definition.readonly ? /查看 BOM 版本/u : /编辑 BOM 草稿/u }).waitFor()
         }
         const navigation = editor.getByRole('navigation', { name: '表单分区', exact: true })
@@ -287,22 +295,24 @@ menus: [
         assert.deepEqual(await navigation.locator('.erp-business-form-page__section-links button').allTextContents(), sections, 'all entries use the original complete BOM directory')
         await writeFile(path.join(outputDir, `task-editor-bom-${definition.key}-editor-structure.json`), JSON.stringify(await describeVisibleEditor(editor), null, 2))
         if (definition.entry !== 'business') {
+          // 在短视口实测定位和返回，紧凑表单在高屏可能整页可见。
+          if (definition.entry === 'task') await page.setViewportSize({ ...page.viewportSize(), height: 800 })
           const workspace = page.locator('[data-business-editor-workspace]')
           assert.equal(await workspace.locator('[data-business-form-page]').filter({ visible: true }).count(), 1, 'one complete editor is presented at a time')
           assert.equal(await workspace.locator('.erp-business-form-page__header').filter({ visible: true }).count(), 1, 'editor chrome is not nested')
           const instance = await editor.elementHandle()
-          if (definition.entry === 'task') await navigation.getByRole('button', { name: '订单与制表资料', exact: true }).click()
+          if (await navigation.getByRole('button', { name: '订单与制表资料', exact: true }).isVisible()) await navigation.getByRole('button', { name: '订单与制表资料', exact: true }).click()
           else {
             await navigation.locator('.erp-business-form-page__section-picker .ant-select-selector').click()
             await page.getByRole('option', { name: '订单与制表资料', exact: true }).click()
           }
           await waitForFiniteAnimations(page)
           const position = await editor.getByLabel('备品', { exact: true }).evaluate((node) => {
-            const scroller = node.closest('.mobile-role-tasks-page__detail-main, .ant-drawer-body')
+            const scroller = node.closest('.mobile-role-tasks-page__detail-main, .app-panel-body')
             const workspaceNavigation = node.closest('[data-business-editor-workspace]').querySelector('[data-business-editor-navigation]')
             const picker = node.closest('[data-business-form-page]').querySelector('.erp-business-form-page__section-picker')
             const r = node.getBoundingClientRect()
-            const footer = document.querySelector('.mobile-task-action-footer, .ant-drawer-footer')
+            const footer = document.querySelector('.mobile-task-action-footer, .app-panel-footer')
             return { top: r.top, bottom: r.bottom, fixedBottom: workspaceNavigation.getBoundingClientRect().bottom + (picker.getClientRects().length ? picker.closest('nav').offsetHeight : 0), height: innerHeight, footerTop: footer?.getBoundingClientRect().top ?? innerHeight, scrollTop: scroller.scrollTop }
           })
           assert.ok(position.scrollTop > 0 && position.top >= position.fixedBottom && position.bottom <= position.height, 'the original section navigation reaches actual fields below the fixed controls')
@@ -313,7 +323,7 @@ menus: [
           if (definition.entry === 'task') {
             const compact = await assertTaskStepWidth(page, assert, 0)
             const expanded = await assertTaskStepWidth(page, assert, 1)
-            const restoredScroll = await page.locator('.erp-task-action-drawer .ant-drawer-body').evaluate((node) => node.scrollTop)
+            const restoredScroll = await page.locator('.erp-task-action-drawer .app-panel-body').evaluate((node) => node.scrollTop)
             assert.ok(Math.abs(restoredScroll - position.scrollTop) <= 1, 'returning to the full editor restores its section position')
             await writeFile(path.join(outputDir, `task-editor-bom-${definition.key}-width-motion.json`), JSON.stringify({ compact, expanded, restoredScroll }, null, 2))
             if (definition.key === 'task') {
@@ -328,7 +338,7 @@ menus: [
           }
           assert.equal(await editor.evaluate((node, previous) => node === previous, instance), true, 'task steps preserve the complete editor instance')
           assert.equal(await readBOMVersion(editor), HEADERS.version)
-          if (definition.entry === 'task') await navigation.getByRole('button', { name: '版本信息', exact: true }).click()
+          if (await navigation.getByRole('button', { name: '版本信息', exact: true }).isVisible()) await navigation.getByRole('button', { name: '版本信息', exact: true }).click()
           else {
             await navigation.locator('.erp-business-form-page__section-picker .ant-select-selector').click()
             await page.getByRole('option', { name: '版本信息', exact: true }).click()
@@ -347,6 +357,7 @@ menus: [
           ))
           assert.equal(unexpected.length, 0, `只读页只保留滚动和附件分类，业务字段仍不可编辑：${JSON.stringify(unexpected.slice(0, 8))}`)
           const attachments = await visibleAttachments(editor)
+          if (definition.entry === 'mobile') await attachments.getByText('只读工艺说明.txt', { exact: true }).waitFor()
           assert.equal(await attachments.getByRole('button', { name: '选择附件', exact: true }).count(), 0)
           assert.deepEqual(calls, [])
           assert.equal(uploads, 0)

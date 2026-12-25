@@ -24,9 +24,12 @@ const attachmentRpc = new JsonRpc({
   authScope: AUTH_SCOPE.ADMIN,
 })
 
-export async function uploadBusinessAttachment(params = {}) {
+export async function uploadBusinessAttachment(params = {}, { signal, onUploadProgress } = {}) {
   assertBusinessAttachmentUploadParams(params)
-  const result = await attachmentRpc.call(RpcMethod.attachment.UPLOAD_ATTACHMENT, params)
+  const result = await attachmentRpc.call(RpcMethod.attachment.UPLOAD_ATTACHMENT, params, {
+    signal,
+    onUploadProgress,
+  })
   return requireRpcEntity(
     result,
     'attachment',

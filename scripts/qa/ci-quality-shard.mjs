@@ -327,8 +327,8 @@ export async function runCiQualityShard({
   try {
     if (shard === "node") {
       await runProcess(
-        "pnpm",
-        ["--dir", "web", "install", "--frozen-lockfile", "--offline"],
+        "bash",
+        ["scripts/qa/ci-pnpm-install.sh"],
         {
           cwd: root,
           env: childEnv,

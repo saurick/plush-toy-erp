@@ -188,6 +188,46 @@ func (d *jsonrpcDispatcher) handleQuality(
 			}
 		}
 		return id, qualityInspectionResult(ctx, d, item, err), nil
+	case "list_quality_worklist":
+		if res := d.RequireAdminPermission(ctx, biz.PermissionQualityInspectionRead); res != nil {
+			return id, res, nil
+		}
+		if !jsonRPCParamsAllowed(pm, "inspection_group", "include_status_counts", "include_superseded", "status", "result", "keyword", "gate_code", "date_from", "date_to", "limit", "offset", "purchase_receipt_id", "material_id", "warehouse_id", "inventory_lot_id", "supplier_id") {
+			return id, invalidParamResult(), nil
+		}
+		for _, key := range []string{"purchase_receipt_id", "material_id", "warehouse_id", "inventory_lot_id", "supplier_id"} {
+			if _, valid := getOptionalJSONRPCPositiveInt(pm, key); !valid {
+				return id, invalidParamResult(), nil
+			}
+		}
+		filter, ok := qualityInspectionFilterFromParams(pm)
+		if !ok {
+			return id, invalidParamResult(), nil
+		}
+		group := getString(pm, "inspection_group")
+		filter.SupplierID = getInt(pm, "supplier_id", 0)
+		if filter.SupplierID > 0 {
+			if res := d.RequireAdminPermission(ctx, biz.PermissionSupplierRead); res != nil {
+				return id, res, nil
+			}
+		}
+		filter.GateCode = getString(pm, "gate_code")
+		counts, ok := getOptionalJSONRPCBool(pm, "include_status_counts")
+		if !ok || group == "" {
+			return id, invalidParamResult(), nil
+		}
+		groups, res := d.qualityWorklistGroups(ctx)
+		if res != nil {
+			return id, res, nil
+		}
+		items, total, statuses, pending, err := d.inventoryUC.ListQualityWorklist(ctx, filter, groups, group, counts != nil && *counts)
+		if errors.Is(err, biz.ErrForbidden) {
+			return id, &v1.JsonrpcResult{Code: errcode.PermissionDenied.Code, Message: errcode.PermissionDenied.Message}, nil
+		}
+		if err != nil {
+			return id, d.mapQualityError(ctx, err), nil
+		}
+		return id, okData(map[string]any{"quality_inspections": qualityInspectionsToAny(items), "total": total, "limit": normalizedBusinessListLimit(pm), "offset": normalizedOffset(pm), "status_counts": businessStatusCountsToAny(statuses), "pending_counts": businessStatusCountsToAny(pending)}), nil
 	case "list_quality_inspections":
 		if res := d.RequireAdminPermission(ctx, biz.PermissionQualityInspectionRead); res != nil {
 			return id, res, nil
@@ -631,7 +671,7 @@ func (d *jsonrpcDispatcher) qualityErrorResult(ctx context.Context, err error) *
 	case errors.Is(err, biz.ErrProductionWIPQualityGateIncomplete):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "前置质量关口尚未通过，不能越级办理当前检验"}
 	case errors.Is(err, biz.ErrShipmentReleaseAlreadySubmitted):
-		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该出货单已提交放行，不能再新增出货前检验"}
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该出货单已提交放行，不能再发起客户出货验货"}
 	case errors.Is(err, biz.ErrBadParam):
 		l.Warnf("[quality] invalid param err=%v", err)
 		return invalidParamResult()
@@ -722,4 +762,41 @@ func positiveIntToAny(value int) any {
 		return nil
 	}
 	return value
+}
+
+func (d *jsonrpcDispatcher) qualityWorklistGroups(ctx context.Context) ([]string, *v1.JsonrpcResult) {
+	sources := []struct {
+		method, module string
+		groups         []string
+	}{
+		{"list_quality_inspections", "purchase_receipts", []string{biz.QualityInspectionTypeIncoming}},
+		{"list_outsourcing_return_quality_inspections", "outsourcing_orders", []string{biz.QualityInspectionTypeOutsourcingReturn}},
+		{"list_production_stage_quality_inspections", "production_orders", []string{biz.QualityGroupProcess, biz.QualityGroupFinal}},
+		{"list_finished_goods_quality_inspections", "shipments", []string{biz.QualityInspectionTypeFinishedGoods}},
+	}
+	var modules, groups []string
+	for _, src := range sources {
+		modules = append(modules, src.module)
+	}
+	key, err := runtimeCustomerKey("")
+	if err != nil {
+		return nil, d.mapCustomerConfigError(ctx, err)
+	}
+	readable, err := d.customerConfigUC.QualityReadableModules(ctx, key, modules)
+	if err != nil {
+		return nil, d.mapCustomerConfigError(ctx, err)
+	}
+	for _, src := range sources {
+		if !readable[src.module] {
+			continue
+		}
+		if denied := d.requireSourceActionReadPermissions(ctx, "quality", src.method); denied != nil {
+			if denied.Code == errcode.PermissionDenied.Code {
+				continue
+			}
+			return nil, denied
+		}
+		groups = append(groups, src.groups...)
+	}
+	return groups, nil
 }

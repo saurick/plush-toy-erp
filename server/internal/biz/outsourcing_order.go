@@ -146,6 +146,7 @@ type OutsourcingOrderWithItems struct {
 }
 
 type OutsourcingOrderFilter struct {
+	ContractKind    string
 	Keyword         string
 	SupplierID      int
 	LifecycleStatus string
@@ -575,6 +576,9 @@ func normalizeOutsourcingOrderItemFields(in OutsourcingOrderItemMutation) (Outso
 }
 
 func normalizeOutsourcingOrderFilter(in OutsourcingOrderFilter) (OutsourcingOrderFilter, error) {
+	if in.ContractKind != "" && in.ContractKind != "ordinary" && in.ContractKind != "stage" {
+		return OutsourcingOrderFilter{}, ErrBadParam
+	}
 	in.Keyword = strings.TrimSpace(in.Keyword)
 	in.LifecycleStatus = strings.ToLower(strings.TrimSpace(in.LifecycleStatus))
 	var scopeOK bool

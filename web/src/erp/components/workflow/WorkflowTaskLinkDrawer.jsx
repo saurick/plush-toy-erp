@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { LeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Spin } from 'antd'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import { isReadAccessDenied } from '@/common/consts/errorCodes'
 import { RpcErrorCode } from '@/common/consts/errorCodes.generated.js'
@@ -146,7 +146,7 @@ export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, mobi
     </li>
   )
   return (
-    <Drawer
+    <AppPanel
       sidePanel={{ purpose: 'task-link' }}
       title="任务链"
       open={open}
@@ -180,6 +180,6 @@ export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, mobi
           {!mobile && data.truncated && <Button loading={appending} disabled={opening} onClick={append}>继续加载关联任务</Button>}
         </div>
       )}
-    </Drawer>
+    </AppPanel>
   )
 }

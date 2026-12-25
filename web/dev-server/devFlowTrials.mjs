@@ -220,7 +220,7 @@ export async function verifyCycle(root, op) {
   )
   assert.deepEqual(
     steps.filter((s) => s.batchID === execution.newBatchID && s.gate).map((s) => s.gate),
-    ['FINISHED_GOODS', 'NEEDLE', 'SAMPLING']
+    ['FINISHED_GOODS', 'SAMPLING']
   )
   return {
     runID: report.runID,
@@ -329,7 +329,7 @@ export function localFlowRequest(req, localWorkbench) {
 export function createFlowHandler({ root, localWorkbench, testingService, sendJson, readStructureHash }) {
   return async (req, res, url) => {
     const fail = (status, message) => sendJson(res, status, { status: 'failed', message })
-    if (!localFlowRequest(req, localWorkbench)) return fail(403, '请在本机独立效能工作台打开')
+    if (!localFlowRequest(req, localWorkbench)) return fail(403, '请在本机独立控制台打开')
     if (req.method !== 'GET') {
       res.setHeader('Allow', 'GET')
       return fail(405, '这里只能查阅已有方案与试跑记录。')

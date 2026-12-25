@@ -13,7 +13,8 @@ export default function AnchoredControlPopover({ classNames, afterOpenChange, ..
     frame.current = window.requestAnimationFrame(() => {
       const { nativeElement: trigger, popupElement: popup } = overlay.current ?? {}
       if (!trigger || !popup?.offsetWidth) return
-      const anchor = trigger.getBoundingClientRect()
+      // 组合按钮用整组对齐面板，尖角仍指向打开面板的按钮。
+      const anchor = (trigger.querySelector('[aria-haspopup="dialog"]') || trigger).getBoundingClientRect()
       const surface = popup.getBoundingClientRect()
       const scale = surface.width / popup.offsetWidth
       if (scale > 0) {

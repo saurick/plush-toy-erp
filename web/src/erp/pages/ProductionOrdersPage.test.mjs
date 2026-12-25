@@ -166,7 +166,7 @@ test('production order core actions stay stable while record-specific readers us
 })
 
 test('production order release explains the atomic scheduling handoff', () => {
-  assert.match(page, /生产订单已发布，排产确认已进入 PMC 待办/u)
+  assert.match(page, /生产订单已发布，排产确认已交给计划人员（PMC）/u)
   assert.match(page, /routeWithQuery\('\/erp\/task-board'/u)
   assert.match(page, /source: 'production-orders'/u)
   assert.match(page, /q: order\.order_no/u)
@@ -332,9 +332,9 @@ test('production help and completion form explain route order and warehouse inbo
   assert.match(page, /helpKey="production-orders"/u)
   assert.match(steps, /布料加工、车缝、手工、包装/u)
   assert.match(steps, /打开「物料齐套」查看还需领、可领库存和缺口/u)
-  assert.match(steps, /仓库从原领料办理余料退仓，并按成品记录办理成品入库/u)
-  assert.match(steps, /成品完成检验、查货与包装后再发货/u)
-  assert.match(completionModal, /仓库按已完成手工的批次登记收仓/u)
+  assert.match(steps, /仓库可从原领料办理余料退仓。成品按批质检放行后入库/u)
+  assert.match(steps, /质检放行后入库，完成查货与包装后再发货/u)
+  assert.match(completionModal, /仓库按质检已放行的手工批次登记收仓/u)
   assert.match(completionModal, /核对实收后确认入库并增加成品库存/u)
   assert.match(completionFlow, /请核对并确认成品入库/u)
 })

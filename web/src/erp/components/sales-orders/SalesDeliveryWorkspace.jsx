@@ -2,7 +2,7 @@ import React, { useCallback, useRef } from 'react'
 import { Alert, Button, Space, Spin, Tag } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import Drawer from '@/common/components/drawer/AppDrawer'
+import AppPanel from '@/common/components/layout/AppPanel'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import AppTable from '@/common/components/table/AppTable'
 import { getWorkflowTaskOwnerRoleLabel } from '../../utils/workflowTaskBoard.mjs'
@@ -37,7 +37,7 @@ function DeliveryMilestone({ milestone }) {
 function MobileDeliveryLines({ data, mobileList, active }) {
   const scrollRef = useRef(null)
   const setList = useCallback((node) => {
-    scrollRef.current = node?.closest('.ant-drawer-body')
+    scrollRef.current = node?.closest('.app-panel-body')
   }, [])
   if (!data.lines.length) return <Empty description="没有可查看的交付明细" />
   return (
@@ -136,7 +136,7 @@ export default function SalesDeliveryWorkspace({ workspace, onOpenDashboard, onM
       : <DeliveryProgress data={content.data} workspace={workspace} mobile={mobile} />
   if (mobile) {
     return (
-      <Drawer
+      <AppPanel
         open={Boolean(frame)}
         onClose={onMobileClose || workspace.close}
         width="100%"
@@ -146,7 +146,7 @@ export default function SalesDeliveryWorkspace({ workspace, onOpenDashboard, onM
         footer={<Button block onClick={workspace.loadProgress}>刷新交付进度</Button>}
       >
         {body}
-      </Drawer>
+      </AppPanel>
     )
   }
   return (

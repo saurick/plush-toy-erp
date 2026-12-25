@@ -156,11 +156,12 @@ type BOMRepo interface {
 }
 
 type BOMUsecase struct {
-	repo BOMRepo
+	exportSlots chan struct{}
+	repo        BOMRepo
 }
 
 func NewBOMUsecase(repo BOMRepo) *BOMUsecase {
-	return &BOMUsecase{repo: repo}
+	return &BOMUsecase{repo: repo, exportSlots: make(chan struct{}, WorkbookExportConcurrency)}
 }
 
 func (uc *BOMUsecase) SaveBOMWithItems(ctx context.Context, id int, in *BOMVersionMutation, items []*BOMItemSaveMutation) (*BOMVersionDetail, error) {

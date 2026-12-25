@@ -1,7 +1,6 @@
-export function shouldUseDirectFilterChoices({ options = [], mode, showSearch, onSearch, labelInValue, allowClear }) {
+export function shouldUseDirectFilterChoices({ options = [], mode, showSearch, onSearch, labelInValue }) {
   if (mode || showSearch || onSearch || labelInValue) return false
-  const count = options.length + (allowClear && !options.some((option) => option.value == null || option.value === '') ? 1 : 0)
-  return count >= 2 && options.every((option) => !option.options && typeof option.label === 'string')
+  return options.length > 0 && options.every((option) => !option.options && typeof option.label === 'string')
 }
 
 // A bookmarked text query remains clearable until the user selects an exact value.

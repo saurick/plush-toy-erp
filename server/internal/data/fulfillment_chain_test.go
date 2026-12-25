@@ -149,36 +149,6 @@ func testFulfillmentArrivalThroughFinishedGoodsInbound(t *testing.T, f productio
 		if err != nil {
 			t.Fatal(err)
 		}
-		if code == biz.ProductionWIPOperationHandwork {
-			assertFulfillmentTask(t, ctx, f.client, "production_completion", current.ID, "ready", biz.WarehouseRoleKey)
-			lotNo := "FG-HANDOFF"
-			completion, err = facts.CreateProductionCompletionFromOrder(ctx, &biz.ProductionCompletionFromOrderCreate{FactNo: "FG-RECEIPT-HANDOFF", ProductionOrderID: wip.ProductionOrderID, ProductionOrderItemID: current.ProductionOrderItemID, ProductionWIPBatchID: current.ID, WarehouseID: finishedWarehouse.ID, NewLotNo: &lotNo, Quantity: current.Quantity, IdempotencyKey: "chain-completion"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			assertFulfillmentTask(t, ctx, f.client, "production_completion", current.ID, "done", biz.WarehouseRoleKey)
-			assertFulfillmentTask(t, ctx, f.client, "production_inbound", completion.ID, "ready", biz.WarehouseRoleKey)
-			assertChainTxnCount(2)
-			if _, err = facts.CancelPostedProductionFact(ctx, operationalFactStatusMutation(completion.ID, completion.Version, f.actorID, "更正收仓数量")); err != nil {
-				t.Fatal(err)
-			}
-			assertFulfillmentTask(t, ctx, f.client, "production_completion", current.ID, "ready", biz.WarehouseRoleKey)
-			completion, err = facts.CreateProductionCompletionFromOrder(ctx, &biz.ProductionCompletionFromOrderCreate{FactNo: "FG-RECEIPT-CORRECTED", ProductionOrderID: wip.ProductionOrderID, ProductionOrderItemID: current.ProductionOrderItemID, ProductionWIPBatchID: current.ID, WarehouseID: finishedWarehouse.ID, LotID: completion.LotID, Quantity: current.Quantity, IdempotencyKey: "chain-corrected-completion"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			completion, err = facts.PostProductionFact(ctx, operationalFactStatusMutation(completion.ID, completion.Version, f.actorID, ""))
-			if err != nil {
-				t.Fatal(err)
-			}
-			assertFulfillmentTask(t, ctx, f.client, "production_inbound", completion.ID, "done", biz.WarehouseRoleKey)
-			assertChainTxnCount(3)
-			readiness, err := productionFinishedGoodsReadiness(ctx, f.client, biz.InventoryBalanceKey{SubjectType: completion.SubjectType, SubjectID: completion.SubjectID, ProductSkuID: completion.ProductSkuID, WarehouseID: completion.WarehouseID, LotID: completion.LotID, UnitID: completion.UnitID})
-			if err != nil || !readiness.PendingInspection.Equal(current.Quantity) || !readiness.PendingPackaging.IsZero() {
-				t.Fatalf("inbound before quality readiness=%+v err=%v", readiness, err)
-			}
-		}
-
 		for {
 			pending, err := f.client.QualityInspection.Query().Where(qualityinspection.ProductionWipBatchID(current.ID), qualityinspection.Status(biz.QualityInspectionStatusDraft)).All(ctx)
 			if err != nil {
@@ -208,6 +178,36 @@ func testFulfillmentArrivalThroughFinishedGoodsInbound(t *testing.T, f productio
 		if current.Status != biz.ProductionWIPStatusAccepted {
 			t.Fatalf("%s not accepted: %s", code, current.Status)
 		}
+		if code == biz.ProductionWIPOperationHandwork {
+			assertFulfillmentTask(t, ctx, f.client, "production_completion", current.ID, "ready", biz.WarehouseRoleKey)
+			lotNo := "FG-HANDOFF"
+			completion, err = facts.CreateProductionCompletionFromOrder(ctx, &biz.ProductionCompletionFromOrderCreate{FactNo: "FG-RECEIPT-HANDOFF", ProductionOrderID: wip.ProductionOrderID, ProductionOrderItemID: current.ProductionOrderItemID, ProductionWIPBatchID: current.ID, WarehouseID: finishedWarehouse.ID, NewLotNo: &lotNo, Quantity: current.Quantity, IdempotencyKey: "chain-completion"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertFulfillmentTask(t, ctx, f.client, "production_completion", current.ID, "done", biz.WarehouseRoleKey)
+			assertFulfillmentTask(t, ctx, f.client, "production_inbound", completion.ID, "ready", biz.WarehouseRoleKey)
+			assertChainTxnCount(2)
+			if _, err = facts.CancelPostedProductionFact(ctx, operationalFactStatusMutation(completion.ID, completion.Version, f.actorID, "更正收仓数量")); err != nil {
+				t.Fatal(err)
+			}
+			assertFulfillmentTask(t, ctx, f.client, "production_completion", current.ID, "ready", biz.WarehouseRoleKey)
+			completion, err = facts.CreateProductionCompletionFromOrder(ctx, &biz.ProductionCompletionFromOrderCreate{FactNo: "FG-RECEIPT-CORRECTED", ProductionOrderID: wip.ProductionOrderID, ProductionOrderItemID: current.ProductionOrderItemID, ProductionWIPBatchID: current.ID, WarehouseID: finishedWarehouse.ID, LotID: completion.LotID, Quantity: current.Quantity, IdempotencyKey: "chain-corrected-completion"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			completion, err = facts.PostProductionFact(ctx, operationalFactStatusMutation(completion.ID, completion.Version, f.actorID, ""))
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertFulfillmentTask(t, ctx, f.client, "production_inbound", completion.ID, "done", biz.WarehouseRoleKey)
+			assertChainTxnCount(3)
+			readiness, err := productionFinishedGoodsReadiness(ctx, f.client, biz.InventoryBalanceKey{SubjectType: completion.SubjectType, SubjectID: completion.SubjectID, ProductSkuID: completion.ProductSkuID, WarehouseID: completion.WarehouseID, LotID: completion.LotID, UnitID: completion.UnitID})
+			if err != nil || !readiness.PendingInspection.IsZero() || !readiness.PendingPackaging.Equal(current.Quantity) {
+				t.Fatalf("inbound after quality readiness=%+v err=%v", readiness, err)
+			}
+		}
+
 		if index < 3 {
 			kind, role := "production_transfer", biz.ProductionRoleKey
 			if code == biz.ProductionWIPOperationHandwork {

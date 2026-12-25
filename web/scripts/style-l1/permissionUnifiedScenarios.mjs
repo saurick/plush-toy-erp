@@ -1,6 +1,24 @@
 import assert from 'node:assert/strict'
+import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { confirmRoleSettings } from './permissionAssertions.mjs'
+
+// 普通管理员可维护其他业务岗位，自己使用的岗位只读。
+const pmcAdmin = {
+  is_super_admin: false,
+  roles: [{ role_key: 'pmc', name: 'PMC' }],
+  permissions: Object.values(PermissionCode).filter((key) =>
+    key.startsWith('system.') || key.startsWith('customer_config.')
+  ),
+}
+
+async function selectReadOnlyRole(page) {
+  const cards = page.locator('.erp-role-template-card')
+  assert.equal(await cards.filter({ hasText: '系统管理员' }).count(), 0)
+  await cards.filter({ hasText: 'PMC' }).click()
+  await page.locator('.erp-role-center-detail__identity').getByText('只读', { exact: true }).waitFor()
+  assert.equal(await page.locator('.erp-permission-section--roles .ant-alert:visible').count(), 0)
+}
 
 async function observeSlidingNav(
   page,
@@ -98,6 +116,23 @@ export function createPermissionUnifiedScenarios({
         })
         await current('field').waitFor()
         const initial = await readSelection(page)
+        await page.getByText('销售单价、折扣和金额', { exact: true }).waitFor()
+        const filters = page.getByRole('group', { name: '筛选岗位功能' })
+        for (const [name, hint, explanation] of [
+          ['敏感操作', '审批、冲销', '开关只筛选列表'],
+          ['本次变更', '仅未保存', '系统操作记录 → 岗位设置变更'],
+        ]) {
+          await filters.getByText(hint, { exact: true }).waitFor()
+          const help = filters.getByRole('button', { name: `查看${name}说明` })
+          await help.click()
+          await page.locator('.erp-supplemental-help-content:visible').getByText(explanation).waitFor()
+          await help.press('Escape')
+          assert.equal(await filter(name).isChecked(), false)
+        }
+        await filter('本次变更').click()
+        await page.getByText(/暂无未保存的功能变更/).waitFor()
+        await filter('本次变更').click()
+        assert.deepEqual(await readSelection(page), initial)
         const warehouse = directory.getByRole('button', { name: /^仓储，/ })
         await warehouse.click()
         await current('warehouse').waitFor()
@@ -125,11 +160,18 @@ export function createPermissionUnifiedScenarios({
         await filter('敏感操作').click()
         assert.equal(await page.locator('.erp-permission-row').count(), 1)
         await page.getByRole('button', { name: '保存岗位设置', exact: true }).click()
-        await drawer.getByText(/自动补齐入口/).first().waitFor()
-        assert.equal(await drawer.locator('.erp-role-review__change').count(), 2)
+        await drawer.locator('.erp-role-review__change').getByText(/自动补齐入口/).waitFor()
+        assert.equal(await drawer.getByText(/本次操作记录/).count(), 0)
+        await drawer.getByText(/系统操作记录/).waitFor()
+        const additions = drawer.getByRole('list', { name: '功能差异' }).getByRole('listitem')
+        assert.equal(await additions.count(), 2)
+        assert.equal(await additions.getByText('新增', { exact: true }).count(), 2)
+        await additions.filter({ hasText: '确认应收' }).getByText('敏感操作').waitFor()
+        await page.screenshot({ path: 'output/playwright/style-l1/permission-review-linked.png' })
         assert.equal(writes, 0, '核对不应保存')
-        await drawer.getByRole('button', { name: '撤销调整：查看应收' }).click()
+        await drawer.getByRole('button', { name: '还原：查看应收' }).click()
         await drawer.getByText('暂无功能差异').waitFor()
+        assert.equal(await drawer.getByRole('button', { name: '全部还原' }).count(), 0)
         assert(await drawer.getByRole('button', { name: '确认保存' }).isDisabled())
         await drawer.getByRole('button', { name: '继续编辑' }).click()
         await page.getByRole('button', { name: '清除筛选', exact: true }).click()
@@ -139,8 +181,8 @@ export function createPermissionUnifiedScenarios({
         await current('field').waitFor()
         await check('查看财务结算字段').check()
         await page.getByRole('button', { name: '保存岗位设置', exact: true }).click()
-        await drawer.getByRole('button', { name: '撤销全部' }).click()
-        const reset = page.getByRole('dialog', { name: '撤销本次全部调整？', exact: true })
+        await drawer.getByRole('button', { name: '全部还原' }).click()
+        const reset = page.getByRole('dialog', { name: '还原本次全部调整？', exact: true })
         await reset.getByRole('button', { name: '放弃修改', exact: true }).click()
         await drawer.waitFor({ state: 'hidden' })
         assert.deepEqual(await readSelection(page), initial)
@@ -271,6 +313,7 @@ export function createPermissionUnifiedScenarios({
       ...variant,
       path: '/erp/system/permissions',
       auth: 'admin',
+      adminProfile: pmcAdmin,
       verify: async (page) => {
         await page
           .locator('.erp-role-template-card')
@@ -483,14 +526,15 @@ export function createPermissionUnifiedScenarios({
         assert.deepEqual(await readSelection(page), changed)
         assert.equal(await save.isDisabled(), false)
         await enter.click()
-        const request = page.waitForRequest(
-          (req) =>
+        await save.click()
+        const [request] = await Promise.all([
+          page.waitForRequest((req) =>
             req.url().includes('/rpc/admin') &&
             req.postDataJSON()?.method === 'set_role_settings'
-        )
-        await save.click()
-        await confirmRoleSettings(page)
-        const payload = (await request).postDataJSON().params
+          ),
+          confirmRoleSettings(page),
+        ])
+        const payload = request.postDataJSON().params
         assert.deepEqual([...payload.permission_keys].sort(), changed)
         assert.deepEqual(payload.data_scopes, [
           { resource_type: 'warehouse', mode: 'ALL', resource_ids: [] },
@@ -522,10 +566,7 @@ export function createPermissionUnifiedScenarios({
           ''
         )
         await page.getByRole('tab', { name: '岗位设置', exact: true }).click()
-        await page
-          .locator('.erp-role-template-card')
-          .filter({ hasText: '系统管理员' })
-          .click()
+        await selectReadOnlyRole(page)
         await page
           .getByRole('button', { name: '全屏查看', exact: true })
           .click()
@@ -764,6 +805,12 @@ export function createPermissionUnifiedScenarios({
         await page
           .getByRole('button', { name: '保存岗位设置', exact: true })
           .click()
+        const review = page.getByRole('dialog', { name: /本次岗位调整/ })
+        const removal = review.getByRole('listitem').filter({ hasText: '处理对账' })
+        await removal.getByText('撤销', { exact: true }).waitFor()
+        await removal.getByRole('button', { name: '还原：处理对账' }).waitFor()
+        await review.getByText('全部仓库（未变）').waitFor()
+        await assertNoHorizontalOverflow(page, `${variant.name}-review`)
         await confirmRoleSettings(page)
         const payload = (await request).postDataJSON().params
         assert.deepEqual([...payload.permission_keys].sort(), changed)
@@ -924,6 +971,12 @@ export function createPermissionUnifiedScenarios({
           await page
             .getByRole('button', { name: '保存岗位设置', exact: true })
             .click()
+          await review.getByText('仅调整仓库范围，功能权限未变').waitFor()
+          assert.equal(await review.getByRole('button', { name: '全部还原' }).count(), 0)
+          await review.getByText('已保存', { exact: true }).waitFor()
+          await review.getByText('调整后', { exact: true }).waitFor()
+          await review.getByText(/原料仓.*成品仓|成品仓.*原料仓/).waitFor()
+          await review.getByRole('button', { name: '还原仓库范围' }).waitFor()
           await confirmRoleSettings(page)
           await page.locator('.ant-message-error').last().waitFor()
           await page.getByRole('dialog', { name: /本次岗位调整/ })
@@ -1041,10 +1094,12 @@ export function createPermissionUnifiedScenarios({
     })),
     {
       name: 'permission-center-unified-interactions',
-      path: '/erp/system/permissions',
+      path: '/erp/system/permissions?role=admin',
       auth: 'admin',
+      adminProfile: pmcAdmin,
       viewport: { width: 1440, height: 1000 },
       verify: async (page) => {
+        await page.locator('.erp-role-template-card[aria-pressed="true"]').filter({ hasText: '老板' }).waitFor()
         await page
           .locator('.erp-role-template-card')
           .filter({ hasText: '财务' })
@@ -1201,11 +1256,34 @@ export function createPermissionUnifiedScenarios({
           path: 'output/playwright/style-l1/permission-center-unified-accounts.png',
         })
         await page.getByRole('tab', { name: /岗位设置/ }).click()
-        await page
-          .locator('.erp-role-template-card')
-          .filter({ hasText: '系统管理员' })
-          .click()
-        await page.getByText('系统内置岗位只能查看', { exact: true }).waitFor()
+        await page.setViewportSize({ width: 1280, height: 480 })
+        const sidebar = page.locator('.erp-role-center-sidebar')
+        const top = await sidebar.evaluate((node) => node.getBoundingClientRect().top)
+        await selectReadOnlyRole(page)
+        const layout = await sidebar.evaluate((node) => ({
+          top: node.getBoundingClientRect().top,
+          scrollable: node.scrollHeight > node.clientHeight,
+          contained: [...node.querySelectorAll('.erp-role-template-card')].every((card) =>
+            card.querySelector('.erp-role-template-card__meta').getBoundingClientRect().bottom <=
+              card.getBoundingClientRect().bottom + 1),
+        }))
+        assert.deepEqual(layout, { top, scrollable: true, contained: true })
+        for (const name of ['岗位导航', '岗位设置']) {
+          await page.getByRole('tab', { name, exact: true }).click()
+          const current = sidebar.locator('[aria-pressed="true"]')
+          assert.match(await current.innerText(), /PMC/)
+          assert.ok(await current.evaluate((item) => {
+            const list = item.parentElement
+            const box = item.getBoundingClientRect()
+            return box.top >= list.querySelector('.erp-directory-header').getBoundingClientRect().bottom &&
+              box.bottom <= list.getBoundingClientRect().bottom
+          }), `${name} 应完整显示选中的末行岗位`)
+        }
+        await page.setViewportSize({ width: 1440, height: 1000 })
+        const reason = page.getByRole('button', { name: '只读原因与菜单操作说明' })
+        await reason.click()
+        await page.getByText(/当前登录账号正在使用该岗位/).waitFor()
+        await reason.press('Escape')
         await page
           .getByRole('button', { name: '配置数据范围', exact: true })
           .click()

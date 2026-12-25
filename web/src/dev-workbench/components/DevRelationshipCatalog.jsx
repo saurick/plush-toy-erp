@@ -4,8 +4,9 @@ import {
   MenuFoldOutlined,
 } from '@ant-design/icons'
 import { Button } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import SearchInput from '@/common/components/SearchInput'
-import Select from '@/common/components/select/AppSelect'
+import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import Directory, {
   DirectoryGroup,
   DirectoryItem,
@@ -68,6 +69,8 @@ export default function DevRelationshipCatalog({
     <Directory
       className="erp-dev-relations__catalog erp-directory-list"
       id={catalogId}
+      scopeKey={modelCatalog}
+      collapsible={!keyword}
       aria-label={modelCatalog ? '图模型分类' : '项目关系主题'}
       title={
         <strong>
@@ -85,10 +88,8 @@ export default function DevRelationshipCatalog({
       ) : null}
     >
       <div className="erp-dev-relations__catalog-inputs">
-        <Select
+        <FilterChipGroup
           aria-label="关系图目录方式"
-          allowClear={false /* 不可清空：目录需要一种浏览方式。 */}
-          virtual={false}
           value={modelCatalog ? 'models' : 'topics'}
           options={catalogOptions}
           onChange={onModeChange}
@@ -127,16 +128,15 @@ export default function DevRelationshipCatalog({
       {!count ? (
         <div className="erp-dev-relations__catalog-empty">
           没有匹配的目录项。
-          <Button
+          <ToolbarButton
             size="small"
-            type="link"
             onClick={() => {
               setQuery('')
               searchRef.current?.focus()
             }}
           >
             清空搜索
-          </Button>
+          </ToolbarButton>
         </div>
       ) : null}
     </Directory>

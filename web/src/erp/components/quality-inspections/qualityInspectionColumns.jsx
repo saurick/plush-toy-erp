@@ -4,6 +4,7 @@ import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import { statusTagColors } from '../../utils/businessStatusTone.mjs'
 import { QualityInspectionStatus } from '../../../common/consts/statuses.generated.mjs'
 import ProductIdentity from '../master-data/ProductIdentity.jsx'
+import { inspectionGroupLabels } from './qualityInspectionGroups.mjs'
 import { QUALITY_RESULT_OPTIONS } from './qualityInspectionResultOptions.mjs'
 import { QUALITY_STATUS_LABELS, QUALITY_RESULT_LABELS } from '../../utils/qualityInspectionLabels.mjs'
 
@@ -14,6 +15,7 @@ import { businessSubjectLabel, referenceLabel, inventoryLotStatusLabel, productR
 import { getTaskOverviewProducts } from '../../utils/workflowTaskIdentity.mjs'
 
 const { Text } = Typography
+const inspectionSubjectTitle = `产品 / 材料 / ${businessSubjectLabel('WIP')}`
 
 export const QUALITY_INSPECTIONS_MODULE_KEY = 'quality-inspections'
 
@@ -22,25 +24,22 @@ export const QUALITY_RESULT_FILTER_OPTIONS = [
   ...QUALITY_RESULT_OPTIONS,
 ]
 
-export const QUALITY_INSPECTION_TYPE_FILTER_OPTIONS = [
-  { label: '采购来料', value: 'INCOMING' },
-  { label: '委外回货', value: 'OUTSOURCING_RETURN' },
-  { label: '成品检验', value: 'FINISHED_GOODS' },
-  { label: '生产分段质检', value: 'PRODUCTION_STAGE' },
-]
-
+// FINISHED_GOODS 在检验类型中指向出货单，在生产关口中指向手工完工批次。
 export const QUALITY_INSPECTION_TYPE_LABELS = Object.freeze({
   INCOMING: '采购来料',
-  OUTSOURCING_RETURN: '委外回货',
-  FINISHED_GOODS: '成品检验',
+  OUTSOURCING_RETURN: inspectionGroupLabels.OUTSOURCING_RETURN,
+  FINISHED_GOODS: inspectionGroupLabels.FINISHED_GOODS,
   PRODUCTION_STAGE: '生产分段质检',
 })
+
+export const QUALITY_INSPECTION_TYPE_FILTER_OPTIONS = Object.entries(
+  QUALITY_INSPECTION_TYPE_LABELS
+).map(([value, label]) => ({ value, label }))
 
 export const QUALITY_PRODUCTION_GATE_LABELS = Object.freeze({
   CUT_PIECE: '裁片检验',
   SHELL: '皮套检验',
-  FINISHED_GOODS: '成品检验',
-  NEEDLE: '针检',
+  FINISHED_GOODS: '成品检验（FQC）',
   SAMPLING: '抽检',
   CUSTOMER_ACCEPTANCE: '客户验货',
 })
@@ -125,6 +124,7 @@ export function productionQualityGateLabel(gateCode, { emptyText = '—' } = {})
   const key = String(gateCode || '')
     .trim()
     .toUpperCase()
+  if (key === 'NEEDLE') return '针检（历史）'
   return QUALITY_PRODUCTION_GATE_LABELS[key] || emptyText
 }
 
@@ -311,8 +311,8 @@ export function buildQualityInspectionExportColumns({
     },
     {
       align: 'left',
-      title: '产品 / 材料 / 在制品',
-      exportTitle: '产品 / 材料 / 在制品',
+      title: inspectionSubjectTitle,
+      exportTitle: inspectionSubjectTitle,
       dataIndex: 'subject_type',
       width: 220,
       exportValue: (record) =>
@@ -493,8 +493,8 @@ export function buildQualityInspectionDataColumns({
     {
       align: 'left',
       defaultPriority: 40,
-      title: '产品 / 材料 / 在制品',
-      exportTitle: '产品 / 材料 / 在制品',
+      title: inspectionSubjectTitle,
+      exportTitle: inspectionSubjectTitle,
       dataIndex: 'subject_type',
       width: 260,
       widthGrow: 2,

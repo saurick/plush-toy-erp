@@ -62,7 +62,7 @@ test('public contracts: all generated files agree with current backend declarati
   assert.equal(catalog.rpcInspection.admin.change_password.entry.path, 'server/internal/service/jsonrpc_dispatch_admin.go')
   assert(catalog.rpcInspection.admin.change_password.entry.symbol)
   const outputs = renderCatalog(catalog)
-  assert.match(outputs['rpcInspection.generated.mjs'], /仅供 DEV 工作台/u)
+  assert.match(outputs['rpcInspection.generated.mjs'], /仅供研发控制台/u)
   assert(!outputs['rpcMethods.generated.mjs'].includes('old_password'))
 })
 
@@ -264,4 +264,35 @@ test('public contracts: imports and constant aliases retain contract identity ac
     `const ShipmentStatus = { UNKNOWN: 'local' }; const key = ShipmentStatus.UNKNOWN`,
     `import { RpcMethod as M, RpcDomain as D } from './rpcMethods.generated.mjs'; import { JsonRpc as Client } from './jsonRpc.js'; const rpc = new Client({url: D.INVENTORY}); rpc.call(M.inventory.LIST_INVENTORY_LOTS)`,
   ]) assert.deepEqual(checkConsumerSource(source), [], source)
+})
+
+test('普通附件入口复用共享预检，禁止私设容量、件数或提示', () => {
+  const select = '<input type="file" multiple />'
+  const policy = "import { attachmentTooLarge as exceeds } from '../common/utils/attachmentUpload.mjs'; const invalid = file => exceeds(file.size);"
+  assert.deepEqual(checkConsumerSource(policy + select, 'picker.jsx'), [])
+  for (const source of [
+    select,
+    policy + '<Upload maxCount={8} />',
+    policy + 'const bad = file => file.size > 5 * 1024 * 1024;' + select,
+    policy + 'const bad = files => files.length > 8;' + select,
+    policy + '<div>每次最多添加 8 个文件，合计 5 MiB。{'+ select + '}</div>',
+    'const CHANGE_FILE_LIMITS = Object.freeze({ count: 8, bytes: 5 * 1024 * 1024 })',
+    "const label = '单个文件不超过 200MB'",
+  ]) {
+    const issues = checkConsumerSource(source, 'picker.jsx')
+    assert.ok(issues.some((item) => !item.fatal && /上传|文件入口/u.test(item.message)), source)
+  }
+})
+
+test('控制台上传代理及专用库当前约束与普通附件契约相同', async () => {
+  const { AttachmentPolicy } = await import('../web/src/common/consts/attachments.generated.mjs')
+  const { PRODUCT_CHANGE_UPLOAD_API } = await import('../web/src/dev-workbench/config/devProductCoreChangeRecords.mjs')
+  const directory = new URL('../server/deploy/workbench/', import.meta.url)
+  const nginx = fs.readFileSync(new URL('nginx.conf', directory), 'utf8')
+  const route = nginx.split(`location = ${PRODUCT_CHANGE_UPLOAD_API} {`)[1]?.split('}')[0]
+  assert.equal(Number(route?.match(/client_max_body_size\s+(\d+)m;/u)?.[1]) * 1024 * 1024, AttachmentPolicy.maxBytes)
+  const migrations = new URL('changes/migrations/', directory)
+  const limits = fs.readdirSync(migrations).filter((name) => name.endsWith('.sql')).sort().flatMap((name) =>
+    [...fs.readFileSync(new URL(name, migrations), 'utf8').matchAll(/octet_length\(body\) BETWEEN 1 AND (\d+)/giu)])
+  assert.equal(Number(limits.at(-1)?.[1]), AttachmentPolicy.maxBytes)
 })

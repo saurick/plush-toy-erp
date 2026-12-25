@@ -37,7 +37,8 @@ export function readDrawing(element, key) {
     const matrix = inverse.multiply(path.getScreenCTM())
     return {
       id,
-      d: path.getAttribute('d'),
+      d: path.dataset.wireRoute || path.getAttribute('d'),
+      paintD: path.getAttribute('d'),
       transform: [matrix.a, matrix.d, matrix.e, matrix.f],
       marker: [marker('marker-start'), marker('marker-end')],
       label: label && bounds(label),
@@ -72,7 +73,14 @@ export function readDrawing(element, key) {
       text: text?.textContent,
     })
   }
-  return { key, nodes, edges, labels: labels.length + messages.length }
+  const stems = [...svg.querySelectorAll('[data-tree-trunk]')].map((stem) => {
+    const matrix = inverse.multiply(stem.getScreenCTM())
+    return { d: stem.getAttribute('d'), transform: [matrix.a, matrix.d, matrix.e, matrix.f] }
+  })
+  const controls = [...element.querySelectorAll('g.edgeLabel, [data-graph-edge]:is(button,a), .edgeLabel [role="button"]')]
+    .filter((node) => node.textContent.trim() && node.getClientRects().length)
+    .map((node) => ({ id: node.dataset.id || node.textContent.trim(), box: bounds(node) }))
+  return { key, nodes, edges, stems, controls, labels: labels.length + messages.length }
 }
 
 export function readScene(root, key) {
@@ -121,15 +129,15 @@ export function readExample(svg) {
   if (shared) {
     const label = [shared.x, shared.y, shared.x + shared.width, shared.y + shared.height]
     if (svg.dataset.example === 'join') {
-      const [d, head] = svg.querySelector('.erp-rule-example__stem').getAttribute('d').split(/ (?=M)/u)
-      const arrow = head.match(/[\d.]+/gu).map(Number)
-      edges.push({ id: 'join', d, marker: [0, arrow[2] - arrow[0]], label, placement: 'above' })
+      const stem = svg.querySelector('.erp-rule-example__stem')
+      const arrow = stem.nextElementSibling.getBBox()
+      edges.push({ id: 'join', d: stem.getAttribute('d'), marker: [0, arrow.width], label, placement: 'above' })
     } else {
       edges[0].label = label
       edges[0].placement = 'between'
     }
   }
-  const nodes = [...svg.querySelectorAll('[data-endpoint] rect')].map((rect) => {
+  const nodes = [...svg.querySelectorAll('[data-endpoint] rect, [data-endpoint] circle, [data-gateway] path:first-child')].map((rect) => {
     const box = rect.getBBox()
     const matrix = svg.getScreenCTM().inverse().multiply(rect.getScreenCTM())
     return [box.x + matrix.e, box.y + matrix.f, box.x + matrix.e + box.width, box.y + matrix.f + box.height]
@@ -146,19 +154,23 @@ export function readWorkbenchCanvas(svg, key) {
     const last = new DOMPoint(rect.right, rect.bottom).matrixTransform(inverse)
     return [first.x, first.y, last.x, last.y]
   }
+  const orthogonal = svg.classList.contains('erp-infra-lines')
   const nodes = [...svg.parentElement.querySelectorAll('[data-station], [data-neighbor-current], [data-overview-relation]')].map(bounds)
   const edges = [...svg.querySelectorAll(':scope > g')].map((group, index) => {
     const marker = svg.querySelector('marker')
     const line = group.querySelector('line')
     const caption = group.querySelector('rect, text')
     return {
-      id: group.dataset.neighborWire || String(index),
-      d: group.querySelector('path').getAttribute('d'),
+      id: group.dataset.graphEdge || group.dataset.neighborWire || String(index),
+      d: group.querySelector(orthogonal ? 'path[role="button"]' : 'path').getAttribute('d'),
+      paintD: group.querySelector('path:not(.erp-connections__hit, .erp-chain-design__edge-hit)').getAttribute('d'),
       marker: [0, marker ? marker.markerWidth.baseVal.value * marker.refX.baseVal.value / marker.viewBox.baseVal.width : 8],
       label: caption && bounds(caption),
       placement: group.querySelector('[data-label-placement]')?.dataset.labelPlacement,
       leader: line && line.style.display !== 'none' && ['x1', 'y1', 'x2', 'y2'].map((attr) => line[attr].baseVal.value),
     }
   })
-  return { key, nodes, edges, labels: svg.querySelectorAll('text').length }
+  const controls = [...svg.parentElement.querySelectorAll('button[data-graph-edge]:not([data-overview-relation]), [data-readable-label], .erp-infra-lines text')]
+    .map((el) => ({ id: el.dataset.graphEdge || el.textContent, box: bounds(el) }))
+  return { key, orthogonal, nodes, edges, controls, labels: svg.querySelectorAll('text').length }
 }

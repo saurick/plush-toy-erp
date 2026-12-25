@@ -1,113 +1,99 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from 'antd'
-import { DownloadOutlined } from '@ant-design/icons'
+import { ArrowsAltOutlined } from '@ant-design/icons'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppModal from '@/common/components/modal/AppModal'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { downloadDiagramSvg } from '@/common/components/diagram/mermaidSvg.mjs'
 import { WorkbenchDiagramCanvas } from './WorkbenchDiagramCanvas.jsx'
-import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
 import { businessConnectionRules } from '../config/devBusinessConnectionRuleSource.mjs'
-import BusinessConnectionDiagram from './flow-state/BusinessConnectionDiagram.jsx'
-import './flow-state/businessConnectionRules.css'
+import { BUSINESS_CONNECTION_RULES_ANCHOR } from '../config/devBusinessConnectionRules.mjs'
+import { RuleSource } from './flow-state/BusinessConnectionRules.jsx'
+import BusinessConnectionDiagram, { isLineageLink } from './flow-state/BusinessConnectionDiagram.jsx'
+import DevConnectionDirections from './DevConnectionDirections.jsx'
 
-function Example({ title, children, controls }) {
-  return (
-    <section className="erp-interaction-example" aria-label={title}>
-      <strong>{title}</strong>
-      <div className="erp-interaction-example__stage">{children}</div>
-      <div className="erp-interaction-example__controls">{controls}</div>
-    </section>
-  )
+const rules = [...businessConnectionRules.values()]
+const processes = rules.filter((rule) => !isLineageLink(rule))
+const relations = rules.filter(isLineageLink)
+const prompts = {
+  sequence: '点选节点或连线',
+  parallel: '点选分支查看各自去向',
+  join: '点选前置，核对同批汇合条件',
+  supply: '点选虚线查看供给内容',
+  reference: '点选箭头追溯来源',
+  correction: '点选连线查看纠正方式',
 }
 
-function SelectionExample({ rule, wire = false }) {
-  const [selected, setSelected] = useState(null)
-  const toggle = (item) => setSelected(item === selected ? null : item)
-  const selection = wire ? { path: selected, onPath: toggle } : { node: selected, onNode: toggle }
-  const feedback = wire
-    ? selected && `${selected.label} → ${selected.to}`
-    : selected && `已选中 · ${selected}`
-  return (
-    <Example
-      title={wire ? '连线查看' : '节点选择'}
-      controls={<span role="status">{feedback || (wire ? '点选连线查看条件' : '点选任一节点')}</span>}
-    >
-      <BusinessConnectionDiagram rule={rule} interaction={selection} />
-    </Example>
-  )
+function pathOptions(rule) {
+  if (rule.key === 'loop') {
+    return [
+      { value: 2, label: '上游' },
+      { value: 0, label: '下游' },
+      { value: 1, label: rule.paths[1].label },
+    ]
+  }
+  if (['branch', 'exception-return'].includes(rule.key)) {
+    return rule.paths.map(({ label }, value) => ({ value, label }))
+  }
+  return []
 }
 
-function RouteExample({ title, rule, trace = false }) {
-  const [index, setIndex] = useState(0)
-  const routes = trace ? [rule.paths[2], rule.paths[0]] : rule.paths
-  const options = routes.map((path, value) => ({
-    value, label: trace ? ['上游', '下游'][value] : path.label,
-  }))
-  return (
-    <Example
-      title={title}
-      controls={<Segmented aria-label={title} options={options} value={index} onChange={setIndex} />}
-    >
-      <BusinessConnectionDiagram rule={rule} interaction={{ path: routes[index] }} />
-    </Example>
-  )
+function describeSelection(paths, node, path) {
+  if (path) return `${path.from} · ${path.label} → ${path.to}`
+  if (!node) return ''
+  const outgoing = paths.filter((item) => item.from === node)
+  if (outgoing.length) return `${node} → ${outgoing.map((item) => item.to).join('、')}`
+  return `${paths.filter((item) => item.to === node).map((item) => item.from).join('、')} → ${node}`
 }
 
-function ExpandExample({ rule }) {
-  const [expanded, setExpanded] = useState(false)
-  const [first] = rule.paths
-  const overview = {
-    ...rule,
-    paths: [{ ...first, from: `${rule.paths.length} 项前置` }],
-    example: `${rule.paths.length} 项前置（${first.label}）→ ${first.to}`,
+function RuleExample({ rule, onOpen }) {
+  const choices = pathOptions(rule)
+  const [selection, setSelected] = useState()
+  const selected = selection === undefined ? choices[0]?.value : selection
+  const node = typeof selected === 'string' ? selected : null
+  const path = typeof selected === 'number' ? rule.paths[selected] : null
+  const toggle = (value) => setSelected((current) => current === value ? null : value)
+  const feedback = selection === undefined ? '' : describeSelection(rule.paths, node, path)
+  const clear = (event) => {
+    if (event.key === 'Escape' && selected !== null) {
+      event.stopPropagation()
+      setSelected(null)
+    }
   }
   return (
-    <Example
-      title="展开与收起"
-      controls={(
-        <Button size="small" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded ? '收起前置' : '展开前置'}
-        </Button>
-      )}
-    >
-      <BusinessConnectionDiagram rule={expanded ? rule : overview} />
-    </Example>
-  )
-}
-
-function LocateExample({ rule }) {
-  const [zoom, setZoom] = useState(1)
-  const viewport = useRef(null)
-  const { pointerHandlers, panning } = useDiagramPan()
-  const target = rule.paths[0].to
-  const located = zoom > 1
-  useLayoutEffect(() => {
-    const area = viewport.current
-    if (located) area.scrollLeft = area.scrollWidth - area.clientWidth
-    if (zoom === 1) area.scrollTo(0, 0)
-  }, [located, zoom])
-  const controls = (
-    <Button size="small" onClick={() => setZoom(located ? 1 : 2)}>
-      {located ? '复位图形' : `定位${target}`}
-    </Button>
-  )
-  return (
-    <Example title="定位与复位" controls={controls}>
-      <div
-        ref={viewport}
-        role="group"
-        aria-label="节点定位"
-        tabIndex={zoom > 1 ? 0 : undefined}
-        className="erp-interaction-example__viewport"
-        data-pan={zoom > 1 ? (panning ? 'dragging' : 'ready') : undefined}
-        {...pointerHandlers}
-      >
-        <div style={{ width: `${zoom * 100}%` }}>
-          <BusinessConnectionDiagram rule={rule} interaction={{ node: located ? target : null }} />
-        </div>
-      </div>
-    </Example>
+    <div className="erp-interaction-example" role="region" aria-label={rule.label}>
+      <dt data-connection-rule={rule.key}>
+        <RuleSource anchor={rule.anchor}>{rule.label}</RuleSource>
+        <Button
+          size="small"
+          type="text"
+          icon={<ArrowsAltOutlined />}
+          aria-label={`在查看器中打开${rule.label}`}
+          aria-haspopup="dialog"
+          onClick={() => onOpen({ rule, interaction: { node, path } })}
+        />
+      </dt>
+      <dd className="erp-interaction-example__stage">
+        <BusinessConnectionDiagram
+          rule={rule}
+          interaction={{ node, path, onKeyDown: clear, onNode: toggle, onPath: (item) => toggle(rule.paths.indexOf(item)) }}
+        />
+      </dd>
+      <dd className="erp-interaction-example__controls">
+        {choices.length > 0 && (
+          <Segmented
+            aria-label={rule.label}
+            size="small"
+            options={choices}
+            value={path ? selected : null}
+            onKeyDown={clear}
+            onChange={setSelected}
+          />
+        )}
+        <span role="status" data-has-selection={Boolean(feedback)}>{feedback || prompts[rule.key]}</span>
+      </dd>
+    </div>
   )
 }
 
@@ -118,7 +104,7 @@ function exportExample(svg, title) {
   svg.querySelectorAll('*').forEach((element, index) => {
     const style = getComputedStyle(element)
     for (const key of ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin',
-      'font-size', 'font-family', 'text-anchor', 'dominant-baseline']) {
+      'font-size', 'font-family', 'font-weight', 'text-anchor', 'dominant-baseline']) {
       targets[index].style.setProperty(key, style.getPropertyValue(key))
     }
   })
@@ -128,10 +114,11 @@ function exportExample(svg, title) {
   downloadDiagramSvg(copy, title)
 }
 
-function ExportExample({ rule }) {
+function ExampleViewer({ rule, interaction }) {
   const [open, setOpen] = useState(false)
   const [failed, setFailed] = useState(false)
   const preview = useRef(null)
+  const diagram = <BusinessConnectionDiagram rule={rule} interaction={interaction} />
   const download = () => {
     try {
       exportExample(preview.current.querySelector('svg'), rule.label)
@@ -141,48 +128,72 @@ function ExportExample({ rule }) {
     }
   }
   return (
-    <Example
-      title="图形导出"
-      controls={(
-        <Button size="small" icon={<DownloadOutlined aria-hidden="true" />} onClick={() => { setFailed(false); setOpen(true) }}>
-          预览导出
-        </Button>
-      )}
-    >
-      <BusinessConnectionDiagram rule={rule} />
-      <AppModal title={`导出预览 · ${rule.label}`} open={open} onCancel={() => setOpen(false)} onOk={download} okText="下载 SVG" cancelText="取消">
-        <div ref={preview} className="erp-interaction-example__preview">
-          <BusinessConnectionDiagram rule={rule} />
-        </div>
+    <>
+      <DiagramViewer
+        renderer={WorkbenchDiagramCanvas}
+        diagramKind="gallery"
+        notation={isLineageLink(rule) ? 'lineage' : 'bpmn'}
+        layout="example"
+        title={rule.label}
+        fixedLayoutReason="此示例按固定方向阅读"
+        download={() => { setFailed(false); setOpen(true) }}
+      >
+        {diagram}
+      </DiagramViewer>
+      <p className="erp-rule-description">{rule.description}</p>
+      <AppModal
+        title={`导出预览 · ${rule.label}`}
+        open={open}
+        getContainer={document.fullscreenElement ?? undefined}
+        onCancel={() => setOpen(false)}
+        onOk={download}
+        okText="下载 SVG"
+        cancelText="取消"
+      >
+        <div ref={preview} className="erp-interaction-example__preview">{diagram}</div>
         {failed && <p role="alert">图形导出失败，请重试。</p>}
       </AppModal>
-    </Example>
+    </>
   )
 }
 
-function InteractionGallery({ ViewControls }) {
-  if (!businessConnectionRules.size) return <p role="status">连线示例暂不可用，请核对业务节点驱动规范。</p>
+export default function DevInteractionExamples({ process }) {
+  const [version, reset] = useState(0)
+  const [example, setExample] = useState(null)
+  if (!rules.length) return <p role="status">连线示例暂不可用，请核对业务节点驱动规范。</p>
   return (
-    <section className="erp-interaction-gallery" aria-label="交互示例">
-      <div className="erp-interaction-gallery__grid">
-        <SelectionExample rule={businessConnectionRules.get('sequence')} />
-        <SelectionExample rule={businessConnectionRules.get('branch')} wire />
-        <RouteExample title="条件分支" rule={businessConnectionRules.get('branch')} />
-        <RouteExample title="上下游追踪" rule={businessConnectionRules.get('loop')} trace />
-        <RouteExample title="异常回接" rule={businessConnectionRules.get('exception-return')} />
-        <ExpandExample rule={businessConnectionRules.get('join')} />
-        <Example title="缩放与平移">
-          <WorkbenchDiagramCanvas ViewControls={ViewControls} layout="example" title="缩放与平移" fixedLayoutReason="此示例按固定方向阅读">
-            <BusinessConnectionDiagram rule={businessConnectionRules.get('supply')} />
-          </WorkbenchDiagramCanvas>
-        </Example>
-        <LocateExample rule={businessConnectionRules.get('reference')} />
-        <ExportExample rule={businessConnectionRules.get('parallel')} />
-      </div>
-    </section>
+    <>
+      {!process && <DevConnectionDirections />}
+      <section className="erp-connection-rule-list" data-gallery aria-label="连线规则">
+        <header>
+          <h3>{process ? `BPMN 流程片段 · ${processes.length} 类` : `数据血缘 · ${relations.length} 类`}</h3>
+          <span className="erp-rule-guide">
+            {process && (
+              <>
+                <span className="erp-rule-guide__pass">通过或恢复</span>
+                <span className="erp-rule-guide__wait">条件不足</span>
+                <span className="erp-rule-guide__stop">拒收或终止</span>
+              </>
+            )}
+            点选节点或连线看去向
+          </span>
+          <RuleSource anchor={BUSINESS_CONNECTION_RULES_ANCHOR}>业务节点驱动规范</RuleSource>
+          <ToolbarButton size="small" onClick={() => reset(version + 1)}>重置示例</ToolbarButton>
+        </header>
+        <dl aria-label={process ? 'BPMN 流程片段' : '数据血缘'} key={version}>
+          {(process ? processes : relations).map((item) => <RuleExample key={item.key} rule={item} onOpen={setExample} />)}
+        </dl>
+      </section>
+      <AppModal
+        title={example?.rule.label}
+        open={Boolean(example)}
+        onCancel={() => setExample(null)}
+        width={720}
+        footer={null}
+        destroyOnHidden
+      >
+        {example && <ExampleViewer {...example} />}
+      </AppModal>
+    </>
   )
-}
-
-export default function DevInteractionExamples() {
-  return <DiagramViewer renderer={InteractionGallery} />
 }

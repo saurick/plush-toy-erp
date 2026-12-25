@@ -1,25 +1,24 @@
 import React, { useEffect, useState } from 'react'
 import { Button } from 'antd'
 import { ArrowRightOutlined, QuestionCircleOutlined } from '@ant-design/icons'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import { WorkbenchNotice } from '../WorkbenchPattern.jsx'
 import { requestWorkbenchJson } from '../../config/devWorkbenchRequest.mjs'
 import {
   assembleProposal,
-  MODEL_RULES,
   MODEL_KINDS,
   FLOW_API,
 } from '../../config/devFlowProposal.mjs'
-import FlowCheckLink from './FlowCheckLink.jsx'
+import BpmnLegend from './BpmnLegend.jsx'
 import BusinessFlowReceipt from './BusinessFlowReceipt.jsx'
-import { BusinessConnectionRuleList } from './BusinessConnectionRules.jsx'
 import './businessFlowProposal.css'
 
 const tabs = [
   { label: '原图对照', value: 'model' },
   { label: '流程编排', value: 'route' },
-  { label: '试跑与验证', value: 'proof' },
+  { label: '整单试跑', value: 'proof' },
 ]
 const active = (op) => ['queued', 'running'].includes(op?.status)
 const read = (url, signal) =>
@@ -29,32 +28,26 @@ export function ReadingHelp() {
   const [visible, setVisible] = useState(false)
   return (
     <>
-      <Button type="text" icon={<QuestionCircleOutlined aria-hidden="true" />} onClick={() => setVisible(true)}>
+      <ToolbarButton icon={<QuestionCircleOutlined aria-hidden="true" />} onClick={() => setVisible(true)}>
         读图说明
-      </Button>
-      <AppDrawer
+      </ToolbarButton>
+      <AppPanel
         title="如何读懂业务地图"
         open={visible}
         width="min(540px, 100vw)"
         onClose={() => setVisible(false)}
       >
-        <div className="erp-proposal__rules">
+        <div className="erp-proposal__help">
           <section>
-            <strong>先看流程，再查单据</strong>
-            <p>沿主线看办理顺序。虚线指向满足条件才办理的分支，回接箭头指向处理后继续办理的环节。点环节查看谁来办、需要什么、办完交给谁。</p>
-            <p>逐步试走只演示办理顺序。要核对一张单的实际进度，点「按单核对」，输入单号或任务。</p>
+            <strong>BPMN 生产流程 · 环节与分支</strong>
+            <p>方框加号表示子流程，点选可查看具体步骤。顺序流用实线箭头。起点带空心菱形的线按条件进入，带斜线的是默认路径。余料退仓可单独办理。</p>
+            <p>逐步试走只演示办理顺序，实际进度请在 ERP 中查看。</p>
           </section>
           <section>
             <strong>按岗位看交接</strong>
-            <p>「岗位泳道」按行看分工，沿箭头看交接和自动触发。虚线标出异常、驳回或撤回。编号用于定位，未连线的动作可分别核对。点动作查看下方的输入、条件和结果。多岗位共同办理的动作可在「全链岗位分工」逐岗查找。</p>
+            <p>打开「岗位分工」逐岗查找动作，或用「全部步骤」对照输入、结果和来源。选中表内动作后回到对应环节。</p>
+            <p>有登记流程的动作可切换到「岗位交接」。在制变更与整批异常的审批图在环节详情下方。沿实线箭头看下一步，按网关出口文字区分通过、驳回和撤回。</p>
           </section>
-          <BusinessConnectionRuleList />
-          {MODEL_RULES.map(([name, rule]) => (
-            <section key={name}>
-              <strong>{name}</strong>
-              <p>{rule}</p>
-            </section>
-          ))}
           <section>
             <strong>例 · 收仓后发现 3 只需返工</strong>
             <p>
@@ -66,8 +59,9 @@ export function ReadingHelp() {
               只后，库存才从 97 恢复到 100。
             </p>
           </section>
+          <BpmnLegend />
         </div>
-      </AppDrawer>
+      </AppPanel>
     </>
   )
 }
@@ -86,13 +80,13 @@ function Matching({ data, model, go }) {
           </span>
         </div>
         {data.pending.length > 0 && (
-          <Button onClick={() => setFilter(!filter)}>
+          <ToolbarButton onClick={() => setFilter(!filter)}>
             {filter ? '看全部原文' : `只看差异 · ${data.pending.length}`}
-          </Button>
+          </ToolbarButton>
         )}
-        <Button type="primary" onClick={() => go('route')}>
+        <ToolbarButton type="primary" onClick={() => go('route')}>
           按建议编排 <ArrowRightOutlined aria-hidden="true" />
-        </Button>
+        </ToolbarButton>
       </div>
       <div className="erp-proposal__facts">
         {model.quantities.map((q, i) => (
@@ -136,14 +130,14 @@ function Matching({ data, model, go }) {
         </table>
       </div>
       {model.questions.length > 0 && (
-        <details>
-          <summary>待核对问题 · {model.questions.length}</summary>
+        <section data-reading-group>
+          <h3>待核对问题 · {model.questions.length}</h3>
           <ul>
             {model.questions.map((q, i) => (
               <li key={i}>{q}</li>
             ))}
           </ul>
-        </details>
+        </section>
       )}
     </>
   )
@@ -163,9 +157,9 @@ function Assembly({ data, go }) {
               : '当前没有匹配的整单用例，可逐项核对原图与已登记动作。'}
           </span>
         </div>
-        <Button type="primary" onClick={() => go('proof')}>
+        <ToolbarButton type="primary" onClick={() => go('proof')}>
           核对试跑范围 <ArrowRightOutlined aria-hidden="true" />
-        </Button>
+        </ToolbarButton>
       </div>
       {group && (
         <div className="erp-proposal__route">
@@ -227,8 +221,8 @@ function Assembly({ data, go }) {
           。未确认的做法不自动连接。
         </div>
       )}
-      <details>
-        <summary>逐条核对原图的前后关系与回接</summary>
+      <section data-reading-group>
+        <h3>逐条核对原图的前后关系与回接</h3>
         <ol>
           {data.matches.map((item) => (
             <li key={item.key}>
@@ -238,7 +232,7 @@ function Assembly({ data, go }) {
             </li>
           ))}
         </ol>
-      </details>
+      </section>
     </>
   )
 }
@@ -247,12 +241,12 @@ const issueText = (error) =>
   error?.status === 409
     ? '有操作正在处理，请稍后核对。'
     : error?.status === 403
-      ? '请从本机独立工作台打开，刷新会话后重试。'
+      ? '请从本机独立控制台打开，刷新会话后重试。'
       : error?.status === 404
         ? '未找到匹配的本机方案或完整回执。'
-        : '操作未完成，请核对本机工作台服务及已启动的验证。'
+        : '操作未完成，请核对本机控制台服务及已启动的试跑。'
 
-export default function BusinessFlowProposal({ scene, plan, run, onOpenVerification }) {
+export default function BusinessFlowProposal({ scene, plan, run }) {
   const [tab, go] = useState(run ? 'proof' : 'model')
   const [issue, setIssue] = useState('')
   const [saved, setSaved] = useState(null)
@@ -286,7 +280,6 @@ export default function BusinessFlowProposal({ scene, plan, run, onOpenVerificat
     <>
       <div className="erp-scene__bar">
         <SlidingSegmented aria-label="方案核对" options={tabs} value={tab} onChange={go} />
-        <FlowCheckLink chainKey={scene.key} />
         <ReadingHelp />
       </div>
       {issue && (
@@ -302,7 +295,7 @@ export default function BusinessFlowProposal({ scene, plan, run, onOpenVerificat
       )}
       {data && tab === 'model' && <Matching data={data} model={source.model} go={go} />}
       {data && tab === 'route' && <Assembly data={data} go={go} />}
-      {data && tab === 'proof' && <BusinessFlowReceipt {...{ source, data, path, loading, onOpenVerification }} />}
+      {data && tab === 'proof' && <BusinessFlowReceipt {...{ source, data, path, loading }} />}
     </>
   )
 }

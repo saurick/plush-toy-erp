@@ -126,6 +126,10 @@ test('分组候选按名称和技术键即时取交集，恢复原组及数量',
   assert.equal(states.length, 10)
   assert.deepEqual(filterDefinitionSelectOptions(states, '', ''), states)
   assert.deepEqual(
+    filterDefinitionSelectOptions(states, '  ＳＯＵＲＣＥ.\u200bＳＡＬＥＳ\n\tＯＲＤＥＲ  ', 'source_document'),
+    filterDefinitionSelectOptions(states, 'source.sales_order', 'source_document')
+  )
+  assert.deepEqual(
     flattenOptions(filterDefinitionSelectOptions(states, 'SOURCE.SALES_ORDER', 'source_document')).map(({ value }) => value),
     ['source.sales_order', 'source.sales_order_delivery_change']
   )

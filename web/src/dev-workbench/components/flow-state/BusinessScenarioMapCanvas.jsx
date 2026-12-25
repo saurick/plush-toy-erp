@@ -6,7 +6,7 @@ import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagr
 
 const initial = { mode: 'fit-all', scale: 1 }
 
-export default function BusinessScenarioMapCanvas({ ViewControls, summary, children, selection }) {
+export default function BusinessScenarioMapCanvas({ ViewControls, heading, handoffButton, children, selection }) {
   const frame = useRef(null)
   const area = useRef(null)
   const sheet = useRef(null)
@@ -90,8 +90,8 @@ export default function BusinessScenarioMapCanvas({ ViewControls, summary, child
   return (
     <section ref={frame} className="erp-scene__drawing" data-workbench-area="content">
       <div className="erp-scene__heading">
-        {summary}
         <ViewControls
+          heading={heading}
           label="生产流程"
           zoom={zoom}
           zoomMode={view.mode}
@@ -107,6 +107,7 @@ export default function BusinessScenarioMapCanvas({ ViewControls, summary, child
           fullscreenButtonRef={toggle}
           onFullscreen={switchFullscreen}
         />
+        {handoffButton}
       </div>
       {error && <p role="alert">{error}</p>}
       <ConnectionSurface>

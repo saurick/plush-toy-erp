@@ -31,7 +31,7 @@ function task(overrides = {}) {
   }
 }
 
-test('workflowDashboardStats: 工作台岗位只读取有效会话真源并拒绝旧形状别名', () => {
+test('workflowDashboardStats: 工作概览岗位只读取有效会话真源并拒绝旧形状别名', () => {
   assert.deepEqual(
     getWorkflowWorkbenchRoleKeys({
       effective_session: { roles: [] },

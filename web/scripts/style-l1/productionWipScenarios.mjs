@@ -55,7 +55,7 @@ async function releaseProductionOrder(page, expectText) {
   await confirmation
     .getByRole('button', { name: '确认发布', exact: true })
     .click()
-  await expectText(page, '生产订单已发布，排产确认已进入 PMC 待办')
+  await expectText(page, '生产订单已发布，排产确认已交给计划人员（PMC）')
 }
 
 export function createProductionWipScenarios(deps) {

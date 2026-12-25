@@ -7,6 +7,7 @@ import {
 } from '@ant-design/icons'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Space, Tag } from 'antd'
+import { PRODUCT_SKU_LABEL } from '../../utils/referenceSelectOptions.mjs'
 import { OperationalFactStatus } from '../../../common/consts/statuses.generated.mjs'
 import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
 import Table from '@/common/components/table/AppTable'
@@ -219,7 +220,7 @@ export default function OutsourcingReturnRecordsModal({
     { align: 'right', title: '数量', dataIndex: 'quantity', width: 120 },
     {
       align: 'left',
-      title: '产品规格',
+      title: PRODUCT_SKU_LABEL,
       key: 'product_sku',
       width: 240,
       className: 'erp-product-identity-cell',

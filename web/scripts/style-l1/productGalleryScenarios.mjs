@@ -229,7 +229,7 @@ export function createProductGalleryScenarios({ outputDir, customerRuntimeEffect
     {
       ...common, name: 'product-gallery-material-submissions', path: '/erp/dashboard?summary=materials', viewport: { width: 1440, height: 900 },
       async verify(page) {
-        const region = page.getByRole('region', { name: '工作台汇总' })
+        const region = page.getByRole('region', { name: '工作概览汇总' })
         const row = (id) => region.locator(`tr[data-row-key="${id}"]`)
         await row(51).getByText(names.slice(0, 2).join('、'), { exact: true }).waitFor()
         await row(52).getByText(names.slice(1).join('、'), { exact: true }).waitFor()

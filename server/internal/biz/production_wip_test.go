@@ -86,7 +86,6 @@ func TestProductionWIPBuildsFixedSewThenHandworkRouteSnapshot(t *testing.T) {
 	}
 	if !reflect.DeepEqual(operations[2].RequiredQualityGates, []string{
 		ProductionWIPQualityGateFinishedGoods,
-		ProductionWIPQualityGateNeedle,
 		ProductionWIPQualityGateSampling,
 		ProductionWIPQualityGateCustomerAcceptance,
 	}) {
@@ -148,7 +147,7 @@ func TestProductionWIPQualityGateSnapshotKeepsCustomerInspectionConditional(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(withoutCustomer) != 3 || len(withCustomer) != 4 || withCustomer[3] != ProductionWIPQualityGateCustomerAcceptance {
+	if !reflect.DeepEqual(withoutCustomer, []string{ProductionWIPQualityGateFinishedGoods, ProductionWIPQualityGateSampling}) || len(withCustomer) != 3 || withCustomer[2] != ProductionWIPQualityGateCustomerAcceptance {
 		t.Fatalf("without=%v with=%v", withoutCustomer, withCustomer)
 	}
 	packaging, err := ProductionWIPRequiredQualityGates(ProductionWIPOperationPackaging, true)
@@ -479,7 +478,7 @@ func TestProductionWIPPackagingConfirmationIsIndependentAndRequiredOnlyAtStart(t
 }
 
 func TestProductionWIPQualityGatesRequireEveryDistinctDecision(t *testing.T) {
-	required := []string{ProductionWIPQualityGateFinishedGoods, ProductionWIPQualityGateNeedle, ProductionWIPQualityGateSampling}
+	required := []string{ProductionWIPQualityGateFinishedGoods, ProductionWIPQualityGateSampling}
 	if status, err := EvaluateProductionWIPQualityGates(required, nil); !errors.Is(err, ErrProductionWIPQualityGateIncomplete) || status != ProductionWIPStatusWaitingQuality {
 		t.Fatalf("pending status=%q err=%v", status, err)
 	}
@@ -492,12 +491,12 @@ func TestProductionWIPQualityGatesRequireEveryDistinctDecision(t *testing.T) {
 		t.Fatalf("accepted status=%q err=%v", status, err)
 	}
 	concession := QualityInspectionResultConcession
-	decisions[1] = ProductionWIPQualityDecision{GateCode: ProductionWIPQualityGateNeedle, Status: QualityInspectionStatusPassed, Result: &concession}
+	decisions[1] = ProductionWIPQualityDecision{GateCode: ProductionWIPQualityGateSampling, Status: QualityInspectionStatusPassed, Result: &concession}
 	if status, err := EvaluateProductionWIPQualityGates(required, decisions); !errors.Is(err, ErrProductionWIPInvalidTransition) || status != "" {
 		t.Fatalf("concession status=%q err=%v", status, err)
 	}
 	reject := QualityInspectionResultReject
-	decisions[1] = ProductionWIPQualityDecision{GateCode: ProductionWIPQualityGateNeedle, Status: QualityInspectionStatusRejected, Result: &reject}
+	decisions[1] = ProductionWIPQualityDecision{GateCode: ProductionWIPQualityGateSampling, Status: QualityInspectionStatusRejected, Result: &reject}
 	if status, err := EvaluateProductionWIPQualityGates(required, decisions); err != nil || status != ProductionWIPStatusRejected {
 		t.Fatalf("rejected status=%q err=%v", status, err)
 	}

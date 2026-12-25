@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
+import { getBusinessDocumentTitle } from '../../src/erp/config/businessModules.mjs'
 import { getNavigationSections } from '../../src/erp/config/seedData.mjs'
 import { assertBusinessHeaderCompact } from './businessTableAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -29,8 +30,8 @@ async function measureHeaderSpacing(page) {
 export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, assertNoHorizontalOverflow, outputDir }) {
   const headers = [
     ['customers', '/erp/master/partners/customers', '基础资料', 'light'],
-    ['workbench', '/erp/dashboard', '工作台', 'light'],
-    ['product-core', '/erp/dashboard', '工作台', 'light'],
+    ['workbench', '/erp/dashboard', '工作概览', 'light'],
+    ['product-core', '/erp/dashboard', '工作概览', 'light'],
     ['tasks', '/erp/task-board?mode=todo', '任务管理', 'light'],
     ['tasks', '/erp/task-board?mode=todo', '任务管理', 'dark'],
     ['progress', '/erp/business-dashboard', '进度看板', 'light'],
@@ -137,8 +138,8 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
     },
   }))
   const contentViews = [
-    ['products', '/erp/master/products', ['产品基础信息', '产品规格']],
-    ['outsourcing', '/erp/purchase/processing-contracts', ['加工合同', '加工明细']],
+    ['products', '/erp/master/products', ['产品基础信息', '产品规格（SKU）']],
+    ['outsourcing', '/erp/purchase/processing-contracts', [getBusinessDocumentTitle('outsourcing_order'), '加工明细']],
     ['receivables', '/erp/finance/receivables', ['账款列表', '到期顺序']],
     ['payables', '/erp/finance/payables', ['账款列表', '到期顺序']],
   ].map(([key, route, labels]) => ({
@@ -157,7 +158,10 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
         await page.setViewportSize({ width, height: 1080 })
         for (const label of [labels[1], labels[0]]) {
           await navigation.getByRole('tab', { name: label, exact: true }).click()
-          await navigation.getByRole('tab', { name: label, exact: true, selected: true }).waitFor()
+          const selected = navigation.getByRole('tab', { name: label, exact: true, selected: true })
+          await selected.waitFor()
+          const fits = await selected.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)
+          assert.ok(fits, `${width}px 下应完整显示“${label}”`)
           assert.equal(await navigationNode.evaluate((node) => node.isConnected), true, '内容切换保持同一查询区分类条')
           assert.match(await navigation.evaluate((node) => getComputedStyle(node, '::before').boxShadow), /-2px/u)
           assert.equal(await page.locator('.erp-business-page-header-card--secondary').count(), 0, '页内分类不在模块页头下重复创建标题卡')
@@ -197,8 +201,13 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
       ]) {
         await page.goto(new URL(route, page.url()).href)
         if (route === '/erp/dashboard') {
-          await page.getByRole('region', { name: '工作台汇总' }).waitFor()
-          assert.equal(await page.locator(selector).getByRole('tab').count(), 0)
+          await page.getByRole('region', { name: '工作概览汇总' }).waitFor()
+          const queues = page.locator(selector).getByRole('tablist', { name: '工作概览任务' })
+          await queues.waitFor()
+          assert.deepEqual((await queues.getByRole('tab').allTextContents()).map((text) => text.trim().split(/\s+/u)[0]),
+            ['待处理', '待审批', '需关注'], '工作概览页头只保留三类任务，汇总类型在查询区切换')
+          assert.equal(await page.locator(selector).getByRole('tab').count(), 3)
+          assert.equal(await page.locator(selector).getByRole('combobox', { name: '汇总类型' }).count(), 0)
         }
         for (const label of labels) {
           const tab = page.getByRole('tab', { name: label, exact: true })

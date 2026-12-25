@@ -305,7 +305,7 @@ export function createAccountAppearanceScenarios({
             await page.route('**/__dev/**', async (route) => {
               if (route.request().resourceType() !== 'document') return route.fallback()
               const response = await page.request.get(new URL('/workbench.html', route.request().url()).href)
-              assert.equal(response.status(), 200, '独立工作台 HTML 入口必须可用')
+              assert.equal(response.status(), 200, '独立控制台 HTML 入口必须可用')
               await route.fulfill({ response })
             })
             await page.route('**/__dev/auth/session', (route) => route.fulfill({ json: {
@@ -330,7 +330,7 @@ export function createAccountAppearanceScenarios({
           await openERPAppearance(page)
           const dialog = page.getByRole('dialog', { name: '外观与密度' })
           await assertButtonSpacing(dialog, `workbench-${standalone ? 'standalone' : 'local'}-initial`)
-          assert.equal(await dialog.locator('[aria-label="单据分区导航"]').count(), 0, '工作台不显示 ERP 编辑页偏好')
+          assert.equal(await dialog.locator('[aria-label="单据分区导航"]').count(), 0, '控制台不显示 ERP 编辑页偏好')
           await dialog.getByRole('button', { name: '青绿', exact: true }).click()
           await dialog.getByText('浅色', { exact: true }).click()
           await dialog.getByText('标准', { exact: true }).click()
@@ -339,7 +339,7 @@ export function createAccountAppearanceScenarios({
           await assertButtonSpacing(dialog, `workbench-${standalone ? 'standalone' : 'local'}-appearance-change`)
           assert.deepEqual(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), WORKBENCH_APPEARANCE_STORAGE_KEY), chosen)
           assert.equal(await page.evaluate(() => localStorage.getItem('admin_erp_preferences')), accountBefore)
-          assert.deepEqual(saves, [], '工作台操作不能写入 ERP 账号')
+          assert.deepEqual(saves, [], '控制台操作不能写入 ERP 账号')
           await dialog.getByRole('button', { name: '关闭', exact: true }).click()
           await page.reload()
           await expectAppearance(chosen)

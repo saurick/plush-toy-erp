@@ -1,17 +1,14 @@
+import { operationsForChain } from './devIntegrationOperations.mjs'
 import chainEvidence from './devIntegrationChainEvidence.json' with { type: 'json' }
 import { databaseDictionaryTable, readDocumentedForeignKeys, readDocumentedTableFields } from './devDatabaseDictionary.mjs'
-import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
+import { BUSINESS_CHAIN_GROUPS, DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 import { isPurchaseTable, PURCHASE_LINEAGE, resolveIntegrationLineageNode } from './devIntegrationArchitecture.mjs'
 import { PURCHASE_CHAIN_KEY } from './devPurchaseChainContracts.mjs'
 import { integrationLabelWidth as labelWidth, withIntegrationLayouts, withLineageLayouts } from './devIntegrationDiagramLayout.mjs'
 
 const chains = new Map(DEV_FLOW_STATE_CATALOG.businessChains.map((chain) => [chain.key, chain]))
 export const PURCHASE_INTEGRATION_CHAIN = PURCHASE_CHAIN_KEY
-export const integrationChainOptions = DEV_FLOW_STATE_CATALOG.businessChainOverview.lanes.map(({ label, chainKeys }) => ({
-  label,
-  options: chainKeys.map((value) => ({ value, label: chains.get(value).label })),
-}))
-const defaultIntegrationChain = integrationChainOptions[0].options[0].value
+const defaultIntegrationChain = BUSINESS_CHAIN_GROUPS[0].options[0].value
 
 const catalogReference = 'web/src/dev-workbench/config/devBusinessChainCatalog.mjs'
 const stepReference = 'web/src/dev-workbench/config/devBusinessChainStepContracts.mjs'
@@ -52,11 +49,31 @@ export function resolveIntegrationArchitecture(params) {
     : isPurchaseTable(params.get('table')))
   const fallback = !requestedChain && purchaseEntry ? PURCHASE_INTEGRATION_CHAIN : defaultIntegrationChain
   const chain = chains.has(requestedChain) ? requestedChain : fallback
-  const isPurchaseSequence = graph === 'sequence' && chain === PURCHASE_INTEGRATION_CHAIN
+  const operations = operationsForChain(chain)
+  const requested = params.getAll('operation')
+  const operation = requested.length ? operations.find((item) => requested.length === 1 && item.rpc === requested[0]) : operations[0]
+  const sequence = graph === 'sequence' && operation && (!requestedChain || chains.has(requestedChain)) && params.getAll('chain').length <= 1 && params.getAll('architecture').length === 1
   return {
     tab: params.get('architectureTab') === 'system' ? 'system' : 'chains',
     chain,
-    graph: graph === 'lineage' || isPurchaseSequence ? graph : 'entities',
+    graph: graph === 'lineage' || sequence ? graph : 'entities',
+    ...(sequence ? { operation } : {}),
+  }
+}
+
+// 切换链路只保留可用的图形和来源，不沿用旧链的操作、节点或定位。
+export function integrationChainPatch(params, chain) {
+  const { graph } = resolveIntegrationArchitecture(params)
+  const from = params.get('sequenceFrom') === 'lineage' ? 'lineage' : 'entities'
+  const next = graph === 'sequence' && operationsForChain(chain)[0]
+  return {
+    chain,
+    architecture: graph === 'sequence' && !next ? from : graph,
+    sequenceFrom: next ? from : '',
+    operation: next ? next.rpc : '',
+    table: '',
+    locate: '',
+    lineage: '',
   }
 }
 
@@ -133,6 +150,7 @@ function entityDiagram(chain, evidence, table) {
   return withIntegrationLayouts({
     key: 'entities',
     title: `${chain.label} · ERD 实体关系`,
+    subject: chain.label,
     description: `${nodes.length} 个实体 · ${foreignKeys.length} 条 Ent 关联${logical.length ? ` · ${logical.length} 条逻辑关系` : ''}`,
     legend: 'PK 主键　FK Ent 字典关联　? 可空　实线 Schema 关联　虚线 逻辑来源或领域派生',
     sourceInfo: {
@@ -198,6 +216,7 @@ function lineageDiagram(chain, { stages, nodes, relations, sourceInfo }) {
   return withLineageLayouts({
     key: 'lineage',
     title: `${chain.label} · 数据血缘`,
+    subject: chain.label,
     description: `${nodes.length} 个节点 · ${relations.length} 条关系`,
     legend: '实线：数据形成、写入或读回　虚线：引用、流程依赖或门禁　点节点或连线查看依据',
     sourceInfo,

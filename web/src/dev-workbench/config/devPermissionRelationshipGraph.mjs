@@ -173,9 +173,10 @@ function createGraphBuilder() {
   const lines = ['flowchart LR']
   const nodes = []
   const edges = []
+  const focusById = new Map()
   let sequence = 0
 
-  const addNode = (label, className, nodeType, caption = '') => {
+  const addNode = (label, className, nodeType, caption = '', focus = null) => {
     sequence += 1
     const id = `N${sequence}`
     const type = nodeType === undefined ? { account: 'account', inactive: 'account', role: 'role', source: 'rule', scope: 'scope', approval: 'task', system: 'system' }[className] : nodeType
@@ -186,6 +187,7 @@ function createGraphBuilder() {
     lines.push(`  ${id}["${content}"]${tone ? `:::${tone}` : ''}`)
     if (fill) lines.push(`  class ${id} ${fill}`)
     const fullLabel = caption ? `${label}｜${caption}` : label
+    if (focus) focusById.set(id, focus)
     nodes.push({ id, key: id, label: fullLabel, description: fullLabel })
     return id
   }
@@ -202,7 +204,8 @@ function createGraphBuilder() {
 
   const finish = () => lines.join('\n')
 
-  return { addNode, addEdge, finish, nodes, edges }
+  const resolveFocus = (item) => focusById.get(item.id) || focusById.get(item.from) || focusById.get(item.to) || {}
+  return { addNode, addEdge, finish, nodes, edges, resolveFocus }
 }
 
 function accessForRole(accessByRoleKey = {}, roleKey = '') {
@@ -332,7 +335,7 @@ export function buildPermissionRelationshipEvidence({
   }
 }
 
-function getRoleWarehouseScope(role = {}, warehouseOptions = []) {
+export function getRoleWarehouseScope(role = {}, warehouseOptions = []) {
   const scope = normalizeList(role?.data_scopes).find(
     (item) => normalizeText(item?.resource_type) === 'warehouse'
   )
@@ -497,6 +500,8 @@ export function buildPermissionRelationshipDetailRows({
       .forEach(({ key, detail }) => {
         const decision = permissionDecisions.get(key)
         const effective = !blocked && decision?.effective === true
+        const pending = !blocked && ((!decision && role.permissions?.includes(key)) ||
+          (decision && decision.rbac_granted !== false && typeof decision.effective !== 'boolean'))
         const ungranted = !decision || decision.rbac_granted === false
         addRow({
           kind: 'permission',
@@ -507,14 +512,14 @@ export function buildPermissionRelationshipDetailRows({
           source: roleName,
           relation: policy.defaults.includes(key) ? '预设功能' : policy.allowed.has(key) ? '可调整功能' : policy.registered ? '不可分配功能' : '获得功能',
           target: detail.name,
-          result: ungranted
+          result: pending ? '已选功能缺少生效结果' : ungranted
             ? '岗位未授予该功能'
             : blocked
               ? blockedReason
               : effective
                 ? '最终可用'
                 : decisionReason(decision, '当前设置未放行'),
-          status: ungranted ? '未授予' : effective ? '已生效' : '受限',
+          status: pending ? '待核对' : ungranted ? '未授予' : effective ? '已生效' : '受限',
         })
       })
 
@@ -544,11 +549,13 @@ export function buildPermissionRelationshipDetailRows({
           'zh-CN'
         )
       )
-      .forEach(({ detail, decision }) => {
+      .forEach(({ key, detail, decision }) => {
         const effective = !blocked && decision?.effective === true
         const ungranted = !decision || decision.rbac_granted === false
         addRow({
           kind: 'page',
+          pageKey: key,
+          roleKey,
           source: roleName,
           relation: '进入页面',
           target: normalizeText(decision?.label) || detail?.name || '相关页面',
@@ -571,7 +578,7 @@ export function buildPermissionRelationshipDetailRows({
 // the employee's complete session authorization. The caller retains that notice.
 export function buildPermissionCapabilityGroups(
   rows = [],
-  { keyword = '', restrictedOnly = false } = {}
+  { keyword = '', statusFilter = '', sourceRole = '', includeAll = false } = {}
 ) {
   const capabilities = new Map()
   rows
@@ -590,9 +597,11 @@ export function buildPermissionCapabilityGroups(
   const query = keyword.trim().toLocaleLowerCase()
   const groups = new Map()
   capabilities.forEach((item) => {
+    if (sourceRole && !item.grants.some((grant) => grant.roleKey === sourceRole && grant.status === '已生效')) return
     const effective = item.grants.some((grant) => grant.status === '已生效')
+    const pending = item.grants.some((grant) => grant.status === '待核对')
     const granted = item.grants.some((grant) => grant.status !== '未授予')
-    const status = effective ? '可用' : granted ? '受限' : '未授予'
+    const status = effective ? '可用' : pending ? '待核对' : granted ? '受限' : '未授予'
     const reasons = [
       ...new Set(
         item.grants
@@ -600,11 +609,11 @@ export function buildPermissionCapabilityGroups(
           .map((grant) => grant.result)
       ),
     ]
-    if (!query && !granted) return
-    if (restrictedOnly && effective) return
+    if (statusFilter && statusFilter !== status) return
+    if (!includeAll && !statusFilter && !query && !granted) return
     if (
       query &&
-      !`${item.label} ${item.moduleLabel} ${reasons.join(' ')}`
+      !`${item.label} ${item.key} ${item.moduleLabel} ${reasons.join(' ')}`
         .toLocaleLowerCase()
         .includes(query)
     )
@@ -625,7 +634,9 @@ export function buildPermissionCapabilityGroups(
     .map((group) => ({
       ...group,
       available: group.items.filter((item) => item.status === '可用').length,
-      restricted: group.items.filter((item) => item.status !== '可用').length,
+      restricted: group.items.filter((item) => item.status === '受限').length,
+      ungranted: group.items.filter((item) => item.status === '未授予').length,
+      pending: group.items.filter((item) => item.status === '待核对').length,
     }))
     .sort(
       (left, right) =>
@@ -668,6 +679,7 @@ function emptyModel(message = '请选择要查看的岗位或账号') {
   graph.addNode(message, 'source', null)
   return {
     chart: graph.finish(),
+    resolveFocus: graph.resolveFocus,
     nodes: graph.nodes,
     edges: graph.edges,
     rows: [],
@@ -734,6 +746,7 @@ export function buildPermissionRelationshipModel({
     selectedModule && selectedModule !== PERMISSION_RELATIONSHIP_ALL_MODULES
   const effectivePermissionKeys = new Set()
   const blockedPermissionKeys = new Set()
+  const pageNodes = new Map()
   const effectivePageKeys = new Set()
   const approvalKeys = new Set()
   const relatedAccountKeys = new Set()
@@ -937,8 +950,8 @@ export function buildPermissionRelationshipModel({
 
     const decisions = accessPermissionMap(access)
     const matchingDecisions = [...decisions.entries()].filter(
-      ([key]) =>
-        !exactModule || detailByKey.get(key)?.moduleKey === selectedModule
+      ([key, decision]) => decision.rbac_granted !== false &&
+        (!exactModule || detailByKey.get(key)?.moduleKey === selectedModule)
     )
 
     if (exactModule) {
@@ -953,7 +966,8 @@ export function buildPermissionRelationshipModel({
           `功能：${detail.name}`,
           effective ? 'effective' : 'blocked',
           'permission',
-          effective ? '最终可用' : '当前受限'
+          effective ? '最终可用' : '当前受限',
+          { permissionKey: key, roleKey }
         )
         graph.addEdge(roleNode, permissionNode, '最终结果')
         if (effective) {
@@ -1004,12 +1018,16 @@ export function buildPermissionRelationshipModel({
             normalizeText(rawPage?.name) ||
             '相关页面'
           const pageEffective = !blocked && pageDecision?.effective === true
-          const pageNode = graph.addNode(
+          // Separate contradictory outcomes across roles, share identical page results.
+          const identity = JSON.stringify([pageKey, pageEffective])
+          const pageNode = pageNodes.get(identity) || graph.addNode(
             `页面：${pageName}`,
             pageEffective ? 'effective' : 'blocked',
             null,
-            pageEffective ? '可进入' : '不可进入'
+            pageEffective ? '可进入' : '不可进入',
+            { pageKey }
           )
+          pageNodes.set(identity, pageNode)
           graph.addEdge(permissionNode, pageNode, '影响')
           if (pageEffective) {
             effectivePageKeys.add(pageKey)
@@ -1139,8 +1157,14 @@ export function buildPermissionRelationshipModel({
             ? 'projection'
             : 'ready',
     chart: graph.finish(),
+    resolveFocus: graph.resolveFocus,
     nodes: graph.nodes,
     edges: graph.edges,
+    connections: {
+      labels: { main: '权限关系' },
+      nodes: graph.nodes,
+      edges: graph.edges.map(({ key, from, to, description }) => ({ key, from, to, kind: 'main', description })),
+    },
     rows,
     contextRows: rows.filter((row) =>
       ['account', 'source', 'scope', 'approval'].includes(row.kind)

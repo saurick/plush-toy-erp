@@ -31,12 +31,12 @@ func TestRepositoryCatalogAndGeneratedOutputsAreCurrent(t *testing.T) {
 	}
 
 	wantMetrics := schemaMetrics{
-		Tables:         82,
-		Columns:        1355,
-		ForeignKeys:    164,
-		Indexes:        358,
+		Tables:         83,
+		Columns:        1364,
+		ForeignKeys:    166,
+		Indexes:        360,
 		PartialIndexes: 35,
-		Checks:         334,
+		Checks:         335,
 	}
 	if got := db.metrics(); got != wantMetrics {
 		t.Fatalf("schema metrics changed without an intentional data-dictionary review: got %+v want %+v", got, wantMetrics)

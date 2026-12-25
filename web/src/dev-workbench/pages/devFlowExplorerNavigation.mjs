@@ -1,5 +1,4 @@
-import { businessChainBaseLayer } from '../config/devBusinessChainReading.mjs'
-import { modelAction } from '../config/devBusinessModeling.mjs'
+import { BUSINESS_PAGE_SIZE_OPTIONS } from '../../common/utils/pagination.mjs'
 import {
   addBusinessChainMapNode,
   expandBusinessChainMap,
@@ -8,25 +7,7 @@ import {
   showBusinessChainWhole,
 } from '../config/devBusinessChainMap.mjs'
 
-export const DEV_FLOW_EXPLORER_VERIFICATION_KEYS = Object.freeze({
-  step: 'step',
-  panel: 'panel',
-  batch: 'batch',
-})
-
-export const NODE_DIRECTORY_PAGE_SIZES = [12, 24, 48]
-
 export function resolveDevFlowExplorerEntry(params, catalog, library) {
-  const { step, panel, batch } = DEV_FLOW_EXPLORER_VERIFICATION_KEYS
-  if (params.has('model')) {
-    const chain = catalog.businessChains.find(({ key }) => key === params.get('model'))
-    const ref = params.get('ref')
-    if (!chain || (params.has('ref') && !modelAction(library, ref)) ||
-      [...params.keys()].some((key) => !['model', 'ref'].includes(key) || params.getAll(key).length !== 1)) {
-      return { error: '组合入口已失效，请重新选择链路或动作。' }
-    }
-    return { modeling: { chain, ref } }
-  }
   if (params.has('scene')) {
     if (
       (params.has('plan') && !/^[a-f0-9]{64}$/u.test(params.get('plan'))) ||
@@ -41,7 +22,7 @@ export function resolveDevFlowExplorerEntry(params, catalog, library) {
   }
   if (params.get('library') === 'all') {
     if ((params.has('list') && params.get('list') !== 'table') ||
-      (params.has('pageSize') && !NODE_DIRECTORY_PAGE_SIZES.some((size) => String(size) === params.get('pageSize'))) ||
+      (params.has('pageSize') && !BUSINESS_PAGE_SIZE_OPTIONS.some((size) => String(size) === params.get('pageSize'))) ||
       [...params.keys()].some((key) => !['library', 'chain', 'node', 'q', 'page', 'pageSize', 'type', 'role', 'list'].includes(key) || params.getAll(key).length !== 1)) {
       return { error: '节点库入口无效，请重新选择。' }
     }
@@ -54,7 +35,7 @@ export function resolveDevFlowExplorerEntry(params, catalog, library) {
   }
   if (params.size === 1 && params.get('chain') === 'all') return { entry: { chainKey: 'all' } }
   for (const key of params.keys()) {
-    if (!['chain', 'node', step, panel, batch].includes(key) || params.getAll(key).length !== 1) {
+    if (!['chain', 'node'].includes(key) || params.getAll(key).length !== 1) {
       return { error: '此链接无法打开，请重新选择业务场景。' }
     }
   }
@@ -63,13 +44,6 @@ export function resolveDevFlowExplorerEntry(params, catalog, library) {
     (item) => item.key === params.get('chain')
   )
   if (!chain) return { error: '找不到这条业务链路，请重新选择。' }
-  if (params.has(step) || params.has(panel) || params.has(batch)) {
-    const action = chain.steps.find(({ key }) => key === params.get(step))
-    if (!action || params.has('node')) {
-      return { error: '这个核验动作不属于所选链路，请重新选择。' }
-    }
-    return { entry: null, verification: { chain, action } }
-  }
   const nodeKey = params.get('node')
   if (params.has('node') && !chain.nodes.some((node) => node.key === nodeKey)) {
     return { error: '这个节点不属于所选链路，请重新选择。' }
@@ -80,17 +54,15 @@ export function resolveDevFlowExplorerEntry(params, catalog, library) {
 export function applyDevFlowExplorerEntry(draft, library, entry, preferredMode) {
   if (!entry.nodeKey && !entry.nodeId) {
     const overview = entry.chainKey === 'all'
-    const { mode, layers } = draft.presentation || {}
+    const presentation = draft.presentation || {}
+    const { mode } = presentation
     const readingMode = preferredMode ?? (overview ? 'overview' : !mode || mode === 'overview' ? 'all' : mode)
-    const nextLayers = overview || mode !== 'overview' || draft.map?.chainKey === entry.chainKey ? layers : undefined
-    const baseLayer = overview ? 'mainline' : businessChainBaseLayer(library.chainDefinitions.get(entry.chainKey))
     const next = arrangeAutomaticBusinessChainMap(showBusinessChainWhole(draft, library, entry.chainKey), library, readingMode)
     return {
       ...next,
       presentation: {
-        ...draft.presentation,
+        ...presentation,
         mode: readingMode,
-        layers: nextLayers?.length ? [...new Set([...nextLayers, baseLayer])] : nextLayers,
       },
     }
   }

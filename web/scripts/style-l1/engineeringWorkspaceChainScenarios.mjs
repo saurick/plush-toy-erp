@@ -6,17 +6,17 @@ import { assertBusinessFormNavigationSurface } from './businessFormSectionAssert
 import { stylePaginatedRpcData } from './rpcMockResult.mjs'
 import { createBOMImportWorkbookFixture } from './bomImportWorkbookFixture.mjs'
 
-const IMAGE = readFileSync(new URL('../../../scripts/qa/fixtures/manual-acceptance-image.png', import.meta.url))
+const IMAGE = readFileSync(new URL('../../../scripts/qa/fixtures/plush-products/cloud_bear.png', import.meta.url))
 const PRODUCT = { code: 'NEW-WORKSPACE-P', name: '新开发玩偶', style_no: '27027#', customer_style_no: 'CUSTOMER-NEW', english_name: 'New plush', hs_code: '950300', default_unit_id: 1, unit_net_weight_g: '125.125' }
 const SKU = { product_id: 71, sku_code: 'NEW-WORKSPACE-SKU', sku_name: '蓝色30cm', barcode: '12345678', customer_sku: 'C-SKU', color: '蓝色', color_no: 'B01', size: '30cm', packaging_version: 'PK-V1', default_unit_id: 1, unit_net_weight_g: '125.125' }
-const LABELS = { code: '产品编号（自动）', name: '产品名称', style_no: '内部款号', customer_style_no: '客户款号', english_name: '英文品名', hs_code: '海关编码（HS Code）', unit_net_weight_g: '产品单重（净重）', sku_code: 'SKU 编号（自动）', sku_name: 'SKU 名称', barcode: '条码', customer_sku: '客户 SKU', color: '颜色', color_no: '色号', size: '尺码', packaging_version: '包装版本' }
+const LABELS = { code: '产品编号（自动）', name: '产品名称', style_no: '内部款号', customer_style_no: '客户款号', english_name: '英文品名', hs_code: '海关编码（HS Code）', unit_net_weight_g: '产品单重（净重）', sku_code: '规格编号（SKU，自动）', sku_name: '规格名称（SKU）', barcode: '条码', customer_sku: '客户规格编号（客户 SKU）', color: '颜色', color_no: '色号', size: '尺码', packaging_version: '包装版本' }
 const permissions = ['workflow.task.read', 'workflow.task.complete', 'sales_order.read', 'sales_order.item.read', 'sales_order.engineering.update', 'engineering.material.submit', 'engineering.material.read', 'product.read', 'product.create', 'product.update', 'product_sku.read', 'product_sku.create', 'product_sku.update', 'material.read', 'bom.read', 'bom.create', 'bom.update', 'bom.activate']
 const reply = (route, id, data) => route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
 
 async function setTextFields(editor, values, excluded = []) {
   for (const [key, value] of Object.entries(values)) {
     if (key.endsWith('_id') || excluded.includes(key)) continue
-    const label = key === 'unit_net_weight_g' && values.sku_code ? 'SKU 单重（净重）' : LABELS[key]
+    const label = key === 'unit_net_weight_g' && values.sku_code ? '规格单重（净重）' : LABELS[key]
     await editor.getByLabel(label, { exact: true }).fill(value)
   }
 }

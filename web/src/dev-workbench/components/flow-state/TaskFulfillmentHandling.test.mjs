@@ -12,9 +12,10 @@ registerMermaidTestRenderer()
 test('所有环节保留办理规则和受阻处理，关联岗位路径只读显示', async (t) => {
   const harness = await createReactTestHarness(t)
   const { default: Guide } = await import('./TaskFulfillmentGuide.jsx')
+  const { default: SidePanelLayout } = await import('../../../common/components/layout/SidePanelLayout.jsx')
   let navigate
   function Probe() { navigate = useNavigate(); return h(Guide, { businessCatalog }) }
-  await harness.render(h(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, h(Probe)))
+  await harness.render(h(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, h(SidePanelLayout, { documentFlow: true }, h(Probe))))
   const root = harness.container
   for (const step of catalog.fulfillment_flow) {
     const navigateToStage = navigate
@@ -60,7 +61,7 @@ test('异常详情只展示当前方案和链路入口，财务关联概览使�
   await render('flow_tab=finance&flow_role=purchase')
   await harness.flush()
   assert.deepEqual([...root.querySelectorAll('[aria-label="流程视图"] [role="tab"]')].map((node) => node.textContent),
-    ['订单全流程', '异常处理', '财务关联概览', '输入输出端口'])
+    ['订单全流程', '异常处理', '财务关联概览'])
   assert.ok(root.querySelector('[data-finance-relationships]'))
   assert(!root.querySelector('[data-relation-filters]'))
   assert.equal(root.querySelectorAll('[data-finance-overview] [data-finance-node]').length, 12)

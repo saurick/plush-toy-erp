@@ -63,7 +63,7 @@ export function BusinessCompactFieldRow({
   const index = group?.index ?? lineItemIndex ?? (sequence === undefined ? 0 : sequence - 1)
   const errorCount = useBusinessLineItemErrorCount(group?.lineErrors, index)
   const columnCount = cells.length
-  const selection = useBusinessLineEditorRow({ actions, rowRef })
+  const selection = useBusinessLineEditorRow({ index, actions, rowRef })
   return (
     <tbody
       className={`erp-compact-field-table__row erp-editable-line-group ${className}`.trim()}

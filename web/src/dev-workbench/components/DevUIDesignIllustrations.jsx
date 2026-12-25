@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Button, Slider } from 'antd'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
+import { layoutSpacing as spacingSpec, tableCellBlock } from '@/common/theme/erpLayoutSpacing.mjs'
 import BusinessCellStack from '@/erp/components/business-list/BusinessCellStack.jsx'
 import DevUIDesignMechanisms from './DevUIDesignMechanisms.jsx'
 import DevUIDesignCallouts from './DevUIDesignCallouts.jsx'
@@ -150,9 +151,18 @@ function SpacingSample({ spacing, label }) {
         style={{ '--design-demo-spacing': `${spacing}px` }}
       >
         <div className="erp-design-spacing-surface">
-          <strong>订单列表</strong>
-          <span className="erp-design-demo-search">搜索单号或客户</span>
+          <div className="erp-design-spacing-line">
+            <strong>订单列表</strong>
+            <span>区块间隔 {spacingSpec.gap} px ↓</span>
+          </div>
+        </div>
+        <div className="erp-design-spacing-surface">
+          <div className="erp-design-spacing-line">
+            <span className="erp-design-demo-search">搜索单号或客户</span>
+            <span>左右各 {spacingSpec.panelInline} px</span>
+          </div>
           <SampleTable />
+          <div className="erp-design-spacing-pager">共 3 条 · 第 1 页</div>
         </div>
       </div>
     </figure>
@@ -161,10 +171,11 @@ function SpacingSample({ spacing, label }) {
 
 function SpacingGuide({ rationale }) {
   const [spacing, setSpacing] = useState(24)
+  const baseline = spacingSpec.page
   return (
     <GuideSection
       id="design-spacing"
-      title={rationale ? '为什么采用 8 px 的紧凑页面边距？' : '页面左右边距与可用宽度'}
+      title={rationale ? `为什么采用 ${baseline} px 的紧凑页面边距？` : '页面左右边距与可用宽度'}
       description="保持相同内容，只改变页面左右边距。拖动滑块，观察空隙与可用宽度的变化。"
     >
       <div className="erp-design-spacing-controls">
@@ -177,49 +188,42 @@ function SpacingGuide({ rationale }) {
           step={2}
           value={spacing}
           onChange={setSpacing}
-          marks={{ 4: '4', 8: '8', 24: '24', 32: '32' }}
+          marks={{ 4: '4', [baseline]: String(baseline), 24: '24', 32: '32' }}
         />
-        <Button onClick={() => setSpacing(8)}>对齐当前基准</Button>
+        <Button onClick={() => setSpacing(baseline)}>对齐当前基准</Button>
       </div>
       <div className="erp-design-comparison">
-        <SpacingSample spacing={8} label="当前基准" />
+        <SpacingSample spacing={baseline} label="当前基准" />
         <SpacingSample spacing={spacing} label="调整后" />
       </div>
       <div className="erp-design-spacing-feedback" aria-live="polite">
         <strong>
-          {spacing < 8
+          {spacing < baseline
             ? '更贴近边缘'
-            : spacing === 8
+            : spacing === baseline
               ? '与当前基准一致'
               : '更宽的外围留白'}
         </strong>
         <span>
-          {spacing < 8
+          {spacing < baseline
             ? '内容空间增加，但容器之间更难分组，文字与边界容易显得拥挤。'
-            : spacing === 8
+            : spacing === baseline
               ? '保留可辨认的间隙，同时把大部分宽度留给记录与字段。'
-              : `相比当前基准，两侧合计少了 ${(spacing - 8) * 2} px 内容宽度；在多列列表中，额外留白可能更早触发换行或横向滚动。`}
+              : `相比当前基准，两侧合计少了 ${(spacing - baseline) * 2} px 内容宽度；在多列列表中，额外留白可能更早触发换行或横向滚动。`}
         </span>
       </div>
       <div className="erp-design-principle-grid">
         <div>
-          <h3>接近原则</h3>
-          <p>
-            相关字段靠近，独立区块留出间隙。间距的关系比所有地方使用同一个数更重要。
-          </p>
+          <h3>页面与区块</h3>
+          <p>桌面外围 {baseline} px，区块间隔 {spacingSpec.gap} px。普通面板上下 {spacingSpec.panelBlock} px、左右 {spacingSpec.panelInline} px。相邻区块由父容器统一分隔。</p>
         </div>
         <div>
-          <h3>密度有边界</h3>
-          <p>
-            标准 / 紧凑表格行高基准为 52 / 42 px，主要改变留白。34 px
-            控件保持稳定，长内容可以撑高。
-          </p>
+          <h3>表格贴边，内容缩进</h3>
+          <p>表格外框留白 0 px。面板内的标题和查询栏左右各留 {spacingSpec.panelInline} px，父层已留就不再叠加。分页上下 {spacingSpec.pagerBlock} px、左右 {spacingSpec.pagerInline} px。</p>
         </div>
         <div>
-          <h3>用任务校验</h3>
-          <p>
-            检查首屏能否看清对象、状态和下一步；再看长文字、错误提示和宽表，不能仅凭“能塞多少行”判断。
-          </p>
+          <h3>单元格与密度</h3>
+          <p>标准行高 {spacingSpec.standardRow} px、上下留 {tableCellBlock('standard')} px，紧凑行高 {spacingSpec.compactRow} px、上下留 {tableCellBlock('compact')} px。长内容可撑高，控件保持 {spacingSpec.control} px。窄屏转为分行阅读时，由整行留白。</p>
         </div>
       </div>
     </GuideSection>

@@ -4,6 +4,7 @@ import { registerJSXTestLoader } from '../../../scripts/test/reactRuntime.mjs'
 import { purchaseMaterialOption } from './purchaseMaterialSupplier.mjs'
 
 import {
+  businessSubjectLabel,
   productOption,
   productReferenceLabel,
   processOption,
@@ -17,6 +18,12 @@ import {
   inventoryLotOption,
   inventoryLotStatusLabel,
 } from './referenceSelectOptions.mjs'
+
+test('产品规格和在制品的业务名称同时显示中文与缩写', () => {
+  assert.equal(businessSubjectLabel('PRODUCT_SKU'), '产品规格（SKU）')
+  assert.equal(businessSubjectLabel('WIP'), '在制品（WIP）')
+  assert.equal(businessSubjectLabel('PRODUCT'), '产品')
+})
 
 test('单位候选与字段后缀按相同的引用值匹配', async () => {
   registerJSXTestLoader()

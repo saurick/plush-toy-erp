@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 export async function assertImportUndoPlacement(editor, { narrow = false } = {}) {
+  // 缩窄后表格切为卡片，等待 ResizeObserver 提交新的工具栏再测量。
+  if (narrow) await waitForFiniteAnimations(editor.page())
   await editor.locator('.erp-business-import-actions').scrollIntoViewIfNeeded()
   const metrics = await editor.locator('.erp-business-import-actions').evaluate((node) => {
     const buttons = [...node.querySelectorAll('button')]

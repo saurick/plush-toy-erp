@@ -50,7 +50,7 @@ async function stableSteps(page, steps, assert, to = 0) {
 
 async function assertCompactTaskDrawer(page, assert) {
   await waitForFiniteAnimations(page)
-  const geometry = await page.locator('.erp-task-action-drawer-root .ant-drawer-content-wrapper').evaluate((node) => ({ width: node.getBoundingClientRect().width, right: node.getBoundingClientRect().right, viewport: innerWidth }))
+  const geometry = await page.locator('.erp-task-action-drawer-root .app-panel-frame').evaluate((node) => ({ width: node.getBoundingClientRect().width, right: node.getBoundingClientRect().right, viewport: innerWidth }))
   assert.ok(Math.abs(geometry.width - Math.min(720, geometry.viewport - 24)) <= 1, 'simple task steps retain the ordinary drawer width')
   assert.ok(Math.abs(geometry.right - geometry.viewport) <= 1, 'the drawer remains anchored to the right')
 }
@@ -119,7 +119,7 @@ async function assertTaskInformationTitleBands(page, { assert, mobile, related }
   const info = page.locator('.workflow-task-information:visible')
   const progress = info.getByRole('region', { name: '相关工作', exact: true })
   await info.getByRole('heading', { name: '本任务处理记录', exact: true }).waitFor()
-  if (related) await progress.getByRole('button', { name: '展开相关工作' }).waitFor()
+  if (related) await progress.locator('.workflow-task-progress-tree [role=tabpanel]').first().waitFor()
   else await progress.getByText('暂无其他可见任务', { exact: true }).waitFor()
   const bands = info.locator('.workflow-task-section-heading:visible, .workflow-task-progress__header:visible')
   const expectedTitles = ['任务概况', '任务进度', '本任务处理记录']
@@ -168,10 +168,10 @@ async function assertTaskInformationTitleBands(page, { assert, mobile, related }
     await records.evaluate((heading) => heading.scrollIntoView({ block: 'center' }))
     await waitForFiniteAnimations(page, { selector: '.workflow-task-information' })
     assert.equal(await records.evaluate((heading) => {
-      const scroller = heading.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main')
+      const scroller = heading.closest('.app-panel-body, .mobile-role-tasks-page__detail-main')
       const { top, bottom } = heading.getBoundingClientRect()
       const viewport = scroller.getBoundingClientRect()
-      const navigation = scroller.closest('.erp-task-action-drawer')?.querySelector('.ant-drawer-header .erp-task-action-drawer__navigation')?.getBoundingClientRect()
+      const navigation = scroller.closest('.erp-task-action-drawer')?.querySelector('.app-panel-header .erp-task-action-drawer__navigation')?.getBoundingClientRect()
       return (scroller.scrollTop > 0 || scroller.scrollHeight <= scroller.clientHeight + 1) && top >= Math.max(viewport.top, navigation?.bottom || 0) - 1 && bottom <= viewport.bottom + 1
     }), true, '可以在同一正文滚动区读到处理记录')
   }
@@ -187,7 +187,7 @@ async function assertTaskInformationTitleBands(page, { assert, mobile, related }
   await returnFromTaskData(page, { selector: '.workflow-task-information' })
   if (related) {
     await progress.getByText('当前账号可见', { exact: true }).waitFor()
-    await progress.getByRole('button', { name: '展开相关工作' }).click()
+    await progress.locator('.workflow-task-progress-tree [role=tabpanel]').first().waitFor()
     const pending = progress.getByRole('tab', { name: '待办 2', exact: true })
     await progress.getByRole('tab', { name: '受阻 1', exact: true, selected: true }).waitFor()
     const tabs = await progress.getByRole('tablist').elementHandle()
@@ -487,7 +487,7 @@ export function createTaskUnifiedHandlingScenarios(deps) {
         if (!inventory) await returnFromTaskData(page)
         await steps.getByRole('tab').nth(0).click()
         const records = page.getByTestId('workflow-task-event-trail').filter({ visible: true })
-        await records.getByRole('button', { name: '展开记录', exact: true }).click()
+        await records.locator('.workflow-task-event-trail__body').first().waitFor()
         await records.locator('.workflow-task-event-trail__reason').filter({ hasText: `已核对${task.source_no}并完成本次任务` }).waitFor()
         assert.equal(await records.getByText('读取失败', { exact: true }).count(), 0)
         await steps.getByRole('tab').nth(1).click()
@@ -746,7 +746,7 @@ process_instance_id: null,
           await page.locator('button[type="submit"]:visible').click()
         } else {
           await page.getByRole('button', { name: '核对并确认', exact: true }).click()
-          await page.locator('.ant-drawer-footer').getByRole('button', { name: /^(?:send )?确认完成$/u }).click()
+          await page.locator('.app-panel-footer').getByRole('button', { name: /^(?:send )?确认完成$/u }).click()
         }
         await page.getByTestId('workflow-task-action-receipt').filter({ visible: true }).waitFor()
         assert.equal(submissions.length, 1)
@@ -957,7 +957,7 @@ process_instance_id: null,
         if (mobile) await page.locator('button[type="submit"]:visible').click()
         else {
           await page.getByRole('button', { name: '核对并确认', exact: true }).click()
-          await page.locator('.ant-drawer-footer').getByRole('button', { name: '确认通过', exact: true }).click()
+          await page.locator('.app-panel-footer').getByRole('button', { name: '确认通过', exact: true }).click()
         }
         await page.getByTestId('workflow-task-action-receipt').filter({ visible: true }).waitFor()
         assert.equal(submissions.length, 1)
@@ -1429,7 +1429,7 @@ process_instance_id: null,
         await assertTaskInformationTitleBands(page, { assert, mobile, related })
         await page.screenshot({ path: path.join(outputDir, `${name}.png`) })
         await page.locator('.workflow-task-information:visible').evaluate((information) => {
-          information.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main').scrollTop = 0
+          information.closest('.app-panel-body, .mobile-role-tasks-page__detail-main').scrollTop = 0
         })
         await page.screenshot({ path: path.join(outputDir, `${name}-overview.png`) })
       },
@@ -1488,7 +1488,7 @@ process_instance_id: null,
         const detailPanel = await panel(detail)
         const actionPanel = await panel(action)
         assert.equal(await detailPanel.getAttribute('aria-labelledby'), await detail.getAttribute('id'))
-        const scrollSelector = mobile ? '[data-task-panel="detail"] .mobile-role-tasks-page__detail-main' : '.erp-task-action-drawer-root .ant-drawer-body'
+        const scrollSelector = mobile ? '[data-task-panel="detail"] .mobile-role-tasks-page__detail-main' : '.erp-task-action-drawer-root .app-panel-body'
         const readScroller = page.locator(scrollSelector)
         await readScroller.hover()
         await page.mouse.wheel(0, 180)
@@ -1509,7 +1509,7 @@ process_instance_id: null,
         await detail.press('ArrowRight')
         await actionPanel.waitFor()
         assert.equal(await draft.inputValue(), reason)
-        const submit = mobile ? actionPanel.locator('button[type="submit"]') : page.locator('.ant-drawer-footer').getByRole('button', { name: '确认完成', exact: true })
+        const submit = mobile ? actionPanel.locator('button[type="submit"]') : page.locator('.app-panel-footer').getByRole('button', { name: '确认完成', exact: true })
         if (!mobile) {
           await page.getByRole('button', { name: '核对并确认', exact: true }).click()
           assert.equal(await action.getAttribute('aria-selected'), 'true', '提交前核对仍属于任务办理')

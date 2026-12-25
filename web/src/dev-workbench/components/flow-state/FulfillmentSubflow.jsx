@@ -1,8 +1,8 @@
 import React from 'react'
 import { useLocation } from 'react-router-dom'
-import { Button } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
+import { BpmnFlow } from './TaskSwimlanes.jsx'
 import { buildFulfillmentSubflow } from '../../config/devFulfillmentSubflow.mjs'
 import { DEV_FLOW_STATE_QUERY_KEYS as queryKeys } from '../../pages/devFlowStateQuery.mjs'
 import { selectFulfillmentSubstep } from '../../config/devFulfillmentPresentation.mjs'
@@ -13,7 +13,6 @@ export default function FulfillmentSubflow({
   step,
   relation,
   filters,
-  onOpenRules,
   onOpenInstances,
   role,
   searchParams,
@@ -53,7 +52,8 @@ export default function FulfillmentSubflow({
       className="erp-dev-fulfillment-guide__subflow"
       aria-label="当前环节的子流程"
     >
-      <BusinessFlowDiagram
+      <BpmnFlow
+        stage={step.stage}
         flow={flow}
         label={`${step.label}流程图`}
         selectedKey={selected?.key}
@@ -76,18 +76,17 @@ export default function FulfillmentSubflow({
               {selected.details[0]?.text || step.result}
             </p>
             {selected.exception_guide && onOpenException ? (
-              <Button
-                type="link"
+              <ToolbarButton
                 onClick={() =>
               onOpenException(selected.key, selected.exception_guide)
             }
               >
                 查看异常处理路径
-              </Button>
+              </ToolbarButton>
         ) : null}
             {selected.details.length > 1 ? (
               <section className="erp-dev-reading-section erp-dev-fulfillment-guide__instructions">
-                <h3>节点规则</h3>
+                <h3>办理条件</h3>
                 {selected.details.slice(1).map((detail) => (
                   <p key={detail.text}>
                     {detail.label}：{detail.text}
@@ -106,9 +105,8 @@ export default function FulfillmentSubflow({
             next.set(queryKeys.relationAction, key)
             return next
           }, { state: location.state })}
-          onOpenRules={onOpenRules}
           onOpenInstances={onOpenInstances}
-        /> : <Button type="link" onClick={() => selectNode(actions[0]?.substepKey)} disabled={!actions.length}>查看本环节关联动作</Button>
+        /> : <ToolbarButton onClick={() => selectNode(actions[0]?.substepKey)} disabled={!actions.length}>查看本环节关联动作</ToolbarButton>
       ) : null}
       </div>
     </section>

@@ -186,14 +186,14 @@ test('核对缺料、补到和够领时只认有权的实际读数，不能借�
   assert.deepEqual(match('short', recorded[2].row.id), [])
 })
 
-test('补制复检只看返工同一批次的三项放行，原批通过不能补足缺证', () => {
+test('补制复检只看返工同一批次的两项放行，原批通过不能补足缺证', () => {
   const linked = scene.sections.find((group) => group.key === 'rework')
-  const received = ['FINISHED_GOODS', 'NEEDLE', 'SAMPLING'].map((gate) => {
+  const received = ['FINISHED_GOODS', 'SAMPLING'].map((gate) => {
     const step = { orderID: 1, rows: [20], gate, batchID: 4, operations: [{ method: 'pass_quality_inspection', code: 0 }] }
     return { step, linked, ...bindCycleStep(linked, step) }
   })
   const item = { kind: 'condition', target: linked, section: 'rework', ref: received[0].row.id }
-  assert.equal(compareDrawing(item, received).entries.length, 3)
+  assert.equal(compareDrawing(item, received).entries.length, 2)
   received[1].step.batchID = 2
   assert.equal(compareDrawing(item, received).entries.length, 0)
   received[1].step.batchID = 4
@@ -219,7 +219,7 @@ test('同一退库俗称保留两条来源，精确匹配排在说明之前', ()
   )
   assert.equal(find('step:verified_production_rework:reworks:wip_batch')[0].label, '确认返工并建立补制批')
 })
-test('方案接口仅独立工作台本机同源开放。运行参数与输出目录固定', () => {
+test('方案接口仅独立控制台本机同源开放。运行参数与输出目录固定', () => {
   const req = {
     headers: { host: '127.0.0.1:15202', 'sec-fetch-site': 'same-origin' },
     socket: { remoteAddress: '127.0.0.1' },

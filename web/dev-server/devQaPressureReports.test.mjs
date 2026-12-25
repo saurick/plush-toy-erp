@@ -237,6 +237,7 @@ test('fixed report directory supports CLI evidence, malformed siblings and bound
     currentSource: source,
   })
   assert.equal(result.reports.length, 1)
+  assert.equal(result.reports[0].commit, commit)
   assert.equal(result.invalidCount, 1)
   assert.equal(
     readDevPressureReports(root, { id: 'not-created-yet' }).report,

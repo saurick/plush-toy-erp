@@ -153,6 +153,9 @@ type ProductionWIPEvent func(*sql.Selector)
 // ProductionWIPOutsourcingAllocation is the predicate function for productionwipoutsourcingallocation builders.
 type ProductionWIPOutsourcingAllocation func(*sql.Selector)
 
+// PurchaseInvoiceCheck is the predicate function for purchaseinvoicecheck builders.
+type PurchaseInvoiceCheck func(*sql.Selector)
+
 // PurchaseOrder is the predicate function for purchaseorder builders.
 type PurchaseOrder func(*sql.Selector)
 

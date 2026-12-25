@@ -172,10 +172,10 @@ export default function WorkflowExceptionPanel({
     error: current?.error || current?.refreshError || current?.appendError,
     retry: () => load({ append: Boolean(current?.appendError && !current?.error && !current?.refreshError) }),
   })
-  const scrollContainer = () => scrollContainerRef?.current || panelRef.current?.closest('.ant-drawer-body, .erp-admin-content')
+  const scrollContainer = () => scrollContainerRef?.current || panelRef.current?.closest('.app-panel-body, .erp-admin-content')
   React.useLayoutEffect(() => {
     if (current?.data && restoreScroll.current !== null) {
-      const container = scrollContainerRef?.current || panelRef.current?.closest('.ant-drawer-body, .erp-admin-content')
+      const container = scrollContainerRef?.current || panelRef.current?.closest('.app-panel-body, .erp-admin-content')
       if (container) container.scrollTop = restoreScroll.current
       restoreScroll.current = null
       if (restoreFocus.current) {

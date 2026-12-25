@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Button, Space, Tag } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import DiagramNodeIcon from '@/common/components/diagram/DiagramNodeIcon.jsx'
 import FilterSelect from '@/common/components/select/FilterSelect'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
@@ -40,8 +41,8 @@ function PermissionModuleSelect({ value, options, onChange }) {
       {showShortcuts && (
         <nav className="app-select__group-shortcuts" aria-label="跳转到功能分组">
           {groups.map(({ key, title }) => (
-            <Button
-              type="text"
+            <ToolbarButton
+              size="small"
               key={key}
               className="app-select__group-shortcut"
               tabIndex={-1}
@@ -50,7 +51,7 @@ function PermissionModuleSelect({ value, options, onChange }) {
               onClick={() => jumpToGroup(key)}
             >
               {title}
-            </Button>
+            </ToolbarButton>
           ))}
         </nav>
       )}
@@ -91,6 +92,7 @@ export default function DevPermissionRelationshipGraph({
 }) {
   const [selection, select] = useState(null)
   const selected = selection?.chart === model.chart ? [...model.nodes, ...model.edges].find(({ id }) => selection.id === id) : null
+  const focus = selected ? model.resolveFocus(selected) : null
   const emptyModule =
     Boolean(moduleKey) &&
     moduleKey !== PERMISSION_RELATIONSHIP_ALL_MODULES &&
@@ -134,6 +136,7 @@ export default function DevPermissionRelationshipGraph({
         ) : (
           <>
             <DiagramViewer
+              notation="dependency"
               responsive
               graph={model}
               label="权限生效关系图"
@@ -150,8 +153,8 @@ export default function DevPermissionRelationshipGraph({
                 ]}
                 />
                 <Space wrap>
-                  <Button size="small" onClick={onOpenDetails}>查看授权明细</Button>
-                  <Button size="small" onClick={onOpenEvidence}>查当前权限依据</Button>
+                  <ToolbarButton onClick={() => onOpenDetails(focus)}>查看授权明细</ToolbarButton>
+                  <ToolbarButton onClick={(event) => onOpenEvidence(focus.permissionKey, event.currentTarget, focus.pageKey)}>查当前权限依据</ToolbarButton>
                 </Space>
               </>
             ) : null}

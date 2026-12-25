@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button, Checkbox, Popover, Typography } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { WorkbenchToolbar } from './WorkbenchPattern.jsx'
 import { Loading } from '@/common/components/loading'
-import Select from '@/common/components/select/AppSelect'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import {
   ERP_DESIGN_PREVIEW_CHANNEL,
   ERP_DESIGN_PREVIEW_DOCUMENT,
@@ -176,46 +177,47 @@ export default function DevERPDesignPreview({
       aria-label={label}
       hidden={!active}
     >
-      <WorkbenchToolbar surface className="erp-dev-ui-design-toolbar">
-        {navigation}
+      <WorkbenchToolbar
+        surface
+        view={navigation}
+        className="erp-dev-ui-design-toolbar"
+        tools={(
+          <>
+            {mode === 'login' && (
+              <Popover
+                trigger="click"
+                placement="bottomRight"
+                content={loginSamples}
+              >
+                <ToolbarButton onPointerDown={keepPreviewFocus}>演示账号</ToolbarButton>
+              </Popover>
+            )}
+            {mode === 'mobile-tasks' && (
+              <ToolbarButton
+                disabled={status !== 'ready'}
+                aria-expanded={settingsOpen}
+                aria-controls={settingsId}
+                onPointerDown={keepPreviewFocus}
+                onClick={toggleSettings}
+              >
+                演示设置
+              </ToolbarButton>
+            )}
+            <ToolbarButton onPointerDown={keepPreviewFocus} onClick={reset}>重置演示</ToolbarButton>
+          </>
+        )}
+      >
         <div className="erp-dev-ui-design-scene">
           {mode === 'mobile-tasks' && (
-            <Select
+            <FixedFilterPicker
               label="预览岗位"
               className="erp-dev-ui-design-scope-select"
               value={role || erpDesignMobileRole(erpDesignMobilePath())}
               options={ERP_DESIGN_PREVIEW_ROLES}
-              virtual={false}
-              allowClear={
-                false /* 不可清空：手机版预览必须选择一个岗位入口。 */
-              }
               onChange={changeRole}
             />
           )}
           <Typography.Text type="secondary">仅演示数据</Typography.Text>
-        </div>
-        <div className="erp-dev-ui-design-scene">
-          {mode === 'login' && (
-            <Popover
-              trigger="click"
-              placement="bottomRight"
-              content={loginSamples}
-            >
-              <Button onPointerDown={keepPreviewFocus}>演示账号</Button>
-            </Popover>
-          )}
-          {mode === 'mobile-tasks' && (
-            <Button
-              disabled={status !== 'ready'}
-              aria-expanded={settingsOpen}
-              aria-controls={settingsId}
-              onPointerDown={keepPreviewFocus}
-              onClick={toggleSettings}
-            >
-              演示设置
-            </Button>
-          )}
-          <Button onPointerDown={keepPreviewFocus} onClick={reset}>重置演示</Button>
         </div>
       </WorkbenchToolbar>
       {mode === 'mobile-tasks' && settingsOpen && (
@@ -225,10 +227,10 @@ export default function DevERPDesignPreview({
           role="group"
           aria-label="故障模拟"
         >
-          <Button onPointerDown={keepPreviewFocus} onClick={simulateTaskReadFailure}>
+          <ToolbarButton onPointerDown={keepPreviewFocus} onClick={simulateTaskReadFailure}>
             模拟下次任务读取失败
-          </Button>
-          <Button onPointerDown={keepPreviewFocus} onClick={simulateArrivalFailure}>模拟下次到货提交失败</Button>
+          </ToolbarButton>
+          <ToolbarButton onPointerDown={keepPreviewFocus} onClick={simulateArrivalFailure}>模拟下次到货提交失败</ToolbarButton>
         </WorkbenchToolbar>
       )}
       <div

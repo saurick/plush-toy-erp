@@ -1,6 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
-import { DownOutlined, UpOutlined } from '@ant-design/icons'
-import { Button } from 'antd'
+import React from 'react'
 import BusinessStepFlow from '@/common/components/diagram/BusinessStepFlow.jsx'
 import { PURCHASE_RECEIPT_STEPS } from '@/common/consts/purchaseReceiptSteps.mjs'
 import { getRoleDisplayName } from '../../utils/roleKeys.mjs'
@@ -14,19 +12,11 @@ const guides = [
 ]
 
 export default function PurchaseReceiptPageGuide() {
-  const [active, setActive] = useState(null)
-  const detail = useRef(null)
-  const detailId = useId()
-
-  useEffect(() => {
-    if (active) detail.current?.scrollIntoView({ block: 'nearest' })
-  }, [active])
-
   return (
     <section className="erp-purchase-receipt-guide" aria-label="采购收货对应步骤">
       <header>
         <h2>采购收货对应步骤</h2>
-        <p>效能工作台 › 流程探索 › 步骤明细</p>
+        <p>研发控制台 › 建模工作台 › 业务场景 › 全部步骤</p>
       </header>
 
       <div className="erp-purchase-receipt-guide__cards">
@@ -34,7 +24,6 @@ export default function PurchaseReceiptPageGuide() {
           <article
             className="erp-purchase-receipt-guide__card"
             key={step.key}
-            data-selected={active === step || undefined}
           >
             <div>
               <h3>{label}</h3>
@@ -42,37 +31,20 @@ export default function PurchaseReceiptPageGuide() {
             </div>
             <div className="erp-purchase-receipt-guide__reference">
               <p>{step.chain.label}</p>
-              <Button
-                type="link"
-                iconPosition="end"
-                icon={active === step ? <UpOutlined aria-hidden="true" /> : <DownOutlined aria-hidden="true" />}
-                aria-expanded={active === step}
-                aria-controls={detailId}
-                onClick={() => setActive((current) => current === step ? null : step)}
-              >
-                {step.label}
-              </Button>
             </div>
+            <BusinessStepFlow
+              input={step.input.label}
+              action={step.label}
+              result={step.result.label}
+              role={step.responsibility.ownerPoolKeys.map((role) => getRoleDisplayName(role)).join('、') || '系统'}
+              domain={step.domain}
+              type={step.responsibility.responsibilityMode === 'system' ? 'system' : 'business_action'}
+            />
+            {step.condition && <p>{step.condition}</p>}
           </article>
         ))}
       </div>
 
-      <div id={detailId} hidden={!active}>
-        {active && (
-          <section className="erp-purchase-receipt-guide__detail" ref={detail} aria-label="步骤明细">
-            <h3>步骤明细</h3>
-            <BusinessStepFlow
-              input={active.input.label}
-              action={active.label}
-              result={active.result.label}
-              role={active.responsibility.ownerPoolKeys.map((role) => getRoleDisplayName(role)).join('、') || '系统'}
-              domain={active.domain}
-              type={active.responsibility.responsibilityMode === 'system' ? 'system' : 'business_action'}
-            />
-            {active.condition && <p>{active.condition}</p>}
-          </section>
-        )}
-      </div>
     </section>
   )
 }

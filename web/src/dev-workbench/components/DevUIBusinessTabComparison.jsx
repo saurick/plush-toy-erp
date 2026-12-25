@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { Button } from 'antd'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppTable from '@/common/components/table/AppTable.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
@@ -142,10 +143,6 @@ function ComparisonPage({ business, entries }) {
     { title: entry.object, dataIndex: 'number', width: 160 },
     { title: '当前内容', dataIndex: 'summary' },
   ]
-  const listColumns = [
-    { ...columns[0], render: (number, row) => <Button type="link" aria-label={entry.action} onClick={() => setDetails(row)}>{number}</Button> },
-    columns[1],
-  ]
   return (
     <section
       className="erp-dev-tab-comparison__case"
@@ -188,7 +185,8 @@ function ComparisonPage({ business, entries }) {
                 rowKey="number"
                 size="small"
                 tableLayout="fixed"
-                columns={listColumns}
+                columns={columns}
+                onRow={(row) => recordRowAction(() => setDetails(row), { title: entry.action })}
                 dataSource={rows}
                 pagination={false}
                 locale={{ emptyText: <Empty description="暂无匹配记录" /> }}
@@ -242,9 +240,9 @@ export default function DevUIBusinessTabComparison() {
     >
       <div className="erp-dev-tab-comparison__heading">
         <h3>采购与生产的页签位置</h3>
-        <Button onClick={() => setRevision((value) => value + 1)}>
+        <ToolbarButton onClick={() => setRevision((value) => value + 1)}>
           重置对照
-        </Button>
+        </ToolbarButton>
       </div>
       <p className="erp-dev-tab-comparison__reason">
         分别切换页签、搜索或查看记录，对照查看角度与办理职责的区别。各视图保留已提交搜索。

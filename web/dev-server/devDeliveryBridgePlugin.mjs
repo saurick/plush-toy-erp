@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import process from 'node:process'
 import { setImmediate as yieldReadRequests } from 'node:timers/promises'
+import { BusinessPaginationPolicy } from '../src/common/consts/policies.generated.mjs'
 import { readCurrentReleaseCI } from '../../scripts/deploy/gitlab-ci-evidence.mjs'
 import { readRetentionSummary } from './devRetentionSummary.mjs'
 import {
@@ -2235,13 +2236,13 @@ export function createDevDeliveryService({
         throw new Error('operation history filter is invalid')
       }
       const page = Number(query.page ?? 1)
-      const pageSize = Number(query.pageSize ?? 10)
+      const pageSize = Number(query.pageSize ?? BusinessPaginationPolicy.defaultPageSize)
       if (
         !Number.isSafeInteger(page) ||
         page < 1 ||
         !Number.isSafeInteger(pageSize) ||
         pageSize < 1 ||
-        pageSize > 50
+        pageSize > BusinessPaginationPolicy.maxPageSize
       ) {
         throw new Error('operation history pagination is invalid')
       }

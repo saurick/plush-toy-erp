@@ -73,12 +73,13 @@ export function bindMermaidNodeActions(
   nodes,
   onSelect,
   selectedId,
-  { edges = [], onInspect, selectableWires = false } = {}
+  { edges = [], onInspect, selectableWires = false, endpoints = [] } = {}
 ) {
-  if (!canvas || !nodes?.length) {
+  if (!canvas || (!nodes?.length && !selectableWires)) {
     return () => {}
   }
-  const allowed = new Map(nodes.map((node) => [node.id, node]))
+  const allowed = new Map(nodes?.map((node) => [node.id, node]))
+  const endpointKeys = new Map(endpoints.map((node) => [node.id, node.key]))
   const canSelect = typeof onSelect === 'function'
   const cleanups = []
   const bind = (element, node, selectId, pressed, interactive = true) => {
@@ -87,10 +88,13 @@ export function bindMermaidNodeActions(
       element.removeEventListener('blur', pendingTabStop.restore)
       focusedTabStops.delete(element)
     }
+    const wire = selectableWires && node.data?.['graph-wire']
     const attributes = {
       ...(interactive
         ? { role: 'button', tabindex: '0', 'aria-label': node.label }
-        : {}),
+        : wire
+          ? { role: 'button', tabindex: '0', 'aria-label': `高亮连线：${node.accessibleLabel || node.label}` }
+          : {}),
       ...(pressed !== undefined ? { 'aria-pressed': String(pressed) } : {}),
       ...(node.expanded !== undefined
         ? { 'aria-expanded': String(node.expanded) }
@@ -167,23 +171,30 @@ export function bindMermaidNodeActions(
       }
     })
   }
-  for (const element of canvas.querySelectorAll('g.node[id]')) {
-    const id = /(?:^|-)(?:flowchart|entity)-([A-Za-z][A-Za-z0-9_]*)-\d+$/u.exec(
-      element.id
-    )?.[1]
+  const sourceIds = new Map(endpoints.filter((node) => node.domId).map((node) => [node.domId, node.id]))
+  for (const element of canvas.querySelectorAll('g.node[id], g.cluster[id]')) {
+    // Mermaid 在文档内用所属 SVG 的标识限定节点，解析时的 domId 不带这一前缀。
+    const prefix = `${element.ownerSVGElement.id}-`
+    const domId = element.id.startsWith(prefix) ? element.id.slice(prefix.length) : element.id
+    const id = sourceIds.get(domId) ?? /(?:^|-)(?:flowchart|entity|state)-(.+)-\d+$/u.exec(domId)?.[1]
+      ?? (element.matches('g.cluster') ? domId : undefined)
     const node = allowed.get(id)
-    if (!node) continue
+    const endpoint = endpointKeys.get(id)
+    if (!node) {
+      // 目录根和岗位标题可随连线高亮，不开放节点操作。
+      if (endpoint) bind(element, { data: { 'graph-node': endpoint } }, undefined, undefined, false)
+      continue
+    }
     bind(
       element,
-      { ...node, data: { ...node.data, 'mermaid-node-id': id } },
+      { ...node, data: { 'graph-node': endpoint, ...node.data, 'mermaid-node-id': id } },
       id,
       canSelect ? id === selectedId : undefined,
       canSelect
     )
     const highlighted =
       id === selectedId ||
-      node.data?.['role-match'] ||
-      node.data?.['runtime-current']
+      node.data?.['role-match']
     if (canSelect) {
       const shape = element.querySelector('.label-container')
       const fill = node.selectionStyle === 'fill'
@@ -199,22 +210,40 @@ export function bindMermaidNodeActions(
       cleanups.push(decorateMermaidItem(element, shape || element, {
         selected: highlighted && !fill,
         terminal: node.terminal || node.kind === 'terminal',
-        subtle: id !== selectedId && !node.data?.['runtime-current'],
+        subtle: id !== selectedId,
       }))
     }
   }
   const labels = [...canvas.querySelectorAll('.edgeLabel')]
+  const paths = new Map(Array.from(canvas.querySelectorAll('path[data-id]'), (path) => [path.dataset.id, path]))
   for (const edge of edges) {
-    const path = [...canvas.querySelectorAll('path[data-id]')].find(
-      (element) => element.getAttribute('data-id') === edge.id
-    )
+    const path = paths.get(edge.id)
+    const pressed = canSelect && edge.selectId === edge.id ? edge.id === selectedId : undefined
+    // 选中的转换和已走过的路线共用强调样式，只有可切换的转换声明按下状态。
+    const data = {
+      ...edge.data,
+      'edge-active': pressed || edge.active || undefined,
+      'graph-edge': selectableWires ? edge.key : undefined,
+    }
     if (path) {
+      // 把透明命中区放在所有实线下方，交叉处优先点到实际线条。条件文字保留独立动作。
+      if (selectableWires && path.hasAttribute('d')) {
+        const hit = svgPart(path.parentNode, 'path', {
+          class: 'erp-connections__hit',
+          'aria-hidden': 'true',
+          'data-graph-edge': edge.key,
+          d: path.getAttribute('d'),
+        })
+        if (path.hasAttribute('transform')) hit.setAttribute('transform', path.getAttribute('transform'))
+        path.parentNode.prepend(hit)
+        cleanups.push(() => hit.remove())
+      }
       bind(
         path,
-        { ...edge, data: { ...edge.data, 'graph-wire': edge.key } },
+        { ...edge, data: { ...data, 'graph-wire': edge.key } },
         undefined,
         undefined,
-        selectableWires && !edge.description
+        false
       )
     }
     const label = labels.find(
@@ -222,11 +251,17 @@ export function bindMermaidNodeActions(
         element.getAttribute('data-id') === edge.id ||
         element.querySelector('[data-id]')?.getAttribute('data-id') === edge.id
     )
-    if (selectableWires && label && !edge.description) bind(label, edge, undefined, undefined, false)
-    if (canSelect && label && edge.description) {
-      const pressed = edge.selectId === edge.id ? edge.id === selectedId : undefined
-      bind(label, edge, edge.selectId, pressed)
-      cleanups.push(decorateMermaidItem(label, label, { selected: pressed }))
+    if (!label) continue
+    // 用业务关系键执行独立选路时，标签只跟随图例高亮。其余标签默认与路径共同选线。
+    if (selectableWires && canSelect && edge.description && edge.selectId === edge.key && edge.key !== edge.id) {
+      delete data['graph-edge']
+      data['connection-label'] = edge.key
+    }
+    if (canSelect && edge.description) {
+      bind(label, { ...edge, data }, edge.selectId, pressed)
+      cleanups.push(decorateMermaidItem(label, label, { selected: false }))
+    } else if (selectableWires) {
+      bind(label, { ...edge, data }, undefined, undefined, false)
     }
   }
   return () => cleanups.forEach((cleanup) => cleanup())

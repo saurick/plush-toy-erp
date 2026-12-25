@@ -10,6 +10,8 @@ export function createDevVersionCenterOverviewScenarios({ assert, assertNoHorizo
       viewport: { width: 1280, height: 720 },
       beforeNavigate: async (page) => {
         overviewRead = { summary: await installSummaryRoute(page), pending: Promise.withResolvers() }
+        const demo = overviewRead.summary.targets.find(({ key }) => key === 'demo-133')
+        Object.assign(demo.preflight.remote.capacity.system, { status: 'warning', availableBytes: 12 * 1024 ** 3 })
         await page.route('**/__dev/api/delivery/summary', async (route) => {
           await overviewRead.pending.promise
           return route.fallback()
@@ -42,11 +44,19 @@ export function createDevVersionCenterOverviewScenarios({ assert, assertNoHorizo
         await target.getByText('运行态只读预检通过', { exact: true }).waitFor()
         await publicEntry.getByText(/入口与.*版本一致/u).waitFor()
         const demo = overviewRead.summary.targets.find(({ key }) => key === 'demo-133')
+        await target.getByText(/系统盘可用 12.0 GiB，低于 15.0 GiB 提醒线/u).waitFor()
+        const capacity = demo.preflight.remote.capacity
         const preflight = {
           ...demo.preflight,
           status: 'blocked',
           remote: {
             ...demo.preflight.remote,
+            capacity: {
+              ...capacity,
+              status: 'blocked',
+              system: { ...capacity.system, availableBytes: 16 * 1024 ** 3, status: 'passed' },
+              docker: { ...capacity.docker, availableBytes: 29 * 1024 ** 3, status: 'blocked' },
+            },
             publicEntry: { ...demo.preflight.remote.publicEntry, status: 'blocked', health: 'failed' },
           },
         }
@@ -62,6 +72,8 @@ export function createDevVersionCenterOverviewScenarios({ assert, assertNoHorizo
           overviewRead.pending.resolve()
         }
         await target.getByText('目标预检阻断', { exact: true }).waitFor()
+        await target.getByText(/Docker 数据盘 · 可用 29.0 GiB .*最低 30.0 GiB · 空间不足/u).waitFor()
+        assert.equal(await target.getByText(/提醒线/u).count(), 0)
         await publicEntry.getByText('公网入口检查阻断', { exact: true }).waitFor()
         await publicEntry.getByText('页面健康 未通过 · 短信 Provider 通过', { exact: true }).waitFor()
         await overview.getByText(/上次读回于/u).waitFor({ state: 'hidden' })

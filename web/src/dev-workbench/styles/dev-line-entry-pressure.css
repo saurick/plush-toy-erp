@@ -1,0 +1,11 @@
+.erp-dev-entry-pressure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.erp-dev-entry-pressure__sheet {
+  max-height: 42vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}

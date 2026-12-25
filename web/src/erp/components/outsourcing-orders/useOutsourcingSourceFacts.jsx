@@ -37,7 +37,7 @@ import {
   statusText,
 } from '../../utils/masterDataOrderView.mjs'
 import { OUTSOURCING_ORDER_SUBJECT_TYPES } from '../../utils/sourceOrderLineValues.mjs'
-import { referenceLabel } from '../../utils/referenceSelectOptions.mjs'
+import { PRODUCT_SKU_LABEL, referenceLabel } from '../../utils/referenceSelectOptions.mjs'
 import {
   OUTSOURCING_SOURCE_ACTIONS,
   buildOutsourcingSourceFactPayload,
@@ -851,7 +851,7 @@ export function useOutsourcingSourceFacts({
             ]
           : [
               { label: '产品编号', value: item?.product_no_snapshot, taskSummary: true },
-              { label: '产品规格', value: item?.sku_code_snapshot, taskSummary: true },
+              { label: PRODUCT_SKU_LABEL, value: item?.sku_code_snapshot, taskSummary: true },
               {
                 label: '产品名称',
                 strong: true,

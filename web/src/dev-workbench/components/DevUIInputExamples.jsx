@@ -2,6 +2,7 @@ import React, { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Checkbox, Form, Input } from 'antd'
 import dayjs from 'dayjs'
 import { Link } from 'react-router-dom'
+import DevSimulationControls from './DevSimulationControls.jsx'
 import { BusinessTextPolicy } from '../../common/consts/policies.generated.mjs'
 import Select from '@/common/components/select/AppSelect'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
@@ -15,7 +16,7 @@ import {
 import { buildWorkflowDeadlineQuickOptions } from '@/erp/utils/workflowTaskTiming.mjs'
 import { buildHistorySourceSelectOptions } from '@/erp/utils/historySourceSelectOptions.mjs'
 import SearchInput from '@/common/components/SearchInput'
-import FilterSelect from '@/common/components/select/FilterSelect'
+import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import { BusinessHelpLabel } from '@/erp/components/help/BusinessContextHelp'
 
 const STATES = [
@@ -32,11 +33,22 @@ const INITIAL_DATES = {
 }
 const DEMO_DELIVERY_MONTH = dayjs('2026-11-08')
 
-export function InheritedDeliveryExample() {
+export function InheritedDeliveryExample({ simulating }) {
   const [form] = Form.useForm()
   const [header, setHeader] = useState('2026-11-08')
+  const second = Form.useWatch('secondLine', form)
   return (
     <Form form={form} layout="vertical" initialValues={{ secondLine: '2026-11-12' }}>
+      {simulating && (
+        <DevSimulationControls
+          options={['沿用整单', '单行改期', '未设整单']}
+          value={!header ? '未设整单' : second ? '单行改期' : '沿用整单'}
+          onChange={(next) => {
+            setHeader(next === '未设整单' ? '' : '2026-11-08')
+            form.setFieldsValue({ firstLine: undefined, secondLine: next === '沿用整单' ? undefined : '2026-11-12' })
+          }}
+        />
+      )}
       <Form.Item label="整单交期" htmlFor="demo-order-delivery" data-sample-part="delivery-header">
         <DateInput id="demo-order-delivery" value={header} onChange={setHeader} defaultPickerValue={DEMO_DELIVERY_MONTH} />
       </Form.Item>
@@ -188,7 +200,8 @@ export function GroupedSelectExample({ usageExample }) {
   )
 }
 
-export function BasicInputExample({ field, usageExample }) {
+export function BasicInputExample({ field, usageExample, simulating }) {
+  const Choices = simulating ? DevSimulationControls : Segmented
   const [state, setState] = useState('normal')
   const [name, setName] = useState('布偶熊')
   const [category, setCategory] = useState('toy')
@@ -227,14 +240,14 @@ export function BasicInputExample({ field, usageExample }) {
   }, [usageExample])
   return (
     <div className="erp-control-example-stack">
-      <div className="erp-control-example-compact">
-        <Segmented
+      <div className={simulating ? undefined : 'erp-control-example-compact'}>
+        <Choices
           aria-label="基础输入状态"
           value={state}
           onChange={(value) => {
-          setState(value)
-          setCategorySave('')
-        }}
+            setState(value)
+            setCategorySave('')
+          }}
           options={STATES}
         />
       </div>
@@ -329,7 +342,7 @@ export function BasicInputExample({ field, usageExample }) {
             <SearchInput aria-label="搜索产品样例" value={keyword} onSearch={setKeyword} allowClear placeholder="产品名称" searchHint="可搜索产品名称和编码" />
           </div>
           <div data-sample-part="input-filter">
-            <FilterSelect label="产品状态" value={recordState} onChange={setRecordState} options={[{ value: 'active', label: '启用' }, { value: 'inactive', label: '停用' }]} />
+            <FilterChipGroup label="产品状态" allowClear value={recordState} onChange={setRecordState} options={[{ value: 'active', label: '启用' }, { value: 'inactive', label: '停用' }]} />
           </div>
         </div>
       )}
@@ -379,7 +392,8 @@ export function BasicInputExample({ field, usageExample }) {
   )
 }
 
-export function DateInputExample({ field, usageExample }) {
+export function DateInputExample({ field, usageExample, simulating }) {
+  const Choices = simulating ? DevSimulationControls : Segmented
   const [state, setState] = useState('normal')
   const [values, setValues] = useState(INITIAL_DATES)
   const [resetKey, setResetKey] = useState(0)
@@ -404,8 +418,8 @@ export function DateInputExample({ field, usageExample }) {
   return (
     <div className="erp-control-example-stack">
       {field !== 'range' && (
-        <div className="erp-control-example-compact">
-          <Segmented
+        <div className={simulating ? undefined : 'erp-control-example-compact'}>
+          <Choices
             aria-label="日期输入状态"
             value={state}
             onChange={setState}
@@ -451,6 +465,17 @@ export function DateInputExample({ field, usageExample }) {
             </div>
           )}
         </div>
+      )}
+      {simulating && field === 'range' && (
+        <DevSimulationControls
+          value={!values.start && !values.end ? '未设置' : values.start === values.end ? '单日' : values.start > values.end ? '倒置' : '跨日'}
+          options={['未设置', '单日', '跨日', '倒置']}
+          onChange={(next) => {
+            const { start, end } = INITIAL_DATES
+            const [from, to] = { 未设置: ['', ''], 单日: [start, start], 跨日: [start, end], 倒置: [end, start] }[next]
+            setValues({ ...values, start: from, end: to })
+          }}
+        />
       )}
       {field === 'range' && (
         <section className="erp-control-input-field" aria-label="日期范围示例" ref={pickerRef}>

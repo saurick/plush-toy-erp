@@ -1,5 +1,5 @@
 // 由 `node scripts/gen-public-contracts.mjs` 生成；请勿手改。
-// 真源：server/internal/service 实际分支与参数读取点；仅供 DEV 工作台核对，不是完整 Schema 或授权结论。
+// 真源：server/internal/service 分发与参数、biz 用例与仓储接口的静态调用依据。仅供研发控制台核对，不代表运行轨迹或授权结论。
 export const RpcInspection = Object.freeze({
   admin: Object.freeze({
     acknowledge_legal_notice: Object.freeze({
@@ -65,6 +65,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.RecordRuntimeAuditEvent']),
+          target: 'AdminManageUsecase.AcknowledgeLegalNotice',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
+        result: 'object',
+      }),
     }),
     audit_logs: Object.freeze({
       emptyData: false,
@@ -261,6 +269,18 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.DocumentAuditScope',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListRuntimeAuditEvents']),
+          target: 'AdminManageUsecase.ListRuntimeAuditEvents',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     change_password: Object.freeze({
       emptyData: true,
@@ -291,6 +311,14 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ChangeAdminPasswordWithAudit']),
+          target: 'AdminManageUsecase.ChangePassword',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
+        result: 'null',
+      }),
     }),
     create: Object.freeze({
       emptyData: false,
@@ -373,6 +401,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.Create',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     create_partner: Object.freeze({
       emptyData: false,
@@ -459,6 +494,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.CreatePartner',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     effective_role_access: Object.freeze({
       emptyData: false,
@@ -516,6 +558,19 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.GetRoleForAccessPreview',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.GetRoleByKey']),
+          target: 'AdminManageUsecase.GetRoleForAccessExplanation',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates', 'CustomerConfigRepo.ListRoleProfiles', 'CustomerConfigRepo.ListAccessEntitlements', 'CustomerConfigRepo.ListWorkPools', 'CustomerConfigRepo.ListWorkPoolMemberships']),
+          target: 'CustomerConfigUsecase.ExplainRoleEffectiveAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     legal_notice_status: Object.freeze({
       emptyData: false,
@@ -580,6 +635,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListRuntimeAuditEvents']),
+          target: 'AdminManageUsecase.GetLegalNoticeStatus',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
+        result: 'object',
+      }),
     }),
     list: Object.freeze({
       emptyData: false,
@@ -598,6 +661,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListAdmins']),
+          target: 'AdminManageUsecase.List',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_document_history: Object.freeze({
       emptyData: false,
@@ -639,6 +710,18 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.DocumentHistoryFilter',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListRuntimeAuditEvents']),
+          target: 'AdminManageUsecase.ListRuntimeAuditEvents',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
+        result: 'object',
+      }),
     }),
     list_partners: Object.freeze({
       emptyData: false,
@@ -657,6 +740,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['PartnerReadRepo.ListAccounts']),
+          target: 'PartnerReadUsecase.ListAccounts',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     me: Object.freeze({
       emptyData: false,
@@ -667,6 +758,13 @@ export const RpcInspection = Object.freeze({
       }),
       parameters: Object.freeze([]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.GetCurrent',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
+        result: 'object',
+      }),
     }),
     rbac_options: Object.freeze({
       emptyData: false,
@@ -709,6 +807,20 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListRoles']),
+          target: 'AdminManageUsecase.ListRolesWithAccess',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListPermissions']),
+          target: 'AdminManageUsecase.ListPermissions',
+        }), Object.freeze({
+          access: Object.freeze(['MasterDataRepo.ListWarehouses']),
+          target: 'MasterDataUsecase.ListWarehouses',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     reset_password: Object.freeze({
       emptyData: false,
@@ -748,6 +860,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.ResetPassword',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     reset_temporary_password: Object.freeze({
       emptyData: false,
@@ -768,6 +887,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.ResetTemporaryPassword',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     revoke: Object.freeze({
       emptyData: false,
@@ -815,6 +941,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.GetAdminByID', 'AdminManageRepo.ChangeAdminLifecycle']),
+          target: 'AdminManageUsecase.Revoke',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     set_disabled: Object.freeze({
       emptyData: false,
@@ -864,6 +998,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.GetAdminByID', 'AdminManageRepo.ChangeAdminLifecycle']),
+          target: 'AdminManageUsecase.SetDisabled',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     set_erp_appearance: Object.freeze({
       emptyData: false,
@@ -966,6 +1108,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.UpdateAdminERPAppearance', 'AdminManageRepo.GetAdminByID']),
+          target: 'AdminManageUsecase.SetCurrentERPAppearance',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
+        result: 'object',
+      }),
     }),
     set_erp_column_order: Object.freeze({
       emptyData: false,
@@ -1035,6 +1185,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.UpdateAdminERPColumnOrder', 'AdminManageRepo.GetAdminByID']),
+          target: 'AdminManageUsecase.SetCurrentERPColumnOrder',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
+        result: 'object',
+      }),
     }),
     set_profile: Object.freeze({
       emptyData: false,
@@ -1085,6 +1243,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.GetAdminByID', 'AdminManageRepo.SetAdminProfileWithAudit']),
+          target: 'AdminManageUsecase.SetProfile',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     set_role_settings: Object.freeze({
       emptyData: false,
@@ -1265,6 +1431,19 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.GetRoleForAccessPreview',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates', 'CustomerConfigRepo.ListRoleProfiles', 'CustomerConfigRepo.ListAccessEntitlements', 'CustomerConfigRepo.ListWorkPools', 'CustomerConfigRepo.ListWorkPoolMemberships']),
+          target: 'CustomerConfigUsecase.ExplainRoleEffectiveAccess',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.GetRoleByKey']),
+          target: 'AdminManageUsecase.SetRoleSettings',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     set_roles: Object.freeze({
       emptyData: false,
@@ -1313,6 +1492,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.GetAdminByID', 'AdminManageRepo.SetAdminRolesWithAudit']),
+          target: 'AdminManageUsecase.SetRoles',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
   }),
   attachment: Object.freeze({
@@ -1364,6 +1551,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['BusinessAttachmentRepo.ClearMaterialImage']),
+          target: 'BusinessAttachmentUsecase.ClearMaterialImage',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireBusinessAttachmentOwnerPermission', 'requireBusinessAttachmentOwnerModuleEnabled']),
+        result: 'object',
+      }),
     }),
     clear_product_image: Object.freeze({
       emptyData: false,
@@ -1429,6 +1624,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['BusinessAttachmentRepo.ClearProductImage']),
+          target: 'BusinessAttachmentUsecase.ClearProductImage',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireBusinessAttachmentOwnerPermission', 'requireBusinessAttachmentOwnerModuleEnabled']),
+        result: 'object',
+      }),
     }),
     download_attachment: Object.freeze({
       emptyData: false,
@@ -1473,6 +1676,31 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['BusinessAttachmentRepo.GetBusinessAttachmentMetadata', 'BusinessAttachmentRepo.BusinessAttachmentOwnerExists']),
+          target: 'BusinessAttachmentUsecase.GetBusinessAttachmentMetadata',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessAttachmentRepo.GetBusinessAttachmentContent']),
+          target: 'BusinessAttachmentUsecase.GetBusinessAttachmentContent',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.RecordRuntimeAuditEvent']),
+          target: 'AdminManageUsecase.RecordSensitiveRead',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireBusinessAttachmentOwnerAccess', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     list_attachments: Object.freeze({
       emptyData: false,
@@ -1513,6 +1741,25 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessAttachmentRepo.BusinessAttachmentOwnerExists', 'BusinessAttachmentRepo.ListBusinessAttachments']),
+          target: 'BusinessAttachmentUsecase.ListBusinessAttachments',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireBusinessAttachmentOwnerAccess', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     list_document_product_previews: Object.freeze({
       emptyData: false,
@@ -1577,6 +1824,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'BusinessAttachmentUsecase.ListDocumentProductPreviews',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_material_image_references: Object.freeze({
       emptyData: false,
@@ -1605,6 +1859,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'BusinessAttachmentUsecase.ListMaterialImageReferences',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireBusinessAttachmentOwnerPermission']),
+        result: 'object',
+      }),
     }),
     list_product_image_references: Object.freeze({
       emptyData: false,
@@ -1633,6 +1894,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'BusinessAttachmentUsecase.ListProductImageReferences',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireBusinessAttachmentOwnerPermission']),
+        result: 'object',
+      }),
     }),
     upload_attachment: Object.freeze({
       emptyData: false,
@@ -1762,6 +2030,25 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessAttachmentRepo.BusinessAttachmentOwnerExists', 'BusinessAttachmentRepo.CreateBusinessAttachment']),
+          target: 'BusinessAttachmentUsecase.UploadBusinessAttachment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireBusinessAttachmentOwnerAccess', 'requireBusinessAttachmentOwnerModuleEnabled', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     withdraw_attachment: Object.freeze({
       emptyData: false,
@@ -1821,6 +2108,28 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['BusinessAttachmentRepo.GetBusinessAttachmentMetadata', 'BusinessAttachmentRepo.BusinessAttachmentOwnerExists']),
+          target: 'BusinessAttachmentUsecase.GetBusinessAttachmentMetadata',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessAttachmentRepo.WithdrawBusinessAttachment']),
+          target: 'BusinessAttachmentUsecase.WithdrawBusinessAttachment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireBusinessAttachmentOwnerAccess', 'RequireAdminRBACPermission', 'requireBusinessAttachmentWithdrawalAccess', 'requireBusinessAttachmentOwnerModuleEnabled']),
+        result: 'object',
+      }),
     }),
   }),
   auth: Object.freeze({
@@ -1853,6 +2162,12 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminAuthUsecase.Login',
+        })]),
+        result: 'object',
+      }),
     }),
     capabilities: Object.freeze({
       emptyData: false,
@@ -1863,6 +2178,9 @@ export const RpcInspection = Object.freeze({
       }),
       parameters: Object.freeze([]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        result: 'object',
+      }),
     }),
     logout: Object.freeze({
       emptyData: true,
@@ -1873,6 +2191,13 @@ export const RpcInspection = Object.freeze({
       }),
       parameters: Object.freeze([]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminAuthRepo.RevokeAdminSession']),
+          target: 'AdminAuthUsecase.Logout',
+        })]),
+        result: 'null',
+      }),
     }),
     me: Object.freeze({
       emptyData: false,
@@ -1883,6 +2208,9 @@ export const RpcInspection = Object.freeze({
       }),
       parameters: Object.freeze([]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        result: 'object',
+      }),
     }),
     partner_login: Object.freeze({
       emptyData: false,
@@ -1945,6 +2273,12 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminAuthUsecase.LoginPartner',
+        })]),
+        result: 'object',
+      }),
     }),
     report_client_error: Object.freeze({
       emptyData: true,
@@ -2039,6 +2373,10 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        checks: Object.freeze(['requireLogin']),
+        result: 'null',
+      }),
     }),
     send_sms_code: Object.freeze({
       emptyData: false,
@@ -2121,6 +2459,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminAuthRepo.GetAdminByPhone']),
+          target: 'AdminAuthUsecase.RequestSMSLoginCode',
+        })]),
+        result: 'object',
+      }),
     }),
     sms_login: Object.freeze({
       emptyData: false,
@@ -2173,6 +2518,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminAuthRepo.GetAdminByPhone', 'AdminAuthRepo.UpdateAdminLastLogin']),
+          target: 'AdminAuthUsecase.LoginWithSMSCode',
+        })]),
+        result: 'object',
+      }),
     }),
   }),
   bom: Object.freeze({
@@ -2207,6 +2559,14 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['BOMRepo.ActivateBOMVersion']),
+          target: 'BOMUsecase.ActivateBOMVersion',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     archive_bom_version: Object.freeze({
       emptyData: false,
@@ -2239,6 +2599,14 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['BOMRepo.GetBOMHeader', 'BOMRepo.ArchiveBOMVersion']),
+          target: 'BOMUsecase.ArchiveBOMVersion',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     copy_bom_version: Object.freeze({
       emptyData: false,
@@ -2381,6 +2749,83 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['BOMRepo.CopyBOMVersion']),
+          target: 'BOMUsecase.CopyBOMVersion',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
+    }),
+    export_bom_usage: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_bom.go',
+        symbol: 'jsonrpcDispatcher.handleBOM',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getOptionalJSONRPCString`；调用 `getOptionalJSONRPCString(pm, "keyword")`。',
+        expression: 'getOptionalJSONRPCString(pm, "keyword")',
+        name: 'keyword',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_bom_export.go',
+          symbol: 'jsonrpcDispatcher.exportBOMUsage',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCString`；调用 `getOptionalJSONRPCString(pm, "lifecycle_scope")`。',
+        expression: 'getOptionalJSONRPCString(pm, "lifecycle_scope")',
+        name: 'lifecycle_scope',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_bom_export.go',
+          symbol: 'jsonrpcDispatcher.exportBOMUsage',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "product_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!valid”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "product_id")',
+        name: 'product_id',
+        required: '条件必填（product_id 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'product_id',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_bom_export.go',
+          symbol: 'jsonrpcDispatcher.exportBOMUsage',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCString`；调用 `getOptionalJSONRPCString(pm, "status")`。',
+        expression: 'getOptionalJSONRPCString(pm, "status")',
+        name: 'status',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_bom_export.go',
+          symbol: 'jsonrpcDispatcher.exportBOMUsage',
+        }),
+        type: 'string',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'BOMUsecase.BeginBOMUsageExport',
+        }), Object.freeze({
+          target: 'BOMUsecase.ExportBOMUsage',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.RecordRuntimeAuditEvent']),
+          target: 'AdminManageUsecase.RecordSensitiveRead',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_bom_version: Object.freeze({
       emptyData: false,
@@ -2402,6 +2847,14 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['BOMRepo.GetBOMHeader', 'BOMRepo.ListBOMItemsByHeader']),
+          target: 'BOMUsecase.GetBOMVersion',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_bom_versions: Object.freeze({
       emptyData: false,
@@ -2489,6 +2942,14 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['BOMRepo.ListBOMHeaders']),
+          target: 'BOMUsecase.ListBOMHeaders',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     save_bom_with_items: Object.freeze({
       emptyData: false,
@@ -2804,6 +3265,14 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['BOMRepo.GetBOMHeader']),
+          target: 'BOMUsecase.SaveBOMWithItems',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
   }),
   business: Object.freeze({
@@ -2926,6 +3395,18 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessStatisticsRepo.Statistics']),
+          target: 'BusinessStatisticsUsecase.Board',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_progress: Object.freeze({
       emptyData: false,
@@ -3094,6 +3575,21 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessProgressRepo.GetBusinessProgress']),
+          target: 'BusinessProgressUsecase.Detail',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_receivable_statistics: Object.freeze({
       emptyData: false,
@@ -3214,6 +3710,18 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessStatisticsRepo.Statistics']),
+          target: 'BusinessStatisticsUsecase.Board',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_delivery_statistics_sources: Object.freeze({
       emptyData: false,
@@ -3354,6 +3862,18 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessStatisticsRepo.StatisticsSources']),
+          target: 'BusinessStatisticsUsecase.Sources',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_progress: Object.freeze({
       emptyData: false,
@@ -3552,6 +4072,21 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessProgressRepo.ListBusinessProgress']),
+          target: 'BusinessProgressUsecase.List',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_progress_owner_options: Object.freeze({
       emptyData: false,
@@ -3572,6 +4107,21 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessProgressRepo.ListBusinessProgressOwners']),
+          target: 'BusinessProgressUsecase.Owners',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_progress_tasks: Object.freeze({
       emptyData: false,
@@ -3642,6 +4192,21 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessProgressRepo.ListBusinessProgressTasks']),
+          target: 'BusinessProgressUsecase.Tasks',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_receivable_statistics_sources: Object.freeze({
       emptyData: false,
@@ -3782,6 +4347,18 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessStatisticsRepo.StatisticsSources']),
+          target: 'BusinessStatisticsUsecase.Sources',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
   }),
   customer_config: Object.freeze({
@@ -3856,6 +4433,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ActivateCustomerConfig']),
+          target: 'CustomerConfigUsecase.ActivateCustomerConfig',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerTrialConfigRevisionProductVersion']),
+        result: 'object',
+      }),
     }),
     apply_approval_settings: Object.freeze({
       emptyData: false,
@@ -4063,6 +4648,23 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.PreviewApprovalSettingsRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.ApplyApprovalSettingsRevision',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.ListRoles',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListAdmins']),
+          target: 'AdminManageUsecase.List',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListWorkPoolMembershipsByPools']),
+          target: 'CustomerConfigUsecase.GetApprovalSettings',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     check_customer_config_transition: Object.freeze({
       emptyData: false,
@@ -4146,6 +4748,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetCustomerConfigRevision', 'CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates', 'CustomerConfigRepo.CountOpenBusinessDocumentsByModules']),
+          target: 'CustomerConfigUsecase.CheckCustomerConfigTransition',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerTrialConfigRevisionProductVersion']),
+        result: 'object',
+      }),
     }),
     execute_finance_payment_post: Object.freeze({
       emptyData: false,
@@ -4271,6 +4881,39 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionException',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance']),
+          target: 'ProcessRuntimeUsecase.GetProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
+        result: 'object',
+      }),
     }),
     execute_inventory_adjustment_post: Object.freeze({
       emptyData: false,
@@ -4345,6 +4988,39 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionException',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance']),
+          target: 'ProcessRuntimeUsecase.GetProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
+        result: 'object',
+      }),
     }),
     execute_inventory_adjustment_submit: Object.freeze({
       emptyData: false,
@@ -4419,6 +5095,39 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionException',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance']),
+          target: 'ProcessRuntimeUsecase.GetProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
+        result: 'object',
+      }),
     }),
     execute_material_supply_purchase_order_submit: Object.freeze({
       emptyData: false,
@@ -4518,6 +5227,17 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'requireCustomerConfigProcessDomainCommandAllowed']),
+        result: 'object',
+      }),
     }),
     execute_production_exception_process: Object.freeze({
       emptyData: false,
@@ -4602,6 +5322,39 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionException',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance']),
+          target: 'ProcessRuntimeUsecase.GetProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
+        result: 'object',
+      }),
     }),
     execute_sales_order_acceptance_submit: Object.freeze({
       emptyData: false,
@@ -4697,6 +5450,17 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'requireCustomerConfigProcessDomainCommandAllowed']),
+        result: 'object',
+      }),
     }),
     explain_module_status: Object.freeze({
       emptyData: false,
@@ -4737,6 +5501,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates', 'CustomerConfigRepo.ListWorkPools', 'CustomerConfigRepo.ListWorkPoolMembershipsByPools', 'CustomerConfigRepo.CountInFlightProcessInstances', 'CustomerConfigRepo.CountOpenWorkflowTasksByResponsibilities', 'CustomerConfigRepo.CountOpenBusinessDocumentsByModules']),
+          target: 'CustomerConfigUsecase.ExplainModuleStatus',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     explain_process_definition: Object.freeze({
       emptyData: false,
@@ -4777,6 +5549,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision']),
+          target: 'CustomerConfigUsecase.ExplainProcessDefinition',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_approval_settings: Object.freeze({
       emptyData: false,
@@ -4806,6 +5586,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListWorkPoolMembershipsByPools']),
+          target: 'CustomerConfigUsecase.GetApprovalSettings',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_effective_session: Object.freeze({
       emptyData: false,
@@ -4835,6 +5623,15 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveSessionRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveSession',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
+        result: 'object',
+      }),
     }),
     get_finance_payment_approval_process: Object.freeze({
       emptyData: false,
@@ -4866,6 +5663,39 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionException',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance']),
+          target: 'ProcessRuntimeUsecase.GetProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
+        result: 'object',
+      }),
     }),
     get_inventory_adjustment_approval_process: Object.freeze({
       emptyData: false,
@@ -4897,6 +5727,39 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionException',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance']),
+          target: 'ProcessRuntimeUsecase.GetProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
+        result: 'object',
+      }),
     }),
     get_process_recovery_context: Object.freeze({
       emptyData: false,
@@ -4918,6 +5781,14 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.GetProcessDomainCommandRecoveryContext',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_process_submission_route: Object.freeze({
       emptyData: false,
@@ -4950,6 +5821,14 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.GetProcessSubmissionRoute',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     get_production_exception_approval_process: Object.freeze({
       emptyData: false,
@@ -4981,6 +5860,39 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionException',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance']),
+          target: 'ProcessRuntimeUsecase.GetProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
+        result: 'object',
+      }),
     }),
     get_sales_order_acceptance_process: Object.freeze({
       emptyData: false,
@@ -5037,6 +5949,16 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['SalesOrderRepo.GetSalesOrder']),
+          target: 'SalesOrderUsecase.GetSalesOrder',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     preview_approval_settings: Object.freeze({
       emptyData: false,
@@ -5252,6 +6174,23 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.PreviewApprovalSettingsRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.ApplyApprovalSettingsRevision',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.ListRoles',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListAdmins']),
+          target: 'AdminManageUsecase.List',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListWorkPoolMembershipsByPools']),
+          target: 'CustomerConfigUsecase.GetApprovalSettings',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     publish_approval_settings: Object.freeze({
       emptyData: false,
@@ -5459,6 +6398,25 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.PreviewApprovalSettingsRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.ApplyApprovalSettingsRevision',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.ListRoles',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListAdmins']),
+          target: 'AdminManageUsecase.List',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListWorkPoolMembershipsByPools']),
+          target: 'CustomerConfigUsecase.GetApprovalSettings',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.PublishApprovalSettingsRevision',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     publish_customer_config: Object.freeze({
       emptyData: false,
@@ -5956,6 +6914,24 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.ExplainApprovalSettingsPublishInput',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.ListRoles',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListAdmins']),
+          target: 'AdminManageUsecase.List',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListWorkPoolMembershipsByPools']),
+          target: 'CustomerConfigUsecase.GetApprovalSettings',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.PublishCustomerConfig']),
+          target: 'CustomerConfigUsecase.PublishCustomerConfig',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerTrialConfigManifest']),
+        result: 'object',
+      }),
     }),
     recover_compensated_process_domain_command: Object.freeze({
       emptyData: false,
@@ -6040,6 +7016,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ProcessRuntimeUsecase.RecoverCompensatedDomainCommand',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     resume_blocked_process_node: Object.freeze({
       emptyData: false,
@@ -6102,6 +7085,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ResumeProcessNodeAndInstance']),
+          target: 'ProcessRuntimeUsecase.ResumeProcessNodeInstance',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     rollback_customer_config: Object.freeze({
       emptyData: false,
@@ -6174,6 +7165,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.RollbackCustomerConfig']),
+          target: 'CustomerConfigUsecase.RollbackCustomerConfig',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerTrialConfigRevisionProductVersion']),
+        result: 'object',
+      }),
     }),
     start_finance_payment_approval_process: Object.freeze({
       emptyData: false,
@@ -6238,6 +7237,39 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionException',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance']),
+          target: 'ProcessRuntimeUsecase.GetProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
+        result: 'object',
+      }),
     }),
     start_finished_goods_delivery_process: Object.freeze({
       emptyData: false,
@@ -6343,6 +7375,24 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ShipmentUsecase.GetShipment',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     start_inventory_adjustment_approval_process: Object.freeze({
       emptyData: false,
@@ -6407,6 +7457,39 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionException',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance']),
+          target: 'ProcessRuntimeUsecase.GetProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
+        result: 'object',
+      }),
     }),
     start_material_supply_purchase_order_process: Object.freeze({
       emptyData: false,
@@ -6514,6 +7597,28 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['PurchaseOrderRepo.GetPurchaseOrder']),
+          target: 'PurchaseOrderUsecase.GetPurchaseOrder',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance']),
+          target: 'ProcessRuntimeUsecase.GetProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     start_production_exception_approval_process: Object.freeze({
       emptyData: false,
@@ -6578,6 +7683,39 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionException',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance']),
+          target: 'ProcessRuntimeUsecase.GetProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
+        result: 'object',
+      }),
     }),
     start_sales_order_acceptance_process: Object.freeze({
       emptyData: false,
@@ -6683,6 +7821,25 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['SalesOrderRepo.GetSalesOrder']),
+          target: 'SalesOrderUsecase.GetSalesOrder',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.BuildProcessInstanceCreateFromActiveCustomerConfig',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.CreateProcessInstanceFromSource',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.StartProcessInstance',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.ListProcessNodeInstances',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     validate_customer_config: Object.freeze({
       emptyData: false,
@@ -7180,6 +8337,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.ValidateCustomerConfig',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerTrialConfigManifest']),
+        result: 'object',
+      }),
     }),
   }),
   debug: Object.freeze({
@@ -7192,6 +8356,13 @@ export const RpcInspection = Object.freeze({
       }),
       parameters: Object.freeze([]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'DebugUsecase.Capabilities',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission']),
+        result: 'object',
+      }),
     }),
     clear_business_chain_scenario: Object.freeze({
       emptyData: false,
@@ -7255,6 +8426,16 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['DebugRepo.CleanupBusinessChainDebugData']),
+          target: 'DebugUsecase.CleanupBusinessChainScenario',
+        }), Object.freeze({
+          target: 'DebugUsecase.Capabilities',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission']),
+        result: 'object',
+      }),
     }),
     clear_business_data: Object.freeze({
       emptyData: false,
@@ -7287,6 +8468,16 @@ export const RpcInspection = Object.freeze({
         type: 'boolean',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['DebugRepo.ClearBusinessData']),
+          target: 'DebugUsecase.ClearBusinessData',
+        }), Object.freeze({
+          target: 'DebugUsecase.Capabilities',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     rebuild_business_chain_scenario: Object.freeze({
       emptyData: false,
@@ -7317,6 +8508,16 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['DebugRepo.SeedBusinessChainDebugData']),
+          target: 'DebugUsecase.SeedBusinessChainScenario',
+        }), Object.freeze({
+          target: 'DebugUsecase.Capabilities',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission']),
+        result: 'object',
+      }),
     }),
   }),
   inventory: Object.freeze({
@@ -7360,6 +8561,19 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.CancelInventoryOperation']),
+          target: 'InventoryOperationUsecase.CancelInventoryOperation',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_inventory_operation: Object.freeze({
       emptyData: false,
@@ -7573,6 +8787,16 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.CreateInventoryOperation']),
+          target: 'InventoryOperationUsecase.CreateInventoryOperation',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     get_inventory_distribution: Object.freeze({
       emptyData: false,
@@ -7660,6 +8884,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.GetInventoryDistributionForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_inventory_operation: Object.freeze({
       emptyData: false,
@@ -7680,6 +8913,16 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     list_inventory_balances: Object.freeze({
       emptyData: false,
@@ -7743,6 +8986,17 @@ export const RpcInspection = Object.freeze({
           symbol: 'inventoryBalanceSelectionFromParams',
         }),
         type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "quantity_filter")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
+        expression: 'getString(pm, "quantity_filter")',
+        name: 'quantity_filter',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_inventory.go',
+          symbol: 'inventoryBalanceFilterFromParams',
+        }),
+        type: 'string',
       }), Object.freeze({
         description: '解析器 `getString`；调用 `getString(pm, "sort_by")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
         expression: 'getString(pm, "sort_by")',
@@ -7811,6 +9065,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.ListInventoryBalancesForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_inventory_lots: Object.freeze({
       emptyData: false,
@@ -7999,6 +9262,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.ListInventoryLotsForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_inventory_operations: Object.freeze({
       emptyData: false,
@@ -8064,6 +9336,16 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.ListInventoryOperationsForAccess']),
+          target: 'InventoryOperationUsecase.ListInventoryOperationsForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     list_inventory_txns: Object.freeze({
       emptyData: false,
@@ -8228,6 +9510,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.ListInventoryTxnsForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     post_inventory_operation: Object.freeze({
       emptyData: false,
@@ -8258,6 +9549,19 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation', 'InventoryOperationRepo.PostInventoryOperation']),
+          target: 'InventoryOperationUsecase.PostInventoryOperation',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     save_inventory_operation_draft: Object.freeze({
       emptyData: false,
@@ -8383,6 +9687,19 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.SaveInventoryOperationDraft']),
+          target: 'InventoryOperationUsecase.SaveInventoryOperationDraft',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
   }),
   masterdata: Object.freeze({
@@ -8513,6 +9830,18 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['MasterDataRepo.CreateContact']),
+          target: 'MasterDataUsecase.CreateContact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireContactOwnerModuleEnabled']),
+        result: 'object',
+      }),
     }),
     create_customer: Object.freeze({
       emptyData: false,
@@ -8662,6 +9991,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.CreateCustomer']),
+          target: 'MasterDataUsecase.CreateCustomer',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_material: Object.freeze({
       emptyData: false,
@@ -8801,6 +10138,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.CreateMaterial']),
+          target: 'MasterDataUsecase.CreateMaterial',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_payment_method: Object.freeze({
       emptyData: false,
@@ -8830,6 +10175,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.CreatePaymentMethod']),
+          target: 'MasterDataUsecase.CreatePaymentMethod',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     create_process: Object.freeze({
       emptyData: false,
@@ -8936,6 +10289,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.CreateProcess']),
+          target: 'MasterDataUsecase.CreateProcess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_product: Object.freeze({
       emptyData: false,
@@ -9053,6 +10414,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.CreateProduct']),
+          target: 'MasterDataUsecase.CreateProduct',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_product_sku: Object.freeze({
       emptyData: false,
@@ -9201,6 +10570,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.CreateProductSKU']),
+          target: 'MasterDataUsecase.CreateProductSKU',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_supplier: Object.freeze({
       emptyData: false,
@@ -9371,6 +10748,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.CreateSupplier']),
+          target: 'MasterDataUsecase.CreateSupplier',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_warehouse: Object.freeze({
       emptyData: false,
@@ -9428,6 +10813,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'MasterDataUsecase.SaveWarehouseForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     delete_payment_method: Object.freeze({
       emptyData: false,
@@ -9466,6 +10860,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.DeletePaymentMethod']),
+          target: 'MasterDataUsecase.DeletePaymentMethod',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     disable_contact: Object.freeze({
       emptyData: false,
@@ -9506,6 +10908,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.DisableContact']),
+          target: 'MasterDataUsecase.DisableContact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireExistingContactOwnerModuleEnabled']),
+        result: 'object',
+      }),
     }),
     get_contact: Object.freeze({
       emptyData: false,
@@ -9535,6 +10945,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.GetContact']),
+          target: 'MasterDataUsecase.GetContact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_customer: Object.freeze({
       emptyData: false,
@@ -9564,6 +10982,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.GetCustomer']),
+          target: 'MasterDataUsecase.GetCustomer',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_material: Object.freeze({
       emptyData: false,
@@ -9593,6 +11019,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.GetMaterial']),
+          target: 'MasterDataUsecase.GetMaterial',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_process: Object.freeze({
       emptyData: false,
@@ -9622,6 +11056,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.GetProcess']),
+          target: 'MasterDataUsecase.GetProcess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_product: Object.freeze({
       emptyData: false,
@@ -9651,6 +11093,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.GetProduct']),
+          target: 'MasterDataUsecase.GetProduct',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_product_sku: Object.freeze({
       emptyData: false,
@@ -9680,6 +11130,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.GetProductSKU']),
+          target: 'MasterDataUsecase.GetProductSKU',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_supplier: Object.freeze({
       emptyData: false,
@@ -9709,6 +11167,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.GetSupplier']),
+          target: 'MasterDataUsecase.GetSupplier',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_contacts_by_owner: Object.freeze({
       emptyData: false,
@@ -9806,6 +11272,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.ListContactsByOwner']),
+          target: 'MasterDataUsecase.ListContactsByOwner',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_customers: Object.freeze({
       emptyData: false,
@@ -9971,6 +11445,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.ListCustomers']),
+          target: 'MasterDataUsecase.ListCustomers',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_material_warehouses: Object.freeze({
       emptyData: false,
@@ -10104,6 +11586,14 @@ export const RpcInspection = Object.freeze({
         type: 'array',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.ListWarehouses']),
+          target: 'MasterDataUsecase.ListWarehouses',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_materials: Object.freeze({
       emptyData: false,
@@ -10283,6 +11773,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.ListMaterials']),
+          target: 'MasterDataUsecase.ListMaterials',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_payment_method_options: Object.freeze({
       emptyData: false,
@@ -10360,6 +11858,18 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.ListPaymentMethodOptions']),
+          target: 'MasterDataUsecase.ListPaymentMethodOptions',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_payment_methods: Object.freeze({
       emptyData: false,
@@ -10421,6 +11931,18 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.ListPaymentMethods']),
+          target: 'MasterDataUsecase.ListPaymentMethods',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission']),
+        result: 'object',
+      }),
     }),
     list_processes: Object.freeze({
       emptyData: false,
@@ -10586,6 +12108,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.ListProcesses']),
+          target: 'MasterDataUsecase.ListProcesses',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_product_skus: Object.freeze({
       emptyData: false,
@@ -10718,6 +12248,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.ListProductSKUs']),
+          target: 'MasterDataUsecase.ListProductSKUs',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_products: Object.freeze({
       emptyData: false,
@@ -10883,6 +12421,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.ListProducts']),
+          target: 'MasterDataUsecase.ListProducts',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_suppliers: Object.freeze({
       emptyData: false,
@@ -11048,6 +12594,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.ListSuppliers']),
+          target: 'MasterDataUsecase.ListSuppliers',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_units: Object.freeze({
       emptyData: false,
@@ -11213,6 +12767,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.ListUnits']),
+          target: 'MasterDataUsecase.ListUnits',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission']),
+        result: 'object',
+      }),
     }),
     list_warehouses: Object.freeze({
       emptyData: false,
@@ -11378,6 +12940,15 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'MasterDataUsecase.ListWarehousesForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     save_customer_with_contacts: Object.freeze({
       emptyData: false,
@@ -11652,6 +13223,18 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['MasterDataRepo.SaveCustomerWithContacts']),
+          target: 'MasterDataUsecase.SaveCustomerWithContacts',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireContactAggregatePermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     save_supplier_with_contacts: Object.freeze({
       emptyData: false,
@@ -11947,6 +13530,18 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['MasterDataRepo.SaveSupplierWithContacts']),
+          target: 'MasterDataUsecase.SaveSupplierWithContacts',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireContactAggregatePermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     set_customer_active: Object.freeze({
       emptyData: false,
@@ -11997,6 +13592,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.SetCustomerActive']),
+          target: 'MasterDataUsecase.SetCustomerActive',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     set_material_active: Object.freeze({
       emptyData: false,
@@ -12047,6 +13650,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.SetMaterialActive']),
+          target: 'MasterDataUsecase.SetMaterialActive',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     set_primary_contact: Object.freeze({
       emptyData: false,
@@ -12087,6 +13698,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.SetPrimaryContact']),
+          target: 'MasterDataUsecase.SetPrimaryContact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireExistingContactOwnerModuleEnabled']),
+        result: 'object',
+      }),
     }),
     set_process_active: Object.freeze({
       emptyData: false,
@@ -12137,6 +13756,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.SetProcessActive']),
+          target: 'MasterDataUsecase.SetProcessActive',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     set_product_active: Object.freeze({
       emptyData: false,
@@ -12187,6 +13814,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.SetProductActive']),
+          target: 'MasterDataUsecase.SetProductActive',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     set_product_sku_active: Object.freeze({
       emptyData: false,
@@ -12237,6 +13872,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.SetProductSKUActive']),
+          target: 'MasterDataUsecase.SetProductSKUActive',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     set_supplier_active: Object.freeze({
       emptyData: false,
@@ -12287,6 +13930,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.SetSupplierActive']),
+          target: 'MasterDataUsecase.SetSupplierActive',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     update_contact: Object.freeze({
       emptyData: false,
@@ -12426,6 +14077,18 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['MasterDataRepo.UpdateContact']),
+          target: 'MasterDataUsecase.UpdateContact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireContactOwnerModuleEnabled']),
+        result: 'object',
+      }),
     }),
     update_customer: Object.freeze({
       emptyData: false,
@@ -12585,6 +14248,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.UpdateCustomer']),
+          target: 'MasterDataUsecase.UpdateCustomer',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     update_material: Object.freeze({
       emptyData: false,
@@ -12734,6 +14405,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.UpdateMaterial']),
+          target: 'MasterDataUsecase.UpdateMaterial',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     update_payment_method: Object.freeze({
       emptyData: false,
@@ -12793,6 +14472,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.UpdatePaymentMethod']),
+          target: 'MasterDataUsecase.UpdatePaymentMethod',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     update_process: Object.freeze({
       emptyData: false,
@@ -12909,6 +14596,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.UpdateProcess']),
+          target: 'MasterDataUsecase.UpdateProcess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     update_product: Object.freeze({
       emptyData: false,
@@ -13036,6 +14731,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.UpdateProduct']),
+          target: 'MasterDataUsecase.UpdateProduct',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     update_product_sku: Object.freeze({
       emptyData: false,
@@ -13194,6 +14897,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.GetProductSKU', 'MasterDataRepo.UpdateProductSKU']),
+          target: 'MasterDataUsecase.UpdateProductSKU',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     update_supplier: Object.freeze({
       emptyData: false,
@@ -13374,6 +15085,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['MasterDataRepo.UpdateSupplier']),
+          target: 'MasterDataUsecase.UpdateSupplier',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     update_warehouse: Object.freeze({
       emptyData: false,
@@ -13441,6 +15160,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'MasterDataUsecase.SaveWarehouseForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
   }),
   operational_fact: Object.freeze({
@@ -13537,6 +15265,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.AllocateFinancePayment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     cancel_finance_fact: Object.freeze({
       emptyData: false,
@@ -13588,6 +15325,17 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.CancelPostedFinanceFact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCustomerConfigModulesEnabled', 'requireFinanceFactAccess']),
+        result: 'object',
+      }),
     }),
     cancel_finance_payment: Object.freeze({
       emptyData: false,
@@ -13642,6 +15390,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.CancelFinancePayment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     cancel_outsourcing_fact: Object.freeze({
       emptyData: false,
@@ -13693,6 +15448,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'OutsourcingFactUsecase.CancelPostedOutsourcingFact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     cancel_outsourcing_return_disposition: Object.freeze({
       emptyData: false,
@@ -13747,6 +15511,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'OutsourcingFactUsecase.CancelOutsourcingReturnDisposition',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     cancel_production_exception: Object.freeze({
       emptyData: false,
@@ -13801,6 +15574,17 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionException',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.CancelProductionException',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     cancel_production_fact: Object.freeze({
       emptyData: false,
@@ -13852,6 +15636,17 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionFactTransitionPolicy',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.CancelPostedProductionFact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     cancel_shipment: Object.freeze({
       emptyData: false,
@@ -13883,6 +15678,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ShipmentUsecase.CancelShippedShipmentWithActor',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     confirm_production_rework_handover: Object.freeze({
       emptyData: false,
@@ -13954,6 +15756,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.ConfirmProductionReworkHandover',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_finance_credit_note: Object.freeze({
       emptyData: false,
@@ -14029,6 +15840,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinanceFact',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.CreateFinanceCreditNote',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable', 'requireAnySourceActionReadPermission', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     create_finance_payment: Object.freeze({
       emptyData: false,
@@ -14214,6 +16034,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.CreateFinancePayment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     create_finance_source_adjustment: Object.freeze({
       emptyData: false,
@@ -14290,6 +16117,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.CreateFinanceSourceAdjustment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     create_invoice_from_shipment: Object.freeze({
       emptyData: false,
@@ -14375,6 +16209,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.CreateInvoiceFromShipment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     create_outsourcing_material_issue_from_order: Object.freeze({
       emptyData: false,
@@ -14504,6 +16345,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'OutsourcingFactUsecase.CreateOutsourcingMaterialIssueFromOrder',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_outsourcing_return_disposition: Object.freeze({
       emptyData: false,
@@ -14600,6 +16450,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'OutsourcingFactUsecase.CreateOutsourcingReturnDisposition',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     create_outsourcing_return_receipt_from_order: Object.freeze({
       emptyData: false,
@@ -14729,6 +16588,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'OutsourcingFactUsecase.CreateOutsourcingReturnReceiptFromOrder',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_payable_from_outsourcing_order: Object.freeze({
       emptyData: false,
@@ -14793,6 +16661,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.CreatePayableFromOutsourcingOrder',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     create_payable_from_outsourcing_return: Object.freeze({
       emptyData: false,
@@ -14857,6 +16732,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.CreatePayableFromOutsourcingReturn',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     create_payable_from_purchase_receipt: Object.freeze({
       emptyData: false,
@@ -14921,6 +16803,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.CreatePayableFromPurchaseReceipt',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     create_production_completion_from_order: Object.freeze({
       emptyData: false,
@@ -15061,6 +16950,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.CreateProductionCompletionFromOrder',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     create_production_material_issue_from_order: Object.freeze({
       emptyData: false,
@@ -15190,6 +17088,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.CreateProductionMaterialIssueFromOrder',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     create_production_material_return: Object.freeze({
       emptyData: false,
@@ -15272,6 +17179,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.CreateProductionMaterialReturn',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     create_production_rework_from_completion: Object.freeze({
       emptyData: false,
@@ -15358,6 +17274,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.CreateProductionReworkFromCompletion',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     create_receivable_from_shipment: Object.freeze({
       emptyData: false,
@@ -15422,6 +17347,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.CreateReceivableFromShipment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     create_reconciliation_from_finance_fact: Object.freeze({
       emptyData: false,
@@ -15497,6 +17429,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer | string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinanceFact',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.CreateReconciliationFromFinanceFact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireAnySourceActionReadPermission', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     create_shipment_with_items: Object.freeze({
       emptyData: false,
@@ -15846,6 +17787,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ShipmentUsecase.CreateShipmentDraftWithItems',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     create_stock_reservation_from_sales_order: Object.freeze({
       emptyData: false,
@@ -15964,6 +17912,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'StockReservationUsecase.CreateStockReservationFromSalesOrder',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     get_finance_credit_note: Object.freeze({
       emptyData: false,
@@ -15995,6 +17950,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinanceCreditNote',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     get_finance_fact: Object.freeze({
       emptyData: false,
@@ -16025,6 +17987,17 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.GetFinanceFact',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
+        result: 'object',
+      }),
     }),
     get_finance_payment: Object.freeze({
       emptyData: false,
@@ -16056,6 +18029,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     get_finance_statement: Object.freeze({
       emptyData: false,
@@ -16167,6 +18147,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer | string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinanceStatement',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     get_outsourcing_return_disposition: Object.freeze({
       emptyData: false,
@@ -16199,6 +18186,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'OutsourcingFactUsecase.GetOutsourcingReturnDisposition',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     get_production_exception: Object.freeze({
       emptyData: false,
@@ -16241,6 +18237,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionException',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     get_production_exception_context: Object.freeze({
       emptyData: false,
@@ -16272,6 +18277,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionExceptionContext',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     get_shipment: Object.freeze({
       emptyData: false,
@@ -16292,6 +18306,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ShipmentUsecase.GetShipment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_finance_credit_notes: Object.freeze({
       emptyData: false,
@@ -16404,6 +18425,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.ListFinanceCreditNotes',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     list_finance_facts: Object.freeze({
       emptyData: false,
@@ -16623,6 +18651,17 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.ListFinanceFactsForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
+        result: 'object',
+      }),
     }),
     list_finance_payment_allocation_candidates: Object.freeze({
       emptyData: false,
@@ -16654,6 +18693,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.FinancePaymentAllocationCandidates',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     list_finance_payments: Object.freeze({
       emptyData: false,
@@ -16908,6 +18956,19 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.ListFinancePayments',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.FinancePaymentTotals',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable', 'requireFinanceFactAccess']),
+        result: 'object',
+      }),
     }),
     list_finance_source_adjustments: Object.freeze({
       emptyData: false,
@@ -16964,6 +19025,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.ListFinanceSourceAdjustments',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     list_outsourcing_facts: Object.freeze({
       emptyData: false,
@@ -17172,6 +19240,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'OutsourcingFactUsecase.ListOutsourcingFacts',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_outsourcing_return_dispositions: Object.freeze({
       emptyData: false,
@@ -17248,6 +19325,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'OutsourcingFactUsecase.ListOutsourcingReturnDispositions',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     list_production_exceptions: Object.freeze({
       emptyData: false,
@@ -17368,6 +19454,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.ListProductionExceptions',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     list_production_facts: Object.freeze({
       emptyData: false,
@@ -17587,6 +19682,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.ListProductionFacts',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_production_order_material_requirements: Object.freeze({
       emptyData: false,
@@ -17618,6 +19722,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.ListProductionOrderMaterialRequirements',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     list_shipment_source_candidates: Object.freeze({
       emptyData: false,
@@ -17712,6 +19825,15 @@ export const RpcInspection = Object.freeze({
         type: 'boolean',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ShipmentUsecase.ListShipmentSourceCandidates',
+        }), Object.freeze({
+          target: 'ShipmentUsecase.ListShipmentSourceOrderOptions',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     list_shipments: Object.freeze({
       emptyData: false,
@@ -17951,6 +20073,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ShipmentUsecase.ListShipments',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_stock_reservations: Object.freeze({
       emptyData: false,
@@ -18170,6 +20299,17 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'StockReservationUsecase.ListStockReservationsForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
+        result: 'object',
+      }),
     }),
     post_finance_fact: Object.freeze({
       emptyData: false,
@@ -18211,6 +20351,17 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.PostFinanceFact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCustomerConfigModulesEnabled', 'requireFinanceFactAccess']),
+        result: 'object',
+      }),
     }),
     post_outsourcing_fact: Object.freeze({
       emptyData: false,
@@ -18252,6 +20403,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'OutsourcingFactUsecase.PostOutsourcingFact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     post_outsourcing_return_disposition: Object.freeze({
       emptyData: false,
@@ -18295,6 +20455,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'OutsourcingFactUsecase.PostOutsourcingReturnDisposition',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     post_production_fact: Object.freeze({
       emptyData: false,
@@ -18336,6 +20505,17 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.GetProductionFactTransitionPolicy',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.PostProductionFact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireSourceActionReadPermissions', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     release_stock_reservation: Object.freeze({
       emptyData: false,
@@ -18367,6 +20547,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'StockReservationUsecase.ReleaseStockReservation',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     reverse_finance_allocation: Object.freeze({
       emptyData: false,
@@ -18432,6 +20619,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinancePayment',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.ReverseFinanceAllocation',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     reverse_finance_credit_note: Object.freeze({
       emptyData: false,
@@ -18497,6 +20693,17 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.GetFinanceCreditNote',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.GetFinanceFact',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.ReverseFinanceCreditNote',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable', 'requireAnySourceActionReadPermission', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     reverse_finance_payment: Object.freeze({
       emptyData: false,
@@ -18551,6 +20758,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'FinanceFactUsecase.ReverseFinancePayment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     reverse_production_exception: Object.freeze({
       emptyData: false,
@@ -18605,6 +20819,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.ReverseProductionException',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     save_outsourcing_material_issue_draft: Object.freeze({
       emptyData: false,
@@ -18701,6 +20924,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'OutsourcingFactUsecase.SaveOutsourcingMaterialIssueDraft',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     save_outsourcing_return_receipt_draft: Object.freeze({
       emptyData: false,
@@ -18808,6 +21040,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'OutsourcingFactUsecase.SaveOutsourcingReturnReceiptDraft',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     save_production_completion_draft: Object.freeze({
       emptyData: false,
@@ -18915,6 +21156,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.SaveProductionCompletionDraft',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     save_production_material_issue_draft: Object.freeze({
       emptyData: false,
@@ -19011,6 +21261,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.SaveProductionMaterialIssueDraft',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     save_production_rework_from_completion_draft: Object.freeze({
       emptyData: false,
@@ -19097,6 +21356,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.SaveProductionReworkFromCompletionDraft',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     save_shipment_draft: Object.freeze({
       emptyData: false,
@@ -19455,6 +21723,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ShipmentUsecase.SaveShipmentDraftWithItems',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     settle_finance_fact: Object.freeze({
       emptyData: false,
@@ -19496,6 +21771,17 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.SettleFinanceFact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCustomerConfigModulesEnabled', 'requireFinanceFactAccess']),
+        result: 'object',
+      }),
     }),
     ship_shipment: Object.freeze({
       emptyData: false,
@@ -19527,6 +21813,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ShipmentUsecase.ShipShipmentWithActor',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     submit_production_exception: Object.freeze({
       emptyData: false,
@@ -19676,6 +21969,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionFactUsecase.SubmitProductionException',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
   }),
   outsourcing_order: Object.freeze({
@@ -19772,6 +22074,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'OutsourcingOrderUsecase.CancelOutsourcingOrderWithAction',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceOrderLifecycleAction']),
+        result: 'object',
+      }),
     }),
     close_outsourcing_order: Object.freeze({
       emptyData: false,
@@ -19866,6 +22175,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'OutsourcingOrderUsecase.CloseOutsourcingOrderWithAction',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceOrderLifecycleAction']),
+        result: 'object',
+      }),
     }),
     confirm_outsourcing_order: Object.freeze({
       emptyData: false,
@@ -19960,6 +22276,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'OutsourcingOrderUsecase.ConfirmOutsourcingOrderWithAction',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceOrderLifecycleAction']),
+        result: 'object',
+      }),
     }),
     get_outsourcing_order: Object.freeze({
       emptyData: false,
@@ -19988,6 +22311,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['OutsourcingOrderRepo.GetOutsourcingOrder']),
+          target: 'OutsourcingOrderUsecase.GetOutsourcingOrder',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_outsourcing_order_items: Object.freeze({
       emptyData: false,
@@ -20074,6 +22405,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['OutsourcingOrderRepo.ListOutsourcingOrderItems']),
+          target: 'OutsourcingOrderUsecase.ListOutsourcingOrderItems',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_outsourcing_order_summary: Object.freeze({
       emptyData: false,
@@ -20250,6 +22589,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'OutsourcingOrderUsecase.ListOutsourcingOrderSummary',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_outsourcing_orders: Object.freeze({
       emptyData: false,
@@ -20259,6 +22605,17 @@ export const RpcInspection = Object.freeze({
         symbol: 'jsonrpcDispatcher.handleOutsourcingOrder',
       }),
       parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "contract_kind")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
+        expression: 'getString(pm, "contract_kind")',
+        name: 'contract_kind',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_outsourcing_order_document.go',
+          symbol: 'jsonrpcDispatcher.handleOutsourcingOrderDocument',
+        }),
+        type: 'string',
+      }), Object.freeze({
         description: '解析器 `getString`；调用 `getString(pm, "date_field")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
         expression: 'getString(pm, "date_field")',
         name: 'date_field',
@@ -20392,6 +22749,14 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['OutsourcingOrderRepo.ListOutsourcingOrders']),
+          target: 'OutsourcingOrderUsecase.ListOutsourcingOrders',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     save_outsourcing_order_with_items: Object.freeze({
       emptyData: false,
@@ -20847,6 +23212,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['OutsourcingOrderRepo.GetOutsourcingOrder', 'OutsourcingOrderRepo.GetOutsourcingOrderItem', 'OutsourcingOrderRepo.SaveOutsourcingOrderWithItems']),
+          target: 'OutsourcingOrderUsecase.SaveOutsourcingOrderWithItems',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     submit_outsourcing_order: Object.freeze({
       emptyData: false,
@@ -20941,6 +23314,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'OutsourcingOrderUsecase.SubmitOutsourcingOrderWithAction',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceOrderLifecycleAction']),
+        result: 'object',
+      }),
     }),
   }),
   partner: Object.freeze({
@@ -20979,6 +23359,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['PartnerReadRepo.GetPurchaseOrder']),
+          target: 'PartnerReadUsecase.GetPurchaseOrder',
+        })]),
+        checks: Object.freeze(['requirePartnerOrderModule']),
+        result: 'object',
+      }),
     }),
     get_sales_order: Object.freeze({
       emptyData: false,
@@ -21015,6 +23403,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['PartnerReadRepo.GetSalesOrder']),
+          target: 'PartnerReadUsecase.GetSalesOrder',
+        })]),
+        checks: Object.freeze(['requirePartnerOrderModule']),
+        result: 'object',
+      }),
     }),
     list_purchase_orders: Object.freeze({
       emptyData: false,
@@ -21079,6 +23475,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['PartnerReadRepo.ListPurchaseOrders']),
+          target: 'PartnerReadUsecase.ListPurchaseOrders',
+        })]),
+        checks: Object.freeze(['requirePartnerOrderModule']),
+        result: 'object',
+      }),
     }),
     list_sales_orders: Object.freeze({
       emptyData: false,
@@ -21143,6 +23547,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['PartnerReadRepo.ListSalesOrders']),
+          target: 'PartnerReadUsecase.ListSalesOrders',
+        })]),
+        checks: Object.freeze(['requirePartnerOrderModule']),
+        result: 'object',
+      }),
     }),
     me: Object.freeze({
       emptyData: false,
@@ -21161,6 +23573,9 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        result: 'object',
+      }),
     }),
   }),
   production_order: Object.freeze({
@@ -21279,6 +23694,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ProductionOrderUsecase.AdjustProductionOrderPlan',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     cancel_production_order: Object.freeze({
       emptyData: false,
@@ -21330,6 +23752,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ProductionOrderUsecase.Cancel',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     close_production_order: Object.freeze({
       emptyData: false,
@@ -21381,6 +23810,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ProductionOrderUsecase.Close',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_production_order: Object.freeze({
       emptyData: false,
@@ -21569,6 +24005,14 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['ProductionOrderRepo.CreateProductionOrderDraft']),
+          target: 'ProductionOrderUsecase.CreateDraft',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     get_production_order: Object.freeze({
       emptyData: false,
@@ -21589,6 +24033,14 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['ProductionOrderRepo.GetProductionOrderAggregate']),
+          target: 'ProductionOrderUsecase.Get',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     get_production_order_preparation: Object.freeze({
       emptyData: false,
@@ -21609,6 +24061,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionOrderUsecase.GetProductionOrderPreparation',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     list_production_order_reference_options: Object.freeze({
       emptyData: false,
@@ -21743,6 +24204,14 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['ProductionOrderRepo.ListProductionOrderReferenceOptions']),
+          target: 'ProductionOrderUsecase.ListReferenceOptions',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesReadable', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     list_production_orders: Object.freeze({
       emptyData: false,
@@ -21866,6 +24335,14 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['ProductionOrderRepo.ListProductionOrders']),
+          target: 'ProductionOrderUsecase.List',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     release_production_order: Object.freeze({
       emptyData: false,
@@ -21906,6 +24383,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ProductionOrderUsecase.Release',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     save_production_order: Object.freeze({
       emptyData: false,
@@ -22114,6 +24598,14 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['ProductionOrderRepo.SaveProductionOrderDraft']),
+          target: 'ProductionOrderUsecase.SaveDraft',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
   }),
   production_wip: Object.freeze({
@@ -22368,6 +24860,17 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['ProductionWIPRepo.GetProductionWIP']),
+          target: 'ProductionWIPUsecase.GetProductionWIP',
+        }), Object.freeze({
+          access: Object.freeze(['ProductionWIPRepo.ApplyProductionWIPCommand']),
+          target: 'ProductionWIPUsecase.ApplyProductionWIPAction',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_production_wip: Object.freeze({
       emptyData: false,
@@ -22388,6 +24891,14 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['ProductionWIPRepo.GetProductionWIP']),
+          target: 'ProductionWIPUsecase.GetProductionWIP',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     list_warehouse_production_work: Object.freeze({
       emptyData: false,
@@ -22468,6 +24979,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionOrderUsecase.ListWarehouseProductionWork',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     prepare_production_outsourcing_order: Object.freeze({
       emptyData: false,
@@ -22549,6 +25069,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ProductionOrderUsecase.PrepareProductionOutsourcing',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
   }),
   purchase: Object.freeze({
@@ -22723,6 +25250,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.AddPurchaseReceiptItem',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     cancel_purchase_receipt: Object.freeze({
       emptyData: false,
@@ -22754,6 +25290,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CancelPostedPurchaseReceiptForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     cancel_purchase_receipt_adjustment: Object.freeze({
       emptyData: false,
@@ -22785,6 +25330,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CancelPostedPurchaseReceiptAdjustment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     cancel_purchase_receipt_draft: Object.freeze({
       emptyData: false,
@@ -22816,6 +25370,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CancelPurchaseReceiptDraft',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     cancel_purchase_rejection_disposition: Object.freeze({
       emptyData: false,
@@ -22859,6 +25422,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'InventoryUsecase.CancelPurchaseRejectionDisposition',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     cancel_purchase_return: Object.freeze({
       emptyData: false,
@@ -22890,6 +25460,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CancelPostedPurchaseReturn',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_purchase_receipt_adjustment_from_receipt: Object.freeze({
       emptyData: false,
@@ -23068,6 +25647,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CreatePurchaseReceiptAdjustmentFromReceipt',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_purchase_receipt_from_purchase_order: Object.freeze({
       emptyData: false,
@@ -23286,6 +25874,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CreatePurchaseReceiptFromPurchaseOrder',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_purchase_rejection_disposition: Object.freeze({
       emptyData: false,
@@ -23361,6 +25958,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'InventoryUsecase.CreatePurchaseRejectionDisposition',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     create_purchase_return_from_quality_inspection: Object.freeze({
       emptyData: false,
@@ -23456,6 +26060,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer | string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CreatePurchaseReturnFromQualityInspection',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_purchase_return_from_receipt: Object.freeze({
       emptyData: false,
@@ -23580,6 +26193,54 @@ export const RpcInspection = Object.freeze({
         type: 'integer | string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CreatePurchaseReturnFromReceipt',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
+    }),
+    get_purchase_invoice_check: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_purchase.go',
+        symbol: 'jsonrpcDispatcher.handlePurchase',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "receipt_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok || !jsonRPCParamsAllowed(pm, "receipt_id", "revision")”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "receipt_id")',
+        name: 'receipt_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_receipt.go',
+          symbol: 'jsonrpcDispatcher.handlePurchaseReceipt',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCID`；调用 `getOptionalJSONRPCID(pm, "revision")`。',
+        expression: 'getOptionalJSONRPCID(pm, "revision")',
+        name: 'revision',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_receipt.go',
+          symbol: 'jsonrpcDispatcher.handlePurchaseReceipt',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CheckPurchaseInvoice',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     get_purchase_receipt: Object.freeze({
       emptyData: false,
@@ -23610,6 +26271,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.GetPurchaseReceiptForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission']),
+        result: 'object',
+      }),
     }),
     get_purchase_receipt_adjustment: Object.freeze({
       emptyData: false,
@@ -23631,6 +26301,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.GetPurchaseReceiptAdjustment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_purchase_rejection_disposition: Object.freeze({
       emptyData: false,
@@ -23652,6 +26331,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'InventoryUsecase.GetPurchaseRejectionDisposition',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     get_purchase_return: Object.freeze({
       emptyData: false,
@@ -23673,6 +26359,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.GetPurchaseReturn',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_purchase_receipt_adjustments: Object.freeze({
       emptyData: false,
@@ -23804,6 +26499,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.ListPurchaseReceiptAdjustments',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_purchase_receipts: Object.freeze({
       emptyData: false,
@@ -23992,6 +26696,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.ListPurchaseReceipts',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission']),
+        result: 'object',
+      }),
     }),
     list_purchase_rejection_dispositions: Object.freeze({
       emptyData: false,
@@ -24057,6 +26770,13 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'InventoryUsecase.ListPurchaseRejectionDispositions',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     list_purchase_returns: Object.freeze({
       emptyData: false,
@@ -24199,6 +26919,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.ListPurchaseReturns',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     post_purchase_receipt: Object.freeze({
       emptyData: false,
@@ -24230,6 +26959,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.PostPurchaseReceiptForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     post_purchase_receipt_adjustment: Object.freeze({
       emptyData: false,
@@ -24261,6 +26999,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.PostPurchaseReceiptAdjustment',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     post_purchase_rejection_disposition: Object.freeze({
       emptyData: false,
@@ -24303,6 +27050,17 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'InventoryUsecase.GetPurchaseRejectionDisposition',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.PostPurchaseRejectionDisposition',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     post_purchase_return: Object.freeze({
       emptyData: false,
@@ -24334,6 +27092,180 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.PostPurchaseReturn',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
+    }),
+    save_purchase_invoice_check: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_purchase.go',
+        symbol: 'jsonrpcDispatcher.handlePurchase',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getOptionalJSONRPCNonNegativeInt`；调用 `getOptionalJSONRPCNonNegativeInt(pm, "expected_revision")`。',
+        expression: 'getOptionalJSONRPCNonNegativeInt(pm, "expected_revision")',
+        name: 'expected_revision',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_receipt.go',
+          symbol: 'jsonrpcDispatcher.handlePurchaseReceipt',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCString`；调用 `getOptionalJSONRPCString(pm, "idempotency_key")`。',
+        expression: 'getOptionalJSONRPCString(pm, "idempotency_key")',
+        name: 'idempotency_key',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_receipt.go',
+          symbol: 'jsonrpcDispatcher.handlePurchaseReceipt',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "invoice_currency")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
+        expression: 'getString(pm, "invoice_currency")',
+        name: 'invoice_currency',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_receipt.go',
+          symbol: 'jsonrpcDispatcher.handlePurchaseReceipt',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCString`；调用 `getOptionalJSONRPCString(pm, "invoice_supplier")`。',
+        expression: 'getOptionalJSONRPCString(pm, "invoice_supplier")',
+        name: 'invoice_supplier',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_receipt.go',
+          symbol: 'jsonrpcDispatcher.handlePurchaseReceipt',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '由后端实际解析读取；嵌套字段和数组按所属解析器校验。',
+        expression: 'raw.([]any)',
+        name: 'items',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_params.go',
+          symbol: 'parseSourceOrderItems',
+        }),
+        type: 'array',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!ok”。',
+        expression: 'rawRow.(map[string]any)',
+        name: 'items[]',
+        required: '条件必填（items 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'items',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_params.go',
+          symbol: 'parseSourceOrderItems',
+        }),
+        type: 'object',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCNumeric20Scale6`；调用 `getRequiredJSONRPCNumeric20Scale6(pm, "amount")`。 十进制字符串，保留精度；不以 JSON 浮点数代替。 拒绝条件：“!ok”。',
+        expression: 'getRequiredJSONRPCNumeric20Scale6(pm, "amount")',
+        name: 'items[].amount',
+        required: '条件必填（items 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'items',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_invoice_check.go',
+          symbol: 'purchaseInvoiceAllocationFromParams',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCString`；调用 `getOptionalJSONRPCString(pm, "invoice_no")`。',
+        expression: 'getOptionalJSONRPCString(pm, "invoice_no")',
+        name: 'items[].invoice_no',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_invoice_check.go',
+          symbol: 'purchaseInvoiceAllocationFromParams',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCNumeric20Scale6`；调用 `getRequiredJSONRPCNumeric20Scale6(pm, "quantity")`。 十进制字符串，保留精度；不以 JSON 浮点数代替。 拒绝条件：“!ok”。',
+        expression: 'getRequiredJSONRPCNumeric20Scale6(pm, "quantity")',
+        name: 'items[].quantity',
+        required: '条件必填（items 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'items',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_invoice_check.go',
+          symbol: 'purchaseInvoiceAllocationFromParams',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "receipt_item_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "receipt_item_id")',
+        name: 'items[].receipt_item_id',
+        required: '条件必填（items 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'items',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_invoice_check.go',
+          symbol: 'purchaseInvoiceAllocationFromParams',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCNumeric20Scale6`；调用 `getRequiredJSONRPCNumeric20Scale6(pm, "unit_price")`。 十进制字符串，保留精度；不以 JSON 浮点数代替。 拒绝条件：“!ok”。',
+        expression: 'getRequiredJSONRPCNumeric20Scale6(pm, "unit_price")',
+        name: 'items[].unit_price',
+        required: '条件必填（items 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'items',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_invoice_check.go',
+          symbol: 'purchaseInvoiceAllocationFromParams',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "receipt_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "receipt_id")',
+        name: 'receipt_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_receipt.go',
+          symbol: 'jsonrpcDispatcher.handlePurchaseReceipt',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CheckPurchaseInvoice',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
   }),
   purchase_order: Object.freeze({
@@ -24430,6 +27362,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'PurchaseOrderUsecase.CancelPurchaseOrderWithAction',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceOrderLifecycleAction']),
+        result: 'object',
+      }),
     }),
     close_purchase_order: Object.freeze({
       emptyData: false,
@@ -24524,6 +27463,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'PurchaseOrderUsecase.ClosePurchaseOrderWithAction',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceOrderLifecycleAction']),
+        result: 'object',
+      }),
     }),
     complete_purchase_order_terms: Object.freeze({
       emptyData: false,
@@ -24658,6 +27604,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'PurchaseOrderUsecase.CompletePurchaseOrderTerms',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requirePurchaseOrderScheduleWrite', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_material_preparation_check: Object.freeze({
       emptyData: false,
@@ -24698,6 +27651,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'PurchaseOrderUsecase.GetMaterialPreparationCheck',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     get_purchase_order: Object.freeze({
       emptyData: false,
@@ -24726,6 +27688,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['PurchaseOrderRepo.GetPurchaseOrder']),
+          target: 'PurchaseOrderUsecase.GetPurchaseOrder',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     get_purchase_order_receipt_progress: Object.freeze({
       emptyData: false,
@@ -24746,6 +27716,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'PurchaseOrderUsecase.GetPurchaseOrderReceiptProgress',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceActionReadPermissions', 'requirePurchaseOrderReceiptProgressRead']),
+        result: 'object',
+      }),
     }),
     list_purchase_followups: Object.freeze({
       emptyData: false,
@@ -24856,6 +27833,19 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'PurchaseOrderUsecase.ListPurchaseFollowups',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     list_purchase_order_items: Object.freeze({
       emptyData: false,
@@ -24942,6 +27932,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['PurchaseOrderRepo.ListPurchaseOrderItems']),
+          target: 'PurchaseOrderUsecase.ListPurchaseOrderItems',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_purchase_orders: Object.freeze({
       emptyData: false,
@@ -25071,6 +28069,17 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'integer',
       }), Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "purchase_purpose")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
+        expression: 'getString(pm, "purchase_purpose")',
+        name: 'purchase_purpose',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_order_document.go',
+          symbol: 'jsonrpcDispatcher.handlePurchaseOrderDocument',
+        }),
+        type: 'string',
+      }), Object.freeze({
         description: '解析器 `getString`；调用 `getString(pm, "sort_by")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
         expression: 'getString(pm, "sort_by")',
         name: 'sort_by',
@@ -25105,6 +28114,16 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['PurchaseOrderRepo.ListPurchaseOrders']),
+          target: 'PurchaseOrderUsecase.ListPurchaseOrders',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     save_purchase_order_with_items: Object.freeze({
       emptyData: false,
@@ -25468,6 +28487,17 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'string',
       }), Object.freeze({
+        description: '解析器 `getWorkflowStringPtr`；调用 `getWorkflowStringPtr(pm, "purchase_purpose")`。',
+        expression: 'getWorkflowStringPtr(pm, "purchase_purpose")',
+        name: 'purchase_purpose',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_purchase_order_shared.go',
+          symbol: 'purchaseOrderMutationFromParams',
+        }),
+        type: 'string',
+      }), Object.freeze({
         description: '解析器 `getOptionalJSONRPCTime`；调用 `getOptionalJSONRPCTime(pm, "supplier_confirmed_arrival_date")`。',
         expression: 'getOptionalJSONRPCTime(pm, "supplier_confirmed_arrival_date")',
         name: 'supplier_confirmed_arrival_date',
@@ -25528,6 +28558,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['PurchaseOrderRepo.GetPurchaseOrder', 'PurchaseOrderRepo.GetPurchaseOrderItem', 'PurchaseOrderRepo.SavePurchaseOrderWithItems']),
+          target: 'PurchaseOrderUsecase.SavePurchaseOrderWithItems',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     update_purchase_order_delivery: Object.freeze({
       emptyData: false,
@@ -25651,6 +28689,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'PurchaseOrderUsecase.CompletePurchaseOrderTerms',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requirePurchaseOrderScheduleWrite']),
+        result: 'object',
+      }),
     }),
   }),
   quality: Object.freeze({
@@ -25695,6 +28740,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CancelQualityInspection',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireQualityInspectionMutationRead', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     correct_quality_inspection_result: Object.freeze({
       emptyData: false,
@@ -25748,6 +28802,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CorrectQualityInspectionResult',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireQualityInspectionMutationRead', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_finished_goods_quality_inspection_draft: Object.freeze({
       emptyData: false,
@@ -25831,6 +28894,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CreateFinishedGoodsQualityInspectionDraft',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_quality_inspection_draft: Object.freeze({
       emptyData: false,
@@ -25894,6 +28966,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CreateQualityInspectionFromPurchaseReceipt',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     create_quality_inspection_from_outsourcing_return: Object.freeze({
       emptyData: false,
@@ -25947,6 +29028,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.CreateQualityInspectionFromOutsourcingReturn',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     get_quality_inspection: Object.freeze({
       emptyData: false,
@@ -25968,6 +29058,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.GetQualityInspection',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireQualityInspectionSourceRead']),
+        result: 'object',
+      }),
     }),
     list_finished_goods_quality_inspections: Object.freeze({
       emptyData: false,
@@ -26231,6 +29330,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.ListFinishedGoodsQualityInspections',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     list_outsourcing_return_quality_inspections: Object.freeze({
       emptyData: false,
@@ -26418,6 +29526,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.ListOutsourcingReturnQualityInspections',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     list_production_stage_quality_inspections: Object.freeze({
       emptyData: false,
@@ -26559,6 +29676,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.ListProductionStageQualityInspections',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     list_quality_inspections: Object.freeze({
       emptyData: false,
@@ -26800,6 +29926,212 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.ListQualityInspections',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
+    }),
+    list_quality_worklist: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_quality.go',
+        symbol: 'jsonrpcDispatcher.handleQuality',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getOptionalJSONRPCDateFilter`；调用 `getOptionalJSONRPCDateFilter(pm, "date_from")`。',
+        expression: 'getOptionalJSONRPCDateFilter(pm, "date_from")',
+        name: 'date_from',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'qualityInspectionFilterFromParams',
+        }),
+        type: 'integer | string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCDateFilter`；调用 `getOptionalJSONRPCDateFilter(pm, "date_to")`。',
+        expression: 'getOptionalJSONRPCDateFilter(pm, "date_to")',
+        name: 'date_to',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'qualityInspectionFilterFromParams',
+        }),
+        type: 'integer | string',
+      }), Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "gate_code")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
+        expression: 'getString(pm, "gate_code")',
+        name: 'gate_code',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'jsonrpcDispatcher.handleQuality',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCBool`；调用 `getOptionalJSONRPCBool(pm, "include_status_counts")`。',
+        expression: 'getOptionalJSONRPCBool(pm, "include_status_counts")',
+        name: 'include_status_counts',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'jsonrpcDispatcher.handleQuality',
+        }),
+        type: 'boolean',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCBool`；调用 `getOptionalJSONRPCBool(pm, "include_superseded")`。',
+        expression: 'getOptionalJSONRPCBool(pm, "include_superseded")',
+        name: 'include_superseded',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'qualityInspectionFilterFromParams',
+        }),
+        type: 'boolean',
+      }), Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "inspection_group")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 拒绝条件：“!ok || group == ""”。',
+        expression: 'getString(pm, "inspection_group")',
+        name: 'inspection_group',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'jsonrpcDispatcher.handleQuality',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCPositiveInt`；调用 `getOptionalJSONRPCPositiveInt(pm, key)`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。',
+        expression: 'getOptionalJSONRPCPositiveInt(pm, key)',
+        name: 'inventory_lot_id',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'jsonrpcDispatcher.handleQuality',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "keyword")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
+        expression: 'getString(pm, "keyword")',
+        name: 'keyword',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'qualityInspectionFilterFromParams',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getInt`；调用 `getInt(pm, "limit", biz.BusinessListDefaultLimit)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。',
+        expression: 'getInt(pm, "limit", biz.BusinessListDefaultLimit)',
+        name: 'limit',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_params.go',
+          symbol: 'normalizedBusinessListLimit',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCPositiveInt`；调用 `getOptionalJSONRPCPositiveInt(pm, key)`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。',
+        expression: 'getOptionalJSONRPCPositiveInt(pm, key)',
+        name: 'material_id',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'jsonrpcDispatcher.handleQuality',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getInt`；调用 `getInt(pm, "offset", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。',
+        expression: 'getInt(pm, "offset", 0)',
+        name: 'offset',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_params.go',
+          symbol: 'normalizedOffset',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCPositiveInt`；调用 `getOptionalJSONRPCPositiveInt(pm, key)`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。',
+        expression: 'getOptionalJSONRPCPositiveInt(pm, key)',
+        name: 'purchase_receipt_id',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'jsonrpcDispatcher.handleQuality',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "result")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
+        expression: 'getString(pm, "result")',
+        name: 'result',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'qualityInspectionFilterFromParams',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "status")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
+        expression: 'getString(pm, "status")',
+        name: 'status',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'qualityInspectionFilterFromParams',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getInt`；调用 `getInt(pm, "supplier_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。',
+        expression: 'getInt(pm, "supplier_id", 0)',
+        name: 'supplier_id',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'jsonrpcDispatcher.handleQuality',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCPositiveInt`；调用 `getOptionalJSONRPCPositiveInt(pm, key)`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。',
+        expression: 'getOptionalJSONRPCPositiveInt(pm, key)',
+        name: 'warehouse_id',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_quality.go',
+          symbol: 'jsonrpcDispatcher.handleQuality',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision', 'CustomerConfigRepo.ListDeploymentModuleStates']),
+          target: 'CustomerConfigUsecase.QualityReadableModules',
+        }), Object.freeze({
+          target: 'InventoryUsecase.ListQualityWorklist',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
     }),
     pass_quality_inspection: Object.freeze({
       emptyData: false,
@@ -26968,6 +30300,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.PassQualityInspection',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireQualityInspectionMutationRead', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     reject_quality_inspection: Object.freeze({
       emptyData: false,
@@ -27136,6 +30477,15 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.RejectQualityInspection',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireQualityInspectionMutationRead', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     submit_quality_inspection: Object.freeze({
       emptyData: false,
@@ -27167,6 +30517,15 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.SubmitQualityInspection',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireQualityInspectionMutationRead', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
   }),
   sales_order: Object.freeze({
@@ -27260,6 +30619,17 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.ReviewEngineeringMaterialRequest',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.SummarizeMaterialStockForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     cancel_sales_order: Object.freeze({
       emptyData: false,
@@ -27354,6 +30724,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.CancelSalesOrderWithAction',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceOrderLifecycleAction']),
+        result: 'object',
+      }),
     }),
     close_sales_order: Object.freeze({
       emptyData: false,
@@ -27448,6 +30825,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.CloseSalesOrderWithAction',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireSourceOrderLifecycleAction']),
+        result: 'object',
+      }),
     }),
     confirm_delivery_change: Object.freeze({
       emptyData: false,
@@ -27508,6 +30892,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.ReviewSalesOrderDeliveryChange',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesReadable', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     export_sales_orders: Object.freeze({
       emptyData: false,
@@ -27668,6 +31059,22 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'SalesOrderUsecase.BeginSalesOrderExport',
+        }), Object.freeze({
+          target: 'SalesOrderUsecase.ExportSalesOrders',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.RecordRuntimeAuditEvent']),
+          target: 'AdminManageUsecase.RecordSensitiveRead',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     finance_review_engineering_material_request: Object.freeze({
       emptyData: false,
@@ -27759,6 +31166,17 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.ReviewEngineeringMaterialRequest',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.SummarizeMaterialStockForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     get_delivery_progress: Object.freeze({
       emptyData: false,
@@ -27799,6 +31217,21 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['BusinessProgressRepo.GetSalesDeliveryProgress']),
+          target: 'BusinessProgressUsecase.SalesDelivery',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     get_engineering_material_request: Object.freeze({
       emptyData: false,
@@ -27858,6 +31291,19 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.GetEngineeringMaterialRequestByID',
+        }), Object.freeze({
+          target: 'SalesOrderUsecase.GetEngineeringMaterialRequest',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.SummarizeMaterialStockForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     get_sales_order: Object.freeze({
       emptyData: false,
@@ -27886,6 +31332,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['SalesOrderRepo.GetSalesOrder']),
+          target: 'SalesOrderUsecase.GetSalesOrder',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_delivery_changes: Object.freeze({
       emptyData: false,
@@ -27936,6 +31390,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.ListSalesOrderDeliveryChanges',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     list_engineering_material_requests: Object.freeze({
       emptyData: false,
@@ -28041,6 +31502,17 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.ListEngineeringMaterialRequests',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.SummarizeMaterialStockForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     list_sales_order_items: Object.freeze({
       emptyData: false,
@@ -28127,6 +31599,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['SalesOrderRepo.ListSalesOrderItems']),
+          target: 'SalesOrderUsecase.ListSalesOrderItems',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_sales_order_summary: Object.freeze({
       emptyData: false,
@@ -28352,6 +31832,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.ListSalesOrderSummary',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     list_sales_order_summary_filter_options: Object.freeze({
       emptyData: false,
@@ -28389,6 +31876,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.ListSalesOrderSummaryFilterOptions',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     list_sales_orders: Object.freeze({
       emptyData: false,
@@ -28569,6 +32063,18 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['SalesOrderRepo.ListSalesOrders']),
+          target: 'SalesOrderUsecase.ListSalesOrders',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     request_delivery_change: Object.freeze({
       emptyData: false,
@@ -28659,6 +32165,13 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.RequestSalesOrderDeliveryChange',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesReadable', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     save_sales_order_engineering: Object.freeze({
       emptyData: false,
@@ -28803,6 +32316,13 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.SaveSalesOrderEngineering',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     save_sales_order_with_items: Object.freeze({
       emptyData: false,
@@ -29328,6 +32848,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['SalesOrderRepo.GetSalesOrder', 'SalesOrderRepo.GetSalesOrderItem', 'SalesOrderRepo.ResolveSalesOrderCreateReplay', 'SalesOrderRepo.SaveSalesOrderWithItems']),
+          target: 'SalesOrderUsecase.SaveSalesOrderWithItems',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
     submit_engineering_material_request: Object.freeze({
       emptyData: false,
@@ -29408,6 +32936,17 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'SalesOrderUsecase.SubmitEngineeringMaterialRequest',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'InventoryUsecase.SummarizeMaterialStockForAccess',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireSourceActionReadPermissions', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
     }),
   }),
   system: Object.freeze({
@@ -29428,6 +32967,9 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        result: 'object',
+      }),
     }),
     version: Object.freeze({
       emptyData: false,
@@ -29478,6 +33020,9 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        result: 'object',
+      }),
     }),
   }),
   workflow: Object.freeze({
@@ -29603,6 +33148,45 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.ValidateLinkedWorkflowTaskCompletionIntent',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ResolveWorkflowTaskMutation']),
+          target: 'WorkflowUsecase.ResolveTaskStatusMutationReplay',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.CompleteProcessNodeInstance']),
+          target: 'ProcessRuntimeUsecase.CompleteLinkedWorkflowTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.GetProcessTaskContext',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ResolveWorkflowTaskMutation', 'WorkflowRepo.GetWorkflowTask', 'WorkflowRepo.UpdateWorkflowTaskStatus']),
+          target: 'WorkflowUsecase.UpdateTaskStatus',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCustomerConfigModulesEnabled', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     complete_task_action: Object.freeze({
       emptyData: false,
@@ -29726,6 +33310,45 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.ValidateLinkedWorkflowTaskCompletionIntent',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ResolveWorkflowTaskMutation']),
+          target: 'WorkflowUsecase.ResolveTaskStatusMutationReplay',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.CompleteProcessNodeInstance']),
+          target: 'ProcessRuntimeUsecase.CompleteLinkedWorkflowTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.GetProcessTaskContext',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ResolveWorkflowTaskMutation', 'WorkflowRepo.GetWorkflowTask', 'WorkflowRepo.UpdateWorkflowTaskStatus']),
+          target: 'WorkflowUsecase.UpdateTaskStatus',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCustomerConfigModulesEnabled', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     create_followup_task: Object.freeze({
       emptyData: false,
@@ -29841,6 +33464,41 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'WorkflowUsecase.GetFollowupSource',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'WorkflowUsecase.ResolveFollowupCreate',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListAdmins']),
+          target: 'AdminManageUsecase.List',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.GetProcessTaskContext',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.CreateWorkflowTask']),
+          target: 'WorkflowUsecase.CreateTask',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCustomerConfigModulesEnabled', 'requireFollowupSourceAccess']),
+        result: 'object',
+      }),
     }),
     create_task: Object.freeze({
       emptyData: false,
@@ -30032,6 +33690,14 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.CreateWorkflowTask']),
+          target: 'WorkflowUsecase.CreateTask',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCustomerConfigModulesEnabled', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     explain_action_access: Object.freeze({
       emptyData: false,
@@ -30094,6 +33760,40 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.GetProcessTaskContext',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetCustomerConfigRevision']),
+          target: 'CustomerConfigUsecase.WorkflowCandidateOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision']),
+          target: 'CustomerConfigUsecase.WorkflowCandidateOwnerRoleKeys',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     explain_task_assignment: Object.freeze({
       emptyData: false,
@@ -30122,6 +33822,40 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.GetProcessTaskContext',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetCustomerConfigRevision']),
+          target: 'CustomerConfigUsecase.WorkflowCandidateOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision']),
+          target: 'CustomerConfigUsecase.WorkflowCandidateOwnerRoleKeys',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     get_task: Object.freeze({
       emptyData: false,
@@ -30150,6 +33884,22 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     get_task_assignment_options: Object.freeze({
       emptyData: false,
@@ -30178,6 +33928,29 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListAdmins']),
+          target: 'AdminManageUsecase.List',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     get_task_board: Object.freeze({
       emptyData: false,
@@ -30522,6 +34295,21 @@ export const RpcInspection = Object.freeze({
         type: 'boolean',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTaskBoard']),
+          target: 'WorkflowUsecase.GetTaskBoard',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission', 'RequireAdminPermission', 'requireEffectiveWorkflowWorkbenchRole']),
+        result: 'object',
+      }),
     }),
     get_task_create_options: Object.freeze({
       emptyData: false,
@@ -30617,6 +34405,36 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'WorkflowUsecase.GetFollowupSource',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListAdmins']),
+          target: 'AdminManageUsecase.List',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.GetProcessTaskContext',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireFollowupSourceAccess']),
+        result: 'object',
+      }),
     }),
     get_task_handling_chain: Object.freeze({
       emptyData: false,
@@ -30675,6 +34493,20 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'WorkflowUsecase.GetHandlingChainPage',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     get_task_link: Object.freeze({
       emptyData: false,
@@ -30705,6 +34537,23 @@ export const RpcInspection = Object.freeze({
         type: 'integer',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'WorkflowUsecase.GetHandlingChainPage',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     get_task_process_context: Object.freeze({
       emptyData: false,
@@ -30743,6 +34592,31 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'WorkflowUsecase.GetPurchaseMaterialApproval',
+        }), Object.freeze({
+          access: Object.freeze(['SalesOrderRepo.GetSalesOrder']),
+          target: 'SalesOrderUsecase.GetSalesOrder',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.GetProcessTaskContext',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
     }),
     get_tracking: Object.freeze({
       emptyData: false,
@@ -30783,6 +34657,36 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'WorkflowUsecase.GetTracking',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.GetProcessTaskContext',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     get_workbench: Object.freeze({
       emptyData: false,
@@ -30853,6 +34757,20 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'WorkflowUsecase.GetWorkflowWorkbench',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireEffectiveWorkflowWorkbenchRead']),
+        result: 'object',
+      }),
     }),
     list_business_states: Object.freeze({
       emptyData: false,
@@ -30961,6 +34879,21 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ListWorkflowBusinessStates']),
+          target: 'WorkflowUsecase.ListBusinessStates',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     list_exceptions: Object.freeze({
       emptyData: false,
@@ -31195,6 +35128,20 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'WorkflowUsecase.ListExceptions',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     list_role_tasks: Object.freeze({
       emptyData: false,
@@ -31499,6 +35446,24 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveSessionRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveSession',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'WorkflowUsecase.ListRoleTaskView',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     list_task_events: Object.freeze({
       emptyData: false,
@@ -31571,6 +35536,25 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'WorkflowUsecase.ListTaskFlowEvents',
+        }), Object.freeze({
+          target: 'WorkflowUsecase.ListTaskEvents',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     list_tasks: Object.freeze({
       emptyData: false,
@@ -31701,6 +35685,21 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ListWorkflowTasks']),
+          target: 'WorkflowUsecase.ListTasks',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     list_tracking: Object.freeze({
       emptyData: false,
@@ -31843,6 +35842,20 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'WorkflowUsecase.ListTracking',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     list_workbench_role_tasks: Object.freeze({
       emptyData: false,
@@ -32117,6 +36130,20 @@ export const RpcInspection = Object.freeze({
         type: 'string',
       })]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
+          target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'WorkflowUsecase.ListRoleTaskView',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireEffectiveWorkflowWorkbenchRead', 'requireEffectiveWorkflowWorkbenchRole']),
+        result: 'object',
+      }),
     }),
     metadata: Object.freeze({
       emptyData: false,
@@ -32127,6 +36154,13 @@ export const RpcInspection = Object.freeze({
       }),
       parameters: Object.freeze([]),
       response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'WorkflowUsecase.Metadata',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     reassign_task: Object.freeze({
       emptyData: false,
@@ -32195,6 +36229,28 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ResolveWorkflowTaskMutation']),
+          target: 'WorkflowUsecase.ResolveTaskAssignmentMutationReplay',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ResolveWorkflowTaskMutation', 'WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.ReassignTask',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCustomerConfigModulesEnabled', 'RequireAdminPermission']),
+        result: 'object',
+      }),
     }),
     reject_task_action: Object.freeze({
       emptyData: false,
@@ -32318,6 +36374,45 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.ValidateLinkedWorkflowTaskCompletionIntent',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ResolveWorkflowTaskMutation']),
+          target: 'WorkflowUsecase.ResolveTaskStatusMutationReplay',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.CompleteProcessNodeInstance']),
+          target: 'ProcessRuntimeUsecase.CompleteLinkedWorkflowTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.GetProcessTaskContext',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ResolveWorkflowTaskMutation', 'WorkflowRepo.GetWorkflowTask', 'WorkflowRepo.UpdateWorkflowTaskStatus']),
+          target: 'WorkflowUsecase.UpdateTaskStatus',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCustomerConfigModulesEnabled', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     resume_task_action: Object.freeze({
       emptyData: false,
@@ -32441,6 +36536,45 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          target: 'ProcessRuntimeUsecase.ValidateLinkedWorkflowTaskCompletionIntent',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ResolveWorkflowTaskMutation']),
+          target: 'WorkflowUsecase.ResolveTaskStatusMutationReplay',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.CompleteProcessNodeInstance']),
+          target: 'ProcessRuntimeUsecase.CompleteLinkedWorkflowTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.ListProcessNodeInstances']),
+          target: 'ProcessRuntimeUsecase.GetProcessTaskContext',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['InventoryOperationRepo.GetInventoryOperation']),
+          target: 'InventoryOperationUsecase.GetInventoryOperation',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ResolveWorkflowTaskMutation', 'WorkflowRepo.GetWorkflowTask', 'WorkflowRepo.UpdateWorkflowTaskStatus']),
+          target: 'WorkflowUsecase.UpdateTaskStatus',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCustomerConfigModulesEnabled', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
     urge_task: Object.freeze({
       emptyData: false,
@@ -32520,6 +36654,28 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['WorkflowRepo.GetWorkflowTask']),
+          target: 'WorkflowUsecase.GetTask',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevisionForPool',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysAtRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeysRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.WorkflowVisibleOwnerRoleKeys',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ResolveWorkflowTaskMutation']),
+          target: 'WorkflowUsecase.ResolveTaskUrgeMutationReplay',
+        }), Object.freeze({
+          access: Object.freeze(['WorkflowRepo.ResolveWorkflowTaskMutation', 'WorkflowRepo.GetWorkflowTask', 'WorkflowRepo.UrgeWorkflowTask']),
+          target: 'WorkflowUsecase.UrgeTask',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCustomerConfigModulesEnabled', 'RequireAdminRBACPermission']),
+        result: 'object',
+      }),
     }),
   }),
 })

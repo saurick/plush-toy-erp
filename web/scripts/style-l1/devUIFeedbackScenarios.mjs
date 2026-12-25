@@ -57,7 +57,9 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
       beforeNavigate: async (page) => {
         await page.route('**/__dev/api/customer-config/operations*', (route) => route.fulfill({ json: {
           operations: [{
-            customerKey: 'yoyoosun', action: 'dry-run', status: 'passed',
+            customerKey: 'yoyoosun',
+            action: 'dry-run',
+            status: 'passed',
             result: { summary: { totalSources: 3 }, reportPath: 'output/customer-import/browser-fixture/report.json' },
           }],
         } }))
@@ -232,7 +234,10 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
           assert.equal(await dialog.evaluate((node) => node.closest('.ant-modal-wrap').contains(document.activeElement)), true)
         }
         await dialog.getByRole('button', { name: '取消', exact: true }).click()
-        await page.locator('.ant-modal-confirm').getByRole('button', { name: '放弃修改', exact: true }).click()
+        const discard = page.locator('.ant-modal-confirm')
+        await waitForModalFocus(page, discard)
+        await discard.getByRole('button', { name: '放弃修改', exact: true }).click()
+        await discard.waitFor({ state: 'hidden' })
         await dialog.waitFor({ state: 'hidden' })
         await page.setViewportSize({ width: 1920, height: 1080 })
         await controls.getByRole('radio', { name: '浅色', exact: true }).locator('..').click()
@@ -242,14 +247,17 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
           await directory.getByText(title, { exact: true }).click()
           await controls.getByRole('heading', { name: title, exact: true }).waitFor()
         }
-        await directory.getByRole('region', { name: '组合样例', exact: true })
-          .getByRole('button', { name: '分栏内查看附件', exact: true }).waitFor()
+        await directory.getByRole('region', { name: '弹窗与详情分栏', exact: true })
+          .getByRole('button', { name: '详情分栏', exact: true }).waitFor()
         await choose('危险操作确认')
         await verifyDangerConfirm(page, stage)
 
-        await choose('分栏内查看附件')
+        await choose('详情分栏')
+        const checks = controls.locator('.erp-control-library-checks')
+        await checks.getByText('任务管理', { exact: true }).waitFor()
+        await checks.getByText(/任务附件.*预览/u).waitFor()
         await stage.getByRole('button', { name: '打开上下文面板', exact: true }).click()
-        const drawer = page.getByRole('dialog', { name: '采购单上下文摘要' })
+        const drawer = page.getByRole('dialog', { name: '任务摘要' })
         const attachmentTrigger = drawer.getByRole('button', { name: '打开附件预览', exact: true })
         await attachmentTrigger.click()
         const preview = page.getByRole('dialog', { name: '附件预览样例', exact: true })
@@ -412,11 +420,8 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
         const toc = directory.locator('.erp-design-document-toc')
         await expect(toc).toBeVisible()
         await page.setViewportSize({ width: 390, height: 844 })
-        await expect(toc).toBeHidden()
-        await directory.getByRole('button', { name: '展开目录', exact: true }).click()
         await expect(toc).toBeVisible()
-        await directory.getByRole('button', { name: '收起目录', exact: true }).click()
-        await expect(toc).toBeHidden()
+        await expect(directory.getByRole('button', { name: /^(展开|收起)目录$/u })).toHaveCount(0)
         await page.setViewportSize({ width: 1280, height: 720 })
         await expect(toc).toBeVisible()
         await chooseUIDesignReading(page, '设计依据')

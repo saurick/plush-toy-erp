@@ -219,7 +219,7 @@ export function getRecordSearchHint(type = '') {
     return '可搜索：环节编号、名称、类别、备注'
   }
   if (type === 'products') {
-    return '可搜索：产品编号、中英文名称、内部款号、客户款号、HS 编码'
+    return '可搜索：产品编号、中英文名称、内部款号、客户款号、海关编码（HS Code）'
   }
   if (type === 'product_skus') {
     return '可搜索：规格编号、条码、客户规格编号、颜色、色号、尺码、包装版本'

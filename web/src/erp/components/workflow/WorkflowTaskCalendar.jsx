@@ -17,7 +17,7 @@ import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentati
 import { getWorkflowTaskReason } from '../../utils/workflowTaskBoard.mjs'
 import { getWorkflowTaskReasonMeta } from '../../utils/workflowTaskReason.mjs'
 import { buildWorkflowTaskResponsibilityItems } from '../../utils/workflowTaskEventPresentation.mjs'
-import WorkflowTaskCard from './WorkflowTaskCard.jsx'
+import BusinessCard from '@/common/components/layout/BusinessCard.jsx'
 import WorkflowTaskIdentity from './WorkflowTaskIdentity.jsx'
 import WorkflowTaskTiming from './WorkflowTaskTiming.jsx'
 import WorkflowTaskReason from './WorkflowTaskReason.jsx'
@@ -187,9 +187,8 @@ export function WorkflowTaskCalendarContent({
             ) : null}
             <div className="workflow-task-calendar__items">
               {items.map((task) => (
-                <WorkflowTaskCard
+                <BusinessCard
                   key={task.id}
-                  compact
                   className="workflow-task-calendar__task"
                   label={`查看${getWorkflowTaskDisplayName(task)}详情`}
                   data-task-id={task.id}
@@ -206,12 +205,12 @@ export function WorkflowTaskCalendarContent({
                     source={<WorkflowTaskSource task={task} copyable={false} showUnavailable={false} />}
                   />
                   {!mobile && getWorkflowTaskReason(task) ? <div className="workflow-task-calendar__reason">{getWorkflowTaskReason(task)}</div> : null}
-                  <div className="erp-task-card__footer">
+                  <BusinessCard.Footer>
                     <span>{buildWorkflowTaskResponsibilityItems(task).slice(0, 2).map((item) => item.value).join(' · ')}</span>
                     <WorkflowTaskTiming task={task} includeKeys={['due', 'ended']} />
-                  </div>
+                  </BusinessCard.Footer>
                   {mobile ? <WorkflowTaskReason meta={getWorkflowTaskReasonMeta(task)} /> : null}
-                </WorkflowTaskCard>
+                </BusinessCard>
               ))}
             </div>
             {mobile ? calendar && (

@@ -12,6 +12,7 @@ export default function BusinessStepFlow({
   domain,
   type = 'business_action',
   typeLabel = DIAGRAM_NODE_TYPES[type],
+  typeIcon = <DiagramNodeIcon type={type} />,
   inputLabel = '业务输入',
   resultLabel = '办理结果',
   reference = false,
@@ -30,7 +31,7 @@ export default function BusinessStepFlow({
       <ArrowRightOutlined aria-hidden="true" />
       <div className="erp-node-flow__core">
         <small>
-          <DiagramNodeIcon type={type} />{' '}
+          {typeIcon}{' '}
           {typeLabel} · {role}
         </small>
         <strong>{action}</strong>

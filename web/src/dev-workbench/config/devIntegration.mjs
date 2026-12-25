@@ -5,7 +5,6 @@ import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 export const INTEGRATION_API_DOCUMENT = 'server/docs/api.md'
 export const INTEGRATION_GUIDE_DOCUMENT =
   'docs/engineering/跨层公共契约与生成规范.md'
-export const INTEGRATION_PAGE_SIZE = 20
 export const INTEGRATION_EVIDENCE_API =
   '/__dev/api/qa/quality-gates/integration-evidence'
 
@@ -25,6 +24,8 @@ function documentSections(source) {
     ends.set(index, following.at(-1) ?? tokens.length)
     following.push(index)
   }
+  const generatedStart = lines.indexOf('<!-- BEGIN GENERATED RPC FIELD CONTRACTS -->')
+  const generatedEnd = lines.indexOf('<!-- END GENERATED RPC FIELD CONTRACTS -->')
   let headingIndex = 0
   const sections = tokens.flatMap((token, index) => {
     if (token.type !== 'heading_open') return []
@@ -36,6 +37,7 @@ function documentSections(source) {
       level: token.hLevel,
       names: codes(tokens[index + 1]),
       start: token.lines[0],
+      generated: generatedStart >= 0 && token.lines[0] > generatedStart && token.lines[0] < generatedEnd,
       end,
       bodyStart: token.lines[1],
       bodyLines: lines.slice(token.lines[1], end),
@@ -104,12 +106,34 @@ function callSection(section, validate) {
     fieldHeader: hasFields ? fieldTables[0].header[0] : '',
     notesSource: hasFields ? section.bodyLines.filter((line, index) => {
       const position = section.bodyStart + index
+      // 表头分组由字段路径表达，只移除生成器紧贴字段表的组名，保留独立说明。
+      if (/^\*\*(?:顶层字段|`[^`]+`)(?:（续）)?\*\*$/u.test(line) &&
+        fieldTables.some(({ table }) => table.lines[0] === position + 2)) return false
       return fieldTables.every(({ table }) => position < table.lines[0] || position >= table.lines[1]) &&
         fences.every((token) => position < token.lines[0] || position >= token.lines[1])
     }).join('\n').trim() : source,
     example: validate(example) ? example : null,
     invalidExample: fences.length > 0 && !validate(example),
   }
+}
+
+// 只缩短已有父项的显示名。复制、折叠和定位始终按完整路径，缺少父项时不补造节点。
+export function integrationFieldRows(fields, response) {
+  const paths = new Set(fields.map((field) => field.name))
+  const parents = new Set()
+  const rows = fields.map((field) => {
+    const ancestors = []
+    let path = field.name
+    while (response && (path.includes('.') || path.endsWith('[]'))) {
+      path = path.endsWith('[]') ? path.slice(0, -2) : path.slice(0, path.lastIndexOf('.'))
+      if (paths.has(path)) ancestors.push(path)
+    }
+    const parent = ancestors[0]
+    if (parent) parents.add(parent)
+    const relative = parent ? field.name.slice(parent.length).replace(/^\./u, '') : field.name
+    return { field, ancestors, label: relative === '[]' ? '[] 数组项' : relative }
+  })
+  return rows.map((row) => ({ ...row, branch: parents.has(row.field.name) }))
 }
 
 export function readIntegrationNames(source, rpcMethods) {
@@ -175,6 +199,7 @@ export function readIntegrationCallDetails(source, rpcMethods) {
       if (result.has(key)) throw new Error('方法调用合同重复登记')
       result.set(key, {
         heading: section.heading,
+        generated: section.generated,
         label: section.heading.title.replace(key, '').trim(),
         request,
         response,
@@ -191,40 +216,6 @@ export function readIntegrationBoundary(source) {
       item.heading.title === '代表性接口合同与系统接入边界'
   )
   return section?.source.split(/\n\s*\n/u)[0] || ''
-}
-
-export function readIntegrationRelationshipExamples(source) {
-  const section = documentSections(source).find(
-    (item) => item.level === 3 &&
-      item.heading.title === '接入关系展示 / Integration Relationships'
-  )
-  if (!section) return null
-  const rows = []
-  let row = null
-  for (const token of section.tokens) {
-    if (token.type === 'tr_open') row = []
-    if (row && token.type === 'inline') row.push(token.content)
-    if (token.type === 'tr_close' && row) {
-      if (row.length === 3 && row[1].includes(' → ')) {
-        rows.push({
-          label: row[0],
-          steps: row[1].split(' → ').map((step) => {
-            const match = /^(.*?)（(.*?)）$/u.exec(step)
-            return { title: match ? match[1] : step, description: match?.[2] || '' }
-          }),
-          note: row[2],
-        })
-      }
-      row = null
-    }
-  }
-  return rows.length ? {
-    rows,
-    location: buildDevDocsLocation({
-      path: INTEGRATION_GUIDE_DOCUMENT,
-      headingId: section.heading.id,
-    }),
-  } : null
 }
 
 export function integrationEndpoint(domain, transport) {
@@ -277,9 +268,7 @@ export function readIntegrationGuide(source) {
   return {
     source: markdown,
     selectionSource: table ? lines.slice(0, table.lines[1]).join('\n') : markdown,
-    choiceTableSource: table ? lines.slice(...table.lines).join('\n') : '',
     boundarySource: note ? lines.slice(...note.lines).join('\n') : '',
-    detailsSource: note ? lines.slice(note.lines[1]).join('\n').trim() : '',
     location: buildDevDocsLocation({
       path: INTEGRATION_GUIDE_DOCUMENT,
       headingId: heading.id,
@@ -537,6 +526,13 @@ export function integrationPermissions(permissions = []) {
         values.push({
           key: permission.permission_key,
           name: permission.name || permission.permission_key,
+          // 同一权限可能覆盖多个页面和方法，不能把所有页面分配给每个方法。
+          pages: (permission.usage.pages || [])
+            .filter((page) => page.backend_methods?.some(({ domain, method }) =>
+              domain === reference.domain && method === reference.method
+            ))
+            .map((page) => [page.name, page.section_name, page.control_name].filter(Boolean).join(' → '))
+            .filter(Boolean),
           conditions: Array.isArray(permission.usage.conditions)
             ? permission.usage.conditions
             : [],

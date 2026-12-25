@@ -1,6 +1,7 @@
 export const COLLABORATION_SKILL = 'plush-chat-collaboration'
-export const ROLE_LEADS = ['ChatGPT', 'Codex', '联合']
-export const CHAT_EFFORTS = ['Medium', 'High', 'XHigh']
+export const ROLE_LEADS = ['ChatGPT', 'Codex', 'Gemini', '联合']
+export const CHAT_EFFORTS = ['Medium', 'High', 'XHigh', 'Max', 'Pro']
+const LOCAL_LEADS = new Set(['Codex', 'Gemini'])
 
 // 只接受两个具名章节下的纯文本表格。缺列或重复时避免展示看似完整的分工。
 function readTable(source, anchor, headings) {
@@ -23,18 +24,27 @@ function readTable(source, anchor, headings) {
 export function readAgentRoles(source) {
   const settings = Object.fromEntries(readTable(source, 'chat-effort', ['协作设置', '规则']))
   const rows = readTable(source, 'agent-roles', [
-    '任务场景', '主导方', 'ChatGPT 负责', 'Chat 建议档', 'Codex 负责', '起点', '收尾', '交付依据', '遇到阻碍',
+    '任务场景', '主导方', 'ChatGPT 负责', '任务类别', 'Chat 建议档', 'Codex 负责', 'Gemini 负责', '起点', '收尾', '交付依据', '遇到阻碍',
   ])
-  if (!settings['版本基准'] || !settings.ChatGPT || !settings.Codex || !settings['网页选档'] || !rows.length) return null
-  const tasks = rows.map(([name, lead, chat, effort, codex, start, end, evidence, recovery]) => ({
-    name, lead, chat, effort, codex, start, end, evidence, recovery,
+  const model = settings['网页模型']
+  if (!model || model === '按需' ||
+      !settings.ChatGPT || !settings.Codex || !settings.Gemini ||
+      !settings['调用边界'] || !settings['网页选档'] || !rows.length) return null
+  const tasks = rows.map(([name, lead, chat, category, effort, codex, gemini, start, end, evidence, recovery]) => ({
+    name, lead, chat, category, effort, codex, gemini, start, end, evidence, recovery,
   }))
-  if (tasks.some(({ lead, effort }) => !ROLE_LEADS.includes(lead) ||
-    !(CHAT_EFFORTS.includes(effort) || (lead === 'Codex' && effort === '按需')))) return null
+  for (const { lead, category, effort } of tasks) {
+    if (!ROLE_LEADS.includes(lead)) return null
+    if (category === '按需' && LOCAL_LEADS.has(lead) && effort === '按需') continue
+    if (effort === 'Pro' && (category !== '工程' || lead !== '联合')) return null
+    if (!['产品', '工程'].includes(category) || !CHAT_EFFORTS.includes(effort)) return null
+  }
   return {
-    model: settings['版本基准'],
+    model,
     chatRule: settings.ChatGPT,
     codexRule: settings.Codex,
+    geminiRule: settings.Gemini,
+    boundaryRule: settings['调用边界'],
     webRule: settings['网页选档'],
     tasks,
   }

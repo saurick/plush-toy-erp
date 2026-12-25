@@ -112,6 +112,8 @@ type Tx struct {
 	ProductionWIPEvent *ProductionWIPEventClient
 	// ProductionWIPOutsourcingAllocation is the client for interacting with the ProductionWIPOutsourcingAllocation builders.
 	ProductionWIPOutsourcingAllocation *ProductionWIPOutsourcingAllocationClient
+	// PurchaseInvoiceCheck is the client for interacting with the PurchaseInvoiceCheck builders.
+	PurchaseInvoiceCheck *PurchaseInvoiceCheckClient
 	// PurchaseOrder is the client for interacting with the PurchaseOrder builders.
 	PurchaseOrder *PurchaseOrderClient
 	// PurchaseOrderItem is the client for interacting with the PurchaseOrderItem builders.
@@ -356,6 +358,7 @@ func (tx *Tx) init() {
 	tx.ProductionWIPBatch = NewProductionWIPBatchClient(tx.config)
 	tx.ProductionWIPEvent = NewProductionWIPEventClient(tx.config)
 	tx.ProductionWIPOutsourcingAllocation = NewProductionWIPOutsourcingAllocationClient(tx.config)
+	tx.PurchaseInvoiceCheck = NewPurchaseInvoiceCheckClient(tx.config)
 	tx.PurchaseOrder = NewPurchaseOrderClient(tx.config)
 	tx.PurchaseOrderItem = NewPurchaseOrderItemClient(tx.config)
 	tx.PurchaseReceipt = NewPurchaseReceiptClient(tx.config)

@@ -165,13 +165,13 @@ export const CI_JOB_CATALOG = Object.freeze([
   {
     name: "quality_web_build",
     label: "Web 静态检查与生产构建",
-    summary: "先检查代码与样式，再生成生产前端并核实工作台隔离。",
+    summary: "先检查代码与样式，再生成生产前端并核实控制台隔离。",
     checks: [
       check("ESLint", "严格检查不允许警告", "0 错误，0 警告", "仍有警告", { step: "eslint" }),
       check("Stylelint", "核对样式定义与控件归属", "无违规或警告", "选中行有 3px 色条", { step: "stylelint", illustration: "stylelint" }),
       check("页面分区与共享组件检查", "核对共享组件使用边界", "共用检索入口", "独立仿制控件"),
       check("生产构建", "确认生产包可生成", "构建完成", "构建命令退出失败", { step: "production_build" }),
-      check("DEV / production 边界", "检查生产包内容", "无工作台模块", "含开发入口", { step: "production_boundary" }),
+      check("DEV / production 边界", "检查生产包内容", "无控制台模块", "含开发入口", { step: "production_boundary" }),
     ],
     outcome: "生成 Web build 回执与可复用构建产物。",
   },
@@ -226,7 +226,7 @@ export const CI_JOB_CATALOG = Object.freeze([
     checks: [
       check("桌面与移动入口", "分别核对可见页面", "两端均可进入", "某一端无法进入", { step: "browser" }),
       check("打印中心预览", "核对预览内容", "预览可读", "预览未加载"),
-      check("工作台连线、标签居中和留白", "检查图形可读性", "标签无遮挡", "标签遮挡节点"),
+      check("控制台连线、标签居中和留白", "检查图形可读性", "标签无遮挡", "标签遮挡节点"),
       check("按改动核对页面分区、内外边距、控件尺寸和底色", "核对实际布局与控件", "页面在允许范围内", "内容超出视口", { illustration: "viewport" }),
       check("共享布局改动追加表格密度切换、弹窗、抽屉与分栏", "验证交互及恢复", "调整后可恢复", "分栏挤掉正文"),
       check("浏览器与端口清理", "核对浏览器资源回收", "浏览器与端口已释放", "仍有进程占用"),

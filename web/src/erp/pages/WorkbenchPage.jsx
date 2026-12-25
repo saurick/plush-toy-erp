@@ -49,10 +49,10 @@ function WorkbenchInbox({ profile, revision }) {
     <section className="erp-workbench-priorities" aria-label="我的工作" aria-busy={!current}>
       <PageHeaderCard
         compact
-        title="工作台"
+        title="工作概览"
         viewSwitch={(
           <SlidingTabList
-            aria-label="工作台任务"
+            aria-label="工作概览任务"
             value={selected.value}
             options={options.map(({ value, label, Icon }) => ({
             value,
@@ -104,8 +104,8 @@ export default function WorkbenchPage() {
   } : null), [registerPageRefresh, hasSummaries, canReadTasks])
 
   return (
-    <section aria-label="工作台" className="erp-dashboard-page erp-business-page-layout">
-      {canReadTasks ? <WorkbenchInbox key={adminAccessRequestIdentity(adminProfile)} profile={adminProfile} revision={refreshRevision} /> : <PageHeaderCard compact title="工作台" />}
+    <section aria-label="工作概览" className="erp-dashboard-page erp-business-page-layout">
+      {canReadTasks ? <WorkbenchInbox key={adminAccessRequestIdentity(adminProfile)} profile={adminProfile} revision={refreshRevision} /> : <PageHeaderCard compact title="工作概览" />}
       {preview ? <ProductCoreDashboard onNavigate={navigate} /> : hasSummaries ? (
         <WorkbenchSummaries options={options} refreshRevision={refreshRevision} />
       ) : (

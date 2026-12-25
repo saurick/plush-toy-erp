@@ -1,16 +1,16 @@
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
-import { assertBusinessMermaidGraph } from './mermaidGraphAssertions.mjs'
+import { assertBusinessMermaidGraph, assertHighlightedEdge, readEdgeLabelPaint } from './mermaidGraphAssertions.mjs'
 import { DEV_FLOW_STATE_CATALOG as graphCatalog } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
-import { assertFulfillmentChainClickTargets, assertFulfillmentChainGeometry, assertFulfillmentDetailGeometry, openFulfillmentExceptionDirectory } from './fulfillmentChainAssertions.mjs'
+import { assertFulfillmentChainClickTargets, assertFulfillmentChainGeometry, assertFulfillmentViewer, assertFulfillmentDetailGeometry, openFulfillmentExceptionDirectory } from './fulfillmentChainAssertions.mjs'
 import { assertInactivePrintStylesDoNotHideApp } from './styleIsolationAssertions.mjs'
 
-export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOverflow, expectText, outputDir, path, observatoryPath, startNoWriteAudit }) {
+export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOverflow, outputDir, path, observatoryPath, startNoWriteAudit }) {
   const verifyDiagram = async (page, diagrams) => {
     for (const graph of await diagrams.all()) await assertBusinessMermaidGraph(graph)
     const diagram = diagrams.first()
     const before = page.url()
-    const node = diagram.locator('[data-graph-node]').first()
+    const node = diagram.locator('[data-graph-node][role="button"]').first()
     await node.focus()
     await node.press('Enter')
     await expect(node).toHaveAttribute('aria-pressed', 'true')
@@ -25,32 +25,28 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         ['facts', 'dev-flow-fact-select', 'fact', '[data-selected-fact]', '选择事实定义'],
       ]) {
         await page.goto(new URL(`/__dev/status-flows?view=${view}`, page.url()).href)
-        const control = page.locator('.ant-select').filter({ has: page.locator(`#${id}`) })
+        const control = page.locator(`#${id}`)
+        const menu = page.getByRole('dialog', { name: placeholder, exact: true })
         if (view === 'facts') {
-          await page.getByRole('region', { name: '业务事实目录' }).getByRole('button', { name: /^查看.+规则$/u }).first().click()
+          await page.getByRole('table', { name: '业务事实目录', exact: true }).locator('tr[data-row-action]').first().click()
           await expect(page.locator(detail)).toBeVisible()
         }
-        await control.locator('.ant-select-clear').click()
-        await expect(control.locator('.ant-select-selection-placeholder')).toHaveText(placeholder)
+        await control.click()
+        await menu.getByRole('button', { name: '清空选择', exact: true }).click()
+        await expect(menu).toBeHidden()
+        await expect(control).toHaveText(placeholder)
         assert.equal(new URL(page.url()).searchParams.get(key), '')
         assert.equal(await page.locator(detail).count(), 0)
         await page.reload()
-        await expect(control.locator('.ant-select-selection-placeholder')).toHaveText(placeholder)
-        await control.locator('.ant-select-selector').click()
-        await page.locator('.ant-select-dropdown:visible .ant-select-item-option').first().click()
-        await page.locator('.ant-select-dropdown:visible').waitFor({ state: 'hidden' })
-        await control.locator('.ant-select-selection-item').waitFor()
+        await expect(control).toHaveText(placeholder)
+        await control.click()
+        await menu.locator('.erp-choice-popover__options button').first().click()
+        await expect(menu).toBeHidden()
+        await expect(control).not.toHaveText(placeholder)
         assert.notEqual(new URL(page.url()).searchParams.get(key), '')
       }
-
   }
-  const instanceFixtures = [
-    { id: 21, task_status_key: 'ready', discovery: { stage_key: 'shell_quality' } },
-    { id: 22, task_status_key: 'done', discovery: { stage_key: 'shell_quality' } },
-    { id: 23, task_status_key: 'blocked', exception_id: 4, discovery: { stage_key: 'sewing_exception' } },
-    { id: 24, task_status_key: 'ready', discovery: { stage_key: 'not_registered' } },
-  ].map((item) => ({ version: 1, task_name: `模拟关联任务 ${item.id}`, task_group: item.exception_id ? 'production_exception' : 'quality', owner_role_key: 'quality', source_type: 'production_wip_batch', source_no: 'QA-DEMO-001', ...item }))
-  const instanceReads = new WeakMap()
+  const workflowReads = new WeakMap()
   const writeRequestsByPage = new WeakMap()
   return [
     {
@@ -59,7 +55,12 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
       viewport: { width: 1920, height: 1080 },
       beforeNavigate: (page) => page.addInitScript(() => { window.__flowPrintCount = 0; window.print = () => { window.__flowPrintCount += 1 } }),
       verify: async (page) => {
-        await page.locator('[data-fulfillment-chain] [data-chain-stage]').first().waitFor()
+        const overview = page.locator('[data-fulfillment-chain]')
+        await overview.locator('[data-chain-stage]').first().waitFor()
+        await overview.getByRole('button', { name: '放大订单履约总图', exact: true }).click()
+        const zoom = overview.locator('[data-diagram-zoom-label]')
+        await expect(zoom).not.toHaveText('100%')
+        const readingZoom = await zoom.innerText()
         await page.getByRole('button', { name: '导出', exact: true }).hover()
         await page.getByRole('menuitem', { name: '当前视图 · 打印 / 保存 PDF' }).click()
         await page.waitForFunction(() => window.__flowPrintCount === 1)
@@ -73,6 +74,7 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         finally { await page.pdf({ path: path.join(outputDir, 'order-print-readable.pdf'), preferCSSPageSize: true, printBackground: true }) }
         await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
         await page.emulateMedia({ media: 'screen' })
+        await expect(zoom).toHaveText(readingZoom)
         await expect(page.locator('[data-flow-print-part]')).toHaveCount(0)
         await expect(page.locator('[data-chain-stage]')).toHaveCount(17)
       },
@@ -107,33 +109,30 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
           }
           if (flow.lifecycleRules.length) {
             for (const rule of flow.lifecycleRules) {
-              const select = reader.getByRole('combobox', { name: '主数据对象', exact: true })
+              const select = reader.getByRole('button', { name: /^主数据对象：/u })
               await select.press('ArrowDown')
               await expect(select).toHaveAttribute('aria-expanded', 'true')
-              await page.locator('.ant-select-dropdown:visible').getByText(rule.label, { exact: true }).click()
+              await page.getByRole('dialog', { name: '选择主数据对象' }).getByRole('button', { name: rule.label, exact: true }).click()
               await assertBusinessMermaidGraph(graph)
-              await expect(reader).toContainText(rule.pathLabels.blocked)
-              await reader.getByRole('checkbox', { name: '完整规则' }).check()
+              await expect(reader.getByRole('checkbox', { name: '完整规则' })).toHaveCount(0)
               await expect(reader).toContainText(rule.blocked)
-              await reader.getByRole('checkbox', { name: '完整规则' }).uncheck()
               await expect(reader).toContainText('启用、停用')
             }
           }
           for (const definition of [flow, ...flow.dimensions]) {
             const name = definition === flow ? '状态对照' : definition.label
-            const block = reader.locator(`[data-rule-disclosure="${name}"]`)
-            await expect(block).not.toHaveAttribute('open')
-            await block.locator('summary').click()
-            const definitions = block.getByRole('table', { name, exact: true })
+            const definitions = reader.getByRole('table', { name, exact: true })
             await expect(definitions).toBeVisible()
             const actual = await definitions.locator('[data-state-meaning]').evaluateAll((rows) => rows.map((row) => ({
-              label: row.cells[0].innerText, meaning: row.cells[row.cells.length - 2].innerText, key: row.cells[row.cells.length - 1].innerText,
-              top: row.getBoundingClientRect().top, left: row.cells[row.cells.length - 2].getBoundingClientRect().left,
+              label: row.cells[0].innerText,
+              meaning: row.cells[row.cells.length - 2].innerText,
+              key: row.cells[row.cells.length - 1].innerText,
+              top: row.getBoundingClientRect().top,
+              left: row.cells[row.cells.length - 2].getBoundingClientRect().left,
             })))
             assert.deepEqual(actual.map(({ label, meaning, key }) => [key, label, meaning]), definition.states.map(({ key, label, summary }) => [key, label, summary]), name)
             assert(actual.every(({ top, left }, i) => left === actual[0].left && (!i || top > actual[i - 1].top)), `${name}逐行对齐`)
             await assertNoHorizontalOverflow(page, name)
-            await block.locator('summary').click()
           }
           await assertNoHorizontalOverflow(page, flow.label)
           verified.push({ key: flow.key, nodes: await graph.locator('[data-graph-node]').count(), edges: await graph.locator('[data-graph-wire]').count(), meanings: flow.states.length, dimensions: flow.dimensions.length })
@@ -154,13 +153,18 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
           const graph = page.locator('.erp-dev-flow-process-definition [data-business-flow]')
           await assertBusinessMermaidGraph(graph)
           await assertNoHorizontalOverflow(page, definition.label)
+          await expect(graph).toHaveAttribute('data-notation', 'bpmn')
+          await expect(graph.locator('[data-graph-node][role="button"]')).toHaveCount(definition.nodes.length)
+          await expect(graph.locator('[data-node-kind="start"]')).toHaveCount(1)
+          await expect(graph.locator('[data-node-kind="end"]')).toHaveCount(definition.nodes.filter((node) => node.type === 'end').length)
+          const branches = definition.nodes.filter((node) => definition.edges.filter((edge) => edge.from === node.key).length > 1)
+          await expect(graph.locator('svg.erp-task-pool [data-gateway="exclusive"]')).toHaveCount(branches.length)
+          await expect(graph.locator('path[data-graph-edge][marker-end]')).toHaveCount(definition.edges.length + branches.length + 1)
           if (definition.key === 'sales_order_acceptance/approval_pmc') {
-            const detailed = graph.locator('[data-mermaid-detailed="true"]')
-            await expect(detailed.locator('.nodeLabel p').first()).toHaveCSS('font-weight', '600')
-            await expect(detailed.locator('.erp-mermaid-node-caption').first()).toHaveCSS('font-size', '13px')
-            await expect(detailed.locator('[data-graph-node="submit_sales_order"] .nodeLabel p > br')).toHaveCount(1)
-            await expect(detailed.locator('g.edgeLabel p').first()).toHaveCSS('border-top-width', '1px')
-            await page.screenshot({ path: path.join(outputDir, 'mermaid-detailed-process-4k.png') })
+            await expect(graph.locator('[data-graph-node="submit_sales_order"]')).toHaveAttribute('data-node-kind', 'service')
+            await expect(graph.locator('[data-graph-node="order_approval"]')).toHaveAttribute('data-node-kind', 'user')
+            await expect(graph.locator('[data-route="exception"] text')).toHaveText('驳回')
+            await page.screenshot({ path: path.join(outputDir, 'bpmn-process-4k.png') })
           }
           verified.push({ process: definition.key })
         }
@@ -204,8 +208,27 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await expect(page.getByRole('button', { name: '关联审批', exact: true })).toHaveCount(0)
         await expect(graph.locator('[data-graph-node="APPROVED"]')).toContainText('按供应商生成采购单')
         await expect(graph.locator('[data-graph-node="REJECTED"]')).toContainText('工程修改后重提')
-        await expect(graph.locator('[data-line-kind="exception"]')).toContainText('异常分支 2')
-        await expect(graph.locator('[data-line-kind="main"]')).toContainText('主流程连接 2')
+        await expect(graph.locator('[data-line-kind="exception"]')).toContainText('退回或异常 2')
+        const notation = graph.getByRole('button', { name: '查看图形规范', exact: true })
+        await expect(notation).toHaveText('UML 状态机（参考）')
+        await expect(graph.locator('.erp-diagram-view-controls__heading')).toContainText('4 个状态 · 4 条转换')
+        await notation.click()
+        await expect(page.locator('.erp-diagram-notation:visible')).toContainText('UML')
+        await notation.press('Escape')
+        await expect(notation).toHaveAttribute('aria-expanded', 'false')
+        const arrows = graph.locator('path[data-graph-wire][marker-end]')
+        await expect(arrows).toHaveCount(4)
+        const inspect = (edges) => edges.every((edge) => {
+          const marker = edge.getAttribute('marker-end').match(/#([^)"']+)/u)?.[1]
+          const head = edge.ownerSVGElement?.getElementById(marker)?.querySelector('path')
+          return edge.style.strokeDasharray === 'none' && head?.style.fill === 'none' && !/z/iu.test(head.getAttribute('d'))
+        })
+        assert(await arrows.evaluateAll(inspect), '状态转换只画实线开放箭头')
+        await expect(graph.locator('[data-line-kind="exception"] svg > path')).toHaveCSS('stroke-dasharray', 'none')
+        await expect(graph.locator('[data-line-kind="exception"] svg g path')).toHaveAttribute('fill', 'none')
+        await expect(graph.locator('[data-line-kind="main"]')).toContainText('常规转换 2')
+        await expect(graph.locator('[data-line-kind]')).toHaveCount(2)
+        await expect(graph.locator('.erp-connections__other')).toHaveCount(0)
         await graph.locator('[data-line-kind="exception"]').click()
         await expect(graph.locator('path[data-graph-wire][data-connection-focus="lit"]')).toHaveCount(2)
         await graph.getByRole('button', { name: '清除', exact: true }).click()
@@ -226,24 +249,38 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['起始状态', '动作', '目标状态', '前置条件', '办理权限'])
         const geometry = await reader.evaluate((element) => {
           const bounds = (selector) => element.querySelector(selector).getBoundingClientRect().toJSON()
-          return { reader: element.getBoundingClientRect().toJSON(), graph: bounds('.erp-markdown-mermaid'), drawing: bounds('.erp-markdown-mermaid__canvas > svg'), table: bounds('table') }
+          const section = element.querySelector('.erp-dev-flow-state-rule')
+          const style = getComputedStyle(section)
+          const box = section.getBoundingClientRect()
+          return {
+            reader: element.getBoundingClientRect().toJSON(),
+            section: box.toJSON(),
+            contentLeft: box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+            contentRight: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+            graph: bounds('.erp-markdown-mermaid'),
+            drawing: bounds('.erp-markdown-mermaid__canvas > svg'),
+            table: bounds('table'),
+          }
         })
         assert(Math.abs(geometry.graph.width - geometry.table.width) <= 2, '转换图与规则表占满同一正文列')
-        assert(geometry.graph.width >= geometry.reader.width - 2, '转换图使用正文全宽')
+        assert(Math.abs(geometry.section.width - geometry.reader.width) <= 2, '状态规则区占满阅读栏')
+        for (const box of [geometry.graph, geometry.table]) {
+          assert(Math.abs(box.left - geometry.contentLeft) <= 1 && Math.abs(box.right - geometry.contentRight) <= 1,
+            '转换图和规则表分别对齐正文左右边缘')
+        }
         assert(geometry.drawing.width > 700, '图内主路径和两条退回边有足够空间')
         assert(geometry.graph.bottom <= geometry.table.top && geometry.table.top < 1080, '1920px 首屏先见完整画布再见转换表')
         await writeFile(path.join(outputDir, 'business-rules-geometry-1920.json'), JSON.stringify(geometry, null, 2))
         await page.screenshot({ path: path.join(outputDir, 'business-rules-engineering-unfiltered-4k.png') })
 
-        const input = page.getByRole('combobox', { name: '选择状态对象', exact: true })
-        const control = page.locator('.ant-select').filter({ has: input }).locator('.ant-select-selector')
-        const popup = page.locator('.erp-dev-flow-definition-select-popup:visible')
-        const options = popup.locator('.ant-select-item-option')
+        const control = page.locator('#dev-flow-state-select')
+        const popup = page.getByRole('dialog', { name: /^选择(状态对象|流程定义|事实定义)$/u })
+        const options = popup.locator('.erp-choice-popover__options button')
         const search = popup.getByRole('searchbox', { name: '搜索对象名称或技术键', exact: true })
         await control.click()
         await expect(options).toHaveCount(graphCatalog.flows.length)
         assert.deepEqual((await options.allTextContents()).sort(), graphCatalog.flows.map(({ label }) => label).sort())
-        await expect(popup.locator('.ant-select-item-group')).toHaveCount(10)
+        await expect(popup.locator('.erp-choice-popover__options legend')).toHaveCount(10)
         await expect(search).toBeFocused()
         await search.fill('source.SALES_ORDER')
         await expect(options).toHaveText(['销售订单', '销售订单余量改期'])
@@ -260,7 +297,7 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await expect(options.first()).toHaveText('主数据启停规则')
         await search.press('Escape')
         await expect(popup).toHaveCount(0)
-        await expect(input).toBeFocused()
+        await expect(control).toBeFocused()
         await expect(reader).toBeVisible()
 
         const node = graph.locator('[data-graph-node]').nth(1)
@@ -290,6 +327,7 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         assert(idle.toolbarGap <= 12 && idle.noteHeight === 0, '工具栏下紧接画布，空说明不占高度')
         const initialLayout = await canvasLayout()
         const edge = graph.locator('.edgeLabel[data-graph-edge]').first()
+        const originalPaint = await readEdgeLabelPaint(edge)
         await edge.focus()
         await expect(inspection).toContainText('查看条件：老板批准用料')
         await expect(inspection).toContainText('当前样品和材料与提交资料一致')
@@ -307,17 +345,21 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await edge.press('Enter')
         await expect(edge).toHaveAttribute('aria-pressed', 'true')
         await expect(rows).toHaveCount(1)
+        await assertHighlightedEdge(edge, originalPaint)
+        await expect(edge.locator('+ .erp-mermaid-interaction .erp-mermaid-focus-mark')).toBeVisible()
         assert.equal(new URL(page.url()).searchParams.get('transition'), 'SUBMITTED->BOSS_APPROVED')
         await edge.press('Enter')
         await expect(rows).toHaveCount(4)
         await edge.click()
         await expect(rows).toHaveCount(1)
+        await assertHighlightedEdge(edge, originalPaint)
         await reader.getByRole('button', { name: '恢复全部', exact: true }).click()
         await expect(rows).toHaveCount(4)
-        const meanings = reader.locator('[data-rule-disclosure="状态对照"]')
-        await expect(meanings).not.toHaveAttribute('open')
-        await meanings.locator('summary').click()
-        const finance = meanings.getByRole('button', { name: '待财务审核', exact: true })
+        await expect.poll(() => readEdgeLabelPaint(edge)).toEqual(originalPaint)
+        const meanings = reader.getByRole('table', { name: '状态对照', exact: true })
+        await expect(meanings).toBeVisible()
+        const finance = meanings.locator('[data-state-meaning="BOSS_APPROVED"]')
+        await expect(finance.getByRole('cell', { name: '待财务审核', exact: true })).toBeVisible()
         await finance.click()
         await expect(graph.locator('[data-graph-node="BOSS_APPROVED"]')).toHaveAttribute('aria-pressed', 'true')
         await expect(rows).toHaveCount(3)
@@ -333,11 +375,27 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await assertBusinessMermaidGraph(graph)
         await expect(inspection).toHaveText('')
         await graph.locator('[data-diagram-fullscreen-action="open"]').click()
-        await expect(graph.locator('[data-mermaid-fullscreen="true"]')).toBeVisible()
+        const fullscreen = graph.locator('[data-mermaid-fullscreen="true"]')
+        await expect(fullscreen).toBeVisible()
+        await notation.click()
+        await expect(fullscreen.locator('.erp-diagram-notation:visible')).toContainText('UML')
+        await notation.press('Escape')
+        await expect(notation).toHaveAttribute('aria-expanded', 'false')
+        await expect(fullscreen).toBeVisible()
         await graph.locator('[data-diagram-fullscreen-action="close"]').click()
         await expect(graph.locator('[data-diagram-fullscreen-action="open"]')).toBeFocused()
         const downloaded = page.waitForEvent('download')
         await graph.getByRole('button', { name: '导出 SVG', exact: true }).click()
+        const exported = await readFile(await (await downloaded).path(), 'utf8')
+        const exportedArrows = await page.evaluate((source) => {
+          const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
+          return [...doc.querySelectorAll('path[data-edge][marker-end]')].map((edge) => {
+            const marker = edge.getAttribute('marker-end').match(/#([^)"']+)/u)?.[1]
+            const head = doc.getElementById(marker)?.querySelector('path')
+            return [edge.style.strokeDasharray, head?.style.fill]
+          })
+        }, exported)
+        assert.deepEqual(exportedArrows, Array.from({ length: 4 }, () => ['none', 'none']))
         assert((await downloaded).suggestedFilename().endsWith('.svg'), '状态转换图保留 SVG 导出')
         await page.screenshot({ path: path.join(outputDir, 'mermaid-state-rules-4k.png') })
 
@@ -354,8 +412,8 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await expect(search).toBeFocused()
         await search.fill('source.sales_order')
         await search.press('ArrowDown')
-        await expect(input).toBeFocused()
-        await input.press('Enter')
+        await expect(options.first()).toBeFocused()
+        await page.keyboard.press('Enter')
         const sales = page.locator('[data-selected-flow="source.sales_order"]')
         await sales.locator('[data-graph-node="active"]').click()
         const salesUrl = page.url()
@@ -368,8 +426,7 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
           const process = page.getByRole('region', { name: variant.label, exact: true }).filter({ has: page.locator('[data-business-flow]') })
           await expect(process.locator('[data-business-flow]')).toHaveAttribute('data-graph-status', 'rendered')
           await expect(process).toContainText('过账结果见所属领域的业务事实')
-          const processInput = page.getByRole('combobox', { name: '选择流程定义', exact: true })
-          await page.locator('.ant-select').filter({ has: processInput }).locator('.ant-select-selector').click()
+          await page.locator('#dev-flow-process-select').click()
           await expect(options).toHaveCount(7)
           const definitionsSearch = popup.getByRole('searchbox', { name: '搜索定义名称或技术键', exact: true })
           await definitionsSearch.fill(variant.key)
@@ -378,14 +435,14 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
           await definitionsSearch.press('Escape')
           await expect(process).toBeVisible()
           const definitionUrl = page.url()
-          const processNode = process.locator('[data-graph-node]').first()
+          const processNode = process.locator('[data-graph-node][role="button"]').first()
           await processNode.click()
           await expect(processNode).toHaveAttribute('aria-pressed', 'true')
-          const contracts = process.locator('[data-rule-disclosure="节点合同"]')
-          await contracts.locator('summary').click()
-          const processViewer = process.locator('.erp-markdown-mermaid')
+          const contracts = process.locator('.erp-dev-process-node-contracts')
+          await expect(contracts).toBeVisible()
+          const processViewer = process.locator('.erp-dev-visualization__figure')
           await processViewer.locator('[data-diagram-zoom-action="fit"]').click()
-          await expect(processViewer).toHaveAttribute('data-mermaid-zoom-mode', 'fit-width')
+          await expect(processViewer.locator('[data-diagram-zoom-action="fit"]')).toHaveAttribute('aria-pressed', 'true')
           const processUrl = page.url()
           const stateRules = page.getByRole('button', { name: '查看状态规则', exact: true })
           await stateRules.click()
@@ -393,8 +450,9 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
           await page.goBack()
           await expect.poll(() => page.url()).toBe(processUrl)
           await expect(processNode).toHaveAttribute('aria-pressed', 'true')
-          await expect(contracts).toHaveAttribute('open')
-          await expect(processViewer).toHaveAttribute('data-mermaid-zoom-mode', 'fit-width')
+          const restored = contracts.getByRole('table', { name: '审批流程节点合同', exact: true })
+          await expect(restored.locator('tr[aria-current="true"]')).toBeVisible()
+          await expect(processViewer.locator('[data-diagram-zoom-action="fit"]')).toHaveAttribute('aria-pressed', 'true')
           await expect(stateRules).toBeFocused()
           await page.goBack()
           await expect.poll(() => page.url()).toBe(definitionUrl)
@@ -415,24 +473,26 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await expect(related).toBeFocused()
 
         const filter = page.getByRole('button', { name: '关联筛选', exact: true })
-        const relationDialog = page.getByRole('dialog', { name: '关联筛选条件', exact: true })
-        await filter.click()
-        await relationDialog.getByRole('group', { name: '状态对象', exact: true }).getByRole('button', { name: /^采购入库\s*\d+$/u }).click()
-        await expect(page).toHaveURL(/flow_object=fact\.purchase_receipt/u)
+        await expect(filter).toHaveCount(0)
+        const scoped = new URL(salesUrl)
+        scoped.searchParams.set('flow_object', 'fact.purchase_receipt')
+        await page.goto(scoped.href)
         await expect(sales).toBeVisible()
-        await relationDialog.press('Escape')
+        await expect(filter).toHaveCount(0)
+        await expect(page.getByRole('button', { name: '移除状态对象筛选' })).toHaveText('采购入库')
         await control.click()
         await expect(options.getByText('采购入库', { exact: true })).toBeVisible()
         assert(await options.count() < graphCatalog.flows.length, '关联筛选按登记动作收窄候选')
         await search.press('Escape')
         await page.getByRole('button', { name: '移除状态对象筛选', exact: true }).click()
         await expect(sales).toBeVisible()
+        await expect(page).toHaveURL(salesUrl)
+        await expect(page.getByRole('region', { name: '当前规则范围' })).toHaveCount(0)
 
         await page.getByRole('tab', { name: '业务事实', exact: true }).click()
         const factDirectory = page.getByRole('table', { name: '业务事实目录', exact: true })
-        await expect(factDirectory.getByRole('button', { name: /^查看.+规则$/u })).toHaveCount(19)
-        const factInput = page.getByRole('combobox', { name: '选择事实定义', exact: true })
-        await page.locator('.ant-select').filter({ has: factInput }).locator('.ant-select-selector').click()
+        await expect(factDirectory.locator('tr[data-row-action]')).toHaveCount(19)
+        await page.locator('#dev-flow-fact-select').click()
         await expect(options).toHaveCount(19)
         await popup.getByRole('searchbox', { name: '搜索定义名称或技术键', exact: true }).fill('fact.purchase_receipt')
         const receipt = options.getByText('采购入库', { exact: true })
@@ -464,7 +524,7 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
       const root = page.locator('[data-dev-flow-state-observatory]')
       const guide = page.locator('#task-fulfillment-guide')
       const views = guide.getByRole('tablist', { name: '流程视图', exact: true })
-      const panel = guide.locator('[aria-label="流程详情"]')
+      const panel = page.getByRole('region', { name: '流程详情', exact: true })
       await expect(root).toBeVisible()
       await expect(page.locator('#dev-flow-task-search')).toHaveCount(0)
       await assertInactivePrintStylesDoNotHideApp(page)
@@ -472,6 +532,7 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
       await page.screenshot({ path: path.join(outputDir, '订单全流程-4K.png'), fullPage: false })
       await assertFulfillmentChainClickTargets(guide.locator('[data-fulfillment-chain]'))
       await guide.getByRole('button', { name: '11 皮套检验', exact: true }).click()
+      await expect(panel.locator('[data-stage-normal]')).toHaveAttribute('data-stage-normal', 'shell_quality')
       await verifyDiagram(page, panel.locator('.erp-dev-fulfillment-guide__subflow > [data-business-flow]'))
       await assertFulfillmentDetailGeometry(panel)
       await guide.locator('[data-stage-exception="cutting_quality"]').click()
@@ -489,18 +550,17 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
       await expect(exploreException).toBeFocused()
       await expect(panel.locator('[data-exception-plan="original_rework"]')).toBeVisible()
       await openFulfillmentExceptionDirectory(guide)
-      await guide.getByRole('combobox', { name: '异常类型', exact: true }).click()
-      await expect(page.locator('.ant-select-dropdown:visible .ant-select-item-option')).toHaveCount(6)
-      await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: '裁片、皮套与成品不合格' }).click()
+      await guide.getByRole('button', { name: /^异常类型：/u }).click()
+      const types = page.getByRole('group', { name: '异常类型' })
+      await expect(types.getByRole('button').filter({ hasNotText: '未指定类型' })).toHaveCount(6)
+      await types.getByRole('button', { name: '裁片、皮套与成品不合格', exact: true }).click()
       await panel.locator('[data-graph-status="rendered"]').first().waitFor()
       await panel.locator('[data-graph-node="remake"]').click()
       await panel.locator('[data-exception-plan="remake"] [data-graph-status="rendered"]').first().waitFor()
       assert.equal(new URL(page.url()).searchParams.has('flow_exception_origin'), false)
-      await panel.locator('.ant-select')
-        .filter({ has: page.getByRole('combobox', { name: '发生环节', exact: true }) })
-        .locator('.ant-select-selector').click()
-      const originOptions = page.locator('.ant-select-dropdown:visible')
-      await originOptions.getByRole('option', { name: '皮套检验', exact: true }).click()
+      await panel.getByRole('button', { name: /^发生环节：/u }).click()
+      const originOptions = page.getByRole('dialog', { name: '选择发生环节' })
+      await originOptions.getByRole('button', { name: '皮套检验', exact: true }).click()
       await originOptions.waitFor({ state: 'hidden' })
       await expect(page).toHaveURL((url) => url.searchParams.get('flow_decision') === 'remake'
         && url.searchParams.get('flow_exception_origin') === 'shell_quality')
@@ -508,48 +568,17 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
       await panel.locator('[data-graph-node="end:original"]').click()
       await panel.locator('[data-selected-exception-node="end:original"]').waitFor()
       await assertFulfillmentDetailGeometry(panel)
-      await page.getByRole('button', { name: '搜索定义', exact: true }).click()
-      const search = page.getByRole('dialog', { name: '搜索定义' })
-      await search.waitFor()
-      await search.locator('.ant-drawer-close').click()
-      await search.waitFor({ state: 'hidden' })
-      await page.getByRole('button', { name: '按单核对', exact: true }).click()
-      await expect(page.getByPlaceholder('搜单号或任务')).toBeVisible()
-      const taskSearch = page.locator('#dev-flow-task-search')
-      const inputError = page.locator('#dev-flow-task-input-error')
-      const taskFinder = page.locator('.erp-dev-flow-task-finder')
-      for (const empty of ['', '   ']) {
-        await taskSearch.fill(empty)
-        await taskFinder.getByRole('button', { name: '搜索', exact: true }).click()
-        await expect(inputError).toHaveText('请输入来源单号、任务名称或编号')
-        await expect(taskSearch).toHaveAttribute('aria-invalid', 'true')
-        await expect(taskSearch).toBeFocused()
-        assert.equal(await taskFinder.locator('.ant-alert-error').count(), 0)
-      }
-      const inputBox = await taskSearch.boundingBox()
-      const errorBox = await inputError.boundingBox()
-      assert(errorBox.y >= inputBox.y + inputBox.height, '校验提示应位于输入框下方')
-      await taskSearch.fill('来源单号')
-      await expect(inputError).toHaveCount(0)
-      assert.equal(await taskSearch.getAttribute('aria-invalid'), null)
-      await page.goBack()
-      await expect(taskSearch).toHaveCount(0)
-      await panel.locator('[data-exception-plan="remake"] [data-graph-status="rendered"]').first().waitFor()
+      await expect(page.getByRole('button', { name: '搜索定义', exact: true })).toHaveCount(0)
+      await expect(page.getByText('按单核对', { exact: true })).toHaveCount(0)
       const chainReadingURL = page.url()
       await page.getByRole('link', { name: '规则与事实', exact: true }).click()
       for (const [name, view] of [['审批流程', 'processes'], ['业务事实', 'facts'], ['状态流转', 'states']]) {
         await page.getByRole('tablist', { name: '规则与事实视图' }).getByRole('tab', { name, exact: true }).click()
         await expect(page).toHaveURL((url) => url.searchParams.get('view') === view)
-        await expect(taskSearch).toHaveCount(0)
         if (view === 'processes') await verifyDiagram(page, page.locator('.erp-dev-flow-process-definition [data-business-flow]'))
         if (view === 'states') await verifyDiagram(page, page.locator('[data-selected-flow] [data-business-flow]'))
       }
       await page.goto(chainReadingURL)
-      await page.getByRole('button', { name: '按单核对', exact: true }).click()
-      await expect(taskSearch).toHaveValue('')
-      await expect(inputError).toHaveCount(0)
-      await taskSearch.fill('')
-      await page.goBack()
       await panel.locator('[data-exception-plan="remake"] [data-graph-status="rendered"]').first().waitFor()
       await page.getByRole('button', { name: '导出', exact: true }).hover()
       await page.getByRole('menuitem', { name: '当前视图 · 打印 / 保存 PDF' }).click()
@@ -590,104 +619,36 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
       await page.setViewportSize({ width: 1024, height: 768 })
       await verifyDiagram(page, panel.locator('[data-business-flow]'))
       await assertFulfillmentChainGeometry(guide.locator('[data-fulfillment-chain]'))
+      await assertFulfillmentViewer(page, guide.locator('[data-fulfillment-chain]'))
       assert.deepEqual(writeRequestsByPage.get(page) || [], [], '结构观察不得发出业务写请求')
     },
   }, {
-    name: 'dev-flow-state-observatory-instance',
+    name: 'dev-flow-state-invalid-links',
     path: '/__dev/status-flows?view=tracking&chain=all&task_id=21',
     viewport: { width: 1440, height: 900 },
     auth: 'admin',
     mockAdminRpc: true,
     beforeNavigate: async (page) => {
-      const reads = { denied: false, requests: [] }
-      instanceReads.set(page, reads)
-      await page.route('**/rpc/workflow', async (route) => {
-        const rpc = route.request().postDataJSON()
-        if (!['get_task', 'get_task_handling_chain'].includes(rpc.method)) return route.fallback()
-        reads.requests.push(rpc)
-        await route.fulfill({ json: { jsonrpc: '2.0', id: rpc.id, result: reads.denied ? { code: 1, message: '当前账号不能查看该任务链' } : { code: 0, data: rpc.method === 'get_task' ? { task: instanceFixtures.find((item) => item.id === rpc.params.task_id) } : { items: instanceFixtures, truncated: true } } } })
+      const reads = []
+      workflowReads.set(page, reads)
+      page.on('request', (request) => {
+        if (new URL(request.url()).pathname.endsWith('/rpc/workflow')) reads.push(request.postDataJSON().method)
       })
     },
     verify: async (page) => {
-      const instance = page.locator('[data-instance-task="21"]')
-      await expect(instance).toBeVisible()
-      await expect(instance.locator('[data-task-record]')).toHaveCount(4)
-      const overview = instance.getByRole('list', { name: '已读取任务分布' })
-      await expect(overview).toContainText('1 项受阻')
-      await expect(overview).toContainText('生产加工 · 2')
-      await expect(overview).not.toContainText('放行与发货')
-      await expect(instance.getByText('环节待核对', { exact: true })).toBeVisible()
-      assert((await instance.innerText()).includes('最多展示 100 项'))
-      assert.equal(await instance.locator('time').count(), 0, '接口未提供事件时间，不画模拟时间')
-      await instance.getByRole('button', { name: /待处理/ }).first().click()
-      await expect(instance.locator('[data-task-record]')).toHaveCount(3)
-      await expect(page.getByRole('tablist', { name: '流程探索视图' })).toHaveCount(0)
-      const tabs = page.getByRole('tablist', { name: '关联信息类型' })
-      await expect(tabs.getByRole('tab')).toHaveText(['流程轨迹', '关联任务', '协同记录'])
-      await expect(page.getByRole('link', { name: '在 ERP 查看任务链' })).toHaveAttribute('href', '/task-link/21')
-      const instanceReadingURL = page.url()
-      await page.getByRole('link', { name: '规则与事实', exact: true }).click()
-      await expect(page.getByRole('button', { name: /^返回 / })).toHaveCount(0)
-      await page.goBack()
-      await expect(page).toHaveURL(instanceReadingURL)
-      await expect(instance).toBeVisible()
-      await page.getByRole('link', { name: '建模工作台', exact: true }).click()
-      await expect(page.getByRole('group', { name: '生产主线和条件分支' })).toBeVisible()
-      await page.locator('.erp-scene__stage').filter({ hasText: '返工与复检' }).click()
-      const sceneLocation = await page.evaluate(() => ({ url: location.href, index: history.state.idx }))
-      await page.getByRole('link', { name: '按单核对', exact: true }).click()
-      assert.equal(new URL(page.url()).searchParams.has('task_id'), false)
-      await expect(tabs).toHaveCount(0)
-      await page.getByRole('button', { name: '继续上次核对', exact: true }).click()
-      await expect(instance.locator('[data-task-record]')).toHaveCount(3)
-      assert.equal(new URL(page.url()).searchParams.get('task_filter'), 'pending')
-      assert.equal(new URL(page.url()).searchParams.get('task_id'), '21')
-      await expect(page.getByRole('button', { name: '返回 业务地图', exact: true })).toHaveCount(0)
-      const strip = await tabs.elementHandle()
-      const initialBox = await tabs.boundingBox()
-      await page.getByRole('tab', { name: '协同记录', exact: true }).click()
-      await expect(tabs.getByRole('tab', { selected: true })).toHaveText('协同记录')
-      const nextBox = await tabs.boundingBox()
-      assert(await strip.evaluate((node) => node.isConnected), '核对同一任务时保留页签条')
-      assert(Math.abs(initialBox.x - nextBox.x) < 1 && Math.abs(initialBox.width - nextBox.width) < 1, '切换核对结果时导航位置稳定')
-      await page.getByRole('tab', { name: '关联任务', exact: true }).click()
-      await expect(instance.locator('[data-task-record]')).toHaveCount(3)
-      assert.equal(new URL(page.url()).searchParams.get('task_filter'), 'pending')
-      await expect(instance.getByRole('button', { name: '查看对应办理流程', exact: true })).toHaveCount(0)
-      const stage = instance.getByRole('combobox', { name: '选择业务环节或异常分支', exact: true })
-      await stage.click()
-      await expect(stage).not.toBeEditable()
-      await page.locator('.ant-select-dropdown:visible').getByText('皮套检验', { exact: true }).click()
-      await expect(instance.locator('[data-task-record]')).toHaveCount(2)
-      assert.equal(new URL(page.url()).searchParams.get('task_stage'), 'shell_quality')
-      await page.reload()
-      await expect(instance.locator('[data-task-record]')).toHaveCount(2)
-      await instance.getByRole('button', { name: /待处理/ }).first().click()
-      await expect(instance.locator('[data-task-record]')).toHaveCount(3)
-      instanceReads.get(page).denied = true
-      await page.reload()
-      await page.getByText('关联任务读取失败', { exact: true }).waitFor()
-      assert.equal(await page.locator('[data-task-record]').count(), 0)
-      instanceReads.get(page).denied = false
-      await page.getByRole('button', { name: '重新读取', exact: true }).click()
-      await expect(instance.locator('[data-task-record]')).toHaveCount(3)
-      await page.setViewportSize({ width: 1024, height: 768 })
-      await assertNoHorizontalOverflow(page, '实例任务窄窗口')
-      await page.screenshot({ path: path.join(outputDir, 'business-chain-instance-fixture.png') })
-      const distance = await page.evaluate((index) => history.state.idx - index, sceneLocation.index)
-      assert(distance > 0)
-      await page.evaluate((count) => history.go(-count), distance)
-      await expect(page).toHaveURL(sceneLocation.url)
-      await expect(page.getByRole('link', { name: '按单核对', exact: true })).toBeVisible()
-      await page.evaluate(() => {
-        localStorage.removeItem('admin_access_token')
-        window.dispatchEvent(new Event('plush:auth-session-changed'))
-      })
-      await page.getByRole('link', { name: '按单核对', exact: true }).click()
-      await expect(page.getByPlaceholder('搜单号或任务')).toHaveValue('')
-      await expect(page.getByRole('button', { name: '继续上次核对', exact: true })).toHaveCount(0)
-      await expect(tabs).toHaveCount(0)
-      assert(!new URL(page.url()).searchParams.has('task_id'), '换账号不保留上次核对的任务')
+      const original = new URL(page.url())
+      for (const query of [null, 'view=tracking', 'view=runtime&task_id=21', 'view=workflow&task_id=21', 'view=chain&task_filter=pending', 'view=states&task_id=21']) {
+        if (query) {
+          original.search = query
+          await page.goto(original.href)
+        }
+        await expect(page.getByText('无效或过期深链接，已按 fail closed 停止加载')).toBeVisible()
+        await expect(page.getByPlaceholder('搜单号或任务')).toHaveCount(0)
+        await expect(page.getByText('按单核对', { exact: true })).toHaveCount(0)
+      }
+      await page.getByRole('button', { name: '恢复到业务总图' }).click()
+      await expect(page.locator('#task-fulfillment-guide')).toBeVisible()
+      assert.deepEqual(workflowReads.get(page), [])
     },
   }]
 }

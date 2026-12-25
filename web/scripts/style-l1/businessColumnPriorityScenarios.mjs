@@ -110,6 +110,23 @@ export function createBusinessColumnPriorityScenarios({
 
   return [
     {
+      name: 'product-specification-business-labels',
+      path: '/erp/master/products?catalog=product_skus',
+      auth: 'admin',
+      effectiveSession: customerRuntimeEffectiveSession,
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const labels = ['规格编号（SKU）', '规格名称（SKU）']
+        await page.getByRole('tab', { name: '产品规格（SKU）', exact: true, selected: true }).waitFor()
+        await page.getByText('SKU-STYLE-L1', { exact: true }).first().waitFor()
+        for (const label of labels) {
+          await page.getByText(label, { exact: true }).first().waitFor()
+        }
+        await assertNoHorizontalOverflow(page, '产品规格（SKU）')
+        await page.screenshot({ path: path.join(outputDir, 'sku-labels.png') })
+      },
+    },
+    {
       name: 'business-column-priority-desktop',
       path: '/erp/sales/project-orders/sales-orders',
       auth: 'admin',
@@ -127,7 +144,7 @@ export function createBusinessColumnPriorityScenarios({
           ['/erp/master/products', ['产品编号', '产品名称', '状态']],
           [
             '/erp/master/products?catalog=product_skus',
-            ['产品', 'SKU 编号', 'SKU 名称', '状态'],
+            ['产品', '规格编号（SKU）', '规格名称（SKU）', '状态'],
           ],
           ['/erp/master/materials', ['系统物料编号', '名称', '状态']],
           ['/erp/engineering/processes', ['环节编号', '环节名称', '状态']],
@@ -145,7 +162,7 @@ export function createBusinessColumnPriorityScenarios({
           ],
           [
             '/erp/production/quality-inspections',
-            ['质检单号', '状态', '判定', '产品 / 材料 / 在制品'],
+            ['质检单号', '状态', '判定', '产品 / 材料 / 在制品（WIP）'],
           ],
           [
             '/erp/warehouse/inbound',
@@ -157,7 +174,7 @@ export function createBusinessColumnPriorityScenarios({
           ],
           [
             '/erp/warehouse/inventory?view=balances',
-            ['材料 / 产品', '产品规格', '仓库', '可用量'],
+            ['材料 / 产品', '产品规格（SKU）', '仓库', '可用量'],
             ['单位'],
           ],
           [
@@ -166,7 +183,7 @@ export function createBusinessColumnPriorityScenarios({
           ],
           [
             '/erp/warehouse/inventory?view=txns',
-            ['发生时间', '材料 / 产品', '产品规格', '方向'],
+            ['发生时间', '材料 / 产品', '产品规格（SKU）', '方向'],
           ],
           [
             '/erp/warehouse/outbound',

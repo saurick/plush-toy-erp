@@ -1,6 +1,8 @@
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
 import { Tag } from 'antd'
 import { AuditOutlined, BugOutlined, CodeOutlined, FileSearchOutlined, BranchesOutlined } from '@ant-design/icons'
+import { DevReadingReturn, DevReferenceLink } from './DevReadingNavigation.jsx'
+import { DevPageRefresh } from './DevPageHeader.jsx'
 import DevEvidenceTaskDraft from './DevEvidenceTaskDraft.jsx'
 import { buildDevTestingCoverageSectionSummaries, getDevTestingCoverageStatusMeta, parseDevTestingCoverageSection } from '../config/devTesting.mjs'
 import { useWorkbenchRead } from '../hooks/useDevTestingProjectRead.mjs'
@@ -8,29 +10,27 @@ import DevQualityCoverageMap from './DevQualityCoverageMap.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
 import DevChainScenarioMatrix from './DevChainScenarioMatrix.jsx'
 import { EvidenceBreakdown } from './DevEvidenceRing.jsx'
+import { LocalDiagnosticsSummary } from './quality-gates/QualityGateRunView.jsx'
 import DevCheckOverview from './DevCheckOverview.jsx'
 import { DEV_CHAIN_AUDIT_API, describeChainAuditResult } from '../config/devBusinessChainAudit.mjs'
 import { readChainAuditReport, readChainVerificationBatches } from '../config/devBusinessChainVerification.mjs'
-import { DEV_TESTING_NAV_ITEMS } from '../config/devRoutes.mjs'
+import { DEV_TESTING_NAV_ITEMS, DEV_QUALITY_ROUTE } from '../config/devRoutes.mjs'
 import { DEV_QUALITY_GAPS_VIEW, DEV_WORKSPACE_TOOLS } from '../config/devWorkspaceTools.mjs'
 import { useCurrentQualityGaps, useLocalDiagnostics } from '../hooks/useLocalDiagnostics.mjs'
-import { DEV_QUALITY_GATE_ACTIVE_STATUSES } from '../config/devQualityGates.mjs'
+import { DEV_QUALITY_GATE_ACTIVE_STATUSES, selectDisplayedQualityGateOperation } from '../config/devQualityGates.mjs'
 import { currentStageLabel, deriveStages, getQualityGateProfileLabel } from '../config/qualityGatePresentation.mjs'
 import { getDevCoverageOperationPresentation } from '../config/devCoverageOperation.mjs'
 import { describeTestingCoverage, mostRecentTestingBatch, taskGapSummary } from '../config/devTestingOverview.mjs'
 import '../styles/dev-reading-navigation.css'
 import '../styles/dev-testing-overview.css'
 
+const standalone = Boolean(import.meta.env.PLUSH_STANDALONE_WORKBENCH)
+const diagnosticLabel = standalone ? '服务端诊断' : '本机诊断'
+
 const latestResultLinks = Object.fromEntries(
   DEV_TESTING_NAV_ITEMS.map(({ key, label, route, search = '' }) => [key, { label, to: route + search }])
 )
 const cases = DEV_WORKSPACE_TOOLS.find(({ key }) => key === 'coverage')
-const reviewEdges = [
-  ['risk', 'business', '选测', 'external'],
-  ['business', 'chain', '查验', 'external'],
-  ['risk', 'local', '排查', 'admin'],
-  ['local', 'code', '查阅', 'admin'],
-]
 
 const reportGroups = {
   failed: ['未通过', 'failed'],
@@ -48,11 +48,11 @@ const reportTones = { unknown: 'default', unavailable: 'default', history: 'defa
 const readIndex = (_, params, signal) => readChainVerificationBatches({ signal })
 const readReport = (_, params, signal) => readChainAuditReport({ batch: params.get('batch'), signal })
 
-export function useMostRecentChainAudit(active, chainKey) {
-  const index = useWorkbenchRead(readIndex, DEV_CHAIN_AUDIT_API, '', active)
+export function useMostRecentChainAudit(active, chainKey, revision = 0) {
+  const index = useWorkbenchRead(readIndex, DEV_CHAIN_AUDIT_API, '', active, revision)
   const batch = mostRecentTestingBatch(index.data || [], chainKey)
   const query = batch ? new URLSearchParams({ batch: batch.id }).toString() : ''
-  const report = useWorkbenchRead(readReport, `${DEV_CHAIN_AUDIT_API}/report`, query, Boolean(batch))
+  const report = useWorkbenchRead(readReport, `${DEV_CHAIN_AUDIT_API}/report`, query, Boolean(batch), revision)
   if (index.error || report.error) return { failed: true, message: '链路报告读取失败' }
   if (!active || index.loading || report.loading) return null
   if (!batch) return { message: chainKey ? '此链路暂无可读批次' : index.data.length ? '暂无可读批次' : '暂无实测报告' }
@@ -74,8 +74,13 @@ export function LatestScenarioMatrix() {
 }
 
 export default function DevTestingOverview({ coverage }) {
-  const chain = useMostRecentChainAudit(true)
-  const gaps = useCurrentQualityGaps()
+  const [revision, setRevision] = useState(0)
+  const chain = useMostRecentChainAudit(true, undefined, revision)
+  const gaps = useCurrentQualityGaps(revision)
+  const refresh = () => {
+    setRevision((value) => value + 1)
+    coverage.reload()
+  }
   const gap = gaps.loading || gaps.error ? null : taskGapSummary(gaps.data)
   const audit = chain?.audit
   const observedRun = audit?.execution?.status === 'verified'
@@ -89,9 +94,9 @@ export default function DevTestingOverview({ coverage }) {
     observedRun ? audit.execution.environment : '实测报告 · 执行环境未证明',
     audit.freshness === 'historical' ? '历史批次' : '未核对工作区',
   ].filter(Boolean).join(' · ') : null
-  const coverageResult = describeTestingCoverage(coverage.workspace, coverage.snapshot, coverage.loading)
+  const coverageResult = coverage.loading ? {} : describeTestingCoverage(coverage.workspace, coverage.snapshot)
   const sections = buildDevTestingCoverageSectionSummaries(coverage[coverageResult.source]?.report)
-  const diagnostics = useLocalDiagnostics()
+  const { summary: diagnostics, error: diagnosticsError } = useLocalDiagnostics(revision)
   const local = diagnostics?.currentOperation
   const collection = coverage.workspace?.operation
   const progress = collection && !coverage.loading && getDevCoverageOperationPresentation(collection)
@@ -100,7 +105,6 @@ export default function DevTestingOverview({ coverage }) {
     {
       key: 'risk',
       label: '改动风险',
-      to: DEV_QUALITY_GAPS_VIEW.route + DEV_QUALITY_GAPS_VIEW.search,
       result: gaps.loading ? '正在核对' : gap?.label || '读取失败',
       group: gaps.loading ? 'loading' : gaps.error || !gap ? 'unavailable' : gap.missing.length || (gap.changed && !gap.total) ? 'gap' : 'proven',
       source: gap?.detail || '当前工作区',
@@ -134,7 +138,7 @@ export default function DevTestingOverview({ coverage }) {
         result: collecting ? progress.stageLabel : coverage.loading ? '正在读取覆盖报告'
           : coverage.workspace?.trackingLost ? '采集进度读取中断' : interrupted ? coverageResult.label
             : missing ? '暂无覆盖结果' : getDevTestingCoverageStatusMeta(status).label.split(' / ')[0],
-        source: collecting ? '本机覆盖采集' : interrupted || coverage.loading || missing ? null
+        source: collecting ? (standalone ? '服务端覆盖采集' : '本机覆盖采集') : interrupted || coverage.loading || missing ? null
           : historic ? '历史覆盖报告' : '工作区采集',
         time: collecting ? collection.updatedAt : !interrupted && !missing ? coverageResult.generatedAt : null,
         identity: collecting ? collection.repository.commit : null,
@@ -144,21 +148,22 @@ export default function DevTestingOverview({ coverage }) {
   if (DEV_QUALITY_GATE_ACTIVE_STATUSES.includes(local?.status)) {
     rows.push({
       key: 'local',
-      label: getQualityGateProfileLabel(local.profile),
+      label: getQualityGateProfileLabel(local.profile, standalone),
       to: '/__dev/quality-gates?view=run',
-      source: '本机诊断',
+      source: diagnosticLabel,
       result: currentStageLabel(deriveStages(diagnostics, local), local),
       time: local.updatedAt,
       group: 'running',
     })
   }
 
+  const checking = rows.some(({ group }) => group === 'loading')
   const failed = rows.filter(({ group }) => group === 'failed')
   const unavailable = rows.filter(({ group }) => group === 'unavailable')
   const pending = rows.filter(({ group }) => ['gap', 'unknown', 'history', 'partial'].includes(group))
   const title = failed.length ? `${failed.map(({ label }) => label).join('、')}未通过`
     : unavailable.length ? `${unavailable.map(({ label }) => label).join('、')}读取失败`
-    : rows.some(({ group }) => group === 'loading') ? '正在核对本次验证范围'
+    : checking ? '正在核对本次验证范围'
       : pending.length ? `${pending.length} 项需要核对证据或适用范围` : '本次验证结果'
   const draft = [
     '请按工作区改动核对验证范围，列出待复验项、依据和缺失回执。',
@@ -179,27 +184,37 @@ export default function DevTestingOverview({ coverage }) {
     }
   }
   const nodes = {
-    risk: task('risk', FileSearchOutlined, '风险与缺口'),
+    risk: task('risk', FileSearchOutlined),
     business: task('business', AuditOutlined, '查看场景'),
     chain: task('chain', BranchesOutlined, '查看批次'),
     local: byKey.local ? task('local', BugOutlined, '查看进度') : {
       Icon: BugOutlined,
-      label: '本机诊断',
-      detail: '查看记录',
-      group: 'unknown',
-      explanation: '按本机工作区查检查范围与结果。',
-      link: '查本机记录',
+      label: diagnosticLabel,
+      detail: diagnosticsError ? '读取失败' : diagnostics ? '查看记录' : '读取中',
+      group: diagnosticsError ? 'unavailable' : diagnostics ? 'unknown' : 'loading',
+      explanation: standalone ? '查本服务保存的诊断回执，正式 CI 在 GitLab 核对。' : '查当前诊断进度与历史回执。',
+      link: standalone ? '查服务端记录' : '查本机记录',
       to: '/__dev/quality-gates?view=run',
     },
     code: task('code', CodeOutlined, '查看覆盖'),
   }
   return (
     <DevCheckOverview
+      footer={!standalone && (
+        <LocalDiagnosticsSummary
+          summary={diagnostics}
+          summaryError={diagnosticsError}
+          initialLoading={!diagnostics && !diagnosticsError}
+          operation={selectDisplayedQualityGateOperation(diagnostics)}
+          revision={revision}
+        />
+      )}
       label="最近验证结果"
       className="erp-dev-testing-overview"
       title="验证路径"
+      pending={checking}
       summary={title}
-      columns={3}
+      topology={DEV_QUALITY_ROUTE}
       facts={{
         label: '验证范围',
         items: [
@@ -209,9 +224,18 @@ export default function DevTestingOverview({ coverage }) {
         ],
       }}
       nodes={nodes}
-      edges={reviewEdges}
       initial={(failed[0] || unavailable[0] || pending[0])?.key || 'risk'}
-      tools={<DevEvidenceTaskDraft task="复验" text={draft} disabled={rows.every(({ group }) => group === 'loading')} />}
+      tools={(
+        <>
+          <DevReadingReturn sharedHeader ready={!checking} />
+          <DevEvidenceTaskDraft task="复验" text={draft} disabled={checking} />
+          <DevPageRefresh
+            label="刷新本次验证"
+            loading={coverage.loading || gaps.loading || !chain || (!diagnostics && !diagnosticsError)}
+            onClick={refresh}
+          />
+        </>
+      )}
     >
       <EvidenceBreakdown label="按报告状态筛选" unit="份报告" rows={rows} groups={reportGroups}>
         {(visible) => (
@@ -220,7 +244,11 @@ export default function DevTestingOverview({ coverage }) {
             <tbody>
               {visible.map(({ label, to, result, group, source, identity, time, timeHint }) => (
                 <tr key={label}>
-                  <th scope="row"><Link className="erp-dev-reading-link" to={to}>{label}</Link></th>
+                  <th scope="row">
+                    {group === 'loading' || !to ? label : (
+                      <DevReferenceLink className="erp-dev-reading-link" to={to}>{label}</DevReferenceLink>
+                    )}
+                  </th>
                   <td><Tag className="erp-dev-testing-overview__status" bordered={false} data-tone={reportTones[group]}>{result}</Tag></td>
                   <td>
                     <span className="erp-dev-testing-overview__source">
@@ -230,7 +258,7 @@ export default function DevTestingOverview({ coverage }) {
                   </td>
                   <td><DevTimestamp value={time} missing="—" />{timeHint ? <> <small>{timeHint}</small></> : null}</td>
                 </tr>
-          ))}
+              ))}
             </tbody>
           </table>
         )}
@@ -240,11 +268,6 @@ export default function DevTestingOverview({ coverage }) {
         chain={chain}
         gapURL={DEV_QUALITY_GAPS_VIEW.route + DEV_QUALITY_GAPS_VIEW.search}
       />
-      <nav className="erp-dev-testing-overview__links" aria-label="验证明细">
-        <Link className="erp-dev-reading-link" to={cases.route + cases.search}>{cases.label}</Link>
-        <Link className="erp-dev-reading-link" to="/__dev/testing?view=coverage&coverage=acceptance">逐链验收矩阵</Link>
-        <Link className="erp-dev-reading-link" to={latestResultLinks['data-records'].to}>数据准备记录</Link>
-      </nav>
     </DevCheckOverview>
   )
 }

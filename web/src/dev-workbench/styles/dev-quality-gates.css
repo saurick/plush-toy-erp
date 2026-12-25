@@ -79,13 +79,6 @@
   border-block-start: 1px solid var(--erp-border);
 }
 
-.erp-dev-quality-history > summary {
-  width: fit-content;
-  cursor: pointer;
-  color: var(--erp-primary);
-  padding-block: 6px;
-}
-
 .erp-dev-diagnosis-scopes {
   display: grid;
   grid-column: 1 / -1;
@@ -101,6 +94,13 @@
   gap: 12px;
 }
 
+.erp-dev-quality-duration {
+  display: grid;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-dev-quality-duration > span[aria-hidden],
 .erp-dev-diagnosis-scopes > div > span[aria-hidden] {
   display: flex;
   overflow: hidden;
@@ -109,6 +109,7 @@
   border-radius: 4px;
 }
 
+.erp-dev-quality-duration i,
 .erp-dev-diagnosis-scopes i {
   background: var(--erp-primary);
 }
@@ -123,7 +124,14 @@
     gap: 4px;
   }
 
-  .erp-dev-diagnosis-scopes > div > span[aria-hidden] {
+  .erp-dev-quality-duration {
+  display: grid;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-dev-quality-duration > span[aria-hidden],
+.erp-dev-diagnosis-scopes > div > span[aria-hidden] {
     grid-row: 2;
     grid-column: 1 / -1;
   }
@@ -197,16 +205,10 @@
 
 .erp-dev-quality-context__identity {
   display: flex;
-  gap: 8px 16px;
+  gap: 4px 12px;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   min-width: 0;
-}
-
-.erp-dev-quality-summary .erp-dev-quality-context__identity {
-  justify-content: flex-start;
-  gap: 4px 12px;
 }
 
 .erp-dev-quality-content {
@@ -326,16 +328,8 @@
   white-space: nowrap;
 }
 
-.erp-dev-quality-flow__table :is(th, td):last-child {
-  width: 54px;
-}
-
 .erp-dev-quality-flow__table .ant-tag {
   margin: 0;
-}
-
-.erp-dev-quality-flow__table .ant-btn-link {
-  padding-inline: 0;
 }
 
 .erp-dev-quality-flow__group th {
@@ -413,8 +407,8 @@
   color: var(--erp-primary);
 }
 
-.erp-dev-quality-complexity > summary {
-  cursor: pointer;
+.erp-dev-quality-complexity > h3 {
+  font-size: inherit;
   font-weight: 600;
 }
 
@@ -654,11 +648,6 @@
     padding: 5px 4px;
     font-size: var(--erp-font-small);
     line-height: 1.25;
-  }
-
-  .erp-dev-quality-context .ant-btn-link {
-    align-self: flex-start;
-    padding-inline: 0;
   }
 
   .erp-dev-quality-complexity,

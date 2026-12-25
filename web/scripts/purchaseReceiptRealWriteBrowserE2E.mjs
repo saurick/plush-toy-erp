@@ -462,7 +462,7 @@ async function loginAsAdminForReceiptE2E(page, credentials, baseURL) {
     page.locator('button[type="submit"]').first().click(),
   ])
 
-  await page.getByRole('heading', { name: '工作台' }).waitFor({
+  await page.getByRole('heading', { name: '工作概览' }).waitFor({
     state: 'visible',
     timeout: 15_000,
   })

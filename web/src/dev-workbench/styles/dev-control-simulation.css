@@ -1,0 +1,209 @@
+.erp-control-simulation,
+.erp-sim-local {
+  container: simulation / inline-size;
+  min-width: 0;
+}
+
+.erp-sim-controls,
+.erp-sim-heading,
+.erp-sim-tools,
+.erp-sim-quantities,
+.erp-sim-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.erp-sim-controls {
+  width: 100%;
+  padding-block: 12px;
+  border-block-end: 1px solid var(--erp-border);
+  margin-block-end: 14px;
+}
+
+.erp-sim-controls > strong,
+.erp-sim-heading > span,
+.erp-sim-footer > span,
+.erp-sim-quantities {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+}
+
+.erp-sim-controls > [data-sample-part="simulation-play"] {
+  margin-inline-start: auto;
+}
+
+.erp-sim-content,
+.erp-sim-content > [role='tabpanel']:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.erp-sim-heading {
+  justify-content: space-between;
+}
+
+.erp-sim-heading > h3 {
+  margin: 0;
+  color: var(--erp-text);
+  font-size: var(--erp-font-emphasis);
+}
+
+.erp-sim-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(180px, 1fr);
+  gap: 12px;
+}
+
+.erp-sim-fields label,
+.erp-sim-field {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  min-width: 0;
+  font-size: var(--erp-font-small);
+  font-weight: 500;
+}
+
+.erp-sim-fields b {
+  color: var(--erp-visual-danger-text);
+}
+
+.erp-sim-material,
+.erp-sim-quantity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.erp-sim-quantity {
+  white-space: nowrap;
+}
+
+.erp-sim-material small {
+  display: block;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+}
+
+.erp-sim-swatch {
+  flex: none;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 7px;
+  background-color: var(--cloth);
+  background-image:
+    repeating-linear-gradient(28deg, transparent 0 1px, #ffffff45 1px 2px, transparent 2px 3px),
+    repeating-linear-gradient(124deg, transparent 0 1px, #4f484124 1px 2px, transparent 2px 4px);
+}
+
+.erp-sim-tools > :first-child {
+  flex: 1 1 145px;
+  min-width: 0;
+}
+
+.erp-sim-quantities {
+  padding: 12px;
+  column-gap: 28px;
+  background: var(--erp-surface-bg-muted);
+  border: 1px solid var(--erp-border);
+  border-radius: 8px;
+}
+
+.erp-sim-quantities strong {
+  color: var(--erp-text);
+}
+
+.erp-sim-receipt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 20px;
+  margin: 0;
+}
+
+.erp-sim-receipt dt {
+  color: var(--erp-text-muted);
+}
+
+.erp-sim-receipt dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+
+.erp-sim-footer {
+  justify-content: flex-end;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--erp-border);
+}
+
+.erp-sim-footer > span {
+  margin-inline-end: auto;
+}
+
+@container simulation (max-width: 840px) {
+  .erp-sim-controls:has([data-sample-part="simulation-play"]) > .erp-filter-chip-group {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
+@container simulation (max-width: 610px) {
+  .erp-sim-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .erp-sim-swatch {
+    display: none;
+  }
+
+  .erp-sim-controls > .erp-filter-chip-group {
+    display: grid;
+    flex-basis: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  }
+}
+
+.erp-sim-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.erp-sim-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.erp-sim-feedback > div {
+  flex: 1 1 240px;
+}
+
+.erp-sim-feedback > div > div {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+}
+
+@container simulation (max-width: 490px) {
+  .erp-sim-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .erp-sim-tab {
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .erp-sim-tab > span:last-child {
+    flex: none;
+    max-width: calc(25cqi - 4px);
+    white-space: normal;
+    word-break: keep-all;
+    font-size: var(--erp-font-small);
+  }
+}

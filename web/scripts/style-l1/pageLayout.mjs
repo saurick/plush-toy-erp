@@ -6,7 +6,10 @@ import { installDiagnosticPlan } from './devQualityGateLayoutScenarios.mjs'
 import { createQualityGateStyleSummary } from './devQualityGateScenarios.mjs'
 import { erpPreviewExpectedConsoleErrors } from './devERPDesignPreviewScenarios.mjs'
 import { auditWorkbenchLayouts } from './pageLayoutWorkbench.mjs'
-import { measurePageMetrics } from './pageLayoutMetrics.mjs'
+import { verifyAreaGuards } from './pageLayoutAreaGuards.mjs'
+import { verifyTableSpacingGuards } from './pageLayoutTables.mjs'
+import { verifyButtonSpacingGuards } from './buttonSpacingAssertions.mjs'
+import { readPageMetrics } from './pageLayoutMetrics.mjs'
 import { checkDensitySample } from './pageLayoutDensity.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
@@ -40,9 +43,10 @@ export async function checkPageLayout(page, route, assert) {
     const areas = await root.locator('[data-workbench-area]:visible').evaluateAll((nodes) => nodes.map((node) => node.dataset.workbenchArea))
     assert.deepEqual(areas, ['title', 'operations', 'content'], '本机诊断只保留页头、操作区和一个正文区')
     const content = root.locator(selectors[2])
-    assert.equal(await content.getByRole('region', { name: '本机诊断概览' }).count(), 1)
+    assert.equal(await content.getByRole('region', { name: '当前质量门禁上下文' }).count(), 1)
     assert.equal(await root.getByRole('link', { name: 'GitLab 流水线' }).count(), 1)
-    assert.equal(await content.locator('.erp-dev-quality-history table').isVisible(), false)
+    await content.locator('.erp-dev-quality-history table').waitFor({ state: 'visible' })
+    assert.equal(await content.locator('details').count(), 0)
   }
   await page.evaluate(() => document.fonts.ready)
   await waitForFiniteAnimations(page)
@@ -86,7 +90,7 @@ export async function checkPageLayout(page, route, assert) {
     `${label} 三个区域须独立使用主题底色 ${JSON.stringify(result)}`)
   assert(result.overflow <= 1, `${label} 页面存在横向溢出`)
   if (scope === '.erp-admin-outlet') {
-    result.metrics = await root.evaluate(measurePageMetrics, selectors)
+    result.metrics = await readPageMetrics(root, selectors, route)
     assert.deepEqual(result.metrics.errors, [], label)
   }
   return result
@@ -119,6 +123,12 @@ export function pageLayoutScenario({ assert, customerRuntimeEffectiveSession, ou
       }
     },
     verify: async (page) => {
+      const areas = await verifyAreaGuards(page, assert)
+      await writeFile(path.join(outputDir, 'layout-area-guards.json'), JSON.stringify(areas, null, 2))
+      const guards = await verifyTableSpacingGuards(page, assert)
+      await writeFile(path.join(outputDir, 'table-spacing-guards.json'), JSON.stringify(guards, null, 2))
+      const buttons = await verifyButtonSpacingGuards(page)
+      await writeFile(path.join(outputDir, 'button-spacing-guards.json'), JSON.stringify(buttons, null, 2))
       const report = []
       const density = runDensity ? { durationMs: 0 } : null
       for (const route of routes) {
@@ -137,7 +147,7 @@ export function pageLayoutScenario({ assert, customerRuntimeEffectiveSession, ou
       if (workbench) {
         const catalogue = await auditWorkbenchLayouts(page, density)
         await writeFile(path.join(outputDir, 'workbench-layouts.json'), JSON.stringify(catalogue, null, 2))
-        assert.deepEqual(catalogue.filter(({ errors }) => errors.length), [], '工作台页头、操作区与内容区须顺序一致且各自独立')
+        assert.deepEqual(catalogue.filter(({ errors }) => errors.length), [], '控制台页头、操作区与内容区须顺序一致且各自独立')
       }
       if (density) {
         await writeFile(path.join(outputDir, 'layout-density.json'), JSON.stringify(density, null, 2))

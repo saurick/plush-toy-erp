@@ -16,6 +16,8 @@ export const WORKBENCH_VITE_CONFIG = 'vite.workbench.config.mjs'
 
 const RUNTIME_SOURCE_PATHS = [
   'web/dev-server',
+  // Vite 在启动时按锁文件解析依赖和补丁，页面热更新不会替换已预构建的模块。
+  'web/pnpm-lock.yaml',
   'web/vite.config.mjs',
   'web/vite.workbench.config.mjs',
   'web/vite.shared.mjs',
@@ -193,7 +195,7 @@ export async function stopWebInstance(
   }
   const workbenchConfig = /(?:^|\s)--config(?:=|\s+)(?:\S*\/)?vite\.workbench\.config\.mjs(?:\s|$)/u
   if (listeners.some(({ command }) => workbenchConfig.test(command) !== workbench)) {
-    const occupant = workbench ? 'ERP 开发前端' : '独立工作台'
+    const occupant = workbench ? 'ERP 开发前端' : '独立控制台'
     throw new Error(`端口 ${port} 已由${occupant}使用，请在对应终端管理该进程`)
   }
   const current = await inspect(port, webRoot)

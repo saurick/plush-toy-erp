@@ -1,20 +1,20 @@
-import React, { Fragment, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
+import React, { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRightOutlined, RightOutlined, StopOutlined } from '@ant-design/icons'
 import { InputNumber } from 'antd'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
-import Select from '@/common/components/select/AppSelect'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { DateInput } from '@/erp/components/business-list/BusinessDateInputs.jsx'
 import { multiplyNumeric20Scale6Values } from '@/erp/utils/numeric20Scale6.mjs'
 import {
   FINANCE_RULES,
   FINANCE_TOPIC_STEPS,
+  PURCHASE_FINANCE_BALANCES,
   PURCHASE_FINANCE_CHANGES,
   PURCHASE_FINANCE_STAGES,
   illustrateChinaMonthEnd,
   purchaseFinanceScenario,
 } from '../../config/devFinanceWorkbench.mjs'
 import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
-import { FlowDiagramPrintContext } from './FlowDiagramPrintContext.mjs'
 import FinanceRuleStatement, { FinanceRuleStatementPreview } from './FinanceRuleStatement.jsx'
 import { DEFAULT_FINANCE_STATEMENT_EXAMPLE } from './financeRuleStatementExample.mjs'
 import './financeWorkbench.css'
@@ -22,8 +22,7 @@ import './financeRules.css'
 
 const DEFAULT_DATE = '2026-10-01'
 const DEFAULT_DAYS = 30
-const OVERVIEW_OPTION = { value: '', label: '全部财务口径' }
-const RULE_OPTIONS = [OVERVIEW_OPTION, ...FINANCE_RULES.map(({ key, label }) => ({ value: key, label }))]
+const RULE_OPTIONS = FINANCE_RULES.map(({ key, label }) => ({ value: key, label }))
 
 const GUIDES = {
   sources: {
@@ -210,11 +209,37 @@ function SourcesGuide({ source, onChange }) {
   )
 }
 
-const balanceChoices = [{ value: 'enough', label: '足够' }, { value: 'short', label: '不足' }]
 const purchaseChangeChoices = PURCHASE_FINANCE_CHANGES.map(({ value, label }) => ({
   value,
   label: <span className="erp-dev-finance-rules__purchase-change-label">{label}</span>,
 }))
+
+export function PurchaseChoices({ selection, onChange }) {
+  const { stage, change, balance } = selection
+  return (
+    <>
+      <ChoiceGroup legend label="应付阶段" options={PURCHASE_FINANCE_STAGES} value={stage} onChange={(value) => onChange({ stage: value })} />
+      <ChoiceGroup legend label="来源变化" options={purchaseChangeChoices} value={change} onChange={(value) => onChange({ change: value })} />
+      {stage === 'posted' && change === 'return' && (
+        <ChoiceGroup legend label="未核销余额" options={PURCHASE_FINANCE_BALANCES} value={balance} onChange={(value) => onChange({ balance: value })} />
+      )}
+    </>
+  )
+}
+
+function PurchaseResult({ stage, change }) {
+  const difference = PURCHASE_SAMPLE.changes[change]
+  const sign = difference < 0 ? '−' : '+'
+  const adjustment = difference === 0
+    ? `有效计价数量无变化 → ${purchaseAmount(0)}`
+    : `${sign}${Math.abs(difference)} 件 × ¥${PURCHASE_SAMPLE.price} = ${sign}${purchaseAmount(Math.abs(difference))}`
+  return (
+    <RuleResult
+      label={stage === 'posted' ? '模拟差额' : '模拟应付金额'}
+      value={stage === 'posted' ? adjustment : purchasePricing(PURCHASE_SAMPLE.quantity + difference)}
+    />
+  )
+}
 
 function PurchaseGuide({ selection, onChange }) {
   const { stage, change, balance } = selection
@@ -227,17 +252,10 @@ function PurchaseGuide({ selection, onChange }) {
     summary: condition || (index === scenario.steps.length - 1 ? scenario.impact : undefined),
     tone: condition || (stage === 'draft' && index === 1) || (balanceSufficient === false && index === 3) ? 'condition' : undefined,
   }))
-  const difference = PURCHASE_SAMPLE.changes[change]
-  const sign = difference < 0 ? '−' : '+'
-  const adjustment = difference === 0
-    ? `有效计价数量无变化 → ${purchaseAmount(0)}`
-    : `${sign}${Math.abs(difference)} 件 × ¥${PURCHASE_SAMPLE.price} = ${sign}${purchaseAmount(Math.abs(difference))}`
   return (
     <>
       <div className="erp-dev-finance-rules__controls">
-        <ChoiceGroup legend label="应付阶段" options={PURCHASE_FINANCE_STAGES} value={stage} onChange={(value) => onChange({ stage: value })} />
-        <ChoiceGroup legend label="来源变化" options={purchaseChangeChoices} value={change} onChange={(value) => onChange({ change: value })} />
-        {checkingBalance ? <ChoiceGroup legend label="未核销余额" options={balanceChoices} value={balance} onChange={(value) => onChange({ balance: value })} /> : null}
+        <PurchaseChoices selection={selection} onChange={onChange} />
       </div>
       <div className="erp-dev-finance-rules__canvas">
         <RulePath
@@ -246,10 +264,7 @@ function PurchaseGuide({ selection, onChange }) {
           steps={steps}
           initial={stage === 'posted' ? 2 : 1}
         />
-        <RuleResult
-          label={stage === 'posted' ? '模拟差额' : '模拟应付金额'}
-          value={stage === 'posted' ? adjustment : purchasePricing(PURCHASE_SAMPLE.quantity + difference)}
-        />
+        <PurchaseResult stage={stage} change={change} />
       </div>
     </>
   )
@@ -394,15 +409,14 @@ function RuleFacts({ rule }) {
   return <WorkbenchFacts items={rule.facts.map(([label, value]) => ({ label, value }))} />
 }
 
-export default function FinanceRulesView({ ruleKey, onSelectRule, recordsAction }) {
-  const [source, setSource] = useState('sales')
+export default function FinanceRulesView({ ruleKey, onSelectRule, recordsAction, topic, purchase }) {
+  const [source, setSource] = useState(topic === 'outsourcing' ? 'outsourcing' : 'sales')
   const [purchaseSelection, setPurchaseSelection] = useState({ stage: 'posted', change: 'return', balance: 'short' })
   const [date, setDate] = useState(DEFAULT_DATE)
   const [days, setDays] = useState(DEFAULT_DAYS)
   const [statement, setStatement] = useState(DEFAULT_FINANCE_STATEMENT_EXAMPLE)
   const [correction, setCorrection] = useState('allocation')
   const [approval, setApproval] = useState(null)
-  const printing = useContext(FlowDiagramPrintContext)
   const root = useRef(null)
   const heading = useRef(null)
   const previousRule = useRef(ruleKey)
@@ -411,39 +425,26 @@ export default function FinanceRulesView({ ruleKey, onSelectRule, recordsAction 
   const guide = rule ? GUIDES[rule.key] : null
 
   useLayoutEffect(() => {
-    if (previousRule.current === ruleKey || printing) return
+    if (previousRule.current === ruleKey) return
     const previous = previousRule.current
     previousRule.current = ruleKey
     if (rule) heading.current?.focus()
     else if (previous) root.current?.querySelector(`[data-finance-rule-card="${previous}"]`)?.focus()
-  }, [ruleKey, rule, printing])
-
-  if (printing) { return (
-    <div className="erp-dev-finance" data-finance-rules>
-      {(rule ? [rule] : FINANCE_RULES).map((item) => (
-        <WorkbenchSection key={item.key} flat>
-          <h2 className="erp-dev-flow-print-title">{item.label}</h2>
-          <RuleFacts rule={item} />
-        </WorkbenchSection>
-      ))}
-    </div>
-  ) }
+  }, [ruleKey, rule])
 
   return (
     <div ref={root} className="erp-dev-finance erp-dev-finance-rules" data-finance-rules>
-      <WorkbenchToolbar surface className="erp-dev-flow-definition-selector">
-        <Select
-          aria-label="财务口径类型"
-          placeholder={OVERVIEW_OPTION.label}
-          showSearch
-          virtual={false}
-          optionFilterProp="label"
-          options={RULE_OPTIONS}
-          value={rule?.key}
-          onChange={(key) => onSelectRule(key ?? '')}
-        />
-        {recordsAction}
-      </WorkbenchToolbar>
+      {!topic && (
+        <WorkbenchToolbar surface actions={recordsAction} className="erp-dev-flow-definition-selector">
+          <FixedFilterPicker
+            label="财务口径类型"
+            emptyLabel="全部财务口径"
+            options={RULE_OPTIONS}
+            value={rule?.key}
+            onChange={(key) => onSelectRule(key ?? '')}
+          />
+        </WorkbenchToolbar>
+      )}
       {rule ? (
         <WorkbenchSection className="erp-dev-finance-rules__guide" data-finance-rule-detail={rule.key} aria-label={rule.label}>
           <div className="erp-dev-finance-rules__heading">
@@ -452,17 +453,17 @@ export default function FinanceRulesView({ ruleKey, onSelectRule, recordsAction 
             {rule.key === 'permissions' ? <span>收付款职责示意</span> : null}
           </div>
           {rule.key === 'sources' ? <SourcesGuide source={source} onChange={setSource} /> : null}
-          {rule.key === 'adjustments' ? (
-            <PurchaseGuide selection={purchaseSelection} onChange={(patch) => setPurchaseSelection((current) => ({ ...current, ...patch }))} />
-          ) : null}
+          {rule.key === 'adjustments' && (purchase
+            ? <PurchaseResult stage={purchase.stage} change={purchase.change} />
+            : <PurchaseGuide selection={purchaseSelection} onChange={(patch) => setPurchaseSelection((current) => ({ ...current, ...patch }))} />)}
           {rule.key === 'terms' ? <TermsGuide date={date} onDate={setDate} days={days} onDays={setDays} /> : null}
           {rule.key === 'statement' ? <FinanceRuleStatement state={statement} setState={setStatement} /> : null}
           {rule.key === 'corrections' ? <CorrectionsGuide choice={correction} onChange={setCorrection} /> : null}
           {rule.key === 'permissions' ? <PermissionsGuide approval={approval} onChange={setApproval} /> : null}
-          <details key={rule.key} className="erp-dev-finance-rules__evidence">
-            <summary>{guide.evidence}</summary>
+          <section data-reading-group key={rule.key} className="erp-dev-finance-rules__evidence">
+            <h3>{guide.evidence}</h3>
             <RuleFacts rule={rule} />
-          </details>
+          </section>
         </WorkbenchSection>
       ) : (
         <WorkbenchSection className="erp-dev-finance-rules__guide" title="财务口径图解" titleId={overviewId} data-finance-rule-overview>

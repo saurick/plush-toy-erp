@@ -3,6 +3,7 @@ import { lstat, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import pg from 'pg'
+import { prepareChangeWrite } from './productChangeFiles.mjs'
 import {
   appendChangeEvidence,
   applyProductChange,
@@ -52,7 +53,7 @@ function checkedWrite(body) {
       action !== 'create' && (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(revision) || revision < 1)) {
     throw new ProductChangeError('invalid')
   }
-  return { action, id, revision, values, requestId: requestId.toLowerCase() }
+  return { action, id, revision, values, uploads: body.uploads, removeBasis: body.removeBasis, requestId: requestId.toLowerCase() }
 }
 
 export function createProductChangeStore({ readDsn = readConnection } = {}) {
@@ -91,9 +92,11 @@ export function createProductChangeStore({ readDsn = readConnection } = {}) {
     }
   }
 
-  function persist(body, apply) {
+  async function persist(body, apply) {
     const { requestId, ...command } = body
-    const digest = DIGEST(command)
+    const { files, digest } = apply === applyProductChange
+      ? await prepareChangeWrite(command)
+      : { files: [], digest: DIGEST(command) }
     return withDatabase(async (client) => {
       const receipt = await client.query(
         'INSERT INTO workbench_changes.write_receipts (request_id, digest) VALUES ($1, $2) ON CONFLICT DO NOTHING',
@@ -108,10 +111,23 @@ export function createProductChangeStore({ readDsn = readConnection } = {}) {
         return getRecord(client, previous.record_id)
       }
       const previous = command.action === 'create' ? null : await getRecord(client, command.id, true)
-      const { id, ...next } = apply(previous, command, new Date().toISOString())
+      const { id, ...next } = apply(previous, command, new Date().toISOString(), files.map(({ info }) => info))
       const { rows: [saved] } = previous
         ? await client.query('UPDATE workbench_changes.records SET content = $1 WHERE id = $2 RETURNING id, content', [next, id])
         : await client.query('INSERT INTO workbench_changes.records (content) VALUES ($1) RETURNING id, content', [next])
+      // openAsBlob 在每次读取前复核文件未变。逐件写入，失败由外层事务整体回滚。
+      for (const { info, file } of files) {
+        const bytes = Buffer.from(await file.arrayBuffer())
+        try {
+          await client.query(
+            'INSERT INTO workbench_changes.files (id, record_id, name, media_type, body) VALUES ($1, $2, $3, $4, $5)',
+            [info.id, saved.id, info.name, info.type, bytes]
+          )
+        } catch (error) {
+          if (error.code === '42P01' || error.constraint === 'files_body_check') throw new ProductChangeError('fileStore')
+          throw error
+        }
+      }
       await client.query(
         'UPDATE workbench_changes.write_receipts SET record_id = $1 WHERE request_id = $2',
         [saved.id, requestId]
@@ -126,7 +142,16 @@ export function createProductChangeStore({ readDsn = readConnection } = {}) {
       return rows.map(recordRow)
     }),
     get: (id) => withDatabase((client) => getRecord(client, id)),
-    save: (body) => persist(checkedWrite(body), applyProductChange),
+    file: (id) => withDatabase(async (client) => {
+      if (!UUID.test(id)) throw new ProductChangeError('invalid')
+      const { rows } = await client.query('SELECT name, media_type AS type, body FROM workbench_changes.files WHERE id = $1', [id])
+      return rows[0]
+    }),
+    save(body, { filePatch = false } = {}) {
+      const command = checkedWrite(body)
+      if (filePatch) command.filePatch = true
+      return persist(command, applyProductChange)
+    },
     // 验证与验收由本机受控入口提供。浏览器的保存协议只允许需求编辑。
     appendEvidence(body) {
       if (!['verify', 'accept'].includes(body.action)) throw new ProductChangeError('invalid')

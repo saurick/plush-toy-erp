@@ -48,7 +48,7 @@ test('adminLoginRouting: 任务端来源但手动选择后台时不再回跳任�
   assert.deepEqual(remembered, [ENTRY_TARGET.DESKTOP])
 })
 
-test('adminLoginRouting: demo_boss 从老板任务端选择电脑端后进入工作台', () => {
+test('adminLoginRouting: demo_boss 从老板任务端选择电脑端后进入工作概览', () => {
   const remembered = []
   const path = resolveAdminPostLoginPath({
     adminProfile: {

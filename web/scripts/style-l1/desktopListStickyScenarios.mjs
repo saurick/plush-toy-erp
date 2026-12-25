@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { selectWarehouseView } from './warehouseNavigationActions.mjs'
+import { HISTORY_RECORD_SOURCES } from '../../src/erp/utils/historyRecordCatalog.mjs'
 import { getNavigationSections } from '../../src/erp/config/seedData.mjs'
 import { WAREHOUSE_HANDLING_VIEWS } from '../../src/erp/utils/warehouseViews.mjs'
 import { createOutsourcingSummaryScenarios } from './outsourcingSummaryScenarios.mjs'
@@ -22,7 +23,7 @@ const extraViews = [
   { key: 'progress-statistics', path: '/erp/business-dashboard?view=statistics&display=table' },
   { key: 'progress-receivables', path: '/erp/business-dashboard?view=statistics&report=receivables&display=table' },
   { key: 'inventory-lots', path: '/erp/warehouse/inventory', tab: '库存批次' },
-  { key: 'inventory-transactions', path: '/erp/warehouse/inventory', tab: '库存变动记录' },
+  { key: 'inventory-transactions', path: '/erp/warehouse/inventory', tab: '库存变动记录（库存流水）' },
   { key: 'finance-credit-notes', path: '/erp/finance/receivables?workspace=credits', selectedTab: '账款调整' },
   { key: 'purchase-arrival', path: '/erp/purchase/accessories', tab: '采购跟进' },
   { key: 'product-specifications', path: '/erp/master/products?catalog=product_skus' },
@@ -33,7 +34,7 @@ const extraViews = [
   { key: 'permission-navigation', path: '/erp/system/permissions?tab=navigation' },
   { key: 'permission-page-access', path: '/erp/system/permissions?tab=navigation', tab: '页面访问' },
   { key: 'permission-role-impact', path: '/erp/system/permissions?tab=navigation', tab: '页面访问', impact: true },
-  { key: 'history', path: '/erp/history' },
+  { key: 'history', path: '/erp/history?source=customers' },
   { key: 'task-exceptions', path: '/erp/task-board?view=exceptions', readySelector: '.workflow-exceptions__overview' },
 ]
 
@@ -55,6 +56,7 @@ const widthReviewViews = [
   ),
 ].map((entry) => ({ ...entry, widthOnly: true }))
 
+const historySource = HISTORY_RECORD_SOURCES.find((source) => source.key === 'customers')
 const businessColumnFit = {
   customers: {
     compact: { 状态: 90, 付款条件: 180 },
@@ -66,7 +68,7 @@ const businessColumnFit = {
   },
   history: {
     compact: { 历史状态: 120, 最后更新: 180 },
-    growing: ['编号 / 名称', '名称 / 往来方', '摘要'],
+    growing: [historySource.primaryLabel, historySource.secondaryLabel, '摘要'],
   },
 }
 
@@ -113,7 +115,7 @@ async function verifyPermissionImpactScroll(page) {
   const viewport = page.viewportSize()
   const details = page.locator('.erp-role-permission-impact')
   const body = details.locator('.ant-table-body')
-  const summary = details.locator(':scope > summary')
+  const heading = details.locator(':scope > h3')
   try {
     await page.setViewportSize({ ...viewport, width: 1024 })
     await details.getByRole('button', { name: '向右查看列', exact: true }).click()
@@ -131,12 +133,11 @@ async function verifyPermissionImpactScroll(page) {
         Math.abs(headerBox.right - cellBox.right) <= 1 &&
         cellBox.right <= scroller.getBoundingClientRect().right + 1
     })
-    await summary.click()
-    await body.waitFor({ state: 'hidden' })
-    await summary.click()
+    await heading.waitFor()
+    assert.equal(await details.locator('summary').count(), 0)
     await body.waitFor({ state: 'visible' })
     const limits = details.getByRole('columnheader', { name: '使用限制', exact: true })
-    assert(await limits.evaluate((node) => node.getBoundingClientRect().width >= 259), '重新展开仍保留限制列')
+    assert(await limits.evaluate((node) => node.getBoundingClientRect().width >= 259), '横向滚动仍保留限制列')
   } finally {
     await page.setViewportSize(viewport)
   }
@@ -243,7 +244,7 @@ export function createDesktopListStickyScenarios({ customerRuntimeEffectiveSessi
         else await page.getByRole('tab', { name: entry.tab, exact: true }).click()
       }
       if (entry.selectedTab) await page.getByRole('tab', { name: entry.selectedTab, exact: true, selected: true }).waitFor()
-      if (entry.impact) await page.locator('.erp-role-permission-impact > summary').click()
+      if (entry.impact) await page.locator('.erp-role-permission-impact > h3').waitFor()
       await page.waitForFunction(() => [...document.querySelectorAll('.erp-admin-content .ant-spin-spinning, .erp-admin-content [aria-busy="true"]')].every((node) => !node.checkVisibility()))
       const readySelector = entry.readySelector || (fixtures[entry.key] ? 'tbody tr:not(.ant-table-measure-row)' : '')
       if (readySelector) await page.locator(`.erp-admin-content ${readySelector}`).first().waitFor()

@@ -48,7 +48,7 @@ const navigationSections = [
       {
         key: 'global-dashboard',
         sidebarArea: 'work',
-        label: '工作台',
+        label: '工作概览',
         path: '/erp/dashboard',
       },
     ],
@@ -186,7 +186,7 @@ test('explicit role-guided presentation shows complete recommended navigation', 
   assert.equal(model.effectivePageCount, 5)
   assert.deepEqual(
     groupItems(model, 'work').map((item) => item.label),
-    ['工作台']
+    ['工作概览']
   )
   assert.deepEqual(
     groupItems(model, 'primary').map((item) => item.label),
@@ -401,7 +401,7 @@ test('default sectioned presentation ignores saved role layout and uses current 
       section.items.map((item) => item.label),
     ]),
     [
-      ['工作中心', ['工作台']],
+      ['工作中心', ['工作概览']],
       ['业务模块', ['基础资料', '销售管理', '出货管理', '仓储管理']],
     ]
   )

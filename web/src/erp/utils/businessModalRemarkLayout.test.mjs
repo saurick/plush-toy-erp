@@ -53,15 +53,20 @@ test('business modal non-item remarks stay on their own form row', () => {
   }
 })
 
-test('订单备注与附件使用共享宽窄布局，不挤入明细行', () => {
-  for (const file of lineItemRemarkContracts) {
+test('备注与附件使用共享宽窄布局，文件与操作保留在附件栏', () => {
+  const forms = [
+    ...lineItemRemarkContracts,
+    '../components/bom/BOMVersionForms.jsx',
+    '../components/shipments/ShipmentEditor.jsx',
+  ]
+  for (const file of forms) {
     const sections = sourceFor(file).match(/<BusinessFormSection\b[\s\S]*?<\/BusinessFormSection>/gu) || []
     const support = sections.find((block) => /title="备注与附件"/u.test(block))
     assert.ok(support, `${file}: missing remark and attachment section`)
     assert.match(support, /fieldLayout="support"/u)
     assert.match(support, /<Form\.Item\b[^>]*name="note"[^>]*label="备注"|<Form\.Item\b[^>]*label="备注"[^>]*name="note"/u)
     assert.doesNotMatch(support, /erp-line-item-field--note/u)
-    assert.match(support, /\{attachmentPanel\}/u)
+    assert.match(support, /<div className="erp-business-form-section__attachments">\{attachmentPanel\}<\/div>/u)
   }
   const styles = sourceFor('../components/business-list/businessFormSections.css')
   assert.match(styles, /\[data-field-layout='support'\]\s*\{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/u)

@@ -1,5 +1,6 @@
 import { ReloadOutlined } from '@ant-design/icons'
 import { Button, Space, Tag, Typography } from 'antd'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import { restoreCoverage } from '../../../config/devRecovery.mjs'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
 
@@ -40,19 +41,12 @@ function DrillStatusTag({ drill, stale }) {
 
 export function DrillRow({ drill, recommended, onOpen, stale }) {
   return (
-    <tr className="erp-dev-recovery-row" data-priority={drill.priority}>
+    <tr className="erp-dev-recovery-row" data-priority={drill.priority} {...recordRowAction((trigger) => onOpen(drill.key, trigger))}>
       <td>
         <Tag>{drill.priority}</Tag>
       </td>
       <th scope="row">
-        <Button
-          type="link"
-          className="erp-dev-recovery-drill-link"
-          aria-label={`查看${drill.title}要点`}
-          onClick={(event) => onOpen(drill.key, event.currentTarget)}
-        >
-          {drill.title}
-        </Button>
+        {drill.title}
         {recommended ? <Tag className="erp-dev-accent-tag">当前建议</Tag> : null}
       </th>
       <td>

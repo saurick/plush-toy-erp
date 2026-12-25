@@ -1,10 +1,10 @@
-import { Button, Space, Typography } from 'antd'
+import { Space, Typography } from 'antd'
 import { StatusTag, operationUpdateAction, issueText } from './shared.jsx'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
 
 const { Text } = Typography
 
-export function buildMigrationColumns({ setOperationDetail }) {
+export function buildMigrationColumns() {
   return [
     {
       title: '时间',
@@ -30,11 +30,7 @@ export function buildMigrationColumns({ setOperationDetail }) {
       dataIndex: 'kind',
       key: 'kind',
       width: 112,
-      render: (value, record) => (
-        <Button type="link" onClick={() => setOperationDetail(record)} aria-label="查看">
-          {value === 'migration' ? '数据库升级' : '后端重启'}
-        </Button>
-      ),
+      render: (value) => value === 'migration' ? '数据库升级' : '后端重启',
     },
     {
       title: '状态',
@@ -53,6 +49,12 @@ export function buildMigrationColumns({ setOperationDetail }) {
       render: (value, record) => (
         <Space direction="vertical" size={2}>
           <Text>{value}</Text>
+          {record.kind === 'migration' && record.plan && record.target?.pendingFiles > 0 && (
+            <Text type="secondary">
+              {record.plan.execution === 'automatic' ? '自动升级 · ' : record.plan.execution === 'review' ? '人工审查 · ' : ''}
+              {record.target.currentVersion || '初始版本'} → {record.target.latestVersion}（计划 {record.target.pendingFiles} 条）
+            </Text>
+          )}
           {record.issues.length > 0 ? (
             <Text
               type={

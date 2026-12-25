@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import {
@@ -72,11 +75,57 @@ test("Browser canonical shard only fans in isolated lane receipts", () => {
 });
 
 test("only the Node canonical shard installs cached Web dependencies", () => {
-  assert.match(source, /if \(shard === "node"\)/u);
   assert.match(
     source,
-    /\["--dir", "web", "install", "--frozen-lockfile", "--offline"\]/u,
+    /if \(shard === "node"\) \{\s*await runProcess\(\s*"bash",\s*\["scripts\/qa\/ci-pnpm-install\.sh"\]/u,
   );
+  for (const file of ["ci-node-test-lane", "ci-quality-stage-lane"]) {
+    const lane = readFileSync(new URL(`./${file}.mjs`, import.meta.url), "utf8");
+    assert.match(lane, /"bash",\s*\["scripts\/qa\/ci-pnpm-install\.sh"\]/u);
+    assert.doesNotMatch(lane, /"install", "--frozen-lockfile"/u);
+  }
+});
+
+test("offline installs wait only on busy slots and preserve failures", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "ci-pnpm-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const script = join(import.meta.dirname, "ci-pnpm-install.sh");
+  const helper = readFileSync(script, "utf8");
+  assert.match(helper, /for slot in 1 2; do/u);
+  assert.match(helper, /while \(\(SECONDS < 300\)\); do/u);
+  // Simulate util-linux on development hosts without flock.
+  writeFileSync(join(home, "flock"), [
+    "#!/bin/sh",
+    'test "$*" = "-w 0.2 -E 75 9" || exit 91',
+    'test -e /dev/fd/9 || exit 92',
+    'if mkdir "$HOME/first" 2>/dev/null; then exit 75; fi',
+    'exit "$LOCK_STATUS"',
+  ].join("\n"), { mode: 0o700 });
+  writeFileSync(join(home, "pnpm"), [
+    "#!/bin/sh",
+    'test -e /dev/fd/9 || exit 93',
+    'echo "install args=$*"',
+    'exit "$INSTALL_STATUS"',
+  ].join("\n"), { mode: 0o700 });
+  const run = (lock, install) => spawnSync("bash", [script], {
+    env: {
+      ...process.env,
+      HOME: home,
+      PATH: `${home}:${process.env.PATH}`,
+      LOCK_STATUS: String(lock),
+      INSTALL_STATUS: String(install),
+    },
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  const success = run(0, 0);
+  assert.equal(success.status, 0, success.stderr);
+  assert.match(success.stdout, /slot=2 waitSeconds=\d+/u);
+  assert.match(success.stdout, /install args=--dir web install --frozen-lockfile --offline\n$/u);
+  const failure = run(70, 0);
+  assert.equal(failure.status, 70);
+  assert.doesNotMatch(failure.stdout, /install args/u);
+  assert.equal(run(0, 75).status, 75);
 });
 
 test("Security uses the bounded audit-only retry wrapper", () => {

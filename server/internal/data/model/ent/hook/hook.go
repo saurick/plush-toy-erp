@@ -596,6 +596,18 @@ func (f ProductionWIPOutsourcingAllocationFunc) Mutate(ctx context.Context, m en
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ProductionWIPOutsourcingAllocationMutation", m)
 }
 
+// The PurchaseInvoiceCheckFunc type is an adapter to allow the use of ordinary
+// function as PurchaseInvoiceCheck mutator.
+type PurchaseInvoiceCheckFunc func(context.Context, *ent.PurchaseInvoiceCheckMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PurchaseInvoiceCheckFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.PurchaseInvoiceCheckMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PurchaseInvoiceCheckMutation", m)
+}
+
 // The PurchaseOrderFunc type is an adapter to allow the use of ordinary
 // function as PurchaseOrder mutator.
 type PurchaseOrderFunc func(context.Context, *ent.PurchaseOrderMutation) (ent.Value, error)

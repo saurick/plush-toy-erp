@@ -1262,6 +1262,10 @@ func (r *inventoryRepo) bomHeaderListQuery(filter biz.BOMHeaderFilter) *ent.BOMH
 	return query
 }
 
+func orderedBOMHeaders(query *ent.BOMHeaderQuery) *ent.BOMHeaderQuery {
+	return query.Order(ent.Desc(bomheader.FieldUpdatedAt), ent.Desc(bomheader.FieldID))
+}
+
 func (r *inventoryRepo) ListBOMHeaders(ctx context.Context, filter biz.BOMHeaderFilter) (_ []*biz.BOMHeader, _ int, resultErr error) {
 	defer func() { resultErr = mapInventoryPersistenceError(resultErr, biz.ErrBOMRecordConflict) }()
 	query := r.bomHeaderListQuery(filter)
@@ -1269,8 +1273,7 @@ func (r *inventoryRepo) ListBOMHeaders(ctx context.Context, filter biz.BOMHeader
 	if err != nil {
 		return nil, 0, err
 	}
-	rows, err := query.
-		Order(ent.Desc(bomheader.FieldUpdatedAt), ent.Desc(bomheader.FieldID)).
+	rows, err := orderedBOMHeaders(query).
 		Limit(filter.Limit).
 		Offset(filter.Offset).
 		All(ctx)

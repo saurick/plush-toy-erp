@@ -56,7 +56,7 @@ export function gitlabDeploymentEnvironment(targetKey) {
         : target.purpose === "customer-clean-acceptance"
           ? "testing"
           : "staging",
-    description: `${target.key}。执行检查与原始时间见工作台项目回执及 ${DEPLOYMENT_RECORD_PACKAGE}；历史补录的 GitLab 时间为登记时间，不是重新部署。`,
+    description: `${target.key}。执行检查与原始时间见控制台项目回执及 ${DEPLOYMENT_RECORD_PACKAGE}；历史补录的 GitLab 时间为登记时间，不是重新部署。`,
   };
 }
 

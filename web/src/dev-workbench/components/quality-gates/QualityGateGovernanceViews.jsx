@@ -9,12 +9,14 @@ import {
   Tag,
   Typography,
 } from 'antd'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import Table from '@/common/components/table/AppTable'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import { WorkbenchEmpty, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
-import { formatQualityGateDuration } from '../../config/devQualityGates.mjs'
+import { RULE_FILTERS, formatQualityGateDuration } from '../../config/devQualityGates.mjs'
 import {
   GOVERNANCE_FILTER_OPTIONS,
   GAP_RANGE_OPTIONS,
@@ -27,7 +29,7 @@ const { Paragraph, Text, Title } = Typography
 
 const profiles = { full: '完整', strict: '严格' }
 
-function renderGovernanceEvidence(row) {
+function renderGovernanceEvidence(row, catalog) {
   return (
     <Descriptions
       size="small"
@@ -37,8 +39,10 @@ function renderGovernanceEvidence(row) {
       { key: 'prevents', label: '防范风险', children: row.prevents },
       { key: 'trigger', label: '触发时机', children: row.trigger },
       { key: 'profiles', label: '适用范围', children: row.profiles.map((key) => profiles[key] || key).join('、') },
-      { key: 'duration', label: '耗时中位数', children: formatQualityGateDuration(row.statistics?.medianDurationMs) },
-      { key: 'advice', label: '调整建议', children: row.advice },
+      ...(catalog ? [] : [
+        { key: 'duration', label: '耗时中位数', children: formatQualityGateDuration(row.statistics?.medianDurationMs) },
+        { key: 'advice', label: '调整建议', children: row.advice },
+      ]),
       { key: 'blocks', label: '失败影响', children: row.blocks },
       ...(row.statistics?.enoughSamples ? [{ key: 'slower', label: '较慢运行参考', children: formatQualityGateDuration(row.statistics.slowerDurationMs) }] : []),
       { key: 'relationship', label: '与其他门禁关系', children: row.relationship },
@@ -48,7 +52,34 @@ function renderGovernanceEvidence(row) {
   )
 }
 
+export function GovernanceFilters({ catalog = false, values, onSearch, onFilter }) {
+  const narrow = !Grid.useBreakpoint().md
+  return (
+    <WorkbenchToolbar
+      className="erp-dev-quality-view-tools"
+      tools={narrow ? null : <Space size={12}><Text type="secondary">● 纳入检查</Text><Text type="secondary">— 不适用</Text></Space>}
+    >
+      <div className="erp-dev-quality-view-search">
+        <SearchInput
+          allowClear
+          value={values.q || ''}
+          placeholder="搜索门禁或风险"
+          searchHint="搜索门禁名称或风险"
+          onSearch={onSearch}
+        />
+      </div>
+      <FilterChipGroup
+        aria-label="门禁范围"
+        options={catalog ? RULE_FILTERS : GOVERNANCE_FILTER_OPTIONS}
+        value={values.filter}
+        onChange={onFilter}
+      />
+    </WorkbenchToolbar>
+  )
+}
+
 export function GovernanceView({
+  catalog = false,
   data,
   loading,
   error,
@@ -70,8 +101,9 @@ export function GovernanceView({
       width: narrow ? undefined : 144,
       render: (label, row) => (
         <>
-          <Button type="link" aria-haspopup="dialog" onClick={() => setSelectedKey(row.key)}>{label}</Button>
-          {narrow ? <div><Text type="secondary">{row.profiles.map((key) => profiles[key] || key).join(' · ')}</Text></div> : null}
+          <span>{label}</span>
+          {narrow && catalog ? <div>{row.prevents}<br />触发时机 · {row.trigger}<br />失败影响 · {row.blocks}</div> : null}
+          {narrow && !catalog ? <div><Text type="secondary">{row.profiles.map((key) => profiles[key] || key).join(' · ')}</Text></div> : null}
         </>
       ),
     },
@@ -100,7 +132,12 @@ export function GovernanceView({
         return <span className="erp-dev-quality-profile" data-included={included} role="img" aria-label={title} title={title}>{included ? '●' : '—'}</span>
       },
     })),
-    {
+    catalog ? {
+      title: '失败影响',
+      key: 'result',
+      dataIndex: 'blocks',
+      width: 190,
+    } : {
       title: '当前证据',
       key: 'result',
       width: 110,
@@ -118,36 +155,20 @@ export function GovernanceView({
 
   return (
     <WorkbenchSection flat className="erp-dev-quality-governance-view" aria-label="门禁目录结果">
-      <WorkbenchToolbar
-        className="erp-dev-quality-view-tools"
-        tools={narrow ? null : <Space size={12}><Text type="secondary">● 纳入检查</Text><Text type="secondary">— 不适用</Text></Space>}
-      >
-        <div className="erp-dev-quality-view-search">
-          <SearchInput
-            allowClear
-            value={values.q || ''}
-            placeholder="搜索门禁或风险"
-            searchHint="搜索门禁名称或风险"
-            onSearch={onSearch}
-          />
-        </div>
-        <FilterChipGroup
-          aria-label="门禁范围"
-          options={GOVERNANCE_FILTER_OPTIONS}
-          value={values.filter}
-          onChange={onFilter}
-        />
-      </WorkbenchToolbar>
       {loading && data ? <WorkbenchNotice tone="loading" title="正在刷新；以下为上次读取的门禁目录。" /> : null}
       {error ? <WorkbenchNotice tone="error" title="门禁目录读取失败" description={data ? '以下为上次读取，当前状态尚未核实。' : error} action={<Button onClick={onRetry}>重新读取</Button>} /> : null}
       <Table
         rowKey="key"
+        onRow={(row) => ({
+          ...recordRowAction(() => setSelectedKey(row.key)),
+          'aria-expanded': selected === row,
+        })}
         size="small"
         loading={loading && !data}
         pagination={false}
         dataSource={data?.rows || []}
-        columns={narrow ? columns.filter(({ key }) => key === 'label' || key === 'result') : columns}
-        scroll={narrow ? undefined : { x: 738 }}
+        columns={narrow ? columns.filter(({ key }) => key === 'label' || (catalog ? key in profiles : key === 'result')) : columns}
+        scroll={narrow ? undefined : { x: catalog ? 880 : 738 }}
         locale={{
           emptyText:
             loading || error ? (
@@ -158,24 +179,24 @@ export function GovernanceView({
                 title={data?.changedCount === 0 && values.filter === 'relevant' && !values.q
                   ? '当前没有待核对的改动' : '当前筛选下没有相关门禁'}
                 action={values.filter !== 'all' || values.q ? (
-                  <Button type="link" onClick={() => values.q ? onSearch('') : onFilter('all')}>
+                  <ToolbarButton onClick={() => values.q ? onSearch('') : onFilter('all')}>
                     {values.q ? '清除搜索' : '查看全部门禁'}
-                  </Button>
+                  </ToolbarButton>
                 ) : null}
               />
             ),
         }}
       />
-      <Drawer title={selected?.label || '门禁证据'} width={760} open={Boolean(selected)} onClose={() => setSelectedKey(null)} destroyOnHidden>
-        {selected ? renderGovernanceEvidence(selected) : null}
-      </Drawer>
+      <AppPanel key={selected?.key} title={selected?.label || '门禁证据'} width={760} open={Boolean(selected)} onClose={() => setSelectedKey(null)} destroyOnHidden>
+        {selected ? renderGovernanceEvidence(selected, catalog) : null}
+      </AppPanel>
 
       {data?.complexity?.length ? (
-        <details className="erp-dev-quality-complexity">
-          <summary>
+        <section className="erp-dev-quality-complexity">
+          <h3>
             门禁调整建议 · {data.complexity.length} 项
             <Text className="erp-dev-quality-complexity__signals" type="secondary">{[...new Set(data.complexity.map((item) => item.signal))].join('、')}</Text>
-          </summary>
+          </h3>
           <List
             dataSource={data.complexity}
             renderItem={(item) => (
@@ -202,7 +223,7 @@ export function GovernanceView({
               </List.Item>
             )}
           />
-        </details>
+        </section>
       ) : null}
     </WorkbenchSection>
   )
@@ -284,7 +305,7 @@ export function GapsView({ selectedKey, gateKey, onSelect, tools, data, loading,
                     <Text strong>{gate.label}</Text>
                     <Tag>{stale ? '上次读取 · 待核实' : COVERAGE_STATUS[gate.status]?.label || '待核实'}</Tag>
                     <Text>当前范围关联 {related.length} 类风险</Text>
-                    <Button type="link" size="small" onClick={() => onSelect(category.key)}>查看本风险全部门禁</Button>
+                    <ToolbarButton size="small" onClick={() => onSelect(category.key)}>查看本风险全部门禁</ToolbarButton>
                   </Space>
                   <Space wrap>
                     {related.map((row) => (
@@ -300,20 +321,20 @@ export function GapsView({ selectedKey, gateKey, onSelect, tools, data, loading,
                   </Space>
                 </div>
               ) : null}
-              <details className="erp-dev-reading-section">
-                <summary>风险证据清单 · {category.evidence.length} 项</summary>
+              <section className="erp-dev-reading-section">
+                <h3>风险证据清单 · {category.evidence.length} 项</h3>
                 <ul>
                   {category.evidence.map((item) => <li key={item}>{item}</li>)}
                 </ul>
-              </details>
+              </section>
             </section>
           </>
         ) : null}
         {data?.boundaries.length ? (
-          <details className="erp-dev-quality-boundary">
-            <summary>证据边界</summary>
+          <section className="erp-dev-quality-boundary">
+            <h3>证据边界</h3>
             <ul>{data.boundaries.map((item) => <li key={item}>{item}</li>)}</ul>
-          </details>
+          </section>
         ) : null}
       </WorkbenchSection>
     </WorkbenchSection>

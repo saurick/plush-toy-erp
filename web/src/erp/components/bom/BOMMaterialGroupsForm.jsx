@@ -1,6 +1,6 @@
 import React, { useEffect, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, Dropdown, Form, Input, Popconfirm, Popover } from 'antd'
+import { Button, Form, Input, Popconfirm, Popover } from 'antd'
 import {
   CloseOutlined,
   DownOutlined,
@@ -8,6 +8,7 @@ import {
   PlusOutlined,
   RightOutlined,
 } from '@ant-design/icons'
+import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
 import SearchInput, { SEARCH_ICON } from '@/common/components/SearchInput.jsx'
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
 import useBusinessLineItemGroups from '../business-list/useBusinessLineItemGroups.js'
@@ -41,6 +42,8 @@ import {
   BOM_PART_FIELDS,
   groupBOMMaterials,
   bindBOMMaterialReference,
+  canLeaveBOMLossBlank,
+  isValidBOMDraftLoss,
   getBOMUsage,
   bomLossRateToPercent,
   bomPercentToLossRate,
@@ -56,7 +59,7 @@ const blankPart = (source = {}) => ({
   material_id: source.material_id,
   unit_id: source.unit_id,
   quantity: '',
-  loss_rate: '0',
+  loss_rate: null,
   position: '',
   piece_count: '',
   process_base: '',
@@ -64,7 +67,7 @@ const blankPart = (source = {}) => ({
   note: '',
 })
 
-function LossRateInput({ value, onChange, ...props }) {
+function LossRateInput({ value, onChange, allowBlank, ...props }) {
   const [text, setText] = useState(() => bomLossRateToPercent(value))
   const emitted = useRef()
   useEffect(() => {
@@ -77,8 +80,9 @@ function LossRateInput({ value, onChange, ...props }) {
       onChange={(event) => {
         const raw = event.target.value
         setText(raw)
-        const rate = bomPercentToLossRate(raw)
-        emitted.current = rate ?? `invalid:${raw}`
+        emitted.current = allowBlank && raw === ''
+          ? null
+          : bomPercentToLossRate(raw) ?? `invalid:${raw}`
         onChange(emitted.current)
       }}
     />
@@ -171,13 +175,9 @@ function BOMSelectionScope({ children }) {
   return children({ selection, setSelection })
 }
 
-// 选中对象变化只刷新前后两组。校验只在折叠状态需要变化时刷新组内控件。
-function BOMGroupRows({ renderGroup, errors, collapsed, ...props }) {
-  const folded = React.useSyncExternalStore(
-    errors.subscribe,
-    () => collapsed && props.group.indexes.length > 1 && !errors.getSnapshot().has(props.group.key)
-  )
-  return renderGroup({ ...props, folded })
+// 选中对象变化只刷新前后两组。
+function BOMGroupRows({ renderGroup, ...props }) {
+  return renderGroup(props)
 }
 
 const BOMGroup = React.memo(BOMGroupRows)
@@ -377,7 +377,7 @@ export default function BOMMaterialGroupsForm({
 }) {
   const split = useBusinessSplit()
   const navigation = useContext(BusinessFormSectionContext)
-  const [collapsed, setCollapsed] = useState(new Set())
+  const [collapsed, setCollapsed] = useState(() => new Set())
   const rootRef = useRef(null)
   const formDraft = useContext(BusinessFormDraftContext)
   // Group structure changes on material/unit selection or row insertion/removal.
@@ -400,6 +400,17 @@ export default function BOMMaterialGroupsForm({
     [attachDisclosure]
   )
   const { errors } = disclosure
+  const multiPartGroups = groups.filter((group) => group.indexes.length > 1)
+  const hasFolded = multiPartGroups.some((group) => collapsed.has(group.key))
+  // 校验失败后保持部位可见，避免修正最后一个错误时输入框突然消失。
+  useEffect(() => errors.subscribe(() => {
+    const invalid = errors.getSnapshot()
+    if (!invalid.size) return
+    setCollapsed((current) => {
+      if (![...current].some((key) => invalid.has(key))) return current
+      return new Set([...current].filter((key) => !invalid.has(key)))
+    })
+  }), [errors])
   const expand = (key) =>
     setCollapsed((current) => {
       if (!current.has(key)) return current
@@ -649,9 +660,10 @@ export default function BOMMaterialGroupsForm({
         {group.indexes.map((itemIndex, partIndex) => {
           const partField = fields[itemIndex]
           const source = items[itemIndex]?._import_source
+          const allowBlankLoss = canLeaveBOMLossBlank(items[itemIndex])
           const selectObject = (event) => {
             if (!canEdit || !event.currentTarget.contains(event.target)) return
-            if (event.target.closest('[data-bom-material-create-trigger]')) return
+            if (event.target.closest('[data-bom-material-create-trigger], [data-bom-parts-toggle]')) return
             const materialCell = event.target.closest?.('.erp-bom-material-cell')
             const type = materialCell ? 'material' : 'part'
             const key = materialCell ? field.key : partField.key
@@ -766,18 +778,16 @@ export default function BOMMaterialGroupsForm({
                         <Button
                           type="text"
                           size="small"
+                          data-bom-parts-toggle=""
                           disabled={false}
                           aria-label={`${folded ? '展开' : '收起'}第 ${numbers.get(index)} 行物料的部位`}
                           aria-expanded={!folded}
                           icon={folded ? <RightOutlined /> : <DownOutlined />}
                           onClick={() => {
-                            if (errors.getSnapshot().has(group.key))
-                              { return message.warning('请先修改本组的错误') }
-                            if (folded) expand(group.key)
-                            else {
-                              if (selection?.type === 'part') setSelection(null)
-                              setCollapsed(new Set([...collapsed, group.key]))
-                            }
+                            if (folded) return expand(group.key)
+                            if (errors.getSnapshot().has(group.key)) return message.warning('请先修改本组的错误')
+                            if (selection?.type === 'part' && selection.key !== field.key) setSelection(null)
+                            setCollapsed((current) => new Set(current).add(group.key))
                           }}
                         />
                         <BOMMaterialTotals indexes={group.indexes} unit={unit} />
@@ -855,13 +865,11 @@ export default function BOMMaterialGroupsForm({
                           ? [
                               {
                                 validator: async (_, value) => {
-                                  if (
-                                    parseBOMSourceNumber(value) === null ||
-                                    (key === 'quantity' && !parseBOMSourceNumber(value)?.units)
-                                  ) {
-                                    throw new Error(
-                                      key === 'quantity' ? '填写正数用量' : '填写有效损耗'
-                                    )
+                                  if (key === 'quantity' && !parseBOMSourceNumber(value)?.units) {
+                                    throw new Error('填写正数用量')
+                                  }
+                                  if (key === 'loss_rate' && !isValidBOMDraftLoss(value, allowBlankLoss)) {
+                                    throw new Error('填写有效损耗')
                                   }
                                 },
                               },
@@ -871,6 +879,7 @@ export default function BOMMaterialGroupsForm({
                     >
                       {key === 'loss_rate' ? (
                         <LossRateInput
+                          allowBlank={allowBlankLoss}
                           size="small"
                           disabled={!canEdit}
                           aria-label={`${PART_LABELS[column]} ${itemIndex + 1}`}
@@ -1024,35 +1033,25 @@ export default function BOMMaterialGroupsForm({
                     ) : null}
                     {actions}
                     <BOMSearch find={(query) => find(query, selectedIndex)} />
-                    <Dropdown
-                      trigger={['click']}
-                      menu={{
-                        items: [
-                          { key: 'expand', label: '展开全部部位', onClick: () => setCollapsed(new Set()) },
-                          {
-                            key: 'collapse',
-                            label: '收起多部位',
-                            onClick: () => {
-                              if (target?.type === 'part') clearSelection()
-                              setCollapsed(
-                                new Set(
-                                  groups
-                                    .filter((group) => group.indexes.length > 1 && !errors.getSnapshot().has(group.key))
-                                    .map((group) => group.key)
-                                )
-                              )
-                            },
-                          },
-                          ...(onShowFormat && canEdit
-                            ? [{ key: 'format', label: '查看 Excel 格式', onClick: onShowFormat }]
-                            : []),
-                        ],
-                      }}
-                    >
-                      <Button disabled={false}>
-                        更多
+                    {multiPartGroups.length > 0 ? (
+                      <Button
+                        disabled={false}
+                        onClick={() => {
+                          if (hasFolded) return setCollapsed(new Set())
+                          const keys = new Set(multiPartGroups
+                            .filter((group) => !errors.getSnapshot().has(group.key))
+                            .map((group) => group.key))
+                          if (!keys.size) return message.warning('请先修改物料组的错误')
+                          if (target?.type === 'part' && keys.has(target.group.key) && target.index !== target.group.indexes[0]) {
+                            clearSelection()
+                          }
+                          setCollapsed(keys)
+                        }}
+                      >
+                        {hasFolded ? '展开全部部位' : '收起多部位'}
                       </Button>
-                    </Dropdown>
+                    ) : null}
+                    {onShowFormat && canEdit ? <Button onClick={onShowFormat}>查看 Excel 格式</Button> : null}
                   </BusinessLineItemsHeader>
                   {fields.length === 0 ? (
                     <BusinessLineItemsEmpty>先添加一种物料，再填写它的部位和用量</BusinessLineItemsEmpty>
@@ -1104,7 +1103,9 @@ export default function BOMMaterialGroupsForm({
                               '详情',
                             ].map((label) => (
                               <th key={label} scope="col">
-                                {label}
+                                {label === '损耗 %' ? (
+                                  <BusinessHelpLabel pageKey="material-bom" itemKey="loss-rate" label={label} />
+                                ) : label}
                               </th>
                             ))}
                           </tr>
@@ -1117,8 +1118,7 @@ export default function BOMMaterialGroupsForm({
                             renderGroup={renderGroup}
                             selection={target?.group === group ? selection : null}
                             setSelection={setSelection}
-                            errors={errors}
-                            collapsed={collapsed.has(group.key)}
+                            folded={group.indexes.length > 1 && collapsed.has(group.key)}
                           />
                         ))}
                       </table>

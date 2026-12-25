@@ -30,7 +30,7 @@ export function restrictEvidenceWrites(request, response, next) {
   const retired = /^\/__dev\/api\/(?:customer-import\/dry-run|customer-config\/(?:drafts|runtime-manifest|release-readiness))\/?$/u.test(pathname)
   if (!retired && (!reports || (['GET', 'HEAD'].includes(request.method) && !pathname.endsWith('/session')))) return next()
   response.writeHead(403, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-  response.end(JSON.stringify({ status: 'blocked', message: '工作台只查阅验证记录。提交结果由 GitLab CI 提供，本机检查通过项目正式入口执行。' }))
+  response.end(JSON.stringify({ status: 'blocked', message: '控制台只查阅验证记录。提交结果由 GitLab CI 提供，本机检查通过项目正式入口执行。' }))
 }
 
 export const DEV_WORKBENCH_SERVE_PLUGIN_NAMES = Object.freeze([

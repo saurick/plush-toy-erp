@@ -1,3 +1,4 @@
+import { expect } from 'playwright/test'
 import { fileURLToPath } from 'node:url'
 import {
   buildQualityGateGapAnalysis,
@@ -62,6 +63,7 @@ export function createDevQualityGateLayoutScenarios({
           writes: 0,
         }
         states.set(page, state)
+        await page.route('**/__dev/api/qa/business-chain-audit', (route) => route.fulfill({ json: { batches: [] } }))
         await page.route('**/__dev/api/qa/coverage{,/snapshot}', (route) => route.fulfill({ json: { status: 'missing' } }))
         await installDiagnosticPlan(page, state)
         await page.route('**/__dev/api/qa/quality-gates**', async (route) => {
@@ -83,6 +85,7 @@ export function createDevQualityGateLayoutScenarios({
             return route.fulfill({ status: 503, body: '{}' })
           }
           const summary = createQualityGateStyleSummary(state.mode)
+          Object.assign(summary.browserEnvironment, state.browserEnvironment)
           if (state.historyCount) {
             summary.operations = Array.from({ length: state.historyCount }, (_, index) => ({
               ...summary.operations[index % summary.operations.length],
@@ -138,7 +141,7 @@ export function createDevQualityGateLayoutScenarios({
       },
       verify: async (page) => {
         const state = states.get(page)
-        const refreshButton = page.getByRole('button', { name: /刷新门禁状态$/u })
+        const refreshButton = page.locator('.erp-dev-page-header__tools').getByRole('button', { name: /刷新门禁状态$/u })
         const menu = page.locator('nav.erp-dev-workspace-nav')
         const openGaps = async () => {
           await menu.getByRole('link', { name: '质量验证', exact: true }).click()
@@ -162,7 +165,8 @@ export function createDevQualityGateLayoutScenarios({
             `${selector} should be fully visible in the first screen: ${JSON.stringify(box)}`
           )
         }
-        const overview = page.getByRole('region', { name: '本机诊断概览', exact: true })
+        const overview = page.getByRole('region', { name: '当前质量门禁上下文', exact: true })
+        const plan = page.getByRole('region', { name: '本次选测', exact: true })
         const verifyReadOnly = async () => {
           await overview.waitFor()
           assert.equal(await page.getByText('手动干预', { exact: true }).count(), 0)
@@ -183,14 +187,14 @@ export function createDevQualityGateLayoutScenarios({
         const verifyRunRecovery = async () => {
           state.mode = 'running'
           await refresh()
-          await overview.getByText('诊断进行中', { exact: true }).waitFor()
+          await page.locator('.erp-dev-quality-operation .ant-progress').waitFor()
           await openDetails()
           await seeDetails()
           await page.locator('.erp-dev-quality-operation .ant-progress').waitFor()
           await page.locator('.erp-dev-quality-operation').getByText('预计剩余', { exact: true }).waitFor()
           await verifyReadOnly()
           state.mode = 'failed'
-          await overview.getByText('本次诊断未通过', { exact: true }).waitFor()
+          await page.locator('.erp-dev-quality-operation [role="alert"]').waitFor()
           await page.locator('.erp-dev-quality-operation [role="alert"]').waitFor()
           assert.equal(await page.locator('.erp-dev-quality-flow__step').count(), 13)
           await page.keyboard.press('Escape')
@@ -207,25 +211,50 @@ export function createDevQualityGateLayoutScenarios({
           await page.getByText('暂无诊断记录。', { exact: true }).waitFor()
           assert.equal(await page.getByRole('button', { name: '诊断详情' }).count(), 0)
           assert.equal(await page.getByText('质量门禁状态读取失败', { exact: true }).count(), 0)
-          await overview.getByText(/如需执行完整诊断，Codex 会在会话中单独请求授权/u).waitFor()
-          await overview.getByRole('button', { name: '查看选测范围', exact: true }).click()
-          await overview.getByText('本地完整门禁', { exact: true }).waitFor()
+          await verifyReadOnly()
+          await menu.getByRole('link', { name: '改动核对', exact: true }).click()
+          await plan.getByText(/如需执行完整诊断，Codex 会在会话中单独请求授权/u).waitFor()
+          await plan.getByText('本地完整门禁', { exact: true }).waitFor()
+          await page.goBack()
           await verifyReadOnly()
         }
-        await expectHeading(page, '质量门禁')
-        await page.getByRole('tab', { name: '本地检查', exact: true }).waitFor()
-        assert.equal(await page.getByRole('tab', { name: '本地检查', exact: true }).getAttribute('aria-selected'), 'true')
+        await expectHeading(page, '执行与证据')
+        await page.getByRole('tab', { name: '诊断记录', exact: true }).waitFor()
+        assert.equal(await page.getByRole('tab', { name: '诊断记录', exact: true }).getAttribute('aria-selected'), 'true')
         assert.match(await page.locator('[aria-label="执行与报告来源"]').innerText(), /本地开发机/u)
         await verifyReadOnly()
         await page.locator('.erp-dev-quality-operation [role="alert"]').waitFor()
         const sourceURL = page.url()
-        const selection = overview.getByRole('button', { name: '查看选测范围' })
-        await selection.click()
-        await overview.getByRole('group', { name: '本次选测分布' }).getByText('页面与浏览器', { exact: true }).waitFor()
-        await overview.getByRole('button', { name: '收起选测范围' }).click()
+        await menu.getByRole('link', { name: '改动核对', exact: true }).click()
+        await plan.getByRole('group', { name: '本次选测分布' }).getByText('页面与浏览器', { exact: true }).waitFor()
+        assert.equal(await plan.locator('details,[aria-expanded="false"]').count(), 0)
+        const refreshOverview = page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '刷新本次验证', exact: true })
+        await refreshOverview.and(page.locator('.ant-btn-loading')).waitFor({ state: 'hidden' })
+        const sources = ['/quality-gates/gaps', '/business-chain-audit', '/coverage', '/quality-gates', '/testing/plan']
+        state.localGate = 'full'
+        await Promise.all([
+          ...sources.map((path) => page.waitForRequest((request) =>
+            request.method() === 'GET' && new URL(request.url()).pathname === `/__dev/api/qa${path}`)),
+          refreshOverview.click(),
+        ])
+        const breakdown = plan.getByRole('group', { name: '本次选测分布' })
+        await breakdown.getByText('本地完整门禁', { exact: true }).waitFor()
+        assert.equal(await breakdown.getByText('页面与浏览器', { exact: true }).count(), 0)
+        state.localGate = 'focused'
+        const helpButton = plan.getByRole('button', { name: '诊断说明', exact: true })
+        await helpButton.click()
+        const helpDrawer = page.getByRole('dialog', { name: '诊断说明', exact: true })
+        await helpDrawer.getByText(/Codex.*会话.*授权/u).waitFor()
+        await helpDrawer.getByText('静态工作原理，不代表当前运行状态', { exact: true }).waitFor()
+        await assertNoHorizontalOverflow(page, 'diagnostic scope and database guide')
+        await helpDrawer.locator('.app-panel-close').click()
+        await helpDrawer.waitFor({ state: 'hidden' })
+        await page.waitForFunction((button) => document.activeElement === button, await helpButton.elementHandle())
+        await page.goBack()
+        await page.locator('.erp-dev-quality-operation [role="alert"]').waitFor()
         for (const width of [1920, 1280, 1024, 800]) {
           await page.setViewportSize({ width, height: 720 })
-          await inFirstScreen('.erp-dev-quality-summary')
+          await inFirstScreen('.erp-dev-quality-context')
           await inFirstScreen('.erp-dev-quality-operation')
           await assertNoHorizontalOverflow(page, `本机诊断 ${width}`)
         }
@@ -245,31 +274,23 @@ export function createDevQualityGateLayoutScenarios({
         await rail.first().click()
         const phase = page.getByRole('dialog').filter({ has: page.locator('.erp-dev-quality-flow__details') })
         await phase.waitFor()
-        await phase.locator('.ant-drawer-close').click()
+        await phase.locator('.app-panel-close').click()
         await phase.waitFor({ state: 'hidden' })
         await seeDetails()
         const stages = page.locator('.erp-dev-quality-flow__step')
         assert.equal(await stages.count(), 13)
         assert.equal(await stages.last().isVisible(), true, '阶段直接展示，不依赖整体展开')
-        await stages.first().getByRole('button').click()
+        assert.equal(await stages.getByRole('button').count(), 0)
+        await stages.first().press('Enter')
         const stageDrawer = page.getByRole('dialog').filter({ has: page.locator('.erp-dev-quality-flow__details') })
         await stageDrawer.getByText(/来源：正式.*runner/u).waitFor()
         await assertNoHorizontalOverflow(page, 'stage receipt drawer')
-        await stageDrawer.locator('.ant-drawer-close').click()
+        await stageDrawer.locator('.app-panel-close').click()
         await stageDrawer.waitFor({ state: 'hidden' })
         const technicalDrawer = page.getByRole('dialog', { name: '诊断详情' })
         await technicalDrawer.getByText('工作区指纹', { exact: true }).waitFor()
-        await technicalDrawer.locator('.ant-drawer-close').click()
+        await technicalDrawer.locator('.app-panel-close').click()
         await technicalDrawer.waitFor({ state: 'hidden' })
-        const helpButton = overview.getByRole('button', { name: '诊断说明', exact: true })
-        await helpButton.click()
-        const helpDrawer = page.getByRole('dialog', { name: '诊断说明', exact: true })
-        await helpDrawer.getByText(/Codex.*会话.*授权/u).waitFor()
-        await helpDrawer.getByText('静态工作原理，不代表当前运行状态', { exact: true }).waitFor()
-        await assertNoHorizontalOverflow(page, 'diagnostic scope and database guide')
-        await helpDrawer.locator('.ant-drawer-close').click()
-        await helpDrawer.waitFor({ state: 'hidden' })
-        await page.waitForFunction((button) => document.activeElement === button, await helpButton.elementHandle())
         await verifyReadOnly()
 
         state.mode = 'history'
@@ -277,33 +298,35 @@ export function createDevQualityGateLayoutScenarios({
         await refresh()
         await page.getByText(/当前工作区没有匹配的诊断记录/u).waitFor()
         const history = page.locator('.erp-dev-quality-history')
-        assert.equal(await history.locator('table').isVisible(), false)
-        await history.locator('summary').click()
+        await history.locator('table').waitFor()
+        assert.equal(await history.locator('summary').count(), 0)
         const historyRows = history.locator('.ant-table-row')
         const openReceipt = history.getByRole('button', { name: '查看诊断回执', exact: true })
-        assert(await openReceipt.isDisabled())
+        assert.equal(await openReceipt.count(), 0)
+        assert.equal(await historyRows.getByRole('radio').count(), 0)
         assert.equal(await history.locator('.erp-business-operation-panel').count(), 0)
         const table = history.locator('.ant-table-content')
         assert(await table.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), '最近诊断的时间、结果和耗时应同时可见')
         assert.equal(await historyRows.count(), 5, '默认只显示最近 5 条，分页保留所有记录')
-        await historyRows.first().getByRole('button', { name: '严格诊断', exact: true }).click()
+        assert.equal(await historyRows.locator('.erp-dev-quality-duration i').count(), 5, '历史耗时可同列对照')
+        assert.equal(await historyRows.getByRole('button').count(), 0)
+        await historyRows.first().getByText('严格诊断', { exact: true }).click()
         const historyDrawer = page.getByRole('dialog', { name: '历史诊断回执', exact: true })
         await historyDrawer.getByText('工作区指纹', { exact: true }).waitFor()
-        await historyDrawer.locator('.ant-drawer-close').click()
+        await historyDrawer.locator('.app-panel-close').click()
         await historyDrawer.waitFor({ state: 'hidden' })
         await verifyReadOnly()
-        await historyRows.first().getByRole('radio').check()
-        await openReceipt.click()
+        await historyRows.first().press('Enter')
         await historyDrawer.getByText('工作区指纹', { exact: true }).waitFor()
         await page.keyboard.press('Escape')
         await historyDrawer.waitFor({ state: 'hidden' })
-        await history.getByRole('button', { name: '清空已选' }).click()
-        assert(await openReceipt.isDisabled())
-        await historyRows.first().getByRole('radio').check()
+        await expect(historyRows.first()).toBeFocused()
+        await expect(history.locator('tr[aria-selected="true"]')).toHaveCount(0)
         const firstPageTime = await historyRows.first().locator('time').first().getAttribute('datetime')
         await page.locator('.erp-dev-quality-history .ant-pagination-item-2').click()
         assert.equal(await historyRows.count(), 5)
-        assert(await openReceipt.isDisabled(), '翻页清空已选诊断')
+        await expect(history.locator('tr[aria-selected="true"]')).toHaveCount(0)
+        await expect(historyDrawer).toBeHidden()
         assert.notEqual(await historyRows.first().locator('time').first().getAttribute('datetime'), firstPageTime)
         await page.locator('.erp-dev-quality-history .ant-pagination-item-3').click()
         assert.equal(await historyRows.count(), 2)
@@ -334,13 +357,14 @@ export function createDevQualityGateLayoutScenarios({
           await verifyReadOnly()
           state.mode = 'failed'
           await refresh()
-          await overview.getByText('本次诊断未通过', { exact: true }).waitFor()
+          await page.locator('.erp-dev-quality-operation [role="alert"]').waitFor()
           await verifyReadOnly()
           await page.setViewportSize({ width: 1920, height: 1080 })
           return
         }
 
-        const qualityViews = '[role="tablist"][aria-label="质量门禁视图"]'
+        await menu.getByRole('link', { name: '改动核对', exact: true }).click()
+        const qualityViews = '[role="tablist"][aria-label="改动核对视图"]'
         const verifyQualityViewMotion = async (name) => {
           const tab = page.locator(qualityViews).getByRole('tab', { name, exact: true })
           const index = await tab.evaluate((item) =>
@@ -348,19 +372,22 @@ export function createDevQualityGateLayoutScenarios({
           )
           await verifySlidingMotion(page, assert, qualityViews, index)
         }
-        await verifyQualityViewMotion('门禁规则')
+        await page.getByRole('tab', { name: '风险与缺口', exact: true }).click()
+        await page.locator('.erp-dev-quality-coverage').waitFor()
+        await verifyQualityViewMotion('门禁证据')
         await page
           .locator('.erp-dev-quality-governance-view .ant-table-row')
           .first()
           .waitFor()
         await inFirstScreen('.erp-dev-quality-view-tools')
-        const header = page.getByRole('tablist', { name: '门禁规则内容', exact: true })
+        const header = page.getByRole('tablist', { name: '门禁证据分类', exact: true })
         const info = page.getByRole('button', { name: '工作区判断依据', exact: true })
         const stateLabel = page.getByRole('region', { name: '当前质量门禁上下文' })
         await stateLabel.getByRole('alert').waitFor()
         const tabsBox = await header.boundingBox()
         const refreshBox = await refreshButton.boundingBox()
-        assert(Math.abs(tabsBox.y - refreshBox.y) < 5, '刷新动作与视图导航同行')
+        const searchBox = await page.getByRole('button', { name: '打开全局搜索' }).boundingBox()
+        assert(Math.abs(searchBox.y - refreshBox.y) < 1 && refreshBox.y + refreshBox.height < tabsBox.y, '刷新与全局搜索同行，位于门禁分类上方')
         assert.equal(await page.locator('.erp-dev-quality-status-banner').count(), 0, '保留当前异常结论，长解释不占正文')
         const tableTop = (await page.locator('.erp-dev-quality-governance-view table').first().boundingBox()).y
         assert(tableTop < 180, `门禁目录在首屏紧接筛选，表头距页面顶部 ${tableTop}px`)
@@ -405,16 +432,17 @@ export function createDevQualityGateLayoutScenarios({
         await page.getByRole('group', { name: '门禁范围' }).getByRole('button', { name: '全部门禁', pressed: true }).waitFor()
         await page.waitForURL((url) => url.searchParams.get('filter') === 'all')
         const gateRows = page.locator('.erp-dev-quality-governance-view .ant-table-row')
-        const gateLabel = await gateRows.first().getByRole('button').innerText()
+        const gateLabel = await gateRows.first().getByRole('cell').first().innerText()
         await search.fill(gateLabel)
         await search.press('Enter')
         await page.waitForURL((url) => url.searchParams.get('q') === gateLabel)
         const gateRow = gateRows.filter({ has: page.getByRole('cell', { name: gateLabel, exact: true }) })
-        await gateRow.getByRole('button', { name: gateLabel, exact: true }).click()
+        assert.equal(await gateRows.getByRole('button').count(), 0)
+        await gateRow.getByRole('cell').last().click()
         const gateDrawer = page.getByRole('dialog', { name: gateLabel, exact: true })
         await gateDrawer.getByText('调整条件', { exact: true }).waitFor()
         await assertNoHorizontalOverflow(page, 'governance evidence drawer')
-        await gateDrawer.locator('.ant-drawer-close').click()
+        await gateDrawer.locator('.app-panel-close').click()
         await gateDrawer.waitFor({ state: 'hidden' })
         assert.equal(await search.inputValue(), gateLabel, '关闭门禁依据后保留原查询')
         assert.equal(await gateRow.isVisible(), true)
@@ -458,8 +486,7 @@ export function createDevQualityGateLayoutScenarios({
           .getByRole('button', { name: '重新读取', exact: true }).click()
         await page.getByText('门禁目录读取失败', { exact: true }).waitFor({ state: 'hidden' })
         await gateRows.first().waitFor()
-        await verifyQualityViewMotion('本机诊断')
-        await openGaps()
+        await verifyQualityViewMotion('风险与缺口')
         await page.getByText('当前没有待核对的改动', { exact: true }).waitFor()
         assert.equal(
           await page
@@ -476,7 +503,7 @@ export function createDevQualityGateLayoutScenarios({
         assert.equal(new URL(page.url()).searchParams.get('range'), 'staged')
         await menu.getByRole('link', { name: '质量验证', exact: true }).click()
         await menu.getByRole('link', { name: '质量门禁', exact: true }).click()
-        await page.getByRole('tab', { name: '本机诊断', selected: true }).waitFor()
+        await page.getByRole('tab', { name: '门禁目录', selected: true }).waitFor()
         await page.getByRole('link', { name: 'GitLab 流水线', exact: true }).waitFor()
         assert.equal(await page.getByRole('button', { name: '重新读取 CI' }).count(), 0)
         await page.goBack()
@@ -523,9 +550,8 @@ export function createDevQualityGateLayoutScenarios({
         assert.equal(await cross.count(), 0)
         const detail = page.locator('.erp-dev-quality-gap-category').first()
         await detail.getByRole('heading', { name: await firstRisk.innerText(), exact: true }).waitFor()
-        const evidence = detail.locator('details.erp-dev-reading-section')
-        assert.equal(await evidence.locator('ul').isVisible(), false)
-        await evidence.locator('summary').click()
+        const evidence = detail.locator('section.erp-dev-reading-section').filter({ hasText: '风险证据清单' })
+        assert.equal(await evidence.locator('ul').isVisible(), true)
         await evidence.locator('li').first().waitFor()
         assert.equal(await detail.getByRole('button', { name: /跨会话|Codex|GPT|复制命令/u }).count(), 0)
         await assertNoHorizontalOverflow(page, 'risk evidence')
@@ -539,7 +565,7 @@ export function createDevQualityGateLayoutScenarios({
 
         await menu.getByRole('link', { name: '质量验证', exact: true }).click()
         await menu.getByRole('link', { name: '质量门禁', exact: true }).click()
-        await page.getByRole('tab', { name: '本机诊断', exact: true }).click()
+        await page.goto(sourceURL)
         await verifyReadOnly()
         await verifyRunRecovery()
       },
@@ -558,18 +584,56 @@ export function createDevQualityGateLayoutScenarios({
         Object.assign(states.get(page), { mode: 'history', localGate: 'full' })
       },
       verify: async (page) => {
-        await page.getByText('涉及完整验证', { exact: true }).waitFor()
+        assert.equal(await page.getByRole('region', { name: '本次选测' }).count(), 0)
         await page.getByText(/当前工作区没有匹配的诊断记录/u).waitFor()
         assert.equal(await page.getByRole('region', { name: '本次诊断结果' }).count(), 0)
-        const history = page.locator('details.erp-dev-quality-history')
-        assert.equal(await history.locator('table').isVisible(), false)
-        await history.locator('summary').press('Enter')
+        const environment = page.getByRole('region', { name: '浏览器测试环境' })
+        await environment.getByText('150.0.1234.5', { exact: true }).waitFor()
+        assert.equal(await environment.getByText('暂无记录', { exact: true }).count(), 2)
+        const report = { recordedAt: '2026-08-09T07:00:00.000Z', playwrightVersion: '1.60.0', selectedCount: 2, failed: 0, passed: 1 }
+        const refreshEnvironment = async (browserEnvironment) => {
+          states.get(page).browserEnvironment = browserEnvironment
+          await Promise.all([
+            page.waitForResponse('**/__dev/api/qa/quality-gates'),
+            page.getByRole('button', { name: /刷新门禁状态$/u }).click(),
+          ])
+        }
+        await refreshEnvironment({
+          installedPlaywright: '1.59.0',
+          chromiumRun: { ...report, browserVersion: '149.0.1234.5' },
+          chromeRun: { ...report, browserVersion: '147.0.1234.6', failed: 1 },
+        })
+        await environment.getByText('未完成', { exact: true }).waitFor()
+        await environment.getByText('未通过', { exact: true }).waitFor()
+        assert.equal(await environment.getByText(/与锁定版本不符/u).count(), 2)
+        await environment.getByText('与当前安装版本不同').waitFor()
+        assert.equal(await environment.locator('time').count(), 2)
+        await assertNoHorizontalOverflow(page, '浏览器版本差异')
+        await refreshEnvironment({
+          chromiumRun: 'invalid',
+          chromeRun: { ...report, browserVersion: '148.0.1234.6', passed: 2 },
+        })
+        await environment.getByText(/报告无效/u).waitFor()
+        await environment.getByText('通过', { exact: true }).waitFor()
+        assert.doesNotMatch(await environment.innerText(), /版本不符|未通过|未完成|与当前安装版本不同/u)
+        const history = page.locator('section.erp-dev-quality-history')
         await history.locator('table').waitFor()
-        await history.locator('summary').press('Space')
-        await history.locator('table').waitFor({ state: 'hidden' })
+        assert.equal(await history.locator('summary,details').count(), 0)
+        await history.locator('tbody .ant-table-row').first().waitFor()
         assert.equal(await page.getByText('手动干预', { exact: true }).count(), 0)
         assert.equal(states.get(page).writes + states.get(page).sessions, 0)
         await assertNoHorizontalOverflow(page, '本机诊断历史与缺证')
+        await page.goto(new URL('/__dev/testing?view=archive&section=diagnostics', page.url()).href)
+        const receipt = page.getByRole('link', { name: '查看诊断回执', exact: true })
+        await receipt.click()
+        const detail = page.getByRole('dialog', { name: '执行与证据', exact: true })
+        await detail.getByText(/^记录版本 /u).waitFor()
+        assert.equal(await page.getByRole('dialog').count(), 1, '指定诊断回执直接显示在阅读栏')
+        assert.equal(await detail.locator('.erp-dev-quality-history').count(), 0)
+        assert.equal(await page.getByRole('textbox', { name: '查找记录' }).isVisible(), true)
+        await detail.getByRole('button', { name: '关闭', exact: true }).click()
+        await detail.waitFor({ state: 'hidden' })
+        assert.equal(states.get(page).writes + states.get(page).sessions, 0)
       },
     },
     {
@@ -582,7 +646,7 @@ export function createDevQualityGateLayoutScenarios({
       beforeNavigate: async (page) => {
         await scenarios[0].beforeNavigate(page)
         const state = states.get(page)
-        Object.assign(state, { mode: 'idle', empty: true, reads: 0, polls: 0 })
+        Object.assign(state, { mode: 'idle', empty: true, reads: 0, polls: 0, snapshots: 0 })
         const date = '2026-11-24T07:00:00.000Z'
         const id = 'b3000000-0000-4000-8000-000000000000'
         function operation(done) {
@@ -603,12 +667,26 @@ export function createDevQualityGateLayoutScenarios({
             state.writes++
             return route.fulfill({ status: 403 })
           }
-          if (pathname.endsWith('/snapshot')) return route.fulfill({ json: { status: 'missing' } })
+          if (pathname.endsWith('/snapshot')) {
+            state.snapshots++
+            return route.fulfill({ json: { status: 'missing' } })
+          }
           if (pathname.endsWith('/operations/' + id)) {
             state.polls++
             return route.fulfill({ json: { kind: 'plush.dev-qa-coverage-operation-result', operation: operation(true) } })
           }
           state.reads++
+          if (state.currentReport) {
+            return route.fulfill({ json: {
+              status: 'current',
+              report: {
+                schemaVersion: 'plush-test-coverage-report/v1',
+                generatedAt: date,
+                repository: operation(true).repository,
+                codeCoverage: { go: { status: 'collected', metrics: { statements: { covered: 8, total: 10 } } } },
+              },
+            } })
+          }
           return route.fulfill({ json: { status: 'missing', operation: operation(state.polls > 0) } })
         })
       },
@@ -618,6 +696,7 @@ export function createDevQualityGateLayoutScenarios({
         const reports = page.getByRole('table', { name: '最近验证结果', exact: true })
         const progress = reports.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '代码覆盖', exact: true }) }).getByText('第 3/11 阶段 · Go 测试与代码覆盖', { exact: true })
         await progress.waitFor()
+        assert.equal(state.snapshots, 0, '正在采集时不预读历史报告')
         const reads = state.reads
         await progress.waitFor({ state: 'hidden' })
         await reports.getByText('暂无覆盖结果', { exact: true }).first().waitFor()
@@ -625,6 +704,7 @@ export function createDevQualityGateLayoutScenarios({
         await legend.getByRole('button', { name: /^待补证据/u }).waitFor()
         assert.equal(state.polls, 1)
         assert(state.reads > reads, '采集结束重新核对报告')
+        assert.equal(state.snapshots, 1, '采集结束仍缺少报告时才核对历史来源')
         assert.equal(state.writes + state.sessions, 0)
         assert.equal(await reports.getByText('采集完成', { exact: true }).count(), 0, '采集结束不能替代覆盖报告')
         const gaps = legend.getByRole('button', { name: /^待补证据/u })
@@ -642,6 +722,12 @@ export function createDevQualityGateLayoutScenarios({
         assert.equal(await reports.getByText('仅提交通过', { exact: true }).count(), 0)
         await legend.getByRole('button', { name: /^全部/u }).click()
         await reports.getByText('暂无覆盖结果', { exact: true }).first().waitFor()
+        state.currentReport = true
+        await page.getByRole('button', { name: '刷新本次验证', exact: true }).click()
+        const code = reports.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '代码覆盖', exact: true }) })
+        await code.getByText('工作区采集', { exact: true }).waitFor()
+        assert.equal(state.snapshots, 1, '已取得工作区覆盖结果时不再请求历史快照')
+        assert.equal(state.writes + state.sessions, 0)
         await assertNoHorizontalOverflow(page, '本次验证概览')
       },
     },
@@ -668,13 +754,22 @@ export function createDevQualityGateLayoutScenarios({
         const view = page.locator('.erp-dev-quality-governance-view')
         await view.locator('.ant-table-row').first().waitFor()
         const row = view.locator('.ant-table-row').first()
-        const trigger = row.getByRole('button')
-        const label = await trigger.innerText()
-        await trigger.click()
+        assert.equal(await view.locator('tbody tr[data-row-key] button').count(), 0)
+        const label = await row.getByRole('cell').first().innerText()
+        await row.getByRole('cell').nth(1).click()
         const detail = page.getByRole('dialog', { name: label, exact: true })
         await detail.waitFor()
+        const listBox = await view.boundingBox()
+        const detailBox = await detail.boundingBox()
+        assert(listBox.x + listBox.width <= detailBox.x + 1, '宽屏门禁详情与清单左右并排')
+        const next = view.locator('.ant-table-row').nth(1)
+        const nextLabel = await next.getByRole('cell').first().innerText()
+        await next.getByRole('cell').last().click()
+        await page.getByRole('dialog', { name: nextLabel, exact: true }).waitFor()
+        await row.press('Enter')
+        await detail.waitFor()
         assert.equal(await detail.locator('[data-source-reference]').count(), 0)
-        for (const label of ['防范风险', '触发时机', '适用范围', '耗时中位数', '调整建议', '失败影响', '与其他门禁关系', '调整条件']) await detail.getByText(label, { exact: true }).waitFor()
+        for (const label of ['防范风险', '触发时机', '适用范围', '失败影响', '与其他门禁关系', '调整条件']) await detail.getByText(label, { exact: true }).waitFor()
         assert(!/Stable key|正式执行入口引用|唯一验证记录/u.test(await detail.innerText()))
         await page.keyboard.press('Escape')
         await detail.waitFor({ state: 'hidden' })
@@ -684,7 +779,12 @@ export function createDevQualityGateLayoutScenarios({
             const table = document.querySelector('.erp-dev-quality-governance-view table')
             return table && table.getBoundingClientRect().width <= table.closest('.ant-table-wrapper').clientWidth + 1
           })
-          await row.getByRole('button', { name: label, exact: true }).waitFor()
+          await row.getByText(label, { exact: true }).first().waitFor()
+          await row.press(width === 390 ? 'Space' : 'Enter')
+          await detail.waitFor()
+          await page.keyboard.press('Escape')
+          await detail.waitFor({ state: 'hidden' })
+          await page.waitForFunction(() => document.activeElement?.matches('.erp-dev-quality-governance-view tr[data-row-key]'))
           await assertNoHorizontalOverflow(page, '门禁规则摘要')
         }
         assert.equal(states.get(page).writes, 0)

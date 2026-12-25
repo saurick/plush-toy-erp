@@ -1,5 +1,5 @@
 import React from 'react'
-import { DownOutlined, ProfileOutlined } from '@ant-design/icons'
+import { ProfileOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll.jsx'
 import {
@@ -21,7 +21,6 @@ export default function MaterialCheck({
   profile,
   tools,
 }) {
-  const [all, setAll] = React.useState(false)
   const rows = React.useMemo(() => {
     const items = materialReviewRows(request)
     // 保持来源顺序，同时保证首屏能看到有差异或缺少基准的材料。
@@ -70,23 +69,7 @@ export default function MaterialCheck({
         <span className="workflow-material-check__meta">
           {version}
           {changed.length > 0 && <strong>{changed.length} 项差异</strong>}
-          {rows.length > 3 && (
-            <Button
-              type="link"
-              size="small"
-              aria-label={all ? '收起材料' : `全部 ${rows.length} 项`}
-              aria-expanded={all}
-              onClick={() => setAll(!all)}
-            >
-              {all ? (
-                '收起'
-              ) : (
-                <>
-                  {rows.length} 项<DownOutlined />
-                </>
-              )}
-            </Button>
-          )}
+          <span>{rows.length} 项</span>
         </span>
       </div>
       {first && (
@@ -117,7 +100,7 @@ export default function MaterialCheck({
               </tr>
             </thead>
             <tbody>
-              {(all ? rows : rows.slice(0, 3)).map((item) => (
+              {rows.map((item) => (
                 <tr
                   key={materialRowKey(item)}
                   data-changed={item.difference?.sign ? 'true' : undefined}

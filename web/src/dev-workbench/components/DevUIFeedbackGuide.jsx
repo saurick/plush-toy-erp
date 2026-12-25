@@ -8,7 +8,7 @@ import { showCopySuccess } from '@/common/components/feedback/copyFeedback.jsx'
 import { Loading } from '@/common/components/loading'
 import { lazyWithDynamicImportRetry } from '@/common/utils/lazyImportRetry.mjs'
 import { useWorkspaceWidth, WorkspaceSplitter } from '@/common/components/layout/SplitDivider.jsx'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import SearchInput from '@/common/components/SearchInput.jsx'
 import RecordDetailLayout, { useRecordDetailLayout } from '@/erp/components/business-list/RecordDetailLayout.jsx'
 import { ERP_MODAL_WIDTHS } from '@/erp/utils/modalSizes.mjs'
@@ -190,7 +190,7 @@ const exampleRecords = [
 export function RecordPreviewExample({ active }) {
   // 示例只列单号、材料和状态，按这三项的可读宽度预留列表空间。
   const layout = useRecordDetailLayout(null, 300)
-  // 初次进入只在并排时预览，收起后尊重用户选择，窄屏不自动弹出抽屉。
+  // 初次进入只在并排时预览，收起后尊重用户选择，窄屏不自动弹出面板。
   const [selection, select] = useState()
   const selected = selection === undefined ? (layout.wide ? exampleRecords[0] : null) : selection
   const close = () => {
@@ -234,9 +234,9 @@ export function RecordPreviewExample({ active }) {
           </div>
         )}
       </RecordDetailLayout>
-      <AppDrawer title="采购记录" width="min(420px, 100%)" open={active && !layout.wide && Boolean(selected)} onClose={close}>
+      <AppPanel title="采购记录" width="min(420px, 100%)" open={active && !layout.wide && Boolean(selected)} onClose={close}>
         {detail}
-      </AppDrawer>
+      </AppPanel>
     </>
   )
 }
@@ -598,7 +598,7 @@ function StateGuide({ topic, chapters, rationale }) {
   return (
     <>
       {chapter?.diagrams[0] ? (
-        <DiagramViewer chart={chapter.diagrams[0]} />
+        <DiagramViewer chart={chapter.diagrams[0]} label={chapter.title} />
       ) : null}
       <div className="erp-feedback-rule-cards">
         {(closing

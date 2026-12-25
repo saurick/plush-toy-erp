@@ -72,6 +72,7 @@ var debugBusinessDataClearTables = []string{
 	"production_order_operations",
 	"production_order_items",
 	"production_orders",
+	"purchase_invoice_checks",
 	"purchase_receipt_items",
 	"purchase_order_items",
 	"engineering_material_request_items",

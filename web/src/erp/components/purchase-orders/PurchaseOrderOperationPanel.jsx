@@ -4,6 +4,7 @@ import {
   PlusOutlined,
 } from '@ant-design/icons'
 import { Button, Dropdown, Space } from 'antd'
+import { purchasePurposes } from './purchasePurpose.mjs'
 import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
 import { BusinessListToolbarActions } from '../business-list/BusinessListToolbarActions.jsx'
@@ -98,6 +99,8 @@ export default function PurchaseOrderOperationPanel({
   statusCounts = null,
   statusLoading = false,
   exactStatusContext = false,
+  purposeFilter = '',
+  setPurposeFilter,
   supplierFilter = '',
   supplierOptions = [],
 }) {
@@ -145,6 +148,7 @@ export default function PurchaseOrderOperationPanel({
       onClearFilters={clearFilters}
       activeFilterCount={[
         lifecycleScope !== 'current',
+        !exactStatusContext && purposeFilter,
         supplierFilter,
         dateFilterStart || dateFilterEnd,
         sortValue !== 'updated_at:desc',
@@ -180,6 +184,17 @@ export default function PurchaseOrderOperationPanel({
               setStatus(value)
             }}
           />
+          {!exactStatusContext && (
+            <SelectFilter
+              aria-label="采购用途"
+              value={purposeFilter}
+              options={[{ value: '', label: '全部用途' }, ...purchasePurposes, { value: 'unclassified', label: '未分类' }]}
+              onChange={(value) => {
+                resetPagination()
+                setPurposeFilter(value || '')
+              }}
+            />
+          )}
           <RemoteReferenceSelect
             referenceType="suppliers"
             component={SelectFilter}

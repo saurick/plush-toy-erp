@@ -1,13 +1,8 @@
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
+import { INVENTORY_VIEWS } from '../../common/consts/inventoryViews.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { WarehouseProductionKind } from '../../common/consts/statuses.generated.mjs'
 import { hasActionPermission } from './masterDataOrderView.mjs'
-
-export const INVENTORY_VIEWS = [
-  { key: 'balances', label: '库存余额' },
-  { key: 'lots', label: '库存批次' },
-  { key: 'txns', label: '库存变动记录' },
-]
 
 export const WAREHOUSE_HANDLING_VIEWS = {
   inbound: [

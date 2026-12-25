@@ -25,7 +25,7 @@ export async function openMobileTaskCard(page, taskID) {
   const card = page.locator(`[data-mobile-task-id="${taskID}"]`);
   await expect(card).toHaveCount(1);
   await card.scrollIntoViewIfNeeded();
-  const open = card.locator("button.erp-task-card__open");
+  const open = card.locator("button.erp-business-card__open");
   const heading = card.locator(".erp-task-identity__heading");
   await expect(heading).toHaveCount(1);
   const titleBox = await heading.boundingBox();
@@ -472,7 +472,7 @@ export async function login(browser, options, role, report) {
   // Wait for the lazy landing route to mount before navigating away. An
   // earlier networkidle can belong to the login document, before its first reads.
   if (!options.mobile && new URL(page.url()).pathname === "/erp/dashboard") {
-    const home = page.getByRole("region", { name: "工作台", exact: true });
+    const home = page.getByRole("region", { name: "工作概览", exact: true });
     // Roles without a dashboard are redirected to their task board.
     await expect.poll(async () => new URL(page.url()).pathname !== "/erp/dashboard" || await home.isVisible()).toBe(true);
     if (await home.isVisible()) await expect(home.locator(".ant-spin-spinning:visible")).toHaveCount(0);

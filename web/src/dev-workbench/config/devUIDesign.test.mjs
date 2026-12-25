@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
-import { DEV_UI_DESIGN_ROUTE } from './devRoutes.mjs'
+import { erpDesignPreviewLocation } from './devERPDesignPreview.mjs'
+import { DEV_DOCS_ROUTE, DEV_UI_DESIGN_ROUTE } from './devRoutes.mjs'
 import {
   designRuleGuides,
+  designScopeOptions,
   searchUIDesign,
   filterUIDesignRules,
   filterUIDesignTopics,
@@ -31,6 +33,15 @@ test('design documents describe the current ERP and sample entries', () => {
     'README.md', '交互设计说明.md', '设计依据.md',
   ].sort())
   for (const file of [specificationPath, rationalePath]) assert(read(file).length > 300)
+})
+
+test('模拟图片与参考图规范可从设计说明搜索、定位并打开样例', () => {
+  const chapters = readUIDesignChapters(read(specificationPath))
+  const rule = findUIDesignRule(chapters, 'reference-images')
+  assert.equal(rule.title, '模拟图片与参考图规范')
+  assert(filterUIDesignRules(chapters, '模拟图片 参考图').some((hit) => hit.rule.id === rule.id))
+  assert.match(rule.content, /control=attachment-upload/u)
+  assert.match(rule.content, /用户试传文件、客户原图及已冻结快照保持原样/u)
 })
 
 test('hierarchical directories render branches through the shared owner', () => {
@@ -106,10 +117,34 @@ test('every design topic reads a focused source rule and mechanisms keep their f
   ]) {
     const topics = getUIDesignTopics(view, chapters)
     assert.equal(new Set(topics.map(({ key }) => key)).size, topics.length)
-    for (const { title, rule } of topics) {
+    const devices = new Set()
+    for (const { title, rule, use, presentation, sample } of topics) {
+      assert(use.desktop || use.mobile, title)
+      assert(presentation, title)
+      if (sample) {
+        const catalog = read('web/src/dev-workbench/components/DevControlStandards.jsx')
+        assert(catalog.includes(`key: '${sample}'`), title)
+        assert.match(catalog.split('const SAMPLE_COMPONENTS =')[1], new RegExp(`^  '?${sample}'?:`, 'mu'), title)
+      }
+      for (const mode of ['desktop', 'mobile']) {
+        const target = use[mode]
+        if (!target) continue
+        assert(target.label && (mode === 'desktop' ? use.check : use.mobileCheck), title)
+        if (use.scope === '控制台专用') {
+          assert.equal(target.href, DEV_DOCS_ROUTE)
+          continue
+        }
+        const { pathname, searchParams } = new URL(target.href, 'http://localhost')
+        assert.equal(pathname, DEV_UI_DESIGN_ROUTE)
+        const preview = erpDesignPreviewLocation(searchParams)
+        assert.equal(preview.mode, mode === 'desktop' ? 'desktop' : 'mobile-tasks')
+        if (searchParams.has('erp')) assert.equal(preview.path, searchParams.get('erp'))
+        devices.add(preview.mode)
+      }
       assert(rule?.content, `${view} / ${title} 必须能查阅原规则`)
       assert(findUIDesignChapter(chapters, rule.id)?.content.includes(rule.content))
     }
+    assert.deepEqual([...devices].sort(), ['desktop', 'mobile-tasks'])
   }
   for (const [title, count] of [
     ['页面结构', 2],
@@ -147,7 +182,7 @@ test('both reading modes share six categories, topic identities and direct sourc
   assert.deepEqual(keys[0], keys[1])
 })
 
-test('visual search prioritizes relevant guides and preserves all exact sources across both documents', () => {
+test('设计搜索同列标题、图解和两份原文，按首项打开并保留全部匹配', () => {
   const documents = {}
   for (const [view, file] of [['specification', specificationPath], ['rationale', rationalePath]]) {
     const chapters = readUIDesignChapters(read(file))
@@ -156,17 +191,52 @@ test('visual search prioritizes relevant guides and preserves all exact sources 
   }
   for (const view of Object.keys(documents)) {
     const search = (query) => searchUIDesign(documents, view, query)
+    const topicsByScope = designScopeOptions(documents[view].topics).map(({ value, label }) => {
+      const result = search(value)
+      assert.equal(result.rules.length, 0)
+      assert(result.first && result.topics.every((topic) => topic.use.scope === label))
+      return result.topics.map(({ key }) => key)
+    })
+    assert.deepEqual(topicsByScope.map((keys) => keys.length), [14, 10, 1])
+    assert.equal(new Set(topicsByScope.flat()).size, documents[view].topics.length)
+    for (const phrase of ['进度看板 明细交齐', '手机顶部 进度数字', '讲解示意 待交']) {
+      assert(search(phrase).topics.some(({ key }) => key === 'work-progress'), phrase)
+    }
+    for (const query of ['图', '图片', '参考图', '模拟图片', '模拟图片 参考图', '模拟图片与参考图规范']) {
+      const { groups, rules, topics, first } = search(query)
+      const entries = groups.flatMap(({ entries }) => entries)
+      assert.equal(first, entries[0])
+      assert.equal(first.rule.title, '模拟图片与参考图规范', query)
+      assert.equal(first.view, 'specification')
+      assert.equal(groups[0].label, '标题匹配')
+      assert.equal(new Set(entries).size, rules.length + topics.length)
+      assert.equal(entries.length, rules.length + topics.length)
+      if (query === '图片') {
+        assert(topics.some(({ key }) => key === 'data') && rules.length > 1)
+        assert(topics.some(({ key }) => key === 'work-progress'))
+      }
+    }
+    assert.equal(search('任务进度与单据范围').first.view, 'rationale')
     const split = search('分栏')
-    assert.equal(split.best, 'forms')
+    assert.equal(split.first.key, 'forms')
     assert.ok(split.topics.some((entry) => entry.key === 'work-tracking'))
     assert.equal(new Set(split.topics.map((entry) => entry.key)).size, split.topics.length)
     assert.equal(new Set(split.rules.map((entry) => entry.resultId)).size,
       Object.values(documents).flatMap(({ chapters }) => filterUIDesignRules(chapters, '分栏')).length)
-    assert.equal(search('返回与底栏').best, 'work-tracking')
-    assert.equal(search('工作台页面组合').best, 'workbench')
-    assert.equal(search('单据明细编辑').best, 'lines')
+    assert.equal(search('返回与底栏').first.guide, 'work-tracking')
+    assert.equal(search('控制台页面组合').first.guide, 'workbench')
+    const grouping = search('操作区分组').first
+    const rationale = search('短竖线').first
+    assert.equal(grouping.guide, 'workbench')
+    assert.equal(grouping.rule, findUIDesignRule(documents.specification.chapters, 'workbench-operation-groups'))
+    assert.equal(rationale.guide, 'workbench')
+    assert.equal(rationale.rule, findUIDesignRule(documents.rationale.chapters, 'workbench-operation-rationale'))
+    assert.equal(search('操作区对齐').first.rule, rationale.rule)
+    assert.match(grouping.rule.excerpt, /设计依据\.md#workbench-operation-rationale/u)
+    assert.match(rationale.rule.excerpt, /交互设计说明\.md#workbench-operation-groups/u)
+    assert.equal(search('单据明细编辑').first.key, 'lines')
     assert.equal(search('不存在的规范QX331').rules.length, 0)
-    assert.equal(search('不存在的规范QX331').best, undefined)
+    assert.equal(search('不存在的规范QX331').first, undefined)
     assert.equal(search('模板打印中心').rules.find((entry) => entry.rule.title === '模板打印中心').guide, undefined)
   }
 })
@@ -249,9 +319,10 @@ test('design directory searches titles, explanations and formal rules with all q
       key: 'layout',
       title: '页面骨架',
       description: '区域与对齐',
+      use: { scope: '通用原则' },
       rule: { content: 'CSS 像素 · 12px 留白' },
     },
-    { key: 'state', title: '状态与恢复', rule: { content: '失败后保留输入，再重试' } },
+    { key: 'state', title: '状态与恢复', use: { scope: '通用原则' }, rule: { content: '失败后保留输入，再重试' } },
   ]
   assert.deepEqual(filterUIDesignTopics(entries, '   '), entries)
   assert.deepEqual(filterUIDesignTopics(entries, 'css 留白'), [entries[0]])
@@ -291,7 +362,7 @@ test('workbench design mirrors the waiting heartbeat handoff rule', () => {
   assert.match(specification, /自动续办交接图/u)
   assert.match(specification, /删除失败保持执行阶段未开始/u)
   assert.match(rationale, /先删除并读回当前等待心跳/u)
-  assert.match(rationale, /不让工作台成为新的任务调度真源/u)
+  assert.match(rationale, /不让控制台成为新的任务调度真源/u)
 })
 
 test('design keeps the registered workbench route', () => {

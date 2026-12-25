@@ -9,13 +9,13 @@ export const REVIEW_TASK = 'review'
 export const VALIDATION_TASK = 'validation'
 export const RELEASE_TASK = 'release'
 export const REVIEW_FIELDS = 'fields'
+export const REVIEW_DECLARATIONS = 'declarations'
 export const REVIEW_FLOW = 'flow'
 export const REVIEW_EXTENSIONS = 'extensions'
 export const DETAIL_PREVIEW = 'preview'
 export const DETAIL_EVIDENCE = 'evidence'
+export const DETAIL_RELATIONS = 'relations'
 export const DETAIL_STRATEGY = 'strategy'
-// Existing configuration links open the declaration table.
-export const DETAIL_DECLARATIONS = 'export'
 
 export const CUSTOMER_CONFIG_TASKS = Object.freeze([
   { value: REVIEW_TASK, label: '配置与差异' },
@@ -25,12 +25,13 @@ export const CUSTOMER_CONFIG_TASKS = Object.freeze([
 
 export const CUSTOMER_CONFIG_REVIEW_TABS = Object.freeze([
   { value: REVIEW_FIELDS, label: '配置字段' },
+  { value: REVIEW_DECLARATIONS, label: '配置声明' },
   { value: REVIEW_FLOW, label: '流程与策略' },
   { value: REVIEW_EXTENSIONS, label: '扩展登记' },
 ])
 
 const reviewSections = new Set(CUSTOMER_CONFIG_REVIEW_TABS.map(({ value }) => value))
-const reviewDetails = new Set([DETAIL_PREVIEW, DETAIL_EVIDENCE, DETAIL_STRATEGY, DETAIL_DECLARATIONS])
+const reviewDetails = new Set([DETAIL_PREVIEW, DETAIL_EVIDENCE, DETAIL_STRATEGY])
 
 function single(params, key) {
   const values = params.getAll(key)
@@ -46,16 +47,21 @@ export function resolveCustomerConfigLocation(input) {
   const activeTask = requestedView === VIEW_IMPORT
     ? (requestedAction === IMPORT_ACTION_RELEASE ? RELEASE_TASK : VALIDATION_TASK)
     : REVIEW_TASK
-  const activeSection = requestedView === VIEW_PREFLIGHT && reviewSections.has(requestedSection)
-    ? requestedSection
-    : REVIEW_FIELDS
+  // 旧链接把声明作为核对页的详情，统一落到独立页签。
+  const legacyDeclarations = activeTask === REVIEW_TASK && requestedDetail === 'export'
+  const activeSection = legacyDeclarations ? REVIEW_DECLARATIONS
+    : requestedView === VIEW_PREFLIGHT && reviewSections.has(requestedSection)
+      ? requestedSection
+      : REVIEW_FIELDS
   const legacyEvidenceLink = requestedView === VIEW_PREFLIGHT &&
     (!params.has('section') || ['package', 'evidence'].includes(requestedSection))
   const legacyDetail = requestedView === 'assets'
     ? DETAIL_PREVIEW
     : legacyEvidenceLink ? DETAIL_EVIDENCE : ''
-  const activeDetail = activeTask === REVIEW_TASK
-    ? (reviewDetails.has(requestedDetail) ? requestedDetail : legacyDetail)
+  const validDetail = reviewDetails.has(requestedDetail) ||
+    (activeSection === REVIEW_FLOW && requestedDetail === DETAIL_RELATIONS)
+  const activeDetail = activeTask === REVIEW_TASK && !legacyDeclarations
+    ? (validDetail ? requestedDetail : legacyDetail)
     : ''
   if (
     !params.has('customer') ||

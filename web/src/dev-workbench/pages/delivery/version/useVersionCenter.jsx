@@ -1,5 +1,7 @@
-import { useCallback, useEffect } from 'react'
-import { VersionOverview } from './VersionOverview.jsx'
+import { useCallback, useEffect, useState } from 'react'
+import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE } from '@/common/utils/pagination.mjs'
+import { versionRetention } from '../../../config/devRetention.mjs'
+import { deploymentChecks, VersionOverview } from './VersionOverview.jsx'
 import { buildVersionCenterModel } from './buildVersionCenterModel.mjs'
 import { useOperationHistory } from './useOperationHistory.jsx'
 import { useVersionCenterState } from './useVersionCenterState.jsx'
@@ -15,8 +17,6 @@ import { message } from '@/common/utils/antdApp'
 import { deliveryReadErrorMessage } from '../readError.mjs'
 import {
   DEV_VERSION_CENTER_VIEW_HISTORY,
-  DEV_VERSION_CENTER_VIEW_VERSIONS,
-  DEV_VERSION_CENTER_VERSION_PAGE_SIZE,
 } from '../../../config/devDelivery.mjs'
 import { formatDevSummaryCheckedAt } from '../../../config/devSummarySnapshot.mjs'
 
@@ -106,6 +106,8 @@ export function useVersionCenter() {
     summary,
     summaryFresh,
   })
+  const [historySize, setHistorySize] = useState(DEFAULT_BUSINESS_PAGE_SIZE)
+  const [versionSize, setVersionSize] = useState(DEFAULT_BUSINESS_PAGE_SIZE)
   const {
     historyResult,
     historyLoading,
@@ -119,6 +121,7 @@ export function useVersionCenter() {
     scope: deliverySnapshotKey,
     filters: operationHistoryFilters,
     page: historyPage,
+    pageSize: historySize,
     refreshKey: checkedAt,
     setPage: setHistoryPage,
   })
@@ -133,16 +136,39 @@ export function useVersionCenter() {
           ? `显示 ${formatDevSummaryCheckedAt(checkedAt)} 的上次结果`
           : '尚未取得可用状态'
 
+  const [versionFilter, setVersionFilter] = useState('present')
+  const [versionQuery, setVersionQuery] = useState('')
+  const versionRows = versions.map((version) => ({ ...version, retention: versionRetention(version, summary) }))
+  const query = versionQuery.trim().toLowerCase()
+  const matches = versionRows.filter(({ version, gitSha }) =>
+    !query || version.toLowerCase().includes(query) || gitSha.toLowerCase().includes(query)
+  )
+  const cleaned = matches.filter((row) => row.retention?.state === 'cleaned')
+  const filteredVersions = versionFilter === 'all' ? matches : versionFilter === 'cleaned' ? cleaned
+    : matches.filter((row) => row.retention?.state !== 'cleaned')
+  const versionFilters = {
+    options: [
+      { value: 'present', label: '未清理', count: summary ? matches.length - cleaned.length : undefined },
+      { value: 'cleaned', label: '已清理', count: summary ? cleaned.length : undefined },
+      { value: 'all', label: '全部', count: summary ? matches.length : undefined },
+    ],
+    value: versionFilter,
+    query: versionQuery,
+    onChange: (value) => { setVersionFilter(value); setVersionPage(1) },
+    onSearch: (value) => { setVersionQuery(value); setVersionPage(1) },
+  }
+
   useEffect(() => {
     const pageCount = Math.max(
       1,
-      Math.ceil(versions.length / DEV_VERSION_CENTER_VERSION_PAGE_SIZE)
+      Math.ceil(filteredVersions.length / versionSize)
     )
     setVersionPage((current) => Math.min(current, pageCount))
-  }, [versions.length, setVersionPage])
+  }, [filteredVersions.length, versionSize, setVersionPage])
 
-  const changeTablePage = useCallback((setPage, tableRef, nextPage) => {
+  const changeTablePage = useCallback((setPage, setSize, tableRef) => (nextPage, nextSize) => {
     setPage(nextPage)
+    setSize(nextSize)
     window.requestAnimationFrame(() => {
       tableRef.current?.scrollIntoView({ block: 'start' })
     })
@@ -257,18 +283,26 @@ export function useVersionCenter() {
     }
   }
 
-  const versionColumns = buildVersionColumns({ currentTargetSha, initializationReady, selectedTargetDefinition })
+  const versionColumns = buildVersionColumns({
+    currentTargetSha,
+    initializationReady,
+    selectedTargetDefinition,
+    summaryFresh,
+    targetRetention: target?.remote?.retention,
+  })
 
-  const operationColumns = buildOperationColumns({ openOperationDetail })
+  const operationColumns = buildOperationColumns()
 
+  const checks = deploymentChecks({
+    target, initializationPreflight, initializationReady, publicEntry, reading: refreshBusy, selectedTargetDefinition, targetPassed,
+  })
   const versionOverview = (
     <VersionOverview
-      compact={activeView === DEV_VERSION_CENTER_VIEW_VERSIONS}
       checkedAt={checkedAt}
       currentTargetSha={currentTargetSha}
       deliveryProviderName={deliveryProviderName}
       initializationPreflight={initializationPreflight}
-      initializationReady={initializationReady}
+      checks={checks}
       publicEntry={publicEntry}
       qualityGateIdentityCurrent={qualityGateIdentityCurrent}
       reading={refreshBusy}
@@ -279,7 +313,6 @@ export function useVersionCenter() {
       strictProof={strictProof}
       strictSummaryLabel={strictSummaryLabel}
       target={target}
-      targetPassed={targetPassed}
       versions={versions}
     />
   )
@@ -294,7 +327,16 @@ export function useVersionCenter() {
       view: 'drills', drill: 'backup-restore-isolated', customer: customerScope.customerKey, target: selectedTargetKey,
     }) : null,
     loadError,
-    changeTablePage,
+    versionPagination: createBusinessTablePagination({
+      pagination: { current: versionPage, pageSize: versionSize },
+      total: filteredVersions.length,
+      onChange: changeTablePage(setVersionPage, setVersionSize, versionTableRef),
+    }),
+    historyPagination: createBusinessTablePagination({
+      pagination: { current: historyResult?.page ?? historyPage, pageSize: historySize },
+      total: historyResult?.matched ?? 0,
+      onChange: changeTablePage(setHistoryPage, setHistorySize, historyTableRef),
+    }),
     clearOperationHistoryFilters,
     deliveryProviderName,
     filteredHistoryOperations,
@@ -302,27 +344,26 @@ export function useVersionCenter() {
     historyResult,
     historyLoading,
     retryHistory,
-    historyPage,
     historyTableRef,
     initialLoading,
     operationColumns,
+    operationDetail,
     openOperationDetail,
     operationHistoryFilters,
     operationHistoryPresentation,
     operationHistoryState,
-    operations,
+    checks,
     selectedTargetDefinition,
-    setHistoryPage,
-    setVersionPage,
     summary,
     summaryFresh,
     target,
     updateOperationHistoryFilter,
     versionColumns,
     versionOverview,
-    versionPage,
     versionTableRef,
-    versions,
+    versionRows,
+    filteredVersions,
+    versionFilters,
   })
   return {
     activeView,

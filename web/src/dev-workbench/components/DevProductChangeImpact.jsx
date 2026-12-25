@@ -6,7 +6,6 @@ import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 import { chainStepAuditURL } from '../config/devBusinessChainVerification.mjs'
 import {
   changeReference,
-  PRODUCT_CORE_RELEASE_EVIDENCE_URL,
   PRODUCT_CAPABILITY_LEDGER,
 } from '../config/devProductCoreRelations.mjs'
 import { devFlowExplorerChainURL } from '../config/devRoutes.mjs'
@@ -22,6 +21,7 @@ function impactModel(record) {
   const chains = [...new Set([...direct, ...edges.map(({ toChainKey }) => toChainKey)])]
   if (!chains.length) return { direct }
   const graph = buildBusinessFlowMermaid({
+    mainLabel: '影响关系',
     direction: 'LR',
     nodes: [
       { key: 'source', label: capability || '登记的来源链路' },
@@ -63,6 +63,7 @@ export default function DevProductChangeImpact({ record, captureSourceContext })
         <>
           <p>按能力台账和一跳下游交接查影响。验收以变更决定和同范围的执行回执为准。</p>
           <DiagramViewer
+            notation="dependency"
             responsive
             graph={model.graph}
             label="能力与业务链路依赖"
@@ -82,10 +83,9 @@ export default function DevProductChangeImpact({ record, captureSourceContext })
             </section>
           ) : null}
           <Space wrap>
-            {jump(devFlowExplorerChainURL(selectedChain), '流程与动作合同')}
+            {jump(devFlowExplorerChainURL(selectedChain), '流程与动作清单')}
             {jump(chainStepAuditURL(selectedChain, ''), '链路实测报告')}
-            {model.capability ? <DevDocumentReferenceLink {...PRODUCT_CAPABILITY_LEDGER} fromLabel="需求变更" captureSourceContext={captureImpact}>打开能力台账</DevDocumentReferenceLink> : null}
-            {jump(PRODUCT_CORE_RELEASE_EVIDENCE_URL, '版本发布记录')}
+            {model.capability ? <DevDocumentReferenceLink buttonType="default" {...PRODUCT_CAPABILITY_LEDGER} fromLabel="需求变更" captureSourceContext={captureImpact}>打开能力台账</DevDocumentReferenceLink> : null}
           </Space>
         </>
       ) : <p>这条变更还没有指向已登记的产品能力或业务链路。可从详情核对来源与验收范围。</p>}

@@ -1,8 +1,10 @@
 import { Grid, Space } from 'antd'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import { DevReferenceLink } from './DevReadingNavigation.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { WorkbenchFacts, WorkbenchSection, WorkbenchSectionHeading, WorkbenchSurface } from './WorkbenchPattern.jsx'
 import WorkbenchObject from './WorkbenchObject.jsx'
+import { checkTopologies } from '../config/devWorkbenchTopology.mjs'
 import WorkbenchTopology from './WorkbenchTopology.jsx'
 
 const formats = [
@@ -28,33 +30,24 @@ const tones = {
 
 // 连线只表示核对路径，节点的结论均由各自的报告提供。
 export default function DevCheckOverview({
-  title, label, summary, tools, nodes, edges, columns, initial, facts, children, ...section
+  title, label, summary, tools, nodes, topology, initial, pending, facts, children, footer, ...section
 }) {
+  const { nodes: order, edges, columns } = checkTopologies[topology]
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
   const { md } = Grid.useBreakpoint()
   const table = params.get('format') === 'table'
   const requested = params.get('node')
-  const selected = params.getAll('node').length === 1 && Object.hasOwn(nodes, requested) ? requested : initial
+  const selected = params.getAll('node').length === 1 && Object.hasOwn(nodes, requested) ? requested : pending ? null : initial
   const item = nodes[selected]
   const update = (field, value) => {
     const next = new URLSearchParams(params)
     next.set(field, value)
     setParams(next, { replace: true, preventScrollReset: true, state })
   }
-  const actions = (
-    <>
-      {item.to && <Link className="erp-dev-reading-link" to={item.to}>{item.link}</Link>}
-      {item.related && <Link className="erp-dev-reading-link" to={item.related.to}>{item.related.label}</Link>}
-    </>
-  )
-  const detail = (
-    <>
-      <h3>{item.label}</h3>
-      <p>{item.explanation}</p>
-      <WorkbenchFacts layout="rows" aria-label={facts.label} items={facts.items} />
-    </>
-  )
+  const actions = !pending && item?.to && item.link ? (
+    <DevReferenceLink buttonType="default" to={item.to}>{item.link}</DevReferenceLink>
+  ) : null
   const controls = (
     <WorkbenchSectionHeading
       title={title}
@@ -77,17 +70,24 @@ export default function DevCheckOverview({
       {table ? (
         <>
           <WorkbenchSurface kind="operations">{controls}</WorkbenchSurface>
-          <WorkbenchSurface flush>{children}</WorkbenchSurface>
+          <WorkbenchSurface flush>
+            {children}
+            {footer && <div className="erp-workbench-inset">{footer}</div>}
+          </WorkbenchSurface>
         </>
       ) : (
         <WorkbenchObject
           controls={controls}
-          footer={<WorkbenchFacts aria-label={facts.label} className="erp-dev-check-summary" items={facts.items} />}
-          label={item.label}
+          footer={(
+            <>
+              <WorkbenchFacts aria-label={facts.label} className="erp-dev-check-summary" items={facts.items} />
+              {footer}
+            </>
+          )}
+          label={pending ? undefined : item.label}
           className="erp-workbench-check-graph"
-          summary={<span className="erp-infra-detail">{item.explanation}</span>}
+          summary={!pending && <span className="erp-infra-detail">{item.explanation}</span>}
           actions={actions}
-          detail={detail}
         >
           <WorkbenchTopology
             title={title}
@@ -95,8 +95,8 @@ export default function DevCheckOverview({
             compact={!md}
             selected={selected}
             onSelect={(node) => update('node', node)}
-            nodes={Object.fromEntries(Object.entries(nodes).map(([key, node]) => [
-              key, { ...node, tone: tones[node.group] || 'muted' },
+            nodes={Object.fromEntries(order.map((key) => [
+              key, { ...nodes[key], tone: tones[nodes[key].group] || 'muted' },
             ]))}
             edges={edges.map(([from, to, text, tone]) => ({ from, to, label: text, tone }))}
           />

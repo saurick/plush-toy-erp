@@ -28,7 +28,8 @@ export function readArchitecture({ svg, nodes, key, count, offset }) {
       const leader = g.querySelector('line.ia-leader')
       return {
         id: g.dataset.architectureItem,
-        d: path.getAttribute('d'),
+        d: g.querySelector('.ia-edge-hit').getAttribute('d'),
+        paintD: path.getAttribute('d'),
         text: g.querySelector('text')?.textContent,
         marker: [0, sequence ? 0 : 7 / 8 * root.querySelector('marker').markerWidth.baseVal.value],
         label: label && bounds(label).map((n, i) => n - offset - (i % 2 ? shift.f : shift.e)),

@@ -46,8 +46,7 @@
 }
 
 .app-side-layout[data-split-layout='right'] .app-side-compact-header,
-.app-side-content > [hidden],
-.app-side-target .ant-drawer-inline > [data-sentinel] {
+.app-side-content > [hidden] {
   display: none;
 }
 

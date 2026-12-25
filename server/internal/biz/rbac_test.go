@@ -393,7 +393,7 @@ func TestBuiltinAdminMenusAlignCurrentRuntimeNavigation(t *testing.T) {
 	}{
 		{
 			key:         "global-dashboard",
-			label:       "工作台",
+			label:       "工作概览",
 			path:        "/erp/dashboard",
 			permissions: []string{PermissionERPWorkbenchRead},
 		},

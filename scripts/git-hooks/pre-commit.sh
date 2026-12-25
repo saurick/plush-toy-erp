@@ -137,8 +137,9 @@ if [[ "$RUN_DEV_PAGE_GOVERNANCE" -eq 1 ]]; then
   node "$INDEX_ROOT/scripts/qa/lib/node-test-process.mjs" --timeout-ms 120000 -- --test "$INDEX_ROOT/scripts/qa/dev-page-governance.test.mjs"
 fi
 
+DIAGRAM_TEST="$(node scripts/qa/lib/diagram-gate.mjs "${STAGED_FILES[@]}")"
 MOBILE_LONG_LIST_SCENARIOS="$(node scripts/qa/mobile-long-list-scenarios.mjs "${STAGED_FILES[@]}")"
-if [[ "${#WEB_TARGETS[@]}" -gt 0 || -n "$MOBILE_LONG_LIST_SCENARIOS" ]]; then
+if [[ "${#WEB_TARGETS[@]}" -gt 0 || -n "$MOBILE_LONG_LIST_SCENARIOS" || -n "$DIAGRAM_TEST" ]]; then
   if [[ -e "$INDEX_ROOT/web/node_modules" || -L "$INDEX_ROOT/web/node_modules" ]]; then
     echo "[pre-commit] 前端依赖必须来自工作区安装，不能进入暂存快照" >&2
     exit 1
@@ -156,6 +157,11 @@ if [[ "${#WEB_TARGETS[@]}" -gt 0 ]]; then
     cd "$INDEX_ROOT/web"
     node node_modules/eslint/bin/eslint.js --max-warnings=0 "${WEB_TARGETS[@]}"
   )
+fi
+
+if [[ -n "$DIAGRAM_TEST" ]]; then
+  echo "[pre-commit] 检查暂存图源、连线和标签"
+  node scripts/qa/run-test-gate.mjs --kind node --label diagram-index -- node --test --test-reporter=tap "$DIAGRAM_TEST"
 fi
 
 if [[ "${#SHELL_TARGETS[@]}" -gt 0 ]]; then

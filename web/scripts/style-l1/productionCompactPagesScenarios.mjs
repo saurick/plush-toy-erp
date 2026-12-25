@@ -84,6 +84,19 @@ export function createProductionCompactPagesScenarios({
         const row = page.locator('.ant-table-tbody tr[data-row-key="1"]')
         await row.waitFor()
         await compactCommand(page, '生产记录')
+        const operation = page.locator('.erp-business-operation-panel')
+        await operation.getByRole('button', { name: /^筛选/u }).click()
+        const filters = page.getByRole('dialog', { name: '筛选条件' })
+        const recordRequest = (kind) => page.waitForResponse((response) => {
+          if (!response.url().includes('/rpc/operational_fact')) return false
+          const body = response.request().postDataJSON()
+          return body?.method === 'list_production_facts' && (body.params.fact_type || '') === kind
+        })
+        await Promise.all([recordRequest('MATERIAL_RETURN'),
+          filters.getByRole('group', { name: '生产记录类型' }).getByRole('button', { name: '余料退仓', exact: true }).click()])
+        await filters.getByRole('button', { name: '收起', exact: true }).click()
+        await Promise.all([recordRequest(''), operation.getByRole('button', { name: '清空筛选', exact: true }).click()])
+
         const query = page.locator(
           '.erp-business-operation-panel__search input'
         )
@@ -459,7 +472,7 @@ export function createProductionCompactPagesScenarios({
           const narrow = page.getByRole('dialog', { name: '生产记录详情', exact: true })
           await narrow.getByText('PROD-FACT-L1', { exact: true }).waitFor()
           await drawer.waitFor({ state: 'hidden' })
-          assert.equal(await narrow.locator('.ant-drawer-footer button').count(), 1, '只读抽屉只显示返回')
+          assert.equal(await narrow.locator('.app-panel-footer button').count(), 1, '只读抽屉只显示返回')
           assert.ok(await narrow.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
           assert.equal(await narrow.locator('.ant-descriptions-row').first().locator('.ant-descriptions-item-label').count(), 2)
           await assertNoHorizontalOverflow(page, `production-record-reader-${width}`)

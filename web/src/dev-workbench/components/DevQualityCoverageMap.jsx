@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import AppSelect from '@/common/components/select/AppSelect.jsx'
+import { DevReferenceLink } from './DevReadingNavigation.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { CHAIN_AUDIT_STATES } from '../config/devBusinessChainAudit.mjs'
 import { chainStepAuditURL } from '../config/devBusinessChainVerification.mjs'
 import { buildTestingChainOverview, testingChainMatrix, TESTING_REPORT_FRESHNESS } from '../config/devTestingBusinessChains.mjs'
@@ -19,12 +19,10 @@ function BatchSteps({ audit }) {
       <header>
         <strong>实测链路</strong>
         {chains.length > 1 ? (
-          <AppSelect
-            label="选择实测链路"
-            aria-label="选择实测链路"
+          <FixedFilterPicker
+            label="实测链路"
             value={chain.key}
             options={chains.map(({ key, label }) => ({ value: key, label }))}
-            allowClear={false /* 不可清空：当前批次内始终展示一条有记录的链路。 */}
             onChange={setSelected}
           />
         ) : <span>{chain.label}</span>}
@@ -32,7 +30,7 @@ function BatchSteps({ audit }) {
       </header>
       <div className="erp-dev-receipts__steps">
         {chain.steps.map((step) => (
-          <Link
+          <DevReferenceLink
             key={step.key}
             to={chainStepAuditURL(chain.key, step.key, audit.batch)}
             data-result={step.status}
@@ -40,7 +38,7 @@ function BatchSteps({ audit }) {
             <strong>{step.label}</strong>
             <span>{step.fromLabel} → {step.toLabel}</span>
             <b>{CHAIN_AUDIT_STATES[step.status].label}</b>
-          </Link>
+          </DevReferenceLink>
         ))}
       </div>
     </section>
@@ -64,7 +62,7 @@ function ChainReceipts({ audit }) {
           <section key={lane.key} aria-label={lane.label}>
             <strong>{lane.label}</strong>
             {lane.chains.map((entry) => (
-              <Link
+              <DevReferenceLink
                 key={entry.key}
                 to={entry.recorded ? chainStepAuditURL(entry.key, '', audit.batch) : devFlowExplorerChainURL(entry.key)}
                 data-result={entry.state}
@@ -80,7 +78,7 @@ function ChainReceipts({ audit }) {
                   {entry.recordedCount}/{entry.steps.length}
                   <b>{entry.recorded ? entry.status.label : '本批无记录 · 查定义'}</b>
                 </span>
-              </Link>
+              </DevReferenceLink>
             ))}
           </section>
         ))}
@@ -102,10 +100,10 @@ export default function DevQualityCoverageMap({ gaps, chain, gapURL }) {
           </header>
           <div className="erp-dev-receipts__risks">
             {categories.map((risk) => (
-              <Link key={risk.key} to={`${gapURL}#quality-risk-${risk.key}`} data-result={risk.status}>
+              <DevReferenceLink key={risk.key} to={`${gapURL}#quality-risk-${risk.key}`} data-result={risk.status}>
                 <span>{risk.label}</span>
                 <b>{risk.highRisk && '高风险 · '}{risk.status === 'covered' ? '有据' : '缺证'}</b>
-              </Link>
+              </DevReferenceLink>
             ))}
           </div>
         </>

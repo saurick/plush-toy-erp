@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
@@ -888,6 +888,66 @@ test('quality gate recovery stops an orphaned process group and then fails close
   assert.equal(closed.operations[0].status, 'not_proven')
   assert.equal(closed.operations[0].cleanup.status, 'failed')
   assert.equal(closed.busy.active, false)
+})
+
+test('browser environment reads only bounded local reports and never returns scenario details', async (t) => {
+  const root = await project(t)
+  const service = createDevQualityGateService({
+    projectRoot: root, env: DATABASE_ENV, readRepositoryState: async () => REPOSITORY,
+  })
+  const read = async () => normalizeDevQualityGateSummary(await service.summary()).browserEnvironment
+  const first = await read()
+  assert.equal(first.chromeRun, null)
+  assert.equal(first.chromiumRun, null)
+  assert.equal(first.installedPlaywright, null)
+  const installed = path.join(root, 'web/node_modules/playwright')
+  const dir = path.join(root, 'web/output/playwright')
+  const defaultFolder = path.join(dir, 'style-l1')
+  const chromeFolder = path.join(dir, 'style-l1-chrome')
+  const file = path.join(defaultFolder, 'scenario-results.json')
+  await mkdir(installed, { recursive: true })
+  await mkdir(defaultFolder, { recursive: true })
+  await mkdir(chromeFolder)
+  await writeFile(path.join(installed, 'package.json'), '{"version":"1.61.0"}')
+  const row = {
+    browser: 'chromium',
+    browserVersion: first.chromiumVersion,
+    playwrightVersion: first.playwrightVersion,
+    name: 'private-scenario',
+    status: 'passed',
+    selectedCount: 2,
+    recordedAt: '2026-12-01T01:02:03.000Z',
+  }
+  const save = (rows) => writeFile(file, JSON.stringify(rows))
+  await save([row])
+  await writeFile(path.join(chromeFolder, 'scenario-results.json'), JSON.stringify([
+    { ...row, browser: 'chrome', status: 'failed', error: 'private-message', selectedCount: 1 },
+  ]))
+  const current = await read()
+  assert.equal(current.installedPlaywright, '1.61.0')
+  assert.deepEqual(current.chromiumRun, {
+    browserVersion: row.browserVersion,
+    playwrightVersion: row.playwrightVersion,
+    selectedCount: 2,
+    passed: 1,
+    failed: 0,
+    recordedAt: row.recordedAt,
+  })
+  assert.equal(current.chromeRun.failed, 1)
+  assert.doesNotMatch(JSON.stringify(current), /private-|node_modules|output/u)
+  await save([row, { ...row, name: 'second' }])
+  assert.equal((await read()).chromiumRun.passed, 2)
+  for (const rows of [[], [row, row], [{ ...row, browser: 'chrome' }], [{ ...row, recordedAt: undefined }],
+    [{ ...row, browserVersion: 'private-message' }], [{ ...row, status: 'skipped' }]]) {
+    await save(rows)
+    assert.equal((await read()).chromiumRun, 'invalid')
+  }
+  await writeFile(file, 'x'.repeat(4 * 1024 * 1024 + 1))
+  assert.equal((await read()).chromiumRun, 'invalid')
+  await rm(file)
+  assert.equal((await read()).chromiumRun, null)
+  await symlink(path.join(chromeFolder, 'scenario-results.json'), file)
+  assert.equal((await read()).chromiumRun, 'invalid')
 })
 
 test('quality gate middleware is loopback-only and plugin remains serve-only', async () => {

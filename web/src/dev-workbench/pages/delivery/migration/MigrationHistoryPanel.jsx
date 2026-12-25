@@ -1,5 +1,6 @@
-import WorkbenchRecordList from '../../../components/WorkbenchRecordList.jsx'
-import { DEV_PAGINATION } from '../../../config/devPagination.mjs'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import { useWorkbenchPagination } from '@/dev-workbench/config/devPagination.mjs'
+import { BusinessDataTable } from '@/erp/components/business-list/BusinessListLayout.jsx'
 
 export function MigrationHistoryPanel({
   activeView,
@@ -8,22 +9,22 @@ export function MigrationHistoryPanel({
   initialLoading,
   operations,
 }) {
+  const pagination = useWorkbenchPagination(operations.length)
   return (
     <section
       hidden={activeView !== 'history'}
       id="dev-migration-panel-history"
+      data-table-scroll-scope
       role="tabpanel"
       aria-labelledby="dev-migration-tab-history"
     >
-      <WorkbenchRecordList
-        recordLabel={(row) => row.kind === 'migration' ? '数据库升级' : '后端重启'}
-        onOpen={(row) => onOpen(row)}
-        actionLabel="查看回执详情"
+      <BusinessDataTable
+        onRow={(row) => initialLoading ? {} : recordRowAction(() => onOpen(row), { title: '查看回执' })}
         rowKey="id"
         columns={columns}
         dataSource={operations}
         loading={initialLoading}
-        pagination={{ ...DEV_PAGINATION, pageSize: 8, hideOnSinglePage: true }}
+        pagination={pagination}
         emptyDescription="尚无数据库迁移操作"
         scroll={{ x: 760 }}
       />

@@ -69,17 +69,6 @@ const deprecatedPropsByComponent = {
     'popupStyle',
   ],
   Descriptions: ['contentStyle', 'labelStyle'],
-  Drawer: [
-    'afterVisibleChange',
-    'bodyStyle',
-    'contentWrapperStyle',
-    'destroyOnClose',
-    'drawerStyle',
-    'footerStyle',
-    'headerStyle',
-    'maskStyle',
-    'visible',
-  ],
   Dropdown: [
     'destroyPopupOnHide',
     'dropdownRender',

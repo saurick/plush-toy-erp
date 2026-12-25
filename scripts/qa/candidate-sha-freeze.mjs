@@ -102,7 +102,7 @@ export function buildCandidateFreezePlan(root) {
     }),
     Object.freeze({
       id: "workbench_desktop",
-      label: "效能工作台桌面真实浏览器",
+      label: "研发控制台桌面真实浏览器",
       command: "pnpm",
       args: Object.freeze(["--dir", "web", "style:l1"]),
       env: Object.freeze({

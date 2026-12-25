@@ -37,7 +37,6 @@ const (
 	ProductionWIPQualityGateCutPiece                   = "CUT_PIECE"
 	ProductionWIPQualityGateShell                      = "SHELL"
 	ProductionWIPQualityGateFinishedGoods              = "FINISHED_GOODS"
-	ProductionWIPQualityGateNeedle                     = "NEEDLE"
 	ProductionWIPQualityGateSampling                   = "SAMPLING"
 	ProductionWIPQualityGateCustomerAcceptance         = "CUSTOMER_ACCEPTANCE"
 	ProductionWIPBusinessConfirmationPackagingMaterial = "PACKAGING_MATERIAL"
@@ -366,7 +365,6 @@ func ProductionWIPRequiredQualityGates(operationCode string, customerInspectionR
 	case ProductionWIPOperationHandwork:
 		gates := []string{
 			ProductionWIPQualityGateFinishedGoods,
-			ProductionWIPQualityGateNeedle,
 			ProductionWIPQualityGateSampling,
 		}
 		if customerInspectionRequired {
@@ -1042,7 +1040,6 @@ func isProductionWIPQualityGate(gate string) bool {
 	case ProductionWIPQualityGateCutPiece,
 		ProductionWIPQualityGateShell,
 		ProductionWIPQualityGateFinishedGoods,
-		ProductionWIPQualityGateNeedle,
 		ProductionWIPQualityGateSampling,
 		ProductionWIPQualityGateCustomerAcceptance:
 		return true

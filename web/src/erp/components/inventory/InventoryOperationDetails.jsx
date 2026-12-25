@@ -1,5 +1,6 @@
 import React from 'react'
 import { Descriptions } from 'antd'
+import { PRODUCT_SKU_LABEL } from '../../utils/referenceSelectOptions.mjs'
 import BusinessDetailsModal from '../business-list/BusinessDetailsModal.jsx'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 import DocumentStatusHistory from '../business-list/DocumentStatusHistory.jsx'
@@ -39,7 +40,7 @@ export default function InventoryOperationDetails({ operation, overviewTask, dia
             : name
         },
       },
-      { title: '规格', dataIndex: 'sku_code', render: (value) => value || '—' },
+      { title: PRODUCT_SKU_LABEL, dataIndex: 'sku_code', render: (value) => value || '—' },
       { title: transfer ? '来源仓库' : '仓库', dataIndex: 'warehouse_name', render: (value) => value || '名称暂不可用' },
       ...(transfer ? [{ title: '目标仓库', dataIndex: 'to_warehouse_name', render: (value) => value || '名称暂不可用' }] : []),
       { title: '批次', dataIndex: 'lot_no', render: (value, row) => value || (row.from_lot_id ? '批次暂不可用' : '未分批次') },

@@ -12,8 +12,7 @@ export async function clickLineItemAction(row, name, { exact = typeof name === '
 }
 
 export async function revealLineItemDetails(row) {
-  const toggle = row.locator('.erp-line-editor__details-toggle[aria-expanded="false"]')
-  if (await toggle.count()) await toggle.click()
+  if (await row.locator('[aria-expanded="false"].erp-line-editor__details-toggle, details').count()) throw new Error('明细资料应直接显示')
   const details = row.locator('.erp-line-item-table__details-row, .erp-compact-field-table__details, .erp-contact-editor__note-editor, .erp-line-item-details').first()
   await details.waitFor({ state: 'visible' })
 }

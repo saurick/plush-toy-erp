@@ -10,9 +10,11 @@ export default function DevProjectGraphView({ graph, selectedNodeId, onNodeSelec
     <>
       <DiagramViewer
         graph={graph}
+        notation={graph.notation}
         label="项目关系图"
         nativeSize
         interactiveNodes={graph.nodes}
+        interactiveEdges={graph.connections.edges}
         selectedNodeId={node?.id || ''}
         onNodeSelect={onNodeSelect}
         showSourceOnError={false}

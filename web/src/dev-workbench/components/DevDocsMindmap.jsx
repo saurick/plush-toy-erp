@@ -1,5 +1,5 @@
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Button, theme } from 'antd'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { theme } from 'antd'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGraph.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
@@ -17,7 +17,6 @@ export default function DevDocsMindmap({
   const focusGroupHeading = useRef(false)
   const restoreAfterRender = useRef(null)
   const detailsId = useId()
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const structure = group === null
   const allGroups = group === 'all'
   const title = structure || allGroups ? '项目文档目录图' : group
@@ -56,6 +55,7 @@ export default function DevDocsMindmap({
   const { colorBgContainer, colorPrimary, colorPrimaryBg, colorPrimaryBorder } = token
   const graph = useMemo(() => {
     const diagram = buildBusinessFlowMermaid({
+      mainLabel: '目录归属',
       direction: 'LR',
       nodeSpacing: 18,
       nodes: projection.nodes.map((node) => ({ ...node, selectionStyle: 'fill' })),
@@ -127,16 +127,7 @@ export default function DevDocsMindmap({
       className="erp-dev-docs-map"
       title={<span ref={heading} tabIndex={-1}>{title}</span>}
       description={description}
-      tools={(
-        <>
-          {viewControls}
-          {hasGraph && (
-            <Button aria-expanded={detailsOpen} aria-controls={detailsId} onClick={() => setDetailsOpen((open) => !open)}>
-              节点与关系
-            </Button>
-          )}
-        </>
-      )}
+      tools={viewControls}
     >
       {structure ? navigation : null}
       {(missingNode || (structure && directory.unavailable)) && (
@@ -147,9 +138,10 @@ export default function DevDocsMindmap({
         <p className="erp-dev-docs-map__status" role="status">{search.emptyDescription}</p>
       ) : null}
       {hasGraph ? (
-        <div ref={surface} className="erp-dev-docs-map__surface">
+        <div ref={surface} className="erp-dev-docs-map__surface" data-filtered={search ? true : undefined}>
           <DiagramViewer
             readingEntryKey={entryKey}
+            notation="structure"
             graph={graph}
             label="项目文档目录关系"
             showSourceOnError={false}
@@ -165,7 +157,7 @@ export default function DevDocsMindmap({
           />
         </div>
       ) : !search?.pending ? <Empty description={search?.emptyDescription || '暂无文档'} /> : null}
-      <div className="erp-dev-docs-map__relations erp-dev-tool-table-wrap" id={detailsId} hidden={!detailsOpen || !hasGraph}>
+      <div className="erp-dev-docs-map__relations erp-dev-tool-table-wrap" id={detailsId} hidden={!hasGraph}>
         <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="目录图节点与关系">
           <thead>
             <tr><th scope="col">上级</th><th scope="col">所属内容</th>{structure || allGroups ? <th scope="col">资料范围</th> : null}</tr>

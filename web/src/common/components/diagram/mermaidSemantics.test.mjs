@@ -2,8 +2,18 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ERP_DARK_PALETTE, ERP_LIGHT_PALETTE } from '../../theme/erpThemePalette.mjs'
 import { diagramIconLabel, diagramNodeType } from './diagramSemantics.mjs'
-import { buildBusinessFlowMermaid } from './mermaidGraph.mjs'
+import { buildBusinessFlowMermaid, formatBusinessGraphLabel } from './mermaidGraph.mjs'
 import { prepareMermaidSource } from './mermaidSemantics.mjs'
+
+test('业务图短缩写整体换行，超长标识、字素和转义仍按原文保留', () => {
+  for (const label of ['有效 BOM 版本', '审批、工程与 PMC 任务', 'PMC 建单并显式发布，冻结 BOM 与路线']) {
+    const wrapped = formatBusinessGraphLabel(label)
+    assert.doesNotMatch(wrapped, /[A-Z]<br\/>[A-Z]/u)
+    assert.equal(wrapped.replaceAll('<br/>', ''), label)
+  }
+  assert.equal(formatBusinessGraphLabel('ABCDEFGHI', 4), 'ABCD<br/>EFGH<br/>I')
+  assert.equal(formatBusinessGraphLabel('👨‍👧&', 2), '👨‍👧<br/>#38;')
+})
 
 test('object types use icons without inventing states from labels', () => {
   const graph = buildBusinessFlowMermaid({

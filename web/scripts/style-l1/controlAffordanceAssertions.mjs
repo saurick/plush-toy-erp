@@ -35,7 +35,6 @@ export async function assertMobileSearchAffordance(locator, action) {
     const wrapper = root.querySelector('.ant-input-affix-wrapper')
     const input = root.querySelector('input')
     const clear = root.querySelector('[aria-label="清除搜索"]')
-    const bounds = root.classList.contains('erp-mobile-search--expanded') ? root.closest('.erp-mobile-search-row') || root : root
     const style = getComputedStyle(wrapper)
     return {
       height: wrapper.getBoundingClientRect().height,
@@ -56,7 +55,7 @@ export async function assertMobileSearchAffordance(locator, action) {
       clear: clear
         ? { width: clear.offsetWidth, height: clear.offsetHeight }
         : null,
-      width: bounds.clientWidth,
+      width: root.clientWidth,
       scrollWidth: root.scrollWidth,
     }
   })
@@ -196,7 +195,7 @@ export async function assertFilterAffordance(locator, minHeight = 32, { mobileVi
       const mobile = Boolean(button.closest('.erp-mobile-controls')) &&
         !button.closest('.mobile-filter-panel')
       const visual = mobile ? getComputedStyle(button, '::before') : style
-      const height = button.getBoundingClientRect().height
+      const { height } = button.getBoundingClientRect()
       const count = button.querySelector('.erp-filter-chip__count')
       return {
         mobile,

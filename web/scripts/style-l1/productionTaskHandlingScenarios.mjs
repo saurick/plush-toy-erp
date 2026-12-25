@@ -143,7 +143,7 @@ function createQualityTaskFocusScenario(deps, base, shipment = false) {
   }
   const entry = '/erp/production/quality-inspections?quality_inspection_id=701'
   const task = { ...base.workflowTaskFixtures[0],
-task_name: shipment ? '办理出货前检验' : '检验当前裁片批次',
+task_name: shipment ? '记录客户出货验货' : '检验当前裁片批次',
 task_group: shipment ? 'handoff_shipment_quality' : 'handoff_production_quality',
     task_code: shipment ? 'source-handoff-shipment-quality-701' : 'source-handoff-production-quality-701',
     ...(shipment ? { source_no: 'QC-SHIP-701', discovery: { stage_key: 'shipment_quality' } } : {}),
@@ -345,7 +345,7 @@ result: styleRpcResult({ task_id: task.id,
         await receipt.getByText('QC-SHIP-701', { exact: true }).first().waitFor()
         deps.assert.equal(decisions, 1, '一张检验单只保存一次判定')
         await page.screenshot({ path: path.join(deps.outputDir, 'shipment-quality-order-receipt.png') })
-        await page.locator('.ant-drawer-footer').getByRole('button', { name: '返回关联任务', exact: true }).click()
+        await page.locator('.app-panel-footer').getByRole('button', { name: '返回关联任务', exact: true }).click()
         await linkedTasks.getByRole('button', { name: '待处理', exact: true, pressed: true }).waitFor()
         await linkedTasks.getByRole('button', { name: '打开任务详情 TASK-PO-0702', exact: true }).waitFor()
         deps.assert.equal(await linkedTasks.getByRole('button', { name: `打开任务详情 ${qualityNumber}`, exact: true }).count(), 0)
@@ -453,7 +453,7 @@ actions: permissions,
       else await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
       const tabs = page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab')
       const information = page.getByTestId('workflow-task-business-information')
-      const reader = page.locator('.erp-task-action-drawer-root.ant-drawer-open .ant-drawer-body')
+      const reader = page.locator('.erp-task-action-drawer-root.app-panel-open .app-panel-body')
       let initialScroll
       if (!mobile) {
         try {

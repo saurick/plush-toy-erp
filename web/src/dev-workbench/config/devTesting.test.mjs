@@ -425,7 +425,7 @@ test('devTesting: 当前执行端、服务器证据与通用资料保留实际�
     assert.equal(getDevTestingEnvironment('server', standalone).kind, 'server')
     assert.equal(getDevTestingEnvironment('guide', standalone).kind, 'reference')
     for (const view of ['coverage', 'chains']) {
-      assert.equal(getDevTestingEnvironment(view, standalone).label, standalone ? '报告来源：服务器工作台' : '报告来源：本地工作台')
+      assert.equal(getDevTestingEnvironment(view, standalone).label, standalone ? '报告来源：服务器控制台' : '报告来源：本地控制台')
       assert.match(getDevTestingEnvironment(view, standalone).detail, /原始执行环境和范围按报告内证据核对/u)
     }
   }

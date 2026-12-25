@@ -3,8 +3,8 @@ import { findAvailableDevAuxPort, resolveDevAuxPort, validateDevAuxPort, workben
 
 export function resolveWorkbenchDevPort(ports, rawPort) {
   return rawPort
-    ? validateDevAuxPort(ports, rawPort, '工作台端口')
-    : resolveDevAuxPort(ports, workbenchPortOffset, '工作台端口')
+    ? validateDevAuxPort(ports, rawPort, '控制台端口')
+    : resolveDevAuxPort(ports, workbenchPortOffset, '控制台端口')
 }
 
 export function isCodexDevSession(env = process.env) {

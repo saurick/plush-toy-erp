@@ -16,6 +16,21 @@ import {
   parseBOMXlsx,
 } from './bomXlsxImport.mjs'
 
+test('混合草稿只允许手工新行留空损耗，导入缺值和已存行仍需核对', () => {
+  const part = { material_id: 1, unit_id: 1, quantity: '2', loss_rate: null }
+  const items = [
+    part,
+    { ...part, _import_source: { rowNumber: 5 }, loss_rate: '' },
+    { ...part, _import_source: { rowNumber: 6 } },
+    { ...part, source_snapshot: { loss_rate: '0.1' } },
+    { ...part, id: 42 },
+    { ...part, _import_source: { rowNumber: 7 }, loss_rate: '0' },
+  ]
+  const issues = getBOMImportDraftIssues({ product_id: 1, items })
+  assert.deepEqual(issues.map(({ field, itemIndex }) => [field, itemIndex]),
+    [1, 2, 3, 4].map((index) => ['loss_rate', index]))
+})
+
 test('detail import appends rows while preserving current identities and header values', () => {
   const current = { product_id: 7, version: '打样版', quantity_text: '50', note: '保留备注', items: [{ id: 91, material_id: 2, quantity: '0.5', total_usage_snapshot: '26' }] }
   const draft = { values: { product_id: 8, quantity_text: '100', items: [{ id: 5, bom_header_id: 6, material_id: 3, quantity: '1', loss_rate: '0.1', total_usage_snapshot: '110', _import_source: { rowNumber: 6 } }] } }

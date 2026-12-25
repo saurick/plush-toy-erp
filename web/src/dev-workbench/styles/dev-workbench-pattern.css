@@ -1,3 +1,12 @@
+:where(.erp-dev-workspace-page, .app-side-target, .erp-dev-reference) tr[data-row-action]:focus-visible {
+  outline: 2px solid var(--erp-primary);
+  outline-offset: -2px;
+}
+
+:where(.erp-dev-workspace-page, .app-side-target, .erp-dev-reference) tr[data-row-action]:is([aria-selected='true'], [aria-expanded='true']) > :is(th, td) {
+  background: var(--erp-primary-soft);
+}
+
 .erp-workbench-records {
   background: var(--erp-page-bg);
 }
@@ -16,22 +25,28 @@
 }
 
 .erp-workbench-object {
-  /* 容器查询隔离固有宽度，在左对齐的纵向 flex 区域中仍占满可用行。 */
   inline-size: 100%;
-  container: workbench-object / inline-size;
-}
-
-.erp-workbench-object__canvas {
-  min-width: 0;
+  container-type: inline-size;
 }
 
 .erp-workbench-surface {
   box-sizing: border-box;
   min-width: 0;
-  padding: var(--dev-workbench-panel-padding, 6px 12px);
+  padding: var(--dev-workbench-panel-padding);
   border: 1px solid var(--erp-border);
   border-radius: var(--erp-business-card-radius);
   background: var(--erp-surface-bg);
+}
+
+/* 阅读区的目录和工具条保持紧凑，局部尺寸不传给嵌套面板。 */
+.erp-workbench-surface--compact {
+  padding: calc(var(--erp-page-gap) / 2) var(--dev-workbench-panel-padding-inline);
+}
+
+@container (max-width: 21rem) {
+  .erp-workbench-surface--compact {
+    padding-inline: var(--erp-page-gap);
+  }
 }
 
 .erp-workbench-surface--flush {
@@ -45,10 +60,6 @@
   gap: var(--erp-page-gap);
 }
 
-.erp-workbench-object__workspace > :not(.erp-workbench-object__canvas, .erp-workbench-object__details, .app-split-divider) {
-  grid-column: 1 / -1;
-}
-
 .erp-workbench-surface[data-workbench-area="operations"] > :is(.erp-workbench-object, .erp-workbench-object__bar) {
   border-block-start: 1px solid var(--erp-border);
   padding-block-start: var(--erp-page-gap);
@@ -60,14 +71,22 @@
   overflow-wrap: anywhere;
 }
 
-.erp-workbench-object__details {
-  padding: var(--erp-work-item-padding);
-  overflow-wrap: anywhere;
+.erp-dev-rule-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
-.erp-workbench-object__workspace[data-split-layout="stack"] > .erp-workbench-object__details {
-  grid-row: 1;
-  border-block-end: 1px solid var(--erp-border);
+.erp-workbench-object__bar .erp-dev-rule-heading {
+  margin-bottom: 0;
+}
+
+.erp-dev-rule-heading h2 {
+  margin: 0;
+  font-size: var(--erp-font-emphasis);
+  font-weight: 600;
 }
 
 .erp-workbench-reading {
@@ -113,6 +132,19 @@
   background: transparent;
 }
 
+/* 表格铺满外框时，仅标题、查询和说明区收进一层。普通面板已负责留白。 */
+:where(.erp-workbench-surface--flush > .erp-workbench-section--flat) > :is(.erp-workbench-section__heading, .erp-workbench-toolbar, .erp-workbench-section__footer) {
+  padding-inline: var(--dev-workbench-panel-padding-inline);
+}
+
+:where(.erp-workbench-surface--flush > .erp-workbench-section--flat) > .erp-workbench-section__heading:where(:first-child) {
+  padding-block-start: var(--erp-panel-padding-block, 8px);
+}
+
+.erp-workbench-inset {
+  padding: var(--dev-workbench-panel-padding);
+}
+
 .erp-workbench-section > *,
 .erp-workbench-section__heading > *,
 .erp-workbench-toolbar > * {
@@ -121,6 +153,7 @@
 
 .erp-workbench-section__heading,
 .erp-workbench-toolbar,
+.erp-workbench-toolbar__view,
 .erp-workbench-toolbar__controls,
 .erp-workbench-toolbar__actions,
 .erp-workbench-toolbar__tools,
@@ -129,7 +162,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
+  gap: var(--erp-layout-gap) var(--erp-layout-panel-inline);
   min-width: 0;
 }
 
@@ -142,16 +175,46 @@
   flex: 1 1 auto;
 }
 
-.erp-workbench-toolbar__controls:empty {
-  display: none;
+/* 组间预留两侧各 12px，竖线绝对定位，换行时显隐不会改变可用宽度。 */
+[data-workbench-area="operations"],
+[data-workbench-list] {
+  --erp-control-height: max(36px, var(--erp-touch-target, 0px));
+  --erp-form-control-height: var(--erp-control-height);
+  --workbench-group-gap: 25px;
 }
 
-.erp-workbench-records .erp-business-operation-panel__command:empty {
-  display: none;
+[data-workbench-area="operations"] [data-workbench-groups],
+[data-workbench-area="operations"][data-workbench-groups] {
+  column-gap: var(--workbench-group-gap);
 }
 
-.erp-workbench-records .erp-business-operation-panel__command > .erp-workbench-toolbar {
-  flex: 1 1 auto;
+[data-workbench-area="operations"] :is(.erp-workbench-toolbar__view, .erp-workbench-toolbar__controls, .erp-workbench-toolbar__actions, .erp-workbench-toolbar__tools, .erp-workbench-section__actions, .erp-workbench-section__tools) {
+  column-gap: 8px;
+}
+
+/* 列表查询和筛选共用原有 7px 间距。额外留白放在上一组末尾，换行仍可左对齐。 */
+[data-workbench-list] > :has(+ :is(.erp-business-operation-panel__search, .erp-dev-integration__filters, .erp-business-operation-panel__toolbar)) {
+  margin-inline-end: calc(var(--workbench-group-gap) - 7px);
+}
+
+[data-workbench-divider] {
+  position: relative;
+}
+
+[data-workbench-divider]::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset-inline-start: -13px;
+  top: calc(50% - 11px);
+  width: 1px;
+  height: 22px;
+  background: var(--erp-border-strong);
+}
+
+/* 仅在来源仍可对照时省去同一行的摘要，单栏与独立弹窗保留上下文。 */
+.app-side-layout[data-split-layout="right"] > .app-side-target .erp-workbench-record-context {
+  display: none;
 }
 
 .erp-workbench-toolbar__tools,
@@ -164,6 +227,15 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 12px;
+}
+
+.erp-workbench-toolbar__controls:empty,
+.erp-workbench-toolbar__actions:empty,
+.erp-workbench-toolbar__tools:empty,
+.erp-workbench-section__title:empty,
+.erp-workbench-section__actions:empty,
+.erp-workbench-section__tools:empty {
+  display: none;
 }
 
 .erp-workbench-section__heading :where(h2, h3, h4) {

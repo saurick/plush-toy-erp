@@ -52,7 +52,7 @@ export function createDevOperatorAuthMiddleware({
         !['same-origin', 'none'].includes(request.headers['sec-fetch-site']))
     ) {
       response.statusCode = 403
-      response.end('请通过受控的安全连接访问开发工作台')
+      response.end('请通过受控的安全连接访问研发控制台')
       return
     }
     const accessMode = readAccessMode()
@@ -70,12 +70,12 @@ export function createDevOperatorAuthMiddleware({
     if (accessMode === 'private-network') return next()
     if (accessMode !== 'operator') {
       response.statusCode = 503
-      response.end('开发工作台访问方式配置无效')
+      response.end('研发控制台访问方式配置无效')
       return
     }
     if (!loopback && !isDevWorkbenchHttpsRequest(request)) {
       response.statusCode = 403
-      response.end('请通过受控的安全连接访问开发工作台')
+      response.end('请通过受控的安全连接访问研发控制台')
       return
     }
     const { username, password } = readCredentials() || {}
@@ -87,7 +87,7 @@ export function createDevOperatorAuthMiddleware({
       password.length > 1024
     ) {
       response.statusCode = 503
-      response.end('开发工作台运维身份尚未配置')
+      response.end('研发控制台运维身份尚未配置')
       return
     }
     const header = request.headers?.authorization
@@ -116,7 +116,7 @@ export function createDevOperatorAuthMiddleware({
         'www-authenticate',
         'Basic realm="Plush development operations", charset="UTF-8"'
       )
-      response.end('请使用独立运维身份登录开发工作台')
+      response.end('请使用独立运维身份登录研发控制台')
       return
     }
     next()

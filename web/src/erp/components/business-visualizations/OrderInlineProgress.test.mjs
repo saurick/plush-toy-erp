@@ -18,8 +18,7 @@ async function mountOrder(t, data, selection = {}) {
     renderTasks: () => createElement('span', null, '任务列表'),
   }))
   const stage = (name) => ui.container.querySelector(`[data-progress-stage="${name}"]`)
-  const toggle = (name) => ui.act(() => stage(name).querySelector('button').click())
-  return { ...ui, stage, toggle }
+  return { ...ui, stage }
 }
 
 test('订单进度仅展示已返回的待检及不合格批次，截断和空结果分开说明', async (t) => {
@@ -29,30 +28,29 @@ test('订单进度仅展示已返回的待检及不合格批次，截断和空�
   data.has_more.batches = true
   const { stage } = await mountOrder(t, data)
   const quality = stage('quality')
-  assert.equal(quality.querySelector('button').getAttribute('aria-expanded'), 'true')
+  assert.ok(quality.querySelector('.erp-order-stage-body:not([hidden])'))
   assert.match(quality.textContent, /当前明细中没有待检或不合格批次/u)
   assert.match(quality.textContent, /前 100 条工序批次/u)
   assert.equal(quality.querySelectorAll('tbody tr').length, 0)
 })
 
-test('只有生产单权限时可展开生产单，不显示工序批次和任务内容', async (t) => {
+test('只有生产单权限时常显生产单，不显示工序批次和任务内容', async (t) => {
   const data = progressFixtureData({ view: 'orders', id: 2 }, { detail: true })
   data.access.wip = false
   data.access.tasks = false
-  const { container, stage, toggle } = await mountOrder(t, data)
-  await toggle('production')
+  const { container, stage } = await mountOrder(t, data)
   assert.ok(stage('production').querySelector('[data-section="production"]'))
-  assert.equal(stage('production').querySelector('[data-section="batches"]'), null)
-  assert.equal(stage('quality').querySelector('button').disabled, true)
+  assert.equal(stage('production').querySelectorAll('[data-section="batches"]').length, 0)
+  assert.equal(stage('quality').querySelectorAll('.erp-order-stage-body').length, 0)
   assert.doesNotMatch(container.textContent, /面料交期尚未确认|任务列表|BATCH-01/u)
 })
 
-test('逐款入口优先显示出货，展开资料仍可核对原交付明细', async (t) => {
+test('逐款入口同时显示出货和原交付明细', async (t) => {
   const data = progressFixtureData({ view: 'orders', id: 2 }, { detail: true })
-  const { stage, toggle } = await mountOrder(t, data, { section: 'lines', lineID: 1 })
-  assert.equal(stage('quality').querySelector('button').getAttribute('aria-expanded'), 'false')
+  const { stage } = await mountOrder(t, data, { section: 'lines', lineID: 1 })
+  assert.equal(stage('quality').querySelectorAll('.erp-order-stage-body:not([hidden])').length, 1)
+  assert.equal(stage('quality').querySelectorAll('button[aria-controls$="-quality"]').length, 0)
   assert.ok(stage('shipment').querySelector('[data-section="lines"]'))
-  await toggle('engineering')
   assert.ok(stage('engineering').querySelector('[data-section="lines"]'))
   assert.ok(stage('shipment').querySelector('[data-section="lines"]'))
 })

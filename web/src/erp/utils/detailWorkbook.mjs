@@ -2,7 +2,9 @@ import {
   SalesOrderStatus,
   ShipmentStatus,
 } from '../../common/consts/statuses.generated.mjs'
-import { SalesOrderExportPolicy } from '../../common/consts/policies.generated.mjs'
+import { WorkbookExportPolicy } from '../../common/consts/policies.generated.mjs'
+import { groupWorkbookItems, workbookHeaders, workbookIndex } from './workbookSnapshot.mjs'
+import { productOption } from './referenceSelectOptions.mjs'
 import { excelQuantity } from './businessWorkbook.mjs'
 import { isBOMDecimalText } from './bomSourceValues.mjs'
 import {
@@ -27,7 +29,7 @@ function requireComplete(condition) {
 const DETAIL_WINDOW = 4
 export async function collectDetails(records, load, signal, progress) {
   if (!records?.length) throw new WorkbookIssue('当前没有可导出的记录')
-  const limit = SalesOrderExportPolicy.maxRows
+  const limit = WorkbookExportPolicy.maxRows
   let size = 0
   let bytes = 0
   const encoder = new TextEncoder()
@@ -52,7 +54,7 @@ export async function collectDetails(records, load, signal, progress) {
         signal.throwIfAborted()
         const record = group[index]
         bytes += encoder.encode(JSON.stringify(detail)).byteLength
-        if (bytes > SalesOrderExportPolicy.maxBytes) {
+        if (bytes > WorkbookExportPolicy.maxBytes) {
           throw new WorkbookIssue('明细数据过大，请缩小筛选范围后分批导出')
         }
         requireComplete(
@@ -227,6 +229,31 @@ export function salesDetailSheets(
   return delivery ? [orders, batches] : [orders]
 }
 
+export function bomUsageWorkbook(data, statusLabels) {
+  const headers = workbookHeaders(data, 'bom_versions')
+  const groups = groupWorkbookItems(headers, data.bom_items, 'bom_header_id')
+  const products = workbookIndex(data.products)
+  const materials = workbookIndex(data.materials)
+  const units = new Map()
+  for (const unit of workbookIndex(data.units).values()) {
+    units.set(unit.id, unit.name || unit.code)
+  }
+  const details = headers.map((version) => {
+    const product = products.get(version.product_id)
+    requireComplete(
+      product?.code && product.name &&
+      Number.isSafeInteger(version.edit_version) && version.edit_version > 0 &&
+      typeof version.version === 'string' && version.version.trim() &&
+      Object.hasOwn(statusLabels, version.status)
+    )
+    return {
+      version: { ...version, product_label: productOption(product).label },
+      items: groups.get(version.id),
+    }
+  })
+  return bomDetailSheet(details, materials, units, (status) => statusLabels[status])
+}
+
 export function bomDetailSheet(details, materials, units, statusLabel) {
   const rows = []
   for (const { version, items } of details) {
@@ -234,8 +261,9 @@ export function bomDetailSheet(details, materials, units, statusLabel) {
       const material = materials.get(item.material_id)
       requireComplete(
         item.bom_header_id === version.id &&
-          material &&
-          isBOMDecimalText(item.quantity)
+          material?.code && material.name &&
+          isBOMDecimalText(item.quantity, { positive: true }) &&
+          isBOMDecimalText(item.loss_rate)
       )
       rows.push([
         version.product_label,

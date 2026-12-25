@@ -27,6 +27,11 @@ export async function listAllBOMVersions(params = {}, options = {}) {
   )
 }
 
+export async function exportBOMUsage(params = {}, options = {}) {
+  const result = await bomRpc.call(RpcMethod.bom.EXPORT_BOM_USAGE, params, options)
+  return dataOf(result)
+}
+
 export async function getBOMVersion(params = {}, options = {}) {
   const result = await bomRpc.call(RpcMethod.bom.GET_BOM_VERSION, params, options)
   return dataOf(result)?.bom_version || null

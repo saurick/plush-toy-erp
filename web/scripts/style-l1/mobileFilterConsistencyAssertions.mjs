@@ -1,5 +1,3 @@
-import { waitForFiniteAnimations } from './browserReadiness.mjs'
-
 export async function assertMobileFilterSummary({ assert, trigger }) {
   const geometry = await trigger.evaluate((node) => {
     const controls = node.closest('.mobile-task-list-toolbar, .mobile-progress-controls, .mobile-workflow-tracking-controls')
@@ -15,35 +13,6 @@ export async function assertMobileFilterSummary({ assert, trigger }) {
   assert.equal(geometry.label, '筛选', '有条件时入口仍显示筛选')
   assert(geometry.count > 0, '入口显示额外条件总数')
   assert(geometry.height <= 160, `查询区保持紧凑：${JSON.stringify(geometry)}`)
-}
-
-export async function assertMobileFilterConsistency({ assert, quick, applied }) {
-  await applied.waitFor()
-  await applied.page().evaluate(() => document.fonts.ready)
-  const selected = quick.locator('button[aria-pressed="true"]').first()
-  await applied.page().waitForFunction((node) => !node.disabled, await selected.elementHandle())
-  await applied.page().mouse.move(0, 0)
-  await waitForFiniteAnimations(applied.page())
-  const quickBox = await quick.boundingBox()
-  const appliedBox = await applied.boundingBox()
-  assert(quickBox.y + quickBox.height <= appliedBox.y + 1, '已选条件应在快捷筛选下方')
-  assert(Math.abs(quickBox.x - appliedBox.x) <= 1, '两组筛选左侧对齐')
-  const readStyle = (node) => {
-    const style = getComputedStyle(node)
-    return Object.fromEntries(['fontSize', 'fontWeight', 'borderRadius', 'borderColor', 'backgroundColor', 'color', 'padding'].map((key) => [key, style[key]]))
-  }
-  const expected = await selected.evaluate(readStyle)
-  for (const chip of await applied.locator('.erp-filter-chip').all()) {
-    assert.deepEqual(await chip.evaluate(readStyle), expected, '已选条件复用快捷筛选的选中样式')
-    assert.equal(await chip.locator('.erp-filter-chip__clear').count(), 1)
-    const metrics = await chip.evaluate((node) => {
-      const box = node.getBoundingClientRect()
-      const close = node.querySelector('.erp-filter-chip__clear').getBoundingClientRect()
-      return { height: box.height, overflow: node.scrollWidth - node.clientWidth, closeInside: close.left >= box.left && close.right <= box.right && close.bottom <= box.bottom }
-    })
-    assert(metrics.height >= 44 && metrics.overflow <= 1 && metrics.closeInside, JSON.stringify(metrics))
-  }
-  assert.equal(await applied.getByRole('button').count(), await applied.locator('.erp-filter-chip').count(), '条件行只保留单项取消')
 }
 
 export async function assertMobileFilterClearControl({ assert, trigger, active = true }) {

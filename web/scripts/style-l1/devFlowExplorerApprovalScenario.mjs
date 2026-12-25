@@ -9,11 +9,9 @@ export function createFlowExplorerApprovalScenario({ assert }) {
     viewport: { width: 1280, height: 720 },
     deviceScaleFactor: 3,
     verify: async (page) => {
-      const layerMenu = page.locator('button[data-picker="layers"]')
       await page.locator('[data-design-node]').first().waitFor()
       // Keep the export and route geometry checks on the horizontal swimlane layout.
       await chooseLayout(page, '业务泳道')
-      await page.getByRole('checkbox', { name: '异常与回接', exact: true }).check()
       const viewport = page.getByRole('region', { name: '流程探索画布', exact: true })
       const fit = page.getByRole('button', { name: '适应画布全图', exact: true })
       const surface = viewport.locator('.erp-chain-design__surface')
@@ -37,7 +35,7 @@ export function createFlowExplorerApprovalScenario({ assert }) {
             const matrix = path.getScreenCTM()
             const start = path.getPointAtLength(0).matrixTransform(matrix)
             const end = path.getPointAtLength(length).matrixTransform(matrix)
-            const marker = element.querySelector('[data-design-arrow="known"]')
+            const marker = element.querySelector('[data-design-arrow="main"]')
             const inset = marker.markerWidth.baseVal.value * marker.refX.baseVal.value / marker.viewBox.baseVal.width
             const middle = path.getPointAtLength((length - inset) / 2).matrixTransform(matrix)
             const horizontal = Math.abs(start.y - end.y) < 0.1
@@ -96,16 +94,18 @@ export function createFlowExplorerApprovalScenario({ assert }) {
         await expect(node).toBeInViewport({ ratio: 0.99 })
         await expect(node).toHaveCSS('border-top-style', title === ends[1] ? 'dashed' : 'solid')
         await node.click()
+        await expect(page.locator('.erp-chain-design__card')).toHaveCount(0)
+        await page.getByRole('button', { name: '查看节点资料', exact: true }).click()
         await expect(page.getByRole('dialog', { name: title, exact: true })).toBeVisible()
         await close.click()
       }
       const folder = process.env.STYLE_L1_OUTPUT_DIR
       if (folder) await page.screenshot({ path: `${folder}/sales-approval-fit.png` })
-      await page.getByRole('button', { name: '图例与操作说明', exact: true }).click()
-      const legend = page.getByRole('dialog', { name: '画布图例', exact: true })
-      await expect(legend).toContainText('胶囊 · 本次流程结束')
-      await expect(legend).toContainText('连线条件')
-      await page.keyboard.press('Escape')
+      const legend = page.getByRole('complementary', { name: '画布图例', exact: true })
+      await expect(legend.locator('[data-legend-outline="capsule"]')).toHaveText('业务结果 · 本次流程结束')
+      await expect(legend.locator('[data-node-outline="capsule"]')).toHaveCount(1)
+      await expect(legend).not.toContainText(/连线条件|点选可查看完整说明|同号圆标/u)
+      await expect(legend.locator('.erp-connections__key[data-line-kind="condition"] > span')).toHaveText('条件分支')
       const displayed = (await geometry()).labels.map(({ text, mode }) => [text, mode === 'callout'])
       const files = {}
       const exportFile = async (format) => {
@@ -129,12 +129,14 @@ export function createFlowExplorerApprovalScenario({ assert }) {
           height: Number(doc.documentElement.getAttribute('height')),
           tags: groups.map((g) => [g.querySelector('text').textContent, !!g.querySelector('line')]),
           ends: frames.map((r) => [Number(r.getAttribute('rx')) === Number(r.getAttribute('height')) / 2, r.hasAttribute('stroke-dasharray')]),
-          legend: !!doc.querySelector('[data-export-legend-outline="capsule"]') && doc.documentElement.textContent.includes('连线条件'),
+          legend: !!doc.querySelector('[data-export-legend-outline="capsule"]') && !!doc.querySelector('[data-export-legend-edge="condition"]'),
+          instructions: /连线条件|点选可查看完整说明|同号圆标/u.test(doc.documentElement.textContent),
         }
       }, files.SVG.toString())
       assert.deepEqual(exported.tags, displayed)
       assert.deepEqual(exported.ends.sort(), [[true, false], [true, true]].sort())
       assert(exported.legend)
+      assert.equal(exported.instructions, false)
       assert.equal(files.PNG.readUInt32BE(16), exported.width * 2)
       assert.equal(files.PNG.readUInt32BE(20), exported.height * 2)
 
@@ -249,11 +251,6 @@ export function createFlowExplorerApprovalScenario({ assert }) {
 
       await page.goto(new URL('/__dev/flow-explorer?chain=inventory_adjustment', page.url()).href)
       await expect(viewport.locator('[data-outlet-label="通过"]')).toBeVisible()
-      await layerMenu.click()
-      const layers = page.getByRole('dialog', { name: '显示内容', exact: true })
-      await layers.getByRole('checkbox', { name: '异常与回接', exact: true }).uncheck()
-      await layers.getByRole('button', { name: '关闭显示内容', exact: true }).click()
-      await expect(layers).toBeHidden()
       await chooseGranularity(page, '节点明细')
       await chooseLayout(page, '阶段排布')
       await chooseLayout(page, '业务泳道')

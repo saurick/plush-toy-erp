@@ -52,6 +52,7 @@ import (
 	"server/internal/data/model/ent/productionwipevent"
 	"server/internal/data/model/ent/productionwipoutsourcingallocation"
 	"server/internal/data/model/ent/productsku"
+	"server/internal/data/model/ent/purchaseinvoicecheck"
 	"server/internal/data/model/ent/purchaseorder"
 	"server/internal/data/model/ent/purchaseorderitem"
 	"server/internal/data/model/ent/purchasereceipt"
@@ -5526,14 +5527,72 @@ func init() {
 	productionwipoutsourcingallocationDescCreatedAt := productionwipoutsourcingallocationFields[7].Descriptor()
 	// productionwipoutsourcingallocation.DefaultCreatedAt holds the default value on creation for the created_at field.
 	productionwipoutsourcingallocation.DefaultCreatedAt = productionwipoutsourcingallocationDescCreatedAt.Default.(func() time.Time)
+	purchaseinvoicecheckFields := schema.PurchaseInvoiceCheck{}.Fields()
+	_ = purchaseinvoicecheckFields
+	// purchaseinvoicecheckDescReceiptID is the schema descriptor for receipt_id field.
+	purchaseinvoicecheckDescReceiptID := purchaseinvoicecheckFields[0].Descriptor()
+	// purchaseinvoicecheck.ReceiptIDValidator is a validator for the "receipt_id" field. It is called by the builders before save.
+	purchaseinvoicecheck.ReceiptIDValidator = purchaseinvoicecheckDescReceiptID.Validators[0].(func(int) error)
+	// purchaseinvoicecheckDescRevision is the schema descriptor for revision field.
+	purchaseinvoicecheckDescRevision := purchaseinvoicecheckFields[1].Descriptor()
+	// purchaseinvoicecheck.RevisionValidator is a validator for the "revision" field. It is called by the builders before save.
+	purchaseinvoicecheck.RevisionValidator = purchaseinvoicecheckDescRevision.Validators[0].(func(int) error)
+	// purchaseinvoicecheckDescCreatedBy is the schema descriptor for created_by field.
+	purchaseinvoicecheckDescCreatedBy := purchaseinvoicecheckFields[2].Descriptor()
+	// purchaseinvoicecheck.CreatedByValidator is a validator for the "created_by" field. It is called by the builders before save.
+	purchaseinvoicecheck.CreatedByValidator = purchaseinvoicecheckDescCreatedBy.Validators[0].(func(int) error)
+	// purchaseinvoicecheckDescCreatedAt is the schema descriptor for created_at field.
+	purchaseinvoicecheckDescCreatedAt := purchaseinvoicecheckFields[3].Descriptor()
+	// purchaseinvoicecheck.DefaultCreatedAt holds the default value on creation for the created_at field.
+	purchaseinvoicecheck.DefaultCreatedAt = purchaseinvoicecheckDescCreatedAt.Default.(func() time.Time)
+	// purchaseinvoicecheckDescIdempotencyKey is the schema descriptor for idempotency_key field.
+	purchaseinvoicecheckDescIdempotencyKey := purchaseinvoicecheckFields[4].Descriptor()
+	// purchaseinvoicecheck.IdempotencyKeyValidator is a validator for the "idempotency_key" field. It is called by the builders before save.
+	purchaseinvoicecheck.IdempotencyKeyValidator = func() func(string) error {
+		validators := purchaseinvoicecheckDescIdempotencyKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(idempotency_key string) error {
+			for _, fn := range fns {
+				if err := fn(idempotency_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// purchaseinvoicecheckDescPayloadHash is the schema descriptor for payload_hash field.
+	purchaseinvoicecheckDescPayloadHash := purchaseinvoicecheckFields[5].Descriptor()
+	// purchaseinvoicecheck.PayloadHashValidator is a validator for the "payload_hash" field. It is called by the builders before save.
+	purchaseinvoicecheck.PayloadHashValidator = func() func(string) error {
+		validators := purchaseinvoicecheckDescPayloadHash.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(payload_hash string) error {
+			for _, fn := range fns {
+				if err := fn(payload_hash); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
 	purchaseorderFields := schema.PurchaseOrder{}.Fields()
 	_ = purchaseorderFields
 	// purchaseorderDescEngineeringMaterialRequestID is the schema descriptor for engineering_material_request_id field.
 	purchaseorderDescEngineeringMaterialRequestID := purchaseorderFields[0].Descriptor()
 	// purchaseorder.EngineeringMaterialRequestIDValidator is a validator for the "engineering_material_request_id" field. It is called by the builders before save.
 	purchaseorder.EngineeringMaterialRequestIDValidator = purchaseorderDescEngineeringMaterialRequestID.Validators[0].(func(int) error)
+	// purchaseorderDescPurchasePurpose is the schema descriptor for purchase_purpose field.
+	purchaseorderDescPurchasePurpose := purchaseorderFields[1].Descriptor()
+	// purchaseorder.PurchasePurposeValidator is a validator for the "purchase_purpose" field. It is called by the builders before save.
+	purchaseorder.PurchasePurposeValidator = purchaseorderDescPurchasePurpose.Validators[0].(func(string) error)
 	// purchaseorderDescPurchaseOrderNo is the schema descriptor for purchase_order_no field.
-	purchaseorderDescPurchaseOrderNo := purchaseorderFields[1].Descriptor()
+	purchaseorderDescPurchaseOrderNo := purchaseorderFields[2].Descriptor()
 	// purchaseorder.PurchaseOrderNoValidator is a validator for the "purchase_order_no" field. It is called by the builders before save.
 	purchaseorder.PurchaseOrderNoValidator = func() func(string) error {
 		validators := purchaseorderDescPurchaseOrderNo.Validators
@@ -5551,11 +5610,11 @@ func init() {
 		}
 	}()
 	// purchaseorderDescSupplierID is the schema descriptor for supplier_id field.
-	purchaseorderDescSupplierID := purchaseorderFields[2].Descriptor()
+	purchaseorderDescSupplierID := purchaseorderFields[3].Descriptor()
 	// purchaseorder.SupplierIDValidator is a validator for the "supplier_id" field. It is called by the builders before save.
 	purchaseorder.SupplierIDValidator = purchaseorderDescSupplierID.Validators[0].(func(int) error)
 	// purchaseorderDescCurrency is the schema descriptor for currency field.
-	purchaseorderDescCurrency := purchaseorderFields[3].Descriptor()
+	purchaseorderDescCurrency := purchaseorderFields[4].Descriptor()
 	// purchaseorder.DefaultCurrency holds the default value on creation for the currency field.
 	purchaseorder.DefaultCurrency = purchaseorderDescCurrency.Default.(string)
 	// purchaseorder.CurrencyValidator is a validator for the "currency" field. It is called by the builders before save.
@@ -5575,27 +5634,27 @@ func init() {
 		}
 	}()
 	// purchaseorderDescPaymentTermDays is the schema descriptor for payment_term_days field.
-	purchaseorderDescPaymentTermDays := purchaseorderFields[4].Descriptor()
+	purchaseorderDescPaymentTermDays := purchaseorderFields[5].Descriptor()
 	// purchaseorder.PaymentTermDaysValidator is a validator for the "payment_term_days" field. It is called by the builders before save.
 	purchaseorder.PaymentTermDaysValidator = purchaseorderDescPaymentTermDays.Validators[0].(func(int) error)
 	// purchaseorderDescPaymentMethod is the schema descriptor for payment_method field.
-	purchaseorderDescPaymentMethod := purchaseorderFields[5].Descriptor()
+	purchaseorderDescPaymentMethod := purchaseorderFields[6].Descriptor()
 	// purchaseorder.PaymentMethodValidator is a validator for the "payment_method" field. It is called by the builders before save.
 	purchaseorder.PaymentMethodValidator = purchaseorderDescPaymentMethod.Validators[0].(func(string) error)
 	// purchaseorderDescInvoiceCategory is the schema descriptor for invoice_category field.
-	purchaseorderDescInvoiceCategory := purchaseorderFields[7].Descriptor()
+	purchaseorderDescInvoiceCategory := purchaseorderFields[8].Descriptor()
 	// purchaseorder.InvoiceCategoryValidator is a validator for the "invoice_category" field. It is called by the builders before save.
 	purchaseorder.InvoiceCategoryValidator = purchaseorderDescInvoiceCategory.Validators[0].(func(string) error)
 	// purchaseorderDescSupplierPurchaseOrderNo is the schema descriptor for supplier_purchase_order_no field.
-	purchaseorderDescSupplierPurchaseOrderNo := purchaseorderFields[8].Descriptor()
+	purchaseorderDescSupplierPurchaseOrderNo := purchaseorderFields[9].Descriptor()
 	// purchaseorder.SupplierPurchaseOrderNoValidator is a validator for the "supplier_purchase_order_no" field. It is called by the builders before save.
 	purchaseorder.SupplierPurchaseOrderNoValidator = purchaseorderDescSupplierPurchaseOrderNo.Validators[0].(func(string) error)
 	// purchaseorderDescDeliveryAddress is the schema descriptor for delivery_address field.
-	purchaseorderDescDeliveryAddress := purchaseorderFields[14].Descriptor()
+	purchaseorderDescDeliveryAddress := purchaseorderFields[15].Descriptor()
 	// purchaseorder.DeliveryAddressValidator is a validator for the "delivery_address" field. It is called by the builders before save.
 	purchaseorder.DeliveryAddressValidator = purchaseorderDescDeliveryAddress.Validators[0].(func(string) error)
 	// purchaseorderDescLifecycleStatus is the schema descriptor for lifecycle_status field.
-	purchaseorderDescLifecycleStatus := purchaseorderFields[15].Descriptor()
+	purchaseorderDescLifecycleStatus := purchaseorderFields[16].Descriptor()
 	// purchaseorder.DefaultLifecycleStatus holds the default value on creation for the lifecycle_status field.
 	purchaseorder.DefaultLifecycleStatus = purchaseorderDescLifecycleStatus.Default.(string)
 	// purchaseorder.LifecycleStatusValidator is a validator for the "lifecycle_status" field. It is called by the builders before save.
@@ -5615,37 +5674,37 @@ func init() {
 		}
 	}()
 	// purchaseorderDescVersion is the schema descriptor for version field.
-	purchaseorderDescVersion := purchaseorderFields[16].Descriptor()
+	purchaseorderDescVersion := purchaseorderFields[17].Descriptor()
 	// purchaseorder.DefaultVersion holds the default value on creation for the version field.
 	purchaseorder.DefaultVersion = purchaseorderDescVersion.Default.(int)
 	// purchaseorder.VersionValidator is a validator for the "version" field. It is called by the builders before save.
 	purchaseorder.VersionValidator = purchaseorderDescVersion.Validators[0].(func(int) error)
 	// purchaseorderDescSettlementAction is the schema descriptor for settlement_action field.
-	purchaseorderDescSettlementAction := purchaseorderFields[17].Descriptor()
+	purchaseorderDescSettlementAction := purchaseorderFields[18].Descriptor()
 	// purchaseorder.SettlementActionValidator is a validator for the "settlement_action" field. It is called by the builders before save.
 	purchaseorder.SettlementActionValidator = purchaseorderDescSettlementAction.Validators[0].(func(string) error)
 	// purchaseorderDescSettlementMode is the schema descriptor for settlement_mode field.
-	purchaseorderDescSettlementMode := purchaseorderFields[18].Descriptor()
+	purchaseorderDescSettlementMode := purchaseorderFields[19].Descriptor()
 	// purchaseorder.SettlementModeValidator is a validator for the "settlement_mode" field. It is called by the builders before save.
 	purchaseorder.SettlementModeValidator = purchaseorderDescSettlementMode.Validators[0].(func(string) error)
 	// purchaseorderDescSettlementReason is the schema descriptor for settlement_reason field.
-	purchaseorderDescSettlementReason := purchaseorderFields[19].Descriptor()
+	purchaseorderDescSettlementReason := purchaseorderFields[20].Descriptor()
 	// purchaseorder.SettlementReasonValidator is a validator for the "settlement_reason" field. It is called by the builders before save.
 	purchaseorder.SettlementReasonValidator = purchaseorderDescSettlementReason.Validators[0].(func(string) error)
 	// purchaseorderDescSettledBy is the schema descriptor for settled_by field.
-	purchaseorderDescSettledBy := purchaseorderFields[21].Descriptor()
+	purchaseorderDescSettledBy := purchaseorderFields[22].Descriptor()
 	// purchaseorder.SettledByValidator is a validator for the "settled_by" field. It is called by the builders before save.
 	purchaseorder.SettledByValidator = purchaseorderDescSettledBy.Validators[0].(func(int) error)
 	// purchaseorderDescNote is the schema descriptor for note field.
-	purchaseorderDescNote := purchaseorderFields[22].Descriptor()
+	purchaseorderDescNote := purchaseorderFields[23].Descriptor()
 	// purchaseorder.NoteValidator is a validator for the "note" field. It is called by the builders before save.
 	purchaseorder.NoteValidator = purchaseorderDescNote.Validators[0].(func(string) error)
 	// purchaseorderDescCreatedAt is the schema descriptor for created_at field.
-	purchaseorderDescCreatedAt := purchaseorderFields[23].Descriptor()
+	purchaseorderDescCreatedAt := purchaseorderFields[24].Descriptor()
 	// purchaseorder.DefaultCreatedAt holds the default value on creation for the created_at field.
 	purchaseorder.DefaultCreatedAt = purchaseorderDescCreatedAt.Default.(func() time.Time)
 	// purchaseorderDescUpdatedAt is the schema descriptor for updated_at field.
-	purchaseorderDescUpdatedAt := purchaseorderFields[24].Descriptor()
+	purchaseorderDescUpdatedAt := purchaseorderFields[25].Descriptor()
 	// purchaseorder.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	purchaseorder.DefaultUpdatedAt = purchaseorderDescUpdatedAt.Default.(func() time.Time)
 	// purchaseorder.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

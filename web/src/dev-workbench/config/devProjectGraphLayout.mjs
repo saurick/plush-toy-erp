@@ -1,6 +1,7 @@
 import { Graph } from 'dagre-d3-es/src/graphlib/index.js'
 import { layout } from 'dagre-d3-es/src/dagre/index.js'
-import { alignedTrack, positionWireLabels } from '../../common/components/diagram/diagramRouting.mjs'
+import { separatedWires } from '../../common/components/diagram/wireGeometry.mjs'
+import { alignedTrack, positionWireLabels, routeAroundCards } from '../../common/components/diagram/diagramRouting.mjs'
 import { projectGraphEdgeKey } from './devProjectGraph.mjs'
 
 export function projectGraphPreviewHeight(preferredHeight, pageTop, viewportHeight, insetHeight = 0) {
@@ -177,6 +178,12 @@ function associationLayout(graph, width, vertical) {
       { x: x * width, y: y * height, width: vertical ? 84 : 103, height: 43 },
     ])
   )
+  const cards = Object.values(nodes).map(({ x, y, width, height }) => ({
+    left: x - width / 2 + 0.1,
+    top: y - height / 2 + 0.1,
+    right: x + width / 2 - 0.1,
+    bottom: y + height / 2 - 0.1,
+  }))
   const border = (a, b) => {
     const dx = b.x - a.x
     const dy = b.y - a.y
@@ -184,15 +191,18 @@ function associationLayout(graph, width, vertical) {
       a.width / 2 / Math.abs(dx),
       a.height / 2 / Math.abs(dy)
     )
-    return [a.x + dx * scale, a.y + dy * scale]
+    return { x: a.x + dx * scale, y: a.y + dy * scale }
   }
   const edges = Object.fromEntries(
     graph.edges.map((edge) => {
       const a = nodes[edge.from]
       const b = nodes[edge.to]
+      const start = border(a, b)
+      const end = border(b, a)
+      const route = routeAroundCards(start, end, [{ start, end }], cards) ?? [start, end]
       return [
         projectGraphEdgeKey(edge),
-        { path: polyline([border(a, b), border(b, a)]) },
+        { path: polyline(route.map(({ x, y }) => [x, y])) },
       ]
     })
   )
@@ -339,10 +349,15 @@ export function layoutProjectGraph(graph, exampleKey, viewportWidth, requestedDi
       key,
       d: path,
       preferred: label,
+      priority: graph.referenceEdge && key === projectGraphEdgeKey(graph.referenceEdge) ? 2 : 0,
       arrow: graph.directed ? 7.1 : 0,
       width: edge.label && label ? labelWidth || edge.label.length * 12 + 14 : 0,
       height: 22,
     }
+  })
+  separatedWires(items).forEach((d, index) => {
+    const item = items[index]
+    if (d !== item.d) result.edges[item.key].paintD = d
   })
   for (const [key, caption] of positionWireLabels(items, cards, result.width, result.height)) {
     Object.assign(result.edges[key], caption)

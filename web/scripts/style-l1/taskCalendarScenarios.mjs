@@ -498,7 +498,7 @@ revision,
         await calendar.getByText('未设置截止的跟进', { exact: true }).waitFor()
         await calendar.locator('.erp-task-timing').getByText('未设置截止', { exact: true }).waitFor()
         assert.equal(await calendar.locator('.erp-task-timing time').count(), 0)
-        await calendar.locator('.erp-task-card__open').click()
+        await calendar.locator('.erp-business-card__open').click()
         if (mobile) {
           await page.getByTestId('mobile-task-detail-screen').waitFor()
           await page.getByRole('button', { name: '返回任务列表', exact: true }).click()

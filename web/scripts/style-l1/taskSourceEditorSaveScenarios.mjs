@@ -189,7 +189,7 @@ reads
           assert.equal(task.task_status_key, 'ready', 'a business status transition does not invent workflow task completion')
           await steps.getByRole('tab').nth(2).click()
           const receipt = page.getByTestId('workflow-task-action-receipt').filter({ visible: true })
-          await receipt.getByText(definition.source === 'production_order' ? '生产订单已发布，排产确认已进入 PMC 待办' : '确认下单成功', { exact: true }).waitFor()
+          await receipt.getByText(definition.source === 'production_order' ? '生产订单已发布，排产确认已交给计划人员（PMC）' : '确认下单成功', { exact: true }).waitFor()
           await steps.getByRole('tab').nth(1).click()
           assert.equal(await editor.isVisible(), false, 'the published source is displayed read-only after its lifecycle change')
           assert.ok(reads.some(({ method }) => method === definition.get), 'canonical source data is read back after the transition')

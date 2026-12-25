@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DownOutlined,
+  DownloadOutlined,
   InfoCircleOutlined,
   PlusOutlined,
   UnorderedListOutlined,
@@ -14,7 +15,7 @@ import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
 import useWorkflowTaskBusinessResult from '../hooks/useWorkflowTaskBusinessResult.js'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
 import DetailWorkbookModal from '../components/business-list/DetailWorkbookModal.jsx'
-import { bomDetailSheet, collectDetails, WorkbookIssue } from '../utils/detailWorkbook.mjs'
+import { bomUsageWorkbook } from '../utils/detailWorkbook.mjs'
 import { resolveBusinessStatusCounts } from '../utils/businessStatusCounts.mjs'
 import { canReadReference, loadReferenceIDs } from '../utils/remoteReferences.mjs'
 import RemoteReferenceSelect, { ReferenceRecordsProvider } from '../components/RemoteReferenceSelect.jsx'
@@ -31,6 +32,7 @@ import useLatestRequestCoordinator from '../hooks/useLatestRequestCoordinator.js
 import {
   activateBOMVersion,
   archiveBOMVersion,
+  exportBOMUsage,
   getBOMVersion,
   listAllBOMVersions,
   listBOMVersions,
@@ -66,6 +68,7 @@ import BOMExcelImportFormat from '../components/bom/BOMExcelImportFormat.jsx'
 import BOMExcelImportPreview, {
 } from '../components/bom/BOMExcelImportPreview.jsx'
 import BOMTaskPanel from '../components/bom/BOMTaskPanel.jsx'
+import useBOMAnalysisExport from '../components/bom/useBOMAnalysisExport.js'
 import BOMRevisionAction from '../components/bom/BOMRevisionAction.jsx'
 import LifecycleScopeFilter from '../components/business-list/LifecycleScopeFilter.jsx'
 import {
@@ -78,6 +81,7 @@ import {
 } from '../utils/lifecycleScope.mjs'
 import {
   BOM_MODULE_KEY,
+  BOM_STATUS_LABELS,
   BOM_STATUS_OPTIONS,
   bomStatusText,
   buildBOMVersionColumns,
@@ -741,27 +745,17 @@ export default function BOMVersionsPage() {
     identity: exportScope,
     title: 'BOM 用料明细',
     scope: '当前筛选 · 全部分页',
-    load: async (signal, report) => {
-      const versions = await loadExportVersions({ signal })
-      const details = await collectDetails(versions, async (version, signal) => {
-        const detail = await getBOMVersion({ id: version.id }, { signal })
-        if (detail?.id !== version.id || detail.edit_version !== version.edit_version ||
-            detail.version !== version.version || detail.status !== version.status) {
-          throw new WorkbookIssue('物料清单已变化，请刷新后重新导出')
-        }
-        return { version, items: detail.items }
-      }, signal, report)
-      const ids = details.flatMap((detail) => detail.items.map((item) => item.material_id))
-      const [refs, dictionary] = await Promise.all([
-        loadReferenceIDs('materials', ids, { signal }),
-        listAllUnits({}, { signal }),
-      ])
-      return bomDetailSheet(details,
-        new Map(refs.materials.map((material) => [material.id, material])),
-        new Map(dictionary.units.map((unit) => [unit.id, unit.name || unit.code])),
-        bomStatusText)
+    load: async (signal) => {
+      const data = await exportBOMUsage(bomListParams, { signal })
+      signal.throwIfAborted()
+      return bomUsageWorkbook(data, BOM_STATUS_LABELS)
     },
   })
+
+  const analysisVersion = canExportUsage && selectedRowKeys.length === 1 &&
+    activeActionVersion?.id === selectedRowKeys[0] ? activeActionVersion : null
+  const analysisExport = useBOMAnalysisExport(analysisVersion)
+  const analysisDisabled = !analysisVersion || detailLoading || saving || analysisExport.loading
 
   const activeFilterCount = [
     productID,
@@ -1031,6 +1025,24 @@ export default function BOMVersionsPage() {
               </Button>
             </BusinessActionTooltip>
           ) : null}
+          {canExportUsage && (
+            <BusinessActionTooltip
+              disabled={analysisDisabled}
+              disabledReason={!analysisVersion ? '请先选择一个 BOM 版本' : '当前资料处理完成后可导出'}
+            >
+              <Button
+                data-business-action-key="export-material-analysis"
+                data-business-action-role="output"
+                size="small"
+                icon={<DownloadOutlined aria-hidden="true" />}
+                disabled={analysisDisabled}
+                loading={analysisExport.loading}
+                onClick={analysisExport.download}
+              >
+                导出材料分析明细表
+              </Button>
+            </BusinessActionTooltip>
+          )}
           {canPrint
             ? [
                 [MATERIAL_DETAIL_TEMPLATE_KEY, '打印物料明细'],

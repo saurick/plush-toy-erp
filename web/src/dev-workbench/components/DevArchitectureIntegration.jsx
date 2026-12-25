@@ -56,12 +56,12 @@ function QmsScenario({ qmsResult, onQmsChange }) {
   )
 }
 
-export function ArchitectureIntegrationScenario({ path, pathDefinition, source, headingRef, qmsResult, onQmsChange }) {
+export function ArchitectureIntegrationScenario({ path, pathDefinition, source, qmsResult, onQmsChange }) {
   const adapted = path === 'adapter'
   return (
     <section className="erp-dev-visualization__figure-detail" aria-label="接入场景说明">
       <header>
-        <h3 tabIndex={-1} ref={headingRef}>{adapted ? 'QMS 采购来料检验' : pathDefinition.title}</h3>
+        <h3>{adapted ? 'QMS 采购来料检验' : pathDefinition.title}</h3>
         <span className="erp-doc-diagram__exchange-status" data-future={pathDefinition.state === 'example' || undefined}>{pathDefinition.status}</span>
         {source}
       </header>

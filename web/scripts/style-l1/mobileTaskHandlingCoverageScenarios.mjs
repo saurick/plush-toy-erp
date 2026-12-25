@@ -164,7 +164,7 @@ export function createMobileTaskHandlingCoverageScenarios({ assert, path, output
         const inventory = business === 'inventory'
         await page.getByTestId('mobile-task-detail-screen').getByRole('heading', { name: task.task_name, exact: true }).waitFor()
         const records = page.getByTestId('workflow-task-event-trail').filter({ visible: true })
-        await records.getByRole('button', { name: '展开记录', exact: true }).click()
+        await records.locator('.workflow-task-event-trail__body').first().waitFor()
         await records.getByText(source.pending ? '任务已创建' : '任务已完成', { exact: true }).first().waitFor()
         if (!source.pending) assert.match(await records.locator('.workflow-task-event-trail__reason').innerText(), /本次资料已核对/u)
         assert.equal(await page.getByText('暂时无法读取任务处理链，请重新读取。', { exact: true }).filter({ visible: true }).count(), 0)

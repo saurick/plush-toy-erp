@@ -1,78 +1,9 @@
-.erp-dev-delivery-path {
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-business-card-radius);
-  background: var(--erp-surface-bg);
-}
-.erp-dev-delivery-path h2 {
-  margin: 0 0 12px;
-  font-size: var(--erp-font-emphasis);
-  line-height: 1.5;
-}
-.erp-dev-delivery-path ol {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px 24px;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-.erp-dev-delivery-path[data-columns='2'] ol {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.erp-dev-delivery-path li {
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr);
-  align-items: start;
-  min-width: 0;
-  gap: 10px;
-}
-.erp-dev-delivery-path__number {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  border: 1px solid var(--erp-border);
-  border-radius: 50%;
-  background: var(--erp-surface-bg-soft);
-  line-height: 24px;
-  font-weight: 600;
-}
-.erp-dev-delivery-path__title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  min-height: 26px;
-  gap: 6px 10px;
-}
-.erp-dev-delivery-path__title .ant-tag {
-  margin: 0;
-}
-.erp-dev-delivery-path p {
-  margin: 4px 0 0;
-  color: var(--erp-text-muted);
-  overflow-wrap: anywhere;
-}
-.erp-dev-delivery-path__guard {
-  margin-top: 8px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--ant-color-warning, #d48806) 10%, var(--erp-surface-bg));
-  overflow-wrap: anywhere;
-}
 .erp-dev-delivery-checklist__evidence {
   overflow-wrap: anywhere;
 }
-.erp-dev-delivery-inline-details > :not(summary) {
+.erp-dev-delivery-inline-details > * {
   display: block;
   margin-block: 6px;
-}
-.erp-dev-version-identity > details {
-  margin-top: 4px;
-}
-.erp-dev-version-overview__main > details {
-  margin-top: 12px;
 }
 .erp-dev-environment-evidence__table {
   table-layout: fixed;
@@ -93,19 +24,4 @@
 }
 .erp-dev-environment-detail dl > div {
   min-width: 0;
-}
-.erp-dev-version-tab--versions > .erp-dev-delivery-path {
-  margin-bottom: 12px;
-}
-@media (max-width: 1150px) {
-  .erp-dev-delivery-path ol {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 720px) {
-  .erp-dev-delivery-path ol,
-  .erp-dev-delivery-path[data-columns='2'] ol {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
 }

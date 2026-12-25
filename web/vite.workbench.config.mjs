@@ -8,6 +8,7 @@ import { resolveDevBrowserLaunchEnv, shouldSuppressDevBrowser } from './scripts/
 import { resolveERPHMRClientPort, resolveWorkbenchDevPort } from './scripts/localPort.mjs'
 import { DEV_ERP_PERMISSION_ROUTE, devERPFrontendURL } from './src/dev-workbench/config/devRoutes.mjs'
 import { ERP_DESIGN_PREVIEW_DOCUMENT } from './src/dev-workbench/config/devERPDesignPreview.mjs'
+import { componentUsagePlugin } from './vite.component-usage.mjs'
 import { createDevDocsMetadataPlugin } from './vite.docs.mjs'
 import { workbenchBuildIdentityPlugin } from './vite.workbench-identity.mjs'
 import {
@@ -106,6 +107,7 @@ async function createLocalWorkbenchConfig(mode, command) {
       createDevResolvedPortGuard(port),
       createDevLinkedDependencyAssets(),
       createDevDocsMetadataPlugin(),
+      componentUsagePlugin(),
       react(),
       createERPDesignPreviewPagePlugin(),
       ...createDevWorkbenchServePlugins({
@@ -148,7 +150,7 @@ const artifactConfig = {
   define: {
     'import.meta.env.PLUSH_STANDALONE_WORKBENCH': true,
   },
-  plugins: [react(), createDevDocsMetadataPlugin(), workbenchBuildIdentityPlugin(projectRoot)],
+  plugins: [react(), createDevDocsMetadataPlugin(), componentUsagePlugin(), workbenchBuildIdentityPlugin(projectRoot)],
   build: {
     outDir: 'build-workbench',
     sourcemap: false,

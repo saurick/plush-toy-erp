@@ -1,0 +1,6 @@
+[
+  { "key": "pass", "gate": "READY" },
+  { "key": "waiver", "gate": "READY" },
+  { "key": "wait", "gate": "PENDING" },
+  { "key": "reject", "gate": "REJECTED" }
+]

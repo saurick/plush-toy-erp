@@ -1,3 +1,4 @@
+import { BusinessPaginationPolicy } from '../../common/consts/policies.generated.mjs'
 import { DELIVERY_RELEASE_ASSETS, validateDeliveryReleaseVersion } from '../../../../scripts/deploy/delivery-provider.mjs'
 import { requestWorkbenchJson } from './devWorkbenchRequest.mjs'
 import { DEV_VERSION_CENTER_ROUTE } from './devRoutes.mjs'
@@ -11,6 +12,7 @@ export const DEV_DELIVERY_SUMMARY_SNAPSHOT_KEY = 'version-center'
 export const DEV_VERSION_CENTER_VIEW_QUERY_KEY = 'view'
 export const DEV_VERSION_CENTER_VIEW_VERSIONS = 'versions'
 export const DEV_VERSION_CENTER_VIEW_OVERVIEW = 'overview'
+export const DEV_VERSION_CENTER_VIEW_TOPOLOGY = 'topology'
 export const DEV_VERSION_CENTER_VIEW_HISTORY = 'history'
 export const DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS = Object.freeze({
   action: 'history_action',
@@ -21,8 +23,6 @@ export const DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS = Object.freeze({
 export const DEV_VERSION_CENTER_HISTORY_FILTER_ALL = 'all'
 export const DEV_VERSION_CENTER_HISTORY_RESULT_ATTENTION = 'attention'
 export const DEV_VERSION_CENTER_HISTORY_RESULT_PASSED = 'passed'
-export const DEV_VERSION_CENTER_VERSION_PAGE_SIZE = 7
-export const DEV_VERSION_CENTER_HISTORY_PAGE_SIZE = 10
 export const DEV_DELIVERY_TARGETS = Object.freeze([
   Object.freeze({
     key: 'demo-133',
@@ -56,6 +56,7 @@ const DEV_DELIVERY_TARGET_KEYS = Object.freeze(
 const DEV_VERSION_CENTER_VIEW_VALUES = new Set([
   DEV_VERSION_CENTER_VIEW_VERSIONS,
   DEV_VERSION_CENTER_VIEW_OVERVIEW,
+  DEV_VERSION_CENTER_VIEW_TOPOLOGY,
   DEV_VERSION_CENTER_VIEW_HISTORY,
 ])
 const DEV_VERSION_CENTER_HISTORY_RESULT_VALUES = new Set([
@@ -692,10 +693,14 @@ function validateVersion(version) {
   return version
 }
 
+export function missingReleaseAssets(version) {
+  return DELIVERY_RELEASE_ASSETS.filter((name) => !version.assets.includes(name))
+}
+
 export function deliveryReleaseEvidenceDescription(version) {
   if (!version) return '尚无发布制品'
   if (!version.completeAssets) {
-    const missing = DELIVERY_RELEASE_ASSETS.filter((name) => !version.assets.includes(name))
+    const missing = missingReleaseAssets(version)
     return `缺少发布制品：${missing.join('、')}`
   }
   if (version.promotionBlocker === 'source_package_missing') {
@@ -932,7 +937,7 @@ export function createDevDeliveryClient({
   return {
     async history({
       page = 1,
-      pageSize = DEV_VERSION_CENTER_HISTORY_PAGE_SIZE,
+      pageSize = BusinessPaginationPolicy.defaultPageSize,
       signal,
       ...filters
     } = {}) {
@@ -1069,7 +1074,7 @@ export function deliveryOperationDetailPresentation(operation) {
   if (operation?.action === 'release') {
     return {
       title: '制品发布详情',
-      timingLabel: '工作台发布操作历时',
+      timingLabel: '控制台发布操作历时',
       metricsKind: 'release',
       metricsTitle: '构建与制品',
       scopeNote: '本次仅发布不可变制品，未向 demo 或 test 执行部署。',
@@ -1081,7 +1086,7 @@ export function deliveryOperationDetailPresentation(operation) {
         operation.promotionMode === 'initialize'
           ? '首次部署详情'
           : '版本部署详情',
-      timingLabel: '工作台部署操作历时',
+      timingLabel: '控制台部署操作历时',
       metricsKind: 'target',
       metricsTitle: '目标部署与传输',
       scopeNote: '',
@@ -1090,7 +1095,7 @@ export function deliveryOperationDetailPresentation(operation) {
   if (operation?.action === 'rollback') {
     return {
       title: '版本回滚详情',
-      timingLabel: '工作台回滚操作历时',
+      timingLabel: '控制台回滚操作历时',
       metricsKind: 'target',
       metricsTitle: '目标回滚与传输',
       scopeNote: '',
@@ -1100,7 +1105,7 @@ export function deliveryOperationDetailPresentation(operation) {
     const customerTest = operation.target === 'customer-test-133'
     return {
       title: customerTest ? '清空并重建测试数据详情' : '数据重建详情',
-      timingLabel: '工作台数据重建操作历时',
+      timingLabel: '控制台数据重建操作历时',
       metricsKind: 'target',
       metricsTitle: '备份、重建与恢复',
       scopeNote: '该操作独立于版本部署；普通部署不会自动清空或重建数据。',
@@ -1108,7 +1113,7 @@ export function deliveryOperationDetailPresentation(operation) {
   }
   return {
     title: '操作详情',
-    timingLabel: '工作台操作历时',
+    timingLabel: '控制台操作历时',
     metricsKind: 'target',
     metricsTitle: '执行指标',
     scopeNote: '',

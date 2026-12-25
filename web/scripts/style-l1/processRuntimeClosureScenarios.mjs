@@ -326,21 +326,21 @@ function completedFinanceProgress(base, flow, assert, outputDir) {
       const peers = progress.getByRole('region', { name: '相关工作', exact: true })
       if (payment) await peers.getByText('此类任务无相关工作', { exact: true }).waitFor()
       else {
-        await peers.getByRole('button', { name: '展开相关工作' }).click()
+        await peers.getByRole('tabpanel').first().waitFor()
         await peers.getByText('当前账号可见', { exact: true }).waitFor()
         await peers.getByRole('tab', { name: '待办 1', selected: true }).waitFor()
-        await peers.locator('[data-task-row="9600"] button').click()
+        await peers.locator('[data-task-row="9600"] .workflow-task-progress-tree__detail').waitFor()
       }
       const check = async () => {
         assert.equal((await progress.innerText()).match(/正常结束/gu)?.length, 1)
         assert.deepEqual(await track.locator('strong').allTextContents(), labels)
         assert.equal(await progress.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true)
-        if (!payment) assert.equal(await peers.locator('[data-task-row="9600"] button').getAttribute('aria-expanded'), 'true')
+        if (!payment) assert.equal(await peers.locator('[data-task-row="9600"] .workflow-task-progress-tree__detail').isVisible(), true)
       }
       await waitForFiniteAnimations(page)
       await check()
       await progress.screenshot({ path: `${outputDir}/${name}-summary.png`, animations: 'disabled' })
-      await progress.getByRole('button', { name: '查看流程详情' }).click()
+      await progress.locator('.erp-task-flow-detail').first().waitFor()
       const steps = progress.getByRole('list', { name: '本次流程步骤' })
       await steps.getByText('流程结束', { exact: true }).waitFor()
       assert.equal(await steps.locator(':scope > li').count(), nodes.length)
@@ -353,15 +353,14 @@ function completedFinanceProgress(base, flow, assert, outputDir) {
       assert.equal(await trackingFooter.count(), 0)
       assert.equal(await detail.getByRole('button', { name: '刷新进度', exact: true }).count(), 0)
       const groups = await detail.locator('.erp-task-flow-detail > *').evaluateAll((items) =>
-        items.map((item) => item.tagName === 'DETAILS' ? item.querySelector('summary strong').textContent : item.getAttribute('aria-label'))
+        items.map((item) => item.matches('.erp-workflow-tracking-history') ? item.querySelector('h3 strong').textContent : item.getAttribute('aria-label'))
       )
       assert.deepEqual(groups, ['流转步骤', '发起信息', '异常跟踪', '全部节点处理记录'])
       await detail.getByText('当前账号可见 1 条', { exact: true }).waitFor()
-      const history = detail.locator('details[aria-label="整条流程处理记录"]')
-      assert.equal(await history.locator('.erp-task-flow-detail__history-open .anticon').evaluate((node) => getComputedStyle(node).transform), 'none')
-      await history.getByText('展开记录', { exact: true }).click()
+      const history = detail.locator('section[aria-label="整条流程处理记录"]')
+      assert.equal(await history.locator('details,summary').count(), 0)
       await history.getByText('已核对本次申请', { exact: true }).waitFor()
-      await history.getByText('收起记录', { exact: true }).click()
+      assert.equal(await history.isVisible(), true)
       await check()
       await progress.screenshot({ path: `${outputDir}/${name}-detail.png`, animations: 'disabled' })
       if (!mobile) {
@@ -373,12 +372,11 @@ function completedFinanceProgress(base, flow, assert, outputDir) {
         await peers.evaluate((node) => node.scrollIntoView({ block: 'center' }))
         await page.screenshot({ path: `${outputDir}/${name}-related.png`, animations: 'disabled' })
       }
-      await progress.getByRole('button', { name: '收起流程详情' }).click()
-      assert.equal(await steps.count(), 0)
+      assert.equal(await steps.count(), 1)
       await check()
       const beforeReopen = trackingReads
       failTracking = true
-      await progress.getByRole('button', { name: '查看流程详情' }).click()
+      await progress.getByRole('button', { name: '刷新流程' }).click()
       const recovery = detail.getByRole('alert').filter({ hasText: '暂时无法读取任务进度' })
       await recovery.waitFor()
       assert.equal(trackingReads, beforeReopen + 1)

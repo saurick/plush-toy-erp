@@ -14,6 +14,8 @@ import {
   Tag,
   Typography,
 } from 'antd'
+import SlidingTabList from '@/common/components/navigation/SlidingTabList'
+import { inspectionGroupForRecord, inspectionGroups, inspectionGroupUsesStock } from '../components/quality-inspections/qualityInspectionGroups.mjs'
 import { qualitySheets } from '../utils/operationWorkbooks.mjs'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
@@ -82,7 +84,7 @@ import {
   buildQualityInspectionExportColumns,
   isProductionStageQualityInspection,
   QUALITY_DATE_FILTER_OPTIONS,
-  QUALITY_INSPECTION_TYPE_FILTER_OPTIONS,
+  QUALITY_PRODUCTION_GATE_LABELS,
   QUALITY_INSPECTIONS_MODULE_KEY,
   QUALITY_RESULT_FILTER_OPTIONS,
 } from '../components/quality-inspections/qualityInspectionColumns.jsx'
@@ -125,7 +127,6 @@ import {
 import {
   canCreatePurchaseReturnFromRejectedInspection,
   canCreatePurchaseRejectionDispositionFromInspection,
-  isQualityInspectionRouteSourceCompatible,
   qualityInspectionTypeForRouteSource,
 } from '../utils/qualityInspectionSourceAction.mjs'
 import useBusinessListExport from '../hooks/useBusinessListExport.js'
@@ -139,7 +140,7 @@ import {
 } from '../components/quality-inspections/qualityInspectionPageModel.mjs'
 import { PurchaseSourceActions } from '../../common/consts/purchaseSourceActions.mjs'
 import { SourceActionReadPermissions } from '../../common/consts/sourceActionPermissions.generated.mjs'
-import { RpcDomain, RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
+import { RpcDomain } from '../../common/consts/rpcMethods.generated.mjs'
 import { sourceActionAccess, isSourceActionPermissionDenied, SOURCE_ACCESS_REVOKED_MESSAGE } from '../utils/sourceActionAccess.mjs'
 import SourceActionAccessNotice from '../components/SourceActionAccessNotice.jsx'
 
@@ -171,13 +172,17 @@ export default function QualityInspectionsPage() {
   const [keyword, setKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [resultFilter, setResultFilter] = useState('')
-  const [selectedTypeFilter, setInspectionTypeFilter] = useState('INCOMING')
+  const [selectedGroup, setSelectedGroup] = useState('ALL')
+  const [gateFilter, setGateFilter] = useState('')
+  const [pendingSummary, setPendingSummary] = useState(null)
+  const pendingCounts = pendingSummary?.profile === adminProfile ? pendingSummary.counts : null
   const [includeSuperseded, setIncludeSuperseded] = useState(false)
   const [dateFilterField, setDateFilterField] = useState('inspected_at')
   const [dateFilterStart, setDateFilterStart] = useState('')
   const [dateFilterEnd, setDateFilterEnd] = useState('')
   const [purchaseReceiptFilter, setPurchaseReceiptFilter] = useState('')
   const [materialFilter, setMaterialFilter] = useState('')
+  const [supplierFilter, setSupplierFilter] = useState('')
   const [warehouseFilter, setWarehouseFilter] = useState('')
   const [lotFilter, setLotFilter] = useState('')
   const [pagination, setPagination] = useState({ current: 1, pageSize: DEFAULT_BUSINESS_PAGE_SIZE })
@@ -229,7 +234,14 @@ export default function QualityInspectionsPage() {
   )
   const routeSourceType = searchParamText(searchParams, 'source_type')
   const routeSourceID = searchParamPositiveInt(searchParams, 'source_id')
-  const inspectionTypeFilter = qualityInspectionTypeForRouteSource(routeSourceType) || selectedTypeFilter
+  const routeGroup = routePurchaseOrderID || routePurchaseReceiptID
+    ? 'INCOMING' : qualityInspectionTypeForRouteSource(routeSourceType)
+  const exactGroup = routeQualityInspectionID && selectedRow?.id === routeQualityInspectionID
+    ? inspectionGroupForRecord(selectedRow) : ''
+  const activeGroup = exactGroup || routeGroup || selectedGroup
+  const worklistGroup = routeQualityInspectionID || routeGroup ? '' : selectedGroup
+  const gateOptions = inspectionGroups.find(({ value }) => value === activeGroup)?.gates
+  const inspectionTypeFilter = routeGroup || (['PROCESS', 'FINAL'].includes(selectedGroup) ? 'PRODUCTION_STAGE' : selectedGroup)
   const linkedKeyword = linkedDocumentContext(searchParams).keyword
   const resolvedRouteKeyword =
     routeQualityInspectionID &&
@@ -262,11 +274,14 @@ export default function QualityInspectionsPage() {
   const decisionResult = Form.useWatch('result', decisionForm)
 
   const qualitySourceAccess = sourceActionAccess(adminProfile, PurchaseSourceActions.quality)
-  const canReadInspectionList = hasActionPermission(adminProfile, PermissionCode.QUALITY_INSPECTION_READ) && (
-    routeQualityInspectionID > 0 ||
-    ['OUTSOURCING_RETURN', 'FINISHED_GOODS', 'PRODUCTION_STAGE'].includes(inspectionTypeFilter) ||
-    SourceActionReadPermissions[`${RpcDomain.QUALITY}.${RpcMethod.quality.LIST_QUALITY_INSPECTIONS}`].every(({ permission }) => hasActionPermission(adminProfile, permission))
-  )
+  const visibleGroups = inspectionGroups.filter(({ value, method }) => {
+    if (!method) return true
+    const rules = SourceActionReadPermissions[`${RpcDomain.QUALITY}.${method}`]
+    return rules?.every(({ permission }) => hasActionPermission(adminProfile, permission)) &&
+      (!pendingCounts || Object.hasOwn(pendingCounts, value))
+  })
+  const canReadInspectionList = hasActionPermission(adminProfile, PermissionCode.QUALITY_INSPECTION_READ) &&
+    (routeQualityInspectionID > 0 || visibleGroups.some(({ value }) => value === (routeGroup || selectedGroup)))
   const canCreate = qualitySourceAccess.allowed
   useEffect(() => {
     if (inspectionModal?.mode === 'create' && !canCreate) {
@@ -614,7 +629,7 @@ export default function QualityInspectionsPage() {
 
   const qualityQuery = useMemo(
     () => ({
-      filters: { dateFilterEnd, dateFilterField, dateFilterStart, inspectionTypeFilter, includeSuperseded, keyword, lotFilter, materialFilter, purchaseReceiptFilter, resultFilter, statusFilter, warehouseFilter },
+      filters: { inspectionGroup: worklistGroup, supplierFilter, gateFilter, dateFilterEnd, dateFilterField, dateFilterStart, inspectionTypeFilter, includeSuperseded, keyword, lotFilter, materialFilter, purchaseReceiptFilter, resultFilter, statusFilter, warehouseFilter },
       context: { linkedKeyword, routePurchaseOrderID, routePurchaseReceiptID, routeQualityInspectionID, routeSourceID, routeSourceType },
       pagination,
       customerKey: activeCustomerKey,
@@ -625,6 +640,9 @@ export default function QualityInspectionsPage() {
       dateFilterField,
       dateFilterStart,
       inspectionTypeFilter,
+      worklistGroup,
+      supplierFilter,
+      gateFilter,
       includeSuperseded,
       keyword,
       linkedKeyword,
@@ -686,6 +704,8 @@ export default function QualityInspectionsPage() {
       })
       const nextRows = exactPage.records
       setRows(nextRows)
+      const counts = data?.pending_counts
+      setPendingSummary(counts && Number.isSafeInteger(counts.ALL) ? { profile: adminProfile, counts } : null)
       setSelectedRow((current) => {
         if (routeSelectedID > 0) return selectedRouteInspection
         return current?.id
@@ -706,7 +726,8 @@ export default function QualityInspectionsPage() {
       if (isRpcAbortError(error) || !request.isCurrent()) {
         return false
       }
-      if (isSourceActionPermissionDenied(error)) {
+      if (isSourceActionPermissionDenied(error) || worklistGroup) {
+        setPendingSummary(null)
         setRows([])
         setSelectedRow(null)
         setTotal(0)
@@ -723,8 +744,10 @@ export default function QualityInspectionsPage() {
       }
     }
   }, [
+    adminProfile,
     beginLatestRequest,
     canReadInspectionList,
+    worklistGroup,
     loadQualityInspectionList,
     routeQualityInspectionID,
   ])
@@ -734,7 +757,8 @@ export default function QualityInspectionsPage() {
   }, [loadRows])
 
   const clearRouteContext = useCallback(
-    (keys) => {
+    (keys, group = activeGroup) => {
+      setSelectedGroup(group)
       const nextParams = clearLinkedDocumentParams(searchParams)
       const keysToDelete =
         Array.isArray(keys) && keys.length > 0
@@ -750,7 +774,7 @@ export default function QualityInspectionsPage() {
       setSearchParams(nextParams, { replace: true })
       resetBusinessPaginationCurrent(setPagination)
     },
-    [searchParams, setSearchParams]
+    [activeGroup, searchParams, setSearchParams]
   )
 
   const refreshPageData = useCallback(async () => {
@@ -978,8 +1002,9 @@ export default function QualityInspectionsPage() {
     })
 
   const activeFilterCount = [
+    supplierFilter,
     resultFilter,
-    inspectionTypeFilter !== 'INCOMING' && inspectionTypeFilter,
+    gateFilter,
     includeSuperseded,
     purchaseReceiptFilter,
     materialFilter,
@@ -993,7 +1018,8 @@ export default function QualityInspectionsPage() {
   ].filter(Boolean).length
   const clearFilters = useCallback(() => {
     setResultFilter('')
-    setInspectionTypeFilter('INCOMING')
+    setGateFilter('')
+    setSupplierFilter('')
     setIncludeSuperseded(false)
     setPurchaseReceiptFilter('')
     setMaterialFilter('')
@@ -1006,6 +1032,24 @@ export default function QualityInspectionsPage() {
     clearRouteContext()
   }, [clearRouteContext, setKeyword, keyword, linkedKeyword, resolvedRouteKeyword])
 
+  const changeGroup = useCallback((group) => {
+    setGateFilter('')
+    setSupplierFilter('')
+    setPurchaseReceiptFilter('')
+    setMaterialFilter('')
+    setWarehouseFilter('')
+    setLotFilter('')
+    setSelectedRow(null)
+    setRows([])
+    setTotal(0)
+    detailRequestRef.current += 1
+    if (routeGroup || routeQualityInspectionID || linkedKeyword) clearRouteContext(null, group)
+    else {
+      setSelectedGroup(group)
+      resetBusinessPaginationCurrent(setPagination)
+    }
+  }, [clearRouteContext, linkedKeyword, routeGroup, routeQualityInspectionID])
+
   const referenceInspections = [...rows, selectedRow, correctionInspection, purchaseReturnModal?.inspection, incomingDecisionInspection].filter(Boolean)
   const referenceReceiptItems = purchaseReceipts.flatMap((receipt) => receipt.items || [])
   useReferenceHydration({
@@ -1017,7 +1061,21 @@ export default function QualityInspectionsPage() {
 
   return (
     <ReferenceRecordsProvider component={BusinessPageLayout} adminProfile={adminProfile} handlers={{ ...referenceRecords }} className="erp-quality-inspections-page">
-      <PageHeaderCard compact helpKey="quality-inspections" title={getBusinessDocumentTitle('quality_inspection')} />
+      <PageHeaderCard
+        compact
+        helpKey="quality-inspections"
+        title={getBusinessDocumentTitle('quality_inspection')}
+        viewSwitch={(
+          <SlidingTabList
+            horizontalScroll
+            className="erp-business-module-view-tabs"
+            aria-label="检验分类"
+            value={activeGroup}
+            options={visibleGroups.map(({ value, label }) => ({ value, label }))}
+            onChange={changeGroup}
+          />
+        )}
+      />
       {((!routeQualityInspectionID && inspectionTypeFilter === 'INCOMING') || selectedIsIncomingInspection) && (
         <>
           <SourceActionAccessNotice access={qualitySourceAccess} />
@@ -1054,10 +1112,7 @@ export default function QualityInspectionsPage() {
               aria-label="质检状态"
               counts={statusCounts}
               loading={loading}
-              exact={
-                Boolean(routeQualityInspectionID) &&
-                inspectionTypeFilter !== 'PRODUCTION_STAGE'
-              }
+              exact={Boolean(routeQualityInspectionID)}
               value={statusFilter}
               options={QUALITY_STATUS_OPTIONS}
               onChange={(nextStatus) => {
@@ -1088,115 +1143,107 @@ export default function QualityInspectionsPage() {
                 resetBusinessPaginationCurrent(setPagination)
               }}
             />
-            <SelectFilter
-              aria-label="检验类型"
-              className="erp-business-filter-control--status"
-              value={inspectionTypeFilter}
-              options={QUALITY_INSPECTION_TYPE_FILTER_OPTIONS}
-              onChange={(nextType) => {
-                const normalizedType = nextType || 'INCOMING'
-                const routeKeysToClear = []
-                setInspectionTypeFilter(normalizedType)
-                if (normalizedType && normalizedType !== 'INCOMING') {
-                  setPurchaseReceiptFilter('')
-                  setMaterialFilter('')
-                  routeKeysToClear.push(
-                    'purchase_order_id',
-                    'purchase_receipt_id'
-                  )
-                }
-                if (
-                  (routeSourceType || routeSourceID) &&
-                  !isQualityInspectionRouteSourceCompatible(
-                    normalizedType,
-                    routeSourceType
-                  )
-                ) {
-                  routeKeysToClear.push('source_type', 'source_id')
-                }
-                if (routeKeysToClear.length > 0) {
-                  clearRouteContext(routeKeysToClear)
-                }
-                if (normalizedType === 'PRODUCTION_STAGE') {
-                  setWarehouseFilter('')
-                  setLotFilter('')
-                }
-                setSelectedRow(null)
-                resetBusinessPaginationCurrent(setPagination)
-              }}
-            />
-            <RemoteReferenceSelect
-              component={SelectFilter}
-              referenceType="purchase_receipts"
-              aria-label="入库单"
-              className="erp-business-filter-control--status"
-              value={purchaseReceiptFilter}
-              options={[
-                { label: '全部入库单', value: '' },
-                ...purchaseReceiptOptions,
-              ]}
-              placeholder="入库单"
-              disabled={Boolean(
-                inspectionTypeFilter && inspectionTypeFilter !== 'INCOMING'
-              )}
-              showSearch
-              optionFilterProp="label"
-              onChange={(nextReceipt) => {
-                setPurchaseReceiptFilter(nextReceipt || '')
-                resetBusinessPaginationCurrent(setPagination)
-              }}
-            />
-            <RemoteReferenceSelect
-              component={SelectFilter}
-              referenceType="materials"
-              aria-label="材料"
-              className="erp-business-filter-control--status"
-              value={materialFilter}
-              options={[{ label: '全部材料', value: '' }, ...materialOptions]}
-              placeholder="材料"
-              disabled={Boolean(
-                inspectionTypeFilter && inspectionTypeFilter !== 'INCOMING'
-              )}
-              showSearch
-              optionFilterProp="label"
-              onChange={(nextMaterial) => {
-                setMaterialFilter(nextMaterial || '')
-                resetBusinessPaginationCurrent(setPagination)
-              }}
-            />
-            <SelectFilter
-              aria-label="仓库"
-              className="erp-business-filter-control--status"
-              value={warehouseFilter}
-              options={[{ label: '全部仓库', value: '' }, ...warehouseOptions]}
-              placeholder="仓库"
-              disabled={inspectionTypeFilter === 'PRODUCTION_STAGE'}
-              showSearch
-              optionFilterProp="label"
-              onChange={(nextWarehouse) => {
-                setWarehouseFilter(nextWarehouse || '')
-                resetBusinessPaginationCurrent(setPagination)
-              }}
-            />
-            <RemoteReferenceSelect
-              component={SelectFilter}
-              referenceType="inventory_lots"
-              aria-label="批次"
-              className="erp-business-filter-control--status"
-              value={lotFilter}
-              options={[
-                { label: '全部批次', value: '' },
-                ...inventoryLotOptions,
-              ]}
-              placeholder="批次"
-              disabled={inspectionTypeFilter === 'PRODUCTION_STAGE'}
-              showSearch
-              optionFilterProp="label"
-              onChange={(nextLot) => {
-                setLotFilter(nextLot || '')
-                resetBusinessPaginationCurrent(setPagination)
-              }}
-            />
+            {['INCOMING', 'OUTSOURCING_RETURN'].includes(worklistGroup) && canReadReference(adminProfile, 'suppliers') && (
+              <RemoteReferenceSelect
+                component={SelectFilter}
+                referenceType="suppliers"
+                aria-label={worklistGroup === 'INCOMING' ? '供应商' : '加工厂'}
+                value={supplierFilter}
+                showSearch
+                options={[{ label: '全部厂商', value: '' }]}
+                onChange={(value) => {
+                  setSupplierFilter(value || '')
+                  resetBusinessPaginationCurrent(setPagination)
+                }}
+              />
+            )}
+            {gateOptions && !routeQualityInspectionID && (
+              <SelectFilter
+                aria-label="检验关口"
+                className="erp-business-filter-control--status"
+                value={gateFilter}
+                options={[
+                  { label: '全部关口', value: '' },
+                  ...gateOptions.map((value) => ({ value, label: QUALITY_PRODUCTION_GATE_LABELS[value] })),
+                ]}
+                onChange={(gate) => {
+                  setGateFilter(gate || '')
+                  resetBusinessPaginationCurrent(setPagination)
+                }}
+              />
+            )}
+            {activeGroup === 'INCOMING' && !routeQualityInspectionID && (
+              <RemoteReferenceSelect
+                component={SelectFilter}
+                referenceType="purchase_receipts"
+                aria-label="入库单"
+                className="erp-business-filter-control--status"
+                value={purchaseReceiptFilter}
+                options={[
+                  { label: '全部入库单', value: '' },
+                  ...purchaseReceiptOptions,
+                ]}
+                placeholder="入库单"
+                showSearch
+                optionFilterProp="label"
+                onChange={(nextReceipt) => {
+                  setPurchaseReceiptFilter(nextReceipt || '')
+                  resetBusinessPaginationCurrent(setPagination)
+                }}
+              />
+            )}
+            {activeGroup === 'INCOMING' && !routeQualityInspectionID && (
+              <RemoteReferenceSelect
+                component={SelectFilter}
+                referenceType="materials"
+                aria-label="材料"
+                className="erp-business-filter-control--status"
+                value={materialFilter}
+                options={[{ label: '全部材料', value: '' }, ...materialOptions]}
+                placeholder="材料"
+                showSearch
+                optionFilterProp="label"
+                onChange={(nextMaterial) => {
+                  setMaterialFilter(nextMaterial || '')
+                  resetBusinessPaginationCurrent(setPagination)
+                }}
+              />
+            )}
+            {inspectionGroupUsesStock(activeGroup) && !routeQualityInspectionID && (
+              <SelectFilter
+                aria-label="仓库"
+                className="erp-business-filter-control--status"
+                value={warehouseFilter}
+                options={[{ label: '全部仓库', value: '' }, ...warehouseOptions]}
+                placeholder="仓库"
+                showSearch
+                optionFilterProp="label"
+                onChange={(nextWarehouse) => {
+                  setWarehouseFilter(nextWarehouse || '')
+                  resetBusinessPaginationCurrent(setPagination)
+                }}
+              />
+            )}
+            {inspectionGroupUsesStock(activeGroup) && !routeQualityInspectionID && (
+              <RemoteReferenceSelect
+                component={SelectFilter}
+                referenceType="inventory_lots"
+                aria-label="批次"
+                className="erp-business-filter-control--status"
+                value={lotFilter}
+                options={[
+                  { label: '全部批次', value: '' },
+                  ...inventoryLotOptions,
+                ]}
+                placeholder="批次"
+                showSearch
+                optionFilterProp="label"
+                onChange={(nextLot) => {
+                  setLotFilter(nextLot || '')
+                  resetBusinessPaginationCurrent(setPagination)
+                }}
+              />
+            )}
             <DateRangeFilter
               options={QUALITY_DATE_FILTER_OPTIONS}
               value={dateFilterField}
@@ -1270,7 +1317,7 @@ export default function QualityInspectionsPage() {
           />
         }
         primaryAction={
-          canCreate ? (
+          canCreate && !routeQualityInspectionID && ['ALL', 'INCOMING'].includes(activeGroup) ? (
             <BusinessActionTooltip
               disabled={referenceDataState !== 'ready'}
               disabledReason="质检来源资料加载完成后可补建"

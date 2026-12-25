@@ -419,7 +419,7 @@ function completeReport() {
         batchID: index + 1,
         confirmed: true,
       })),
-      ...["CUT_PIECE", "SHELL", "FINISHED_GOODS", "NEEDLE", "SAMPLING"].map(
+      ...["CUT_PIECE", "SHELL", "FINISHED_GOODS", "SAMPLING"].map(
         (gate, index) => ({
           role: "quality",
           action: "PASS_QUALITY",

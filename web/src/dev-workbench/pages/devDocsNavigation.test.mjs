@@ -13,7 +13,7 @@ import {
   resolveDevDocsReadingHeading,
 } from './devDocsNavigation.mjs'
 
-test('工作台只把文档、回执与流水线作为查阅入口', () => {
+test('控制台只把文档、回执与流水线作为查阅入口', () => {
   for (const link of [
     '../../../web/src/Feature.jsx', '/__dev/docs?path=server%2Fservice.go', '/__dev/docs?path=Makefile',
     '../../config/customer.jsonc', '../../.githooks/pre-commit', 'vscode://file/workspace/README.md',

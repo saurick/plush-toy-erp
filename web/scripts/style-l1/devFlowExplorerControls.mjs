@@ -25,13 +25,3 @@ export async function chooseChainScope(page, label) {
 export async function chooseExplorerAction(editor, name) {
   await editor.getByRole('button', { name, exact: true }).click()
 }
-
-export async function searchWholeLibrary(editor) {
-  const results = editor.getByRole('complementary', { name: '业务节点查找结果', exact: true })
-  const browseSearch = editor.getByRole('textbox', { name: '搜索链路或业务节点', exact: true })
-  if (await browseSearch.isVisible() && !await results.isVisible()) await browseSearch.press('Enter')
-  await editor.getByRole('button', { name: /^筛选业务节点/ }).click()
-  const dialog = editor.page().getByRole('dialog', { name: '筛选业务节点' })
-  await dialog.getByRole('button', { name: '全库', exact: true }).click()
-  await dialog.getByRole('button', { name: '收起', exact: true }).click()
-}

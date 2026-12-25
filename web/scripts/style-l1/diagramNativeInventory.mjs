@@ -1,12 +1,13 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
-import { buildIntegrationERD, INTEGRATION_SEQUENCE } from '../../src/dev-workbench/config/devIntegrationArchitecture.mjs'
+import { integrationOperations, operationDiagram } from '../../src/dev-workbench/config/devIntegrationOperations.mjs'
+import { buildIntegrationERD, layoutRequestSequence } from '../../src/dev-workbench/config/devIntegrationArchitecture.mjs'
 import { buildIntegrationChainDiagram, PURCHASE_INTEGRATION_CHAIN } from '../../src/dev-workbench/config/devIntegrationChainDiagrams.mjs'
 import { buildIntegrationSystemDiagram, INTEGRATION_SYSTEM_VIEWS } from '../../src/dev-workbench/config/devIntegrationSystemViews.mjs'
 import { renderIntegrationArchitectureSvg } from '../../src/dev-workbench/config/devIntegrationArchitectureSvg.mjs'
-import { DEV_SYSTEM_ARCHITECTURE_SECTIONS } from '../../src/dev-workbench/config/devSystemArchitecture.mjs'
+import { DEV_SYSTEM_ARCHITECTURE_SECTIONS, FULL_ARCHITECTURE_READING } from '../../src/dev-workbench/config/devSystemArchitecture.mjs'
 import { DEV_PROJECT_GRAPH_EXAMPLES } from '../../src/dev-workbench/config/devRelationshipPerspectives.mjs'
-import { buildProjectGraph, projectGraphEdgeKey } from '../../src/dev-workbench/config/devProjectGraph.mjs'
+import { buildProjectGraph, projectGraphConnections, projectGraphEdgeKey } from '../../src/dev-workbench/config/devProjectGraph.mjs'
 import { layoutProjectGraph } from '../../src/dev-workbench/config/devProjectGraphLayout.mjs'
 import { buildBusinessChainDesignLibrary, emptyBusinessChainDraft } from '../../src/dev-workbench/config/devBusinessChainDesign.mjs'
 import { projectBusinessChainMap, showBusinessChainWhole } from '../../src/dev-workbench/config/devBusinessChainMap.mjs'
@@ -38,7 +39,11 @@ export function architectureCases() {
       add(`${type}/${key}`, diagram)
     }
   }
-  add('sequence', INTEGRATION_SEQUENCE)
+  for (const op of integrationOperations) {
+    const sequence = operationDiagram(op)
+    add(op.diagram ? 'sequence' : `sequence/${op.rpc}`, sequence)
+    add(`sequence-compact/${op.rpc}`, layoutRequestSequence(sequence, true))
+  }
   for (const { value } of INTEGRATION_SYSTEM_VIEWS) add(`system/${value}`, buildIntegrationSystemDiagram(value))
   return result
 }
@@ -51,7 +56,9 @@ export function projectCases() {
   ]
   for (const [key, item] of graphs) {
     for (const references of item.referenceEdge ? [false, true] : [false]) {
-      const graph = DEV_PROJECT_GRAPH_EXAMPLES[key] ? buildProjectGraph(key, { references }) : item
+      const graph = DEV_PROJECT_GRAPH_EXAMPLES[key]
+        ? buildProjectGraph(key, { references })
+        : { ...item, connections: projectGraphConnections(item, FULL_ARCHITECTURE_READING) }
       for (const direction of ['LR', 'TB']) {
         for (const width of [360, 1200]) {
           const layout = layoutProjectGraph(graph, key, width, direction)
@@ -62,6 +69,7 @@ export function projectCases() {
             return {
               id,
               d: path,
+              paintD: layout.edges[id].paintD,
               text: item.label,
               marker: [0, graph.directed ? 7.1 : 0],
               label: label && item.label ? [label[0] - half, label[1] - 11, label[0] + half, label[1] + 11] : null,

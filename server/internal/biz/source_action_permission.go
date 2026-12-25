@@ -38,6 +38,8 @@ const (
 )
 
 var publicSourceActionReadPermissionContracts = []SourceActionReadPermissionContract{
+	{Domain: "purchase", Method: "get_purchase_invoice_check", Rules: sourceReadRules(PermissionPurchaseReceiptRead, PermissionPurchaseOrderRead, PermissionFinancePayableRead)},
+	{Domain: "purchase", Method: "save_purchase_invoice_check", Rules: sourceReadRules(PermissionPurchaseReceiptRead, PermissionPurchaseOrderRead, PermissionFinancePayableRead)},
 	{Domain: "quality", Method: "list_quality_inspections", Rules: sourceReadRules(PermissionPurchaseReceiptRead)},
 	{Domain: "quality", Method: "get_quality_inspection", Rules: []SourceActionReadPermissionRule{
 		{PermissionKey: PermissionPurchaseReceiptRead, Condition: SourceReadConditionQualityPurchase},

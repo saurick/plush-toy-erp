@@ -293,7 +293,8 @@ export function createFilterConflictScenarios(deps) {
     deviceScaleFactor: 3840 / 844,
     verify: verifyProgress(true, base.name),
   }))
-  const desktop = createBusinessProgressScenarios(deps)[0]
+  // 快速缩放场景固定覆盖计数，筛选须使用随查询重算的标准样本。
+  const desktop = createBusinessProgressScenarios(deps).find(({ name }) => name === 'erp-business-dashboard-desktop')
   const progress = {
     ...desktop,
     name: 'erp-progress-filter-conflicts',
@@ -380,13 +381,12 @@ export function createFilterConflictScenarios(deps) {
     verify: async (page) => {
       const root = page.getByRole('region', { name: '组件设计', exact: true })
       const directory = root.getByRole('navigation', { name: '组件设计目录' })
-      const examples = directory.getByRole('button', { name: '组合样例', exact: true })
-      if (await examples.getAttribute('aria-expanded') !== 'true') await examples.click()
+      const examples = directory.getByRole('region', { name: '搜索与筛选', exact: true })
       const sample = root.getByRole('region', { name: '交互样例', exact: true })
-      await directory.getByRole('button', { name: /^筛选与搜索/u }).click()
+      await examples.getByRole('button', { name: '搜索与筛选联动', exact: true }).click()
       const risks = root.getByRole('group', { name: '演示风险筛选', exact: true })
       await risks.getByRole('button', { name: /^已逾期/ }).click()
-      assert.equal(await sample.getByRole('button', { name: /^(?:流程范围|岗位高亮)：/u }).count(), 0)
+      assert.equal(await sample.getByRole('button', { name: /^流程范围：/u }).count(), 0)
       const filterButton = sample.getByRole('button', { name: /^筛选(?:，已应用 \d+ 项)?$/u })
       const filterDialog = page.getByRole('dialog', { name: '筛选条件', exact: true })
       await filterButton.click()
@@ -423,8 +423,8 @@ export function createFilterConflictScenarios(deps) {
       await search.fill('BusinessChainDesignPicker')
       await search.press('Enter')
       await page.waitForURL((url) => url.searchParams.get('controlq') === 'BusinessChainDesignPicker')
-      await directory.getByRole('button', { name: /^筛选与搜索/u }).waitFor({ state: 'detached' })
-      const pickerTopic = directory.getByRole('button', { name: '流程范围与岗位高亮', exact: true })
+      await directory.getByRole('button', { name: /^搜索与筛选联动/u }).waitFor({ state: 'detached' })
+      const pickerTopic = directory.getByRole('button', { name: '流程范围选择', exact: true })
       await pickerTopic.click()
       await page.waitForURL((url) => url.searchParams.get('control') === 'chain-view-picker')
       assert.equal(await root.locator('.erp-control-library-heading code').textContent(), 'BusinessChainDesignPicker')
@@ -447,43 +447,7 @@ export function createFilterConflictScenarios(deps) {
       assert.equal(await scopeTrigger.locator('.anticon-down').count(), 1)
       assert(await scopeTrigger.evaluate((node) => node === document.activeElement), '点选流程后焦点回到入口')
 
-      const roleTrigger = sample.getByRole('button', { name: /^岗位高亮：/u })
-      const roleDialog = page.getByRole('dialog', { name: '选择高亮岗位', exact: true })
-      await roleTrigger.press('ArrowDown')
-      await assertPickerPointer(page, roleTrigger)
-      await assertPickerBesideTrigger(assert, roleTrigger)
-      await roleDialog.getByText('可多选', { exact: true }).waitFor()
-      const present = roleDialog.getByRole('group', { name: '本图有节点', exact: true })
-      const purchase = present.getByRole('checkbox', { name: '采购', exact: true })
-      const warehouse = present.getByRole('checkbox', { name: '仓库', exact: true })
-      await roleDialog.getByRole('group', { name: '本图暂无节点', exact: true })
-        .getByRole('checkbox', { name: '财务', exact: true }).waitFor()
-      const fullView = roleDialog.getByRole('button', { name: '全链路视角', exact: true })
-      await page.waitForFunction((button) => document.activeElement === button, await fullView.elementHandle())
-      const tabKey = process.platform === 'darwin' && page.context().browser().browserType().name() === 'webkit'
-        ? 'Alt+Tab'
-        : 'Tab'
-      await page.keyboard.press(tabKey)
-      assert(await purchase.evaluate((node) => node === document.activeElement), '键盘焦点移动到第一个岗位')
-      await page.keyboard.press('Space')
-      assert.equal(await roleTrigger.getAttribute('aria-label'), '岗位高亮：采购 · 2 个节点')
-      await warehouse.press('Space')
-      assert.equal(await roleTrigger.getAttribute('aria-label'), '岗位高亮：已选 2 个岗位')
-      const steps = sample.getByRole('table', { name: '岗位高亮示例步骤' })
-      await steps.getByRole('row', { name: /核对采购订单/u }).getByRole('cell', { name: '采购', exact: true }).waitFor()
-      await steps.getByRole('row', { name: /交接到货/u }).getByRole('cell', { name: '共同 · 采购、仓库', exact: true }).waitFor()
-      await steps.getByRole('row', { name: /登记入库/u }).getByRole('cell', { name: '仓库', exact: true }).waitFor()
-      await page.mouse.move(0, 0)
-      await waitForFiniteAnimations(page)
-      const checkmarks = await roleDialog.locator('.ant-checkbox-checked .ant-checkbox-inner').evaluateAll((items) =>
-        items.map((item) => getComputedStyle(item, '::after').opacity)
-      )
-      assert.deepEqual(checkmarks, ['1', '1'], '两个已选岗位均显示勾选标记')
-      await page.screenshot({ path: path.join(outputDir, 'grouped-picker-role-4k.png') })
-
       const desktopViewport = page.viewportSize()
-      await page.keyboard.press('Escape')
-      await roleDialog.waitFor({ state: 'hidden' })
       await root.getByLabel('组件样例主题', { exact: true }).getByText('深色', { exact: true }).click()
       await page.setViewportSize({ width: 620, height: 520 })
       await scopeTrigger.click()
@@ -493,22 +457,11 @@ export function createFilterConflictScenarios(deps) {
       await assertFilterFits(assert, scopeDialog)
       await page.keyboard.press('Escape')
       await scopeDialog.waitFor({ state: 'hidden' })
-      await roleTrigger.click()
-      await assertPickerPointer(page, roleTrigger)
-      await assertPickerBesideTrigger(assert, roleTrigger)
-      await assertFilterFits(assert, roleDialog)
-      assert.equal(await roleDialog.getByRole('checkbox', { checked: true }).count(), 2)
-      await fullView.press('Enter')
-      assert.equal(await roleDialog.getByRole('checkbox', { checked: true }).count(), 0)
-      assert.equal(await steps.getByRole('cell', { name: '—', exact: true }).count(), 3)
-      await page.keyboard.press('Escape')
-      await roleDialog.waitFor({ state: 'hidden' })
-      assert(await roleTrigger.evaluate((node) => node === document.activeElement), 'Esc 关闭后焦点回到岗位入口')
+      assert(await scopeTrigger.evaluate((node) => node === document.activeElement), 'Esc 关闭后焦点回到流程范围入口')
       await assertNoHorizontalOverflow(page, '分组选择窄窗')
       await page.setViewportSize(desktopViewport)
       await page.getByRole('button', { name: '重置演示', exact: true }).click()
       await sample.getByRole('button', { name: '流程范围：委外发料到回货应付', exact: true }).waitFor()
-      await sample.getByRole('button', { name: '岗位高亮：全链路视角', exact: true }).waitFor()
     },
   }
   const productionOnly = {

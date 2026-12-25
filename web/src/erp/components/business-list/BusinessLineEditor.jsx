@@ -13,6 +13,56 @@ export function useBusinessLineEditor() {
   return context?.form === form ? context : null
 }
 
+// 选择仅通知前后两行。把行号放进整个编辑器的 Context 会使每次聚焦都重绘所有字段。
+function createSelection() {
+  let selected = null
+  const listeners = new Map()
+  const select = (id) => {
+    if (selected === id) return
+    const previous = selected
+    selected = id
+    listeners.get(previous)?.()
+    listeners.get(id)?.()
+  }
+  return {
+    select,
+    clear: (id) => { if (selected === id) select(null) },
+    isSelected: (id) => selected === id,
+    subscribe: (id, notify) => {
+      listeners.set(id, notify)
+      return () => listeners.delete(id)
+    },
+  }
+}
+
+const ignore = () => {}
+
+// 只移动当前明细内的同名字段。组合输入、选项确认和多行换行保留控件自己的按键。
+function moveToNextLine(event) {
+  const input = event.target
+  if (event.key !== 'Enter' || event.defaultPrevented || event.shiftKey || event.ctrlKey ||
+      event.metaKey || event.altKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+      !event.currentTarget.contains(input) || !input.matches('textarea, input[type="text"], input:not([type]), input[type="number"]') ||
+      input.readOnly || input.closest('.ant-select, .ant-picker, [role="combobox"]')) return
+  const row = input.closest('[data-line-editor-index]')
+  if (!row || row.closest('.erp-line-editor') !== event.currentTarget || !input.id) return
+  const marker = `_${row.dataset.lineEditorIndex}_`
+  const split = input.id.lastIndexOf(marker)
+  if (split < 0) return
+  const prefix = input.id.slice(0, split)
+  const suffix = input.id.slice(split + marker.length)
+  event.preventDefault()
+  for (let next = row.nextElementSibling; next; next = next.nextElementSibling) {
+    if (!next.hasAttribute('data-line-editor-index')) continue
+    const id = `${prefix}_${next.dataset.lineEditorIndex}_${suffix}`
+    const target = [...next.querySelectorAll('input, textarea')].find((node) => node.id === id)
+    if (!target || target.disabled || target.readOnly || target.closest('[hidden]') || !target.getClientRects().length) continue
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    return
+  }
+}
+
 function LineEditorRoot({
   as: Element = 'div',
   className = '',
@@ -27,10 +77,9 @@ function LineEditorRoot({
   const { taskBusiness } = useBusinessPageContext() || {}
   const root = useRef(null)
   const [narrow, setNarrow] = useState(false)
-  const [selected, select] = useState(null)
+  const [selection] = useState(createSelection)
   const [target, setTarget] = useState(null)
   const compact = taskBusiness?.device === 'mobile' || narrow
-  const clear = useCallback((id) => select((current) => current === id ? null : current), [])
   const attach = useCallback((node) => {
     root.current = node
     if (typeof forwardedRef === 'function') forwardedRef(node)
@@ -48,10 +97,10 @@ function LineEditorRoot({
     observer.observe(node)
     return () => observer.disconnect()
   }, [compactThreshold])
-  const context = useMemo(() => ({ form, selected, select, clear, compact, readOnly: Boolean(componentDisabled), rowActions, target, setTarget }), [form, selected, clear, compact, componentDisabled, rowActions, target])
+  const context = useMemo(() => ({ form, ...selection, compact, readOnly: Boolean(componentDisabled), rowActions, target, setTarget }), [form, selection, compact, componentDisabled, rowActions, target])
   return (
     <LineEditorContext.Provider value={context}>
-      <Element {...props} ref={attach} className={`erp-line-editor ${className}`.trim()} data-line-editor-compact={compact ? 'true' : 'false'} style={{ '--erp-line-item-sequence-width': compact ? '44px' : '56px', ...style }}>
+      <Element {...props} onKeyDown={moveToNextLine} ref={attach} className={`erp-line-editor ${className}`.trim()} data-line-editor-compact={compact ? 'true' : 'false'} style={{ '--erp-line-item-sequence-width': compact ? '44px' : '56px', ...style }}>
         {children}
       </Element>
     </LineEditorContext.Provider>
@@ -68,11 +117,12 @@ export function BusinessLineEditorActionHost() {
   return <div className="erp-line-editor__action-host" ref={editor.setTarget} role="group" aria-label="选中明细操作" />
 }
 
-export function useBusinessLineEditorRow({ actions, hidden = false, rowRef, onFocus } = {}) {
+export function useBusinessLineEditorRow({ index, actions, hidden = false, rowRef, onFocus } = {}) {
   const editor = useBusinessLineEditor()
   const id = useId()
   const root = useRef(null)
-  const selected = editor?.selected === id
+  const subscribe = useCallback((notify) => editor ? editor.subscribe(id, notify) : ignore, [editor, id])
+  const selected = React.useSyncExternalStore(subscribe, () => editor?.isSelected(id) ?? false, () => false)
   const clear = editor?.clear
   const selectable = editor && !editor.readOnly && editor.rowActions && Boolean(actions)
   const attach = useCallback((node) => {
@@ -95,6 +145,7 @@ export function useBusinessLineEditorRow({ actions, hidden = false, rowRef, onFo
     focus: () => root.current?.focus({ preventScroll: true }),
     rowProps: {
       ref: attach,
+      'data-line-editor-index': index,
       tabIndex: selectable ? -1 : undefined,
       'aria-current': selected ? 'true' : undefined,
       'data-line-editor-row-selected': selected ? 'true' : undefined,

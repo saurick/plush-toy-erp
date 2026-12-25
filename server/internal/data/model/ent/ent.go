@@ -56,6 +56,7 @@ import (
 	"server/internal/data/model/ent/productionwipevent"
 	"server/internal/data/model/ent/productionwipoutsourcingallocation"
 	"server/internal/data/model/ent/productsku"
+	"server/internal/data/model/ent/purchaseinvoicecheck"
 	"server/internal/data/model/ent/purchaseorder"
 	"server/internal/data/model/ent/purchaseorderitem"
 	"server/internal/data/model/ent/purchasereceipt"
@@ -202,6 +203,7 @@ func checkColumn(t, c string) error {
 			productionwipbatch.Table:                 productionwipbatch.ValidColumn,
 			productionwipevent.Table:                 productionwipevent.ValidColumn,
 			productionwipoutsourcingallocation.Table: productionwipoutsourcingallocation.ValidColumn,
+			purchaseinvoicecheck.Table:               purchaseinvoicecheck.ValidColumn,
 			purchaseorder.Table:                      purchaseorder.ValidColumn,
 			purchaseorderitem.Table:                  purchaseorderitem.ValidColumn,
 			purchasereceipt.Table:                    purchasereceipt.ValidColumn,

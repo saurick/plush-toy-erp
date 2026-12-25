@@ -1,7 +1,8 @@
 import './delivery/delivery-workflow.css'
 import { useState } from 'react'
-import { ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
-import { Alert, Button, Space, Tag, Typography } from 'antd'
+import { SafetyCertificateOutlined } from '@ant-design/icons'
+import { Alert, Space, Tag, Typography } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { useDrillRecovery } from './delivery/recovery/useDrillRecovery.jsx'
 import { DrillDrawer } from './delivery/recovery/DrillDrawer.jsx'
 import { DrillsPanel } from './delivery/recovery/DrillsPanel.jsx'
@@ -9,12 +10,12 @@ import BackupRetentionPanel from './delivery/recovery/BackupRetentionPanel.jsx'
 import { SecurityPanel } from './delivery/recovery/SecurityPanel.jsx'
 import { DrillDetail, RECOVERY_VIEWS, RestoreEvidence } from './delivery/recovery/shared.jsx'
 import DevCustomerScopeSelector from '../components/DevCustomerScopeSelector.jsx'
-import DevPageHeader from '../components/DevPageHeader.jsx'
+import DevPageHeader, { DevPageRefresh } from '../components/DevPageHeader.jsx'
 import DevEvidenceTaskDraft from '../components/DevEvidenceTaskDraft.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
-import { useWorkbenchDrawerFocus, WorkbenchFacts, WorkbenchNotice, WorkbenchSection } from '../components/WorkbenchPattern.jsx'
+import { useWorkbenchPanelFocus, WorkbenchFacts, WorkbenchNotice, WorkbenchSection } from '../components/WorkbenchPattern.jsx'
 import {
   DEV_DELIVERY_TARGETS,
   shortGitSha,
@@ -25,7 +26,7 @@ const RETENTION_ENVIRONMENTS = { 'demo-133': 'demo', 'customer-test-133': 'test'
 
 export default function DevDrillRecoveryPage() {
   const [backup, setBackup] = useState(null)
-  const drawer = useWorkbenchDrawerFocus()
+  const drawer = useWorkbenchPanelFocus()
   const {
     activeView,
     customerReady,
@@ -102,30 +103,10 @@ export default function DevDrillRecoveryPage() {
             onChange={selectView}
           />
         }
-        tools={
-          <Space
-            className="erp-dev-workbench-tools"
-            direction="vertical"
-            size={4}
-            align="end"
-          >
-            <Space wrap>
-              <Tag>只读核验</Tag>
-              <Button
-                icon={<ReloadOutlined aria-hidden="true" />}
-                loading={loading || refreshing}
-                disabled={!customerReady}
-                onClick={refresh}
-              >
-                核验目标
-              </Button>
-            </Space>
-            <Text type="secondary" role="status" aria-live="polite">
-              {statusText}
-            </Text>
-          </Space>
-        }
       >
+        <DevPageRefresh label="核验目标" loading={loading || refreshing} disabled={!customerReady} onClick={refresh} />
+        <Tag>只读核验</Tag>
+        <Text type="secondary" role="status" aria-live="polite">{statusText}</Text>
         <DevReadingReturn />
         <section
           className="erp-dev-workbench-header-context"
@@ -221,7 +202,7 @@ export default function DevDrillRecoveryPage() {
             description={receiptTarget?.label}
             tools={(
               <Space wrap>
-                <Button type="link" onClick={() => selectView('drills')}>查看演练清单</Button>
+                <ToolbarButton onClick={() => selectView('drills')}>查看演练清单</ToolbarButton>
                 {draft ? <DevEvidenceTaskDraft key={receiptTarget.key} task="补证" text={draft} /> : null}
               </Space>
             )}
@@ -254,7 +235,7 @@ export default function DevDrillRecoveryPage() {
           role="tabpanel"
           aria-labelledby="dev-recovery-tab-backups"
         >
-          <BackupRetentionPanel retention={summary?.retention} stale={stale} onOpenBackup={(row, trigger) => openDrill('backup-restore-isolated', trigger, row)} />
+          <BackupRetentionPanel selectedKey={selectedDrillKey ? backup?.id : undefined} retention={summary?.retention} stale={stale} onOpenBackup={(row, trigger) => openDrill('backup-restore-isolated', trigger, row)} />
         </section>
       </main>
       <DrillDrawer

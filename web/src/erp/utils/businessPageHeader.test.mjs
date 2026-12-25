@@ -52,7 +52,7 @@ test('businessPageHeader: 业务页头不提供常驻介绍、标签或底部 su
   const layoutSource = readFileSync(layoutPath, 'utf8')
   const pageHeaderSource = layoutSource.slice(
     layoutSource.indexOf('export function PageHeaderCard'),
-    layoutSource.indexOf('export function BusinessFilterPanel')
+    layoutSource.indexOf('export function BusinessSearchInput')
   )
 
   assert(

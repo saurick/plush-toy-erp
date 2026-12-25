@@ -6,6 +6,8 @@ import path from 'node:path'
 import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium, webkit } from 'playwright'
+import playwrightPackage from 'playwright/package.json' with { type: 'json' }
+import { defaultStyleL1Directory, STYLE_L1_RESULTS_FILE } from './style-l1/browserReport.mjs'
 import { assertVisibleDiagrams } from './style-l1/diagramGeometryScenario.mjs'
 import { createBusinessActionAssertions } from './style-l1/businessActionAssertions.mjs'
 import { createBusinessListAssertions } from './style-l1/businessListAssertions.mjs'
@@ -86,16 +88,18 @@ import { loadDevPorts } from '../../scripts/dev-ports.mjs'
 const webDir = path.resolve(import.meta.dirname, '..')
 const repoRoot = path.resolve(webDir, '..')
 const devPorts = loadDevPorts(repoRoot)
+const browserName = resolveStyleL1BrowserName(process.env.STYLE_L1_BROWSER)
+const browserType = browserName === 'webkit' ? webkit : chromium
 const outputDir = resolveStyleL1OutputDirectory(
   repoRoot,
   webDir,
-  process.env.STYLE_L1_OUTPUT_DIR
+  process.env.STYLE_L1_OUTPUT_DIR,
+  browserName
 )
 const devServerPort = Number(process.env.STYLE_L1_PORT || devPorts.style)
 const externalBaseURL = String(process.env.STYLE_L1_BASE_URL || '').trim()
 const baseURL = externalBaseURL || `http://127.0.0.1:${devServerPort}`
 const headless = process.env.HEADED !== '1'
-const browserName = resolveStyleL1BrowserName(process.env.STYLE_L1_BROWSER)
 const scenarioFilter = new Set(
   String(process.env.STYLE_L1_SCENARIOS || '')
     .split(',')
@@ -107,11 +111,15 @@ const scenarioMaxAttempts = resolveStyleL1ScenarioMaxAttempts(
   process.env.STYLE_L1_SCENARIO_MAX_ATTEMPTS
 )
 
-export function resolveStyleL1BrowserName(value) {
+export function resolveStyleL1BrowserName(value, env = process.env) {
   const name = String(value || 'chromium').trim()
   assert(
-    name === 'chromium' || name === 'webkit',
-    '[style:l1] STYLE_L1_BROWSER 只能是 chromium 或 webkit'
+    ['chromium', 'webkit', 'chrome'].includes(name),
+    '[style:l1] STYLE_L1_BROWSER 只能是 chromium、webkit 或 chrome'
+  )
+  assert(
+    name !== 'chrome' || !(env.CI || env.GITLAB_CI),
+    '[style:l1] 系统 Chrome 仅用于本地兼容性复验'
   )
   return name
 }
@@ -151,11 +159,12 @@ export function resolveStyleL1ScenarioMaxAttempts(value) {
 export function resolveStyleL1OutputDirectory(
   projectRoot,
   projectWebDir,
-  value
+  value,
+  browser = 'chromium'
 ) {
   const normalized = String(value || '').trim()
   if (!normalized) {
-    return path.resolve(projectWebDir, 'output', 'playwright', 'style-l1')
+    return defaultStyleL1Directory(projectWebDir, browser)
   }
   const resolved = path.resolve(normalized)
   const managedOutputRoot = path.resolve(projectRoot, 'output')
@@ -289,7 +298,7 @@ const {
   closeBusinessFormModal,
 } = createBusinessActionAssertions({ outputDir })
 
-function getScenarios() {
+export function getScenarios() {
   return createStyleL1Scenarios({
     assert,
     assertAntdModalCentered,
@@ -380,6 +389,10 @@ async function main() {
   await fs.mkdir(outputDir, { recursive: true })
   const scenarios = getScenarios()
   const scenarioNames = new Set(scenarios.map((scenario) => scenario.name))
+  if (!scenarioFilter.size || scenarioFilter.has('dev-diagram-geometry')) {
+    const { assertDiagramSources } = await import('./style-l1/diagramGeometrySources.mjs')
+    assertDiagramSources(scenarioNames)
+  }
   const missingScenarioNames = [...scenarioFilter].filter(
     (name) => !scenarioNames.has(name)
   )
@@ -433,43 +446,51 @@ async function main() {
       console.log(`[style:l1] target=external base_url=${externalBaseURL}`)
     }
 
-    console.log(`[style:l1] browser=${browserName}`)
-    activeBrowser = await { chromium, webkit }[browserName].launch({
+    activeBrowser = await browserType.launch({
       headless,
+      channel: browserName === 'chrome' ? 'chrome' : undefined,
       args:
-        browserName === 'chromium'
+        browserType === chromium
           ? [
               '--no-proxy-server',
               '--proxy-bypass-list=<-loopback>',
               // Route-fulfilled fixture documents have no trustworthy IP address
-              // space in Chrome 153, so their same-runner Vite socket is blocked.
+              // space, so Chromium can block their same-runner Vite socket.
               '--disable-features=LocalNetworkAccessChecks',
             ]
           : [],
     })
+    const browserVersion = activeBrowser.version()
+    console.log(`[style:l1] browser=${browserName} version=${browserVersion}`)
     const results = []
     for (const scenario of selectedScenarios) {
+      const entry = {
+        name: scenario.name,
+        browser: browserName,
+        browserVersion,
+        playwrightVersion: playwrightPackage.version,
+        selectedCount: selectedScenarios.length,
+      }
       try {
         const gestureEvidence = await runScenario(activeBrowser, scenario)
         results.push({
-          name: scenario.name,
-          browser: browserName,
+          ...entry,
           ...gestureEvidence,
           status: 'passed',
         })
         console.log(`[style:l1] passed ${scenario.name}`)
       } catch (error) {
         results.push({
-          name: scenario.name,
-          browser: browserName,
+          ...entry,
           status: 'failed',
           error: String(error.stack || error),
         })
         if (process.env.STYLE_L1_CONTINUE_ON_FAILURE !== '1') throw error
         console.error(String(error.stack || error))
       } finally {
+        results.at(-1).recordedAt = new Date().toISOString()
         await fs.writeFile(
-          path.join(outputDir, 'scenario-results.json'),
+          path.join(outputDir, STYLE_L1_RESULTS_FILE),
           JSON.stringify(results, null, 2)
         )
       }
@@ -867,7 +888,7 @@ async function runScenario(browser, scenario) {
 async function runScenarioOnce(browser, scenario) {
   const context = await browser.newContext(getStyleL1ContextOptions(scenario))
   // WebKit cannot grant clipboard-write; copy scenarios use their controlled probe.
-  if (browserName === 'chromium') {
+  if (browserType === chromium) {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
       origin: baseURL,
     })

@@ -1,7 +1,7 @@
 import { expect } from 'playwright/test'
 
 const edges = ['top', 'right', 'bottom', 'left']
-const overlayShells = '.ant-modal, .ant-popover, .ant-select-dropdown, .ant-picker-dropdown, .ant-drawer-content-wrapper, .ant-image-preview'
+const overlayShells = '.ant-modal, .ant-popover, .ant-select-dropdown, .ant-picker-dropdown, .app-panel-frame, .ant-image-preview'
 
 async function readSettledPaint({ selector, target, overlay }) {
   const read = () => {

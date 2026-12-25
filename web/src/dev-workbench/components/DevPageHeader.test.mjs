@@ -4,7 +4,7 @@ import { createElement as h, useRef, useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
 
-test('GitLab 主按钮和六个快捷入口固定指向项目，新标签页与工作台隔离', async (t) => {
+test('GitLab 主按钮和六个快捷入口固定指向项目，新标签页与控制台隔离', async (t) => {
   const ui = await createReactTestHarness(t)
   const { default: Header } = await import('./DevPageHeader.jsx')
   const { DevWorkspaceNavigation } = await import('./DevPageNav.jsx')
@@ -39,7 +39,8 @@ test('GitLab 主按钮和六个快捷入口固定指向项目，新标签页与�
 
 test('页头导航往返保留标题焦点、页签节点和已有面板状态', async (t) => {
   const ui = await createReactTestHarness(t)
-  const [{ default: Header }, { default: Nav }, { default: Tabs }] = await Promise.all([
+  const { DevWorkspaceNavigation } = await import('./DevPageNav.jsx')
+  const [{ default: Header, DevPageRefresh }, { default: Nav }, { default: Tabs }] = await Promise.all([
     import('./DevPageHeader.jsx'),
     import('./DevTaskNav.jsx'),
     import('../../common/components/navigation/SlidingTabs.jsx'),
@@ -56,11 +57,10 @@ test('页头导航往返保留标题焦点、页签节点和已有面板状态',
     return h('div', null, h(Header, {
         title: h('h1', { ref: titleRef, tabIndex: -1 }, '版本发布'),
         navigation: h(Nav, { idPrefix: 'dev-header-test', ariaLabel: '版本发布视图', items: items.map(({ key, label }) => ({ value: key, label })), value: view, onChange: setView, compact: true }),
-        tools: h('button', { type: 'button', disabled: view === 'history', onClick: () => { refreshes += 1 } }, '刷新状态'),
-      }), h(Tabs, { id: 'dev-header-test', activeKey: view, items, onChange: setView, renderTabBar: () => null })
+      }), h(DevPageRefresh, { label: '刷新状态', disabled: view === 'history', onClick: () => { refreshes += 1 } }), h(Tabs, { id: 'dev-header-test', activeKey: view, items, onChange: setView, renderTabBar: () => null })
     )
   }
-  await ui.render(h(MemoryRouter, null, h(Page)))
+  await ui.render(h(MemoryRouter, null, h(DevWorkspaceNavigation, null, h(Page))))
   const header = ui.container.querySelector('header')
   const nav = header.querySelector('[role="tablist"]')
   const title = titleRef.current
@@ -70,10 +70,10 @@ test('页头导航往返保留标题焦点、页签节点和已有面板状态',
     await ui.act(() => node.click())
     await ui.flush()
   }
-  await click(header.querySelector('.erp-dev-page-header__tools button'))
+  await click(header.querySelector('.erp-dev-page-header__tools button[data-page-refresh]'))
   assert.equal(refreshes, 1)
   await click(nav.querySelector('#dev-header-test-tab-history'))
-  assert.equal(header.querySelector('.erp-dev-page-header__tools button').disabled, true)
+  assert.equal(header.querySelector('.erp-dev-page-header__tools button[data-page-refresh]').disabled, true)
   const panel = ui.container.querySelector('#dev-header-test-panel-history')
   assert.equal(panel.getAttribute('aria-labelledby'), 'dev-header-test-tab-history')
   assert.equal(ui.container.querySelectorAll('[role="tablist"]').length, 1)
@@ -83,7 +83,7 @@ test('页头导航往返保留标题焦点、页签节点和已有面板状态',
   assert.equal(ui.container.querySelector('header') === header, true)
   assert.equal(header.querySelector('[role="tablist"]') === nav, true)
   assert.equal(titleRef.current === title, true)
-  assert.equal(header.querySelector('.erp-dev-page-header__tools button').disabled, false)
+  assert.equal(header.querySelector('.erp-dev-page-header__tools button[data-page-refresh]').disabled, false)
   titleRef.current.focus()
   assert.equal(document.activeElement === title, true)
 })
@@ -97,4 +97,38 @@ test('无一级页签时不创建空导航，必要范围与失败反馈保留�
   assert.equal(ui.container.querySelector('.erp-dev-page-header__tools') === null, true)
   assert.equal(ui.container.querySelectorAll('h1').length, 1)
   assert.equal(ui.container.querySelector('header [role="alert"]').textContent, '当前客户未登记')
+})
+
+test('当前视图独占刷新，抽屉重读留在原处，切到静态内容后移除旧回调', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: Header, DevPageRefresh } = await import('./DevPageHeader.jsx')
+  const { DevWorkspaceNavigation } = await import('./DevPageNav.jsx')
+  const calls = []
+  function Page({ view, loading }) {
+    return h(
+      DevWorkspaceNavigation,
+      null,
+      h(Header, { title: h('h1', null, '接口与数据') }),
+      view && h(DevPageRefresh, { label: view, loading, onClick: () => calls.push(view) }),
+      h('aside', null, h(DevPageRefresh, { local: true, label: '重读详情', onClick: () => calls.push('详情') })),
+    )
+  }
+  const show = (view, loading = false) => ui.render(h(MemoryRouter, null, h(Page, { view, loading })))
+  await show('刷新权限关联')
+  const tools = ui.container.querySelector('.erp-dev-page-header__tools')
+  const button = tools.querySelector('[data-page-refresh]')
+  assert.equal(tools.children.length, 3)
+  assert.equal(tools.lastElementChild === button, true)
+  assert.equal(button.title, '刷新权限关联')
+  await ui.act(() => button.click())
+  await show('刷新场景证据', true)
+  assert.equal(button.getAttribute('aria-label'), '刷新场景证据')
+  await ui.act(() => button.click())
+  await show('刷新场景证据')
+  await ui.act(() => button.click())
+  await ui.act(() => ui.container.querySelector('aside button').click())
+  assert.deepEqual(calls, ['刷新权限关联', '刷新场景证据', '详情'])
+  await show(null)
+  assert.equal(button.isConnected, false)
+  assert.equal(tools.children.length, 2)
 })

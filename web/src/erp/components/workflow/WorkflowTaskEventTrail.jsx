@@ -21,7 +21,6 @@ function recordCount(page, items, showSource) {
 
 export default function WorkflowTaskEventTrail({
   documentProfile,
-  collapsible = false,
   approvalTask = false,
   className = '',
   errorMessage = '',
@@ -44,10 +43,6 @@ export default function WorkflowTaskEventTrail({
   const showSource = showScope && records.scope === 'flow'
   const title = showSource ? '处理记录' : '本任务处理记录'
   const items = records ? buildWorkflowTaskFlowEventItems({ events: page.items, task, scope: records.scope }) : model.items
-  const [disclosure, setDisclosure] = React.useState(null)
-  const expanded = !collapsible || (disclosure && disclosure.taskID === task.id
-    ? disclosure.expanded
-    : page.status === 'error')
   const loading = page.status === 'idle' || page.status === 'loading'
   const summary = <span className="workflow-task-event-trail__count">{recordCount(page, items, showSource)}</span>
 
@@ -63,7 +58,6 @@ export default function WorkflowTaskEventTrail({
         .join(' ')}
       aria-labelledby={`workflow-task-event-trail-title-${task.id || 'current'}`}
       data-testid="workflow-task-event-trail"
-      data-collapsed={!expanded || undefined}
     >
       <div key={task.id} className="workflow-task-event-trail__body">
         <div className="workflow-task-event-trail__head workflow-task-section-heading">
@@ -72,81 +66,66 @@ export default function WorkflowTaskEventTrail({
             <h3 id={`workflow-task-event-trail-title-${task.id || 'current'}`}>
               {title}
             </h3>
-            {showScope && expanded ? <WorkflowTaskScopeHelp kind="records" scope={records.scope} /> : null}
+            {showScope ? <WorkflowTaskScopeHelp kind="records" scope={records.scope} /> : null}
             {compact ? summary : null}
           </div>
           {!compact ? summary : null}
-          {expanded && showScope ? <FilterChipGroup className="workflow-task-event-trail__scope" aria-label="处理记录范围" options={[{ label: '含关联任务', value: 'flow' }, { label: '只看本任务', value: 'task' }]} value={records.scope} onChange={records.changeScope} /> : null}
-          {collapsible ? (
-            <Button
-              type="link"
-              size="small"
-              aria-label={expanded ? '收起记录' : '展开记录'}
-              aria-expanded={expanded}
-              onClick={() => setDisclosure({ taskID: task.id, expanded: !expanded })}
-            >
-              {expanded ? '收起' : '展开记录'}
-            </Button>
-          ) : null}
+          {showScope ? <FilterChipGroup className="workflow-task-event-trail__scope" aria-label="处理记录范围" options={[{ label: '含关联任务', value: 'flow' }, { label: '只看本任务', value: 'task' }]} value={records.scope} onChange={records.changeScope} /> : null}
         </div>
-        {expanded ? (
-          <>
-            {showResponsibility ? (
-              <dl
-                className="workflow-task-event-trail__responsibility"
-                aria-label="当前任务责任"
-              >
-                {model.responsibilityItems.map((item) => (
-                  <div key={item.key}>
-                    <dt>{item.label}</dt>
-                    <dd>{item.value}</dd>
-                  </div>
-          ))}
-              </dl>
-      ) : null}
+        {showResponsibility ? (
+          <dl
+            className="workflow-task-event-trail__responsibility"
+            aria-label="当前任务责任"
+          >
+            {model.responsibilityItems.map((item) => (
+              <div key={item.key}>
+                <dt>{item.label}</dt>
+                <dd>{item.value}</dd>
+              </div>
+      ))}
+          </dl>
+  ) : null}
 
-            {loading ? (
-              <p className="workflow-task-event-trail__state" role="status">
-                正在加载{title}…
-              </p>
-      ) : page.status === 'error' ? (
+        {loading ? (
+          <p className="workflow-task-event-trail__state" role="status">
+            正在加载{title}…
+          </p>
+  ) : page.status === 'error' ? (
+    <p
+      className="workflow-task-event-trail__state workflow-task-event-trail__state--error"
+      role="alert"
+    >
+      {records ? <>{title}加载失败。<Button type="link" size="small" onClick={records.retry}>重新读取</Button></> : errorMessage || '本任务处理记录加载失败，请刷新后重试。'}
+    </p>
+  ) : items.length > 0 ? (
+    <>
+      <WorkflowTaskEventEntries items={items} variant={variant} label={title} showSource={showSource} />
+      {variant === 'mobile' && records ? (
+        <MobileListContinuation
+          hasMore={page.truncated}
+          loading={page.loadingMore}
+          error={page.pageError ? '更早记录读取失败，已加载记录仍保留。' : ''}
+          loaded={items.length}
+          showCount={false}
+          onMore={records.loadOlder}
+        />
+      ) : page.truncated ? (
         <p
-          className="workflow-task-event-trail__state workflow-task-event-trail__state--error"
-          role="alert"
+          className="workflow-task-event-trail__state"
+          data-testid="workflow-task-event-trail-truncated"
+          role="status"
         >
-          {records ? <>{title}加载失败。<Button type="link" size="small" onClick={records.retry}>重新读取</Button></> : errorMessage || '本任务处理记录加载失败，请刷新后重试。'}
+          仅显示最近 {items.length} 条，更早记录未加载。
+          {records ? <Button size="small" loading={page.loadingMore} onClick={records.loadOlder}>{page.pageError ? '重试加载更早记录' : '加载更早记录'}</Button> : null}
         </p>
-      ) : items.length > 0 ? (
-        <>
-          <WorkflowTaskEventEntries items={items} variant={variant} label={title} showSource={showSource} />
-          {variant === 'mobile' && records ? (
-            <MobileListContinuation
-              hasMore={page.truncated}
-              loading={page.loadingMore}
-              error={page.pageError ? '更早记录读取失败，已加载记录仍保留。' : ''}
-              loaded={items.length}
-              showCount={false}
-              onMore={records.loadOlder}
-            />
-          ) : page.truncated ? (
-            <p
-              className="workflow-task-event-trail__state"
-              data-testid="workflow-task-event-trail-truncated"
-              role="status"
-            >
-              仅显示最近 {items.length} 条，更早记录未加载。
-              {records ? <Button size="small" loading={page.loadingMore} onClick={records.loadOlder}>{page.pageError ? '重试加载更早记录' : '加载更早记录'}</Button> : null}
-            </p>
-          ) : null}
-        </>
-      ) : (
-        <Empty description={`暂无${title}`} />
-      )}
-            {documentProfile && (
-            <DocumentStatusHistory type={task.source_type} id={task.source_id} profile={documentProfile} inline />
-        )}
-          </>
-        ) : null}
+      ) : null}
+    </>
+  ) : (
+    <Empty description={`暂无${title}`} />
+  )}
+        {documentProfile && (
+        <DocumentStatusHistory type={task.source_type} id={task.source_id} profile={documentProfile} inline />
+    )}
       </div>
     </section>
   )

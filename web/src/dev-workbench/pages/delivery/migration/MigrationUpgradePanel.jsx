@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Button, Space, Typography } from 'antd'
-import { CheckCircleOutlined, DownOutlined, UpOutlined } from '@ant-design/icons'
+import { Space, Typography } from 'antd'
+import { CheckCircleOutlined } from '@ant-design/icons'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import DevDatabaseMigrationFlow from '../../../components/DevDatabaseMigrationFlow.jsx'
 import { shortHash, StatusTag } from './shared.jsx'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
@@ -17,7 +18,7 @@ export function MigrationUpgradePanel({
   canRestart,
   canPrepare,
   migrationFlow,
-  onPrepare,
+  onUpgrade,
   onRestart,
   onReadback,
   onViewOperation,
@@ -38,14 +39,11 @@ export function MigrationUpgradePanel({
   const { hash } = useLocation()
   const recoveryAnchor = hash === '#database-migration-recovery'
   const recoveryDetails = useRef(null)
-  const [showTransactionDiagram, setShowTransactionDiagram] = useState(recoveryAnchor)
   useEffect(() => {
     if (!recoveryAnchor || activeView !== 'migration') return undefined
-    setShowTransactionDiagram(true)
     const frame = requestAnimationFrame(() => recoveryDetails.current?.scrollIntoView({ block: 'start' }))
     return () => cancelAnimationFrame(frame)
   }, [activeView, recoveryAnchor])
-  const [collapsedRecord, setCollapsedRecord] = useState(null)
   const currentPath = pathOperation && pathOperation === activeOperation
   const latestEvent = currentPath && !readyOperation && summaryFresh ? pathOperation.events?.at(-1) : null
   const target = summary?.target
@@ -54,25 +52,23 @@ export function MigrationUpgradePanel({
     : readyOperation || pathOperation || latestCandidateOperation
   const hasPending = target?.pendingFiles > 0
   const previousCandidate = recorded?.target?.latestVersion
-  const historical = pathOperation?.status === 'passed' && !activeOperation
-  const collapsed = historical && collapsedRecord === pathOperation.id
   const showDecision = summary && (
     readbackId || planStatus || currentExecutionVerified ||
     (upgradeState.type !== 'success' && (!hasPending || pathOperation || !readOnly))
   )
-  const prepareLabel = readyOperation || planStatus === 'stale' || recorded?.status === 'blocked' ? '重新检查并准备' : '检查并准备'
+  const prepareLabel = readyOperation || planStatus === 'stale' || recorded?.status === 'blocked' ? '重新检查并升级' : '检查并升级'
   const prepareButton = (
-    <Button type={readyOperation ? 'default' : 'primary'} disabled={!canPrepare} loading={actionKey === 'prepare'} onClick={onPrepare}>{prepareLabel}</Button>
+    <ToolbarButton type={readyOperation ? 'default' : 'primary'} disabled={!canPrepare} loading={actionKey === 'upgrade'} onClick={onUpgrade}>{prepareLabel}</ToolbarButton>
   )
   let nextAction = null
   if (readbackId) {
-    nextAction = <Button type="primary" loading={readingOperation} onClick={onReadback}>只读核对本次执行</Button>
+    nextAction = <ToolbarButton type="primary" loading={readingOperation} onClick={onReadback}>只读核对本次执行</ToolbarButton>
   } else if (readOnly || planStatus === 'unverified') {
     nextAction = null
   } else if (readyOperation) {
     nextAction = (
       <Space wrap>
-        <Button
+        <ToolbarButton
           type="primary"
           danger
           disabled={!summaryFresh || Boolean(actionKey)}
@@ -81,14 +77,14 @@ export function MigrationUpgradePanel({
             setConfirmationText('')
           }}
         >确认升级并重启
-        </Button>
+        </ToolbarButton>
         {prepareButton}
       </Space>
     )
   } else if (hasPending && (!currentPath || planStatus === 'stale')) {
     nextAction = prepareButton
   } else if (target && !summary.runtime?.available && !hasPending) {
-    nextAction = <Button type="primary" disabled={!canRestart} loading={actionKey === 'restart'} onClick={onRestart}>恢复已验证后端</Button>
+    nextAction = <ToolbarButton type="primary" disabled={!canRestart} loading={actionKey === 'restart'} onClick={onRestart}>恢复已验证后端</ToolbarButton>
   }
   const currentDecision = currentExecutionVerified && summaryFresh && versionsMatch && summary.runtime?.available && !readbackId
     ? '本次升级与运行核验已完成' : upgradeState.label
@@ -124,23 +120,14 @@ export function MigrationUpgradePanel({
             {readOnly && <span>只读</span>}
           </div>
         }
-        tools={
-          <Button
-            aria-expanded={showTransactionDiagram}
-            icon={showTransactionDiagram ? <UpOutlined aria-hidden /> : <DownOutlined aria-hidden />}
-            onClick={() => setShowTransactionDiagram(!showTransactionDiagram)}
-          >
-            事务与恢复
-          </Button>
-        }
       >
         {showDecision && (
           <div className="erp-migration-line" role="status">
             <strong>{currentDecision}</strong>
             {readyOperation && summaryFresh
-              ? <span>计划 <code title={readyOperation.plan.hash}>{shortHash(readyOperation.plan.hash)}</code> · 备份 {readyOperation.backup.id} 已通过隔离恢复验证</span>
+              ? <span>计划 <code title={readyOperation.plan.hash}>{shortHash(readyOperation.plan.hash)}</code> · 备份 {readyOperation.backup.id} 已通过隔离恢复验证。{readyOperation.message}</span>
               : canPrepare && !pathOperation
-                ? <span>先在隔离库验证候选版本，原库执行前确认有效计划。</span>
+                ? <span>常规变更通过恢复演练后自动升级并重启。涉及数据风险时先审查计划。</span>
                 : <Text type="secondary">{upgradeState.description}</Text>}
             {nextAction}
           </div>
@@ -152,28 +139,21 @@ export function MigrationUpgradePanel({
         <div className="erp-migration-line erp-migration-record">
           {pathOperation ? (
             <>
-              {historical ? (
-                <button
-                  className="erp-migration-toggle"
-                  aria-expanded={!collapsed}
-                  onClick={() => setCollapsedRecord(collapsed ? null : pathOperation.id)}
-                >
-                  {collapsed ? <DownOutlined aria-hidden /> : <UpOutlined aria-hidden />} 最近一次升级
-                </button>
-              ) : <strong>{currentPath ? '当前升级' : '最近一次升级'}</strong>}
+              <strong>{currentPath ? '当前升级' : '最近一次升级'}</strong>
               {!currentPath && <StatusTag status={pathOperation.status} issues={pathOperation.issues} />}
               <DevTimestamp value={pathOperation.updatedAt} missing="记录更新时间未证明" />
             </>
           ) : <strong>升级步骤（示意）</strong>}
           {recorded && (
-            <Button type="link" onClick={() => onViewOperation(recorded)}>
+            <ToolbarButton onClick={() => onViewOperation(recorded)}>
               {recorded === pathOperation ? '查看回执' : '查看上次记录'}
-            </Button>
+            </ToolbarButton>
           )}
         </div>
-        {!collapsed && migrationFlow}
-        {showTransactionDiagram && (
+        {migrationFlow}
+        {activeView === 'migration' && (
           <div id="database-migration-recovery" ref={recoveryDetails}>
+            <h3>事务与恢复</h3>
             <DevDatabaseMigrationFlow />
           </div>
         )}

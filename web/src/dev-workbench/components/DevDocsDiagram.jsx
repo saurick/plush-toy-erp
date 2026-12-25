@@ -1,5 +1,4 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
-import { Button } from 'antd'
 import { DIAGRAM_DOMAINS } from '../../common/components/diagram/diagramSemantics.mjs'
 import { WorkbenchDiagramCanvas } from './WorkbenchDiagramCanvas.jsx'
 import { ARCHITECTURE_LAYER_GROUPS, parseDevDocsDiagram } from './devDocsDiagram.mjs'
@@ -87,7 +86,7 @@ function ArchitectureExchangeConnector() {
   )
 }
 
-function ArchitectureIntegrationPaths({ integration, activePath, onPathChange, selectedLayer, onSelectLayer, onShowScenario }) {
+function ArchitectureIntegrationPaths({ integration, activePath, onPathChange, selectedLayer, onSelectLayer }) {
   const { title, paths, entry, usecase, targetLayer, evidence } = integration
   const Path = onPathChange ? 'button' : 'div'
   const DomainEndpoint = onSelectLayer ? 'button' : 'div'
@@ -138,17 +137,12 @@ function ArchitectureIntegrationPaths({ integration, activePath, onPathChange, s
       <dl className="erp-doc-diagram__exchange-evidence" aria-label="接入现状">
         {evidence.map(({ title, summary }, index) => <div key={index}><dt>{title}</dt><dd>{summary}</dd></div>)}
       </dl>
-      {onShowScenario && (
-        <div className="erp-doc-diagram__exchange-footer">
-          <span>{paths[activePath]?.note}</span>
-          <Button type="link" size="small" onClick={onShowScenario}>场景说明 <span aria-hidden="true">↓</span></Button>
-        </div>
-      )}
+      {onPathChange && <div className="erp-doc-diagram__exchange-footer">{paths[activePath]?.note}</div>}
     </section>
   )
 }
 
-function ArchitectureDiagram({ diagram, selectedLayer, onSelectLayer, activePath, onPathChange, onShowScenario }) {
+function ArchitectureDiagram({ diagram, selectedLayer, onSelectLayer, activePath, onPathChange }) {
   const { integration } = diagram
   const groups = new Map()
   if (diagram.layers[0].group) {
@@ -181,7 +175,6 @@ function ArchitectureDiagram({ diagram, selectedLayer, onSelectLayer, activePath
             onPathChange={onPathChange}
             selectedLayer={selectedLayer}
             onSelectLayer={onSelectLayer}
-            onShowScenario={onShowScenario}
           />
         )}
         <section className="erp-doc-diagram__side erp-doc-diagram__crosscutting" aria-label="贯穿各层">
@@ -293,7 +286,7 @@ function NodeDiagram({ diagram }) {
   )
 }
 
-export function DevDocsDiagram({ source, ViewControls, selectedLayer, onSelectLayer, activePath, onPathChange, onShowScenario, showCaption = true }) {
+export function DevDocsDiagram({ source, ViewControls, selectedLayer, onSelectLayer, activePath, onPathChange, showCaption = true }) {
   let diagram
   try {
     diagram = parseDevDocsDiagram(source)
@@ -304,9 +297,10 @@ export function DevDocsDiagram({ source, ViewControls, selectedLayer, onSelectLa
       </figure>
     )
   }
+  const caption = showCaption && !ViewControls
   const drawing = (
-    <figure className="erp-doc-diagram" data-doc-diagram={diagram.kind} style={DIAGRAM_TONES} aria-label={showCaption ? undefined : diagram.title}>
-      {showCaption && <figcaption>{diagram.title}</figcaption>}
+    <figure className="erp-doc-diagram" data-doc-diagram={diagram.kind} style={DIAGRAM_TONES} aria-label={caption ? undefined : diagram.title}>
+      {caption && <figcaption>{diagram.title}</figcaption>}
       {diagram.kind === 'architecture'
         ? (
           <ArchitectureDiagram
@@ -315,7 +309,6 @@ export function DevDocsDiagram({ source, ViewControls, selectedLayer, onSelectLa
             onSelectLayer={onSelectLayer}
             activePath={activePath}
             onPathChange={onPathChange}
-            onShowScenario={onShowScenario}
           />
         )
         : <NodeDiagram diagram={diagram} />}

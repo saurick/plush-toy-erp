@@ -2227,12 +2227,17 @@ test('delivery history searches all retained operations and returns bounded page
   assert.ok(
     all.operations.every((operation) => operation.target === 'demo-133')
   )
-  assert.equal(all.operations.length, 10)
+  assert.equal(all.operations.length, 50)
   assert.equal(all.statistics.counts.passed, 77)
   assert.equal(all.statistics.counts.failed, 39)
   assert.equal(all.statistics.passedDurationMedianMs, 10_000)
-  assert.equal((await service.history({ page: '12' })).operations.length, 6)
-  assert.equal((await service.history({ page: '999' })).page, 12)
+  assert.equal((await service.history({ page: '3' })).operations.length, 16)
+  assert.equal((await service.history({ page: '999' })).page, 3)
+  const large = await service.history({ pageSize: '500' })
+  assert.equal(large.operations.length, 116)
+  assert.equal(large.pageSize, 500)
+  assert.deepEqual(large.statistics, all.statistics)
+  assert.equal((await service.history({ pageSize: '100', page: '2' })).operations.length, 16)
   const oldest = await service.history({
     keyword: '00000000-0000-4000-8000-000000000000',
   })
@@ -2257,7 +2262,7 @@ test('delivery history searches all retained operations and returns bounded page
   )
   for (const query of [
     { page: '0' },
-    { pageSize: '51' },
+    { pageSize: '501' },
     { result: 'unexpected' },
     { target: 'all' },
     { target: 'unknown' },

@@ -1,11 +1,20 @@
 import React, { useEffect, useState } from 'react'
-import { Button, List, Tag } from 'antd'
+import { List, Tag, Timeline } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE, normalizeBusinessPageSize } from '@/common/utils/pagination.mjs'
+import { EMBEDDED_REPORTS } from '../config/devPagination.mjs'
+import Pagination from '@/common/components/pagination/AppPagination'
+import Segmented from '@/common/components/navigation/SlidingSegmented'
 import Select from '@/common/components/select/AppSelect.jsx'
 import SearchInput from '@/common/components/SearchInput'
-import WorkbenchRecordList from './WorkbenchRecordList.jsx'
+import { EvidenceButton, EvidenceReader } from './DevEvidenceReader.jsx'
+import { chainAuditArtifactURL } from '../config/devBusinessChainAudit.mjs'
+import { formatDevTimestamp } from '../config/devTimestamp.mjs'
 import DevTimestamp from './DevTimestamp.jsx'
-import { WorkbenchSection } from './WorkbenchPattern.jsx'
-import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
+import { WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
+import { useDevTestingReportSearch, useReportPanelFocus } from '../hooks/useDevTestingReading.mjs'
+import '../styles/dev-execution-records.css'
 import { DEV_QA_TESTING_ROUNDS } from '../config/devVerificationRoundPaths.mjs'
 import { requestWorkbenchJson } from '../config/devWorkbenchRequest.mjs'
 
@@ -31,7 +40,7 @@ function read(path, signal) {
 
 function AttemptContents({ attempt, detail }) {
   const operationId = detail.operationId || attempt.operationId
-  const link = typeof detail.link === 'string' && detail.link.startsWith('/__dev/api/') ? detail.link : null
+  const hasResults = detail.batch && detail.link === chainAuditArtifactURL(detail.batch, 'test-results.json')
   return (
     <>
       {detail.note ? <p>{detail.note}</p> : null}
@@ -59,7 +68,11 @@ function AttemptContents({ attempt, detail }) {
           ))}
         </section>
       ) : null}
-      {link ? <a href={link} target="_blank" rel="noreferrer">打开原始报告</a> : null}
+      {hasResults ? (
+        <EvidenceReader batch={detail.batch} scope={attempt.id}>
+          <EvidenceButton file="test-results.json" label="查看测试回执" />
+        </EvidenceReader>
+      ) : null}
     </>
   )
 }
@@ -78,125 +91,160 @@ function Attempt({ attempt, receipt, title }) {
   )
 }
 
-function ArchiveRecord({ round, receipts, evidenceUnavailable, selectedAttempt, selectedCandidate, onSelect, onRead, section }) {
+function ArchiveRecord({ round, receipts, evidenceUnavailable, selectedAttempt, selectedCandidate, onRead }) {
   const titleFor = (caseId) => round.definitions?.[caseId]?.title || caseId
   const candidate = round.versions.find(({ number }) => String(number) === selectedCandidate)
     || round.versions.find(({ number }) => round.attempts.some(({ id, version }) => id === selectedAttempt && version === number))
     || round.versions.at(-1)
   const attempts = round.attempts.filter(({ version }) => version === candidate?.number).toReversed()
-  const selected = attempts.find(({ id }) => id === selectedAttempt)
+  const selected = selectedAttempt ? attempts.find(({ id }) => id === selectedAttempt) : attempts[0]
+  const conclusions = (round.conclusions || []).filter(({ version }) => version === candidate?.number)
   return (
     <>
-      {!section ? <Button type="link" onClick={() => onSelect()}>所有历史记录</Button> : null}
       <h2>{round.title}</h2>
       {round.goal ? <p>{round.goal}</p> : null}
-      <p>历史记录 · <DevTimestamp value={round.createdAt} /></p>
-      {evidenceUnavailable ? <p role="status">扩展回执读取失败，以下是保存记录。</p> : null}
-      {section !== 'receipts' && round.conclusions?.length ? (
-        <section>
-          <h3>保存的结论</h3>
-          <List
-            dataSource={round.conclusions.toReversed()}
-            pagination={round.conclusions.length > 5 ? { pageSize: 5 } : false}
-            renderItem={({ at, version, note, batch, checks }) => (
-              <List.Item key={at}>
-                <section className="erp-dev-reading-section">
-                  <h4>候选 {version} · <DevTimestamp value={at} /></h4>
-                  {note ? <p>{note}</p> : null}
-                  {batch ? <p>数据批次 <code>{batch}</code></p> : null}
-                  <ul>
-                    {checks.map(({ attemptId, caseId, status }) => (
-                      <li key={caseId}>
-                        {attemptId ? <Button type="link" onClick={() => onRead(version, attemptId)}>{titleFor(caseId)}</Button> : titleFor(caseId)} <Outcome status={status} />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              </List.Item>
-            )}
-          />
-        </section>
+      <WorkbenchToolbar>
+        <Tag>旧版只读</Tag>
+        <DevTimestamp value={round.createdAt} />
+        <span>{round.versions.length} 个候选版本 · {round.attempts.length} 次检查 · {round.conclusions?.length || 0} 份结论</span>
+      </WorkbenchToolbar>
+      {candidate ? (
+        <WorkbenchToolbar>
+          <Segmented aria-label="候选版本" options={round.versions.map(({ number }) => ({ value: number, label: `候选 ${number}` }))} value={candidate.number} onChange={(number) => onRead(number, null)} />
+          <DevTimestamp value={candidate.createdAt} />
+          <code>{candidate.repository?.commit?.slice(0, 12) || '候选版本未记录'}</code>
+        </WorkbenchToolbar>
       ) : null}
-      {section === 'conclusions' && !round.conclusions?.length ? <p>这条历史记录尚未保存结论。</p> : null}
-      {section !== 'conclusions' ? (
+      {evidenceUnavailable ? <p role="status">扩展回执读取失败，以下是保存记录。</p> : null}
+      <div className="erp-dev-archive-compare">
+        <div>
+          {conclusions.length ? (
+            <section>
+              <h3>验证结论</h3>
+              <List
+                dataSource={conclusions.toReversed()}
+                pagination={EMBEDDED_REPORTS}
+                renderItem={({ at, version, note, batch, checks }) => (
+                  <List.Item key={at}>
+                    <section className="erp-dev-reading-section">
+                      <h4>候选 {version} · <DevTimestamp value={at} /></h4>
+                      {note ? <p>{note}</p> : null}
+                      {batch ? <p>数据批次 <code>{batch}</code></p> : null}
+                      <ul>
+                        {checks.map(({ attemptId, caseId, status }) => (
+                          <li key={caseId}>
+                            {attemptId ? <ToolbarButton size="small" onClick={() => onRead(version, attemptId)}>{titleFor(caseId)}</ToolbarButton> : titleFor(caseId)} <Outcome status={status} />
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  </List.Item>
+                )}
+              />
+            </section>
+          ) : null}
+          {!conclusions.length ? <p>这个候选版本尚无验证结论。</p> : null}
+        </div>
         <section className="erp-dev-reading-section" aria-label="执行回执">
-          <h3>执行回执</h3>
+          <h3>执行回执 · {attempts.length} 次</h3>
           {candidate ? (
             <>
-              <Select aria-label="候选版本" value={String(candidate.number)} options={round.versions.toReversed().map(({ number }) => ({ value: String(number), label: `候选 ${number}` }))} onChange={(number) => onRead(number)} />
-              <p>候选时间 <DevTimestamp value={candidate.createdAt} /> · <code>{candidate.repository?.commit?.slice(0, 12) || '候选版本未记录'}</code></p>
               {candidate.repository?.fingerprint ? <p>受测指纹 <code>{candidate.repository.fingerprint}</code></p> : null}
               {candidate.data?.batch ? <p>数据批次 <code>{candidate.data.batch}</code></p> : null}
               {attempts.length ? (
-                <Select aria-label="选择执行回执" placeholder="请选择执行回执" value={selected?.id} options={attempts.map((attempt) => ({ value: attempt.id, label: `${attempt.definition?.title || titleFor(attempt.caseId)} · ${attempt.id}` }))} onChange={(attemptId) => onRead(candidate.number, attemptId)} />
-            ) : <p>这个候选版本没有可用的执行回执。</p>}
+                <Select aria-label="选择执行回执" placeholder="请选择执行回执" value={selected?.id} options={attempts.map((attempt) => ({ value: attempt.id, label: `${attempt.definition?.title || titleFor(attempt.caseId)} · ${formatDevTimestamp(attempt.at)} · ${attempt.id}` }))} onChange={(attemptId) => onRead(candidate.number, attemptId)} />
+              ) : <p>这个候选版本没有可用的执行回执。</p>}
               {selected ? <Attempt attempt={selected} receipt={receipts?.[selected.id]} title={selected.definition?.title || titleFor(selected.caseId)} /> : null}
               {selectedAttempt && !selected ? <p role="status">没有找到所选执行回执。</p> : null}
             </>
-        ) : <p>这条历史记录尚未留存执行回执。</p>}
+          ) : <p>这条历史记录尚未留存执行回执。</p>}
         </section>
-      ) : null}
+      </div>
     </>
   )
 }
 
-function ArchiveDirectory({ navigation, rows, query, onSearch, onSelect }) {
-  const keyword = query.trim().toLocaleLowerCase()
-  const matching = rows.filter(({ title, customer, id }) => [title, customer, id].some((value) => value?.toLocaleLowerCase().includes(keyword)))
+function ArchiveDirectory({ navigation, matching, pagination, hasRecords, query, onSearch, onSelect }) {
+  const { current, pageSize } = pagination
   return (
-    <WorkbenchSection flat aria-label="历史目录">
-      <WorkbenchRecordList
-        scope={keyword}
-        key={keyword}
-        filters={<>{navigation}<SearchInput allowClear maxLength={120} aria-label="搜索历史记录" placeholder="搜记录名称、客户或编号" value={query} onSearch={onSearch} /></>}
-        recordLabel={(row) => row.title}
-        actionLabel="查看验证结论"
-        onOpen={(row) => onSelect(row.id)}
-        rowKey="id"
-        dataSource={matching}
-        scroll={{ x: '100%' }}
-        pagination={{ pageSize: 8, showSizeChanger: false, hideOnSinglePage: true }}
-        emptyDescription={rows.length ? '没有匹配的历史验证记录' : '暂无历史验证记录'}
-        columns={[
-          { title: '创建时间', dataIndex: 'createdAt', render: (value) => <DevTimestamp value={value} /> },
-          { title: '验证记录', dataIndex: 'title', render: (title, { id }) => <Button type="link" onClick={() => onSelect(id)}>{title}</Button> },
-          { title: '客户', dataIndex: 'customer', render: (value) => value || '未记录' },
-        ]}
-      />
+    <WorkbenchSection
+      aria-label="历史目录"
+      controls={(
+        <WorkbenchToolbar tools={<SearchInput allowClear maxLength={120} aria-label="搜索历史记录" placeholder="名称、客户或编号" value={query} onSearch={onSearch} />}>
+          {navigation}
+        </WorkbenchToolbar>
+      )}
+    >
+      {matching.length ? (
+        <>
+          <Timeline items={matching.slice((current - 1) * pageSize, current * pageSize).map((row) => ({
+            key: row.id,
+            children: (
+              <>
+                <DevTimestamp value={row.createdAt} />
+                <ToolbarButton size="small" aria-haspopup="dialog" onClick={(event) => onSelect(row.id, event.currentTarget)}>{row.title}</ToolbarButton>
+                <Tag>{row.customer || '客户未记录'}</Tag>
+              </>
+            ),
+          }))}
+          />
+          <Pagination {...pagination} />
+        </>
+      ) : <p>{hasRecords ? '没有匹配的历史验证记录' : '暂无历史验证记录'}</p>}
     </WorkbenchSection>
   )
 }
 
 export default function DevVerificationArchive({ section, navigation }) {
   const [search, setSearch] = useDevTestingReportSearch()
-  const select = (round) => {
+  const requestedRound = search.get('round') || ''
+  const panelFocus = useReportPanelFocus(Boolean(requestedRound))
+  const select = (round, trigger) => {
+    if (trigger) panelFocus.remember(trigger)
+    else panelFocus.close()
     const next = new URLSearchParams(search)
     next.set('view', 'archive')
     next.delete('round')
     next.delete('roundAttempt')
     next.delete('candidate')
-    if (round) {
-      next.set('round', round)
-      if (section === 'directory') next.set('section', 'conclusions')
-    } else {
-      next.delete('section')
-    }
-    setSearch(next, { preventScrollReset: true })
+    if (round) next.set('round', round)
+    next.set('section', 'directory')
+    setSearch(next, { preventScrollReset: true, replace: !round || Boolean(requestedRound) })
   }
   const readAttempt = (candidate, attempt) => {
     const next = new URLSearchParams(search)
     next.set('candidate', String(candidate))
     if (attempt) next.set('roundAttempt', attempt)
     else next.delete('roundAttempt')
-    if (section) next.set('section', 'receipts')
-    setSearch(next, { preventScrollReset: true })
+    setSearch(next, { preventScrollReset: true, replace: true })
   }
-  const requestedRound = section === 'directory' ? '' : search.get('round') || ''
+  const [directory, setDirectory] = useState(null)
   const [state, setState] = useState(null)
-  const current = state?.id === requestedRound && (state.round || state.rounds || state.error) ? state : null
+  const current = state?.id === requestedRound ? state : null
   const selectedAttempt = search.get('roundAttempt')
+  const query = search.get('archiveQuery') || ''
+  const keyword = query.trim().toLocaleLowerCase()
+  const matching = (directory?.rounds || []).filter(({ title, customer, id }) =>
+    [title, customer, id].some((value) => value?.toLocaleLowerCase().includes(keyword))
+  )
+  const pageSize = normalizeBusinessPageSize(search.get('archiveSize'))
+  const requestedPage = search.get('archivePage') || ''
+  const page = /^[1-9]\d{0,5}$/u.test(requestedPage) ? Number(requestedPage) : 1
+  const pagination = createBusinessTablePagination({
+    pagination: { current: Math.min(page, Math.max(1, Math.ceil(matching.length / pageSize))), pageSize },
+    total: matching.length,
+    onChange: (currentPage, size) => {
+      const next = new URLSearchParams(search)
+      if (currentPage > 1) next.set('archivePage', String(currentPage))
+      else next.delete('archivePage')
+      if (size !== DEFAULT_BUSINESS_PAGE_SIZE) next.set('archiveSize', String(size))
+      else next.delete('archiveSize')
+      setSearch(next, { preventScrollReset: true })
+    },
+  })
   const searchDirectory = (value) => {
     const next = new URLSearchParams(search)
+    next.delete('archivePage')
     if (value) next.set('archiveQuery', value)
     else next.delete('archiveQuery')
     setSearch(next, { preventScrollReset: true })
@@ -204,31 +252,45 @@ export default function DevVerificationArchive({ section, navigation }) {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    const path = requestedRound ? `${DEV_QA_TESTING_ROUNDS}/${encodeURIComponent(requestedRound)}` : DEV_QA_TESTING_ROUNDS
-    read(path, signal).then(
-      ({ round, rounds }) => { if (!signal.aborted) setState((value) => ({ ...(value?.id === requestedRound ? value : {}), id: requestedRound, round, rounds })) },
-      (error) => {
-        if (!signal.aborted) setState({ id: requestedRound, error: error.status === 404 ? '未找到这条历史记录。' : '历史记录读取失败。' })
-      }
+    read(DEV_QA_TESTING_ROUNDS, signal).then(
+      ({ rounds }) => { if (!signal.aborted) setDirectory({ rounds }) },
+      () => { if (!signal.aborted) setDirectory({ error: '历史记录目录读取失败。' }) }
     )
-    if (requestedRound) {
-      read(`${path}/evidence`, signal).then(
-        ({ receipts }) => { if (!signal.aborted) setState((value) => ({ ...(value?.id === requestedRound ? value : {}), id: requestedRound, receipts })) },
-        () => { if (!signal.aborted) setState((value) => ({ ...(value?.id === requestedRound ? value : {}), id: requestedRound, evidenceUnavailable: true })) }
-      )
+    return () => controller.abort()
+  }, [])
+  useEffect(() => {
+    setState(null)
+    if (!requestedRound) return undefined
+    const controller = new AbortController()
+    const { signal } = controller
+    const path = `${DEV_QA_TESTING_ROUNDS}/${encodeURIComponent(requestedRound)}`
+    const update = (changes) => {
+      if (!signal.aborted) setState((value) => ({ ...value, id: requestedRound, ...changes }))
     }
+    read(path, signal).then(
+      ({ round }) => update({ round }),
+      (error) => update({ error: error.status === 404 ? '未找到这条历史记录。' : '历史记录读取失败。' })
+    )
+    read(`${path}/evidence`, signal).then(
+      ({ receipts }) => update({ receipts }),
+      () => update({ evidenceUnavailable: true })
+    )
     return () => controller.abort()
   }, [requestedRound])
 
   return (
-    <section className={section ? 'erp-dev-testing-archive' : 'erp-dev-testing-archive erp-dev-testing-archive--reading'} aria-label="历史验证记录" aria-busy={!current}>
-      {!current?.rounds && navigation}
-      {!current ? <p role="status">正在读取历史记录…</p> : null}
-      {current?.error ? <p role="status">{current.error} <Button type="link" onClick={() => select()}>历史记录目录</Button></p> : null}
-      {current?.round ? <ArchiveRecord {...current} section={section} selectedAttempt={selectedAttempt} selectedCandidate={search.get('candidate')} onSelect={select} onRead={readAttempt} /> : null}
-      {current?.rounds?.length && section === 'conclusions' ? <p>选择历史记录以查看保存结论。</p> : null}
-      {current?.rounds?.length && section === 'receipts' ? <p>选择历史记录以查看执行回执。</p> : null}
-      {current?.rounds ? <ArchiveDirectory navigation={navigation} rows={current.rounds} query={search.get('archiveQuery') || ''} onSearch={searchDirectory} onSelect={select} /> : null}
+    <section className={section ? 'erp-dev-testing-archive' : 'erp-dev-testing-archive erp-dev-testing-archive--reading'} aria-label="历史验证记录" aria-busy={!directory}>
+      {!directory?.rounds && navigation}
+      {!directory ? <p role="status">正在读取历史记录…</p> : null}
+      {directory?.error ? <p role="alert">{directory.error}</p> : null}
+      {directory?.rounds ? <ArchiveDirectory navigation={navigation} matching={matching} pagination={pagination} hasRecords={directory.rounds.length > 0} query={query} onSearch={searchDirectory} onSelect={select} /> : null}
+      <AppPanel title="历史验证详情" width={920} open={Boolean(requestedRound)} onClose={() => select()} afterOpenChange={panelFocus.afterOpenChange} destroyOnHidden>
+        <div className="erp-dev-testing-archive erp-dev-testing-archive--reading">
+          {current?.round ? (
+            <ArchiveRecord {...current} selectedAttempt={selectedAttempt} selectedCandidate={search.get('candidate')} onRead={readAttempt} />
+          ) : <p role="status">{current?.error || '正在读取历史记录…'}</p>}
+        </div>
+      </AppPanel>
     </section>
   )
 }

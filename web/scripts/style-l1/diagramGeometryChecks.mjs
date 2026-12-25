@@ -1,3 +1,4 @@
+import { wireConflicts, wireSegments } from '../../src/common/components/diagram/wireGeometry.mjs'
 import { straightRuns } from '../../src/common/components/diagram/diagramRouting.mjs'
 
 const intersects = (a, b, gap = 0) => a[0] < b[2] + gap && b[0] < a[2] + gap && a[1] < b[3] + gap && b[1] < a[3] + gap
@@ -22,6 +23,24 @@ function edgeRuns(edge) {
   return straightRuns(edge.d).map(({ start, end }) => ({ start: project(start), end: project(end) }))
 }
 
+// 在同一坐标系中检查直段。粗略的外接框会把斜线旁边的文字也判成相交。
+function entersBox({ start, end }, box) {
+  let lo = 0
+  let hi = 1
+  for (const [i, axis] of ['x', 'y'].entries()) {
+    const a = box[i] + 0.5 - start[axis]
+    const b = box[i + 2] - 0.5 - start[axis]
+    const delta = end[axis] - start[axis]
+    if (!delta) {
+      if (a >= 0 || b <= 0) return false
+    } else {
+      lo = Math.max(lo, Math.min(a / delta, b / delta))
+      hi = Math.min(hi, Math.max(a / delta, b / delta))
+    }
+  }
+  return lo < hi
+}
+
 export function inspectDrawing(graph) {
   if (graph.error) return [{ reason: graph.error }]
   const issues = []
@@ -33,11 +52,27 @@ export function inspectDrawing(graph) {
       if (nodes.slice(i + 1).some((other) => intersects(rect, other))) issues.push({ reason: 'sibling overlap', rect })
     }
   }
+  const painted = edges.map((edge) => wireSegments(edge.paintD ?? edge.d, edge.transform))
+  const stems = (graph.stems ?? []).map((edge) => wireSegments(edge.d, edge.transform))
   const branchTargets = new Set()
   const paths = edges.map(edgeRuns)
   for (const [index, edge] of edges.entries()) {
     const runs = paths[index]
     const fail = (reason, details) => issues.push({ id: edge.id, reason, details })
+    if (!graph.fanOut && runs.length) {
+      // 非矩形节点的外接框包含接点到轮廓的空隙，只排除该线两端所属的框。
+      const ports = [runs[0].start, runs.at(-1).end]
+      const blocked = nodes.findIndex((box) => {
+        if (!graph.orthogonal && ports.some(({ x, y }) => x >= box[0] - 0.5 && x <= box[2] + 0.5 &&
+          y >= box[1] - 0.5 && y <= box[3] + 0.5)) return false
+        return painted[index].some((run) => entersBox(run, box))
+      })
+      if (blocked >= 0) fail('wire through node', nodes[blocked])
+    }
+    if (graph.orthogonal) {
+      if (edge.paintD && edge.paintD !== edge.d) fail('split fixed topology')
+      if (/[CQ]/u.test(edge.d) || runs.some(({ start, end }) => start.x !== end.x && start.y !== end.y)) fail('non-orthogonal wire')
+    }
     if (graph.fanOut && runs.length) {
       if (runs.some(({ start, end }) => {
         const bounds = [Math.min(start.x, end.x), Math.min(start.y, end.y), Math.max(start.x, end.x), Math.max(start.y, end.y)]
@@ -53,8 +88,7 @@ export function inspectDrawing(graph) {
     if (edge.main && (runs.length !== 1 || /[CQ]/u.test(edge.d) ||
       (runs[0].start.x !== runs[0].end.x && runs[0].start.y !== runs[0].end.y))) fail('bent mainline')
     if (!runs.length && !/[CQ]/u.test(edge.d)) fail('invalid path', edge.d)
-    // Inspect both orientations, including tiny first/last legs and rounded
-    // turns. A crossing does not in itself require a detour, a shared lane does.
+    // 微折和无须绕行的折线另行判断，两种方向都要检查首尾短段。
     if (runs.length > 1) {
       const points = runs.flatMap(({ start, end }) => [start, end])
       const extent = (axis) => {
@@ -92,8 +126,12 @@ export function inspectDrawing(graph) {
         if (!occupied && !blocked) fail('dogleg', drift)
       }
     }
+    if (!painted[index].length) fail('empty stroke')
     if (!edge.label) continue
-    if (nodes.some((box) => intersects(box, edge.label, -0.5))) fail('label on node')
+    for (const [j, other] of painted.entries()) {
+      if (j !== index && other.some((run) => entersBox(run, edge.label))) fail('wire through label', { peer: edges[j].id })
+    }
+    if (nodes.some((box) => intersects(box, edge.label))) fail('label on node')
     if (edges.slice(index + 1).some((other) => other.label && intersects(other.label, edge.label, -0.5))) fail('label overlap')
     if (edge.placement === 'self') {
       const [x, y, endX, endY] = edge.port
@@ -123,8 +161,8 @@ export function inspectDrawing(graph) {
       const { start, end } = runs[i]
       if (edge.placement === 'above') return edge.label[3] <= start.y && start.y === end.y
       if (edge.placement === 'between') {
-        const other = paths[1][0]
-        return start.x === other.start.x && end.x === other.end.x && edge.label[1] > start.y &&
+        const other = paths[1].find((run) => run.start.y === run.end.y && run.start.x === start.x && run.end.x === end.x)
+        return other && start.y === end.y && edge.label[1] > start.y &&
           edge.label[3] < other.start.y && Math.abs(edge.label[1] + edge.label[3] - start.y - other.start.y) < 0.51
       }
       return offset < 0.51
@@ -132,6 +170,29 @@ export function inspectDrawing(graph) {
     if (!options.some(centered)) {
       fail('spacing', options)
     }
+  }
+  // 每种绘图组件都校验可见笔画。即使没有声明正交布局，也不能跳过交叉检查。
+  const names = [...edges.map((edge) => edge.id), ...stems.map((_, i) => `stem-${i}`)]
+  const seen = new Set()
+  for (const { a, b, overlap, t, s } of wireConflicts([...painted, ...stems])) {
+    const i = Math.min(a.index, b.index)
+    const j = Math.max(a.index, b.index)
+    if (!overlap && j >= edges.length) {
+      const branch = a.index === i ? a : b
+      const ratio = a.index === i ? t : s
+      if (branch.from === 0 && ratio < 1e-5) continue
+    }
+    const reason = overlap ? 'wire overlap' : 'wire crossing'
+    const key = `${i}/${j}/${reason}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    issues.push({ id: names[i], reason, details: { peer: names[j] } })
+  }
+  for (const [i, stem] of stems.entries()) {
+    if (stem.some((run) => nodes.some((box) => entersBox(run, box)))) issues.push({ id: names[edges.length + i], reason: 'stem through node' })
+  }
+  for (const { id, box } of graph.controls ?? []) {
+    if (nodes.some((node) => intersects(node, box))) issues.push({ id, reason: 'control on node' })
   }
   return issues
 }

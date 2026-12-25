@@ -56,6 +56,42 @@ test('独立操作与内容使用共享分区，嵌入工具栏不重复绘制�
   assert.equal(areas[1].querySelector('.erp-workbench-toolbar').textContent, '缩放')
 })
 
+test('视图、查询、办理和工具分别成组，动态撤下动作不重建查询控件', async (t) => {
+  const harness = await createReactTestHarness(t)
+  const { WorkbenchToolbar } = await import('./WorkbenchPattern.jsx')
+  const toolbar = (enabled) => h(WorkbenchToolbar, {
+    surface: true,
+    view: h('button', null, '目录图'),
+    actions: enabled && h('button', null, '核对'),
+    tools: h('button', null, '导出'),
+  }, h('input'), h('button', null, '筛选'))
+  await harness.render(toolbar(true))
+  const row = harness.container.querySelector('[data-workbench-groups]')
+  const search = row.querySelector('input')
+  assert.equal(row.children.length, 4)
+  assert.equal(search.parentElement.textContent, '筛选')
+  assert.equal(row.children[2].textContent, '核对')
+  await harness.render(toolbar(false))
+  assert.equal(row.children.length, 3)
+  assert.equal(row.querySelector('input') === search, true)
+  assert.equal(row.lastElementChild.textContent, '导出')
+})
+
+test('操作区横排筛选保留可访问名称和禁用状态，面板仍使用原生分组', async (t) => {
+  const harness = await createReactTestHarness(t)
+  const { default: FilterChipGroup } = await import('../../common/components/navigation/FilterChipGroup.jsx')
+  const filters = (props) => h(FilterChipGroup, {
+    label: '方式', 'aria-label': '文档搜索方式', options: [{ value: 'title', label: '标题' }], ...props,
+  })
+  await harness.render(filters({ labelPlacement: 'inline', loading: true }))
+  const group = harness.container.querySelector('[role="group"][aria-label="文档搜索方式"]')
+  assert.equal(group.previousElementSibling.textContent, '方式')
+  assert.equal(group.querySelector('button').disabled, true)
+  assert.equal(harness.container.querySelector('legend'), null)
+  await harness.render(filters({ disabled: true }))
+  assert.equal(harness.container.querySelector('fieldset:disabled > legend').textContent, '方式')
+})
+
 test('分节操作与结果分开，带独立表格的页面不再套内容面', async (t) => {
   const harness = await createReactTestHarness(t)
   const { WorkbenchSection, WorkbenchSurface } = await import('./WorkbenchPattern.jsx')
@@ -79,7 +115,11 @@ test('核验页内嵌拓扑保留节点工具和图形，整个任务只绘制�
   const { WorkbenchSection } = await import('./WorkbenchPattern.jsx')
   const { default: WorkbenchObject } = await import('./WorkbenchObject.jsx')
   const topology = (embedded) => h(WorkbenchObject, {
-    embedded, label: '应用服务', controls: h('button', null, '切换目标'),
+    embedded,
+    label: '应用服务',
+    controls: h('button', null, '切换目标'),
+    detail: h('p', null, '应用职责'),
+    footer: h('footer', null, '影响范围'),
   }, h('div', { role: 'img', 'aria-label': '依赖图' }))
   for (const embedded of [false, true]) {
     await harness.render(embedded
@@ -88,7 +128,12 @@ test('核验页内嵌拓扑保留节点工具和图形，整个任务只绘制�
     const areas = [...harness.container.querySelectorAll('[data-workbench-area]')]
     assert.deepEqual(areas.map((node) => node.dataset.workbenchArea), ['operations', 'content'])
     assert.equal(areas[embedded ? 1 : 0].querySelector('button').textContent, '切换目标')
-    assert.equal(areas[1].querySelector('[role="img"]').getAttribute('aria-label'), '依赖图')
+    const graph = areas[1].querySelector('[role="img"][aria-label="依赖图"]')
+    assert.ok(graph)
     assert.equal(areas[1].querySelectorAll('table').length, Number(embedded))
+    const bar = harness.container.querySelector('.erp-workbench-object__bar')
+    assert.deepEqual([...bar.querySelectorAll('button')].map((button) => button.textContent), ['查看详情'])
+    assert.equal(graph.nextElementSibling.textContent, '影响范围')
+    assert.equal(areas[1].querySelectorAll('.app-split-layout').length, 0)
   }
 })

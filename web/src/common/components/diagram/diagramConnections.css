@@ -1,12 +1,13 @@
 .erp-connections__frame {
-  container: connection-frame / inline-size;
   min-width: 0;
   min-height: 0;
   flex: 1 1 auto;
 }
 .erp-connections__toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
   gap: 8px;
   justify-content: end;
   align-items: center;
@@ -29,8 +30,7 @@
   font-size: var(--erp-font-small);
   min-width: 0;
 }
-.erp-connections__head,
-.erp-connections__example {
+.erp-connections__head {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -39,8 +39,7 @@
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
 }
-.erp-connections__legend button,
-.erp-wire-toggle {
+.erp-connections__legend button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -53,11 +52,6 @@
   background: transparent;
   color: var(--erp-primary-strong);
   cursor: pointer;
-}
-.erp-wire-toggle {
-  font-size: var(--erp-font-small);
-  min-height: 32px;
-  border-color: var(--erp-border);
 }
 .erp-connections__keys {
   display: grid;
@@ -73,6 +67,18 @@
   background: var(--erp-surface-bg-soft);
   border-color: var(--erp-border);
 }
+.erp-connections__keys > strong {
+  grid-column: 1 / -1;
+  margin-block-start: 3px;
+}
+.erp-connections__symbols {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+.erp-connections__symbols .erp-connections__key,
+.erp-connections:not([data-split-layout='right']) .erp-connections__key[data-path-meaning] {
+  padding-inline: 4px;
+  gap: 4px;
+}
 .erp-connections__key i {
   display: inline-grid;
   place-items: center;
@@ -84,6 +90,7 @@
   line-height: 1;
 }
 .erp-connections__key b {
+  white-space: nowrap;
   margin-inline-start: auto;
   font-weight: 500;
 }
@@ -92,41 +99,13 @@
   color: var(--erp-surface-bg);
   border-color: var(--wire-tone);
 }
-.erp-connections__keys
-  .erp-connections__key:is([aria-pressed='true'], :enabled:hover) {
+.erp-connections__keys .erp-connections__key:is([aria-pressed='true'], :enabled:hover) {
   color: var(--wire-tone);
   background: color-mix(in srgb, var(--wire-tone) 10%, var(--erp-surface-bg));
   border-color: color-mix(in srgb, var(--wire-tone) 60%, var(--erp-surface-bg));
 }
 .erp-connections__key[data-related] {
   box-shadow: inset 0 0 0 2px var(--wire-tone);
-}
-.erp-connections__terminal {
-  width: 36px;
-  height: 16px;
-  border-radius: 10px;
-  border: 1px solid var(--erp-text-muted);
-}
-.erp-connections__more {
-  width: 100%;
-  margin-block: 5px;
-}
-.erp-connections__other {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 3px;
-  font-size: var(--erp-font-caption);
-  margin-bottom: 6px;
-}
-.erp-connections__other small {
-  grid-column: 1 / -1;
-  color: var(--erp-text-muted);
-  font-size: inherit;
-}
-.erp-connections__other button {
-  color: var(--erp-text);
-  justify-content: start;
-  padding-inline: 2px;
 }
 .erp-connections__head > button:first-of-type {
   margin-inline-start: auto;
@@ -135,15 +114,9 @@
   cursor: default;
   color: var(--erp-text-subtle);
 }
-.erp-wire-toggle[aria-expanded='true'],
-.erp-wire-toggle:hover,
 .erp-connections__legend
-  button:enabled:where(:not(.erp-connections__key)):hover,
-.erp-connections__other button[aria-pressed='true'] {
+  button:enabled:where(:not(.erp-connections__key)):hover {
   background: var(--erp-primary-soft);
-}
-.erp-connections__other svg {
-  width: 26px;
 }
 .erp-connections__detail {
   padding-top: 8px;
@@ -151,6 +124,7 @@
   text-align: center;
   overflow-wrap: anywhere;
 }
+.erp-connections__key > .erp-connections__detail { grid-column: 1 / -1; }
 .erp-connections__detail p {
   color: var(--erp-text-muted);
   text-align: start;
@@ -161,19 +135,28 @@
   margin-block: 4px;
   font-size: var(--erp-font-caption);
 }
-.erp-connections__example {
-  justify-content: center;
-  gap: 0;
+/* 图例预览优先于常驻路线。专业图保留线型、箭头与自己的查阅动作。 */
+:where(
+  [data-connection-focus='lit'],
+  [data-edge-active]:not([data-connection-focus]),
+  [data-connection-action]:is([aria-pressed='true'], [data-selected='true'], [data-highlighted='true'], [role='button']:hover, :focus-visible)
+) {
+  --erp-wire-width: 3px;
+  --erp-wire-bg: var(--erp-primary-soft);
+  --erp-wire-text: var(--erp-primary-strong);
+
+  &:where(g[data-graph-edge], g[data-connection-action]) > text {
+    fill: var(--erp-wire-text);
+  }
+  &:where(g[data-graph-edge], g[data-connection-action]) > rect {
+    fill: var(--erp-wire-bg);
+  }
+  &:where(g[data-connection-action]) > path:where(:not([aria-hidden='true'])) {
+    stroke-width: var(--erp-wire-width);
+  }
 }
-.erp-connections__example > span {
-  padding: 5px 6px;
-  border: 1px solid var(--erp-border-strong);
-  background: var(--erp-surface-bg-soft);
-  font-size: var(--erp-font-caption);
-  border-radius: 6px;
-}
-.erp-connections__example svg {
-  flex: none;
+g[data-connection-action]:focus-visible {
+  outline: none;
 }
 .erp-connections__plot [data-connection-focus='muted'] {
   opacity: 0.35;
@@ -184,27 +167,34 @@
 .erp-connections__plot [data-graph-node][data-connection-focus='lit'] {
   opacity: 1;
 }
-.erp-connections__plot
-  path[data-connection-focus='lit']:not(.erp-connections__hit) {
-  stroke-width: 3;
+.erp-connections__plot path[data-connection-focus='lit']:not(.erp-connections__hit) {
   opacity: 1;
+}
+.erp-connections__plot path[data-connection-focus='lit']:not([data-graph-wire], .erp-connections__hit) {
+  stroke-width: var(--erp-wire-width);
 }
 .erp-connections__hit {
   fill: none;
   stroke: transparent;
-  stroke-width: 14;
+  stroke-width: 18;
+  vector-effect: non-scaling-stroke;
 }
 .erp-connections__plot [data-graph-edge] {
   cursor: pointer;
 }
-.erp-connections__plot [data-graph-edge]:focus-visible {
-  outline: 2px solid var(--erp-primary);
-}
+/* 折线的外接矩形会穿过无关节点，焦点沿线条本身加粗显示。 */
 .erp-connections__plot path[data-graph-edge] {
+  outline: none;
   pointer-events: stroke;
 }
 .erp-connections__plot g[data-graph-edge] {
   pointer-events: visiblePainted;
+}
+.erp-connections__plot button[data-graph-edge][data-connection-focus='lit']::before {
+  border-block-start-width: var(--erp-wire-width);
+}
+.erp-connections[data-split-layout='stack'] {
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 .erp-markdown-mermaid--fullscreen .erp-connections,
 .erp-scene__drawing:fullscreen .erp-connections {
@@ -227,27 +217,21 @@
     padding-inline: 5px;
     gap: 5px;
   }
-  .erp-connections__other {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
-@container connection-frame (max-width: 960px) {
-  .erp-connections[data-open='true'] {
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .erp-connections__legend {
-    border-top: 1px solid var(--erp-border);
-    padding: 6px 0;
-  }
-  .erp-connections__keys {
-    grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
-  }
+.erp-connections:not([data-split-layout='right']) .erp-connections__legend {
+  border-top: 1px solid var(--erp-border);
+  padding: 6px 0;
+}
+.erp-connections:not([data-split-layout='right']) .erp-connections__keys {
+  grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+}
+.erp-connections:not([data-split-layout='right']) .erp-connections__key[data-path-meaning] svg {
+  width: 26px;
 }
 @media print {
   .erp-connections {
     display: block;
   }
-  .erp-wire-toggle,
   .erp-connections > .app-split-divider,
   .erp-connections__legend {
     display: none;

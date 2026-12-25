@@ -276,7 +276,7 @@ test('related-view projection only creates exact catalog-backed destinations', (
     ]
   )
   assert.deepEqual(salesTargets.facts, [])
-  assert.deepEqual(salesTargets.direct, [])
+  assert.deepEqual(Object.keys(salesTargets), ['chains', 'facts'])
 
   const shipmentTargets = buildDevFlowStateRelatedViews(
     DEV_FLOW_STATE_CATALOG,
@@ -293,21 +293,6 @@ test('related-view projection only creates exact catalog-backed destinations', (
       ['delivery_to_settlement', 'shipped'],
       ['delivery_to_settlement', 'shipment_cancelled'],
     ]
-  )
-
-  assert.deepEqual(
-    buildDevFlowStateRelatedViews(
-      DEV_FLOW_STATE_CATALOG,
-      flow('workflow.task')
-    ).direct.map((item) => item.type),
-    ['workflow']
-  )
-  assert.deepEqual(
-    buildDevFlowStateRelatedViews(
-      DEV_FLOW_STATE_CATALOG,
-      flow('process.instance')
-    ).direct.map((item) => item.type),
-    ['runtime']
   )
 })
 

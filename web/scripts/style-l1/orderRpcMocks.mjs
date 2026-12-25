@@ -1037,7 +1037,7 @@ export async function installOrderRpcMocks(page, context) {
       output_code: 'FINISHED_GOODS',
       inhouse_allowed: true,
       outsourcing_allowed: true,
-      required_quality_gates: ['FINISHED_GOODS', 'NEEDLE', 'SAMPLING'],
+      required_quality_gates: ['FINISHED_GOODS', 'SAMPLING'],
       business_confirmation_code: null,
     },
     {
@@ -1165,7 +1165,6 @@ export async function installOrderRpcMocks(page, context) {
     [91_001, 'CUT_PIECE'],
     [91_002, 'SHELL'],
     [91_003, 'FINISHED_GOODS'],
-    [91_003, 'NEEDLE'],
     [91_003, 'SAMPLING'],
     [91_011, 'CUT_PIECE'],
   ].map(([batchID, gateCode], index) => ({

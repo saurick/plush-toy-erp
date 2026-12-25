@@ -242,12 +242,12 @@ async function fixtureChecks(page, themeMode, outputDir) {
   await page
     .getByRole('dialog', { name: '滚动弹窗' })
     .waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: '打开抽屉', exact: true }).click()
-  await assertEdges(page, '.ant-drawer-body', { bottom: true, top: false })
-  await scroll(page, '.ant-drawer-body', 0, 1e6)
-  await assertEdges(page, '.ant-drawer-body', { bottom: false, top: true })
-  await page.locator('.ant-drawer-close').click()
-  await page.locator('.ant-drawer-body').waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: '打开面板', exact: true }).click()
+  await assertEdges(page, '.app-panel-body', { bottom: true, top: false })
+  await scroll(page, '.app-panel-body', 0, 1e6)
+  await assertEdges(page, '.app-panel-body', { bottom: false, top: true })
+  await page.locator('.app-panel-close').click()
+  await page.locator('.app-panel-body').waitFor({ state: 'hidden' })
   await page.getByRole('button', { name: '开关滚动增强', exact: true }).click()
   assert.equal(
     await page.locator('.app-scroll-edges').count(),

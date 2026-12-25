@@ -1,21 +1,20 @@
-.erp-dev-rule-definition-popup__search,
-.erp-dev-rule-definition-popup__footer {
-  padding: 8px;
-}
-
-.erp-dev-rule-definition-popup__search {
+.erp-definition-tools {
   display: grid;
   gap: 8px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--erp-border);
 }
 
-.erp-dev-rule-definition-popup__footer {
+.erp-definition-tools__actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 4px 8px;
-  border-top: 1px solid var(--erp-border);
+  flex-wrap: wrap;
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
+}
+
+.erp-definition-tools__actions > [role="status"] {
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
 }

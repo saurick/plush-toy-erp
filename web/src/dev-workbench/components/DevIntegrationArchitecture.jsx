@@ -1,11 +1,15 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react'
-import { Button } from 'antd'
+import React, { useMemo } from 'react'
+import { operationDiagram, operationsForChain } from '../config/devIntegrationOperations.mjs'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
-import FilterSelect from '@/common/components/select/FilterSelect'
-import { WorkbenchSurface } from './WorkbenchPattern.jsx'
+import { message } from '@/common/utils/antdApp'
+import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
+import { BUSINESS_CHAIN_GROUPS } from '../config/devFlowStateCatalog.mjs'
+import BusinessChainDesignPicker from './flow-state/BusinessChainDesignPicker.jsx'
+import { WorkbenchGroups, WorkbenchSurface } from './WorkbenchPattern.jsx'
+import { OperationLink } from './DevIntegrationOperationLinks.jsx'
 import DevTaskNav from './DevTaskNav.jsx'
 import DevIntegrationDiagram from './DevIntegrationDiagram.jsx'
-import DevIntegrationPurchaseDiagram from './DevIntegrationPurchaseDiagram.jsx'
+import DevIntegrationERD from './DevIntegrationERD.jsx'
 import DevIntegrationSystemArchitecture from './DevIntegrationSystemArchitecture.jsx'
 import { DevReadingLink } from './DevReadingNavigation.jsx'
 import { resolveIntegrationLineageNode } from '../config/devIntegrationArchitecture.mjs'
@@ -17,7 +21,7 @@ import {
 import {
   buildIntegrationChainDiagram,
   INTEGRATION_PURCHASE_ERD_SOURCE,
-  integrationChainOptions,
+  integrationChainPatch,
   PURCHASE_INTEGRATION_CHAIN,
   resolveIntegrationArchitecture,
 } from '../config/devIntegrationChainDiagrams.mjs'
@@ -40,34 +44,47 @@ const graphTabs = [
 ]
 
 export default function DevIntegrationArchitecture({ params, presentations, onPatch, systemReadingReturn }) {
-  const { tab, chain, graph } = resolveIntegrationArchitecture(params)
+  const { tab, chain, graph, operation } = resolveIntegrationArchitecture(params)
   const showChains = tab === 'chains'
   const isPurchase = chain === PURCHASE_INTEGRATION_CHAIN
   const isSequence = graph === 'sequence'
-  const sequenceOpener = useRef(null)
-  const wasSequence = useRef(false)
-  const sequenceFrom = params.get('sequenceFrom') === 'lineage' ? 'lineage' : 'entities'
-  useLayoutEffect(() => {
-    if (!isSequence && wasSequence.current) sequenceOpener.current?.focus({ preventScroll: true })
-    wasSequence.current = isSequence
-  }, [isSequence])
-  const graphKey = `${chain}/${graph}`
+  const operations = operationsForChain(chain)
+  const tabs = operations.length ? [...graphTabs, { value: 'sequence', label: '关键操作时序' }] : graphTabs
+  const graphKey = operation ? `${chain}/${graph}/${operation.rpc}` : `${chain}/${graph}`
   if (showChains && !presentations.has(graphKey)) presentations.set(graphKey, { current: null })
   const presentation = presentations.get(graphKey)
-  const isPurchaseSpecific = isPurchase && graph !== 'lineage'
-  const diagram = useMemo(() => showChains && !isPurchaseSpecific ? buildIntegrationChainDiagram(chain, graph, documents) : null,
-    [chain, graph, showChains, isPurchaseSpecific])
+  const isPurchaseSpecific = isPurchase && graph === 'entities'
+  const diagram = useMemo(() => {
+    if (!showChains || isPurchaseSpecific) return null
+    return operation ? operationDiagram(operation) : buildIntegrationChainDiagram(chain, graph, documents)
+  }, [chain, graph, showChains, isPurchaseSpecific, operation])
   const selectionKey = graph === 'entities' ? 'table' : 'lineage'
-  const selectPurchaseNode = (selected, drillDown) => onPatch({ [selectionKey]: selected }, !drillDown)
+  const requestedNode = isPurchase ? resolveIntegrationLineageNode(params.get(selectionKey)) : params.get(selectionKey)
+  const entry = !isSequence && params.get('locate') === selectionKey ? requestedNode : ''
+  const selectNode = (selected, drillDown) => onPatch({ [selectionKey]: selected, locate: '' }, !drillDown)
 
-  const changeChain = (nextChain) => onPatch({
-    chain: nextChain,
-    table: '',
-    lineage: '',
-    ...(params.get('architecture') === 'sequence' ? { architecture: isSequence ? sequenceFrom : graph, sequenceFrom: '' } : {}),
-  })
+  const renderActions = (item, captureReading) => !isSequence && operations.filter((op) =>
+    graph === 'entities' ? [...op.read, ...op.write].includes(item.key) : item.key === op.node
+  ).map((op) => (
+    <OperationLink key={op.rpc} operation={op} fromLabel="业务链路" captureReading={captureReading}>{op.label}时序</OperationLink>
+  ))
+  const changeChain = (nextChain) => {
+    const patch = integrationChainPatch(params, nextChain)
+    if (isSequence && patch.architecture !== 'sequence') {
+      const target = graphTabs.find(({ value }) => value === patch.architecture)
+      message.info(`该链路暂无关键操作时序，已显示${target.label}。`)
+    }
+    onPatch(patch)
+  }
   const patchGraph = (value) => {
-    if (value !== graph) onPatch({ architecture: value, chain })
+    if (value === graph) return
+    onPatch({
+      architecture: value,
+      locate: '',
+      chain,
+      operation: value === 'sequence' ? operations[0].rpc : '',
+      sequenceFrom: value === 'sequence' ? graph : '',
+    })
   }
   const changeTab = (value) => {
     if (value === tab) return
@@ -85,7 +102,7 @@ export default function DevIntegrationArchitecture({ params, presentations, onPa
   return (
     <div className="erp-dev-integration__architecture" data-integration-scope={tab} data-integration-chain={showChains ? chain : undefined}>
       <WorkbenchSurface kind="operations">
-        <div className="erp-dev-integration__architecture-tabs">
+        <WorkbenchGroups className="erp-dev-integration__architecture-tabs">
           <DevTaskNav
             ariaLabel="架构与数据"
             idPrefix="dev-integration-architecture"
@@ -95,56 +112,55 @@ export default function DevIntegrationArchitecture({ params, presentations, onPa
             compact
           />
           {!showChains ? (
-            <DevReadingLink
-              className="erp-integration-system__full"
-              to={INTEGRATION_FULL_ARCHITECTURE}
-              directoryDestination={(href) => href === INTEGRATION_FULL_ARCHITECTURE}
-              fromLabel="系统架构"
-              captureSourceContext={captureSystem}
-            >
-              完整分区图
-            </DevReadingLink>
+            <div>
+              <DevReadingLink
+                buttonType="default"
+                className="erp-integration-system__full"
+                to={INTEGRATION_FULL_ARCHITECTURE}
+                directoryDestination={(href) => href === INTEGRATION_FULL_ARCHITECTURE}
+                fromLabel="系统架构"
+                captureSourceContext={captureSystem}
+              >
+                完整分区图
+              </DevReadingLink>
+            </div>
           ) : null}
-        </div>
+        </WorkbenchGroups>
         {showChains && (
-          <div className="erp-dev-integration__chain-bar">
-            <FilterSelect
-              aria-label="业务链路"
-              label="链路"
-              className="erp-dev-integration__chain-select"
-              value={chain}
-              options={integrationChainOptions}
-              onChange={changeChain}
-              allowClear={false /* 不可清空：图形始终对应一条正式业务链路。 */}
-              showSearch
-              optionFilterProp="label"
-              virtual={false}
-            />
-            {!isSequence && (
-              <DevTaskNav ariaLabel="链路图形" idPrefix="dev-integration-graph" items={graphTabs} value={graph} onChange={patchGraph} compact />
-            )}
-            {isPurchase && !isSequence ? (
-              <Button ref={sequenceOpener} className="erp-dev-integration__sequence-action" size="small" type="link" onClick={() => onPatch({ architecture: 'sequence', chain, sequenceFrom: graph })}>采购入库请求时序</Button>
+          <WorkbenchGroups className="erp-dev-integration__chain-bar">
+            <BusinessChainDesignPicker kind="chain" value={chain} groups={BUSINESS_CHAIN_GROUPS} onChange={changeChain} />
+            <div>
+              <DevTaskNav ariaLabel="链路图形" idPrefix="dev-integration-graph" items={tabs} value={graph} onChange={patchGraph} compact wrap />
+            </div>
+            {isSequence && operations.length > 1 ? (
+              <FilterChipGroup
+                aria-label="关键操作"
+                options={operations.map(({ rpc, label }) => ({ value: rpc, label }))}
+                value={operation.rpc}
+                onChange={(rpc) => onPatch({ operation: rpc })}
+              />
             ) : null}
-          </div>
+          </WorkbenchGroups>
         )}
       </WorkbenchSurface>
       <section id={`dev-integration-architecture-panel-${tab}`} role="tabpanel" aria-labelledby={`dev-integration-architecture-tab-${tab}`}>
         {showChains ? (
           <div
-            id={isSequence ? undefined : `dev-integration-graph-panel-${graph}`}
-            role={isSequence ? undefined : 'tabpanel'}
-            aria-labelledby={isSequence ? undefined : `dev-integration-graph-tab-${graph}`}
+            id={`dev-integration-graph-panel-${graph}`}
+            role="tabpanel"
+            aria-labelledby={`dev-integration-graph-tab-${graph}`}
           >
             {isPurchaseSpecific ? (
-              <DevIntegrationPurchaseDiagram
+              <DevIntegrationERD
                 key={graphKey}
-                view={graph}
-                selectedKey={params.get(selectionKey)}
-                onSelect={selectPurchaseNode}
+                selectedKey={requestedNode}
+                onSelect={selectNode}
                 readingKey={graphKey}
                 presentation={presentation}
-                sourceInfo={graph === 'entities' ? INTEGRATION_PURCHASE_ERD_SOURCE : undefined}
+                renderItemActions={renderActions}
+                entryItem={entry}
+                entryIdentity={entry}
+                sourceInfo={INTEGRATION_PURCHASE_ERD_SOURCE}
               />
             ) : (
               <DiagramViewer
@@ -153,8 +169,11 @@ export default function DevIntegrationArchitecture({ params, presentations, onPa
                 diagram={diagram}
                 readingKey={graphKey}
                 presentation={presentation}
-                selectedKey={isPurchase ? resolveIntegrationLineageNode(params.get(selectionKey)) : undefined}
-                onSelect={isPurchase ? selectPurchaseNode : undefined}
+                renderItemActions={renderActions}
+                entryItem={entry}
+                entryIdentity={entry}
+                selectedKey={isSequence ? undefined : requestedNode}
+                onSelect={isSequence ? undefined : selectNode}
               />
             )}
           </div>

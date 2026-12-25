@@ -1,5 +1,6 @@
 const part = (name) => `[data-sample-part~="${name}"]`
 const named = (label) => `[aria-label="${label}"]`
+const directoryToggle = (name) => `${named(name)} .erp-directory-header__actions > button[aria-controls]`
 const option = (group, value) => `${named(group)} .erp-control-sample-option--${value}`
 const label = (id) => `label[for="${id}"]`
 const currentTab = '[role="tab"][aria-selected="true"]'
@@ -33,8 +34,26 @@ const phoneLoading = `${part('page-loading')} :is(.mobile-role-skeleton__row:fir
 // Mark the terminal's text so its closed warning stroke remains independently visible.
 const terminalLabel = '[data-mermaid-node-id="closed"] > g.label'
 
+const directory = named('文档目录')
+const article = named('文档正文')
+const directoryGrip = `${named('调整文档列表宽度')}, [data-split-layout="stack"] > ${directory}`
+const records = named('采购记录示例')
+// 详情收起或改为单条查阅时，先指出打开详情的记录入口。
+const recordPart = (...selectors) => at(...selectors.map((selector) =>
+  `${selector}, .erp-record-layout:not([data-preview]) ${records} > button:first-child`
+))
+const workspacePane = '.erp-feedback-workspace-pane'
+const workspaceTitle = `${workspacePane} > strong`
+const workspaceQuery = `${workspacePane} > .ant-input-affix-wrapper`
+const workspaceStatus = `${workspacePane} > [role="status"]`
+
 // Each check names its own visible parts. A missing part must not select a generic container.
 export const CONTROL_USAGE_LOCATIONS = {
+  simulation: {
+    模拟状态: at(part('simulation-controls')),
+    播放流程: at(part('simulation-play')),
+    办理与恢复: at(part('simulation-content')),
+  },
   input: {
     字段名称: at(label('control-product-name')),
     占位与清空: preview('name-clear', editor('control-product-name'), clear('control-product-name'), part('name-placeholder')),
@@ -56,12 +75,8 @@ export const CONTROL_USAGE_LOCATIONS = {
     关闭清空: inVariant('operation-parameter', at('.erp-control-currency-example .ant-select-selector', part('currency-required'))),
   },
   'chain-view-picker': {
-    流程范围单选: dialog('chain-scope', '[data-picker="scope"] .erp-chain-design__picker-heading', '[data-picker="scope"] .erp-filter-chip[aria-pressed="true"]'),
-    岗位多选: {
-      ...dialog('chain-role', '[data-picker="role"] .erp-chain-design__picker-heading', '[data-picker="role"] .erp-chain-design__role-options', `${part('chain-role-steps')} thead th:last-child`),
-      reveal: `${picker} .erp-chain-design__picker-trigger[data-picker="role"]`,
-    },
-    键盘操作: preview('chain-keyboard', `${picker} .erp-chain-design__picker-trigger[data-picker="scope"]`),
+    流程范围单选: dialog('chain-scope', '[data-picker="scope"] .erp-choice-popover__heading', '[data-picker="scope"] .erp-filter-chip[aria-pressed="true"]'),
+    键盘操作: preview('chain-keyboard', `${picker} .erp-choice-popover__trigger[data-picker="scope"]`),
   },
   date: {
     只需要年月日: at(editor('control-date'), named('日期当前值')),
@@ -126,6 +141,11 @@ export const CONTROL_USAGE_LOCATIONS = {
   'mobile-picker': {
     当前选择: at(`${part('mobile-picker')} button`),
   },
+  'business-card': {
+    整卡选择: at(part('card-task')),
+    独立操作: at(`${part('card-task')} .erp-task-identity__association-open`),
+    底部信息: at(part('card-footer')),
+  },
   'mobile-list-continuation': {
     点击追加: at('.erp-mobile-list-continuation'),
     读取与重试: at('.erp-control-mobile-list-failure-toggle'),
@@ -133,6 +153,7 @@ export const CONTROL_USAGE_LOCATIONS = {
   directory: {
     目录条目: at(`${named('目录导航样例')} [aria-current="location"]`),
     层级与归类: inVariant('nested', at(part('directory-prepare'))),
+    组件内辅助按钮: inVariant('nested', at(directoryToggle('目录导航样例'))),
     章节定位: inVariant('nested', preview('directory-submit', '[data-directory-example-chapter="submit"]', part('directory-submit-content'))),
   },
   'diagram-viewer': {
@@ -193,7 +214,8 @@ export const CONTROL_USAGE_LOCATIONS = {
   actions: {
     动作名称: at(part('action-save'), part('action-refresh'), part('action-cancel')),
     主次优先级: at(part('action-save'), part('action-refresh')),
-    辅助动作: at(part('action-cancel')),
+    操作区按钮: at(part('action-save'), part('action-refresh'), part('action-cancel')),
+    组件内辅助按钮: at(directoryToggle('按钮用法示例')),
     加载与禁用: at(part('action-disabled'), part('action-loading')),
   },
   'app-empty': {
@@ -214,10 +236,16 @@ export const CONTROL_USAGE_LOCATIONS = {
     复制成功: at('[data-feedback-part="copy"]'),
     可恢复错误: preview('feedback-error', part('feedback-error')),
   },
-  'attachment-drawer': {
-    来源记录: dialog('attachment-source', part('attachment-source')),
-    附件预览: dialog('attachment-preview', `.ant-modal-body:has(${part('attachment-preview')})`),
-    逐层返回: dialog('attachment-return', `${part('attachment-return')}, .erp-sample-attachment-return .ant-drawer-close`),
+  'attachment-upload': {
+    模拟状态: at(part('simulation-controls')),
+    选择文件: at('.business-attachment-panel__dropzone:not([hidden]), .business-attachment-panel__summary'),
+    排队与进度: at([
+      `.business-attachment-panel:not(:has(.business-attachment-panel__row)) ${part('upload-add')}`,
+      '.business-attachment-panel__footer-actions > .ant-btn-primary',
+      '.business-attachment-panel__summary',
+      '.business-attachment-panel__row .business-attachment-panel__phase',
+    ].join(', ')),
+    失败重试: at(`${part('upload-mode')}, ${part('simulation-controls')} .erp-filter-chip[aria-pressed="true"]`),
   },
   'product-image-preview': {
     打开入口: at(part('product-image-preview-trigger')),
@@ -250,10 +278,30 @@ export const CONTROL_USAGE_LOCATIONS = {
     失败与离开: inVariant('form', preview('form-failure', `${form} ${part('form-save-simulation')}`, `${form} ${part('form-save')}`, `${form} ${part('form-failure')}`)),
   },
   'split-divider': {
-    可拖动分栏: inVariant('docs', at(named('文档目录'), named('文档正文'))),
-    固定分栏: inVariant('fixed', at(named('文档目录'), named('文档正文'))),
-    列表与详情: inVariant('records', at(named('采购记录示例'))),
-    页头分栏: inVariant('workspace', at('.erp-feedback-workspace-pane > .ant-input-affix-wrapper')),
+    目录与正文: at(directory, article),
+    当前篇目: at(`${directory} [aria-pressed="true"]`, `${article} > h3`),
+    初始栏宽: at(directory, article),
+    拖动与取消: at(directoryGrip),
+    键盘与复位: at(directoryGrip),
+    宽度记忆: at(directory),
+    窄栏排列: at(`${directory} > strong`, `${article} > h3`),
+    并排条件: at(`${directory} > strong`, `${article} > h3`),
+    等宽与间距: at(directory, article),
+    目录选择: at(`${directory} [aria-pressed="true"]`),
+    正文对照: at(article),
+    窄栏顺序: at(directory, article),
+    记录入口: at(records),
+    单号与详情: recordPart('.erp-record-preview__body'),
+    逐条核对: recordPart('[data-record-controls] [aria-live]', named('上一条'), named('下一条')),
+    详情宽度: recordPart(named('调整记录详情宽度')),
+    关闭与返回: recordPart(named('关闭详情')),
+    单条查阅: at(`${records} > button:first-child`),
+    独立页面: at(workspaceTitle),
+    分栏搜索: at(workspaceQuery),
+    当前单号: at(workspaceStatus),
+    无匹配与清空: at(workspaceQuery, workspaceStatus),
+    工作区比例: at(workspaceTitle, '.erp-feedback-workspace-example .ant-splitter-bar-dragger'),
+    窄窗与收起: at(workspaceTitle),
   },
   'workbench-layout': {
     页头: at('.erp-workbench-layout-example [data-workbench-area="title"]'),
@@ -267,7 +315,7 @@ export const CONTROL_USAGE_LOCATIONS = {
     '查询、工具与主动作': preview('toolbar-actions', toolbarPart('query'), toolbarPart('tools'), toolbarPart('primary'), toolbarPart('record')),
     分类或选项增长: preview('toolbar-growth', '.erp-dev-toolbar-example__scenario', part('toolbar-growth-result')),
   },
-  inputs: {
+  'input-fields': {
     字段名称: at(label('control-product-name'), label('control-product-category')),
     占位提示: preview('name-placeholder', part('name-placeholder')),
     关键规则: at(part('input-key-rule')),

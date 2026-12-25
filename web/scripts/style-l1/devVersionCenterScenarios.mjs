@@ -241,7 +241,20 @@ export function createVersionCenterSummary() {
       },
       capacity: {
         availableBytes: 80_000_000_000,
-        minimumAvailableBytes: 20_000_000_000,
+        minimumAvailableBytes: 30 * 1024 ** 3,
+        status: 'passed',
+        deploymentStatus: 'passed',
+        system: {
+          availableBytes: 20 * 1024 ** 3,
+          minimumAvailableBytes: 10 * 1024 ** 3,
+          warningAvailableBytes: 15 * 1024 ** 3,
+          status: 'passed',
+        },
+        docker: {
+          availableBytes: 60 * 1024 ** 3,
+          minimumAvailableBytes: 30 * 1024 ** 3,
+          status: 'passed',
+        },
       },
       publicEntry: {
         status: 'passed',
@@ -327,7 +340,7 @@ export async function installDeliverySummaryRoute(page, onRequest = () => {}) {
       ['passed', 'failed', 'blocked', 'not_proven', 'abandoned', 'invalidated'].includes(operation.status)
     )
     const matches = filterDevOperationHistory(all, query)
-    const pageSize = Number(query.pageSize || 10)
+    const pageSize = Number(query.pageSize || 50)
     const current = Math.min(
       Number(query.page || 1),
       Math.max(1, Math.ceil(matches.length / pageSize))
@@ -439,7 +452,7 @@ export async function waitForView(page, view) {
   await page.waitForURL((url) => url.searchParams.get('view') === view, {
     timeout: 10_000,
   })
-  const label = { versions: '版本与部署', overview: '候选资格', history: '发布记录' }[view]
+  const label = { versions: '版本与部署', overview: '候选资格', topology: '部署拓扑', history: '发布记录' }[view]
   await page.locator('[role="tab"][aria-selected="true"]').filter({ hasText: label }).waitFor({ state: 'visible', timeout: 10_000 })
 }
 
@@ -481,9 +494,10 @@ export async function verifyDeploymentHeaderLayout(page, assert) {
   if (width === 1280) {
     let previousControl = tabs.getByRole('tab', { selected: true })
     const focusOrder = []
+    focusOrder.push(header.getByRole('link', { name: 'GitLab 流水线', exact: true }), header.getByRole('button', { name: '更多 GitLab 入口', exact: true }))
+    focusOrder.push(header.getByRole('button', { name: '打开全局搜索', exact: true }))
     if (await refresh.isEnabled()) focusOrder.push(refresh)
-    focusOrder.push(header.getByRole('link', { name: 'GitLab 流水线', exact: true }))
-    focusOrder.push(header.getByRole('button', { name: /搜索/u }).first(), scope.getByRole('combobox', { name: '部署环境', exact: true }), help)
+    focusOrder.push(scope.getByRole('combobox', { name: '部署环境', exact: true }), help)
     for (const focusTarget of focusOrder) {
       await previousControl.press('Tab')
       assert(await focusTarget.evaluate((node) => node === document.activeElement), '键盘顺序与页头显示顺序一致')
@@ -565,9 +579,9 @@ async function assertManualGuideViewport(page, assert) {
   )
   assert(metrics.contentHeight > metrics.height, '长指引应使用完整页面阅读')
   assert.equal(metrics.dialogs, 0, '独立指引页不应保留原弹窗')
-  assert(Math.abs(metrics.header.left - metrics.guide.left - 12) <= 1, '标题栏应与指引容器左侧留白对齐')
+  assert(Math.abs(metrics.header.left - metrics.guide.left) <= 1, '标题栏应与指引容器左侧对齐，页面外围只留一次间距')
   assert(
-    Math.abs(metrics.header.right - (metrics.guide.right - 12)) <= 1,
+    Math.abs(metrics.header.right - metrics.guide.right) <= 1,
     '标题栏应铺满页面可用宽度'
   )
   if (metrics.width > 900) {
@@ -581,7 +595,7 @@ async function assertManualGuideViewport(page, assert) {
         '目录与正文应齐顶'
       )
       assert(
-        Math.abs(metrics.toc.top - metrics.header.bottom - 8) <= 1,
+        Math.abs(metrics.toc.top - metrics.header.bottom - 6) <= 1,
         '目录应与标题栏保持统一间距'
       )
     }
@@ -597,14 +611,14 @@ async function verifyHistoryIsolationRecovery(page, assert, assertNoHorizontalOv
         const history = page.locator('.erp-dev-version-tab--history')
         await history.getByText('共 3 条记录', { exact: true }).waitFor()
         const filters = page.locator('.erp-dev-version-context[data-workbench-area="operations"]').getByRole('search', { name: '筛选发布与部署记录' })
-        const scope = filters.getByRole('combobox', { name: '记录归属', exact: true })
+        const scope = filters.getByRole('button', { name: /^记录归属：/u })
         const chooseScope = async (label) => {
           await scope.press('ArrowDown')
-          await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText(label, { exact: true }).click()
+          await page.getByRole('dialog', { name: '选择记录归属' }).getByRole('button', { name: label, exact: true }).click()
         }
         // Detail reads remain usable when every remote summary read fails.
         const detailRead = page.waitForResponse((response) => response.url().includes('/__dev/api/delivery/operations/') && response.url().includes('target=demo-133') && response.status() === 200)
-        const detailTrigger = history.getByRole('button', { name: '查看详情', exact: true }).first()
+        const detailTrigger = history.locator('tr[data-row-action]').first()
         await detailTrigger.click()
         assert.equal((await (await detailRead).json()).operation.target, 'demo-133')
         const detailDialog = page.getByRole('dialog', { name: '版本部署详情', exact: true })
@@ -617,6 +631,7 @@ async function verifyHistoryIsolationRecovery(page, assert, assertNoHorizontalOv
         assert.equal(await currentItem.innerText(), '操作概况')
         const originalViewport = page.viewportSize()
         await page.setViewportSize({ width: 420, height: 680 })
+        await waitForFiniteAnimations(page, { selector: '.app-side-layout' })
         try {
           const reader = detailDialog.locator('.erp-dev-operation-detail__scroll')
           const technical = detailDialog.locator('section.erp-dev-operation-technical-details')
@@ -705,7 +720,7 @@ async function verifyHistoryIsolationRecovery(page, assert, assertNoHorizontalOv
         const row = history.getByRole('row').filter({ hasText: '已归档' }).filter({ hasText: archived.version }).first()
         await row.waitFor()
         assert.equal(await row.getByRole('button', { name: '补录 GitLab', exact: true }).count(), 0)
-        await row.getByRole('button', { name: '查看详情', exact: true }).click()
+        await row.press('Enter')
         const detail = page.getByRole('dialog')
         await detail.getByText('已登记 GitLab', { exact: true }).waitFor()
         assert.equal(await detail.locator('a[href]').evaluateAll((links, commitUrl) => links.some((link) => link.href === commitUrl), archived.trace.commitUrl), false)
@@ -733,9 +748,15 @@ export function createDevVersionCenterScenarios({
       ],
       beforeNavigate: async (page) => {
         summaryRequests = 0
-        await installSummaryRoute(page, () => {
+        const summary = await installSummaryRoute(page, () => {
           summaryRequests += 1
         })
+        const sample = summary.operations.find((item) => item.target === 'customer-test-133' && item.status === 'passed')
+        const more = Array.from({ length: 40 }, (_, index) => {
+          const id = `c0000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
+          return { ...sample, id, version: `2026.08.07-${index + 1}`, idempotency: operationIdempotency(id) }
+        })
+        summary.operations.unshift(...more)
       },
       verify: async (page) => {
         await expectHeading(page, '版本与发布')
@@ -756,7 +777,7 @@ export function createDevVersionCenterScenarios({
           'rgb(255, 255, 255)',
           '版本中心的标题与导航共用完整白色页头'
         )
-        const versionEntry = page.getByRole('link', { name: '查看版本与制品', exact: true })
+        const versionEntry = page.getByRole('heading', { name: '版本与制品', exact: true })
         const versionTableBox = await versionEntry.boundingBox()
         const tabNavigationBox = await page
           .locator('.erp-dev-version-page > .erp-dev-page-header [role="tablist"]')
@@ -767,7 +788,7 @@ export function createDevVersionCenterScenarios({
             versionTableBox.y < 500,
           '版本与制品入口应紧邻任务栏并在首屏出现'
         )
-        assert.equal(await page.getByRole('table', { name: '发布状态摘要' }).isVisible(), false)
+        assert.equal(await page.getByRole('table', { name: '发布状态摘要' }).count(), 0)
         assert.equal(await page.getByRole('button', { name: /生成发布制品|准备部署|检查回滚|清空并重建/u }).count(), 0)
         const environment = page.getByRole('region', { name: '版本发布范围', exact: true }).locator('.erp-dev-version-target-select')
         const environmentSelect = environment.getByRole('combobox', { name: '部署环境', exact: true })
@@ -790,24 +811,22 @@ export function createDevVersionCenterScenarios({
         } finally {
           await page.setViewportSize(originalViewport)
         }
-        await expect(page.locator('.erp-dev-version-tab--versions .ant-table-row').first().getByRole('radio')).toBeVisible()
+        await expect(page.locator('.erp-dev-version-tab--versions tr[data-row-action]').first()).toBeVisible()
         await verifyTargetDataBoundaryHelp(page, assert, '保留 seed / fixture / 模拟业务数据')
         assert.equal(await page.locator('.erp-dev-version-current-operation').count(), 0, 'another environment operation must not appear under demo')
         const versionTable = page.locator('.erp-dev-version-tab--versions .ant-table')
-        await expect(versionTable.getByRole('columnheader')).toHaveCount(4)
+        await expect(versionTable.getByRole('columnheader')).toHaveCount(5)
         assert.equal(await versionTable.getByRole('button', { name: '检查回滚', exact: true }).count(), 0)
-        await versionEntry.click()
-        const tableTitle = page.getByRole('heading', { name: '版本与制品', exact: true })
-        const titleBox = await tableTitle.boundingBox()
-        assert(titleBox.y >= 0 && titleBox.y < 500, '锚点定位后版本表在首屏内')
-        const artifactRetention = versionTable.locator('details.erp-dev-delivery-inline-details').first()
-        const retentionSummary = artifactRetention.getByText('保留与可用性说明', { exact: true })
-        await retentionSummary.click()
-        await artifactRetention.getByText('七项制品、演练回执和同一提交的归档包已核验', { exact: true }).waitFor({ state: 'visible' })
-        assert.doesNotMatch(await artifactRetention.innerText(), /BuildKit|总大小|Server.*Web/u)
-        await retentionSummary.click()
-        await page.goBack()
-        await page.waitForURL((url) => !url.hash)
+        const firstRow = versionTable.locator('tbody tr[data-row-key]').first()
+        await firstRow.getByText('已核验', { exact: true }).waitFor()
+        assert.doesNotMatch(await firstRow.innerText(), /BuildKit|总大小|Server.*Web|七项制品/u)
+        await expect(versionTable.getByRole('radio')).toHaveCount(0)
+        await firstRow.click()
+        const detail = page.getByRole('dialog', { name: '版本与制品' })
+        await detail.getByText('七项制品、演练回执和同一提交的归档包已核验', { exact: true }).waitFor()
+        await detail.getByRole('group', { name: '保留与可用性说明' }).waitFor()
+        await detail.getByRole('button', { name: '关闭', exact: true }).click()
+        await detail.waitFor({ state: 'hidden' })
         assert.equal(
           await page.locator('.erp-dev-environment-evidence').count(),
           0
@@ -825,9 +844,12 @@ export function createDevVersionCenterScenarios({
         await page.getByRole('option', { name: testTarget.label, exact: true }).click()
         await waitForView(page, 'versions')
         await assertEnvironment(testTarget)
-        const eligibility = page.locator('details.erp-dev-version-review > summary')
-        await eligibility.click()
+        await page.getByRole('tab', { name: '候选资格', exact: true }).click()
+        await waitForView(page, 'overview')
+        await assertEnvironment(testTarget)
+        await page.getByRole('table', { name: '准备条件清单' }).waitFor()
         await page.getByRole('table', { name: '发布状态摘要' }).waitFor()
+        await page.goBack()
         await waitForView(page, 'versions')
         await assertEnvironment(testTarget)
         await verifyTargetDataBoundaryHelp(page, assert, '普通部署默认保留现有数据；需要时独立清空并重建测试数据')
@@ -842,13 +864,13 @@ export function createDevVersionCenterScenarios({
         assert.equal(await page.locator('.erp-dev-version-current-operation').isVisible(), true)
 
         const historyView = page.locator('.erp-dev-version-tab--history')
-        await historyView.getByText('共 12 条记录', { exact: true }).waitFor()
+        await historyView.getByText('共 52 条记录', { exact: true }).waitFor()
         const filters = page.locator('.erp-dev-version-context[data-workbench-area="operations"]').getByRole('search', { name: '筛选发布与部署记录' })
-        const action = filters.getByRole('combobox', { name: '筛选动作' })
+        const action = filters.getByRole('button', { name: /^动作：/u })
         const results = filters.getByRole('group', { name: '筛选结果' })
         const clearFilters = filters.getByRole('button', { name: '清空筛选', exact: true })
         const statistics = historyView.getByRole('group', { name: '当前筛选的操作统计' })
-        await statistics.getByText('通过 11', { exact: true }).waitFor()
+        await statistics.getByText('通过 51', { exact: true }).waitFor()
         const distribution = statistics.getByRole('img', { name: /筛选结果分布/u })
         await distribution.waitFor()
         assert((await distribution.boundingBox()).width > 0)
@@ -865,18 +887,18 @@ export function createDevVersionCenterScenarios({
         assert((await historyView.locator('thead').boundingBox()).y - (await statistics.boundingBox()).y <= 32, '统计摘要应与表头紧邻')
         assert.equal(await clearFilters.isDisabled(), true)
         await action.press('ArrowDown')
-        const actionOptions = page.locator('.ant-select-dropdown:visible .ant-select-item-option-content')
-        await actionOptions.getByText('部署版本', { exact: true }).waitFor()
-        assert.deepEqual(await actionOptions.allTextContents(), ['部署版本', '回滚版本', '清空并重建数据'])
-        await action.press('Enter')
+        const actionOptions = page.getByRole('dialog', { name: '选择动作' }).getByRole('group', { name: '动作' }).getByRole('button')
+        await expect(actionOptions).toHaveText(['全部动作', '部署版本', '回滚版本', '清空并重建数据'])
+        await expect(actionOptions.first()).toBeFocused()
+        await actionOptions.nth(1).click()
         await page.waitForURL((url) => url.searchParams.get('history_action') === 'promote')
         await results.getByRole('button', { name: '需处理', exact: true }).click()
-        await statistics.getByText('匹配 1 / 共 12 条记录', { exact: true }).waitFor()
+        await statistics.getByText('匹配 1 / 共 52 条记录', { exact: true }).waitFor()
         assert.equal(await results.getByRole('button', { name: '需处理', exact: true }).getAttribute('aria-pressed'), 'true')
         const filteredBoxes = await filterBoxes()
         assert(filteredBoxes.every((box, index) => ['x', 'center', 'width'].every((dimension) => Math.abs(box[dimension] - initialBoxes[index][dimension]) <= 1)), '启用清空和切换已选条件时，筛选控件应保持原位')
         await clearFilters.click()
-        await statistics.getByText('共 12 条记录', { exact: true }).waitFor()
+        await statistics.getByText('共 52 条记录', { exact: true }).waitFor()
         assert.equal(await clearFilters.isDisabled(), true)
         assert.equal(await results.getByRole('button', { name: '全部', exact: true }).getAttribute('aria-pressed'), 'true')
         assert(!new URL(page.url()).searchParams.has('history_action'))
@@ -890,14 +912,15 @@ export function createDevVersionCenterScenarios({
           assert(dropdown && dropdown.x >= 0 && dropdown.x + dropdown.width <= 420, '窄窗口的部署环境选项保持可见')
           await environmentSelect.press('Escape')
           await options.first().waitFor({ state: 'hidden' })
+          await waitForFiniteAnimations(page, { selector: '.erp-dev-operation-history-filters' })
           const narrowBoxes = await filterBoxes()
           assert(narrowBoxes.at(-1).center > narrowBoxes[0].center, '窄屏筛选应按空间换行')
-          const touchBoxes = await filters.locator('.ant-select-selector, .ant-input-affix-wrapper, .erp-dev-operation-history-actions .ant-btn').evaluateAll((controls) => controls.map((node) => {
+          const touchBoxes = await filters.locator('.erp-choice-popover__trigger, .ant-input-affix-wrapper, .erp-dev-operation-history-actions .ant-btn').evaluateAll((controls) => controls.map((node) => {
             const { bottom, height, left, right, top } = node.getBoundingClientRect()
             return { bottom, height, left, right, top }
           }))
           assert.equal(touchBoxes.length, 5)
-          assert(touchBoxes.every(({ height }) => height >= 44), '窄屏下拉、搜索和操作保持 44px 触区')
+          assert(touchBoxes.every(({ height }) => height >= 44), `窄屏选择、搜索和操作保持 44px 触区 ${JSON.stringify(touchBoxes)}`)
           assert(touchBoxes.every((box, index) => touchBoxes.slice(index + 1).every((next) =>
             box.right <= next.left + 1 || box.bottom <= next.top + 1
           )), '窄屏换行后的控件边框应互不覆盖')
@@ -908,15 +931,19 @@ export function createDevVersionCenterScenarios({
         await historyView.locator('.ant-pagination-item-2').click()
         await historyView.getByText('2026.08.08-2', { exact: true }).waitFor()
         assert.equal(await historyView.getByRole('row').count(), 3)
+        await historyView.locator('.app-pagination .ant-select-selector').click()
+        await page.locator('.ant-select-dropdown:visible').getByText('100 条/页', { exact: true }).click()
+        await expect(historyView.locator('.app-pagination')).toContainText('第 1-52 条 / 共 52 条')
+        await expect(historyView.locator('tbody tr.ant-table-row')).toHaveCount(52)
         const historySearch = page.getByRole('textbox', { name: '搜索版本、SHA 或操作 ID' })
         await historySearch.fill('2026.08.08-1')
         await historySearch.press('Enter')
-        await historyView.getByText('匹配 4 / 共 12 条记录', { exact: true }).waitFor()
+        await historyView.getByText('匹配 4 / 共 52 条记录', { exact: true }).waitFor()
         await historySearch.fill('does-not-exist')
         await historySearch.press('Enter')
         await historyView.getByText('没有符合筛选条件的记录，请调整或清空上方条件', { exact: true }).waitFor()
         await page.getByRole('button', { name: '清空筛选', exact: true }).click()
-        await historyView.getByText('共 12 条记录', { exact: true }).waitFor()
+        await historyView.getByText('共 52 条记录', { exact: true }).waitFor()
         let historyUnavailable = true
         await page.route('**/__dev/api/delivery/operations?*', async (route) => {
           if (!historyUnavailable) return route.fallback()
@@ -924,32 +951,31 @@ export function createDevVersionCenterScenarios({
         })
         await historySearch.fill('2026.08.08-9')
         await historySearch.press('Enter')
-        await historyView.getByText('工作台操作记录当前不可读', { exact: true }).waitFor()
+        await historyView.getByText('控制台操作记录当前不可读', { exact: true }).waitFor()
         assert.equal(await historySearch.inputValue(), '2026.08.08-9')
         assert.equal(await historyView.getByRole('table').count(), 0)
         assert.equal(await historyView.getByText('共 0 条记录', { exact: true }).count(), 0)
         historyUnavailable = false
         await filters.getByRole('button', { name: '重试读取', exact: true }).click()
-        await historyView.getByText('匹配 1 / 共 12 条记录', { exact: true }).waitFor()
+        await historyView.getByText('匹配 1 / 共 52 条记录', { exact: true }).waitFor()
         await page.getByRole('button', { name: '清空筛选', exact: true }).click()
-        await historyView.getByText('共 12 条记录', { exact: true }).waitFor()
+        await historyView.getByText('共 52 条记录', { exact: true }).waitFor()
 
         await page.getByRole('link', { name: 'GitLab 流水线', exact: true }).waitFor()
         assert.equal(await page.getByRole('tab', { name: '发布与部署耗时' }).count(), 0)
         assert.equal(summaryRequests, initialSummaryRequests, '切换记录复用版本快照')
         await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: '交付核对', exact: true }).click()
         await page.locator('[data-station="candidate"]').click()
-        await page.getByRole('link', { name: '制品核验', exact: true }).click()
+        assert.equal(await page.getByRole('link', { name: '制品核验', exact: true }).count(), 0)
+        await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: '版本与发布', exact: true }).click()
         await page.getByRole('tab', { name: '版本与部署', exact: true }).click()
         await waitForView(page, 'versions')
         await assertEnvironment(testTarget)
-        await page
-          .locator('.erp-dev-version-tab--versions .ant-pagination-item-2')
-          .click()
+        await expect(page.locator('.erp-dev-version-tab--versions .app-pagination')).toContainText('第 1-14 条 / 共 14 条')
         await versionTable
           .getByText('2026.08.08-7', { exact: true })
           .waitFor()
-        assert.equal(await versionTable.locator('tbody tr[data-row-key]').count(), 7)
+        assert.equal(await versionTable.locator('tbody tr[data-row-key]').count(), 14)
         const runningRow = versionTable.getByRole('row').filter({ hasText: '2026.08.08-7' })
         assert.equal(await runningRow.getByText('当前运行', { exact: true }).count(), 1)
         assert.equal(await runningRow.getByRole('button').count(), 0)
@@ -1050,8 +1076,8 @@ export function createDevVersionCenterScenarios({
           const chapterNav = guidePage.getByRole('navigation', {
             name: '发布指引章节目录',
           })
-          assert.equal(await guidePage.locator('.erp-dev-workspace-nav:visible').count(), 1, '宽屏只保留工作台共用侧栏')
-          assert.equal(await guidePage.locator('.erp-dev-version-guide-page .erp-dev-workspace-nav').count(), 0, '指引内部不再嵌套工作台侧栏')
+          assert.equal(await guidePage.locator('.erp-dev-workspace-nav:visible').count(), 1, '宽屏只保留控制台共用侧栏')
+          assert.equal(await guidePage.locator('.erp-dev-version-guide-page .erp-dev-workspace-nav').count(), 0, '指引内部不再嵌套控制台侧栏')
           assert.equal(
             await chapterNav.getByRole('link').count(),
             CI_WORKFLOW_SECTIONS.length + 7

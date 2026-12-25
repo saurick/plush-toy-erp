@@ -52,9 +52,9 @@
   --erp-visual-info-text: #326b9e;
   --erp-visual-danger-text: #bf3535;
   --erp-surface-shadow: 0 3px 14px rgb(35 65 45 / 3.5%);
-  --erp-row-height: 52px;
-  --erp-table-cell-padding-block: calc((var(--erp-row-height) - 34px) / 2);
-  --erp-business-control-height: 34px;
+  --erp-row-height: var(--erp-layout-standard-row);
+  --erp-table-cell-padding-block: var(--erp-layout-standard-cell-block);
+  --erp-business-control-height: var(--erp-layout-control);
   --erp-business-control-border: var(--erp-border-strong);
   --erp-business-card-border: var(--erp-border);
   --erp-business-card-radius: 10px;
@@ -73,10 +73,10 @@
 
 @media screen and (min-width: 768px) {
   :root {
-    --erp-page-padding: 8px;
-    --erp-page-gap: 6px;
-    --erp-panel-padding-block: 6px;
-    --erp-panel-padding-inline: 12px;
+    --erp-page-padding: var(--erp-layout-page);
+    --erp-page-gap: var(--erp-layout-gap);
+    --erp-panel-padding-block: var(--erp-layout-panel-block);
+    --erp-panel-padding-inline: var(--erp-layout-panel-inline);
     --erp-form-body-padding-block: 10px;
     --erp-form-field-gap: 10px 12px;
     --erp-form-label-gap: 4px;
@@ -102,7 +102,8 @@
 }
 
 [data-erp-density='compact'] {
-  --erp-row-height: 42px;
+  --erp-row-height: var(--erp-layout-compact-row);
+  --erp-table-cell-padding-block: var(--erp-layout-compact-cell-block);
   --erp-work-item-table-height: 76px;
 }
 

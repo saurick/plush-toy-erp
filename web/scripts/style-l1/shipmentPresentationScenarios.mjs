@@ -11,6 +11,13 @@ import { assertTaskCopy } from './taskCopyAssertions.mjs'
 
 const shipmentDeliveryCopy = '收货人：模拟收货人\n收货电话：020-00000001\n国家 / 地区：中国\n收货地址：广东省东莞市示例路 10 号'
 
+// 数量旁的单位框较窄，清空按钮会覆盖中心点。用键盘打开，再从可见候选选值。
+async function chooseShipmentLineUnit(input, label) {
+  await input.press('ArrowDown')
+  await input.page().locator('.ant-select-dropdown:visible').waitFor()
+  await chooseSelectOption(input, { label })
+}
+
 export function createShipmentSourceCandidateAssertions(deps) {
   const { assert, assertTextAbsent, expectText, outputDir, path } = deps
   const installShipmentSourceCandidateContract = async (page) => {
@@ -218,7 +225,6 @@ export function createShipmentSourceCandidateAssertions(deps) {
       path: path.join(outputDir, 'shipment-source-one-currency-modal.png'),
     })
     for (const line of [1, 2]) {
-      await modal.getByRole('button', { name: `展开第 ${line} 行补充资料`, exact: true }).click()
       await modal.getByLabel('销售订单行追溯', { exact: true }).nth(line - 1).waitFor({ state: 'visible' })
     }
     await expectText(page, '销售订单行追溯')
@@ -451,7 +457,7 @@ export function createShipmentWeightScenarios(deps) {
             assert.equal(await weight.count(), 0, '空白明细不显示人工补录框')
             const emptyHeight = await summary.evaluate((node) => node.getBoundingClientRect().height)
             assert(emptyHeight <= 40, `空白重量区只占一行：${emptyHeight}`)
-            const sku = modal.getByRole('combobox', { name: 'SKU', exact: true })
+            const sku = modal.getByRole('combobox', { name: '产品规格（SKU）', exact: true })
             assert.equal(await sku.isDisabled(), true)
             const skuSelect = sku.locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]')
             assert.equal(await skuSelect.locator('.ant-select-selection-placeholder').innerText(), '请先选择产品')
@@ -469,7 +475,7 @@ export function createShipmentWeightScenarios(deps) {
             assert.equal(await summary.getByText(/^预计总净重：/u).count(), 0, '数量精度错误时不显示预计值')
             await quantity.fill('2')
             await expectText(page, '预计总净重：850 克')
-            await chooseSelectOption(unit, { label: '只' })
+            await chooseShipmentLineUnit(unit, '只')
             await summary.getByText('预计总净重：暂无法计算', { exact: true }).waitFor()
             await summary.getByText('明细 1 的出货单位与单重对应单位不一致。', { exact: true }).waitFor()
             await weight.waitFor({ state: 'visible' })
@@ -534,13 +540,13 @@ export function createShipmentWeightScenarios(deps) {
             assert.equal(await weight.inputValue(), '', '清空明细再输入不能恢复旧人工重量')
             await clearedHelp.waitFor()
             await weight.fill('1.7')
-            await chooseSelectOption(unit, { label: '个' })
+            await chooseShipmentLineUnit(unit, '个')
             await expectText(page, '预计总净重：850 克')
             await weight.waitFor({ state: 'hidden' })
-            await chooseSelectOption(unit, { label: '只' })
+            await chooseShipmentLineUnit(unit, '只')
             await weight.waitFor({ state: 'visible' })
             assert.equal(await weight.inputValue(), '', '恢复自动计算时应清空旧人工重量')
-            await chooseSelectOption(unit, { label: '个' })
+            await chooseShipmentLineUnit(unit, '个')
             await quantity.fill('10')
             await expectText(page, '预计总净重：4250 克')
             assert.equal(await weight.count(), 0, '完整自动计算时不显示补录框')
@@ -842,7 +848,7 @@ id: body.id,
             await editor.getByLabel('收货人', { exact: true }).fill('导入前收货人')
             await editor.locator('#note').fill('导入前备注')
             await chooseSelectOption(editor.locator('#items_0_product_id'), { label: /PROD-STYLE-L1/u })
-            await chooseSelectOption(editor.locator('#items_0_unit_id'), { label: '只' })
+            await chooseShipmentLineUnit(editor.locator('#items_0_unit_id'), '只')
             await editor.getByLabel('数量', { exact: true }).fill('2')
             await chooseSelectOption(weightUnit, { label: '克' })
             await weight.fill('1500')
@@ -916,6 +922,7 @@ id: body.id,
             await quantity.fill(originalQuantity)
             assert.equal(await undoButton.isDisabled(), true, '改回原值也不恢复旧撤销快照')
             await page.setViewportSize({ width: 1024, height: 900 })
+            await waitForFiniteAnimations(page)
             await twoImportedInHeading.scrollIntoViewIfNeeded()
             await assertNoHorizontalOverflow(page)
             const summaryFits = await twoImportedInHeading.evaluate((node) => {
@@ -951,7 +958,7 @@ id: body.id,
             assert.equal(await editor.locator('#note').inputValue(), '')
             assert.equal(await editor.getByText(/^已导入 \d+ 行$/u).count(), 0)
             await chooseSelectOption(editor.locator('#items_0_product_id'), { label: /PROD-STYLE-L1/u })
-            await chooseSelectOption(editor.locator('#items_0_unit_id'), { label: '只' })
+            await chooseShipmentLineUnit(editor.locator('#items_0_unit_id'), '只')
             await editor.getByLabel('数量', { exact: true }).fill('2')
             await editor.getByLabel('实际总净重', { exact: true }).waitFor()
             assert.equal(await editor.locator('.erp-shipment-weight-entry .ant-form-item-extra').count(), 0, '新草稿不继承上一个草稿的净重提示')

@@ -33,7 +33,6 @@ const quality = {
   CUT_PIECE: 'stage:cutting_quality/inspect',
   SHELL: 'stage:shell_quality/inspect',
   FINISHED_GOODS: 'step:wip_batch:requires:finished_quality',
-  NEEDLE: 'stage:finished_quality/needle',
   SAMPLING: 'stage:finished_quality/sampling',
 }
 const pack = {
@@ -174,11 +173,11 @@ export function compareDrawing(item, observed) {
       }
       if (item.section === 'rework' && item.ref === quality.FINISHED_GOODS) {
         const batch = entries.at(-1)?.step.batchID
-        const gates = [quality.FINISHED_GOODS, quality.NEEDLE, quality.SAMPLING]
+        const gates = [quality.FINISHED_GOODS, quality.SAMPLING]
         const passed = observed.filter(({ linked, row, step }) => linked?.key === item.section &&
           batch && step.batchID === batch && gates.includes(row?.id) && row.id === quality[step.gate] &&
           step.operations.some((call) => call.method === 'pass_quality_inspection' && call.code === 0))
-        return verdict('同一补制批通过成品检验、针检和抽检', gates.every((gate) => passed.some((e) => e.row.id === gate)) ? passed : [])
+        return verdict('同一补制批通过成品检验和抽检', gates.every((gate) => passed.some((e) => e.row.id === gate)) ? passed : [])
       }
     }
     if (item.ref === methods.adjust_production_order_plan) return verdict('只验证未开工改量，未换料', entries)
@@ -220,7 +219,7 @@ export function productionCycleExamples(scene) {
     ['short', recheck, '回到原生产单复查，缺口为 0 条。再领 30 条。'],
     ['hand', 'stage:handwork_execute/internal', '主布委外，裁片验收后车缝、检验和手工完工。'],
     ['return', postings[15], '余下 10 条辅布退回原仓原批，单独记账。'],
-    ['receive', receipt, '原批收仓 100 只，核对成品检验、针检和抽检结果。'],
+    ['receive', receipt, '原批收仓 100 只，核对成品检验和抽检结果。'],
     ['rework', methods.create_production_rework_from_completion, '按原收仓单登记 3 只返工，结存仍为 100 只。'],
     ['rework', methods.confirm_production_rework_handover, '仓库核对原仓、原批和实物，结存仍为 100 只。'],
     ['rework', rework, '生产确认后扣回一次，结存 97 只。'],

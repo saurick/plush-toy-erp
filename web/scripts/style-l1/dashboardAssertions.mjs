@@ -630,8 +630,8 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
           rectInActiveStepPanel('.erp-task-action-drawer__action-prompt') ||
           rectInActiveStepPanel('.erp-task-action-drawer__confirm-panel') ||
           rectOf(activeStepPanel)
-        const footer = rectInDrawer('.ant-drawer-footer')
-        const body = rectInDrawer('.ant-drawer-body')
+        const footer = rectInDrawer('.app-panel-footer')
+        const body = rectInDrawer('.app-panel-body')
         const textArea = rectInActiveStepPanel('textarea')
         const metaItems =
           drawerElement?.querySelectorAll(

@@ -148,8 +148,7 @@ export function createOutsourcingFormFieldsScenarios({
         await editor
           .getByLabel('行备注', { exact: true })
           .fill('保留的逐行备注')
-        const expandDetails = editor.getByRole('button', { name: '展开第 1 行资料', exact: true })
-        if (await expandDetails.isVisible()) await expandDetails.click()
+        await editor.locator('.erp-line-item-table__details-row, .erp-line-item-details').first().waitFor()
         await clearSelect(editor.locator('input#outsourcing-order-editor_items_0_product_sku_id'))
         assert.equal(await unit.isDisabled(), false)
         const product = editor.locator('input#outsourcing-order-editor_items_0_product_id')

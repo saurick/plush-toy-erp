@@ -241,7 +241,7 @@ function targetEvidence(item) {
       probeIds: ["sales-orders"],
       actualProbeId: "sales-orders",
       browserRequired: true,
-      reason: "销售订单读取证明本批来源数量，工作台汇总按实际显示的不同订单号核对。",
+      reason: "销售订单读取证明本批来源数量，工作概览汇总按实际显示的不同订单号核对。",
     };
   }
   if (item.key === "task-board") {

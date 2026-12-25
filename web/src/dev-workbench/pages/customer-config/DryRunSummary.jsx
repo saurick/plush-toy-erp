@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Alert, Button, Typography } from 'antd'
+import { Alert, Typography } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppModal from '@/common/components/modal/AppModal'
 import DevTimestamp from '../../components/DevTimestamp.jsx'
 import { WorkbenchFacts } from '../../components/WorkbenchPattern.jsx'
@@ -49,10 +50,11 @@ export function DryRunSummary({ dryRunState }) {
         missing="试跑生成时间未证明"
       />
       <WorkbenchFacts items={facts} aria-label="试跑结果" />
-      <Button type="link" aria-haspopup="dialog" onClick={() => setReportOpen(true)}>
+      <ToolbarButton aria-haspopup="dialog" onClick={() => setReportOpen(true)}>
         查看上次报告
-      </Button>
+      </ToolbarButton>
       <AppModal
+        closable={{ 'aria-label': '关闭' }}
         title="上次样本试跑报告"
         open={reportOpen}
         onCancel={() => setReportOpen(false)}

@@ -45,7 +45,7 @@ JSON-RPC dispatcher 继续按职责拆文件维护：
 | 文件 | 职责 |
 | --- | --- |
 | [任务分发](jsonrpc_workflow_task.go) | method 路由、入口身份检查和协议结果包装 |
-| [看板与工作台查询](jsonrpc_workflow_task_board.go) | 有界查询参数和列表投影序列化 |
+| [看板与工作概览查询](jsonrpc_workflow_task_board.go) | 有界查询参数和列表投影序列化 |
 | [岗位任务分页](jsonrpc_workflow_task_role_view.go) | 岗位视图、游标、时间窗口和数量守恒 |
 | [任务动作](jsonrpc_workflow_task_action.go) | 写参数校验、版本与幂等信封、任务动作及关联流程结算 |
 | [任务访问解释](jsonrpc_workflow_task_access.go) | 岗位、分派、能力、特权调阅和领域动作入口的访问判定 |

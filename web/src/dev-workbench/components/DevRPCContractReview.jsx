@@ -1,14 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Space, Tag } from 'antd'
-import AppSelect from '@/common/components/select/AppSelect'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { DevPageRefresh } from './DevPageHeader.jsx'
+import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE } from '@/common/utils/pagination.mjs'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import SearchInput from '@/common/components/SearchInput'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import WorkbenchRecordList from './WorkbenchRecordList.jsx'
 import Table from '@/common/components/table/AppTable'
 
 import { EvidenceBreakdown } from './DevEvidenceRing.jsx'
-import { WorkbenchFacts, WorkbenchSection, useWorkbenchDrawerFocus } from './WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
 import {
   getRPCExecutionPresentation,
   parseRPCReviewSearch,
@@ -31,7 +33,6 @@ const KIND_LABELS = {
   changed: '合同变化',
   implementation: '实现变化',
 }
-const PAGE_SIZE = 8
 const CASE_LABELS = {
   documented: '文档请求与返回',
   anonymous: '未登录',
@@ -131,14 +132,14 @@ function ExampleResult({ report, execution }) {
 }
 
 export default function DevRPCContractReview({ params, availableMethods, onFilter, onOpenChange, onCloseChange, onOpenMethod }) {
-  const focus = useWorkbenchDrawerFocus()
+  const focus = useWorkbenchPanelFocus()
   const keyword = params.get('contractQuery') || ''
   const query = parseRPCReviewSearch(params)
   const requestSequence = useRef(0)
   const [state, setState] = useState({ loading: true, data: null, error: false })
   const [reload, setReload] = useState(0)
   const [page, setPage] = useState(1)
-  const [evidenceOpen, setEvidenceOpen] = useState(false)
+  const [pageSize, setPageSize] = useState(DEFAULT_BUSINESS_PAGE_SIZE)
   const execution = useDevTestingOperations()
   const lastCompletion = useRef(null)
   const executionReady = Boolean(execution.testingSummary)
@@ -176,8 +177,8 @@ export default function DevRPCContractReview({ params, availableMethods, onFilte
   const rows = report?.changes.filter((row) => !search || `${row.label} ${row.key} ${KIND_LABELS[row.kind]} ${row.fields.map(({ path }) => path).join(' ')}`.toLowerCase().includes(search)) || []
   const selectedIndex = rows.findIndex((row) => row.key === query.method)
   useEffect(() => {
-    if (selectedIndex >= 0) setPage(Math.floor(selectedIndex / PAGE_SIZE) + 1)
-  }, [selectedIndex])
+    if (selectedIndex >= 0) setPage(Math.floor(selectedIndex / pageSize) + 1)
+  }, [selectedIndex, pageSize])
   const reloadReview = () => {
     setReload((value) => value + 1)
     execution.reloadTestingSummary()
@@ -189,10 +190,8 @@ export default function DevRPCContractReview({ params, availableMethods, onFilte
       width: '33%',
       render: (_, row) => (
         <div className="erp-dev-integration__identity">
-          <Button type="link" id={`rpc-change-${row.key}`} aria-label="查看差异" onClick={(event) => { focus.remember(event.currentTarget); onOpenChange(row.key) }} aria-haspopup="dialog">{row.label || row.key}</Button>
-          {availableMethods.has(row.key) ? (
-            <Button type="link" id={`rpc-contract-${row.key}`} aria-label="查看合同" aria-haspopup="dialog" onClick={(event) => onOpenMethod(row.key, event.currentTarget)}><code>{row.key}</code></Button>
-          ) : <code>{row.key}</code>}
+          {row.label && <span>{row.label}</span>}
+          <code>{row.key}</code>
         </div>
       ),
     },
@@ -212,10 +211,7 @@ export default function DevRPCContractReview({ params, availableMethods, onFilte
   ]
   return (
     <section className="erp-dev-rpc-review" aria-label="本轮接口变更">
-      <div className="erp-dev-integration__filters erp-dev-rpc-review__heading">
-        <h2>本轮接口变更</h2>
-      </div>
-      <div className="erp-dev-integration__filters erp-dev-rpc-review__toolbar">
+      <WorkbenchToolbar surface className="erp-dev-rpc-review__toolbar" view={<h2>本轮接口变更</h2>}>
         <SearchInput
           className="erp-dev-rpc-review__search"
           aria-label="搜索接口合同变更"
@@ -224,24 +220,17 @@ export default function DevRPCContractReview({ params, availableMethods, onFilte
           allowClear
           onSearch={(contractQuery) => { setPage(1); onFilter({ contractQuery }) }}
         />
-        <div className="erp-dev-integration__filter">
-          <label htmlFor="interface-contract-range">比较范围</label>
-          <AppSelect
-            id="interface-contract-range"
-            presentation="compact"
-            aria-label="比较范围"
-            allowClear={false /* 不可清空：差异比较需要明确工作区或暂存快照。 */}
-            virtual={false}
-            value={query.range}
-            options={[
-              { value: 'worktree', label: 'HEAD → 工作区' },
-              { value: 'staged', label: 'HEAD → 暂存快照' },
-            ]}
-            onChange={(range) => { setPage(1); onFilter({ contractRange: range === 'worktree' ? '' : range, change: '' }) }}
-          />
-        </div>
-        <Button icon={<ReloadOutlined aria-hidden="true" />} loading={state.loading} onClick={reloadReview}>重新读取</Button>
-      </div>
+        <FixedFilterPicker
+          label="比较范围"
+          value={query.range}
+          options={[
+            { value: 'worktree', label: 'HEAD → 工作区' },
+            { value: 'staged', label: 'HEAD → 暂存快照' },
+          ]}
+          onChange={(range) => { setPage(1); onFilter({ contractRange: range === 'worktree' ? '' : range, change: '' }) }}
+        />
+        <DevPageRefresh label="重新读取接口变更" loading={state.loading} onClick={reloadReview} />
+      </WorkbenchToolbar>
       <WorkbenchSection className="erp-dev-integration__surface" title="合同变更与兼容性">
         {state.loading ? <p className="erp-dev-integration__surface-body" role="status">正在核对接口合同与执行回执…</p> : null}
         {state.error ? (
@@ -255,6 +244,7 @@ export default function DevRPCContractReview({ params, availableMethods, onFilte
             <EvidenceBreakdown
               key={query.range + search}
               label="按合同变化筛选"
+              onFilterChange={() => setPage(1)}
               rows={rows.map((row) => ({ ...row, group: row.kind }))}
               unit="个变更"
               groups={{
@@ -266,19 +256,23 @@ export default function DevRPCContractReview({ params, availableMethods, onFilte
             >
               {(visible) => (
                 <WorkbenchRecordList
-                  scope={JSON.stringify([query.range, search, page])}
+                  selectedKey={selected?.key}
                   rowKey="key"
                   actionLabel="查看变更内容"
-                  recordLabel={(row) => row.label || row.key}
+                  onRow={(row) => ({ id: `rpc-change-${row.key}` })}
                   onOpen={(row, trigger) => { focus.remember(trigger); onOpenChange(row.key) }}
-                  renderActions={(row) => (
-                    <Button disabled={!row || !availableMethods.has(row.key)} onClick={(event) => onOpenMethod(row.key, event.currentTarget)}>打开正式合同</Button>
-                  )}
                   columns={columns}
                   dataSource={visible}
                   scroll={{ x: 720 }}
                   emptyDescription={report.changes.length ? '没有匹配的接口变更' : stagedEmpty ? '暂无暂存的接口改动' : '本轮无接口合同变化'}
-                  pagination={{ current: Math.min(page, Math.max(1, Math.ceil(visible.length / PAGE_SIZE))), pageSize: PAGE_SIZE, showSizeChanger: false, hideOnSinglePage: true, onChange: setPage }}
+                  pagination={createBusinessTablePagination({
+                    pagination: { current: Math.min(page, Math.max(1, Math.ceil(visible.length / pageSize))), pageSize },
+                    total: visible.length,
+                    onChange: (next, size) => {
+                      setPage(next)
+                      setPageSize(size)
+                    },
+                  })}
                 />
               )}
             </EvidenceBreakdown>
@@ -293,8 +287,8 @@ export default function DevRPCContractReview({ params, availableMethods, onFilte
         ) : null}
       </WorkbenchSection>
       {report ? (
-        <details className="erp-dev-integration__materials" open={evidenceOpen} onToggle={(event) => setEvidenceOpen(event.currentTarget.open)}>
-          <summary>核验工具、样例回执与暂存来源</summary>
+        <section data-reading-group className="erp-dev-integration__materials">
+          <h3>核验工具、样例回执与暂存来源</h3>
           <div className="erp-dev-integration__materials-content">
             <div className="erp-dev-rpc-review__checks" aria-label="本轮合同检查">
               {report.checks.map((check) => (
@@ -329,9 +323,9 @@ export default function DevRPCContractReview({ params, availableMethods, onFilte
               />
             </section>
           </div>
-        </details>
+        </section>
       ) : null}
-      <AppDrawer
+      <AppPanel
         title={selected ? `${selected.label} · 合同差异` : '合同差异'}
         closable={{ placement: 'end', 'aria-label': '关闭合同差异' }}
         width="min(600px, 100vw)"
@@ -344,7 +338,7 @@ export default function DevRPCContractReview({ params, availableMethods, onFilte
           <div className="erp-dev-rpc-review__detail" aria-label={`${selected.label}变更详情`}>
             <div className="erp-dev-rpc-review__detail-heading">
               <code>{selected.key}</code>
-              {availableMethods.has(selected.key) ? <Button type="link" onClick={() => onOpenMethod(selected.key)}>查看正式合同</Button> : null}
+              {availableMethods.has(selected.key) ? <ToolbarButton onClick={() => onOpenMethod(selected.key)}>查看正式合同</ToolbarButton> : null}
             </div>
             <div className="erp-dev-rpc-review__diff">
               {selected.fields.length ? (
@@ -397,7 +391,7 @@ export default function DevRPCContractReview({ params, availableMethods, onFilte
             </div>
           </div>
         ) : null}
-      </AppDrawer>
+      </AppPanel>
     </section>
   )
 }

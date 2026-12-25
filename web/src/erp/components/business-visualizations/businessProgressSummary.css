@@ -371,8 +371,7 @@
   border-top: 1px solid var(--erp-border);
 }
 .erp-order-stage-heading,
-.erp-order-stage-toggle,
-.erp-order-quality-more,
+.erp-order-stage-summary,
 .erp-order-task-meta {
   display: flex;
   align-items: center;
@@ -383,43 +382,28 @@
   gap: 0;
   padding-inline: 10px 4px;
 }
-.erp-order-stage-toggle {
+.erp-order-stage-summary {
   flex: 1;
   min-height: 44px;
-  padding: 6px 0;
-  border: 0;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  padding-block: 6px;
 }
-.erp-order-stage-toggle > strong {
+.erp-order-stage-summary > strong {
   min-width: 3em;
   font-size: var(--erp-font-body);
 }
-.erp-order-stage-toggle > .anticon,
 .erp-order-stage-heading .erp-progress-metric-trigger,
 .erp-order-stage-kind,
-.erp-order-task-meta,
-.erp-order-quality-more {
+.erp-order-task-meta {
   color: var(--erp-text-muted);
 }
 .erp-progress-overview h3 .anticon {
   color: var(--erp-primary-strong);
 }
 
-.erp-order-stage-toggle:disabled {
-  cursor: default;
-}
-.erp-order-stage-toggle[aria-expanded='true'] > strong,
-.erp-order-stage-toggle:hover:not(:disabled) > strong {
-  color: var(--erp-primary-strong);
-}
 .erp-order-stage-kind {
   flex-shrink: 0;
 }
-.erp-order-stage-toggle .erp-progress-overview-track {
+.erp-order-stage-summary .erp-progress-overview-track {
   flex: 1;
   max-width: 160px;
 }
@@ -442,7 +426,7 @@
   color: var(--erp-visual-danger-text);
 }
 .erp-order-stage-body,
-.erp-order-stage-heading:has(.erp-order-stage-toggle[aria-expanded='true']),
+.erp-order-stage-heading,
 .erp-order-task-meta {
   background: var(--erp-surface-bg-soft);
 }
@@ -473,39 +457,15 @@
   background: var(--erp-table-header-bg);
   font-weight: 500;
 }
-.erp-order-quality-more,
 .erp-order-task-meta {
   justify-content: space-between;
   flex-wrap: wrap;
-  padding: 6px 0;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
 }
 .erp-order-inline .erp-progress-concern-row {
-  position: relative;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  padding: 8px 24px 8px 0;
-  cursor: pointer;
-  list-style: none;
-}
-.erp-order-inline summary.erp-progress-concern-row::-webkit-details-marker {
-  display: none;
-}
-.erp-order-inline summary.erp-progress-concern-row::after {
-  position: absolute;
-  right: 5px;
-  top: 15px;
-  width: 7px;
-  height: 7px;
-  content: '';
-  border-right: 1px solid var(--erp-text-muted);
-  border-bottom: 1px solid var(--erp-text-muted);
-  transform: rotate(45deg);
-}
-.erp-order-inline details[open] > summary.erp-progress-concern-row::after {
-  transform: rotate(225deg);
-}
-.erp-order-task-meta {
-  padding-inline: 8px;
-  overflow-wrap: anywhere;
+  padding-block: 8px;
 }
 .erp-order-task-list {
   padding: 10px;
@@ -518,10 +478,10 @@
   .erp-order-inline .erp-progress-concern-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .erp-order-stage-toggle {
+  .erp-order-stage-summary {
     gap: 6px;
   }
-  .erp-order-stage-toggle > strong {
+  .erp-order-stage-summary > strong {
     min-width: 2em;
   }
   .erp-order-stage-body {

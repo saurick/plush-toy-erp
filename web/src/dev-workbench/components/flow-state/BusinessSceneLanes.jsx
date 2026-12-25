@@ -1,20 +1,20 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react'
-import { Button } from 'antd'
-import { BranchesOutlined, TableOutlined, UserOutlined } from '@ant-design/icons'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import { BranchesOutlined, UserOutlined } from '@ant-design/icons'
+import DiagramNotationHelp from '@/common/components/diagram/DiagramNotationHelp.jsx'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import TableScrollRegion from '@/common/components/table/TableScrollRegion.jsx'
 import { PRODUCTION_SCENE, sceneLaneConnections, sceneResultSection } from '../../config/devBusinessScenes.mjs'
 import { scenePorts } from '../../config/devBusinessComposition.mjs'
-import { useWorkbenchDrawerFocus } from '../WorkbenchPattern.jsx'
+import { BpmnFlow } from './TaskSwimlanes.jsx'
 import './businessSceneLanes.css'
 
-function RoleMatrix({ scene, row, select, detailId }) {
+export function RoleMatrix({ scene, row, select, detailId }) {
   const sections = scene.routes.map((item) => [
     item,
     ...scene.branches.filter((branch) => branch.branch.at === item.key),
   ])
   return (
-    <TableScrollRegion className="erp-scene__scroll" role="region" tabIndex={0} aria-label="岗位与环节对照">
+    <TableScrollRegion useToolbar stickyHeader className="erp-scene__scroll" role="region" tabIndex={0} aria-label="岗位与环节对照">
       <table data-table-lines="fixed" className="erp-scene__grid erp-scene__lanes">
         <thead>
           <tr>
@@ -62,15 +62,8 @@ function RoleMatrix({ scene, row, select, detailId }) {
   )
 }
 
-function lanePath(source, target, review, kind) {
+function lanePath(source, target) {
   const turn = (source.right + target.left) / 2
-  if (review && kind !== 'branch') {
-    return {
-      d: `M${source.x} ${source.bottom}V${target.y}H${target.left}`,
-      x: (source.x + target.left - 7) / 2,
-      y: target.y - 8,
-    }
-  }
   if (Math.abs(source.y - target.y) < 1) {
     return {
       d: `M${source.right} ${source.y}H${target.left}`,
@@ -78,8 +71,7 @@ function lanePath(source, target, review, kind) {
       y: source.y - 8,
     }
   }
-  // Separate the manager's rejection from the applicant's withdrawal.
-  const end = target.y + (review ? 11 : 0)
+  const end = target.y
   return {
     d: `M${source.right} ${source.y}H${turn}V${end}H${target.left}`,
     x: turn,
@@ -88,7 +80,7 @@ function lanePath(source, target, review, kind) {
   }
 }
 
-function LanePaths({ links, plan, row }) {
+function LanePaths({ links, row }) {
   const svg = useRef(null)
   const marker = useId().replaceAll(':', '')
   const [paths, setPaths] = useState([])
@@ -114,7 +106,7 @@ function LanePaths({ links, plan, row }) {
       }
       setPaths(links.map((link) => ({
         ...link,
-        ...lanePath(boxes[link.from.id], boxes[link.to.id], plan, link.kind),
+        ...lanePath(boxes[link.from.id], boxes[link.to.id]),
       })))
     }
     measure()
@@ -122,7 +114,7 @@ function LanePaths({ links, plan, row }) {
     observer.observe(board)
     nodes.forEach((node) => observer.observe(node))
     return () => observer.disconnect()
-  }, [links, plan])
+  }, [links])
   return (
     <svg className="erp-scene__wires" ref={svg} aria-hidden="true">
       <defs>
@@ -142,10 +134,9 @@ function LanePaths({ links, plan, row }) {
   )
 }
 
-function LaneAction({ scene, section, action, row, plan, select, detailId, composition, column }) {
-  const reviewAction = plan && Object.keys(plan).find((key) => plan[key] === action)
+function LaneAction({ scene, section, action, row, select, detailId, composition, column }) {
   const target = sceneResultSection(scene, section, action, composition)
-  const result = target && scenePorts(composition, action, section.check)[1]
+  const result = target && scenePorts(composition, action)[1]
   return (
     <div className="erp-lanes__node" style={{ '--lane-column': column }}>
       <button
@@ -155,7 +146,6 @@ function LaneAction({ scene, section, action, row, plan, select, detailId, compo
         aria-pressed={action === row}
         aria-controls={detailId}
         data-lane-id={action.id}
-        data-review-action={reviewAction}
         onClick={() => select(section, action)}
       >
         <span>{section.rows.indexOf(action) + 1}</span>
@@ -171,65 +161,54 @@ function LaneAction({ scene, section, action, row, plan, select, detailId, compo
 }
 
 export default function BusinessSceneLanes({ scene, section, row, select, composition, detailId, group }) {
-  const [open, setOpen] = useState(false)
   const summaryId = useId()
-  const focus = useWorkbenchDrawerFocus()
-  const openMatrix = (event) => {
-    focus.remember(event.currentTarget)
-    setOpen(true)
-  }
-  const closeMatrix = () => {
-    focus.close()
-    setOpen(false)
-  }
-  const production = scene.key === PRODUCTION_SCENE && !section.check
-  const current = section.branch?.at || section.key
-  const branches = scene.branches.filter((item) => item.branch.at === current)
+  const production = scene.key === PRODUCTION_SCENE
   const { lanes, plan, previous, next, visible } = group
   const links = production ? sceneLaneConnections(group, composition) : []
   const number = (action) => section.rows.indexOf(action) + 1
   const summary = links.map(({ from, to, label }) => `${number(from)} → ${number(to)} ${label}`).join(' · ')
-  const columns = plan ? 3 : visible.length
-  function columnFor(action) {
-    if (!links.length) return undefined
-    if (action === plan?.declined) return 3
-    return visible.indexOf(action) + 1
+  // 场景中的审批片段有正式办理顺序。其余矩阵还包含业务对象、过账和纠正，保留原有关系。
+  if (production && (plan || section.key === 'exception')) {
+    const model = {
+      key: section.key,
+      nodes: visible.map((action) => ({
+        key: action.id,
+        label: action.label,
+        kind: action === plan?.declined ? 'end' : 'user',
+        role: lanes.find((lane) => lane.actions.includes(action)).roles.join('、'),
+      })),
+      edges: links.map(({ from, to, label }) => ({ from: from.id, to: to.id, label })),
+    }
+    return (
+      <section className="erp-lanes" aria-label="环节交接" data-approval-stage={section.key}>
+        <BpmnFlow
+          inline
+          label={`${section.title}岗位泳道`}
+          model={model}
+          selectedKey={row.id}
+          onSelect={(key) => select(section, visible.find((action) => action.id === key))}
+        />
+      </section>
+    )
   }
-  const scope = section.check ? '校验情形' : production ? '生产环节' : '业务对象'
-  const matrixTitle = section.check ? '校验情形岗位分工' : '全链岗位分工'
+  const columns = visible.length
   return (
-    <section className="erp-lanes" aria-label="岗位与环节对照">
-      <div className="erp-lanes__routes" role="group" aria-label={scope} data-mainline={production || undefined}>
-        {scene.routes.map((item) => (
-          <button type="button" key={item.key} aria-label={item.title} aria-pressed={item.key === current} onClick={() => select(item)}>
-            {item.title}
-          </button>
-        ))}
-      </div>
+    <section className="erp-lanes" aria-label="环节交接">
       <div className="erp-lanes__heading">
-        <strong>{section.title}</strong>
-        <span>{section.hint}</span>
-        {branches.filter((item) => item !== section).map((item) => (
-          <Button key={item.key} type="link" size="small" icon={<BranchesOutlined aria-hidden />} onClick={() => select(item)}>
-            {item.title}
-          </Button>
-        ))}
-        {previous && <Button size="small" onClick={() => select(section, previous)}>上一组动作</Button>}
-        {next && <Button size="small" onClick={() => select(section, next)}>下一组动作</Button>}
-        <Button type="link" size="small" aria-haspopup="dialog" icon={<TableOutlined aria-hidden />} onClick={openMatrix}>
-          {matrixTitle}
-        </Button>
+        <strong>{section.title} · 岗位交接</strong>
+        <DiagramNotationHelp notation="association" />
+        {previous && <ToolbarButton onClick={() => select(section, previous)}>上一组动作</ToolbarButton>}
+        {next && <ToolbarButton onClick={() => select(section, next)}>下一组动作</ToolbarButton>}
       </div>
       <div
         className="erp-lanes__board"
         role="group"
         aria-label={`${section.title}岗位泳道`}
         aria-describedby={summary ? summaryId : undefined}
-        data-review={plan ? true : undefined}
         data-four={columns === 4 || undefined}
         data-connections={links.length || undefined}
       >
-        {links.length > 0 && <LanePaths links={links} plan={plan} row={row} />}
+        {links.length > 0 && <LanePaths links={links} row={row} />}
         {lanes.map(({ roles, actions }) => (
           <div className="erp-lanes__lane" key={roles.join('、')} data-system={roles[0] === '系统' || undefined}>
             <strong><UserOutlined aria-hidden />{roles.join('、')}</strong>
@@ -237,31 +216,15 @@ export default function BusinessSceneLanes({ scene, section, row, select, compos
               {actions.map((action) => (
                 <LaneAction
                   key={action.id}
-                  column={columnFor(action)}
-                  {...{ scene, section, action, row, plan, select, detailId, composition }}
+                  column={links.length ? visible.indexOf(action) + 1 : undefined}
+                  {...{ scene, section, action, row, select, detailId, composition }}
                 />
               ))}
             </div>
           </div>
         ))}
         {summary && <div id={summaryId} className="erp-lanes__paths">{summary}</div>}
-        {section.check && <div className="erp-lanes__outcome">{row.result}</div>}
       </div>
-      <AppDrawer title={matrixTitle} open={open} onClose={closeMatrix} afterOpenChange={focus.afterOpenChange} width="min(1500px, 96vw)">
-        {open && (
-          <div className="erp-scene">
-            <RoleMatrix
-              scene={scene}
-              row={row}
-              detailId={detailId}
-              select={(item, action) => {
-                select(item, action)
-                closeMatrix()
-              }}
-            />
-          </div>
-        )}
-      </AppDrawer>
     </section>
   )
 }

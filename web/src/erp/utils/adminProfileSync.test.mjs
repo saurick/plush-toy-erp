@@ -562,7 +562,7 @@ test('adminProfileSync: 本地桌面预览可使用同客户内置投影但不�
     allowedMenuPaths: ['/erp/dashboard'],
     visibleSections: [
       {
-        title: '工作台',
+        title: '工作概览',
         items: [{ key: 'global-dashboard', path: '/erp/dashboard' }],
       },
     ],

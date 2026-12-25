@@ -1865,6 +1865,7 @@ export async function installFactRpcMocks(page, context) {
 
     let data = {}
     switch (method) {
+      case 'list_quality_worklist':
       case 'list_quality_inspections':
         {
           const keyword = String(params.keyword || '')
@@ -1878,7 +1879,7 @@ export async function installFactRpcMocks(page, context) {
             .join(' ')
             .toLowerCase()
           const qualityInspections =
-            keyword && !haystack.includes(keyword) ? [] : [qualityInspection]
+            (params.inspection_group && !['ALL', 'INCOMING'].includes(params.inspection_group)) || (keyword && !haystack.includes(keyword)) ? [] : [qualityInspection]
           data = stylePaginatedRpcData(
             qualityInspections,
             'quality_inspections',
@@ -2307,6 +2308,9 @@ stock_count: 1,
             blocked: 0,
             undated: 0,
             unlinked: 0,
+            ...(body.params?.display === 'lines' ? {
+              delivery: { closed: 0, unknown: 0, delivered: 0 },
+            } : {}),
           },
           snapshot_at: new Date().toISOString(),
           access: { sales: true, production: true, tasks: true, wip: true },
@@ -2540,7 +2544,7 @@ stock_count: 1,
           !Number.isSafeInteger(offset) ||
           offset < 0
         ) {
-          fail('工作台查询条件有误')
+          fail('工作概览查询条件有误')
           break
         }
         const snapshotAt = Number(nowUnix())

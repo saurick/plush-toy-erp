@@ -503,7 +503,7 @@ test("exception-flow task search follows the current page placeholder contract",
   assert.match(dashboardSource, /'data-task-id': task\.id/u);
   assert.match(dashboardSource, /'data-task-code': task\.task_code/u);
   assert.match(runnerSource, /button\[data-task-entry\]/u);
-  assert.doesNotMatch(runnerSource, /erp-task-board-card|erp-task-card__open/u);
+  assert.doesNotMatch(runnerSource, /erp-task-board-card|erp-task-card__open|erp-business-card__open/u);
 });
 
 function validArgs(...extra) {

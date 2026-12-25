@@ -56,16 +56,15 @@ test('customer preview shows the complete primary lists and opens the requested 
     assert.equal(prints.querySelectorAll('tbody tr').length, overview.printTemplateSummary.templates.length)
     assert.equal(prints.querySelectorAll('section').length, 0)
     for (const template of overview.printTemplateSummary.templates) {
-      const option = prints.querySelector(`button[aria-label="${template.title}字段依据"]`)
-      assert(Boolean(option))
-      const row = option.closest('tr')
+      const row = prints.querySelector(`tr[data-row-action][title="${template.title}字段依据"]`)
+      assert(Boolean(row))
       for (const value of [template.title, template.category, statusText(template.readiness), template.fieldTruthCountLabel, template.fieldRequirementCountLabel, template.factBoundaryLabel]) {
         assert(row.textContent.includes(value), `template summary retained: ${value}`)
       }
-      await act(() => option.click())
+      await act(() => row.click())
       const detail = document.querySelector(`section[aria-label="${template.title}字段依据"]`)
       assert(Boolean(detail))
-      assert.equal(option.getAttribute('aria-haspopup'), 'dialog')
+      assert.equal(row.getAttribute('aria-haspopup'), 'dialog')
       assert.equal(prints.querySelectorAll('section').length, 0)
       assert(detail.parentElement.textContent.includes(template.templateKeyLabel))
       for (const value of template.fieldTruth) {

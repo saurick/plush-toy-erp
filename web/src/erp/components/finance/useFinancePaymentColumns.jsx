@@ -6,6 +6,7 @@ import { FinanceAllocationStatus, FinanceAdjustmentDirection, FinancePaymentKind
 import { formatUnixDateTime } from '../../utils/masterDataOrderView.mjs'
 
 import {
+  paymentKindLabel,
   paymentStatus,
   paymentStatusLabel,
   creditStatusLabel,
@@ -60,18 +61,8 @@ export default function useFinancePaymentColumns({ customers, suppliers }) {
         title: '款项用途',
         dataIndex: 'kind',
         width: 150,
-        render: (value) =>
-          ({
-            SETTLEMENT: '结算款',
-            ADVANCE: '订单预收 / 预付',
-            REFUND: '实际退款',
-          })[value] || '用途待核对',
-        exportValue: (row) =>
-          ({
-            SETTLEMENT: '结算款',
-            ADVANCE: '订单预收 / 预付',
-            REFUND: '实际退款',
-          })[row.kind] || (row.kind ? '用途待核对' : ''),
+        render: (value) => paymentKindLabel(value),
+        exportValue: (row) => paymentKindLabel(row.kind, ''),
       },
       {
         defaultPriority: 66,

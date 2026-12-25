@@ -206,7 +206,7 @@ test("trial role docs cover all current role demo accounts and mobile task paths
   );
   assertIncludes(
     trialBrowserSmoke,
-    "'工作台'",
+    "'工作概览'",
     "trial browser smoke admin forbidden business menus",
   );
   assertIncludes(

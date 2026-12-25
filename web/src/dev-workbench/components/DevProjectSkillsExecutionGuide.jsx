@@ -1,10 +1,13 @@
 import React, { useCallback, useId, useMemo } from 'react'
-import { Button, Typography } from 'antd'
-import { Link } from 'react-router-dom'
+import { Typography } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { DevReferenceLink } from './DevReadingNavigation.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
+import { bpmnSymbolTypes } from './flow-state/BpmnLegend.jsx'
+import { bpmnPathTypes } from '../config/devBpmn.mjs'
 import WorkbenchMarkdown from './WorkbenchMarkdown.jsx'
-import { buildProjectSkillReadingChart, PROJECT_SKILL_STEP_FIELDS, resolveProjectSkillRoute } from '../config/devProjectSkills.mjs'
+import { buildProjectSkillDiagram, PROJECT_SKILL_STEP_FIELDS, resolveProjectSkillRoute } from '../config/devProjectSkills.mjs'
 import { buildDevDocsLocation, resolveDevDocsReaderHref } from '../pages/devDocsNavigation.mjs'
 
 const { Text } = Typography
@@ -13,13 +16,26 @@ export default function DevProjectSkillsExecutionGuide({
   topic, sourcePath, route, stepId, onChange, onGraphStatus,
 }) {
   const stepPanelId = useId()
-  const readingChart = useMemo(() => buildProjectSkillReadingChart(topic), [topic])
-  const labels = new Map(topic.nodes.map(({ id, label }) => [id, label]))
+  const { chart, nodes, edges, notation } = useMemo(() => buildProjectSkillDiagram(topic), [topic])
+  const legend = useMemo(() => ({
+    scope: `skill_${sourcePath}_${topic.id}`,
+    nodes,
+    edges,
+    notation,
+    pathTypes: bpmnPathTypes,
+    symbolTypes: bpmnSymbolTypes,
+    // 先给画布和图例留出并排空间，详情开合不切换图例布局。
+    minPlotWidth: 520,
+  }), [sourcePath, topic.id, nodes, edges, notation])
+  const labels = new Map(nodes.map(({ id, label }) => [id, label]))
   const note = topic.nodes.find(({ id }) => id === stepId)
   const endpoint = route.path.at(-1)
   const graphStatus = useCallback((value) => onGraphStatus(sourcePath, topic, value), [onGraphStatus, sourcePath, topic])
 
   const activeEdges = new Set(route.edges.map(({ key }) => key))
+  for (const edge of edges) {
+    if (!edge.sourceStep && (edge.to === topic.entry || route.path.includes(edge.from))) activeEdges.add(edge.key)
+  }
   const select = (id) => {
     const index = route.decisions.findIndex(({ options }) => options.some((option) => option.key === id))
     if (index < 0) {
@@ -46,42 +62,42 @@ export default function DevProjectSkillsExecutionGuide({
       className="erp-dev-skills__reader"
       resizable
       resizeRight
+      active
       label="调整执行步骤详情宽度"
       controls={stepPanelId}
       storageKey="plush_dev_skill_step_width"
       initial={(width) => Math.min(360, Math.max(280, width * 0.24))}
       min={240}
       max={560}
-      minOther={520}
-      stackAt={800}
+      minOther={760}
+      stackAt={0}
     >
       <section className="erp-dev-skills__flow-chart" aria-label="执行流程">
         <DiagramViewer
-          chart={readingChart}
+          chart={chart}
+          notation={notation}
+          connectionLegend={legend}
           label="Skill 执行流程"
-          heading={(
-            <div className="erp-dev-skills__legend">
-              <span data-wire="condition">条件分支</span>
-              {readingChart.includes('diagramReturnWire') ? <span data-wire="return">回接复核</span> : null}
-              {route.choices.length ? (
-                <Button size="small" type="link" onClick={() => onChange({ choices: [], step: topic.entry })}>清除选择</Button>
-              ) : null}
-            </div>
-          )}
+          toolbarAction={route.choices.length ? (
+            <ToolbarButton size="small" onClick={() => onChange({ choices: [], step: topic.entry })}>重置路线</ToolbarButton>
+          ) : null}
           flowchartHtmlLabels={false}
           showSourceOnError={false}
           nativeSize
           preserveReadingZoom
-          interactiveNodes={topic.nodes.map((node) => ({
+          interactiveNodes={nodes.filter((node) => node.symbol === 'task').map((node) => ({
             ...node,
             data: {
+              'graph-node': node.id,
               'skill-route': route.path.includes(node.id) ? 'active' : 'alternative',
               'skill-route-end': node.id === endpoint ? route.outcome : undefined,
             },
           }))}
-          interactiveEdges={topic.edges.map((edge) => ({
+          interactiveEdges={edges.map((edge) => ({
             ...edge,
-            ...(edge.condition && branches.has(edge.from) ? {
+            active: activeEdges.has(edge.key),
+            label: `查看连线：${labels.get(edge.from)} → ${labels.get(edge.to)}${edge.condition ? `（${edge.condition}）` : ''}`,
+            ...(edge.condition && branches.has(edge.sourceStep) ? {
               label: edge.condition,
               description: `转到「${labels.get(edge.to)}」`,
               selectId: edge.key,
@@ -97,8 +113,8 @@ export default function DevProjectSkillsExecutionGuide({
         <div className="erp-dev-skills__section-head">
           <h3>{note.label}</h3>
           {hint ? <Text type="warning">{hint}</Text> : null}
-          {returning ? <Button size="small" onClick={revisit}>重新判断</Button> : null}
-          <Link to={buildDevDocsLocation({ path: sourcePath, headingId: note.headingId })}>原文依据</Link>
+          {returning ? <ToolbarButton onClick={revisit}>重新判断</ToolbarButton> : null}
+          <DevReferenceLink to={buildDevDocsLocation({ path: sourcePath, headingId: note.headingId })}>原文依据</DevReferenceLink>
         </div>
         <dl>
           {PROJECT_SKILL_STEP_FIELDS.map((field) => (

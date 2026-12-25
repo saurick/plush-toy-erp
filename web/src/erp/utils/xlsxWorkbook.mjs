@@ -733,3 +733,16 @@ export async function readTemplateRows(input, titles) {
   }
   return rows
 }
+
+// 仅核对 OOXML 包的主文档类型，复用导入器的路径、解压预算和校验和检查。
+export async function matchesOfficeDocument(input, extension) {
+  const zip = parseZip(input)
+  const word = extension === '.docx'
+  const main = word ? 'word/document.xml' : 'xl/workbook.xml'
+  const type = word ? 'wordprocessingml.document' : 'spreadsheetml.sheet'
+  if (!zip.entries.has(main) || [...zip.entries.keys()].some((name) => /vbaproject\.bin$/iu.test(name))) return false
+  const types = await readZipText(zip, '[Content_Types].xml')
+  if (!types.includes(`application/vnd.openxmlformats-officedocument.${type}.main+xml`)) return false
+  const xml = await readZipText(zip, main)
+  return word ? /<document[\s>]/u.test(xml) : /<workbook[\s>]/u.test(xml)
+}

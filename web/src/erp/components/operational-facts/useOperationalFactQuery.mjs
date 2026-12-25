@@ -61,6 +61,7 @@ export function useOperationalFactQuery({
 
   const [keyword, setKeyword] = useBusinessPageState('keyword', '')
 
+  const [recordKind, setRecordKind] = useBusinessPageState('recordKind', '')
   const [statusFilter, setStatusFilter] = useBusinessPageState(
     'statusFilter',
     ''
@@ -233,6 +234,13 @@ export function useOperationalFactQuery({
     [currentActiveKey, setPaginationByKey]
   )
 
+  const classification = !routeFactID && !(routeSourceID && routeSourceType) && (
+    currentActiveKey === 'production' && !activeConfig.listParams?.fact_type
+      ? 'fact_type'
+      : currentActiveKey === 'finance' && activeConfig.listParams?.fact_type === 'PAYABLE'
+        ? 'source_type' : ''
+  )
+
   const routeListParamsForKey = useCallback(
     (key) => {
       if (['shipments', 'reservations'].includes(key) && routeSalesOrderID) {
@@ -254,9 +262,9 @@ export function useOperationalFactQuery({
           source_id: routeSourceID,
         }
       }
-      return {}
+      return key === currentActiveKey && classification && recordKind ? { [classification]: recordKind } : {}
     },
-    [routeSalesOrderID, routeSourceID, routeSourceType]
+    [routeSalesOrderID, routeSourceID, routeSourceType, classification, currentActiveKey, recordKind]
   )
 
   const loadRows = useCallback(
@@ -494,6 +502,7 @@ export function useOperationalFactQuery({
   )
 
   const clearFilters = useCallback((searchKeyword = linkedKeyword || keyword) => {
+    setRecordKind('')
     if (!['finance', 'production', 'reservations'].includes(currentActiveKey)) setStatusFilter('')
     setDateFieldByKey((prev) => ({
       ...prev,
@@ -519,12 +528,16 @@ export function useOperationalFactQuery({
     currentActiveKey,
     setStatusFilter,
     setDateFieldByKey,
+    setRecordKind,
     setDateRangeByKey,
   ])
   return {
     setActiveKey,
     keyword,
     setKeyword,
+    classification,
+    recordKind,
+    setRecordKind,
     statusFilter,
     setStatusFilter,
     setDateFieldByKey,

@@ -48,6 +48,12 @@ const statusLabels = {
   attachments_pending: '订单已保存，图片待处理',
 }
 
+// setFieldsValue（例如换客户后带入付款条件）不触发 onFieldsChange。
+function ReviewChanges({ values, schedule }) {
+  useLayoutEffect(schedule, [values, schedule])
+  return null
+}
+
 export default function SalesOrderBatchImportEditor({
   drafts,
   customers,
@@ -80,10 +86,7 @@ export default function SalesOrderBatchImportEditor({
   const switchingRef = useRef(false)
   const [contacts, setContacts] = useState([])
   const customerID = Form.useWatch('customer_id', form)
-  const watchedValues = Form.useWatch((values) => values, {
-    form,
-    preserve: true,
-  })
+  const reviewFrame = useRef(null)
   const payment = useSalesOrderPaymentReview({ customers, form })
   const { rememberPaymentCondition } = payment
   const current = entries[index]
@@ -116,22 +119,44 @@ export default function SalesOrderBatchImportEditor({
     const entry = next[index]
     if (entry.savedOrder || entry.uncertainOrder) return
     const values = form.getFieldsValue(true)
-    const edited =
+    const edited = entry.status === 'failed' &&
       businessFormSnapshot(values) !== businessFormSnapshot(entry.values)
     next[index] = {
       ...entry,
       values,
       formErrors: form.getFieldsError().filter((field) => field.errors.length),
-      ...(edited && entry.status === 'failed'
+      ...(edited
         ? { status: 'pending', errors: [] }
         : {}),
     }
-    updateEntries(reviewSalesOrderImportEntries(next, { customers, units }))
-  }, [customers, form, index, units, updateEntries])
+    const reviewed = reviewSalesOrderImportEntries(next, { customers, units })
+    // 表单持有逐键新值。只有导航、错误或明细数改变时才刷新整个批次界面。
+    const visibleChange = reviewed.some((item, position) => {
+      const previous = entriesRef.current[position]
+      return previous.status !== item.status || previous.values.order_no !== item.values.order_no ||
+        previous.values.items.length !== item.values.items.length ||
+        previous.errors.length !== item.errors.length ||
+        item.errors.some((message, i) => message !== previous.errors[i])
+    })
+    entriesRef.current = reviewed
+    if (visibleChange) setEntries(reviewed)
+  }, [customers, form, index, units])
 
-  useEffect(() => {
-    refreshReview()
-  }, [watchedValues, refreshReview])
+  // 同一次编辑会分别发出值、校验中和校验结束通知。切单与保存由 capture 同步读回，不等待预览。
+  const scheduleReview = useCallback(() => {
+    if (reviewFrame.current !== null || savingRef.current || switchingRef.current) return
+    reviewFrame.current = requestAnimationFrame(() => {
+      reviewFrame.current = null
+      refreshReview()
+    })
+  }, [refreshReview])
+  useLayoutEffect(() => {
+    scheduleReview()
+    return () => {
+      cancelAnimationFrame(reviewFrame.current)
+      reviewFrame.current = null
+    }
+  }, [scheduleReview])
 
   useEffect(() => {
     let active = true
@@ -304,6 +329,7 @@ export default function SalesOrderBatchImportEditor({
       validateOnSave={false}
       title="批量导入销售订单"
       confirmLoading={saving}
+      baselineKey={completed === entries.length}
       hasChanges={completed < entries.length}
       readOnly={completed === entries.length}
       okText={submitLabel}
@@ -376,8 +402,11 @@ export default function SalesOrderBatchImportEditor({
         layout="vertical"
         className="erp-business-action-form"
         disabled={locked}
-        onFieldsChange={refreshReview}
+        onFieldsChange={scheduleReview}
       >
+        <Form.Item noStyle shouldUpdate={(before, after) => before !== after}>
+          {() => <ReviewChanges values={form.getFieldsValue(true)} schedule={scheduleReview} />}
+        </Form.Item>
         <SalesOrderFormFields
           itemsSection={
             <BusinessFormSection title="订货明细" showHeading={false}>

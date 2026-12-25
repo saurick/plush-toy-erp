@@ -920,6 +920,12 @@ test('summary coalesces concurrent reads, caches route remounts, and supports an
     summaryTtlMs: 60_000,
   })
 
+  const records = await service.summary({ recordsOnly: true })
+  assert.equal(records.kind, 'plush.dev-data-preparation-records')
+  assert.equal(records.target, null)
+  assert.equal(calls.length, 0, '历史查询不调用目标预检或造数命令')
+  assert.throws(() => validateDevDataPreparationSummary(records))
+  assert.equal(validateDevDataPreparationSummary(records, { recordsOnly: true }), records)
   const [left, right] = await Promise.all([
     service.summary(),
     service.summary(),

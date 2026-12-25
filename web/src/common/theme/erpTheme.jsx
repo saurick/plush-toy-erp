@@ -1,6 +1,7 @@
 import React, {
   useCallback,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -15,6 +16,7 @@ import {
   getToken,
   persistAdminERPPreferences,
 } from '@/common/auth/auth'
+import { layoutVariables } from './erpLayoutSpacing.mjs'
 import { setERPAppearance } from '../api/erpPreferenceApi.mjs'
 import {
   ERP_THEME_MODE,
@@ -146,6 +148,14 @@ function cacheAccountAppearance(session, value) {
 }
 
 export function ERPThemeProvider({ children, browserStorageKey = '' }) {
+  useInsertionEffect(() => {
+    const { style } = document.documentElement
+    for (const [name, value] of Object.entries(layoutVariables)) style.setProperty(name, value)
+    return () => {
+      for (const name of Object.keys(layoutVariables)) style.removeProperty(name)
+    }
+  }, [])
+
   return (
     <ERPThemeState key={browserStorageKey} browserStorageKey={browserStorageKey}>
       {children}

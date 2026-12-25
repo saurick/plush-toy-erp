@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button, Input, Space } from 'antd'
 import { Link } from 'react-router-dom'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { listFinanceFacts } from '@/common/api/financeReadApi.mjs'
 import { listWorkflowTaskEvents, listWorkflowTasks } from '@/common/api/workflowReadApi.mjs'
 import { AUTH_SESSION_CHANGED_EVENT, getLoginPath, getToken } from '@/common/auth/auth'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { BUSINESS_ROUTE_PATHS } from '@/common/consts/businessRoutePaths.mjs'
 import { getWorkflowTaskEventStatusLabel } from '@/common/consts/workflowTaskStatusLabels.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
@@ -78,13 +79,12 @@ function TaskEvidence({ result }) {
   )
 }
 
-function InventoryEvidence({ result, receipt }) {
+function InventoryEvidence({ result }) {
   if (result.status === 'rejected') return errorText(result.reason, '读取入库流水')
   const { rows, total } = result.value
   if (!total) return '当前账号未读到该收货单的入库流水。'
   return (
     <>
-      <ERPLink to={erpLink(BUSINESS_ROUTE_PATHS.inventory, { view: 'txns', source_type: SOURCE, source_id: receipt.id })}>打开库存变动记录</ERPLink>
       <ul>
         {rows.map((row) => <li key={row.id}>流水 #{row.id} · 收货行 #{row.source_line_id} · 入库数量 {row.quantity}</li>)}
       </ul>
@@ -178,7 +178,7 @@ export default function PurchaseChainReceiptReadback({ open, onClose, onAfterOpe
     new URL(BUSINESS_ROUTE_PATHS.purchaseReceipts, window.location.origin), erpPort,
   ) : ''
   return (
-    <AppDrawer
+    <AppPanel
       title="核对同一张收货单"
       open={open}
       width="min(640px, 100vw)"
@@ -191,8 +191,8 @@ export default function PurchaseChainReceiptReadback({ open, onClose, onAfterOpe
           {erpReceipts ? (
             <>
               <Space wrap>
-                <Button href={erpReceipts} target="_blank" rel="noopener noreferrer">打开 ERP 采购入库</Button>
-                <Button href={erpExplorer} target="_blank" rel="noopener noreferrer">在 ERP 开发站核对</Button>
+                <ToolbarButton href={erpReceipts} target="_blank" rel="noopener noreferrer">打开 ERP 采购入库</ToolbarButton>
+                <ToolbarButton href={erpExplorer} target="_blank" rel="noopener noreferrer">在 ERP 开发站核对</ToolbarButton>
               </Space>
               <p>在已登录的 ERP 开发站按当前账号权限核对关联记录。</p>
             </>
@@ -224,23 +224,37 @@ export default function PurchaseChainReceiptReadback({ open, onClose, onAfterOpe
         </form>
       )}
       {readback.status === 'loading' ? <p role="status">正在核对收货单及关联记录…</p> : null}
-      {readback.status === 'login' ? <p role="alert"><ERPLink to={getLoginPath()}>请先登录 ERP</ERPLink>，再核对当前账号可见的收货单。</p> : null}
+      {readback.status === 'login' ? (
+        <Space wrap role="alert">
+          <span>登录后可核对当前账号可见的收货单。</span>
+          <ToolbarButton href={getLoginPath()} target="_blank" rel="noopener noreferrer">请先登录 ERP</ToolbarButton>
+        </Space>
+      ) : null}
       {readback.status === 'error' ? <p role="alert">{readback.message}</p> : null}
       {receipt ? (
         <section className="erp-dev-reading-section" aria-label="同单读回">
           <h3>{receipt.receipt_no}</h3>
+          <Space wrap role="group" aria-label="收货单原始记录">
+            <ToolbarButton href={erpLink(BUSINESS_ROUTE_PATHS.purchaseReceipts, { receipt_id: receipt.id })} target="_blank" rel="noopener noreferrer">
+              打开采购入库单 #{receipt.id}
+            </ToolbarButton>
+            {evidence.inventory.status === 'fulfilled' && evidence.inventory.value.total > 0 && (
+              <ToolbarButton href={erpLink(BUSINESS_ROUTE_PATHS.inventory, { view: 'txns', source_type: SOURCE, source_id: receipt.id })} target="_blank" rel="noopener noreferrer">
+                打开库存变动记录
+              </ToolbarButton>
+            )}
+          </Space>
           <WorkbenchFacts
             items={[
-              { label: '来源单据', value: <ERPLink to={erpLink(BUSINESS_ROUTE_PATHS.purchaseReceipts, { receipt_id: receipt.id })}>打开采购入库单 #{receipt.id}</ERPLink> },
               { label: '逐行处理', value: `已入库 ${receipt.posted_lines} 行 · 待办结 ${receipt.pending_inbound_lines} 行` },
               { label: '仓库待办', value: <TaskEvidence result={evidence.warehouse} /> },
-              { label: '入库流水', value: <InventoryEvidence result={evidence.inventory} receipt={receipt} /> },
+              { label: '入库流水', value: <InventoryEvidence result={evidence.inventory} /> },
               { label: '财务待办', value: <TaskEvidence result={evidence.finance} /> },
               { label: '应付记录', value: <PayableEvidence result={evidence.payable} receipt={receipt} /> },
             ]}
           />
         </section>
       ) : null}
-    </AppDrawer>
+    </AppPanel>
   )
 }

@@ -9,6 +9,7 @@ import (
 const (
 	BusinessAuditSource     = "business"
 	AuditAttachmentDownload = "attachment.download"
+	AuditBOMUsageExport     = "bom.export_usage"
 	AuditSalesExport        = "sales_order.export"
 )
 
@@ -273,6 +274,12 @@ func (uc *AdminManageUsecase) RecordSensitiveRead(ctx context.Context, admin *Ad
 		}
 		target["type"] = "attachment"
 		target["name"] = "附件原件"
+	case AuditBOMUsageExport:
+		if id != 0 || count < 0 {
+			return ErrBadParam
+		}
+		target["type"] = "bom_usage_export"
+		target["name"] = "BOM 用料明细"
 	case AuditSalesExport:
 		if id < 0 || count < 0 {
 			return ErrBadParam

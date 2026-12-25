@@ -11,7 +11,6 @@ import React, { useId, useState } from 'react'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
-import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import Table from '@/common/components/table/AppTable'
 import { tableColumnsMinimumWidth } from '@/common/components/table/tableColumns.mjs'
 import BusinessCellStack from '../business-list/BusinessCellStack.jsx'
@@ -25,7 +24,7 @@ import {
   getPermissionPageEntry,
   groupPermissionPages,
 } from '../../utils/permissionNavigation.mjs'
-import { warehouseScopeModes } from './permissionCenterModel.mjs'
+import { sensitiveFieldGroups, warehouseScopeModes } from './permissionCenterModel.mjs'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 
 const ROLE_PAGE_ACCESS_FILTERS = {
@@ -474,28 +473,6 @@ function DataScopeOverview({
 
 function SensitiveFieldOverview({ permissionKeys = [], onLocate, permissionDetailMap }) {
   const selected = new Set(normalizeStringList(permissionKeys))
-  const groups = [
-    [
-      PermissionCode.FIELD_PARTY_PRIVATE_READ,
-      '客商隐私',
-      '电话、地址、税号和账户',
-    ],
-    [
-      PermissionCode.FIELD_SALES_COMMERCIAL_READ,
-      '销售商业',
-      '销售单价、折扣和金额',
-    ],
-    [
-      PermissionCode.FIELD_PROCUREMENT_COMMERCIAL_READ,
-      '采购商业',
-      '采购与委外单价、折扣和金额',
-    ],
-    [
-      PermissionCode.FIELD_FINANCE_SETTLEMENT_READ,
-      '财务结算',
-      '应收、应付、发票、核销和结算账户',
-    ],
-  ]
   const columns = [
     {
       title: '字段范围',
@@ -537,7 +514,7 @@ function SensitiveFieldOverview({ permissionKeys = [], onLocate, permissionDetai
         pagination={false}
         tableLayout="fixed"
         columns={columns}
-        dataSource={groups.map(([key, label, description]) => ({ key, label, description }))}
+        dataSource={sensitiveFieldGroups}
       />
     </>
   )

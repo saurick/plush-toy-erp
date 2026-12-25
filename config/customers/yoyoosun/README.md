@@ -40,7 +40,7 @@
   - 九个业务角色的客户 entitlement 均包含通用审批与退回能力上限，但这不授予跨池办理。当前正式三类审批默认由销售、采购、财务分别主办，老板只作 `escalation/300`；最终办理仍要求 active/stored revision、精确责任池成员、owner / assignee、状态、version 和幂等同时满足。
   - 字段投影只发布 `customers.default`、`suppliers.default`、`sales_orders.default` 的列表 / CSV 列 `visible`。当前是 Product Core 的 `visible=true` 默认值，没有永绅专属隐藏，也不控制表单 label / editable / required；详见 `docs/customers/yoyoosun/客户配置草案.md` 的配置投影边界。
   - 打印默认值只覆盖采购合同、加工合同的买方 / 委托方抬头，供应商 / 加工方和明细继续来自业务快照。
-  - Dry Run 不写数据库。工作台只读核对已有报告与目标配置。正式发布仍需 release readiness，rollback 只回滚配置 revision，不回滚业务数据或数据库备份。
+  - Dry Run 不写数据库。控制台只读核对已有报告与目标配置。正式发布仍需 release readiness，rollback 只回滚配置 revision，不回滚业务数据或数据库备份。
 
 ## 正式发布输入
 

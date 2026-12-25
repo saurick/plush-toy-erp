@@ -22,7 +22,7 @@
 .erp-wc-card-list { display: grid; gap: var(--erp-work-item-gap); }
 .erp-wc-sample-tabs { display: flex; gap: 18px; justify-content: space-between; padding: 0 6px 12px; border-bottom: 1px solid var(--erp-border); color: var(--erp-text-muted); }
 .erp-wc-sample-tabs > strong { color: var(--erp-primary); }
-.erp-wc-task-card { display: grid; align-content: start; gap: var(--erp-work-item-gap); padding: var(--erp-work-item-padding); background: var(--erp-surface-bg); border: 1px solid var(--erp-border); border-radius: var(--erp-work-item-radius); }
+.erp-wc-task-card { --business-card-gap: var(--erp-work-item-gap); }
 .erp-wc-task-body { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 .erp-wc-task-summary { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .erp-wc-product { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
@@ -30,7 +30,7 @@
 .erp-wc-task-title { min-width: 0; overflow-wrap: anywhere; }
 .erp-wc-source { display: flex; align-items: baseline; gap: 6px; overflow-wrap: anywhere; }
 .erp-wc-count { display: inline-block; max-width: 100%; color: var(--erp-text-muted); font-size: var(--erp-font-caption); font-weight: 400; }
-.erp-wc-card-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; border-top: 1px solid var(--erp-border); padding-top: 4px; color: var(--erp-text-muted); }
+.erp-wc-card-footer { column-gap: 8px; }
 .erp-wc-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
 .erp-wc-card-head > .ant-tag { margin: 0; flex-shrink: 0; }
 .erp-wc-identity { display: flex; gap: 8px; align-items: flex-start; }
@@ -49,11 +49,8 @@
 .erp-wc-task-table th:nth-child(2) { width: 24%; }
 .erp-wc-sample-panel { display: grid; gap: 14px; padding: 14px 8px; background: var(--erp-surface-bg); border: 1px solid var(--erp-border); border-radius: 10px; }
 .erp-wc-sample-stack { display: grid; gap: 12px; }
-.erp-wc-action-footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--erp-border); }
 .erp-wc-input { display: block; padding: 8px 10px; margin: 0; background: var(--erp-surface-bg-soft); border: 1px solid var(--erp-border); border-radius: 6px; color: var(--erp-text); }
 .erp-wc-required { color: var(--erp-visual-danger-text); font-size: 12px; }
-.erp-wc-progress { height: 5px; border-radius: 3px; overflow: hidden; background: var(--erp-border); }
-.erp-wc-progress > span { display: block; height: 100%; background: var(--erp-primary); }
 .erp-wc-chain { margin: 0; padding-left: 24px; }
 .erp-wc-chain > li { padding: 8px 0; }
 .erp-wc-divider { height: 1px; margin: 6px 0; background: var(--erp-border); }
@@ -73,13 +70,27 @@
 .erp-wc-task-badges > .ant-tag { margin: 0; }
 
 .erp-wc-task-examples { display: grid; gap: 12px; }
-.erp-wc-progress-examples .erp-progress-table { min-width: 540px; }
 .erp-wc-task-table tbody tr { height: var(--erp-work-item-table-height); }
 .erp-wc-track-detail > .erp-wc-point {
   margin: 4px;
   border-top: 1px solid var(--erp-border);
 }
 .erp-wc-task-card .erp-wc-point { padding: 0; }
+/* 图解只对照字段，按实际可用宽度排布，完整列布局在看板预览核对。 */
+.erp-wc-progress-examples { container: progress-example / inline-size; }
+.erp-wc-progress-examples h3 { margin: 0; padding: 8px 0; font-size: var(--erp-font-body); }
+.erp-wc-progress-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(130px, 0.55fr);
+  align-items: center;
+  gap: 12px 40px;
+  padding: 12px 6px 12px 34px;
+  border-top: 1px solid var(--erp-border);
+}
+.erp-wc-progress-date { display: flex; flex-wrap: wrap; align-items: start; gap: 6px; }
+@container progress-example (max-width: 475px) {
+  .erp-wc-progress-fields { grid-template-columns: minmax(0, 1fr); }
+}
 .erp-wc-progress-examples .erp-wc-point { padding: 0; }
 .erp-wc-task-table .erp-wc-point { padding: 0; margin-bottom: 0; }
 .erp-wc-task-card .erp-wc-source { min-height: 20px; font-size: var(--erp-font-caption); }
@@ -97,9 +108,7 @@
 .erp-wc-task-card .erp-wc-card-footer > .erp-wc-point { font-size: var(--erp-font-caption); }
 .erp-wc-task-examples .erp-wc-point:has(> .erp-wc-marker) { padding-left: 0; }
 .erp-wc-progress-examples .erp-wc-point:has(> .erp-wc-marker) { padding-left: 0; }
-.erp-wc-progress-examples .erp-progress-table td:first-child { padding-inline-start: 34px; }
 .erp-wc-task-table td:not(:first-child) > .erp-wc-point:has(.erp-wc-marker) { margin-inline-start: 28px; }
-.erp-wc-progress-examples .erp-progress-table td:not(:first-child) > .erp-wc-point:has(.erp-wc-marker) { margin-inline-start: 28px; }
 
 .erp-wc-tracking {
   display: grid;

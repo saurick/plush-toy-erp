@@ -1,0 +1,24 @@
+.erp-task-flow,
+.erp-task-handoff {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--erp-page-gap);
+}
+.erp-task-handoff > p { margin: 0; }
+.erp-task-pool { display: block; color: var(--erp-text-muted); }
+.erp-task-pool text { font-size: 14px; fill: var(--erp-text); text-anchor: middle; dominant-baseline: central; }
+.erp-task-pool [data-step] { cursor: pointer; }
+.erp-task-pool [data-step] rect { stroke: var(--erp-text-muted); fill: var(--erp-surface-bg); }
+.erp-task-pool [data-step="path"] rect { fill: var(--erp-surface-bg-soft); stroke-width: 1.8; }
+.erp-task-pool [data-step]:is([aria-pressed="true"], :hover, :focus-visible) rect {
+  fill: var(--erp-primary-soft);
+  stroke: var(--erp-primary-strong);
+  stroke-width: 3;
+}
+.erp-task-pool [data-route]:not([data-route="idle"]) text { fill: currentColor; font-weight: 600; }
+.erp-task-pool [data-step][data-role-match] rect { stroke: var(--erp-primary-strong); stroke-width: 2.5; }
+.erp-task-pool [data-step]:is([aria-pressed="true"], :hover, :focus-visible) > circle {
+  fill: var(--erp-primary-soft);
+  stroke: var(--erp-primary-strong);
+}

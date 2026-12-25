@@ -10,6 +10,11 @@
   font-size: var(--erp-font-small);
   line-height: 1.6;
 }
+/* 窄屏行已接管单元格布局，贴边表面内仍须保留两侧阅读空间。 */
+:where(.erp-workbench-surface--flush) .erp-dev-tool-table[data-layout='compact'] tbody tr {
+  padding-inline: var(--dev-workbench-panel-padding-inline);
+}
+
 .erp-dev-tool-table__actions {
   display: flex;
   align-items: center;
@@ -80,7 +85,7 @@
 }
 .erp-dev-tool-table th,
 .erp-dev-tool-table td {
-  padding: var(--erp-table-cell-padding-block) var(--erp-panel-padding-inline, 12px);
+  padding: var(--erp-table-cell-padding-block) var(--erp-layout-panel-inline);
   border-bottom: 1px solid var(--erp-border);
   text-align: left;
   vertical-align: middle;
@@ -157,8 +162,10 @@
   font-weight: 600;
 }
 .erp-dev-tool-table tbody th {
-  width: 180px;
   font-weight: 600;
+}
+.erp-dev-tool-table:where(:not([data-layout='compact'])) tbody th {
+  width: 180px;
 }
 .erp-dev-environment-evidence__table thead th {
   background: var(--erp-surface-bg-soft);

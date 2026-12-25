@@ -52,12 +52,14 @@ export function referenceLabel(options, value, fallbackPrefix = '记录', { empt
   return matched?.label || `${fallbackPrefix}已关联`
 }
 
+export const PRODUCT_SKU_LABEL = '产品规格（SKU）'
+
 export function businessSubjectLabel(subjectType, fallback = '') {
   switch (String(subjectType ?? '').trim().toUpperCase()) {
     case 'MATERIAL': return '材料'
     case 'PRODUCT': return '产品'
-    case 'PRODUCT_SKU': return '产品规格'
-    case 'WIP': return '在制品'
+    case 'PRODUCT_SKU': return PRODUCT_SKU_LABEL
+    case 'WIP': return '在制品（WIP）'
     case 'PROCESS': return '工序'
     case 'OTHER': return '其他业务'
     default: return fallback

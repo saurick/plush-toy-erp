@@ -160,6 +160,8 @@ type QualityInspectionDecision struct {
 }
 
 type QualityInspectionFilter struct {
+	SupplierID               int
+	WorklistGroups           []string
 	SourceIDs                []int
 	Status                   string
 	Result                   string

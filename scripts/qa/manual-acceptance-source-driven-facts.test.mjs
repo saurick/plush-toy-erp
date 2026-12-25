@@ -197,7 +197,7 @@ function createRPC({
   const qualityGatesByOperation = new Map([
     ["FABRIC_PROCESSING", ["CUT_PIECE"]],
     ["SEWING", ["SHELL"]],
-    ["HANDWORK", ["FINISHED_GOODS", "NEEDLE", "SAMPLING"]],
+    ["HANDWORK", ["FINISHED_GOODS", "SAMPLING"]],
     ["PACKAGING", []],
   ]);
   const productionWIPBatches = [];
@@ -282,7 +282,6 @@ function createRPC({
       case "create_production_order":
         qualityGatesByOperation.set("HANDWORK", [
           "FINISHED_GOODS",
-          "NEEDLE",
           "SAMPLING",
           ...(params.items[0].customer_inspection_required
             ? ["CUSTOMER_ACCEPTANCE"]
@@ -1250,7 +1249,7 @@ test("phase-scoped apply executes the formal production chain and returns exact 
         call.method === "pass_quality_inspection" &&
         call.params.defect_rate_percent === "0",
     ).length,
-    5,
+    4,
   );
 });
 
@@ -1355,7 +1354,7 @@ test("the full WIP walker records production planning before warehouse packaging
   ]);
 });
 
-test("the customer-inspection route executes its frozen fourth gate and preserves the completion and packaging sequence", async () => {
+test("the customer-inspection route executes its frozen third gate and preserves the completion and packaging sequence", async () => {
   const report = sourceReport();
   report.referenceRecords.sourceDrivenFacts.production.route.customerInspectionRequired = true;
   const plan = buildSourceDrivenFactPlan(report, {
@@ -1378,7 +1377,6 @@ test("the customer-inspection route executes its frozen fourth gate and preserve
     "CUT_PIECE",
     "SHELL",
     "FINISHED_GOODS",
-    "NEEDLE",
     "SAMPLING",
     "CUSTOMER_ACCEPTANCE",
   ]);

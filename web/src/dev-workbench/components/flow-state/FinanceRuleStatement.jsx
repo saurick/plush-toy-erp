@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import {
   DEFAULT_FINANCE_STATEMENT_EXAMPLE,
@@ -143,9 +144,9 @@ function StatementTable({ model, inspect }) {
         <tbody>
           <tr><th scope="row">期初</th><td>{model.openingSource}</td><td>—</td><td>{net(model.opening)}</td></tr>
           {model.rows.map((row) => (
-            <tr key={row.id}>
+            <tr key={row.id} {...inspect(row, true)}>
               <td><time dateTime={row.date}>{row.date}</time></td>
-              <th scope="row"><button type="button" className="erp-dev-finance-rules__table-event" {...inspect(row)}>{row.label}</button></th>
+              <th scope="row">{row.label}</th>
               <td data-tone={tone(row.amount)}>{signed(row.amount)}</td>
               <td>{net(row.balance)}</td>
             </tr>
@@ -167,23 +168,30 @@ export default function FinanceRuleStatement({ state, setState }) {
     setState((current) => ({ ...current, ...patch }))
   }
   const select = (id) => setState((current) => ({ ...current, selected: { ...current.selected, [period]: id } }))
-  const inspect = ({ id, label, amount, balance }) => ({
-    'aria-label': `${label}，变动 ${signed(amount)} 元，累计余额 ${net(balance)} 元`,
-    'aria-pressed': selected[period] === id,
-    'data-finance-statement-event': id,
-    onClick: () => select(id),
-    onMouseEnter: () => setPreviewId(id),
-    onMouseLeave: () => setPreviewId(null),
-    onFocus: () => setPreviewId(id),
-    onBlur: () => setPreviewId(null),
-    onKeyDown: (event) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation()
-        setPreviewId(null)
-        select(null)
-      }
-    },
-  })
+  const inspect = ({ id, label, amount, balance }, table = false) => {
+    const handlers = table ? recordRowAction(() => select(id), { popup: false }) : {
+      'aria-label': `${label}，变动 ${signed(amount)} 元，累计余额 ${net(balance)} 元`,
+      'aria-pressed': selected[period] === id,
+      onClick: () => select(id),
+    }
+    return {
+      ...handlers,
+      'aria-current': table && selected[period] === id || undefined,
+      'data-finance-statement-event': id,
+      onMouseEnter: () => setPreviewId(id),
+      onMouseLeave: () => setPreviewId(null),
+      onFocus: () => setPreviewId(id),
+      onBlur: () => setPreviewId(null),
+      onKeyDown: (event) => {
+        handlers.onKeyDown?.(event)
+        if (event.key === 'Escape') {
+          event.stopPropagation()
+          setPreviewId(null)
+          select(null)
+        }
+      },
+    }
+  }
   const { billed, allocated, adjusted, outstanding, unallocatedAdvance } = model.comparison
   return (
     <div className="erp-dev-finance-rules__statement">

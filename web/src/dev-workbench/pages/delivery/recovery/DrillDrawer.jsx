@@ -1,4 +1,4 @@
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { WorkbenchFacts } from '../../../components/WorkbenchPattern.jsx'
 import { devDrillStatusPresentation } from '../../../config/devRecovery.mjs'
 import { DrillDetail } from './shared.jsx'
@@ -17,7 +17,7 @@ export function DrillDrawer({
   stale,
 }) {
   return (
-    <Drawer
+    <AppPanel
       title={
         overview.drills.find((drill) => drill.key === selectedDrillKey)
           ?.title || '演练要点'
@@ -51,6 +51,6 @@ export function DrillDrawer({
             stale={stale}
           />
         ))}
-    </Drawer>
+    </AppPanel>
   )
 }

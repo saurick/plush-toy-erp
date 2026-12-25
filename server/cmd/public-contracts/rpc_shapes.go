@@ -15,7 +15,7 @@ import (
 )
 
 // Wire shapes follow the response builders, rather than exposing repository
-// structs. Go types are used only to resolve selectors consumed by those builders.
+// structs. The optional sequence collector follows resolved calls without changing the wire fields.
 type rpcWireShape struct {
 	Type     string                   `json:"type"`
 	Nullable bool                     `json:"nullable,omitempty"`
@@ -27,6 +27,8 @@ type rpcWireShape struct {
 	Results  []*rpcWireShape          `json:"-"`
 	Function *rpcShapeFunction        `json:"-"`
 	Encoded  *rpcWireShape            `json:"-"`
+
+	boundMethod *rpcShapeFunction
 }
 
 type rpcShapeFunction struct {
@@ -35,6 +37,7 @@ type rpcShapeFunction struct {
 }
 
 type rpcShapeReader struct {
+	sequence    *rpcCallSequence
 	root        string
 	positions   *token.FileSet
 	sourceFiles map[*token.File]rpcSourceFile
@@ -455,7 +458,17 @@ func (r *rpcShapeReader) expr(e ast.Expr, env rpcShapeEnv, pkg string, depth int
 		if c, ok := r.constants[key]; ok {
 			return r.expr(c, env, strings.Split(key, ".")[0], depth+1)
 		}
-		return r.selector(r.expr(x.X, env, pkg, depth+1), x.Sel.Name)
+		base := r.expr(x.X, env, pkg, depth+1)
+		field := r.selector(base, x.Sel.Name)
+		if r.sequence != nil && strings.HasSuffix(base.Go, "Usecase") {
+			if method, ok := r.method(base.Go, x.Sel.Name); ok && method.pkg == "biz" && method.fn.Recv != nil {
+				// 透传绑定的方法，只有回调真正被调用时才计入时序。
+				copy := *field
+				copy.boundMethod = &method
+				return &copy
+			}
+		}
+		return field
 	case *ast.IndexExpr:
 		v := r.expr(x.X, env, pkg, depth+1)
 		if v.Item != nil {
@@ -597,6 +610,10 @@ func (r *rpcShapeReader) expr(e ast.Expr, env rpcShapeEnv, pkg string, depth int
 			return r.typed(name)
 		}
 		key := pkg + "." + name
+		if _, direct := x.Fun.(*ast.Ident); direct && r.sequence != nil && env[name] != nil && env[name].boundMethod != nil {
+			method := *env[name].boundMethod
+			r.recordCall(r.goType(method.fn.Recv.List[0].Type, method.pkg), method.fn.Name.Name, method)
+		}
 		if local := env[name]; local != nil && local.Function != nil {
 			return r.call(fmt.Sprintf("closure:%d", local.Function.fn.Pos()), *local.Function, args, depth+1)
 		}
@@ -621,6 +638,18 @@ func (r *rpcShapeReader) expr(e ast.Expr, env rpcShapeEnv, pkg string, depth int
 				key = "service." + name
 			}
 			if fn, ok := r.method(base.Go, name); ok {
+				if r.sequence != nil {
+					// 准入检查内部读取的配置和账号不作为目标业务调用。
+					if strings.TrimPrefix(base.Go, "*") == "service.jsonrpcDispatcher" && strings.HasPrefix(strings.ToLower(name), "require") {
+						sequence := r.sequence
+						sequence.addCheck(name)
+						r.sequence = nil
+						result := r.call(key, fn, args, depth+1)
+						r.sequence = sequence
+						return result
+					}
+					r.recordCall(base.Go, name, fn)
+				}
 				return r.call(key, fn, args, depth+1)
 			}
 		}

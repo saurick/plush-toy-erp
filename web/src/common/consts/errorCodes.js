@@ -50,6 +50,7 @@ export const DEFAULT_RPC_ERROR_MESSAGES = Object.freeze({
   [RpcErrorCode.RESOURCE_NOT_FOUND]: '记录不存在，请刷新后重新选择',
   [RpcErrorCode.RESOURCE_CONFLICT]: '记录重复或与当前状态冲突，请核对已有记录',
   [RpcErrorCode.BUSINESS_RULE_VIOLATION]: '当前业务条件不满足，请核对后再操作',
+  [RpcErrorCode.BOM_USAGE_EXPORT_LIMIT]: '用料明细较多，请缩小筛选范围后重试',
   [RpcErrorCode.SALES_ORDER_EXPORT_LIMIT]: '导出的销售订单较多，请缩小筛选范围后重试',
   [RpcErrorCode.SALES_ORDER_EXPORT_BUSY]: '当前导出人数较多，请稍后重试',
   [RpcErrorCode.SALES_ORDER_EXPORT_TIMEOUT]: '导出超时，请缩小筛选范围后重试',

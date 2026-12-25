@@ -279,19 +279,6 @@
       ]
     },
     {
-      "key": "needle_quality",
-      "label": "针检",
-      "group": "成品检验",
-      "module": "quality",
-      "chain": "fulfillment",
-      "sources": [
-        "quality_inspection"
-      ],
-      "gates": [
-        "NEEDLE"
-      ]
-    },
-    {
       "key": "sampling_quality",
       "label": "抽检",
       "group": "成品检验",
@@ -553,7 +540,7 @@
     },
     {
       "key": "shipment_quality",
-      "label": "出货前检验",
+      "label": "客户出货验货",
       "group": "发货",
       "module": "quality",
       "chain": "fulfillment",
@@ -1864,7 +1851,7 @@
         "handwork_issue",
         "handwork_return"
       ],
-      "result": "生产经理安排本厂或委外手工；完成后交仓库收仓。",
+      "result": "生产经理安排本厂或委外手工；完成后交品质检验。",
       "role_keys": [
         "production",
         "warehouse",
@@ -1874,7 +1861,7 @@
       "handoffs": [
         "生产经理独立选择本厂或委外手工，不直接沿用车缝选择。",
         "委外按已确认合同收发，本厂按工序办理。",
-        "手工完成后交仓库收仓，生成规定质量关口的待检记录。"
+        "手工完成后按批送检，质量放行后交仓库收仓。"
       ],
       "business_chain": "production_to_inventory",
       "subflow": {
@@ -1934,7 +1921,7 @@
           },
           {
             "key": "next",
-            "label": "交仓库正式收仓",
+            "label": "交品质办理成品检验",
             "detail_refs": [
               "handoff:2"
             ]
@@ -1975,82 +1962,11 @@
       "handling": {
         "issues": "排期或交接受阻、委外准备不齐、回货不足或工序未完成。",
         "action": "生产按本工序独立安排本厂或委外，相关岗位跟进合同与收发；数量不符先核实，不通过结束待办补造成品。",
-        "resume": "实际完成或整批回货符合要求，按规定交仓库登记收仓；需要的质量关口继续办理。",
+        "resume": "实际完成或整批回货符合要求，交品质按批检验，质量放行后再登记收仓。",
         "task_stages": [
           "handwork_return",
           "handwork_exception",
           "handwork_decision"
-        ],
-        "guides": []
-      }
-    },
-    {
-      "stage": "finished_inbound",
-      "label": "正式成品入库",
-      "role": "仓库",
-      "stages": [
-        "finished_inbound",
-        "finished_goods_inbound"
-      ],
-      "result": "仓库正式入成品仓、记录库存，待检或待包装库存禁止发货。",
-      "role_keys": [
-        "warehouse"
-      ],
-      "handoffs": [
-        "仓库清点手工产出并正式入成品仓，记录库存。",
-        "入库后仍可待检、待包装；条件未满足时禁止发货。"
-      ],
-      "business_chain": "production_to_inventory",
-      "subflow": {
-        "summary": "手工完成后正式入库；待检或待包装仍是不可发货库存。",
-        "nodes": [
-          {
-            "key": "count",
-            "label": "仓库清点手工产出",
-            "detail_refs": [
-              "handoff:0"
-            ],
-            "role_keys": [
-              "warehouse"
-            ]
-          },
-          {
-            "key": "inbound",
-            "label": "正式成品入库",
-            "detail_refs": [
-              "handoff:0",
-              "result"
-            ],
-            "role_keys": [
-              "warehouse"
-            ]
-          },
-          {
-            "key": "gate",
-            "label": "继续核对质量与包装",
-            "detail_refs": [
-              "handoff:1"
-            ]
-          }
-        ],
-        "edges": [
-          {
-            "from": "count",
-            "to": "inbound"
-          },
-          {
-            "from": "inbound",
-            "to": "gate",
-            "label": "入库不等于可发货"
-          }
-        ]
-      },
-      "handling": {
-        "issues": "收仓数量、来源或批次不符，重复登记，或已入库后需要纠错。",
-        "action": "仓库核对手工产出与未入库量；草稿错误按单据规则修改，已生效收仓通过正式取消或冲正恢复，存在下游依赖时先处理依赖。",
-        "resume": "收仓来源及数量一致并正式入库后继续；待检、待包装的库存仍不能发货。",
-        "task_stages": [
-          "production_fact"
         ],
         "guides": []
       }
@@ -2062,23 +1978,22 @@
       "stages": [
         "finished_quality",
         "finished_goods_qc",
-        "needle_quality",
         "sampling_quality",
         "customer_quality"
       ],
-      "result": "按冻结路线依次完成成品检验、针检和抽检；订单要求时再完成客户验货。",
+      "result": "按冻结路线依次完成成品检验和抽检；订单要求时再完成客户验货。",
       "role_keys": [
         "quality",
         "sales"
       ],
       "handoffs": [
-        "IQC 按冻结路线依次完成成品检验、针检和抽检；上一关通过后才生成下一关。",
+        "IQC 按冻结路线依次完成成品检验和抽检；上一关通过后才生成下一关。",
         "订单要求客户验货时由业务协调、品质记录结果；不要求时不补造通过记录。"
       ],
       "exception": "成品不合格进入正式处置，涉及已入库数量由仓库执行获批方案；保留原质检和库存轨迹。",
       "business_chain": "production_to_inventory",
       "subflow": {
-        "summary": "依次办理成品检验、针检、抽检；订单要求时再客户验货。适用关口全部通过后才能继续。",
+        "summary": "依次办理成品检验、抽检；订单要求时再客户验货。全部适用关口放行后才能登记成品入库。",
         "nodes": [
           {
             "key": "route",
@@ -2093,16 +2008,6 @@
             "detail_refs": [
               "handoff:0",
               "result"
-            ],
-            "role_keys": [
-              "quality"
-            ]
-          },
-          {
-            "key": "needle",
-            "label": "针检",
-            "detail_refs": [
-              "handoff:0"
             ],
             "role_keys": [
               "quality"
@@ -2153,11 +2058,6 @@
           },
           {
             "from": "quality",
-            "to": "needle",
-            "label": "合格"
-          },
-          {
-            "from": "needle",
             "to": "sampling",
             "label": "合格"
           },
@@ -2182,11 +2082,6 @@
             "label": "不合格"
           },
           {
-            "from": "needle",
-            "to": "exception",
-            "label": "不合格"
-          },
-          {
             "from": "sampling",
             "to": "exception",
             "label": "不合格"
@@ -2199,7 +2094,7 @@
         ]
       },
       "handling": {
-        "issues": "成品、针检、抽检或适用的客户验货未通过。",
+        "issues": "成品、抽检或适用的客户验货未通过。",
         "action": "按冻结路线和订单要求逐关办理；不合格走正式质量处置，涉及已入库库存时交仓库执行获批方案。无要求的关口不补造通过记录。",
         "resume": "适用关口全部通过或获批处置后达到规定条件；报废部分终止，原质量和库存轨迹保留。",
         "task_stages": [
@@ -2209,6 +2104,77 @@
         "guides": [
           "production_quality"
         ]
+      }
+    },
+    {
+      "stage": "finished_inbound",
+      "label": "正式成品入库",
+      "role": "仓库",
+      "stages": [
+        "finished_inbound",
+        "finished_goods_inbound"
+      ],
+      "result": "质量放行后仓库确认成品入库，待包装数量禁止发货。",
+      "role_keys": [
+        "warehouse"
+      ],
+      "handoffs": [
+        "仓库按质量已放行的手工批次清点并登记入库，确认时再次核对质量状态。",
+        "入库后按收仓单查货包装，包装未完成不得发货。"
+      ],
+      "business_chain": "production_to_inventory",
+      "subflow": {
+        "summary": "手工批质量放行后才能登记和确认入库，待包装库存不可发货。",
+        "nodes": [
+          {
+            "key": "count",
+            "label": "仓库清点手工产出",
+            "detail_refs": [
+              "handoff:0"
+            ],
+            "role_keys": [
+              "warehouse"
+            ]
+          },
+          {
+            "key": "inbound",
+            "label": "正式成品入库",
+            "detail_refs": [
+              "handoff:0",
+              "result"
+            ],
+            "role_keys": [
+              "warehouse"
+            ]
+          },
+          {
+            "key": "gate",
+            "label": "交仓库查货包装",
+            "detail_refs": [
+              "handoff:1"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "count",
+            "to": "inbound"
+          },
+          {
+            "from": "inbound",
+            "to": "gate",
+            "label": "入库不等于可发货"
+          }
+        ]
+      },
+      "handling": {
+        "issues": "收仓数量、来源或批次不符，重复登记，或已入库后需要纠错。",
+        "action": "仓库核对手工产出与未入库量；草稿错误按单据规则修改，已生效收仓通过正式取消或冲正恢复，存在下游依赖时先处理依赖。",
+        "resume": "收仓来源及数量一致并正式入库后继续；待包装库存仍不能发货。",
+        "task_stages": [
+          "production_fact"
+        ],
+        "guides": []
       }
     },
     {
@@ -2318,7 +2284,7 @@
         "业务核对订单、可发货数量和客户要求，准备出货单。",
         "财务审批放行后，业务显式确认实际发货。",
         "实际发货后减少库存，形成应收、对账等后续业务来源。",
-        "按需发起出货前检验，品质从待办打开本次检验单。未判定或不合格时出货受阻，录入合格或让步接收后再核对财务放行。"
+        "出货不重复厂内质检。客户要求出货验货时，由业务协调、品质登记结果；已发起但未放行时不得发货。"
       ],
       "approvals": [
         {
@@ -2345,7 +2311,7 @@
           },
           {
             "key": "quality",
-            "label": "品质办理出货前检验",
+            "label": "记录客户出货验货",
             "detail_refs": ["handoff:3"],
             "role_keys": ["quality"]
           },
@@ -2391,12 +2357,12 @@
           {
             "from": "prepare",
             "to": "approval",
-            "label": "未发起检验"
+            "label": "无需客户验货"
           },
           {
             "from": "prepare",
             "to": "quality",
-            "label": "已发起检验"
+            "label": "客户要求验货"
           },
           {
             "from": "quality",

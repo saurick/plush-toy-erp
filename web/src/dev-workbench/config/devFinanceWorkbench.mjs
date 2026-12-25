@@ -472,7 +472,7 @@ export const FINANCE_TOPIC_STEPS = Object.freeze({
     [
       '财务登记凭据',
       '附件跟随收付款',
-      '附件读取遵循所属收付款与操作者权限，工作台不绕过授权。',
+      '附件读取遵循所属收付款与操作者权限，控制台不绕过授权。',
     ],
     [
       '授权岗位审批',
@@ -513,6 +513,11 @@ export function buildFinanceRelationships(catalog) {
     })),
   }
 }
+
+export const PURCHASE_FINANCE_BALANCES = [
+  { value: 'enough', label: '足够' },
+  { value: 'short', label: '不足' },
+]
 
 export const PURCHASE_FINANCE_STAGES = [
   { value: 'none', label: '尚未生成' },

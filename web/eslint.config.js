@@ -1,6 +1,7 @@
 import { FlatCompat } from '@eslint/eslintrc'
 import js from '@eslint/js'
 import path from 'node:path'
+import { isNonWireDiagramKind } from './src/common/components/diagram/diagramConnections.mjs'
 
 const compat = new FlatCompat({
   baseDirectory: import.meta.dirname,
@@ -35,7 +36,7 @@ const sharedImports = [
   { name: 'Pagination', entry: 'AppPagination，表格分页由 AppTable 管理', owners: ['src/common/components/pagination/AppPagination.jsx'] },
   { name: 'Table', entry: 'AppTable', owners: ['src/common/components/table/AppTable.jsx'] },
   { name: 'Modal', entry: 'AppModal / BusinessModal，命令式确认使用 common/utils/antdApp 的 useModal', owners: ['src/common/components/modal/AppModal.jsx', 'src/common/components/overlay/OverlayScopeProvider.jsx'] },
-  { name: 'Drawer', entry: 'AppDrawer', owners: ['src/common/components/drawer/AppDrawer.jsx'] },
+  { name: 'Drawer', entry: 'AppPanel 页内分栏或 AppModal 局部弹窗', owners: [] },
   { name: 'Empty', entry: 'AppEmpty', owners: ['src/common/components/empty/AppEmpty.jsx', 'src/App.jsx'] },
   { name: 'Tabs', entry: 'SlidingTabs', owners: ['src/common/components/navigation/SlidingTabs.jsx'] },
   { name: 'Segmented', entry: 'SlidingSegmented', owners: ['src/common/components/navigation/SlidingSegmented.jsx'] },
@@ -66,14 +67,21 @@ const sharedControlSyntaxRule = {
     type: 'problem',
     schema: [],
     messages: {
+      linkAction: '控制台操作复用 ToolbarButton，互斥视图用分段选择。正文引用保留真实地址。',
+      tableAction: '普通记录表通过 recordRowAction 整行查阅，独立操作放在操作区或详情分栏。保留矩阵单元、复制和展开等独立语义。',
+      toolbarAction: '控制台操作区的独立按钮统一使用默认尺寸的 ToolbarButton，主动作使用 primary，其他动作使用默认描边。',
       nativeDate: '复用 DateInput / DateTimeInput 或 DateRangeFilter，统一日期的选择、清空和键盘操作。',
       search: '使用 SearchInput 统一搜索提交、清空和键盘操作。',
       diagram: '使用共享图形查看器时，从 DiagramViewer 接入并保留默认缩放。内部渲染器和工具栏操作标记由组件维护。',
+      diagramLegend: '自定义图形应提供 graph、connectionLegend、带专用图例的 diagram 或声明非连线画布 diagramKind。',
+      diagramWire: '交互连线复用 ConnectionPath 或 ConnectionStroke，标签和独立操作使用 ConnectionTarget。选线标记由共享画布维护。',
     },
   },
   create(context) {
     const file = path.relative(import.meta.dirname, context.filename).split(path.sep).join('/')
     const viewer = 'src/common/components/diagram/DiagramViewer.jsx'
+    const renderer = 'src/common/components/diagram/MermaidRenderer.jsx'
+    const connections = 'src/common/components/diagram/DiagramConnections.jsx'
     const toolbar = 'src/common/components/diagram/DiagramViewControls.jsx'
     const dateTypes = new Set(['date', 'datetime-local'])
     const propertyName = (property) => property?.name ?? property?.value
@@ -92,45 +100,77 @@ const sharedControlSyntaxRule = {
       seen.add(definition)
       return resolveConst(definition.node.init, seen)
     }
-    const isDate = (expression, seen = new Set()) => {
+    const matchesValue = (expression, values, seen = new Set()) => {
       const node = resolveConst(expression)
       if (!node || seen.has(node)) return false
       seen.add(node)
-      if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return dateTypes.has(node.quasis[0].value.cooked)
-      if (node.type === 'ConditionalExpression') return isDate(node.consequent, seen) || isDate(node.alternate, seen)
-      return node.type === 'Literal' && dateTypes.has(node.value)
+      if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return values.has(node.quasis[0].value.cooked)
+      if (node.type === 'ConditionalExpression') return matchesValue(node.consequent, values, seen) || matchesValue(node.alternate, values, seen)
+      if (node.type === 'LogicalExpression') return matchesValue(node.left, values, seen) || matchesValue(node.right, values, seen)
+      return node.type === 'Literal' && values.has(node.value)
     }
+    const isDate = (value) => matchesValue(value, dateTypes)
+    const workbench = file.startsWith('src/dev-workbench/')
+    const linkValues = new Set(['link'])
+    const buttonName = (component) => {
+      const target = resolveConst(component)
+      return definitionOf(target)?.node.imported?.name ?? propertyName(target?.property ?? target)
+    }
+    const linkAction = (component, key, value) => workbench && (
+      key === 'buttonType' || (['type', 'variant', 'color'].includes(key) && /(?:Button|Action)$/u.test(buttonName(component)))
+    ) && matchesValue(value, linkValues)
+    // 只追溯透传布局和表达式，遇到独立组件就由它管理自己的内部按钮。
+    const inToolbar = (node) => {
+      for (let parent = node.parent.parent; parent; parent = parent.parent) {
+        if (parent.type !== 'JSXElement') continue
+        const name = parent.openingElement.name.name
+        if (name === 'WorkbenchToolbar') return true
+        if (!['div', 'span', 'Space', 'Tooltip', 'Dropdown', 'Popover'].includes(name)) return false
+      }
+      return false
+    }
+    // 独立列配置也能识别 ToolbarButton。普通 Button 还用于可编辑表单，须确认处在表格列或记录字段中。
+    const inTableCell = (node, name) => context.sourceCode.getAncestors(node).some((ancestor) =>
+      (ancestor.type === 'JSXElement' && ['td', 'th'].includes(ancestor.openingElement.name.name)) ||
+      (ancestor.type === 'JSXAttribute' && ancestor.name.name === 'columns') ||
+      (ancestor.type === 'Property' && propertyName(ancestor.key) === 'render' &&
+        ancestor.parent.properties.some((property) => propertyName(property.key) === 'dataIndex' ||
+          (name === 'ToolbarButton' && propertyName(property.key) === 'title'))))
+    const nonStandardTypes = new Set(['text', 'dashed', 'ghost'])
+    const customAction = (key, value) => ['size', 'shape', 'ghost', 'variant', 'color'].includes(key) ||
+      (key === 'type' && matchesValue(value, nonStandardTypes))
     const hasProps = (expression, matches, parents = new Set()) => {
       const node = resolveConst(expression)
       if (node?.type !== 'ObjectExpression' || parents.has(node)) return false
       const seen = new Set(parents).add(node)
       return node.properties.some((prop) => prop.type === 'SpreadElement'
         ? hasProps(prop.argument, matches, seen)
-        : matches(propertyName(prop.key), prop.value))
+        : matches(propertyName(prop.computed ? resolveConst(prop.key) : prop.key), prop.value))
     }
     const dateProp = (key, value) => key === 'type' && isDate(value)
     // 同名组件、属性和无障碍名称都不能证明调用了项目查看器。
-    const isSharedViewer = (component) => {
+    const isDiagramImport = (component, expected, owner) => {
       const target = resolveConst(component)
       const member = target?.type === 'JSXMemberExpression' || target?.type === 'MemberExpression'
       const binding = definitionOf(member ? resolveConst(target.object) : target)
       if (binding?.type !== 'ImportBinding') return false
       const name = member ? propertyName(target.property) : binding.node.imported?.name
-      if (name !== 'DiagramViewer') return false
+      if (name !== expected) return false
       const source = binding.parent.source.value
       const resolved = source.startsWith('@/')
         ? path.posix.join('src', source.slice(2))
         : path.posix.join(path.posix.dirname(file), source)
-      return resolved === viewer || `${resolved}.jsx` === viewer
+      return resolved === owner || `${resolved}.jsx` === owner
     }
+    const isSharedViewer = (component) => isDiagramImport(component, 'DiagramViewer', viewer)
     const diagramProp = (component, key) => {
       if (key === 'defaultZoomMode') return isSharedViewer(component)
       return file !== toolbar && /^data-diagram-(?:zoom|layout|fullscreen|export)-action$/u.test(key)
     }
     const checkDiagramImport = (node) => {
-      if (file === viewer) return
       const source = resolveConst(node.source ?? node.arguments?.[0])
-      if (/\/(?:DiagramViewControls|MermaidRenderer)(?:\.[jt]sx?)?$/u.test(source?.value)) {
+      if ((file !== renderer && /^mermaid(?:\/|$)/u.test(source?.value)) ||
+          (file !== viewer && /\/(?:DiagramViewControls|MermaidRenderer)(?:\.[jt]sx?)?$/u.test(source?.value))) {
         context.report({ node, messageId: 'diagram' })
       }
     }
@@ -145,8 +185,70 @@ const sharedControlSyntaxRule = {
       (['Literal', 'JSXIdentifier'].includes(node?.type) && propertyName(node) === 'input') || isAntdInput(node)
     )
     const checkProps = (node, component, props) => {
+      if (workbench && hasProps(props, (key, value) => linkAction(component, key, value))) context.report({ node, messageId: 'linkAction' })
       if (isInput(component) && hasProps(props, dateProp)) context.report({ node, messageId: 'nativeDate' })
       if (hasProps(props, (key) => diagramProp(component, key))) context.report({ node, messageId: 'diagram' })
+    }
+    // 按传参顺序展开可静态读取的对象。动态数据仍由查看器核对标识、端点和类型。
+    const checkDiagram = (node, component, attributes) => {
+      if (file === connections) return
+      const tag = propertyName(resolveConst(component))
+      const name = buttonName(component)
+      const shared = name === 'DiagramViewer' && isSharedViewer(component)
+      if (name === 'ConnectionProvider' && file !== viewer && file !== renderer && isDiagramImport(component, name, connections)) {
+        context.report({ node, messageId: 'diagramWire' })
+      }
+      const props = new Map()
+      const collect = (target) => (key, value) => {
+        target.set(key, resolveConst(value))
+        return false
+      }
+      const add = collect(props)
+      for (const attr of attributes) {
+        if (attr.type === 'JSXAttribute') add(attr.name.name, attr.value?.expression ?? attr.value ?? { type: 'Literal', value: true })
+        else hasProps(attr.argument, add)
+      }
+      const wireTag = ['line', 'polyline', 'path'].includes(tag) ||
+        (['ConnectionPath', 'ConnectionStroke', 'StaticConnectionPath'].includes(name) && isDiagramImport(component, name, connections)) ||
+        (tag === 'g' && node.parent?.children?.some((child) =>
+          ['path', 'line', 'polyline'].includes(child.openingElement?.name.name)))
+      if (['data-graph-edge', 'data-graph-wire', 'data-connection-label', 'data-connection-focus', 'data-edge-active', 'data-connection-action'].some((key) => props.has(key)) ||
+          (wireTag && ['onClick', 'onKeyDown', 'onPointerDown', 'onMouseDown', 'tabIndex'].some((key) => props.has(key)))) {
+        context.report({ node, messageId: 'diagramWire' })
+      }
+      if (!shared) return
+      const hasSource = (key) => {
+        const value = props.get(key)
+        if (!value || ['Literal', 'ArrayExpression', 'UnaryExpression'].includes(value.type) || value.name === 'undefined') return false
+        if (value.type !== 'ObjectExpression') return true
+        const fields = new Map()
+        hasProps(value, collect(fields))
+        if (key === 'diagram') {
+          const legend = fields.get('legend')
+          return legend && (legend.type !== 'Literal' || Boolean(legend.value?.trim?.()))
+        }
+        const mode = fields.get('mode')
+        if (mode?.type === 'Literal' && mode.value !== 'interactive') return false
+        const edges = fields.get('edges')
+        if (key === 'graph' && fields.has('connections')) {
+          const linked = fields.get('connections')
+          return linked?.type !== 'Literal' && linked?.name !== 'undefined'
+        }
+        return edges && edges.type !== 'Literal' && edges.name !== 'undefined'
+      }
+      const kind = props.get('diagramKind')
+      const printing = props.get('printSize')?.value === true
+      const legend = hasSource('connectionLegend')
+      const declared = hasSource('graph') || legend
+      if (!printing && (
+        (props.has('renderer') && !declared && !hasSource('diagram') && !isNonWireDiagramKind(kind?.value)) ||
+        (props.has('interactiveEdges') && !declared) ||
+        (props.has('connectionLegend') && !legend) ||
+        (props.get('printSize')?.type === 'Literal' && props.get('printSize').value !== false) ||
+        (props.has('diagramKind') && !isNonWireDiagramKind(kind?.value))
+      )) {
+        context.report({ node, messageId: 'diagramLegend' })
+      }
     }
     const checkSearch = (node) => {
       const property = node.computed ? resolveConst(node.property)?.value : propertyName(node.property)
@@ -154,17 +256,43 @@ const sharedControlSyntaxRule = {
     }
     return {
       'ImportDeclaration, ExportNamedDeclaration[source], ExportAllDeclaration, ImportExpression, CallExpression[callee.name="require"]': checkDiagramImport,
+      JSXOpeningElement(node) {
+        const name = workbench && buttonName(node.name)
+        // 交叉矩阵中的开关和树表的展开控件有独立语义，不能用单条记录代替。
+        if (['Button', 'ToolbarButton'].includes(name) && inTableCell(node, name) &&
+          (name === 'ToolbarButton' || !node.attributes.some((attr) => ['aria-pressed', 'aria-expanded'].includes(attr.name?.name)))) {
+          context.report({ node, messageId: 'tableAction' })
+        }
+        if (workbench && ['Button', 'ToolbarButton', 'button'].includes(buttonName(node.name)) && inToolbar(node)) {
+          if (buttonName(node.name) !== 'ToolbarButton' || node.attributes.some((attr) => attr.type === 'JSXSpreadAttribute'
+            ? hasProps(attr.argument, customAction)
+            : customAction(attr.name.name, attr.value?.expression ?? attr.value))) {
+            context.report({ node, messageId: 'toolbarAction' })
+          }
+        }
+        if (workbench && node.name.name === 'a' && node.attributes.some((attr) => attr.name?.name === 'onClick')) {
+          const href = node.attributes.find((attr) => attr.name?.name === 'href')?.value
+          const target = resolveConst(href?.expression ?? href)
+          if (!target || (target.type === 'Literal' && (!target.value || /^(?:#|javascript:.*)$/i.test(target.value.trim())))) {
+            context.report({ node, messageId: 'linkAction' })
+          }
+        }
+        checkDiagram(node, node.name, node.attributes)
+      },
       JSXAttribute: (node) => {
         const key = node.name.name
         const value = node.value?.expression ?? node.value
+        if (linkAction(node.parent.name, key, value)) context.report({ node, messageId: 'linkAction' })
         if (key === 'type' && isInput(node.parent.name) && isDate(value)) context.report({ node, messageId: 'nativeDate' })
         if (diagramProp(node.parent.name, key)) context.report({ node, messageId: 'diagram' })
       },
       JSXSpreadAttribute: (node) => {
         checkProps(node, node.parent.name, node.argument)
       },
-      'CallExpression[callee.name="createElement"], CallExpression[callee.property.name="createElement"]': (node) => {
+      CallExpression: (node) => {
+        if (buttonName(node.callee) !== 'createElement') return
         checkProps(node, node.arguments[0], node.arguments[1])
+        checkDiagram(node, node.arguments[0], [{ argument: node.arguments[1] }])
       },
       JSXMemberExpression: checkSearch,
       MemberExpression: checkSearch,

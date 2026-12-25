@@ -171,7 +171,7 @@ test('ERPLayout: effective session 失败时不挂载业务子页或启动业务
     })
 
     assert(container.querySelector('[data-customer-runtime-boundary="true"]'))
-    assert.match(container.textContent, /暂时无法进入工作台/u)
+    assert.match(container.textContent, /暂时无法进入工作概览/u)
     assert.equal(
       container.querySelector('[data-testid="business-page-probe"]'),
       null
@@ -363,7 +363,7 @@ async function mountRecoveryHarness(initialPath = '/erp/business-dashboard') {
   }
 }
 
-test('ERPLayout: 桌面侧栏收起为有名称的图标菜单，展开恢复完整菜单', async () => {
+test('ERPLayout: 桌面侧栏持续显示品牌、菜单名称和账号入口', async () => {
   const h = await mountRecoveryHarness()
   try {
     const sider = h.container.querySelector('.erp-admin-sider')
@@ -374,22 +374,9 @@ test('ERPLayout: 桌面侧栏收起为有名称的图标菜单，展开恢复完
     assert(sider.querySelector('.erp-admin-brand__logo-copy'))
     assert.ok(menu.querySelectorAll('.ant-menu-item-group').length > 0)
     assert.match(account.getAttribute('aria-label'), /^账号菜单：/u)
-    const toggle = sider.querySelector('.erp-admin-brand__collapse')
-    assert.equal(toggle.getAttribute('aria-controls'), menu.id)
-    assert.equal(toggle.getAttribute('aria-label'), '收起侧边菜单')
-    assert.equal(toggle.getAttribute('aria-expanded'), 'true')
-
-    await act(async () => toggle.click())
-    assert.equal(sider.style.width, '64px')
-    assert(menu.classList.contains('ant-menu-inline-collapsed'))
-    assert.equal(toggle.getAttribute('aria-label'), '展开侧边菜单')
-    assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+    assert.equal(sider.querySelectorAll('.erp-admin-brand__collapse').length, 0)
     assert.ok(menu.querySelector('[role="menuitem"][aria-label]'))
-
-    await act(async () => toggle.click())
-    assert.equal(sider.style.width, '206px')
-    assert(!menu.classList.contains('ant-menu-inline-collapsed'))
-    assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+    assert.ok(menu.textContent.trim().length > 0)
   } finally {
     await h.cleanup()
   }

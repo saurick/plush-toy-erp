@@ -1,4 +1,6 @@
 import { Alert, Button } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { DevPageRefresh } from '../../components/DevPageHeader.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
 import DevStaticGuidance from '../../components/DevStaticGuidance.jsx'
@@ -54,8 +56,13 @@ export function ReleasePanel({
       className="erp-dev-customer-task"
       data-dev-customer-view="发布交接"
     >
+      <DevPageRefresh
+        label={batches.length ? '重读记录' : '刷新批次'}
+        loading={releaseBatchesState.status === 'loading' || releaseState.status === 'loading'}
+        onClick={onRetryRead}
+      />
       <WorkbenchSurface kind="operations">
-        <WorkbenchSectionHeading title="发布交接清单" tools={<Button type="link" onClick={onReviewConfig}>回查配置与差异</Button>} />
+        <WorkbenchSectionHeading title="发布交接清单" tools={<ToolbarButton onClick={onReviewConfig}>回查配置与差异</ToolbarButton>} />
         {batches.length > 0 ? (
           <div className="erp-dev-customer-release-input">
             <label htmlFor="customer-config-release-batch">发布证据批次</label>
@@ -76,7 +83,6 @@ export function ReleasePanel({
               options={DEV_DELIVERY_TARGETS.map(({ key, shortLabel }) => ({ value: key, label: shortLabel }))}
               onChange={(target) => onDeploymentTargetChange(target || '')}
             />
-            <Button onClick={onRetryRead}>重读记录</Button>
           </div>
         ) : null}
       </WorkbenchSurface>
@@ -92,9 +98,7 @@ export function ReleasePanel({
           />
         ) : null}
         {releaseBatchesState.status === 'success' && batches.length === 0 ? (
-          <Empty description="还没有登记发布证据批次" detail="先按客户配置发布流程生成证据，再刷新本页。">
-            <Button onClick={onRetryRead}>刷新批次</Button>
-          </Empty>
+          <Empty description="还没有登记发布证据批次" detail="先按客户配置发布流程生成证据，再刷新本页。" />
         ) : null}
         {batches.length > 0 && !importSummary.canCheckReleaseReadiness ? (
           <WorkbenchNotice tone="warning" title="当前客户包未开放发布检查" />

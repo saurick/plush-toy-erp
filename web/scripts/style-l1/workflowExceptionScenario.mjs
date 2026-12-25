@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { createTaskDrawerAppearanceScenarios } from './taskDrawerAppearanceScenarios.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -68,14 +69,15 @@ export function workflowExceptionScenario(deps) {
         }
         return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
       })
-      const photo = { id: 98321, owner_id: 521, owner_type: 'quality_inspection', file_name: '异常样件照片.png', mime_type: 'image/png', file_size: 105 }
+      const sample = await readFile(new URL('../../../scripts/qa/fixtures/plush-products/views/cloud_bear-detail.jpg', import.meta.url))
+      const photo = { id: 98321, owner_id: 521, owner_type: 'quality_inspection', file_name: '异常样件照片.jpg', mime_type: 'image/jpeg', file_size: sample.length }
       await page.route('**/rpc/attachment', (route) => {
         const { id, method, params } = route.request().postDataJSON()
         let data
         if (method === 'list_attachments' && params.owner_type === 'quality_inspection' && params.owner_id === photo.owner_id) {
           data = { attachments: [photo, { ...photo, id: 98322, file_name: '检验报告.pdf', mime_type: 'application/pdf' }] }
         } else if (method === 'download_attachment' && params.id === photo.id) {
-          data = { attachment: { ...photo, content_base64: 'iVBORw0KGgoAAAANSUhEUgAAABgAAAAUCAIAAAAY12rUAAAAMElEQVR4nGN49/gcGjrQm4CGiFHDMGoQYYPI04apZtQgIgwafNE/jA0afNE/fA0CANaHB32akzEIAAAAAElFTkSuQmCC' } }
+          data = { attachment: { ...photo, content_base64: sample.toString('base64') } }
         } else {
           return route.fallback()
         }
@@ -111,14 +113,14 @@ export function workflowExceptionScenario(deps) {
       const side = await detail.boundingBox()
       const list = await panel.locator('.workflow-exceptions__list').boundingBox()
       assert(side.x >= list.x + list.width, '宽屏详情在清单右侧')
-      await detail.getByText('异常样件照片.png', { exact: true }).waitFor()
+      await detail.getByText('异常样件照片.jpg', { exact: true }).waitFor()
       await detail.locator('.business-attachment-panel__thumbnail img').evaluate((image) => image.decode())
       assert.deepEqual(photoReads, ['list_attachments', 'download_attachment'])
       assert.equal(await detail.getByText('检验报告.pdf', { exact: true }).count(), 0)
       await page.screenshot({ path: path.join(outputDir, 'desktop-exceptions-4k.png') })
       await panel.getByRole('button', { name: 'EX-DESKTOP-004', exact: true }).click()
       assert.equal(await detail.getByText('质检照片').count(), 0)
-      assert.equal(await detail.getByText('异常样件照片.png').count(), 0)
+      assert.equal(await detail.getByText('异常样件照片.jpg').count(), 0)
       const search = toolbar.getByLabel('搜索异常单号、订单、批次或原因')
       await search.fill('未提交的搜索草稿')
       await panel.getByRole('button', { name: /^关联订单/ }).click()

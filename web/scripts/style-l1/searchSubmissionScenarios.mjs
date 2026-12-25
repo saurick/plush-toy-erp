@@ -333,7 +333,7 @@ export function createSearchSubmissionScenarios(deps) {
           await input.fill('这段文字暂未提交')
           assert(await marks.first().isVisible(), 'typing retains the last submitted results')
           if (width === 393) {
-            await root.locator('.erp-task-card__open').first().click()
+            await root.locator('.erp-business-card__open').first().click()
             const back = page.getByRole('button', { name: '返回搜索结果', exact: true })
             await back.waitFor()
             await back.click()

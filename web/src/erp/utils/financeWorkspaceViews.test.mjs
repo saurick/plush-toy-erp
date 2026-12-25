@@ -6,6 +6,8 @@ import {
 } from './financeWorkspaceViews.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 
+import { purchaseInvoiceAccess } from './purchaseInvoiceAccess.mjs'
+
 const profileFor = (permissions) => ({
   permissions,
   effective_session: { actions: permissions },
@@ -34,7 +36,7 @@ test('财务按账款、资金与对账组织入口，采购差额归应付', ()
     'credits',
     'source-adjustments',
   ])
-  assert.deepEqual(keys('reconciliation'), ['records', 'statement'])
+  assert.deepEqual(keys('reconciliation'), ['records', 'statement', 'invoice-checks'])
 })
 
 test('应收应付入口不会因搬入调整和对账而扩大读取权限', () => {
@@ -93,4 +95,17 @@ test('页面恢复只允许当前可用视图，来源定位优先于旧的期�
     }),
     'records'
   )
+})
+
+test('对账与采购共用原发票权限，收货、采购、应付、发票缺一不可', () => {
+  const read = ['finance.reconciliation.read', 'finance.invoice.read', 'finance.payable.read', 'purchase.order.read', 'purchase.receipt.read']
+  assert.ok(keys('reconciliation', profileFor(read)).includes('invoice-checks'))
+  assert.equal(purchaseInvoiceAccess(profileFor(read)).save, false)
+  assert.equal(purchaseInvoiceAccess(profileFor([...read, 'finance.invoice.confirm'])).save, true)
+  for (const missing of read) {
+    const profile = profileFor(read.filter((item) => item !== missing))
+    const views = getFinanceWorkspaceViews('reconciliation', profile, pages)
+    assert.equal(views.some((item) => item.value === 'invoice-checks'), false)
+    assert.equal(resolveFinanceWorkspaceView({ views, requestedView: 'invoice-checks' }), 'records')
+  }
 })

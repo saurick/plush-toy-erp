@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
+import { assertRemarkAttachmentLayout } from './businessFormSectionAssertions.mjs'
 import { closeBusinessFormPage } from './businessFormPageAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
@@ -126,6 +128,25 @@ export function createEditorDensityScenarios(deps, documentScenarios, documents)
         }
         assert.ok(metrics.protectedTables.every((table) => !table.inAdaptiveLayout), 'original document tables stay outside the adaptive header layout')
         console.log(`[style:l1] editor-density=${JSON.stringify({ key, variant, ...metrics })}`)
+        if (['sales', 'purchase', 'outsourcing', 'shipment'].includes(key)) {
+          const section = editor.locator('[data-form-section="备注与附件"]')
+          const panel = section.locator('.business-attachment-panel')
+          await assertRemarkAttachmentLayout(panel)
+          const name = '备注与附件布局核对.txt'
+          await panel.locator('input[type="file"]').first().setInputFiles({
+            name,
+            mimeType: 'text/plain',
+            buffer: Buffer.from('仅核对附件显示位置'),
+          })
+          const row = panel.locator('article').filter({ hasText: name })
+          await row.waitFor()
+          await waitForFiniteAnimations(page)
+          await assertRemarkAttachmentLayout(panel)
+          await section.screenshot({ path: `${deps.outputDir}/remark-${key}-${variant}.png` })
+          await row.getByRole('button', { name: '移除待上传附件' }).click()
+          await row.waitFor({ state: 'detached' })
+          await assertRemarkAttachmentLayout(panel)
+        }
         const draft = editor.locator('input.ant-input:visible:not([type="hidden"]):not([role="combobox"]):not([readonly]):not([disabled])').first()
         const value = `布局核对-${key}`
         const longField = editor.locator('.ant-form-item.erp-business-action-form__field--wide input.ant-input:visible:not([role="combobox"]):not([readonly]):not([disabled])').first()

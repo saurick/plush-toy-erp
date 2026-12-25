@@ -98,3 +98,54 @@ export function positionWireLabels(items, cards, width, height) {
   }
   return results
 }
+
+// Dagre 给出的折点和两端接点可能分属不同列，斜连或阶梯插值会切进相邻卡片。
+// 仅在原路被挡时，沿可见的卡片外角寻找短路径，保留原始接点和未受影响的线。
+export function routeAroundCards(start, end, segments, cards) {
+  const blocked = (a, b) => cards.some(({ left, right, top, bottom }) => {
+    if (Math.max(a.x, b.x) <= left || Math.min(a.x, b.x) >= right ||
+      Math.max(a.y, b.y) <= top || Math.min(a.y, b.y) >= bottom) return false
+    // 沿线段法向再做一次分离轴检查，排除只经过外接框角落的斜线。
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const distance = Math.abs(dx * (top + bottom - 2 * a.y) - dy * (left + right - 2 * a.x))
+    return distance < Math.abs(dx) * (bottom - top) + Math.abs(dy) * (right - left)
+  })
+  if (!segments.some((part) => blocked(part.start, part.end))) return null
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+  const candidates = [end]
+  for (const { left, right, top, bottom } of cards) {
+    for (const x of [left - 5, right + 5]) {
+      for (const y of [top - 5, bottom + 5]) candidates.push({ x, y })
+    }
+  }
+  const open = new Map([[start, 0]])
+  const visited = new Set()
+  const previous = new Map()
+  while (open.size) {
+    let current
+    let best = Infinity
+    for (const [point, cost] of open) {
+      const score = cost + distance(point, end)
+      if (score < best) {
+        current = point
+        best = score
+      }
+    }
+    if (current === end) {
+      const route = []
+      for (let p = end; p; p = previous.get(p)) route.push(p)
+      return route.reverse()
+    }
+    for (const next of candidates) {
+      if (visited.has(next) || next === current) continue
+      const cost = open.get(current) + distance(current, next) + (next === end ? 0 : 8)
+      if (cost >= (open.get(next) ?? Infinity) || blocked(current, next)) continue
+      open.set(next, cost)
+      previous.set(next, current)
+    }
+    open.delete(current)
+    visited.add(current)
+  }
+  return null
+}

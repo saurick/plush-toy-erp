@@ -77,7 +77,7 @@ export async function verifyBusinessCoreProduction(page, deps) {
 
   await expectText(page, '销售订单行（可选）')
 
-  await expectText(page, 'BOM 版本（可选）')
+  await expectText(page, '物料清单（BOM）版本（可选）')
 
   assert.equal(
     await productionOrderModal.locator('.erp-production-order-line').count(),

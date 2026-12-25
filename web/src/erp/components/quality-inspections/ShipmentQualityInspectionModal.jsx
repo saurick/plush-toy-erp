@@ -189,7 +189,7 @@ export default function ShipmentQualityInspectionModal({
   return (
     <BusinessModal
       className="erp-shipment-quality-inspection-modal"
-      title="发起出货前成品检验"
+      title="发起客户出货验货"
       open={open}
       size="localAction"
       okText="生成检验草稿"
@@ -209,7 +209,7 @@ export default function ShipmentQualityInspectionModal({
       <Alert
         type="info"
         showIcon
-        message="这里只生成出货前成品检验草稿，不启动任务流程，也不代表已经出货；产品、规格、仓库和批次由出货单确定。"
+        message="仅在客户要求出货验货时发起，产品、规格、仓库和批次由出货单确定。生成验货草稿和品质待办，不启动任务流程，也不代表已经出货。"
       />
       {unavailableMessage ? (
         <Alert

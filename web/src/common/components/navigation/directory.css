@@ -91,7 +91,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px 4px;
+  padding: 6px 10px 4px var(--erp-directory-item-start, 10px);
   color: var(--erp-text-secondary, var(--erp-text));
   font-size: var(--erp-font-small);
   font-weight: 600;
@@ -99,25 +99,27 @@
   overflow-wrap: anywhere;
 }
 
-.erp-directory-group__toggle {
-  --erp-directory-item-start: 14px;
-
+.erp-directory-group__link {
   font-weight: 600;
 }
 
-.erp-directory-disclosure {
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-start: 3px;
-  width: 6px;
-  height: 6px;
-  border-block-end: 1.5px solid currentColor;
-  border-inline-end: 1.5px solid currentColor;
-  transform: translateY(-50%) rotate(-45deg);
+.erp-directory-group__row {
+  display: flex;
+  align-items: center;
 }
 
-.erp-directory-item[aria-expanded='true'] > .erp-directory-disclosure {
-  transform: translateY(-65%) rotate(45deg);
+.erp-directory-group__row > .erp-directory-group__link {
+  flex: 1;
+}
+
+.erp-directory-group__toggle {
+  width: 40px;
+  flex: none;
+  justify-content: center;
+}
+
+.erp-directory-group__link[aria-expanded] > :first-child:not(.anticon) {
+  margin-inline-end: auto;
 }
 
 .erp-directory-item > :where(span, strong) {

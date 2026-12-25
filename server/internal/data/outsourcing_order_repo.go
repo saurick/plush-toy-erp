@@ -71,6 +71,14 @@ func (r *outsourcingOrderRepo) ListOutsourcingOrders(ctx context.Context, filter
 
 func (r *outsourcingOrderRepo) outsourcingOrderListQuery(filter biz.OutsourcingOrderFilter) *ent.OutsourcingOrderQuery {
 	query := r.data.postgres.OutsourcingOrder.Query()
+	// A contract may have acquired a production batch through a line allocation.
+	if filter.ContractKind != "" {
+		stage := outsourcingorder.Or(outsourcingorder.SourceWipBatchIDNotNil(), outsourcingorder.HasItemsWith(outsourcingorderitem.HasProductionWipOutsourcingAllocations()))
+		if filter.ContractKind == "ordinary" {
+			stage = outsourcingorder.Not(stage)
+		}
+		query = query.Where(stage)
+	}
 	if filter.Keyword != "" {
 		query = query.Where(outsourcingorder.Or(
 			businessDocumentKeyword("outsourcing", filter.Keyword),

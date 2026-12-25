@@ -15,21 +15,6 @@
   display: none;
 }
 
-.erp-dev-version-header-actions {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px 12px;
-  flex: 1 1 max-content;
-}
-
-.erp-dev-version-header-actions > .ant-typography {
-  margin: 0;
-  font-size: var(--erp-font-caption);
-}
-
 .erp-dev-version-page > .erp-dev-customer-scope {
   margin-bottom: 10px;
   border-radius: 10px;
@@ -97,8 +82,10 @@
 }
 
 .erp-dev-version-quality-gate-summary {
-  display: grid;
-  gap: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
   width: 100%;
   min-width: 0;
   margin-top: auto;
@@ -106,10 +93,9 @@
   padding-top: 8px;
 }
 
-.erp-dev-version-table-card .ant-typography-danger {
-  display: block;
-  max-width: 420px;
-  white-space: normal;
+.erp-dev-version-artifacts {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .erp-dev-operation-history-result {
@@ -125,10 +111,6 @@
 
 .erp-dev-operation-history-filter-field--target {
   flex: 0 1 240px;
-}
-
-.erp-dev-operation-history-filter-field .ant-select {
-  width: 100%;
 }
 
 .erp-dev-operation-history-filters .erp-workbench-toolbar__actions {
@@ -208,8 +190,8 @@
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   justify-items: stretch;
-  gap: 8px 12px;
-  padding: 8px 12px;
+  gap: var(--erp-page-gap);
+  padding: 0;
 }
 
 .erp-dev-version-guide-reader {
@@ -450,7 +432,6 @@
 
 .erp-dev-version-workspace,
 .erp-dev-version-artifacts,
-.erp-dev-version-tab--versions > [id="version-deployment-topology"],
 .erp-dev-version-tab--history {
   scroll-margin-top: 16px;
 }
@@ -459,23 +440,6 @@
 .erp-dev-version-tab--overview {
   display: grid;
   gap: 12px;
-}
-
-.erp-dev-version-review {
-  min-width: 0;
-  border-block: 1px solid var(--erp-border);
-}
-
-.erp-dev-version-prerequisites summary,
-.erp-dev-version-review > summary {
-  cursor: pointer;
-  line-height: 2;
-  overflow-wrap: anywhere;
-  padding-block: 4px;
-}
-
-.erp-dev-version-review__verdict {
-  margin-inline: 10px;
 }
 
 .erp-dev-version-prerequisites {
@@ -490,11 +454,6 @@
 
 .erp-dev-version-workspace__evidence-note strong {
   color: var(--ant-color-text, rgb(0 0 0 / 88%));
-}
-
-.erp-dev-version-prerequisites summary strong,
-.erp-dev-version-review summary strong {
-  color: var(--erp-primary);
 }
 
 .erp-dev-timing-bars__label {
@@ -702,18 +661,6 @@
     align-items: stretch;
     flex-direction: column;
   }
-
-  .erp-dev-version-header-actions {
-    justify-content: flex-start;
-  }
-
-  .erp-dev-version-header-actions .ant-btn {
-    min-height: 44px;
-  }
-
-  .erp-dev-version-header-actions > .ant-typography {
-    text-align: left;
-  }
 }
 
 @media (max-width: 620px) {
@@ -733,10 +680,6 @@
   .erp-dev-version-page > .erp-dev-page-header .erp-dev-task-nav__item {
     min-height: 44px;
     padding-inline: 2px;
-  }
-
-  .erp-dev-version-table-card .ant-card-extra {
-    white-space: normal;
   }
 
   .erp-dev-version-guide-scope {

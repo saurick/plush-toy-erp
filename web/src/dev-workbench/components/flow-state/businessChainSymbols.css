@@ -1,0 +1,26 @@
+.erp-chain-mark {
+  flex: none;
+  display: inline-flex;
+  vertical-align: middle;
+  font-size: 16px;
+}
+.erp-notation-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+}
+.erp-notation-examples a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--erp-primary-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.erp-notation-examples svg { font-size: 17px; }
+.erp-chain-symbol-groups {
+  display: grid;
+  gap: 20px;
+  grid-column: 1 / -1;
+}

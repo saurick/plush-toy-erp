@@ -52,6 +52,19 @@ test('create starts pending and only a recorded decision can confirm it', () => 
   assert.equal(record.events.length, 1)
 })
 
+test('多行字段按共享输入框的字符数保存，超限拒绝，单行上限保持不变', () => {
+  const record = createRecord()
+  for (const field of ['summary', 'boundary', 'acceptance', 'exceptions', 'previousRule', 'rule', 'scope', 'attachments']) {
+    const prefix = field === 'attachments' ? 'https://example.com/' : ''
+    const limit = field === 'attachments' ? 4800 : 1200
+    const value = prefix + '🧸'.repeat(limit - prefix.length)
+    const values = { ...initialDecision, [field]: value }
+    assert.equal(currentProductChangeDecision(decide(record, values, second))[field], value)
+    assert.throws(() => decide(record, { ...values, [field]: `${value}字` }, second), { code: 'invalid' })
+  }
+  assert.throws(() => createRecord({ ...fields, title: '🧸'.repeat(61) }), { code: 'invalid' })
+})
+
 test('correction captures prior fields and preserves the confirmed decision', () => {
   const confirmed = decide(createRecord(), initialDecision, second)
   const corrected = applyProductChange(confirmed, {
@@ -136,6 +149,9 @@ test('legacy normalization keeps decisions and their original contact times', ()
   }
   const legacy = { id: 7, ...fields, status: 'confirmed', events: [{ type: 'created', at: first }, { type: 'decided', at: second, decision: oldDecision }] }
   assert.deepEqual(normalizeLegacyProductChange(legacy), legacy)
+  const summary = '🧸'.repeat(1200)
+  assert.equal(normalizeLegacyProductChange({ ...legacy, summary }).summary, summary)
+  assert.throws(() => normalizeLegacyProductChange({ ...legacy, summary: `${summary}字` }), { code: 'legacyImport' })
   assert.throws(() => normalizeLegacyProductChange({
     ...legacy, events: [{ type: 'created', at: 'invalid time' }],
   }), { code: 'legacyImport' })

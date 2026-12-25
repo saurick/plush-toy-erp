@@ -257,6 +257,7 @@ export default function DevUIBusinessExamples({ active, discardOnLeave = false, 
                 <Form.List name="compactItems">
                   {(fields) => (
                     <BusinessGroupedLineItems
+                      name="compactItems"
                       title="紧凑字段明细"
                       form={form}
                       fields={fields}
@@ -308,3 +309,43 @@ export default function DevUIBusinessExamples({ active, discardOnLeave = false, 
     </div>
   )
 }
+
+const PRESSURE_COLUMNS = [
+  { key: 'name', label: '材料名称', width: 220 },
+  { key: 'quantity', label: '数量', width: 140 },
+  { key: 'note', label: '说明', width: 280, flexible: true },
+]
+
+function EntrySheet({ size }) {
+  const [form] = Form.useForm()
+  const [initialValues] = useState(() => ({
+    items: Array.from({ length: size }, (_, index) => ({
+      name: `示例面料 ${Math.floor(index / 2) + 1}`, quantity: '10', note: '',
+    })),
+  }))
+  return (
+    <Form form={form} initialValues={initialValues} layout="vertical" className="erp-business-action-form">
+      <BusinessLineItemsSection
+        title="模拟材料明细"
+        columns={PRESSURE_COLUMNS}
+        grouping={{ form, getGroup: (item) => ({ key: item.name, label: item.name || '待填写材料' }) }}
+        lineControls={() => ({ stats: [{ key: 'count', label: '模拟明细', value: size, suffix: '行' }] })}
+        renderRow={({ field, index }) => (
+          <BusinessLineItemRow
+            key={field.key}
+            index={index}
+            cells={PRESSURE_COLUMNS.map(({ key, label }) => (
+              <Form.Item key={key} name={[field.name, key]}>
+                {key === 'quantity'
+                  ? <Input aria-label={`第 ${index + 1} 行数量`} inputMode="decimal" />
+                  : <BusinessTextArea aria-label={`第 ${index + 1} 行${label}`} minRows={1} />}
+              </Form.Item>
+            ))}
+          />
+        )}
+      />
+    </Form>
+  )
+}
+
+export const DevLineEntrySheet = React.memo(EntrySheet)

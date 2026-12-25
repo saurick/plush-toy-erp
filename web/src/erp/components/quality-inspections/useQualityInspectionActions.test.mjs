@@ -249,7 +249,7 @@ for (const inspection_type of ['INCOMING', 'OUTSOURCING_RETURN', 'FINISHED_GOODS
 test('rejection without a reason stays open even with a failed check', async (t) => {
   const view = await actionsHarness(t, () => { throw new Error('must not write') }, {
     inspectionModal: { mode: 'reject', inspection: { id: 7, inspection_type: 'PRODUCTION_STAGE' } },
-    decisionForm: { validateFields: async () => ({ defect_rate_selection: 'APPROX:5', check_items: [{ name: '针检', requirement: '无异物', observation: '检出异物', scope: 'FULL', result: 'FAIL' }] }) },
+    decisionForm: { validateFields: async () => ({ defect_rate_selection: 'APPROX:5', check_items: [{ name: '外观检查', requirement: '无异物', observation: '检出异物', scope: 'FULL', result: 'FAIL' }] }) },
   })
   await view.act(() => view.current.handleDecision())
   assert.equal(view.calls.length, 0)

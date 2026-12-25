@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { readXlsxWorkbook } from '../../src/erp/utils/xlsxWorkbook.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { usageRow } from './devSampleUsageAssertions.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 
 export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOverflow, outputDir }) {
@@ -72,7 +73,7 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
         await purchase.getByText('暂无匹配记录', { exact: true }).waitFor()
         await purchase.getByRole('button', { name: '清除搜索', exact: true }).click()
         assert.equal(await purchase.locator('tbody tr.ant-table-row').count(), 2)
-        await purchase.getByRole('button', { name: '查看跟进', exact: true }).first().click()
+        await purchase.locator('tbody tr[data-row-action="true"][title="查看跟进"]').first().click()
         const followupDetail = page.getByRole('dialog').filter({ hasText: '采购对照 · 查看跟进' })
         await followupDetail.getByText('示例供应商甲', { exact: true }).waitFor()
         await verifySingleSectionAndClose(followupDetail)
@@ -93,7 +94,7 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
         ]) {
           await production.getByRole('tab', { name: label, exact: true }).click()
           await production.getByRole('columnheader', { name: object, exact: true }).waitFor()
-          await production.getByRole('button', { name: action, exact: true }).first().click()
+          await production.locator(`tbody tr[data-row-action="true"][title="${action}"]`).first().click()
           const detail = page.getByRole('dialog').filter({ hasText: `生产对照 · ${action}` })
           await detail.getByText('本地虚构样例，仅演示查看，不办理真实业务。', { exact: true }).waitFor()
           await verifySingleSectionAndClose(detail)
@@ -156,7 +157,7 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
       ...base,
       name: 'dev-ui-tab-rule-reference',
       verify: async (page) => {
-        for (const [control, title] of [['business-toolbar', '业务工具栏组合'], ['navigation', '页签与视图']]) {
+        for (const [control, title] of [['business-toolbar', '业务工具栏'], ['navigation', '页签与视图']]) {
           const url = new URL(path, page.url())
           url.searchParams.set('control', control)
           if (page.url() !== url.href) await page.goto(url.href)
@@ -191,8 +192,8 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
           await search.fill(query)
           await search.press('Enter')
           await page.waitForURL((url) => url.searchParams.get('controlq') === query)
-          await directory.getByRole('button', { name: '业务工具栏组合', exact: true }).click()
-          await layout.getByRole('heading', { name: '业务工具栏组合', exact: true }).waitFor()
+          await directory.getByRole('button', { name: '业务工具栏', exact: true }).click()
+          await layout.getByRole('heading', { name: '业务工具栏', exact: true }).waitFor()
           await current(page).getByRole('button', { name: /操作说明/u }).waitFor({ timeout: 5000 })
         }
         const guide = current(page).getByRole('button', { name: /操作说明/u })
@@ -287,14 +288,14 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
         await inventory.getByLabel('库存余额展示方式').getByRole('radio', { name: '余额明细', exact: true }).locator('..').click()
         await page.getByRole('checkbox', { name: '显示职责标注', exact: true }).check()
         const requirements = inventory.getByRole('region', { name: '工具栏职责标注', exact: true })
-        const queryRule = requirements.getByRole('button', { name: '关键词查询', exact: true })
+        const queryRule = usageRow(requirements, '关键词查询')
         const queryPart = inventory.locator('[data-toolbar-part="query"]')
         const normalPaint = await queryPart.evaluate((node) => {
           const style = getComputedStyle(node)
           return [style.backgroundColor, style.boxShadow]
         })
         await queryRule.click()
-        assert.equal(await queryRule.getAttribute('aria-pressed'), 'true')
+        assert.equal(await queryRule.getAttribute('aria-current'), 'true')
         assert.equal(await queryPart.getAttribute('data-highlighted'), 'true')
         const row = requirements.locator('tr[data-usage-selected]')
         assert.equal(await row.locator('th').innerText(), '关键词查询')
@@ -304,7 +305,7 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
         })
         assert.deepEqual(queryPaint.surface, normalPaint, '标注保留查询区的底色和阴影')
         assert(queryPaint.outline === 'dashed' && queryPaint.offset > 0, '查询区使用独立外框')
-        const recordRule = requirements.getByRole('button', { name: '记录动作', exact: true })
+        const recordRule = usageRow(requirements, '记录动作')
         await recordRule.click()
         assert.equal(await inventory.locator('[data-toolbar-part="record"][data-highlighted="true"]').count(), 1)
         await recordRule.click()
@@ -317,7 +318,7 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
         const guide = page.getByRole('region', { name: '组件使用指南', exact: true })
         await guide.waitFor()
         const sampleLinks = guide.getByRole('region', { name: '组件样例与真实页面', exact: true })
-        await sampleLinks.getByRole('link', { name: '操作业务工具栏组合示例', exact: true }).click()
+        await sampleLinks.getByRole('link', { name: '操作业务工具栏示例', exact: true }).click()
         assert.equal(new URL(page.url()).searchParams.get('control'), 'business-toolbar', '组件目录直达同一真实组件样例')
         await page.reload({ waitUntil: 'domcontentloaded' })
         await current(page).getByRole('textbox', { name: '库存查询搜索', exact: true }).waitFor()

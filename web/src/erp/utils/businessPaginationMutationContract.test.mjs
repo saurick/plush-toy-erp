@@ -340,7 +340,7 @@ test('server-paginated tables label only their current-page sort columns', () =>
   const dataTable = sourceSlice(
     businessListLayoutSource,
     'export function BusinessDataTable({',
-    'export const ToolbarButton ='
+    'export { ToolbarButton }'
   )
   assert.match(
     dataTable,

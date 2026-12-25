@@ -448,7 +448,7 @@ export default function PurchaseRejectionDispositionModal({
               onOpenChange={changePostConfirmation}
               description={
                 record.disposition_type === 'REPLACE'
-                  ? '请确认补换实物已到货且已逐项清点。实点数量必须与本笔补换一致，确认后才交 IQC 重新检验。'
+                  ? '请确认补换实物已到货且已逐项清点。实点数量必须与本笔补换一致，确认后才交品质人员重新检验。'
                   : '确认本笔退厂数量及实物交接。原收货未入库，不生成库存退货流水。'
               }
               okText="确认处置"
@@ -467,7 +467,7 @@ export default function PurchaseRejectionDispositionModal({
       {!taskDispositionID ? <Alert
         type="warning"
         showIcon
-        message="采购按不合格来源行登记退厂或补换方案。补换由仓库实点到货后确认，再交 IQC 重新检验；部分处置不会取消整张收货。"
+        message="采购按不合格来源行登记退厂或补换方案。补换由仓库实点到货后确认，再交品质人员重新检验；部分处置不会取消整张收货。"
       /> : null}
       {history.length > 0 && !taskDispositionID ? (
         <Alert

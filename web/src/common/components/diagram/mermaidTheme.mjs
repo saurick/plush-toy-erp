@@ -1,3 +1,4 @@
+import { CONNECTIONS } from './diagramConnections.mjs'
 import { ERP_DARK_PALETTE, ERP_LIGHT_PALETTE } from '../../theme/erpThemePalette.mjs'
 
 const fontFamily = '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
@@ -26,9 +27,15 @@ export function getMermaidTheme({ mode, detailed = false, workbenchFlow = false 
     },
     // Mermaid measures these labels before layout and embeds the styles in the SVG.
     themeCSS: `
-      .edgeLabel rect.background { fill: ${palette.surface}; fill-opacity: 1; opacity: 1; }
+      .edgeLabel rect.background { fill: var(--erp-wire-bg, ${palette.surface}); fill-opacity: 1; opacity: 1; }
       .edgeLabel text, .messageText { text-rendering: geometricPrecision; }
-      .edgeLabel text { fill: ${palette.text}; }
+      .edgeLabel text { fill: var(--erp-wire-text, ${palette.text}); }
+      path[data-graph-wire][data-connection-focus='lit'],
+      path[data-graph-wire][data-edge-active]:not([data-connection-focus]) { stroke-width: var(--erp-wire-width); }
+      .edgeLabel p {
+        color: var(--erp-wire-text, ${palette.text});
+        background: var(--erp-wire-bg, ${palette.surface});
+      }
       ${detailed || workbenchFlow ? `
         .nodeLabel p, .nodes .node .label .text-inner-tspan { font-weight: 600; }
         .nodeLabel .erp-mermaid-node-caption {
@@ -39,8 +46,6 @@ export function getMermaidTheme({ mode, detailed = false, workbenchFlow = false 
         .edgeLabel p {
           line-height: 1.5;
           padding: 2px 5px;
-          color: ${palette.text};
-          background: ${palette.surface};
           border: 1px solid ${palette.borderStrong};
           border-radius: 5px;
           font-size: .875em;
@@ -58,8 +63,10 @@ export function getMermaidTheme({ mode, detailed = false, workbenchFlow = false 
         .edgePaths .edge-pattern-dotted { stroke-dasharray: 4 3; }
         .edgeLabel[data-flow-wire-role='condition'] :is(rect.background, p) { border-color: ${palette.warning}; }
         .edgeLabel[data-flow-wire-role='condition'] rect.background { stroke: ${palette.warning}; }
-        .edgeLabel[data-flow-wire-role='correction'] :is(rect.background, p) { border-color: ${palette.info}; }
-        .edgeLabel[data-flow-wire-role='correction'] rect.background { stroke: ${palette.info}; }
+        ${['correction', 'reference'].map((kind) => `
+          .edgeLabel[data-flow-wire-role='${kind}'] :is(rect.background, p) { border-color: ${palette[CONNECTIONS[kind].tone]}; }
+          .edgeLabel[data-flow-wire-role='${kind}'] rect.background { stroke: ${palette[CONNECTIONS[kind].tone]}; }
+        `).join('')}
         .edgeLabel[data-flow-exception] :is(rect.background, p) { border-color: ${palette.danger}; }
         .edgeLabel[data-flow-exception] rect.background { stroke: ${palette.danger}; }
         .edgeLabel[data-flow-wire-role='return'] :is(rect.background, p) { border-color: ${palette.success}; }

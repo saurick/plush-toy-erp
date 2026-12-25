@@ -261,11 +261,12 @@
 .erp-bom-col-spec { width: 7%; }
 .erp-bom-col-unit { width: 96px; }
 .erp-bom-col-position { width: 8.5%; }
-.erp-bom-col-pieces { width: 48px; }
+.erp-bom-col-pieces { width: 74px; }
 .erp-bom-col-quantity { width: 79px; }
-.erp-bom-col-loss { width: 63px; }
+.erp-bom-col-loss { width: 64px; }
 .erp-bom-col-total { width: 100px; }
-.erp-bom-col-process { width: 6.5%; }
+/* 中等宽度下给备注留出一行常用短语，避免部位行无谓增高。 */
+.erp-bom-col-process { width: 64px; }
 .erp-bom-col-note { width: auto; }
 
 /* 宽屏让七字加工说明与备注共用余量，避免常用短语逐行折返。 */
@@ -361,17 +362,8 @@
   font-weight: 500;
 }
 
-.erp-bom-header-support > .erp-business-form-section__fields {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.erp-bom-header-attachments {
-  min-width: 0;
-}
-
 @container business-form-fields (max-width: 520px) {
-  .erp-bom-header-primary > .erp-business-form-section__fields,
-  .erp-bom-header-support > .erp-business-form-section__fields {
+  .erp-bom-header-primary > .erp-business-form-section__fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }

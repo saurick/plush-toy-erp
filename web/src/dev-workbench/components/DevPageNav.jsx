@@ -3,12 +3,10 @@ import {
   BuildOutlined,
   CodeOutlined,
   DeploymentUnitOutlined,
-  MenuFoldOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons'
 import { Button, theme } from 'antd'
 import { Link, useLocation } from 'react-router-dom'
-import { AUTH_SESSION_CHANGED_EVENT, getToken } from '@/common/auth/auth'
 import { Loading } from '@/common/components/loading'
 import MainSidebarShell from '@/common/components/navigation/MainSidebarShell.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
@@ -62,11 +60,11 @@ function isVisibleDesktopSidebar(routes) {
   return routes?.clientHeight > 0 && getComputedStyle(routes.parentElement).position === 'fixed'
 }
 
-export function DevWorkspaceNavigation({ children }) {
-  const location = useLocation()
+export function DevWorkspaceNavigation({ children, source, reading = false }) {
+  const current = useLocation()
+  const location = source || current
   const desktopScrollTop = useRef(0)
-  const [menuCollapsed, setMenuCollapsed] = useState(false)
-  const [previousView, rememberView] = useState(null)
+  const [refreshTarget, setRefreshTarget] = useState(null)
 
   const routedPathname = normalizePathname(location.pathname)
   const [navigationIntent, setNavigationIntent] = useState(
@@ -81,29 +79,11 @@ export function DevWorkspaceNavigation({ children }) {
     : routedPathname
   const currentSearch = routePending ? navigationIntent.targetSearch : location.search
   const currentTool = resolveDevWorkspaceTool(currentPathname, currentSearch, routePending ? '' : location.hash)
-  // A reading position belongs to the current tool and account. Never cache the records.
-  useEffect(() => {
-    if (previousView && previousView.tool !== currentTool?.tool) rememberView(null)
-  }, [previousView, currentTool?.tool])
-
-  // 只在本次登录的内存里保留定位，不缓存需求正文或模拟结论。
-  useEffect(() => {
-    const token = getToken()
-    const clear = () => {
-      if (getToken() === token) return
-      rememberView(null)
-    }
-    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, clear)
-    window.addEventListener('storage', clear)
-    return () => {
-      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, clear)
-      window.removeEventListener('storage', clear)
-    }
-  }, [])
 
   useEffect(() => {
+    if (reading) return
     recordDevWorkbenchVisit(resolveDevWorkspaceTool(routedPathname, location.search, location.hash), location.search)
-  }, [location.hash, location.search, routedPathname])
+  }, [location.hash, location.search, routedPathname, reading])
 
   useEffect(() => {
     const browserPathname = normalizePathname(window.location.pathname)
@@ -118,6 +98,7 @@ export function DevWorkspaceNavigation({ children }) {
   }, [location.key, routedPathname])
 
   useEffect(() => {
+    if (reading || source) return undefined
     const handleHistoryNavigation = () => {
       const targetPathname = normalizePathname(window.location.pathname)
       setNavigationIntent(
@@ -133,7 +114,7 @@ export function DevWorkspaceNavigation({ children }) {
 
     window.addEventListener('popstate', handleHistoryNavigation)
     return () => window.removeEventListener('popstate', handleHistoryNavigation)
-  }, [routedPathname])
+  }, [routedPathname, reading, source])
 
   const selectTool = useCallback((event, item, active, { onActiveRouteClick, onNavigate } = {}) => {
     if (!isPlainRouteClick(event)) return
@@ -161,17 +142,16 @@ export function DevWorkspaceNavigation({ children }) {
   }, [currentPathname, currentSearch, location.hash, routePending, routedPathname])
   const value = useMemo(() => ({
     location,
+    reading,
     routedPathname,
     currentPathname,
     currentTool,
     routePending,
     selectTool,
     desktopScrollTop,
-    menuCollapsed,
-    setMenuCollapsed,
-    previousView,
-    rememberView,
-  }), [menuCollapsed, previousView, location, routedPathname, currentPathname, currentTool, routePending, selectTool])
+    refreshTarget,
+    setRefreshTarget,
+  }), [reading, refreshTarget, location, routedPathname, currentPathname, currentTool, routePending, selectTool])
 
   return (
     <DevWorkspaceNavigationContext.Provider value={value}>
@@ -192,7 +172,7 @@ export function DevPageHeaderNavigation({ children, primaryNavigation, onViewCha
     <div className="erp-dev-page-header__navigation">
       {views ? (
         <SlidingTabList className="erp-navigation-tabs erp-dev-workspace-tool-views" aria-label={`${currentTool.tool.label}视图`}>
-          {views.map((view) => {
+          {views.filter((view) => !view.headerAction).map((view) => {
             const active = currentTool.primaryView === view
             const target = viewLocation?.(view) ?? {
               pathname: view.route,
@@ -234,9 +214,13 @@ export function DevPageHeaderNavigation({ children, primaryNavigation, onViewCha
   )
 }
 
-export default function DevPageNav({ navRef = null, id, compactAction, onActiveRouteClick, onNavigate, inlineRouteTransition = false }) {
+export default function DevPageNav(props) {
+  return useDevWorkspaceNavigation()?.reading ? null : <WorkspaceSidebar {...props} />
+}
+
+function WorkspaceSidebar({ navRef = null, id, compactAction, onActiveRouteClick, onNavigate, inlineRouteTransition = false }) {
   const { token } = theme.useToken()
-  const { location, currentPathname, currentTool, routePending, selectTool, desktopScrollTop, menuCollapsed, setMenuCollapsed } = useContext(DevWorkspaceNavigationContext)
+  const { location, currentPathname, currentTool, routePending, selectTool, desktopScrollTop } = useContext(DevWorkspaceNavigationContext)
   const currentAreaKey = currentTool?.tool.areaKey || resolveDevWorkbenchAreaKey(currentPathname)
   const pendingRouteLabel = DEV_PAGE_TITLE_BY_ROUTE[currentPathname] || '目标页面'
   const routesRef = useRef(null)
@@ -273,7 +257,6 @@ export default function DevPageNav({ navRef = null, id, compactAction, onActiveR
         aria-busy={routePending || undefined}
         data-inline-transition={inlineRouteTransition || undefined}
         className="erp-dev-workspace-nav"
-        data-collapsed={menuCollapsed || undefined}
         headerClassName="erp-dev-workspace-nav__brand"
         footerClassName="erp-dev-workspace-nav__actions"
         style={{
@@ -292,22 +275,15 @@ export default function DevPageNav({ navRef = null, id, compactAction, onActiveR
               <CodeOutlined />
             </span>
             <span className="erp-dev-workspace-nav__brand-copy">
-              <strong>研发效能工作台</strong>
+              <strong>研发控制台</strong>
             </span>
-            <Button
-              type="text"
-              className="erp-dev-workspace-nav__fold"
-              aria-label="收起工作台菜单"
-              icon={<MenuFoldOutlined />}
-              onClick={() => setMenuCollapsed(true)}
-            />
             {compactAction}
           </>
         )}
         menuProps={{
           ref: routesRef,
           className: 'erp-dev-workspace-nav__routes',
-          'aria-label': '开发工作台页面',
+          'aria-label': '研发控制台页面',
           onScroll: ({ currentTarget }) => {
             if (desktopScrollTop && isVisibleDesktopSidebar(currentTarget)) {
               desktopScrollTop.current = currentTarget.scrollTop

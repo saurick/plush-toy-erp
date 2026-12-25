@@ -1,6 +1,36 @@
 import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
 import { assertApprovalTracks } from './diagramRoutingAssertions.mjs'
+import { assertReadableOnBackground } from './colorAssertions.mjs'
+
+export async function readEdgeLabelPaint(label) {
+  return label.evaluate((element) => {
+    const paragraph = element.querySelector('p')
+    const text = getComputedStyle(paragraph || element.querySelector('text'))
+    const plate = getComputedStyle(paragraph || element.querySelector('rect.background'))
+    return {
+      text: paragraph ? text.color : text.fill,
+      background: paragraph ? plate.backgroundColor : plate.fill,
+      border: paragraph ? plate.borderColor : plate.stroke,
+    }
+  })
+}
+
+export async function assertHighlightedEdge(label, original) {
+  const paint = await readEdgeLabelPaint(label)
+  assert.notEqual(paint.text, original.text, '连线标签文字突出')
+  assert.notEqual(paint.background, original.background, '连线标签底色突出')
+  assert.equal(paint.border, original.border, '保留分支描边')
+  assertReadableOnBackground(paint.text, paint.background, '选中连线标签')
+  const wire = await label.evaluate((element) => {
+    const key = element.dataset.graphEdge || element.dataset.connectionLabel
+    const path = [...element.ownerSVGElement.querySelectorAll('path[data-graph-wire]')]
+      .find((item) => item.dataset.graphWire === key)
+    return getComputedStyle(path).strokeWidth
+  })
+  assert.equal(wire, '3px')
+  await expect(label.locator('+ .erp-mermaid-interaction .erp-mermaid-selection-ring')).toHaveCount(0)
+}
 
 export async function assertBusinessMermaidGraph(diagram) {
   await expect(diagram).toHaveAttribute('data-graph-status', 'rendered')
@@ -8,7 +38,7 @@ export async function assertBusinessMermaidGraph(diagram) {
   const expectedNodes = Number(await diagram.getAttribute('data-flow-node-count'))
   const expectedEdges = Number(await diagram.getAttribute('data-flow-edge-count'))
   await expect(diagram.locator('[data-graph-node]')).toHaveCount(expectedNodes)
-  await expect(diagram.locator('[data-graph-wire]')).toHaveCount(expectedEdges)
+  await expect(diagram.locator('[data-graph-wire], .erp-task-pool path[data-graph-edge][role="button"]')).toHaveCount(expectedEdges)
   const geometry = await diagram.evaluate((root) => {
     const nodes = [...root.querySelectorAll('[data-graph-node]')].map((node) => ({
       key: node.dataset.graphNode,
@@ -18,7 +48,7 @@ export async function assertBusinessMermaidGraph(diagram) {
     }))
     const collisions = []
     const unnecessaryBends = []
-    const labels = [...root.querySelectorAll('[data-mermaid-workbench-flow] g.edgeLabel')]
+    const labels = [...root.querySelectorAll('[data-mermaid-workbench-flow] g.edgeLabel, .erp-task-pool [data-route] text')]
       .filter((label) => label.textContent.trim())
       .map((label) => ({ key: label.textContent.trim(), svg: label.closest('svg'), rect: label.getBoundingClientRect() }))
     const intersects = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
@@ -31,7 +61,7 @@ export async function assertBusinessMermaidGraph(diagram) {
       const numbers = viewer.querySelectorAll('[data-flow-label-placement="numbered"]')
       if (references.length !== numbers.length) overlaps.push(['编号与说明数量不符', references.length, numbers.length])
     }
-    const wires = [...root.querySelectorAll('[data-graph-wire]')]
+    const wires = [...root.querySelectorAll('[data-graph-wire], .erp-task-pool path[data-graph-edge][role="button"]')]
     for (const path of wires) {
       const matrix = path.getScreenCTM()
       const length = path.getTotalLength()
@@ -72,7 +102,7 @@ export async function assertBusinessMermaidGraph(diagram) {
         for (const { key, svg, rect } of nodes) {
           if (svg !== path.closest('svg')) continue
           if ([path.dataset.from, path.dataset.to].includes(key)) continue
-          if (p.x > rect.left + 2 && p.x < rect.right - 2 && p.y > rect.top + 2 && p.y < rect.bottom - 2) collisions.push(`${path.dataset.graphWire}:${key}`)
+          if (p.x > rect.left + 2 && p.x < rect.right - 2 && p.y > rect.top + 2 && p.y < rect.bottom - 2) collisions.push(`${path.dataset.graphWire || path.dataset.graphEdge}:${key}`)
         }
       }
     }

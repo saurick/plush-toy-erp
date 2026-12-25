@@ -246,7 +246,7 @@ test('businessUsabilityCatalog: 关键字段说明复用共享气泡且页面帮
       'web/src/erp/components/purchase-orders/PurchaseOrderForm.jsx',
       'purchase-line-amount',
     ],
-    ['web/src/erp/components/bom/BOMVersionForms.jsx', 'loss-rate'],
+    ['web/src/erp/components/bom/BOMMaterialGroupsForm.jsx', 'loss-rate'],
     [
       'web/src/erp/components/quality-inspections/QualityInspectionForms.jsx',
       'defect-rate',

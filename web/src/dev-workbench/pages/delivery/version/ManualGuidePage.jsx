@@ -140,7 +140,7 @@ export default function ManualGuidePage() {
             ) : <div key={chapter.key}>{renderLink(chapter)}</div>)}
             </Directory>
           </aside>
-          <main className="erp-dev-version-guide-content" ref={contentRef}>
+          <main data-workbench-area="content" data-workbench-reading="" className="erp-dev-version-guide-content" ref={contentRef}>
             <ReleaseGuide />
             <div id={ciHeading}>
               <DevCiWorkflowGuide documentMode sectionIdPrefix={`${ciHeading}-`} />

@@ -100,8 +100,13 @@ export function createBOMImportTypingScenarios(base) {
       await field('片数 1').clear()
       await field('片数 1').press('Enter')
       await expect(field('片数 2')).toBeFocused()
-      await field('片数 2').pressSequentially('231')
-      await expect(field('片数 2')).toHaveValue('231')
+      const pieces = field('片数 2')
+      await pieces.pressSequentially('23145')
+      await expect(pieces).toHaveValue('23145')
+      expect(
+        await pieces.evaluate((input) => input.scrollWidth - input.clientWidth),
+        '五位片数应完整可见，无需横向滚动'
+      ).toBeLessThanOrEqual(1)
       await expect(undo).toBeDisabled()
       await field('订单数量').fill('200')
       await expect(total).toHaveAttribute('title', '27.739652046336')
@@ -115,6 +120,16 @@ export function createBOMImportTypingScenarios(base) {
         await expect(field('备注 2')).toHaveValue('typing-check-1234567890')
         await expect(field('订单数量')).toHaveValue('200')
         await expect(undo).toHaveCount(0)
+        const loss = field('损耗 % 2')
+        expect(await loss.evaluate((input) => input.closest('td').offsetWidth)).toBe(64)
+        for (const value of ['100', '12.5', '0.25']) {
+          await loss.fill(value)
+          await expect(loss).toHaveValue(value)
+          expect(
+            await loss.evaluate((input) => input.scrollWidth - input.clientWidth),
+            `损耗 ${value}% 应完整可见`
+          ).toBeLessThanOrEqual(1)
+        }
       }
     },
   }))

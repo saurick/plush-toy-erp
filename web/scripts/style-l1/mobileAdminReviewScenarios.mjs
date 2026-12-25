@@ -296,7 +296,7 @@ export function createMobileAdminReviewScenarios({
         await openMobileTaskView(page, '待办')
         assert.equal(await nav.locator('.mobile-navigation-badge').count(), 1)
         await page.getByTestId('mobile-task-risk-count').getByText(/^\d{3,}$/u).waitFor()
-        const labels = ['进度', '工作台', '任务管理', '我的']
+        const labels = ['进度', '工作概览', '任务管理', '我的']
         assert.deepEqual(
           await nav.locator('.mobile-role-bottom-nav__label').allTextContents(),
           labels

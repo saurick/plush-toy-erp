@@ -1,6 +1,6 @@
 import { RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
 import { databaseDictionaryTable, readDocumentedForeignKeys, readDocumentedTableFields } from './devDatabaseDictionary.mjs'
-import { withIntegrationLayouts } from './devIntegrationDiagramLayout.mjs'
+import { integrationLabelWidth, withIntegrationLayouts } from './devIntegrationDiagramLayout.mjs'
 
 const purchaseReceipt = 'server/internal/data/purchase_receipt_repo.go'
 const purchasingService = 'server/internal/service/jsonrpc_purchase_receipt.go'
@@ -12,38 +12,108 @@ const receiptRPC = `purchase.${RpcMethod.purchase.POST_PURCHASE_RECEIPT}`
 const financeRPC = (method) => `operational_fact.${method}`
 const inventoryRPC = (method) => `inventory.${method}`
 
-// The coordinates describe the reading order. Runtime rules and types come from the referenced contracts.
-const lanes = [
-  { label: '仓库页面', x: 125 },
-  { label: '共享 API / RPC', x: 380 },
-  { label: '入库领域服务', x: 640 },
-  { label: '事实数据库', x: 915 },
-]
+// 一个接口可能有多个互斥的调用目标。同层按候选集合展示，避免把分支串成一次执行。
+export function buildCallSequence(entry) {
+  const { entry: source, parameters, sequence } = entry.inspection
+  const { checks = [], calls = [], result } = sequence
+  const lanes = ['调用方', 'JSON-RPC', '接口处理']
+  const names = parameters.map(({ name }) => name).filter((name) => !name.includes('.'))
+  const messages = []
+  const send = (from, to, label, detail) => messages.push({ from, to, label, detail, returned: from > to })
+  const request = [entry.key, entry.description, names.join('、')].filter(Boolean).join(' · ')
+  send(0, 1, names.length ? `请求 · ${names.length} 个参数` : '发起请求', request)
+  const guard = checks.length === 1 && checks[0] === 'requireAdmin' ? '核对管理员身份' : `分发 · ${checks.length} 项检查`
+  const checksDetail = checks.length ? `识别到的检查入口为 ${checks.join('、')}。实际执行取决于请求和分支条件。` : entry.description
+  send(1, 2, checks.length ? guard : '分发请求', [source.symbol, checksDetail].filter(Boolean).join(' · '))
+  if (calls.length) {
+    lanes.push('业务用例')
+    const targets = calls.map(({ target }) => target)
+    const accesses = calls.flatMap(({ target, access = [] }) => access.map((method) => ({ target, method })))
+    const label = (methods, subject) => {
+      if (methods.length > 1) return `${methods.length} 个${subject}候选`
+      const name = methods[0].split('.').at(-1)
+      return name.length <= 30 ? name : `调用${subject}`
+    }
+    send(2, 3, label(targets, '业务方法'), targets.join('、'))
+    if (accesses.length) {
+      lanes.push('仓储接口')
+      const links = accesses.map(({ target, method }) => `${target} → ${method}`).join('。')
+      send(3, 4, label(accesses.map(({ method }) => method), '仓储方法'), links)
+    }
+  }
+  const empty = result === 'null'
+  send(2, 1, empty ? '返回空数据' : '组装响应数据', empty ? '成功响应的 result.data 为 null。' : `成功响应的 result.data 类型为 ${result}，字段见「返回结果」。`)
+  send(1, 0, '返回调用结果', '按请求 ID 匹配响应，核对结果码与消息。')
+  return buildRequestSequence(`${entry.label || entry.method}调用时序`, lanes, messages)
+}
+
+export function buildRequestSequence(title, lanes, messages, outcomes) {
+  return layoutRequestSequence({
+    key: 'sequence',
+    title,
+    legend: outcomes
+      ? '实线：调用消息　虚线：返回消息　窄条：事务处理区间　点消息查看边界'
+      : '自动生成 · 实线表示调用，虚线表示成功响应。点消息可查方法。候选按层汇总，实际执行取决于分支。',
+    lanes: lanes.map((label) => ({ label })),
+    messages: messages.map((message, index) => ({
+      ...message, key: `message-${index + 1}`, number: index + 1,
+    })),
+    outcomes: (outcomes || []).map(([condition, copy]) => ({ title: condition, copy })),
+  })
+}
+
+// 分栏压缩生命线之间的留白，保持消息、方向、事务和结果与完整图一致。
+export function layoutRequestSequence(sequence, compact = false) {
+  // 消息和箭头先占位，紧凑视图只压缩剩余空白。
+  const business = sequence.outcomes.length > 0
+  const centers = business
+    ? (compact ? [68, 252, 436, 620] : [125, 380, 640, 915])
+    : sequence.lanes.map((_, i) => compact ? 68 + i * 144 : 100 + i * 210)
+  const last = centers.at(-1)
+  for (const { number, label, from, to } of sequence.messages) {
+    const right = Math.max(from, to)
+    const needed = integrationLabelWidth(`${number} ${label}`) + 16
+    const extra = needed - (centers[right] - centers[Math.min(from, to)])
+    if (extra > 0) for (let i = right; i < centers.length; i++) centers[i] += extra
+  }
+  const extension = centers.at(-1) - last
+  const step = compact ? 40 : 55
+  const first = compact ? 94 : 108
+  const lifeEnd = first + (sequence.messages.length - 1) * step + (compact ? 24 : 36)
+  return {
+    ...sequence,
+    width: business ? (compact ? 780 : 1080) + extension : centers.at(-1) + (compact ? 68 : 100),
+    height: lifeEnd + (compact ? 18 : 61),
+    laneWidth: compact ? 120 : 164,
+    lifeEnd,
+    lanes: sequence.lanes.map((lane, index) => ({ ...lane, x: centers[index] })),
+    messages: sequence.messages.map((message, index) => ({ ...message, y: first + index * step })),
+    activation: business ? { lane: 2, y: first + step * 2 - 37, end: first + step * 6 - 4 } : null,
+    outcomes: sequence.outcomes.map((outcome, index) => ({
+      ...outcome,
+      x: (compact ? 636 : 936) + extension,
+      y: compact ? 230 + index * 49 : 303 + index * 59,
+    })),
+  }
+}
+
 const messages = [
   { label: '提交入库确认（入库单 ID）', from: 0, to: 1, detail: 'post_purchase_receipt 接受正整数 id 及可选 customer_key。JSON-RPC id 关联请求和响应，入库去重使用正式入库单和明细的身份。', rpc: receiptRPC, sources: [purchasingService] },
   { label: '核对身份、权限和数据范围', from: 1, to: 2, detail: '服务端核对入库确认权限、模块启用和仓库数据范围，并拒绝无效参数。对象范围还会随事务内的正式入库单再次核对。', rpc: receiptRPC, sources: [purchasingService, 'server/internal/biz/purchase_receipt_access.go'] },
   { label: '开启事务，锁定原入库单', from: 2, to: 3, detail: '在事务中取得入库单锁，再查原收货单、明细和授权范围。库存变化和入库确认在同一次事务内完成。', sources: [purchaseReceipt] },
   { label: '读取状态、质检和已有流水', from: 3, to: 2, returned: true, detail: '逐行判断合格或允许让步、仍待检、拒收以及已写入 IN 流水。已入库行不重复入库，允许继续办理后来满足条件的行。', sources: [purchaseReceipt, warehouseDoc] },
-  { label: '仅写入本次可入库行的流水', from: 2, to: 3, detail: '核对采购余量和已有应付，再用原入库单与明细身份形成幂等键，写入 IN 流水并更新库存余额。库存采用实际收货数量。', sources: [purchaseReceipt, 'server/internal/biz/purchase_receipt.go'] },
+  { label: '仅写入本次可入库行的流水', from: 2, to: 3, detail: '有有效应付时停止追加入库。核对采购余量后，用原入库单与明细身份形成幂等键，写入 IN 流水并更新库存余额。库存采用实际收货数量。', sources: [purchaseReceipt, 'server/internal/biz/purchase_receipt.go'] },
   { label: '提交事务，返回入库结果', from: 3, to: 2, returned: true, detail: '收货单、库存事实、余额及必要交接一起提交。没有可新增行而已有正式入库事实时，重复确认返回已有结果。', sources: [purchaseReceipt] },
   { label: '返回采购收货单及明细', from: 2, to: 1, returned: true, detail: '返回采购收货单及其逐行结果。单头 POSTED 只说明至少一行已入库，不能据此确认全单完成。', rpc: receiptRPC, sources: [purchasingService, 'server/internal/service/jsonrpc_purchase_shared.go'] },
   { label: '收到回执，页面重新读回', from: 1, to: 0, returned: true, detail: '按原收货单查看状态及明细，再按正式库存入口核对结果。响应结果不明确时，先读取原收货单。财务应付需满足自己的门禁和确认。', rpc: `purchase.${RpcMethod.purchase.GET_PURCHASE_RECEIPT}`, sources: [warehouseDoc, financeDoc] },
-].map((message, index) => ({ ...message, key: `message-${index + 1}`, number: index + 1, y: 108 + index * 55 }))
+]
 
-export const INTEGRATION_SEQUENCE = {
-  key: 'sequence',
-width: 1080,
-height: 590,
-  title: '采购入库请求时序',
-  legend: '实线：调用消息　虚线：返回消息　窄条：事务处理区间　点消息查看边界',
-  lanes,
-messages,
-  activation: { lane: 2, y: 181, end: 434 },
-  outcomes: [
-    { title: '仍有新合格行', copy: '写入本次 IN 流水', y: 303 },
-    { title: '无新增且已过账', copy: '读回已有入库结果', y: 362 },
-  ],
-}
+export const INTEGRATION_SEQUENCE = buildRequestSequence(
+  '采购入库请求时序',
+  ['仓库页面', '共享 API / RPC', '入库领域服务', '事实数据库'],
+  messages,
+  [['仍有新合格行', '写入本次 IN 流水'], ['无新增且已过账', '读回已有入库结果']],
+)
 
 const tables = [
   ['purchase_orders', '采购订单', 'source', 25, 46, ['id', 'purchase_order_no', 'supplier_id', 'lifecycle_status', 'version', 'currency']],
@@ -64,7 +134,7 @@ const entityRoutes = {
   'quality_inspections.purchase_receipt_item_id': [[945, 96], [906, 96], [906, 334], [855, 334], [855, 474], [785, 474], [906, 216]],
   'purchase_receipt_items.lot_id': [[1245, 426], [1280, 426], [1280, 168], [1245, 168], [1280, 306]],
   'quality_inspections.inventory_lot_id': [[945, 426], [892, 426], [892, 498], [785, 498], [918, 426]],
-  'inventory_txns.lot_id': [[1245, 426], [1280, 426], [1280, 780], [1245, 780], [1280, 654]],
+  'inventory_txns.lot_id': [[1245, 442], [1280, 442], [1280, 780], [1245, 780], [1280, 654]],
   'inventory_txns.reversal_of_txn_id': [[1245, 754], [1310, 754], [1310, 918], [1245, 918], [1285, 850]],
   'finance_facts.source': [[325, 474], [355, 474], [355, 828], [325, 828], [355, 664]],
 }

@@ -42,7 +42,6 @@
 
 .app-table.ant-table-wrapper .ant-table-thead > tr > .ant-table-cell {
   height: 40px;
-  padding: 7px 11px;
   border-bottom: 1px solid var(--erp-border-strong);
   background: var(--erp-surface-bg-muted);
   color: var(--erp-text-muted);
@@ -50,6 +49,11 @@
   font-weight: 650;
   line-height: 20px;
   vertical-align: middle;
+}
+
+/* 小号表头和数据行共用主题的密度及列内距，避免与组件尺寸规则竞争。 */
+.app-table.ant-table-wrapper :where(.ant-table:not(.ant-table-small)) .ant-table-thead > tr > .ant-table-cell {
+  padding: 7px 11px;
 }
 
 .app-table.ant-table-wrapper

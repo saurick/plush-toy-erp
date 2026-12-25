@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { RightOutlined } from '@ant-design/icons'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import AppPagination from '@/common/components/pagination/AppPagination'
 import SearchMatch, { SearchMatchContext } from '@/common/components/SearchMatch'
@@ -321,7 +321,7 @@ export default function DocumentTaskPanel({
             { title: '任务时间', key: 'time', render: (_, { task }) => <TaskRecord task={task} snapshot={data.snapshot_at} /> },
           ]}
         />
-        <Drawer
+        <AppPanel
           sidePanel={{ purpose: 'document-tasks' }}
           title="单据关联事项"
           width={760}
@@ -333,7 +333,7 @@ export default function DocumentTaskPanel({
           }}
         >
           {selected ? related(selected) : null}
-        </Drawer>
+        </AppPanel>
         <div className="erp-document-summary-pagination">
           <DocumentPagination group page={page} limit={params.limit} total={data.total} onChange={turnPage} label="单据汇总分页" pageSizeOptions={pageSizeOptions} />
         </div>

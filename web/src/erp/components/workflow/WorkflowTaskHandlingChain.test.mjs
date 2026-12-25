@@ -307,14 +307,13 @@ items: [
   const progress = container.querySelector('section[aria-label="相关工作"]')
   assert.ok(progress)
   assert.equal(container.querySelectorAll('section[aria-label="相关工作"]').length, 1)
-  assert.equal(progress.querySelectorAll('[data-task-row]').length, 0)
-  await click('展开相关工作')
+  assert.equal(progress.querySelectorAll('[data-task-row]').length, 2)
   await click('受阻 2')
   assert.equal(progress.querySelectorAll('[data-task-row="802"]').length, 1)
   assert.match(progress.textContent, /本次返工复检/u)
   assert.doesNotMatch(container.textContent, /查看订单任务进度|查看相关任务明细/u)
   assert.equal(progress.querySelectorAll('[data-task-row="801"]').length, 0)
-  await click('收起相关工作')
+  assert.equal(progress.querySelector('[aria-label="收起相关工作"]'), null)
   delayOrderRead()
   await render(804)
   const pending = orderReadSignal
@@ -352,14 +351,14 @@ test('source and linked process views both keep related task progress on the sam
   }
   t.after(async () => { await act(async () => root.unmount()); container.remove(); JsonRpc.prototype.call = original; dom.restore() })
   const render = (props) => act(async () => root.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Chain, { profile: user, ...props }))))
-  const toggle = () => act(async () => container.querySelector('.workflow-task-progress__button').click())
+  const refreshFlow = () => act(async () => container.querySelector('.workflow-task-progress__button').click())
   await render({ task })
-  await act(async () => container.querySelector('[aria-label="展开相关工作"]').click())
+  assert.ok(container.querySelector('[aria-label="相关工作"] [role="tabpanel"]'))
   const peer = () => container.querySelector('[data-task-row="43"]')
   assert.ok(peer())
   assert.match(container.textContent, /任务进度.*待办 1/su)
   assert.equal(calls.filter(({ method }) => method === 'get_task_process_context').length, 1)
-  await toggle()
+  await refreshFlow()
   assert.equal(calls.filter(({ method }) => method === 'get_task_process_context').length, 2)
   assert.match(container.textContent, /来源用料审批.*用料汇总已自动送审.*老板审核.*财务审核/su)
   assert.equal(container.querySelectorAll('[aria-label="本次流程步骤"] > li').length, 3)
@@ -367,12 +366,11 @@ test('source and linked process views both keep related task progress on the sam
   assert.match(container.querySelector('[aria-label="来源单据流程"]').textContent, /来源资料未提供发起信息.*来源资料未提供异常跟踪.*来源资料未提供节点记录/u)
   assert.equal(container.querySelectorAll('.workflow-task-steps > li').length, 3)
   assert.equal(container.querySelectorAll('[data-task-row="43"]').length, 1)
-  await toggle()
   assert.match(container.querySelector('.workflow-task-steps').textContent, /用料汇总已自动送审.*老板审核.*财务审核/u)
-  assert.equal(container.querySelector('[aria-label="流程详情"]'), null)
+  assert.ok(container.querySelector('[aria-label="来源单据流程"]'))
   assert.ok(peer())
   denied = true
-  await toggle()
+  await refreshFlow()
   assert.match(container.textContent, /当前账号无权查看流程详情/u)
   assert.doesNotMatch(container.textContent, /未关联正式流程|用料汇总已自动送审/u)
   const readCount = calls.length
@@ -390,10 +388,10 @@ test('source and linked process views both keep related task progress on the sam
     current_responsibilities: [{ node_instance_id: current.id, owner_role_key: 'boss' }],
   }
   await render({ task: { ...task, id: 50, task_group: 'purchase_order_approval', process_instance_id: 27 }, processContextState: 'ready', processContext: context })
-  assert.ok(container.querySelector('button[aria-label="查看流程详情"]'))
+  assert.ok(container.querySelector('[aria-label="流程详情"]'))
   assert.match(container.textContent, /任务进度.*待办 2/su)
   assert.ok(container.querySelector('.workflow-task-steps [aria-current="step"]'))
-  await act(async () => container.querySelector('[aria-label="展开相关工作"]').click())
+  assert.ok(container.querySelector('[aria-label="相关工作"] [role="tabpanel"]'))
   assert.ok(peer())
   assert.equal(calls.filter(({ method }) => method === 'get_task_process_context').length, 3)
 })
@@ -498,10 +496,9 @@ test('流程切换取消在途请求，过期详情、无权和失败不串用�
     return createElement(Chain, { profile, task: selected, ...process })
   }
   const render = (id, selected = task) => ui.render(createElement(Task, { profile: { id }, selected }))
-  const toggle = () => ui.click(document.querySelector('.workflow-task-progress__button'))
+  const refreshFlow = () => ui.click(document.querySelector('.workflow-task-progress__button'))
   const pane = () => document.querySelector('[aria-label="流程详情"]')
   await render(1)
-  await toggle()
   assert.match(document.body.textContent, /流程进度已变化/u)
   assert.doesNotMatch(document.body.textContent, /经办人|已撤回/u)
   assert.equal(pane().querySelector('[role="alert"] button').textContent.trim(), '重新读取')
@@ -514,22 +511,20 @@ test('流程切换取消在途请求，过期详情、无权和失败不串用�
   assert.equal(document.querySelectorAll('.workflow-inline-journey time').length, 1)
   assert.equal(document.querySelectorAll('[aria-label="异常跟踪"] [data-empty-variant="inline"]').length, 1)
   assert.match(document.querySelector('[aria-label="全部节点处理记录"]').textContent, /暂无可见节点记录/u)
-  await toggle()
   state = 'detail-error'
-  await toggle()
+  await refreshFlow()
   assert.equal(detailReads, 3)
   assert.match(pane().textContent, /暂时无法读取任务进度/u)
   assert.equal(pane().querySelector('[role="alert"] button').textContent.trim(), '重新读取')
   assert.equal(pane().querySelector('.erp-workflow-tracking-pane-footer'), null)
   state = 'ready'
   await ui.click(ui.button('重新读取'))
-  assert.equal(reads, 3)
+  assert.equal(reads, 4)
   assert.equal(detailReads, 4)
   assert.match(pane().textContent, /经办人.*开始与结束/u)
   assert.equal(pane().querySelector('.erp-workflow-tracking-pane-footer'), null)
-  await toggle()
   state = 'detail-denied'
-  await toggle()
+  await refreshFlow()
   assert.match(document.body.textContent, /当前账号无权查看流程详情/u)
   assert.doesNotMatch(document.body.textContent, /经办人|读取失败/u)
   state = 'pending'
@@ -583,9 +578,9 @@ test('同一任务的进度结构、当前责任和相关工作不随查看岗�
       assert.match(card.textContent, /当前责任岗位：老板.*待办 1/u, role)
       assert.match(card.textContent, /当前账号可见/u, role)
       assert.equal(card.querySelector('li[aria-current="step"] strong').textContent, '订单审批')
-      assert.equal(card.querySelector('[aria-label="查看流程详情"]').getAttribute('aria-expanded'), 'false')
-      assert.equal(card.querySelector('[aria-label="展开相关工作"]').getAttribute('aria-expanded'), 'false')
-      assert.equal(card.querySelectorAll('[data-task-row]').length, 0)
+      assert.ok(card.querySelector('[aria-label="流程详情"]'))
+      assert.ok(card.querySelector('[aria-label="相关工作"] [role="tabpanel"]'))
+      assert.equal(card.querySelectorAll('[data-task-row]').length, 1)
     }
   }
 })
@@ -655,7 +650,7 @@ test('同权限的老板和财务用同一流程实例核对节点、办理人�
   for (const { role, variant, id } of [shape('boss', 'desktop'), shape('finance', 'mobile')]) {
     const profile = { id, roles: [{ role_key: role }], permissions: actions, effective_session: { actions } }
     await ui.render(createElement(Task, { profile, variant }))
-    await ui.click(document.querySelector('[aria-label="查看流程详情"]'))
+    assert.ok(document.querySelector('[aria-label="流程详情"]'))
     const detail = [...document.querySelectorAll('.workflow-inline-journey li')].map((row) => ({
       label: row.querySelector('strong').textContent,
       actor: row.querySelector('.workflow-inline-journey__row > span:last-child').textContent,

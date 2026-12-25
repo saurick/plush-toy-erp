@@ -73,7 +73,9 @@
         "apiOrigin": "http://app-server:8300"
       },
       "capacity": {
-        "minimumAvailableBytes": 32212254720
+        "minimumAvailableBytes": 32212254720,
+        "systemMinimumAvailableBytes": 10737418240,
+        "systemWarningAvailableBytes": 16106127360
       }
     },
     {
@@ -148,7 +150,9 @@
         "apiOrigin": "http://app-server:8300"
       },
       "capacity": {
-        "minimumAvailableBytes": 32212254720
+        "minimumAvailableBytes": 32212254720,
+        "systemMinimumAvailableBytes": 10737418240,
+        "systemWarningAvailableBytes": 16106127360
       }
     },
     {
@@ -223,7 +227,9 @@
         "apiOrigin": "http://app-server:8300"
       },
       "capacity": {
-        "minimumAvailableBytes": 32212254720
+        "minimumAvailableBytes": 32212254720,
+        "systemMinimumAvailableBytes": 10737418240,
+        "systemWarningAvailableBytes": 16106127360
       }
     }
   ]

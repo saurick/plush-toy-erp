@@ -1,23 +1,19 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
 import CustomerConfigDeclarationTable from './CustomerConfigDeclarationTable.jsx'
 import { buildCustomerConfigDeclarations } from './customerConfigDeclarations.mjs'
 
-export default function CustomerConfigDeclarationPanel({ overview }) {
-  const title = useRef(null)
+export default function CustomerConfigDeclarationPanel({ overview, controlsHost }) {
   const { sources, rows } = useMemo(() => buildCustomerConfigDeclarations(overview), [overview])
-
-  useEffect(() => {
-    title.current?.focus({ preventScroll: true })
-  }, [])
 
   return (
     <WorkbenchSection
+      id="dev-customer-declaration-detail"
       flat
-      title={<span ref={title} tabIndex={-1}>配置声明</span>}
+      title="配置声明"
       description={overview.customerPackageSummary.label}
     >
-      <CustomerConfigDeclarationTable sources={sources} rows={rows} />
+      <CustomerConfigDeclarationTable sources={sources} rows={rows} controlsHost={controlsHost} />
     </WorkbenchSection>
   )
 }

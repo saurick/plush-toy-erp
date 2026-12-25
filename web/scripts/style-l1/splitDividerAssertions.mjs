@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
 
+// 外框即使没有重叠，内部页面仍可能按整窗宽度排版。宽表只允许在自己的滚动区内溢出。
+export async function expectSourceReflow(panel) {
+  await expect.poll(() => panel.evaluate((node) => {
+    const layout = node.closest('.app-side-layout')
+    const source = layout.querySelector(':scope > .app-side-source')
+    const page = source.querySelector('.erp-dev-workspace-page')
+    const divider = layout.querySelector(':scope > .app-split-divider')
+    const target = layout.querySelector(':scope > .app-side-target')
+    const left = source.getBoundingClientRect()
+    const right = target.getBoundingClientRect()
+    return {
+      columns: layout.dataset.splitLayout,
+      adjacent: divider && left.right === divider.getBoundingClientRect().left && divider.getBoundingClientRect().right === right.left,
+      sourceFits: source.clientWidth > 0 && source.scrollWidth <= source.clientWidth + 1,
+      pageFits: page && Math.abs(page.getBoundingClientRect().width - left.width) <= 1 && page.scrollWidth <= page.clientWidth + 1,
+      panelFits: right.width > 0 && right.right <= layout.getBoundingClientRect().right + 1,
+    }
+  })).toEqual({ columns: 'right', adjacent: true, sourceFits: true, pageFits: true, panelFits: true })
+}
+
 // 按可见栏宽校验实际结果。松手前两栏就要跟随指针，取消后恢复。
 export async function verifyColumnDivider(page, target, { right = true, keep = false } = {}) {
   const label = right ? '调整记录详情宽度' : '调整流转记录列表宽度'
@@ -82,9 +102,21 @@ export async function verifyLegendDivider(page, drawing, { mermaid = false } = {
   }
   await drag(true)
   await drag(false)
-  await drawing.getByRole('button', { name: '收起图例栏' }).click()
-  await expect(grip).toHaveCount(0)
-  await drawing.getByRole('button', { name: '展开图例栏' }).click()
+  const toggle = drawing.locator('[data-diagram-legend-action]')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await expect(toggle).toHaveAccessibleName('隐藏图例')
+  await drawing.locator('[data-diagram-zoom-action="zoom-in"]').click()
+  await toggle.click()
+  await expect(toggle).toHaveAccessibleName('显示图例')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(legend).toBeHidden()
+  await expect(grip).toBeHidden()
+  await expect(drawing.locator('[data-diagram-zoom-action="fit-all"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(async () => (await plot.boundingBox()).width).toBeCloseTo(chart + initial + 12, 0)
+  await toggle.press('Enter')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await expect(legend).toBeVisible()
+  await expect(grip).toBeVisible()
   await expect.poll(width).toBeCloseTo(initial + 48, 0)
   await grip.press('Home')
   await expect.poll(width).toBeCloseTo(184, 0)

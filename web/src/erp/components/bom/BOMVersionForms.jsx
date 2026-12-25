@@ -2,8 +2,6 @@ import React from 'react'
 import { Form, Input } from 'antd'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
-import Select from '@/common/components/select/AppSelect'
-import { parseBOMSourceNumber } from '../../utils/bomSourceValues.mjs'
 import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
 import BusinessCopyButton from '../business-list/BusinessCopyButton.jsx'
 import ProductFieldControl from '../master-data/ProductFieldControl.jsx'
@@ -14,7 +12,6 @@ import {
 
 import { DateInput } from '../business-list/BusinessDateInputs.jsx'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
-import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
 import { unixSecondsToBusinessDate } from '../../utils/businessDate.mjs'
 
 export function unixToDateInputValue(value) {
@@ -216,122 +213,12 @@ export function BOMHeaderFormFields({
           <Input allowClear autoComplete="off" disabled={disabled} />
         </Form.Item>
       </BusinessFormSection>
-      <BusinessFormSection title="备注与附件" className="erp-bom-header-support">
-        <Form.Item
-          className="erp-business-action-form__field erp-bom-header-note"
-          label="备注"
-          name="note"
-        >
+      <BusinessFormSection fieldLayout="support" title="备注与附件">
+        <Form.Item className="erp-business-action-form__field" label="备注" name="note">
           <BusinessTextArea showCount minRows={2} allowClear disabled={disabled} maxLength={BusinessTextPolicy.noteMaxCharacters} />
         </Form.Item>
-        {attachmentPanel ? (
-          <div className="erp-bom-header-attachments">{attachmentPanel}</div>
-        ) : null}
+        {attachmentPanel ? <div className="erp-business-form-section__attachments">{attachmentPanel}</div> : null}
       </BusinessFormSection>
-    </>
-  )
-}
-
-export function BOMItemFormFields({ materialOptions = [], unitOptions = [] }) {
-  return (
-    <>
-      <Form.Item
-        className="erp-business-action-form__field"
-        label="材料"
-        name="material_id"
-        rules={[{ required: true, message: '请选择材料' }]}
-      >
-        <RemoteReferenceSelect
-          referenceType="materials"
-          params={{ active_only: false }}
-          allowClear
-          optionFilterProp="label"
-          options={materialOptions}
-          placeholder="请选择材料"
-          showSearch
-        />
-      </Form.Item>
-      <Form.Item
-        className="erp-business-action-form__field"
-        label="材料用量"
-        name="quantity"
-        rules={[
-          { required: true, message: '请填写材料用量' },
-          { validator: async (_, value) => { if (!parseBOMSourceNumber(value)?.units) throw new Error('填写有效正数用量') } },
-        ]}
-      >
-        <Input autoComplete="off" />
-      </Form.Item>
-      <Form.Item
-        className="erp-business-action-form__field"
-        label="单位"
-        name="unit_id"
-        rules={[{ required: true, message: '请选择单位' }]}
-      >
-        <Select
-          allowClear
-          optionFilterProp="searchText"
-          options={unitOptions}
-          placeholder="单位"
-          showSearch
-        />
-      </Form.Item>
-      <Form.Item
-        className="erp-business-action-form__field"
-        label={
-          <BusinessHelpLabel
-            itemKey="loss-rate"
-            label="损耗率"
-            pageKey="material-bom"
-          />
-        }
-        name="loss_rate"
-        rules={[{ required: true, message: '请填写损耗率' }]}
-      >
-        <Input autoComplete="off" />
-      </Form.Item>
-      <Form.Item
-        className="erp-business-action-form__field"
-        label="部位"
-        name="position"
-      >
-        <BusinessTextArea minRows={1} allowClear autoComplete="off" />
-      </Form.Item>
-      <Form.Item
-        className="erp-business-action-form__field"
-        label="片数"
-        name="piece_count"
-      >
-        <Input allowClear autoComplete="off" />
-      </Form.Item>
-      <Form.Item
-        className="erp-business-action-form__field"
-        label="总用量"
-        name="total_usage_snapshot"
-      >
-        <Input allowClear autoComplete="off" placeholder="含损耗总用量" />
-      </Form.Item>
-      <Form.Item
-        className="erp-business-action-form__field"
-        label="加工基础"
-        name="process_base"
-      >
-        <BusinessTextArea minRows={1} allowClear autoComplete="off" />
-      </Form.Item>
-      <Form.Item
-        className="erp-business-action-form__field"
-        label="加工方式"
-        name="process_method"
-      >
-        <BusinessTextArea minRows={1} allowClear autoComplete="off" />
-      </Form.Item>
-      <Form.Item
-        className="erp-business-action-form__field erp-business-action-form__field--full"
-        label="备注"
-        name="note"
-      >
-        <BusinessTextArea minRows={2} allowClear showCount maxLength={BusinessTextPolicy.noteMaxCharacters} />
-      </Form.Item>
     </>
   )
 }

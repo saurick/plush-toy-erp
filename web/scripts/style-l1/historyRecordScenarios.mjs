@@ -5,7 +5,7 @@ import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { yoyoosunRoleFlowMatrix } from '../../../config/customers/yoyoosun/roleFlowMatrix.mjs'
 import { businessModuleDefinitions } from '../../src/erp/config/businessModules.mjs'
 import { navigationItemRegistry } from '../../src/erp/config/seedData.mjs'
-import { assertDocumentHistory } from './documentHistoryAssertions.mjs'
+import { assertDocumentHistory, prepareDocumentHistory } from './documentHistoryAssertions.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { assertBusinessTextContrast } from './businessViewDetailAssertions.mjs'
 import { assertGroupedSelectHierarchy } from './groupedSelectAssertions.mjs'
@@ -99,7 +99,7 @@ export function createHistoryRecordScenarios(deps) {
             assert.equal(await page.getByRole('menuitem', { name: '加工环节', exact: true }).count(), 0)
             await page.goto(new URL('/erp/engineering/processes', page.url()).href)
             await page.waitForURL('**/erp/dashboard')
-            await expectHeading(page, '工作台')
+            await expectHeading(page, '工作概览')
             await page.goto(new URL('/erp/history?source=materials', page.url()).href)
             await expectHeading(page, '历史记录中心')
           }
@@ -126,7 +126,7 @@ export function createHistoryRecordScenarios(deps) {
             await page.getByRole('heading', { name: '任务管理', exact: true }).waitFor()
           } else {
             await page.waitForURL('**/erp/dashboard')
-            await page.getByRole('heading', { name: '工作台', exact: true }).waitFor()
+            await page.getByRole('heading', { name: '工作概览', exact: true }).waitFor()
           }
           assert.equal(await historyMenu.count(), 0, '执行岗位或无来源账号不显示集中入口')
           assert.equal(page.historyAccessReads.length, 0, '拒绝直达时不能先读取历史数据')
@@ -538,12 +538,17 @@ export function createHistoryRecordScenarios(deps) {
   const taskHistory = (device, denied = false) => {
     const base = deps.taskHandlingScenarios.find((scenario) => scenario.name === `task-unified-history-${device}-purchase_receipt`)
     const task = base.workflowTaskFixtures[0]
+    const event = { event_key: 'post', action_label: '过账', from_status: 'DRAFT', to_status: 'POSTED' }
+    let prepared
     return {
       ...base,
       name: `history-task-receipt-${device}${denied ? '-denied' : ''}`,
       beforeNavigate: async (page) => {
         await base.beforeNavigate(page)
-        if (!denied) return
+        if (!denied) {
+          prepared = await prepareDocumentHistory(page, event)
+          return
+        }
         await page.route('**/rpc/workflow', (route) => {
           const { id, method, params = {} } = route.request().postDataJSON()
           if (method !== 'explain_action_access' || params.task_id !== task.id) return route.fallback()
@@ -568,18 +573,18 @@ export function createHistoryRecordScenarios(deps) {
         const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
         await steps.getByRole('tab').first().click()
         const records = page.getByTestId('workflow-task-event-trail').filter({ visible: true })
-        await records.getByRole('button', { name: '展开记录', exact: true }).click()
+        await records.locator('.workflow-task-event-trail__body').first().waitFor()
         const done = records.locator('.workflow-task-event-trail__item:has([data-event-marker="done"])').first()
         await done.waitFor({ timeout: 7500 })
         assert.equal(await done.getAttribute('data-business-tone'), 'success')
         if (denied) {
           assert.ok(page.handlingRequests.includes('explain_action_access'))
-          assert.equal(await records.getByRole('button', { name: '查看状态记录' }).count(), 0)
+          assert.equal(await records.locator('.erp-status-history').count(), 0)
           assert.equal(page.handlingRequests.includes('list_document_history'), false)
           return
         }
         await assertDocumentHistory(page, records, task.source_type, task.source_id, {
-          inline: true, event: { event_key: 'post', action_label: '过账', from_status: 'DRAFT', to_status: 'POSTED' },
+          prepared, event,
         })
         assert.equal(page.url(), originalURL)
       },

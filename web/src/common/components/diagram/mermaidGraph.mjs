@@ -31,10 +31,17 @@ const labelSegments = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' })
 // Wrap before escaping so entities and grapheme clusters remain intact.
 export function formatBusinessGraphLabel(value, maxLineWidth = 10) {
   const lines = String(value ?? '').split('\n').flatMap((line) => {
-    const segments = [...labelSegments.segment(line)].map(({ segment }) => ({
-      segment,
-      advance: segment.codePointAt(0) <= 0xff ? 1 : 2,
-    }))
+    // 缩写能放进一行时整体换行，长标识仍按字素拆分。
+    const segments = []
+    for (const { segment } of labelSegments.segment(line)) {
+      const previous = segments.at(-1)
+      if (/^[A-Z]$/u.test(segment) && previous?.advance < maxLineWidth && /^[A-Z]+$/u.test(previous.segment)) {
+        previous.segment += segment
+        previous.advance += 1
+      } else {
+        segments.push({ segment, advance: segment.codePointAt(0) <= 0xff ? 1 : 2 })
+      }
+    }
     const total = segments.reduce((width, item) => width + item.advance, 0)
     let remaining = total
     let lineWidth = Math.ceil(remaining / Math.max(1, Math.ceil(remaining / maxLineWidth)))
@@ -134,7 +141,7 @@ export function splitBusinessFlowForPrint(flow, maxEdges = 3) {
 
 export function buildBusinessFlowMermaid(
   flow,
-  { role = 'all', matchingKeys, runtimeKey, nodeLabelWidth, detailed = false } = {}
+  { role = 'all', matchingKeys, nodeLabelWidth, detailed = false } = {}
 ) {
   const edges = businessFlowEdges(flow)
   const ids = new Map(flow.nodes.map((node, index) => [node.key, `N${index}`]))
@@ -177,7 +184,6 @@ export function buildBusinessFlowMermaid(
         [
           type ? DIAGRAM_NODE_TYPES[type] : layerLabels[node.kind || node.layer],
           node.role,
-          node.key === runtimeKey ? '实例所在' : '',
           (node.terminal || node.kind === 'terminal') && !String(node.label || '').trim().endsWith('结束') ? '结束' : '',
         ].filter(Boolean)
       ),
@@ -221,14 +227,16 @@ export function buildBusinessFlowMermaid(
       )
     )
     const id = `E${index}`
-    const edgeLabel = edge.label || (edge.condition ? '办理条件' : '')
+    // 显式空标签只在选线时读条件，避免每个直连步骤都挤入同一段占位文字。
+    const edgeLabel = edge.label ?? (edge.condition ? '办理条件' : '')
     lines.push(
-      `  ${ids.get(edge.from)} ${id}@${branch ? '-.->' : '-->'}${edgeLabel ? `|"${formatBusinessGraphLabel(edgeLabel, edgeLabelWidth)}"|` : ''} ${ids.get(edge.to)}`
+      `  ${ids.get(edge.from)} ${id}@${branch && flow.notation !== 'state' ? '-.->' : '-->'}${edgeLabel ? `|"${formatBusinessGraphLabel(edgeLabel, edgeLabelWidth)}"|` : ''} ${ids.get(edge.to)}`
     )
     let connectionKind = 'main'
     if (edge.returnPath || ['return', 'returns', 'reworks'].includes(edge.kind)) connectionKind = 'return'
-    else if (edge.kind === 'correction') connectionKind = 'correction'
-    else if (edge.warning) connectionKind = 'exception'
+    else if (['correction', 'reverses'].includes(edge.kind)) connectionKind = 'correction'
+    else if (edge.kind === 'reference') connectionKind = 'reference'
+    else if (edge.warning || ['exception', 'terminates'].includes(edge.kind)) connectionKind = 'exception'
     else if (edge.branch || edge.kind === 'branches_to') connectionKind = 'condition'
     const wireClass = MERMAID_WIRE_CLASSES[connectionKind]
     if (wireClass) lines.push(`  class ${id} ${wireClass}`)
@@ -244,7 +252,6 @@ export function buildBusinessFlowMermaid(
       branch,
       selectId: ids.get(edge.from),
       data: {
-        'graph-edge': edge.key,
         from: edge.from,
         to: edge.to,
         branch: branch || undefined,
@@ -278,7 +285,6 @@ export function buildBusinessFlowMermaid(
         kind: node.terminal ? 'terminal' : node.kind || node.layer,
         risk: node.risk || undefined,
         'role-match': roleMatch || undefined,
-        'runtime-current': node.key === runtimeKey || undefined,
         ...node.data,
       },
     }
@@ -293,5 +299,19 @@ export function buildBusinessFlowMermaid(
       from === root && to !== from && !label && !condition && !kind && !returnPath && !interactiveEdges[i].branch)
     ? { root: ids.get(root), children: interactiveEdges.map(({ id, to }) => ({ id, node: ids.get(to) })) }
     : undefined
-  return { chart: lines.join('\n'), nodes, edges: interactiveEdges, ids, types, domains, fanOut }
+  // 目录和岗位树可能只开放部分节点操作。图例始终使用完整端点和图上名称。
+  const connections = interactiveEdges.length ? {
+    notation: flow.notation,
+    labels: { main: flow.mainLabel },
+    nodes: flow.nodes.map(({ key, label }) => ({ key, id: ids.get(key), label: label || key })),
+    edges: interactiveEdges.map(({ key, from, to, connectionKind, action, description }) => ({
+      key,
+      from,
+      to,
+      kind: connectionKind,
+      label: action,
+      description,
+    })),
+  } : undefined
+  return { notation: flow.notation, chart: lines.join('\n'), nodes, edges: interactiveEdges, ids, types, domains, fanOut, connections }
 }

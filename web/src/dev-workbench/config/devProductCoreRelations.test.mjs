@@ -4,7 +4,6 @@ import test from 'node:test'
 import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import {
   PRODUCT_CORE_CHAIN_REFERENCES,
-  PRODUCT_CORE_RELEASE_EVIDENCE_URL,
   PRODUCT_CAPABILITY_LEDGER,
   changeReference,
   isProductCoreReadingDestination,
@@ -48,11 +47,10 @@ test('需求变更和反向引用沿用同一组台账名称及链路，不推�
   assert.deepEqual(changeReference({ feature: '未登记' }).direct, [])
   assert.deepEqual(changeReference({ feature: '采购订单、收货、质检、退货与调整' }).direct,
     ['purchase_to_inventory', 'purchase_quality_disposition', 'purchase_posting_corrections'])
-  assert.equal(PRODUCT_CORE_RELEASE_EVIDENCE_URL, '/__dev/version-center?view=history')
 })
 
 test('关联导航只开放已登记对象和发布记录，不生成通用跨页快捷入口', () => {
-  assert(isProductCoreReadingDestination(PRODUCT_CORE_RELEASE_EVIDENCE_URL))
+  assert(isProductCoreReadingDestination('/__dev/version-center?view=history'))
   for (const url of [
     '', '/__dev/product-core', '/__dev/status-flows', '/__dev/business-chain-audit',
     '/__dev/flow-explorer', '/__dev/flow-explorer?chain=unknown',
@@ -93,11 +91,11 @@ test('验收场景与恢复回执链接只接受登记的链路、步骤和目�
   assert.equal(isProductCoreReadingDestination(`${recovery.replace('yoyoosun', 'unknown')}&target=demo-133`), false)
 })
 
-test('按单核对可带已登记链路与节点，设计链接不携带任务或账款身份', () => {
+test('拒绝已移除的任务查询和含账款身份的设计链接', () => {
   const tracking = '/__dev/status-flows?view=tracking&chain=purchase_to_inventory'
-  assert(isProductCoreReadingDestination(tracking))
-  assert(isProductCoreReadingDestination('/__dev/status-flows?view=tracking'))
-  assert(isProductCoreReadingDestination(`${tracking}&node=purchase_receipt`))
+  assert(!isProductCoreReadingDestination(tracking))
+  assert(!isProductCoreReadingDestination('/__dev/status-flows?view=tracking'))
+  assert(!isProductCoreReadingDestination(`${tracking}&node=purchase_receipt`))
   assert(!isProductCoreReadingDestination(`${tracking}&node=sales_order`))
   assert(!isProductCoreReadingDestination('/__dev/status-flows?view=tracking&node=purchase_receipt'))
   assert(isProductCoreReadingDestination('/__dev/business-rules?view=finance_records'))

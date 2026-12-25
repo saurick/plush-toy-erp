@@ -10,6 +10,7 @@ import App from './App'
 import { AppAlertProvider } from '@/common/components/modal/AppAlertProvider'
 import { redirectToCanonicalLocalDevHost } from '@/common/theme/localDevThemeOrigin.mjs'
 import { startBrowserErrorReporting } from '@/common/runtime/browserErrors.js'
+import { enableRpcUploadProgress } from '@/common/utils/rpcUpload.mjs'
 
 // 只在开发环境 & 打开开关时启用 mock
 const rpcMockEnabled =
@@ -24,7 +25,14 @@ async function mountApplication() {
     const { setupJsonRpcMockServer } = await import('./mocks/jsonRpcMockServer')
     await setupJsonRpcMockServer()
   }
-  if (!rpcMockEnabled) startBrowserErrorReporting(window)
+  if (!rpcMockEnabled) {
+    // 原生上传不经过开发环境的 fetch 包装，仍沿用同一迁移恢复入口。
+    const onUnavailable = import.meta.env.DEV
+      ? (await import('./dev-workbench/config/devRuntimeRecovery.mjs')).activateDevRuntimeRecovery
+      : undefined
+    enableRpcUploadProgress(onUnavailable)
+    startBrowserErrorReporting(window)
+  }
   const rootElement = document.getElementById('root')
   if (!rootElement) {
     throw new Error('Root element #root not found')

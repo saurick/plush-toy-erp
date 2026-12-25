@@ -5,7 +5,7 @@ import { customerPackageTraceForItem } from '../../../config/schemas/customerPac
 import { validateDatabaseMigrationSummary } from '../../src/dev-workbench/config/devDatabaseMigration.mjs'
 import { DEV_DATABASE_MIGRATION_RECOVERY_GLOBAL } from '../../src/dev-workbench/config/devRuntimeRecovery.mjs'
 import { installDataPreparationContractFailureRoute, installDeliverySummaryRoute } from './devVersionCenterScenarios.mjs'
-import { erpPreviewExpectedConsoleErrors } from './devERPDesignPreviewScenarios.mjs'
+import { expectDefaultDesignSamples } from './devUIDesignNavigation.mjs'
 import { installDrillRecoveryRoutes } from './devDrillRecoveryScenarios.mjs'
 import { assertMermaidEdgeLabelContrast } from './mermaidViewerAssertions.mjs'
 import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMotionAssertions.mjs'
@@ -71,7 +71,7 @@ status: 'ready',
     },
     operations: [],
 issues: [],
-    boundary: { targetKey: 'shared-dev', arbitraryTargetAccepted: false, arbitraryCommandAccepted: false, automaticApply: false, automaticRetry: false, productionSupported: false },
+    boundary: { targetKey: 'shared-dev', arbitraryTargetAccepted: false, arbitraryCommandAccepted: false, automaticApply: 'verified-structure', automaticRetry: false, productionSupported: false },
   }
   validateDatabaseMigrationSummary({ ...summary, operations: [operation] })
   return { summary, operation, actions: [], failReads: false }
@@ -86,7 +86,7 @@ async function installMigrationRoutes(page, fixture) {
     if (pathname.endsWith('/actions')) {
       const action = route.request().postDataJSON()
       fixture.actions.push(action)
-      if (action.action !== 'prepare') throw new Error('浏览器布局回归不能执行迁移或重启')
+      if (action.action !== 'upgrade') throw new Error('模拟升级不应提交额外确认或重启')
       fixture.summary.operations = [fixture.operation]
       fixture.summary.readyPlan = { operationId: fixture.operation.id, status: 'current' }
       return json({ operation: fixture.operation })
@@ -129,6 +129,8 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
           ['版本与环境', '/__dev/version-center/guide', '章节目录'],
           ['版本与环境', '/__dev/version-center', '当前候选与目标'],
           ['版本与环境', '/__dev/version-center?view=overview', '发布状态摘要', 'table'],
+          ['版本与环境', '/__dev/version-center?view=topology', '部署拓扑'],
+          ['版本与环境', '/__dev/version-center?view=history', '操作记录', 'region'],
           ['版本与环境', '/__dev/testing?view=server&section=targets', '环境读回'],
           ['安全与恢复', '/__dev/drill-recovery', '安全检查'],
           ['安全与恢复', '/__dev/drill-recovery?view=drills', '当前演练建议'],
@@ -151,7 +153,7 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
           await page.setViewportSize({ width: 1024, height: 768 })
           await assertNoHorizontalOverflow(page, `${menu} · ${task} 1024px`)
         }
-        assert.equal(measured.length, 13)
+        assert.equal(measured.length, 14)
         console.info(`[style:l1] delivery primary view y=${JSON.stringify(measured)}`)
 
         await page.setViewportSize({ width: 1440, height: 900 })
@@ -192,7 +194,7 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await migrationViews.getByRole('tab', { name: '操作记录', exact: true }).click()
         await page.locator('#dev-migration-panel-history').waitFor()
         await migrationViews.getByRole('tab', { name: '数据库升级', exact: true }).click()
-        await page.getByRole('button', { name: '事务与恢复', exact: true }).click()
+        await page.getByRole('heading', { name: '事务与恢复', exact: true }).waitFor()
         await page.getByRole('region', { name: '数据库完整升级流程图画布', exact: true }).locator('svg.flowchart').waitFor()
 
         await navigate('/__dev/version-center/guide')
@@ -215,12 +217,12 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await page.getByRole('search', { name: '筛选发布与部署记录', exact: true }).waitFor()
 
         await navigate('/__dev/testing?view=server&section=targets')
-        assert.equal(await page.getByRole('link', { name: '查看网络架构与故障推演' }).getAttribute('href'), '/__dev/infrastructure')
+        assert.equal(await page.getByRole('link', { name: '查看网络架构与故障推演' }).count(), 0)
         const results = page.getByRole('table', { name: '目标服务器验证结果', exact: true })
         const topology = page.getByRole('region', { name: '部署拓扑', exact: true })
         const [resultBox, topologyBox] = await Promise.all([results.boundingBox(), topology.boundingBox()])
         assert(resultBox && topologyBox && resultBox.y + resultBox.height <= topologyBox.y, '环境读回先于拓扑')
-        await navigate('/__dev/version-center')
+        await navigate('/__dev/version-center?view=topology')
         await topology.getByRole('button', { name: '手机岗位端', exact: true }).waitFor()
         const versionUrl = page.url()
         await topology.getByRole('button', { name: '手机岗位端', exact: true }).click()
@@ -229,13 +231,23 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await page.goBack()
         await page.waitForURL(versionUrl)
         await topology.locator('.erp-workbench-object__name').filter({ hasText: /^手机岗位端$/u }).waitFor()
-        await topology.getByRole('button', { name: '分栏', exact: true }).click()
-        await topology.locator('.erp-workbench-facts').getByText('手机岗位端', { exact: true }).waitFor()
+        assert.equal(await topology.getByRole('button', { name: /^(收起)?分栏$/u }).count(), 0)
+        await topology.getByRole('button', { name: '查看详情', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: '手机岗位端', exact: true })
+        await dialog.locator('.erp-workbench-facts').getByText('手机岗位端', { exact: true }).waitFor()
+        await dialog.locator('.ant-modal-footer').getByRole('button', { name: '关闭', exact: true }).click()
+        await dialog.waitFor({ state: 'hidden' })
+        assert.equal(await topology.locator('.erp-workbench-object__name').textContent(), '手机岗位端')
+        await navigate('/__dev/visualization')
+        const figure = page.getByRole('link', { name: '部署拓扑图', exact: true })
+        assert.equal(await figure.getAttribute('href'), '/__dev/version-center?view=topology')
+        await figure.click()
+        await topology.getByRole('button', { name: '电脑 ERP', exact: true }).waitFor()
+        await page.getByRole('tab', { name: '部署拓扑', selected: true, exact: true }).waitFor()
       },
     },
     {
       name: 'dev-recovery-menu-navigation-desktop',
-      expectedConsoleErrorPatterns: erpPreviewExpectedConsoleErrors,
       path: '/__dev/database-migration',
       viewport: { width: 1440, height: 900 },
       beforeNavigate: async (page) => {
@@ -257,7 +269,7 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
           await nav.getByRole('link', { name: label, exact: true }).click()
           await expectHeading(page, label)
           assert.equal(new URL(page.url()).pathname, pathname)
-          if (pathname === '/__dev/ui-design') await page.frameLocator('iframe.erp-dev-erp-design-frame').locator('#root[data-erp-path]').waitFor({ state: 'attached' })
+          if (pathname === '/__dev/ui-design') await expectDefaultDesignSamples(page)
           await assertNoHorizontalOverflow(page, `recovery-${label}`)
           await nav.getByRole('link', { name: label, exact: true }).click()
           assert.equal(new URL(page.url()).pathname, pathname)
@@ -265,6 +277,7 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         }
         await page.goBack()
         await expectHeading(page, '设计与组件')
+        await expectDefaultDesignSamples(page)
         await page.goForward()
         await expectHeading(page, '数据库迁移')
 
@@ -299,7 +312,7 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
           checks: {},
           migration: { required: migrationVersion, readback: migrationVersion, readbackStatus: 'passed', applyStarted: false },
         }
-        checklistEvidence = { refresh: null, fail: false, qualityReads: 0 }
+        checklistEvidence = { refresh: Promise.withResolvers(), fail: false, qualityReads: 0 }
         await page.route('**/__dev/api/delivery/summary', async (route) => {
           await checklistEvidence.refresh?.promise
           if (checklistEvidence.fail) return route.fulfill({ status: 503, json: {} })
@@ -323,13 +336,35 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         assert.deepEqual(await sidebar.getByRole('group', { name: '交付实施工作入口' }).getByRole('link').allTextContents(), ['交付核对', '客户配置', '版本与发布', '安全与恢复'])
         assert.equal(await page.getByRole('button', { name: /生成发布制品|清空并重建|新建草稿/ }).count(), 0)
         const graph = checklistRegion.getByRole('group', { name: '交付状态', exact: true })
-        await graph.getByRole('button').first().waitFor()
-        assert.equal(await graph.getByRole('button').count(), 7)
+        await graph.locator('button[data-station]').first().waitFor()
+        assert.equal(await graph.locator('button[data-station]').count(), 7)
         assert.equal(await checklist.count(), 0)
-        await graph.locator('[data-station="recovery"]').click()
-        const drill = checklistRegion.getByRole('link', { name: '恢复演练', exact: true })
-        await drill.waitFor()
-        assert.match(await drill.getAttribute('href'), /target=demo-133/u)
+        try {
+          await checklistRegion.getByText('正在核对', { exact: true }).waitFor()
+          assert.equal(await graph.locator('[aria-pressed="true"][data-station]').count(), 0)
+          assert.equal(await checklistRegion.getByRole('link').count(), 0)
+          assert.equal(await checklistRegion.getByRole('button', { name: /查看回执|查看详情|查看缺口/u }).count(), 0)
+          await graph.locator('[data-station="tests"]').click()
+          await graph.locator('[data-station="tests"][aria-pressed="true"]').waitFor()
+        } finally {
+          checklistEvidence.refresh.resolve()
+        }
+        await checklistRegion.and(page.locator('[aria-busy="false"]')).waitFor()
+        assert.equal(await graph.locator('[data-station="tests"][aria-pressed="true"]').count(), 1)
+        for (const node of ['tests', 'candidate', 'config', 'workspace', 'recovery', 'deployment', 'migration']) {
+          await graph.locator(`[data-station="${node}"]`).click()
+          await graph.locator(`[data-station="${node}"][aria-pressed="true"]`).waitFor()
+          assert.equal(await checklistRegion.getByRole('link').count(), 0)
+          assert.equal(await checklistRegion.getByRole('button', { name: '查看详情' }).count(), 0)
+        }
+        const receiptButton = checklistRegion.getByRole('button', { name: '查看回执', exact: true })
+        const receiptPanel = page.getByRole('dialog', { name: 'demo 环境 · 执行回执', exact: true })
+        await receiptButton.click()
+        await receiptPanel.getByText(/实际读回：20261023044447/u).waitFor()
+        assert.equal(await page.locator('.erp-dev-reference').count(), 0)
+        await receiptPanel.locator('.app-panel-close').click()
+        await receiptPanel.waitFor({ state: 'hidden' })
+        await graph.locator('[data-station="migration"][aria-pressed="true"]').waitFor()
         await page.getByText('明细表', { exact: true }).click()
         const checklistRow = (name) => checklist.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) })
         const settled = () => checklistRegion.and(page.locator('[aria-busy="false"]')).waitFor()
@@ -339,14 +374,15 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         const checklistUrl = page.url()
         assert.equal(checklistEvidence.qualityReads, 0)
         assert.equal(await checklistRow('质量门禁').count(), 0)
-        await checklistRow('数据结构与迁移').getByRole('link', { name: '目标库回执', exact: true }).click()
+        await receiptButton.click()
         await page.waitForURL((url) => url.searchParams.get('target') === 'demo-133' && url.searchParams.get('testingDetail') === 'verification-receipt-demo-133')
-        await page.getByRole('dialog', { name: 'demo 环境 · 执行回执', exact: true }).getByText(/实际读回：20261023044447/u).waitFor()
-        await page.goBack()
+        await receiptPanel.getByText(/实际读回：20261023044447/u).waitFor()
+        assert.equal(new URL(page.url()).pathname, '/__dev/delivery')
+        await receiptPanel.locator('.app-panel-close').click()
         await page.waitForURL(checklistUrl)
         await settled()
 
-        const refresh = checklistRegion.getByRole('button', { name: '重新核对证据', exact: true })
+        const refresh = page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '重新核对证据', exact: true })
         const warning = checklistRegion.getByText('有证据尚未读取', { exact: true })
         checklistEvidence.fail = true
         checklistEvidence.refresh = Promise.withResolvers()
@@ -364,29 +400,23 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await warning.waitFor({ state: 'detached' })
         await candidate.getByText('已核验', { exact: true }).waitFor()
         assert.equal(checklistEvidence.qualityReads, 0)
-        assert.deepEqual(await checklist.getByRole('columnheader').allTextContents(), ['核对项', '状态', '现有证据', '详情'])
+        assert.deepEqual(await checklist.getByRole('columnheader').allTextContents(), ['核对项', '状态', '现有证据'])
         assert.deepEqual(await checklist.getByRole('rowheader').allTextContents(), [
           '客户配置', '固定版本与制品', '数据结构与迁移', '目标环境', '备份与恢复', '发布回执',
         ])
         const versions = checklistRegion.getByLabel('目标与版本', { exact: true })
         assert.match(await checklistRegion.getByRole('table', { name: '交付状态' }).innerText(), /固定候选\s*2026\.08\.08-14/u)
         assert.match(await versions.innerText(), /独立签收\s*需另行核对/u)
-        assert.equal(await checklistRegion.getByRole('link', { name: '安全与恢复', exact: true }).getAttribute('href'), '/__dev/drill-recovery?target=demo-133&customer=yoyoosun')
+        assert.equal(await checklistRegion.getByRole('link').count(), 0)
+        assert.equal(await sidebar.getByRole('link', { name: '安全与恢复', exact: true }).getAttribute('href'), '/__dev/drill-recovery?customer=yoyoosun')
         const candidateCells = candidate.getByRole('cell')
         assert.equal(await candidateCells.nth(0).innerText(), '已核验')
         assert.match(await candidateCells.nth(1).innerText(), /^固定候选 2026\.08\.08-14 · 七项制品/u)
-        assert.equal(await candidateCells.nth(2).getByRole('link').getAttribute('href'), '/__dev/version-center?view=overview&target=demo-133&customer=yoyoosun')
-        for (const [label, href] of [
-          ['配置与差异', '/__dev/customer-config?target=demo-133&customer=yoyoosun'],
-          ['环境核验', '/__dev/testing?view=server&section=targets&target=demo-133&customer=yoyoosun'],
-          ['网络架构', '/__dev/infrastructure'],
-          ['恢复核验示例', '/__dev/infrastructure?view=recovery'],
-          ['发布判断', '/__dev/version-center/guide?target=demo-133&customer=yoyoosun#dev-version-guide-conditions-title'],
-          ['恢复演练', '/__dev/drill-recovery?view=drills&drill=backup-restore-isolated&target=demo-133&customer=yoyoosun'],
-          ['操作记录', '/__dev/version-center?view=history&target=demo-133&customer=yoyoosun'],
-        ]) {
-          assert.equal(await checklist.getByRole('link', { name: label, exact: true }).getAttribute('href'), href)
-        }
+        const versionTarget = new URL(await sidebar.getByRole('link', { name: '版本与发布', exact: true }).getAttribute('href'), page.url())
+        assert.equal(versionTarget.searchParams.get('target'), 'demo-133')
+        assert.equal(versionTarget.searchParams.get('customer'), 'yoyoosun')
+        assert.equal(versionTarget.searchParams.get('view'), 'overview')
+        assert.equal(await tabs.getByRole('tab', { name: '环境核验', exact: true }).getAttribute('href'), '/__dev/testing?view=server&section=targets&target=demo-133&customer=yoyoosun')
         await page.setViewportSize({ width: 1024, height: 768 })
         await assertNoHorizontalOverflow(page, 'dev-delivery-narrow-desktop')
         await page.setViewportSize({ width: 1280, height: 720 })
@@ -394,7 +424,7 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         page.on('request', (request) => {
           if (/\/api\/customer-config\/(operations|release-batches)/u.test(request.url())) configReads.push(request.url())
         })
-        await checklist.getByRole('link', { name: '配置与差异', exact: true }).click()
+        await sidebar.getByRole('link', { name: '客户配置', exact: true }).click()
         await expectHeading(page, '客户配置')
         assert.equal(await page.getByRole('button', { name: '从模板新建草稿' }).count(), 0)
         await page.getByRole('region', { name: '对照与证据', exact: true }).waitFor()
@@ -410,7 +440,7 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await sidebar.getByRole('link', { name: '交付核对', exact: true }).click()
         await page.getByText('明细表', { exact: true }).click()
         await checklist.waitFor()
-        await checklistRegion.getByRole('link', { name: '安全与恢复', exact: true }).click()
+        await sidebar.getByRole('link', { name: '安全与恢复', exact: true }).click()
         await expectHeading(page, '安全与恢复')
         assert.equal(await page.getByRole('region', { name: '服务器测试与交付证据' }).count(), 0)
         await page.goBack()
@@ -426,23 +456,18 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         const environments = environmentTable.locator('tr[data-environment]')
         assert.equal(await environments.count(), 4)
         assert.equal(await environmentTable.getByRole('columnheader').count(), 6, '四类证据继续并排比较')
-        const detailButton = environmentTable.getByRole('button', { name: '查看本地开发证据', exact: true })
+        assert.equal(await environmentTable.locator('[aria-expanded]').count(), 0)
         const detail = page.getByRole('region', { name: '本地开发证据详情', exact: true })
-        assert.equal(await detail.isVisible(), false)
-        assert.equal(await detailButton.getAttribute('aria-expanded'), 'false')
+        assert.equal(await environments.first().locator('..').getByRole('row').count(), 4, '环境摘要连续排列，便于横向比较')
         const rowHeight = await environments.first().evaluate((element) => element.getBoundingClientRect().height)
         assert(rowHeight <= 120, '默认环境行不应被重复说明撑成长卡片')
-        await detailButton.click()
         await detail.waitFor({ state: 'visible' })
         await detail.getByText('Release / SHA', { exact: true }).waitFor()
         await detail.getByText('人工验收', { exact: true }).waitFor()
         await page.reload()
         await detail.waitFor()
-        assert.equal(new URL(page.url()).searchParams.get('evidenceTarget'), 'local-development')
-        await page.getByRole('button', { name: '收起本地开发证据', exact: true }).click()
-        await detail.waitFor({ state: 'hidden' })
+        assert.equal(await page.locator('.erp-dev-environment-detail:visible').count(), 4)
         assert.equal(new URL(page.url()).searchParams.has('evidenceTarget'), false)
-        assert.equal(await detailButton.getAttribute('aria-expanded'), 'false')
         await assertNoHorizontalOverflow(page, 'dev-delivery-environment-evidence')
         await page.goto(checklistUrl)
         await checklistRegion.and(page.locator('[aria-busy="false"]')).waitFor()
@@ -458,17 +483,99 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
       },
       verify: async (page) => {
         await expectHeading(page, '客户配置')
-        const trigger = page.getByRole('button', { name: '查看配置声明', exact: true })
+        assert.equal(await page.getByRole('button', { name: '查看配置声明' }).count(), 0)
         const panel = page.getByRole('region', { name: '配置声明', exact: true })
         const table = panel.getByRole('table', { name: '客户包声明', exact: true })
-        const search = panel.getByRole('textbox', { name: '搜索配置声明', exact: true })
-        const sourceFilter = panel.getByRole('combobox', { name: '配置来源', exact: true })
+        const tools = page.getByRole('region', { name: '配置声明查询', exact: true })
+        const search = tools.getByRole('textbox', { name: '搜索配置声明', exact: true })
+        const fields = page.getByRole('table', { name: '配置字段及影响', exact: true })
+        const declarations = page.getByRole('tab', { name: '配置声明', exact: true })
+        const fieldTools = page.getByRole('region', { name: '配置字段对照', exact: true })
+        await fields.waitFor()
+        assert.equal(await panel.count(), 0)
         const filter = page.getByRole('checkbox', { name: '只看客户单独设置', exact: true })
+        const firstRow = fields.getByRole('row').filter({ hasText: '品牌简称' })
+        const bar = await fieldTools.boundingBox()
+        const box = await firstRow.boundingBox()
+        assert(bar && box && box.y >= bar.y + bar.height && box.y - bar.y - bar.height < 100,
+          '字段表首行紧跟本表操作区')
         await filter.click()
         await page.waitForURL((url) => url.searchParams.get('fieldScope') === 'all')
-        await trigger.click()
+        const company = fields.getByRole('row').filter({ hasText: 'brand.companyName' })
+        const side = page.locator('.app-side-target')
+        const detail = side.getByRole('dialog')
+        const fullWidth = (await fields.boundingBox()).width
+        assert.equal(await detail.count(), 0)
+        assert.equal(await fieldTools.getByText('当前操作').count(), 0)
+        assert.equal(await page.getByRole('button', { name: '查看详情' }).count(), 0)
+        await page.setViewportSize({ width: 1920, height: 1080 })
+        await fields.getByText('brand.systemName', { exact: true }).click()
+        const graph = detail.locator('[data-mermaid-status="rendered"] .erp-connections')
+        await graph.locator('[role="slider"]').waitFor()
+        const dimensions = await graph.evaluate((frame) => {
+          const plot = frame.querySelector('.erp-connections__plot')
+          const svg = plot.querySelector('svg')
+          const legend = frame.querySelector('.erp-connections__legend')
+          return {
+            width: frame.clientWidth,
+            natural: svg.viewBox.baseVal.width,
+            rendered: svg.getBoundingClientRect().width,
+            gap: legend.getBoundingClientRect().left - plot.getBoundingClientRect().right,
+            overflow: legend.scrollWidth - legend.clientWidth,
+          }
+        })
+        assert(dimensions.width < 640 && dimensions.gap === 12 && dimensions.overflow <= 1, '默认详情栏内小图和图例并排且不溢出')
+        assert(Math.abs(dimensions.natural - dimensions.rendered) < 1, '并排时保留配置关系图原宽')
+        await page.setViewportSize({ width: 1440, height: 900 })
+        await graph.locator('[role="slider"]').waitFor({ state: 'detached' })
+        await graph.locator('.erp-connections__legend').waitFor()
+        await detail.press('Escape')
+        await detail.waitFor({ state: 'hidden' })
+        await firstRow.press('Enter')
+        await detail.getByText('brand.brandMark', { exact: true }).waitFor()
+        await detail.locator('[data-mermaid-status="rendered"] svg').first().waitFor()
+        assert((await fields.boundingBox()).width < fullWidth, '打开记录后列表和详情并排')
+        const { handle, adjusted } = await verifyReadingDivider(page, '调整右侧面板宽度', { right: true, keep: true })
+        await company.locator('td').first().click()
+        await detail.getByText('brand.companyName', { exact: true }).waitFor()
+        assert.equal(await detail.count(), 1)
+        assert.equal(await detail.getByText('brand.brandMark', { exact: true }).count(), 0)
+        assert.equal(await fields.getByRole('row', { selected: true }).getByText('公司名称', { exact: true }).count(), 1)
+        await detail.getByRole('button', { name: '关闭详情' }).click()
+        await detail.waitFor({ state: 'hidden' })
+        await page.waitForFunction((trigger) => document.activeElement === trigger, await company.elementHandle())
+        assert.equal((await fields.boundingBox()).width, fullWidth)
+        await company.press('Space')
+        await page.waitForFunction((width) => Math.abs(document.querySelector('.app-side-target').getBoundingClientRect().width - width) <= 1, adjusted)
+        await handle.press('Enter')
+        await detail.press('Escape')
+        await detail.waitFor({ state: 'hidden' })
+        const checkDeclarationInsets = async () => {
+          const distances = await page.evaluate(() => {
+            const inset = (node, right = false) => {
+              const card = node.closest('.erp-workbench-surface')
+              const start = card.getBoundingClientRect().left + card.clientLeft
+              const box = node.getBoundingClientRect()
+              return right ? start + card.clientWidth - box.right : box.left - start
+            }
+            const query = document.querySelector('[aria-label="配置声明查询"]')
+            return [
+              inset(document.querySelector('#dev-customer-declaration-detail h2')),
+              inset(query.querySelector('.erp-search-input')),
+              inset(query.querySelector('[role="status"]'), true),
+            ]
+          })
+          assert(distances.every((n) => Math.abs(n - 12) <= 1), `配置声明标题、搜索、计数应只缩进一层 ${distances}`)
+        }
+        const sourceFilter = tools.getByRole('button', { name: /^配置来源：/u })
+        await declarations.click()
         await table.waitFor()
-        assert.equal(new URL(page.url()).searchParams.get('detail'), 'export')
+        assert.equal(await fieldTools.count(), 0)
+        assert.equal(await fields.count(), 0)
+        assert.equal(await page.getByRole('combobox', { name: '比较基线' }).count(), 0)
+        assert.equal(new URL(page.url()).searchParams.get('section'), 'declarations')
+        await checkDeclarationInsets()
+        assert.equal(new URL(page.url()).searchParams.has('detail'), false)
         assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['配置字段', '记录条件', '声明值', '字段含义'])
         assert.equal(await panel.locator('pre').count(), 0)
         assert.equal(await panel.getByRole('button', { name: /下载 JSON|定位 JSONC/u }).count(), 0)
@@ -478,19 +585,35 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         const processingBuyer = table.getByRole('row').filter({ hasText: 'templateKey = processing-contract' })
         await processingBuyer.getByText('"永绅"', { exact: true }).waitFor()
         await processingBuyer.getByText('加工合同 · 买方 / 委托方名称', { exact: true }).waitFor()
-        await chooseSelectOption(sourceFilter, { label: '客户菜单配置' })
+        const checkReadOnlyRow = async (target) => {
+          assert.equal(await table.locator('tbody tr:is([tabindex], [aria-selected], [aria-haspopup])').count(), 0)
+          const { width } = await table.boundingBox()
+          await target.click()
+          assert.equal(await page.getByRole('dialog').count(), 0, '声明行不打开右栏或弹窗')
+          assert.equal((await table.boundingBox()).width, width)
+        }
+        assert.match(await processingBuyer.getByRole('cell').last().innerText(), /^用于合同抬头的默认名称。/u)
+        await processingBuyer.getByRole('region', { name: '配置用途与去向' }).getByText(/采购合同与加工合同/u).waitFor()
+        await checkReadOnlyRow(processingBuyer)
+        await sourceFilter.click()
+        await page.getByRole('dialog', { name: '选择配置来源' }).getByRole('button', { name: '客户菜单配置', exact: true }).click()
         await panel.getByText('没有匹配的配置字段', { exact: true }).waitFor()
+        await checkDeclarationInsets()
         await panel.getByRole('button', { name: '清除筛选', exact: true }).click()
         await page.waitForFunction(() => document.querySelector('input[aria-label="搜索配置声明"]')?.value === '')
         await table.waitFor()
         assert.equal(await search.inputValue(), '')
         assert.doesNotMatch(await table.innerText(), /config\/customers|customerPackage\.mjs|menuConfig\.mjs/u)
 
+        assert.equal(await panel.isVisible(), true)
         await page.goBack()
-        await trigger.waitFor()
-        await page.waitForFunction((button) => button === document.activeElement, await trigger.elementHandle())
+        await fields.waitFor()
         assert.equal(await filter.isChecked(), false)
-        await trigger.click()
+        assert.equal(await search.count(), 0)
+        assert.equal(await company.getAttribute('aria-current'), 'location')
+        assert.equal(await detail.count(), 0)
+        await page.goForward()
+        await table.waitFor()
         const customer = page.getByRole('combobox', { name: '客户包选择' })
         await chooseSelectOption(customer, { label: '标准样例毛绒制造有限公司（工程参考）' })
         await panel.getByText('标准样例毛绒制造有限公司（工程参考）', { exact: true }).waitFor()
@@ -499,7 +622,17 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await search.fill('supplier_type false')
         await search.press('Enter')
         await table.getByText('false', { exact: true }).waitFor()
+        await checkDeclarationInsets()
+        const row = table.locator('tbody tr:has(td)').first()
+        assert.deepEqual(await row.evaluate((node) => {
+          const style = getComputedStyle(node)
+          return [style.paddingLeft, style.paddingRight]
+        }), ['12px', '12px'], '窄屏按行保留一次间距')
         assert.equal(await panel.locator('pre, [aria-label^="定位 JSONC"]').count(), 0)
+        await row.getByRole('region', { name: '配置用途与去向' }).getByText(/列表与 CSV/u).waitFor()
+        await checkReadOnlyRow(row)
+        assert.equal(await side.isVisible(), false)
+        assert.equal(await search.inputValue(), 'supplier_type false')
         await assertNoHorizontalOverflow(page, '配置声明表格 390px')
       },
     },
@@ -524,37 +657,61 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
           const configRevision = 'workbench-isolated-config-revision'
           const configHash = 'a'.repeat(64)
           const data = method === 'get_effective_session' ? { session: {
-            customer: { key: params.customer_key }, source: 'active_customer_config_revision',
-            configRevision, configHash, configTarget: 'isolated',
+            customer: { key: params.customer_key },
+            source: 'active_customer_config_revision',
+            configRevision,
+            configHash,
+            configTarget: 'isolated',
           } } : { process_definition: {
-            customer_key: params.customer_key, process_key: params.process_key, config_revision: configRevision, config_hash: configHash,
-            variant_key: 'exception_decision_approval', process_version: 'v1', business_ref_type: 'production_exception_decision',
-            can_start_runtime: true, can_execute_runtime_commands: true,
+            customer_key: params.customer_key,
+            process_key: params.process_key,
+            config_revision: configRevision,
+            config_hash: configHash,
+            variant_key: 'exception_decision_approval',
+            process_version: 'v1',
+            business_ref_type: 'production_exception_decision',
+            can_start_runtime: true,
+            can_execute_runtime_commands: true,
           } }
           await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
         })
       },
       verify: async (page) => {
         const review = page.getByRole('region', { name: '链路配置与核对', exact: true })
-        const chain = review.getByRole('combobox', { name: '核对的业务链路', exact: true })
-        const branch = review.getByRole('combobox', { name: '分支预演', exact: true })
+        const conditions = page.locator('[data-workbench-area="operations"]').getByRole('group', { name: '流程核对条件' })
+        const chooseReview = async (field, label) => {
+          await conditions.getByRole('button', { name: new RegExp(`^${field}：`, 'u') }).click()
+          const dialog = page.getByRole('dialog', { name: `选择${field}` })
+          await dialog.getByRole('button', { name: label, exact: true }).click()
+          await dialog.waitFor({ state: 'hidden' })
+        }
         const check = review.getByRole('button', { name: '重新读取生效配置', exact: true })
-        const evidence = review.getByRole('link', { name: '查看本动作的校验依据', exact: true })
         assert.equal(await page.getByRole('button', { name: '生成客户包流程候选', exact: true }).count(), 0)
         await review.getByText(/^固定领域规则/u).waitFor()
         assert.equal(await review.getByText('候选校验', { exact: true }).count(), 0)
-        await review.getByText('过账退供应商处置，不扣减库存', { exact: true }).waitFor()
-        await chooseSelectOption(branch, { label: '仓库确认补换实点并生成新待收' })
-        await review.getByText('补换实点确认后建立逐行 IQC', { exact: true }).waitFor()
-        const selectedStep = new URL(page.url()).searchParams.get('reviewStep')
-        await evidence.click()
-        const rules = page.getByRole('dialog', { name: '规则与验证', exact: true })
-        await rules.waitFor()
-        assert.equal(new URL(page.url()).searchParams.get('step'), selectedStep)
+        await conditions.getByText('过账退供应商处置，不扣减库存', { exact: true }).waitFor()
+        const preview = review.getByRole('group', { name: '所选分支的登记结果' })
+        const stages = preview.getByRole('listitem')
+        assert.equal(await stages.count(), 4)
+        const positions = await stages.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().left))
+        assert(positions.every((x, i) => !i || x > positions[i - 1]))
+        await preview.getByText('采购拒收处置单', { exact: true }).waitFor()
+        await preview.getByText(/原收货尚未入库/u).waitFor()
+        await preview.getByText('采购、仓库', { exact: true }).waitFor()
+        await preview.getByText('退供应商处置记录', { exact: true }).waitFor()
+        assert.equal(await page.getByRole('table', { name: '配置字段及影响' }).count(), 0)
+        await page.getByRole('button', { name: '配置关系图', exact: true }).click()
+        const relations = page.getByRole('dialog', { name: '配置关系与岗位', exact: true })
+        await relations.getByRole('combobox', { name: '比较基线' }).waitFor()
+        await relations.getByRole('link', { name: '岗位矩阵' }).waitFor()
+        await relations.getByRole('button', { name: '定位字段' }).click()
+        await page.getByRole('table', { name: '配置字段及影响' }).waitFor()
         await page.goBack()
-        await evidence.waitFor()
-        await page.waitForFunction(() => document.activeElement?.textContent === '查看本动作的校验依据')
-        assert.equal(new URL(page.url()).searchParams.get('reviewStep'), selectedStep)
+        await relations.getByRole('button', { name: '关闭', exact: true }).click()
+        await relations.waitFor({ state: 'hidden' })
+        await chooseReview('分支预演', '仓库确认补换实点并生成新待收')
+        await review.getByText('补换实点确认后建立逐行 IQC', { exact: true }).waitFor()
+        assert(new URL(page.url()).searchParams.get('reviewStep'))
         await review.getByText('workbench-isolated-config-revision', { exact: true }).waitFor()
         await Promise.all([
           page.waitForResponse((response) => response.url().endsWith('/rpc/customer_config') &&
@@ -564,24 +721,51 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await review.getByText('workbench-isolated-config-revision', { exact: true }).waitFor()
         assert.equal(await review.getByText('同版本流程', { exact: true }).count(), 0)
 
-        await chooseSelectOption(chain, { label: '生产异常决策与执行' })
-        await review.getByText('拒绝或取消后结束，不进入执行', { exact: true }).waitFor()
+        await chooseReview('业务链路', '生产异常决策与执行')
+        await conditions.getByText('拒绝或取消后结束，不进入执行', { exact: true }).waitFor()
         await review.getByText('已生效走法与所选流程相同', { exact: true }).waitFor()
-        await chooseSelectOption(branch, { label: '报废已执行，原批终止' })
+        await chooseReview('分支预演', '报废已执行，原批终止')
         await review.getByText(/生产在制批次为“已取消”/u).waitFor()
         assert.equal(await review.getByRole('button', { name: '核对本链候选', exact: true }).count(), 0)
-        await review.getByText(/已登记候选，按目标读回核对/u).first().waitFor()
+        await review.getByText('发布候选', { exact: true }).waitFor()
+        await review.getByText('exception_decision_approval · v1', { exact: true }).waitFor()
         await review.getByText('已生效走法与所选流程相同', { exact: true }).waitFor()
+        assert.equal(await review.getByText('同版本流程', { exact: true }).count(), 0)
+        await page.route('**/rpc/customer_config', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method !== 'explain_process_definition') return route.fallback()
+          const process = {
+            customer_key: params.customer_key,
+            process_key: params.process_key,
+            config_revision: 'workbench-isolated-config-revision',
+            config_hash: 'a'.repeat(64),
+            variant_key: 'different-active-variant',
+            process_version: 'v1',
+            business_ref_type: 'production_exception_decision',
+            can_start_runtime: false,
+            can_execute_runtime_commands: false,
+          }
+          await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ process_definition: process }) } })
+        })
+        await check.click()
+        await review.getByText('已生效走法与所选流程不同', { exact: true }).waitFor()
+        await review.getByText('different-active-variant · v1', { exact: true }).waitFor()
+        await review.getByText('exception_decision_approval · v1', { exact: true }).waitFor()
+        await review.getByText(/命令执行条件未满足/u).waitFor()
 
-        await chooseSelectOption(chain, { label: '采购入库的退货、调整与冲正' })
+        await chooseReview('业务链路', '采购入库的退货、调整与冲正')
         await review.getByText(/^固定领域规则/u).waitFor()
+        assert.equal(await review.getByText(/different-active-variant/u).count(), 0)
         assert.equal(await review.getByText('候选校验', { exact: true }).count(), 0)
-        await chooseSelectOption(branch, { label: '采购入库调整 · 正式冲正恢复原影响' })
+        await chooseReview('分支预演', '采购入库调整 · 正式冲正恢复原影响')
         await review.getByText(/原事实引用 · 已过账采购入库/u).waitFor()
         await review.getByText(/采购入库调整为“已过账”/u).waitFor()
         assert.equal(await review.getByRole('button', { name: '核对本链候选', exact: true }).count(), 0)
         await review.getByText('workbench-isolated-config-revision', { exact: true }).waitFor()
         await page.setViewportSize({ width: 390, height: 844 })
+        const narrow = await stages.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top))
+        assert.equal(narrow.length, 4)
+        assert(narrow.every((y, i) => !i || y > narrow[i - 1]))
         await assertNoHorizontalOverflow(page, '链路配置与核对 390px')
       },
     },
@@ -608,17 +792,25 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
           const generatedAt = '2026-10-22T02:00:00Z'
           const operations = [
             {
-              action: 'dry-run', status: 'passed', customerKey,
+              action: 'dry-run',
+              status: 'passed',
+              customerKey,
               result: {
-                generatedAt, outputPath: 'output/customer-import/browser-fixture',
+                generatedAt,
+                outputPath: 'output/customer-import/browser-fixture',
                 reportPath: 'output/customer-import/browser-fixture/report.json',
                 summary: { totalSources: 3, normalizedRows: 3, forbiddenCount: 0, blockerCount: 1, candidateCountsByAction: { create: 2 }, unresolvedCountsBySeverity: { block: 1, defer: 0, review: 0 }, canExecuteRealImport: false },
               },
             },
             ...['review-a', LONG_RELEASE_BATCH].map((releaseBatch, index) => ({
-              action: 'release-readiness', status: index ? 'blocked' : 'passed', customerKey,
+              action: 'release-readiness',
+              status: index ? 'blocked' : 'passed',
+              customerKey,
               result: {
-                releaseBatch, deploymentTarget: 'demo-133', generatedAt, status: index ? 'blocked' : 'ready',
+                releaseBatch,
+                deploymentTarget: 'demo-133',
+                generatedAt,
+                status: index ? 'blocked' : 'ready',
                 missing: index ? Array.from({ length: 10 }, (_, k) => `缺少发布证据 ${k + 1}`) : [],
               },
             })),
@@ -633,13 +825,13 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         const validationTab = nav.getByRole('tab', { name: '校验与影响', exact: true })
         const validationPanel = page.getByRole('tabpanel', { name: '校验与影响', exact: true })
         const closeDialog = async (dialog) => {
-          await dialog.getByRole('button', { name: 'Close', exact: true }).press('Escape')
+          await dialog.getByRole('button', { name: '关闭', exact: true }).press('Escape')
           await dialog.waitFor({ state: 'hidden' })
           await page.locator('.erp-dev-customer-dialog .ant-modal-wrap:visible').waitFor({ state: 'hidden' })
         }
         const customerSelector = page.getByRole('combobox', { name: '客户包选择' })
         assert.deepEqual(await nav.getByRole('tab').allTextContents(), ['配置与差异', '校验与影响', '发布交接'])
-        assert.deepEqual(await sections.getByRole('tab').allTextContents(), ['配置字段', '流程与策略', '扩展登记'])
+        assert.deepEqual(await sections.getByRole('tab').allTextContents(), ['配置字段', '配置声明', '流程与策略', '扩展登记'])
         assert.equal(await page.getByRole('region', { name: '样本试跑', exact: true }).count(), 0)
         const fields = page.getByRole('table', { name: '配置字段及影响', exact: true })
         await fields.waitFor()
@@ -691,7 +883,8 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         const productionLocation = productionRow.locator(locationCellSelector)
         assert.deepEqual(await productionLocation.locator('code').allTextContents(), ['moduleStates[].state', 'moduleKey', 'production_orders'])
         assert.match((await productionLocation.innerText()).replace(/\s+/gu, ' '), /记录条件 moduleKey 为 production_orders/u)
-        await verifySlidingMotion(page, assert, '[aria-label="配置核对内容"]', 1)
+        await verifySlidingMotion(page, assert, '[aria-label="配置核对内容"]', 2)
+        assert.equal(await page.getByRole('table', { name: '客户包声明' }).count(), 0)
         const review = page.getByRole('region', { name: '本包的流程与策略', exact: true })
         const flows = review.getByRole('table', { name: '发布候选流程', exact: true })
         const drafts = review.getByRole('table', { name: '流程策略草案', exact: true })
@@ -699,31 +892,52 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await drafts.waitFor()
         assert.equal(await flows.locator('tbody tr').count(), 6)
         assert.equal(await drafts.locator('tbody tr').count(), 3)
-        await drafts.getByText('preview_only', { exact: true }).first().waitFor()
-        const sales = flows.getByRole('button', { name: '查看销售订单受理（审批 + 工程 + PMC）', exact: true })
+        await drafts.getByText('条件：必需节点完成后', { exact: true }).waitFor()
+        await drafts.getByText('结果：需要业务规则评审', { exact: true }).waitFor()
+        assert.doesNotMatch(await drafts.innerText(), /preview_only|close_policy/u)
+        assert.equal(await fields.count(), 0)
+        const [flowBox, draftBox] = await Promise.all([flows.boundingBox(), drafts.boundingBox()])
+        assert(Math.abs(flowBox.y - draftBox.y) <= 1, '候选和草案表头应在同一行')
+        assert(Math.max(flowBox.y + flowBox.height, draftBox.y + draftBox.height) <= page.viewportSize().height, '桌面首屏可读完两张清单')
+        const sales = flows.getByRole('row').filter({ hasText: '销售订单受理（审批 + 工程 + PMC）' })
         await sales.click()
         const flowDialog = page.getByRole('dialog', { name: '销售订单受理（审批 + 工程 + PMC）', exact: true })
-        const reviewGraph = flowDialog.locator('[data-mermaid-status="rendered"] .erp-markdown-mermaid__canvas > svg')
+        const definition = flowDialog.getByRole('link', { name: '查看审批流程', exact: true })
+        await definition.waitFor()
+        assert.equal(await flowDialog.getByRole('table', { name: '审批流程节点合同' }).count(), 0)
+        await definition.click()
+        await page.waitForURL((url) => url.searchParams.get('view') === 'processes' &&
+          url.searchParams.get('process') === 'sales_order_acceptance/approval_engineering_pmc')
+        const reviewGraph = page.locator('.erp-dev-flow-process-definition [data-notation="bpmn"] svg.erp-task-pool')
         await reviewGraph.waitFor()
         assert.doesNotMatch(await reviewGraph.textContent(), /engineering_data|order_review/u)
+        await page.goBack()
+        await definition.waitFor()
+        await page.waitForFunction((link) => document.activeElement === link, await definition.elementHandle())
         const selectionTrace = customerPackageTraceForItem('runtimeProcessSelections', 0)
         assert.equal(selectionTrace.path, 'compiled_snapshot.runtimeProcessSelections[0]')
         await flowDialog.getByText(selectionTrace.use, { exact: true }).waitFor()
         await flowDialog.getByText('发布 JSON', { exact: true }).waitFor()
-        assert.match(await sales.locator('xpath=ancestor::tr').innerText(), /approval_engineering_pmc/u)
+        assert.doesNotMatch(await sales.innerText(), /approval_engineering_pmc|sales_order_acceptance/u)
+        assert.match(await flowDialog.innerText(), /approval_engineering_pmc/u)
+        await flowDialog.getByText('sales_order_acceptance', { exact: true }).waitFor()
+        await flowDialog.getByText('sales_order', { exact: true }).waitFor()
         assert.equal(await flowDialog.locator('pre').count(), 0, '配置用途直接查阅，避免显示原始配置')
-        await closeDialog(flowDialog)
+        await flowDialog.getByRole('button', { name: '关闭详情' }).press('Escape')
+        await flowDialog.waitFor({ state: 'hidden' })
         await page.waitForFunction((trigger) => document.activeElement === trigger, await sales.elementHandle())
-        await drafts.getByRole('button', { name: '查看关闭策略', exact: true }).click()
+        await drafts.getByRole('row').filter({ hasText: '关闭策略' }).click()
         const policyDialog = page.getByRole('dialog', { name: '关闭策略', exact: true })
         await policyDialog.getByText('仅预览 · 不执行', { exact: true }).waitFor()
+        await policyDialog.getByText('close_policy · preview_only', { exact: true }).waitFor()
         await policyDialog.getByRole('button', { name: '条件：必需节点完成后', exact: true }).waitFor()
         await policyDialog.getByRole('button', { name: '结果：需要业务规则评审', exact: true }).waitFor()
         const policyTrace = customerPackageTraceForItem('processPolicies', 2)
         assert.equal(policyTrace.path, 'compiled_snapshot.policyCatalog.process_policies[2]')
         await policyDialog.getByText(policyTrace.use, { exact: true }).waitFor()
         await policyDialog.getByText('发布 JSON · 仅评审', { exact: true }).waitFor()
-        await closeDialog(policyDialog)
+        await policyDialog.getByRole('button', { name: '关闭详情' }).click()
+        await policyDialog.waitFor({ state: 'hidden' })
         await review.getByRole('button', { name: '其他草案与通用审批规则' }).click()
         const approvals = page.getByRole('dialog', { name: '其他流程草案与审批规则', exact: true })
         const policy = approvals.getByRole('region', { name: '销售与采购订单审批', exact: true })
@@ -736,6 +950,8 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await sections.getByRole('tab', { name: '扩展登记', exact: true }).click()
         await page.getByText('暂无扩展登记', { exact: true }).waitFor()
         await page.getByText('extensionPoints: []', { exact: true }).waitFor()
+        assert.equal(await page.getByRole('table', { name: '客户包声明' }).count(), 0)
+        assert.equal(await page.getByRole('combobox', { name: '比较基线' }).count(), 0)
         await page.goBack()
         await sections.getByRole('tab', { name: '流程与策略', selected: true }).waitFor()
         await sections.getByRole('tab', { name: '配置字段', exact: true }).click()
@@ -756,7 +972,8 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await fieldTrace.getByText(stateField.trace.use, { exact: true }).waitFor()
         assert.doesNotMatch(await fieldTrace.innerText(), /config\/customers|customerPackage\.mjs|manifest\.json/u)
         assert.equal(await validation.getByRole('heading', { name: '预检来源路径', exact: true }).count(), 0)
-        await chooseSelectOption(guide.getByRole('combobox', { name: '配置字段分类' }), { label: '列表与导出字段' })
+        await guide.getByRole('button', { name: /^配置字段分类：/u }).click()
+        await page.getByRole('dialog', { name: '选择配置字段分类' }).getByRole('button', { name: '列表与导出字段', exact: true }).click()
         const reason = guide.getByRole('table', { name: '列表与导出字段', exact: true }).getByRole('row')
           .filter({ has: page.getByRole('rowheader', { name: /^原因/u }) })
         await reason.getByRole('region', { name: '配置用途与去向' }).getByText('不进入发布清单', { exact: true }).waitFor()
@@ -783,8 +1000,8 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         for (const [name, count] of [['字段显示候选', 12], ['编号规则候选', 5], ['打印模板清单', 5]]) {
           assert.equal(await preview.getByRole('table', { name, exact: true }).locator('tbody tr:visible').count(), count)
         }
-        const printButton = preview.getByRole('button', { name: '加工合同字段依据', exact: true })
-        await printButton.click()
+        const printRow = preview.getByRole('table', { name: '打印模板清单' }).getByTitle('加工合同字段依据', { exact: true })
+        await printRow.click()
         const printDetails = page.getByRole('dialog', { name: '打印模板字段依据', exact: true })
         await printDetails.getByRole('region', { name: '加工合同字段依据', exact: true }).waitFor()
         await printDetails.getByRole('button', { name: '关闭', exact: true }).click()
@@ -811,8 +1028,10 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         const report = page.getByRole('dialog', { name: '上次样本试跑报告', exact: true })
         await report.getByText('阻塞 1 / 延后 0 / 复核 0', { exact: true }).waitFor()
         assert.doesNotMatch(await report.innerText(), /output\/customer-import|report\.json/u)
-        assert.equal(await report.locator('dt').filter({ hasText: '禁止自动导入' }).locator('..').locator('dd').innerText(), '0')
-        assert.equal(await report.locator('dt').filter({ hasText: '阻塞项' }).locator('..').locator('dd').innerText(), '1')
+        assert.equal(await report.locator('dt').filter({ hasText: '禁止自动导入' }).locator('..').locator('dd')
+          .innerText(), '0')
+        assert.equal(await report.locator('dt').filter({ hasText: '阻塞项' }).locator('..').locator('dd')
+          .innerText(), '1')
         assert.equal(await report.locator('.ant-typography-copy').count(), 0)
         await closeDialog(report)
         assert.equal(configWrites, 0, '查阅报告不重复试跑')
@@ -886,7 +1105,11 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await preview.getByRole('heading', { name: '标准样例毛绒制造有限公司（工程参考）', exact: true }).waitFor()
         await closeDialog(preview)
         await sections.getByRole('tab', { name: '流程与策略', exact: true }).click()
-        await flows.getByText('approval_pmc', { exact: true }).waitFor()
+        await flows.getByRole('row').filter({ hasText: '销售订单受理' }).click()
+        const referenceFlow = page.getByRole('dialog', { name: /销售订单受理/u })
+        await referenceFlow.getByText('approval_pmc', { exact: true }).waitFor()
+        await referenceFlow.getByRole('button', { name: '关闭详情' }).click()
+        await referenceFlow.waitFor({ state: 'hidden' })
         assert.equal(await flows.locator('tbody tr').count(), 1)
         await review.getByText('暂无流程策略草案', { exact: true }).waitFor()
         await page.reload()
@@ -934,17 +1157,60 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await page.keyboard.press('Escape')
         await locationPopup.waitFor({ state: 'hidden' })
         const compactLocation = fields.getByRole('row').filter({ hasText: 'supplier_type' }).locator(locationCellSelector)
-        const compactLocationLayout = await compactLocation.evaluate((cell) => ({
-          widthGap: Math.abs(cell.closest('tr').getBoundingClientRect().width - cell.getBoundingClientRect().width),
-          caption: getComputedStyle(cell, '::before').content,
-        }))
-        assert(compactLocationLayout.widthGap <= 1, '窄屏配置字段键独占一行')
+        const compactLocationLayout = await compactLocation.evaluate((cell) => {
+          const row = cell.closest('tr')
+          const outer = row.getBoundingClientRect()
+          const heading = row.querySelector('th').getBoundingClientRect()
+          const key = cell.getBoundingClientRect()
+          return {
+            insets: [heading.left - outer.left, outer.right - heading.right, key.left - outer.left, outer.right - key.right],
+            below: key.top >= heading.bottom,
+            caption: getComputedStyle(cell, '::before').content,
+          }
+        })
+        assert(compactLocationLayout.below, '窄屏配置字段键位于字段名称下方')
+        assert(compactLocationLayout.insets.every((n) => Math.abs(n - 12) <= 1), '字段名称和字段键各占一行，两侧只留一层间距')
         assert.equal(compactLocationLayout.caption, '"配置字段键"')
         await assertNoHorizontalOverflow(page, '工程参考客户包 390px')
         await page.setViewportSize({ width: 1440, height: 900 })
         await fieldHelpInHeader.waitFor()
         assert.equal(await fieldHelp.count(), 1)
         assert.equal(await overrides.isChecked(), filterBeforeResize)
+      },
+    },
+    {
+      name: 'dev-database-migration-history-desktop',
+      path: '/__dev/database-migration?view=history',
+      viewport: { width: 1440, height: 900 },
+      beforeNavigate: async (page) => {
+        const fixture = await installDatabaseMigrationFixture(page)
+        fixture.operation.plan.execution = 'automatic'
+        fixture.operation.status = 'passed'
+        fixture.operation.confirmationPrompt = null
+        fixture.operation.message = '数据库升级、读回和本地后端重启均已完成'
+        fixture.summary.operations = [fixture.operation]
+      },
+      verify: async (page) => {
+        const receipt = page.getByRole('dialog', { name: '数据库迁移 Operation', exact: true })
+        const history = page.getByRole('tabpanel', { name: '操作记录', exact: true })
+        const row = history.getByRole('row').filter({ hasText: '数据库升级' })
+        await row.waitFor()
+        await row.getByText(/自动升级 · .* → .*（计划 1 条）/u).waitFor()
+        const historyTab = page.locator('[data-workbench-area="operations"]').getByRole('tab', { name: '操作记录', selected: true })
+        assert.equal(await historyTab.getAttribute('aria-controls'), await history.getAttribute('id'))
+        assert.equal(await historyTab.getAttribute('id'), await history.getAttribute('aria-labelledby'))
+        assert.equal(await history.getByRole('radio').count(), 0)
+        assert.equal(await history.locator('[aria-label="当前操作"]').count(), 0)
+        assert.equal(await row.getAttribute('title'), '查看回执')
+        assert.equal(await row.getByRole('button').count(), 0)
+        for (const open of [() => row.press('Enter'), () => row.getByRole('cell').first().click()]) {
+          await open()
+          await receipt.getByText(OPERATION_ID, { exact: true }).waitFor()
+          await page.keyboard.press('Escape')
+          await receipt.waitFor({ state: 'hidden' })
+          assert.equal(await history.isVisible(), true)
+        }
+        await assertNoHorizontalOverflow(page, 'dev-database-migration-history-desktop')
       },
     },
     {
@@ -975,7 +1241,7 @@ viewport: { width: 1440, height: 900 },
         const navigationBox = await header.getByRole('tablist', { name: '交付核对视图' }).boundingBox()
         const headerBox = await header.boundingBox()
         assert(navigationBox && headerBox && navigationBox.x >= headerBox.x && navigationBox.x + navigationBox.width <= headerBox.x + headerBox.width && Math.abs(navigationBox.y + navigationBox.height / 2 - headerBox.y - headerBox.height / 2) <= 1, '迁移页签在共享页头内垂直居中且不溢出')
-        const prepare = page.getByRole('button', { name: '检查并准备', exact: true })
+        const prepare = page.getByRole('button', { name: '检查并升级', exact: true })
         await page.waitForFunction(() => document.querySelector('header [role=status]')?.textContent.includes('已核对'))
         assert.equal(await prepare.count(), 0)
         await page.addInitScript((key) => { window[key] = true }, DEV_DATABASE_MIGRATION_RECOVERY_GLOBAL)
@@ -983,21 +1249,19 @@ viewport: { width: 1440, height: 900 },
         await page.getByText('当前处于数据库迁移恢复模式', { exact: true }).waitFor()
         await prepare.waitFor()
         assert.equal(await prepare.isDisabled(), true)
-        const boundaries = page.getByRole('button', { name: '事务与恢复', exact: true })
+        const boundaries = page.getByRole('heading', { name: '事务与恢复', exact: true })
         const diagram = page.getByRole('region', { name: '数据库完整升级流程图画布', exact: true, includeHidden: true })
         const guide = page.getByRole('region', { name: '数据库升级步骤' })
         assert.equal(await guide.getByRole('listitem').count(), 6)
         assert.equal(await guide.locator('li[data-status="guide"]').count(), 6, '没有操作记录时，所有步骤只作示意')
         assert.equal(await boundaries.isVisible(), true)
-        assert.equal(await diagram.count(), 0, '默认不挂载补充流程图')
-        await boundaries.click()
-        const viewer = diagram.locator('..')
+        await diagram.waitFor({ state: 'visible' })
+        const viewer = page.locator('[data-mermaid-status]').filter({ has: diagram })
         await diagram.locator('svg.flowchart .nodes g.node text').first().waitFor()
         assert.equal(await viewer.getAttribute('data-mermaid-detailed'), 'true')
         assert.equal(await viewer.getAttribute('data-mermaid-html-labels'), 'false')
         assert.equal(await diagram.locator('.edgeLabel rect.background').first().evaluate((node) => getComputedStyle(node).opacity), '1')
         await assertMermaidEdgeLabelContrast(viewer, assert)
-        await boundaries.click()
         await verifySlidingMotion(page, assert, '.erp-dev-delivery-taskbar', 1)
         await page.getByText('迁移工具暂不可用，请先修复工具', { exact: true }).waitFor()
         await assertNoHorizontalOverflow(page, 'dev-migration-tools-blocked')
@@ -1007,8 +1271,8 @@ viewport: { width: 1440, height: 900 },
         assert.equal(await prepare.isVisible(), false, '运行检查不重复提供迁移准备动作')
         await verifySlidingMotion(page, assert, '.erp-dev-delivery-taskbar', 0, true)
         await prepare.waitFor({ state: 'visible' })
-        await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent.trim() === '检查并准备' && !button.disabled))
-        await page.getByText('先在隔离库验证候选版本，原库执行前确认有效计划。', { exact: true }).waitFor()
+        await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent.trim() === '检查并升级' && !button.disabled))
+        await page.getByText('常规变更通过恢复演练后自动升级并重启。涉及数据风险时先审查计划。', { exact: true }).waitFor()
         const readyReceipt = migration.operation
         const preparingEvent = { at: readyReceipt.createdAt, status: 'preparing', message: '正在隔离数据库验证升级' }
         migration.operation = { ...readyReceipt, status: 'preparing', plan: null, backup: null, events: [preparingEvent] }
@@ -1048,7 +1312,7 @@ viewport: { width: 1440, height: 900 },
         assert.equal(await execute.isDisabled(), false)
         await dialog.getByRole('button', { name: '取消', exact: true }).click()
         await dialog.waitFor({ state: 'hidden' })
-        assert.deepEqual(migration.actions.map((action) => action.action), ['prepare'])
+        assert.deepEqual(migration.actions.map((action) => action.action), ['upgrade'])
         migration.summary.readyPlan = { operationId: OPERATION_ID, status: 'unverified' }
         await page.getByRole('button', { name: '刷新状态', exact: true }).click()
         await page.getByText('计划状态待核对', { exact: true }).waitFor()
@@ -1057,7 +1321,7 @@ viewport: { width: 1440, height: 900 },
         await page.getByRole('button', { name: '刷新状态', exact: true }).click()
         await page.getByText('候选或目标发生变化，旧计划已失效', { exact: true }).waitFor()
         assert.equal(await confirm.isVisible(), false)
-        assert.equal(await page.getByRole('button', { name: '重新检查并准备', exact: true }).isEnabled(), true)
+        assert.equal(await page.getByRole('button', { name: '重新检查并升级', exact: true }).isEnabled(), true)
         migration.summary.readyPlan = null
         migration.operation = { ...readyReceipt, status: 'applying', confirmationPrompt: null }
         migration.summary.operations = [migration.operation]
@@ -1100,9 +1364,7 @@ viewport: { width: 1440, height: 900 },
         assert.equal(await prepare.count(), 0)
         await completedPath.waitFor({ state: 'visible' })
         assert.equal(await completedPath.locator('li').count(), 6)
-        await lastUpgrade.click()
-        assert.equal(await completedPath.isVisible(), false, '默认展开后仍可手动收起')
-        await boundaries.click()
+        assert.equal(await completedPath.isVisible(), true, '升级记录与恢复流程同时展示')
         await diagram.locator('svg').waitFor({ state: 'visible' })
         await page.getByText(/仅限登记的共享开发库.*内网只读.*不接受自定义目标/u).waitFor()
         for (const [label, check] of [
@@ -1116,10 +1378,8 @@ viewport: { width: 1440, height: 900 },
         await page.setViewportSize({ width: 1100, height: 900 })
         await page.locator('[data-mermaid-direction="TB"] svg.flowchart').waitFor()
         await assertNoHorizontalOverflow(page, 'dev-migration-boundaries-narrow')
-        await boundaries.press('Enter')
-        await diagram.waitFor({ state: 'detached' })
+        await diagram.waitFor({ state: 'visible' })
         await page.setViewportSize({ width: 1440, height: 900 })
-        await lastUpgrade.click()
         await completedPath.waitFor({ state: 'visible' })
         assert.equal(await page.getByRole('button', { name: '查看运行检查' }).count(), 0)
         await page.getByRole('tab', { name: '运行检查', exact: true }).click()
@@ -1149,12 +1409,13 @@ viewport: { width: 1440, height: 900 },
         await assertNoHorizontalOverflow(page, 'dev-migration-failed-refresh')
         migration.failReads = false
         migration.summary.readOnly = true
+        migration.summary.boundary.automaticApply = false
         await page.reload()
         await scope.getByText('只读', { exact: true }).waitFor()
         await scope.getByText(/迁移已完成，服务尚未恢复/u).waitFor()
         assert.equal(await page.getByRole('tab', { name: '数据库升级', exact: true }).getAttribute('aria-selected'), 'true')
         assert.equal(await restart.isVisible(), false)
-        assert.deepEqual(migration.actions.map((action) => action.action), ['prepare'])
+        assert.deepEqual(migration.actions.map((action) => action.action), ['upgrade'])
       },
     },
   ]

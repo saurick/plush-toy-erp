@@ -237,3 +237,45 @@ test('list, summary and export share the explicitly selected historical scope fo
     }
   }
 })
+
+test('classification, filters, pagination and export share the same authorized worklist', async (t) => {
+  const calls = await rpcHarness(t)
+  for (const inspectionGroup of ['ALL', 'INCOMING', 'OUTSOURCING_RETURN', 'PROCESS', 'FINAL', 'FINISHED_GOODS']) {
+    const input = query({
+      inspectionGroup,
+      gateFilter: inspectionGroup === 'PROCESS' ? 'SHELL' : 'SAMPLING',
+      supplierFilter: 12,
+      materialFilter: 7,
+      warehouseFilter: 4,
+      purchaseReceiptFilter: 9,
+      lotFilter: 5,
+      includeSuperseded: true,
+    })
+    await loadQualityInspectionList(input)
+    await loadQualityInspectionExport(input)
+    const [page, exported] = calls.slice(-2)
+    assert.equal(page.params.offset, 100)
+    assert.equal(page.params.include_status_counts, true)
+    assert.equal(exported.params.include_status_counts, undefined)
+    for (const { method, params } of [page, exported]) {
+      assert.equal(method, 'list_quality_worklist')
+      assert.equal(params.inspection_group, inspectionGroup)
+      assert.equal(params.supplier_id, ['INCOMING', 'OUTSOURCING_RETURN'].includes(inspectionGroup) ? 12 : undefined)
+      assert.equal(params.include_superseded, true)
+      assert.equal(params.gate_code, ({ PROCESS: 'SHELL', FINAL: 'SAMPLING' })[inspectionGroup])
+      assert.equal(params.purchase_receipt_id, inspectionGroup === 'INCOMING' ? 9 : undefined)
+      assert.equal(params.material_id, inspectionGroup === 'INCOMING' ? 7 : undefined)
+      const stock = ['INCOMING', 'OUTSOURCING_RETURN', 'FINISHED_GOODS'].includes(inspectionGroup)
+      assert.equal(params.warehouse_id, stock ? 4 : undefined)
+      assert.equal(params.inventory_lot_id, stock ? 5 : undefined)
+    }
+  }
+})
+
+test('exact inspection opens its own tab even when production and shipment use the same code', async () => {
+  const { inspectionGroupForRecord } = await import('./qualityInspectionGroups.mjs')
+  assert.equal(inspectionGroupForRecord({ inspection_type: 'FINISHED_GOODS' }), 'FINISHED_GOODS')
+  for (const [gate_code, expected] of Object.entries({ CUT_PIECE: 'PROCESS', SHELL: 'PROCESS', FINISHED_GOODS: 'FINAL', SAMPLING: 'FINAL', CUSTOMER_ACCEPTANCE: 'FINAL', NEEDLE: 'FINAL' })) {
+    assert.equal(inspectionGroupForRecord({ inspection_type: 'PRODUCTION_STAGE', gate_code }), expected)
+  }
+})

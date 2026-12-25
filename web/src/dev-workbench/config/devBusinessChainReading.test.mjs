@@ -7,6 +7,7 @@ import { CHAIN_DESIGN_NODE_SIZE, businessChainEdgeLabel, orientBusinessChainPoin
 import {
   CHAIN_READING_LAYERS,
   businessChainBaseLayer,
+  businessChainWireKind,
   businessChainCanvasLayers,
   businessChainReadingFit,
   businessChainStepLayer,
@@ -362,6 +363,25 @@ test('单链泳道收紧空隙，只在登记的连线标签增加行距，保�
   }
 })
 
+test('节点明细过滤分支后压缩同一泳道的空行，复原图层时保留登记图', () => {
+  for (const chainKey of ['production_to_inventory', 'delivery_to_settlement']) {
+    const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, chainKey)
+    const graph = projectBusinessChainMap({ ...draft, presentation: { ...draft.presentation, layout: 'lanes' } }, library, 'all', { automaticLayout: true })
+    const original = structuredClone(graph)
+    const read = (layers) => projectBusinessChainReading(graph, library, { scope: 'whole', layout: 'lanes', mode: 'all', layers })
+    const all = CHAIN_READING_LAYERS.map(({ value }) => value)
+    const expanded = read(all)
+    const compact = read(['mainline'])
+    const before = projectBusinessChainReading(graph, library, { scope: 'whole', mode: 'all', layers: ['mainline'] })
+    assert.deepEqual(compact.nodes.map(({ id }) => id), before.nodes.map(({ id }) => id))
+    assert.deepEqual(compact.edges, before.edges)
+    const height = (view) => Math.max(...businessChainLaneBands(view, library).map(({ height }) => height))
+    assert(height(compact) < height(before), chainKey)
+    assert.deepEqual(read(all), expanded)
+    assert.deepEqual(graph, original)
+  }
+})
+
 test('委外泳道在步骤档收掉隐藏记录的空列，节点档仍能读到记录', () => {
   const draft = arrangeBusinessChainMap(
     showBusinessChainWhole(emptyBusinessChainDraft(), library, 'outsourcing_to_inventory'),
@@ -503,21 +523,21 @@ test('供给单独筛选已登记的链路交接，查看所有关系与导出�
   assert.deepEqual(full.related.rows.map(({ key }) => key), full.listedHandoffs.map(({ key }) => key))
 })
 
-test('恢复已有草稿的阅读布局与图层，忽略旧缩放和偏移', () => {
+test('保留布局，忽略旧岗位选择、图层、缩放和偏移', () => {
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'purchase_to_inventory')
   draft.presentation = { mode: 'mainline', role: 'quality', layout: 'lanes', layers: ['normal', 'exception'], viewport: { x: -37, y: 92, scale: 1.25, mode: 'manual', chainKey: null } }
   const restored = parseBusinessChainDraft(JSON.stringify(draft), library)
-  assert.deepEqual(restored.presentation, { mode: 'mainline', highlightedRoles: ['quality'], layout: 'lanes', layers: ['mainline', 'supply', 'exception'] })
+  assert.deepEqual(restored.presentation, { mode: 'mainline', layout: 'lanes' })
   assert.deepEqual(restored.nodes, draft.nodes)
   for (const layers of [['mainline'], ['supply'], []]) {
     const view = { ...restored, presentation: { ...restored.presentation, layers } }
-    assert.deepEqual(parseBusinessChainDraft(JSON.stringify(view), library), view)
+    assert.deepEqual(parseBusinessChainDraft(JSON.stringify(view), library), restored)
   }
 })
 
 test('销售受理合并共同节点，保留两条路径、分支标注与原流程来源', () => {
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'sales_to_production')
-  draft.presentation = { mode: 'all', highlightedRoles: [], layout: 'lanes' }
+  draft.presentation = { mode: 'all', layout: 'lanes' }
   const read = () => projectBusinessChainMap(draft, library, 'all')
   const combined = read()
   const node = (graph, key) => graph.nodes.find(({ id }) => library.byId.get(id).processNode?.nodeKey === key)
@@ -566,7 +586,7 @@ test('销售受理合并共同节点，保留两条路径、分支标注与原�
 test('全图两档按链分段；还原相撞坐标时，各段卡片与泳道分别排布、来源关系可回查', () => {
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'all')
   draft.nodes = draft.nodes.map((node) => ({ ...node, x: 50, y: 50, manual: true }))
-  draft.presentation = { mode: 'all', highlightedRoles: [], readingChain: 'sales_to_production', salesAcceptanceVariant: library.salesAcceptanceVariants[0].key }
+  draft.presentation = { mode: 'all', readingChain: 'sales_to_production', salesAcceptanceVariant: library.salesAcceptanceVariants[0].key }
   const restored = parseBusinessChainDraft(JSON.stringify(draft), library)
   assert.equal(Object.hasOwn(restored.presentation, 'readingChain'), false)
   for (const mode of ['mainline', 'all']) {
@@ -618,3 +638,23 @@ for (const layout of ['lanes', 'flow']) {
     }
   })
 }
+
+test('历史显隐选择不再隐藏当前范围的异常、回接或跨链交接', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'production_to_inventory')
+  const presentation = {
+    mode: 'all',
+    layout: 'lanes',
+    layers: ['mainline'],
+    relations: { main: false, exception: false, return: false },
+  }
+  const restored = parseBusinessChainDraft(JSON.stringify({ ...draft, presentation }), library)
+  assert.deepEqual(restored.presentation, { mode: 'all', layout: 'lanes' })
+  const graph = projectBusinessChainMap(restored, library, 'all', { automaticLayout: true })
+  const layers = CHAIN_READING_LAYERS.map(({ value }) => value)
+  const visible = projectBusinessChainReading(graph, library, { scope: 'whole', mode: 'all', layers })
+  assert.deepEqual(visible.edges, graph.edges)
+  const kinds = new Set(visible.edges.map((edge) => businessChainWireKind(edge, library)))
+  assert(kinds.has('exception') && kinds.has('return'))
+  const handoffs = businessChainHandoffView(catalog, library, restored.map, 'all', layers)
+  assert.deepEqual(handoffs.listedHandoffs, handoffs.scopeHandoffs)
+})

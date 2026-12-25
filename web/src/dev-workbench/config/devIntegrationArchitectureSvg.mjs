@@ -1,4 +1,5 @@
 import { centerDiagramSvg } from '../../common/components/diagram/diagramBounds.mjs'
+import { separatedWires } from '../../common/components/diagram/wireGeometry.mjs'
 import { positionWireLabels } from '../../common/components/diagram/diagramRouting.mjs'
 import { DIAGRAM_NODE_FILLS } from '../../common/components/diagram/diagramSemantics.mjs'
 
@@ -37,12 +38,12 @@ const svgStyle = `
   .ia-svg .ia-hit { fill: transparent; }
   .ia-svg .ia-edge-hit { fill: none; stroke: transparent; stroke-width: 16; }
   .ia-svg [data-architecture-item] { cursor: pointer; outline: none; }
-  .ia-svg [data-architecture-item]:focus-visible .ia-selectable,
-  .ia-svg [data-architecture-item][aria-pressed='true'] .ia-selectable { stroke: var(--integration-graph-active, #1b65ab); stroke-width: 2; }
-  .ia-svg [data-architecture-item]:hover .ia-hit,
-  .ia-svg [data-architecture-item]:focus-visible .ia-hit { fill: var(--integration-graph-hover, #b6d1e950); }
-  .ia-svg [data-architecture-item]:hover .ia-line,
-  .ia-svg [data-architecture-item]:focus-visible .ia-line { stroke-width: 2; }
+  .ia-svg [data-architecture-item]:not([data-connection-action]):is(:focus-visible, [aria-pressed='true']) .ia-selectable { stroke: var(--integration-graph-active, #1b65ab); stroke-width: 2; }
+  .ia-svg [data-architecture-item]:not([data-connection-action]):is(:hover, :focus-visible) .ia-hit { fill: var(--integration-graph-hover, #b6d1e950); }
+  .ia-svg [data-connection-action] path.ia-line { stroke-width: var(--erp-wire-width, 1.25); }
+  .ia-svg [data-connection-action] text { fill: var(--erp-wire-text, currentColor); }
+  .ia-svg [data-connection-action] .ia-hit { fill: var(--erp-wire-bg, transparent); }
+  .ia-svg [data-connection-action] .ia-badge { fill: var(--erp-wire-bg, var(--integration-graph-badge, #fff)); }
 `
 
 function rect(x, y, width, height, className, radius = 0) {
@@ -53,10 +54,11 @@ function text(x, y, label, className = '', anchor = 'start') {
   return `<text x="${x}" y="${y}" text-anchor="${anchor}" class="${className}">${escape(label)}</text>`
 }
 
-function target(item, label, content, className = '', relation = false) {
+function target(item, label, content, className = '', wire = null) {
   const id = escape(item.key)
-  const relationMarker = relation ? ` data-architecture-relation="${id}"` : ''
-  return `<g role="button" tabindex="0" aria-label="${escape(label)}" aria-haspopup="dialog" class="${className}" data-architecture-item="${id}"${relationMarker}><title>${escape(label)}</title>${content}</g>`
+  const relationMarker = wire === 'relation' ? ` data-architecture-relation="${id}"` : ''
+  const action = wire ? ' data-connection-action="true"' : ''
+  return `<g role="button" tabindex="0" aria-label="${escape(label)}" aria-haspopup="dialog" class="${className}" data-architecture-item="${id}"${relationMarker}${action}><title>${escape(label)}</title>${content}</g>`
 }
 
 function arrow(points, marker, className = '') {
@@ -67,12 +69,14 @@ function arrow(points, marker, className = '') {
 const arrowInset = 7.5 * 7 / 8
 
 function sequence(diagram, marker) {
+  const { laneWidth, lifeEnd } = diagram
   const life = diagram.lanes.map(({ x, label }) => (
-    `<g class="ia-lane"><path d="M${x} 65 V 529" class="ia-life"/>${rect(x - 82, 23, 164, 40, 'ia-rect', 6)}${text(x, 48, label, '', 'middle')}</g>`
+    `<g class="ia-lane"><path d="M${x} 65 V ${lifeEnd}" class="ia-life"/>${rect(x - laneWidth / 2, 23, laneWidth, 40, 'ia-rect', 6)}${text(x, 48, label, '', 'middle')}</g>`
   )).join('')
   const transaction = diagram.activation
-  const activeX = diagram.lanes[transaction.lane].x
-  const activation = rect(activeX - 8, transaction.y, 16, transaction.end - transaction.y, 'ia-transaction')
+  const activation = transaction
+    ? rect(diagram.lanes[transaction.lane].x - 8, transaction.y, 16, transaction.end - transaction.y, 'ia-transaction')
+    : ''
   const actions = diagram.messages.map((message) => {
     const x1 = diagram.lanes[message.from].x
     const x2 = diagram.lanes[message.to].x
@@ -80,10 +84,10 @@ function sequence(diagram, marker) {
     const contents = rect(start + 6, message.y - 24, Math.abs(x1 - x2) - 12, 20, 'ia-hit ia-selectable', 3) +
       arrow([[x1, message.y], [x2, message.y]], marker, message.returned ? 'ia-dashed' : '') +
       text((x1 + x2) / 2, message.y - 8, `${message.number} ${message.label}`, '', 'middle')
-    return target(message, `${message.number} ${message.label}`, contents)
+    return target(message, `${message.number} ${message.label}`, contents, '', 'message')
   }).join('')
-  const outcomes = diagram.outcomes.map(({ title, copy, y }) => (
-    `<g class="ia-lane" data-architecture-outcome="${escape(title)}">${rect(936, y, 134, 43, 'ia-rect', 5)}${text(946, y + 16, title, 'ia-minor')}${text(946, y + 33, copy, 'ia-minor')}</g>`
+  const outcomes = diagram.outcomes.map(({ title, copy, x, y }) => (
+    `<g class="ia-lane" data-architecture-outcome="${escape(title)}">${rect(x, y, 134, 43, 'ia-rect', 5)}${text(x + 10, y + 16, title, 'ia-minor')}${text(x + 10, y + 33, copy, 'ia-minor')}</g>`
   )).join('')
   return life + activation + actions + outcomes
 }
@@ -92,7 +96,7 @@ function labelWidth(item) {
   return [...item.label].reduce((width, c) => width + (/\p{Script=Han}/u.test(c) ? 12 : 7), 14)
 }
 
-function relation(diagram, item, marker, caption) {
+function relation(diagram, item, marker, caption, route, paint) {
   const from = diagram.nodes.find(({ key }) => key === item.from)
   const to = diagram.nodes.find(({ key }) => key === item.to)
   const [x, y] = caption?.label || item.route.at(-1)
@@ -105,10 +109,8 @@ function relation(diagram, item, marker, caption) {
   const badge = rect(x - badgeWidth / 2, y - 11.5, badgeWidth, 23, 'ia-badge ia-selectable', 6) + text(x, y + 4, item.label, 'ia-minor', 'middle')
   const sockets = physical && !item.dashed ? [points[0], points.at(-1)]
     .map(([px, py]) => `<circle cx="${px}" cy="${py}" r="4" class="ia-port"/>`).join('') : ''
-  const line = item.path
-    ? `<path d="${escape(item.path)}" class="ia-edge-hit"/><path d="${escape(item.path)}" marker-end="url(#${marker})" class="ia-line ia-selectable${item.dashed ? ' ia-dashed' : ''}"/>`
-    : arrow(points, marker, item.dashed ? 'ia-dashed' : '')
-  return target(item, label, line + sockets + leader + badge, `ia-edge-${item.tone}`, true)
+  const line = `<path d="${escape(route)}" class="ia-edge-hit"/><path d="${escape(paint)}" marker-end="url(#${marker})" class="ia-line ia-selectable${item.dashed ? ' ia-dashed' : ''}"/>`
+  return target(item, label, line + sockets + leader + badge, `ia-edge-${item.tone}`, 'relation')
 }
 
 function entityCard(item) {
@@ -168,7 +170,8 @@ export function renderIntegrationArchitectureSvg(diagram) {
   }
   const inset = diagram.offset || 0
   const captions = positionWireLabels(items, cards, diagram.width - inset, diagram.height - inset)
-  const edges = (diagram.relations || []).map((item) => relation(diagram, item, marker, captions.get(item.key))).join('')
+  const strokes = separatedWires(items)
+  const edges = (diagram.relations || []).map((item, i) => relation(diagram, item, marker, captions.get(item.key), items[i].d, strokes[i])).join('')
   const card = diagram.kind === 'system' ? systemCard : diagram.key === 'entities' ? entityCard : lineageCard
   const shapes = diagram.messages ? sequence(diagram, marker) : diagram.nodes.map(card).join('')
   const contents = diagram.offset ? `<g transform="translate(${diagram.offset} ${diagram.offset})">${groups}${edges}${shapes}</g>` : groups + edges + shapes

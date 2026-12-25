@@ -13,7 +13,7 @@ import { installDeliverySummaryRoute } from './devVersionCenterScenarios.mjs'
 import { createDataPreparationBrowserFixture, installDataPreparationBrowserRoutes } from './devDataPreparationScenarios.mjs'
 
 const graphPath = '/__dev/development-resources?view=relationships'
-const mermaidGraphPath = '/__dev/integration?view=guide&guideMaterials=1'
+const mermaidGraphPath = '/__dev/integration?view=guide'
 const viewport = { width: 1920, height: 1080 }
 
 async function installReadFixtures(page) {
@@ -122,7 +122,7 @@ export function createDevWorkbenchThemeAuditScenarios({ assertNoHorizontalOverfl
           for (const accent of Object.keys(ERP_ACCENTS)) {
             await selectAppearance(page, mode, accent)
             await page.goto(loginURL)
-            await page.getByRole('heading', { name: '研发效能工作台', exact: true }).waitFor()
+            await page.getByRole('heading', { name: '研发控制台', exact: true }).waitFor()
             assert.equal(await page.locator('html').getAttribute('data-erp-accent'), accent)
             assert.equal(await page.locator('html').getAttribute('data-erp-theme'), mode)
             await assertPaint(page, 'form button', { backgroundColor: '--erp-primary', color: '--erp-on-accent' })
@@ -138,7 +138,7 @@ export function createDevWorkbenchThemeAuditScenarios({ assertNoHorizontalOverfl
           localStorage.setItem(key, 'invalid JSON')
         }, WORKBENCH_APPEARANCE_STORAGE_KEY)
         await page.goto(loginURL)
-        assert.equal(await page.locator('html').getAttribute('data-erp-accent'), 'blue', '存储损坏回到工作台默认色，不读取 ERP 账号')
+        assert.equal(await page.locator('html').getAttribute('data-erp-accent'), 'blue', '存储损坏回到控制台默认色，不读取 ERP 账号')
         for (const scheme of ['dark', 'light']) {
           await page.emulateMedia({ colorScheme: scheme })
           await page.waitForFunction((expected) => document.documentElement.dataset.erpTheme === expected, scheme)
@@ -152,7 +152,7 @@ export function createDevWorkbenchThemeAuditScenarios({ assertNoHorizontalOverfl
           await peer.close()
         }
         await page.reload()
-        assert.equal(await page.locator('html').getAttribute('data-erp-accent'), 'pink', '登录页刷新恢复同源工作台偏好')
+        assert.equal(await page.locator('html').getAttribute('data-erp-accent'), 'pink', '登录页刷新恢复同源控制台偏好')
         await assertNoHorizontalOverflow(page, 'workbench-login-default')
       },
     },

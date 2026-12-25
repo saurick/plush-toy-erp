@@ -933,7 +933,7 @@ async function loginFormalAccountAttempt(
     });
     const landingPath = new URL(page.url()).pathname;
     if (entryTarget === "desktop") {
-      // 登录后的默认工作台会并发读取多块业务数据；验收账号建态只需入口页，
+      // 登录后的默认工作概览会并发读取多块业务数据；验收账号建态只需入口页，
       // 立即转到轻量只读入口，避免连续十个账号把本地 BBR 保护器压满。
       await page.goto(new URL("/entry", `${baseURL}/`).toString(), {
         waitUntil: "domcontentloaded",
@@ -1655,9 +1655,9 @@ async function readDashboardEvidence(page, target, datasetBinding) {
     const probe = currentBatch.probes.find((item) => item.id === "sales-orders");
     const prefix = probe?.batchPrefix;
     if (!prefix || probe.batchEvidence !== "prefix_filtered" || probe.queryKeyword !== prefix) {
-      throw new BrowserAcceptanceError("工作台汇总缺少已核对的本批销售订单前缀");
+      throw new BrowserAcceptanceError("工作概览汇总缺少已核对的本批销售订单前缀");
     }
-    const summary = page.getByRole("region", { name: "工作台汇总" });
+    const summary = page.getByRole("region", { name: "工作概览汇总" });
     const search = summary.getByPlaceholder("订单号、产品或款号");
     await search.fill(prefix);
     await search.press("Enter");

@@ -7,7 +7,7 @@ import {
   DeploymentUnitOutlined,
   MenuOutlined,
 } from '@ant-design/icons'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { Button, Typography } from 'antd'
 import { DeliveryWorkspace } from './delivery/DeliveryWorkspace.jsx'
 import DevEnvironmentEvidencePanel from '../components/DevEnvironmentEvidencePanel.jsx'
@@ -98,7 +98,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
             size="small"
             className="erp-dev-resource-page__menu-close"
             icon={<CloseOutlined />}
-            aria-label="关闭工作台导航"
+            aria-label="关闭控制台导航"
             onClick={() => toggleMenu(false)}
           />
         ) : undefined}
@@ -133,12 +133,12 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
                   type="text"
                   size="small"
                   icon={<MenuOutlined />}
-                  aria-label="工作台导航"
+                  aria-label="控制台导航"
                   aria-controls={workbenchNavigation}
                   aria-expanded={workbenchMenuOpen}
                   onClick={() => toggleMenu(!workbenchMenuOpen)}
                 />
-                <span>研发效能工作台</span>
+                <span>研发控制台</span>
               </div>
             ) : null}
             <span className="erp-dev-hub-header__icon" aria-hidden="true">
@@ -194,7 +194,6 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
             role="tabpanel"
             aria-labelledby="dev-development-resources-tab-relationships"
           >
-            <Link className="erp-dev-reading-link" to="/__dev/integration?view=architecture&architecture=entities&chain=purchase_to_inventory">采购表关系</Link>
             <DevProjectRelationships active={resourceView === 'relationships'} />
           </section>
         ) : null}

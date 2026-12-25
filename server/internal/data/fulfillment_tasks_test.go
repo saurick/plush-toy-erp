@@ -112,22 +112,31 @@ func TestFulfillmentTaskConflictRollsBackReceiving(t *testing.T) {
 
 func TestFulfillmentSequentialQualityHandsOffToProduction(t *testing.T) {
 	f := openProductionWIPQualityTestFixture(t, "fulfillment_wip_quality")
-	b := f.createWaitingBatch(t, "HANDOFF", []string{biz.ProductionWIPQualityGateFinishedGoods, biz.ProductionWIPQualityGateNeedle, biz.ProductionWIPQualityGateSampling})
+	gates := []string{biz.ProductionWIPQualityGateFinishedGoods, biz.ProductionWIPQualityGateSampling}
+	b := f.createWaitingBatch(t, "HANDOFF", gates)
 	current := b.inspection
-	for step := 0; step < 3; step++ {
+	for step, gate := range gates {
+		if current.GateCode == nil || *current.GateCode != gate {
+			t.Fatalf("expected %s, got %+v", gate, current)
+		}
 		if _, err := f.uc.SubmitQualityInspection(f.ctx, current.ID); err != nil {
 			t.Fatal(err)
+		}
+		code := biz.WorkflowSourceTaskCode("handoff_production_completion", b.batch.ID)
+		if f.client.WorkflowTask.Query().Where(workflowtask.TaskCode(code), workflowtask.TaskStatusKey("ready")).ExistX(f.ctx) {
+			t.Fatalf("warehouse received a completion task before %s passed", gate)
 		}
 		assertFulfillmentTask(t, f.ctx, f.client, "production_quality", current.ID, "ready", biz.QualityRoleKey)
 		if _, err := f.uc.PassQualityInspection(f.ctx, approximateQualityInspectionDecision(current.ID, biz.QualityInspectionResultPass)); err != nil {
 			t.Fatal(err)
 		}
 		assertFulfillmentTask(t, f.ctx, f.client, "production_quality", current.ID, "done", biz.QualityRoleKey)
-		if step < 2 {
+		if step+1 < len(gates) {
 			current = f.client.QualityInspection.Query().Where(qualityinspection.ProductionWipBatchID(b.batch.ID), qualityinspection.Status("DRAFT")).OnlyX(f.ctx)
 			assertFulfillmentTask(t, f.ctx, f.client, "production_quality", current.ID, "ready", biz.QualityRoleKey)
 		}
 	}
+	assertFulfillmentTask(t, f.ctx, f.client, "production_completion", b.batch.ID, "ready", biz.WarehouseRoleKey)
 	assertFulfillmentTask(t, f.ctx, f.client, "production_packaging_transfer", b.batch.ID, "blocked", biz.WarehouseRoleKey)
 	assertInventoryTxnCount(t, f.ctx, f.client, 0)
 }

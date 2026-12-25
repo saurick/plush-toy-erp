@@ -1,3 +1,4 @@
+import { measureLineEntry } from './lineEntryPerformance.mjs'
 import { createSalesOrderWorkbook } from './salesOrderImportWorkbookFixture.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { assertBusinessFormScrollTracking } from './businessFormSectionAssertions.mjs'
@@ -6,7 +7,7 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 export function createSalesOrderImportValidationScenarios(deps) {
   const { assert } = deps
   let saves = []
-  return [
+  const scenarios = [
     {
       name: 'sales-order-xlsx-import-save-review',
       path: '/erp/sales/project-orders/sales-orders',
@@ -311,6 +312,44 @@ export function createSalesOrderImportValidationScenarios(deps) {
           path: `${deps.outputDir}/sales-import-save-complete.png`,
           fullPage: true,
         })
+      },
+    },
+  ]
+  return [
+    ...scenarios,
+    {
+      ...scenarios[0],
+      name: 'sales-order-xlsx-entry-100',
+      verify: async (page) => {
+        const rows = Array.from({ length: 100 }, (_, index) => [
+          'SO-INPUT-001', '模拟匹配客户', '2026-09-01', `样品 ${index + 1}`, 2, '件', 'CNY', '2.5',
+        ])
+        await page.getByRole('button', { name: '导入 Excel', exact: true }).waitFor()
+        await page.locator('[data-sales-order-import-input]').setInputFiles({
+          name: 'sales-entry.xlsx',
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          buffer: createSalesOrderWorkbook({ sheets: [{
+            name: '订单',
+            rows: [['订单编号', '客户', '下单日期', '产品名称', '订单数量', '单位', '币种', '单价'], ...rows],
+          }] }),
+        })
+        const picker = page.getByRole('dialog', { name: /导入销售订单 Excel/u })
+        await picker.getByRole('checkbox', { name: '全选本页', exact: true }).check()
+        await picker.getByRole('button', { name: '核对所选订单', exact: true }).click()
+        const editor = page.locator('.erp-business-form-page:not([hidden])')
+        const field = (index, name) => editor.locator(`#sales-order-import_items_${index}_${name}`)
+        await field(99, 'ordered_quantity').waitFor()
+        await waitForFiniteAnimations(page)
+        assert.equal(await editor.locator('.erp-sales-order-lines-form__row').count(), 100)
+        const quantity = await measureLineEntry(field(98, 'ordered_quantity'), '12345678')
+        await field(98, 'ordered_quantity').press('Enter')
+        assert.equal(await field(99, 'ordered_quantity').evaluate((node) => node === document.activeElement), true)
+        const note = await measureLineEntry(field(99, 'note'), 'abcdefghijklmnopqrst')
+        console.log('[sales-entry]', JSON.stringify({ rows: 100, quantity, note }))
+        assert.ok(quantity.max < 50 && note.max < 50, '销售导入 100 行后，逐键输入的峰值应小于 50 毫秒')
+        assert.equal(await field(98, 'ordered_quantity').inputValue(), '12345678')
+        assert.equal(await field(99, 'ordered_quantity').inputValue(), '2')
+        assert.equal(saves.length, 0)
       },
     },
   ]

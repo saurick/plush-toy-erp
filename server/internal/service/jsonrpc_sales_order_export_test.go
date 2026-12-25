@@ -115,7 +115,7 @@ func TestSalesOrderExportRejectsPartialAndInvalidRequests(t *testing.T) {
 	for _, tc := range []struct {
 		err  error
 		code int32
-	}{{biz.ErrSalesOrderExportLimit, errcode.SalesOrderExportLimit.Code}, {biz.ErrSalesOrderExportBusy, errcode.SalesOrderExportBusy.Code}, {biz.ErrSalesOrderExportTimeout, errcode.SalesOrderExportTimeout.Code}} {
+	}{{biz.ErrWorkbookExportLimit, errcode.SalesOrderExportLimit.Code}, {biz.ErrWorkbookExportBusy, errcode.SalesOrderExportBusy.Code}, {biz.ErrWorkbookExportTimeout, errcode.SalesOrderExportTimeout.Code}} {
 		d, repo := salesOrderExportRPCFixture(t, biz.PermissionSalesOrderRead)
 		repo.err = tc.err
 		result := salesOrderExportRPCCall(t, d, workflowJSONRPCAdminContext(), "sales_order.export_sales_orders", nil)
@@ -124,7 +124,7 @@ func TestSalesOrderExportRejectsPartialAndInvalidRequests(t *testing.T) {
 		}
 	}
 	d, repo := salesOrderExportRPCFixture(t, biz.PermissionSalesOrderRead)
-	repo.rows[0].CustomerSnapshot = map[string]any{"escaped": strings.Repeat("<", biz.SalesOrderExportMaxBytes/6+1)}
+	repo.rows[0].CustomerSnapshot = map[string]any{"escaped": strings.Repeat("<", biz.WorkbookExportMaxBytes/6+1)}
 	result := salesOrderExportRPCCall(t, d, workflowJSONRPCAdminContext(), "sales_order.export_sales_orders", nil)
 	if result.Code != errcode.SalesOrderExportLimit.Code || result.Data != nil {
 		t.Fatalf("encoded result budget bypassed: %v", result.Code)
@@ -134,7 +134,7 @@ func TestSalesOrderExportRejectsPartialAndInvalidRequests(t *testing.T) {
 func TestSalesOrderExportServiceReleasesAdmissionAfterFailure(t *testing.T) {
 	d, repo := salesOrderExportRPCFixture(t, biz.PermissionSalesOrderRead)
 	releases := []func(){}
-	for i := 0; i < biz.SalesOrderExportConcurrency; i++ {
+	for i := 0; i < biz.WorkbookExportConcurrency; i++ {
 		_, release, err := d.salesOrderUC.BeginSalesOrderExport(context.Background())
 		if err != nil {
 			t.Fatal(err)
@@ -148,8 +148,8 @@ func TestSalesOrderExportServiceReleasesAdmissionAfterFailure(t *testing.T) {
 	for _, release := range releases {
 		release()
 	}
-	for i := 0; i < biz.SalesOrderExportConcurrency+1; i++ {
-		repo.err = biz.ErrSalesOrderExportLimit
+	for i := 0; i < biz.WorkbookExportConcurrency+1; i++ {
+		repo.err = biz.ErrWorkbookExportLimit
 		result = salesOrderExportRPCCall(t, d, workflowJSONRPCAdminContext(), "", nil)
 		if result.Code != errcode.SalesOrderExportLimit.Code {
 			t.Fatalf("failed request leaked its slot: %v", result)

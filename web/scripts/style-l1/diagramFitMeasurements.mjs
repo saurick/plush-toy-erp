@@ -72,9 +72,6 @@ export function measureDiagramFit(root = document) {
       const area = laneArea(tracks[0], tracks.at(-1))
       const svg = board.querySelector('svg.erp-scene__wires')
       const summary = board.querySelector('.erp-lanes__paths')
-      if (board.hasAttribute('data-review') && (actions.length !== 4 || expected !== 4)) {
-        results.push({ layer: 'lanes/review', error: '审批动作或路径缺失' })
-      }
       if (summary && visible(summary)) {
         compare(summary, [textRange(summary)], 'lanes/summary')
         if (summary.textContent.split('→').length - 1 !== expected) {
@@ -97,7 +94,26 @@ export function measureDiagramFit(root = document) {
       }
     }
   }
+  const checkControls = (viewport, region) => {
+    // 系统分层的外框包含多个节点，只有实体卡片、时序参与者和结果框占用节点位置。
+    // 量可见文字和按钮本身，不能把包住整条连线的交互组当成按钮外框。
+    const boxes = (selector) => [...viewport.querySelectorAll(selector)].filter(visible)
+      .map((node) => node.getBoundingClientRect()).filter((box) => box.width && box.height)
+    const nodeBoxes = boxes('g.node, [data-design-node], [data-station], [data-graph-node], [data-overview-relation], [data-neighbor-current], .ia-rect.ia-selectable, .ia-lane:not([data-architecture-group]) > .ia-rect')
+    const controls = boxes([
+      'g.edgeLabel', '[data-readable-label]', '[data-scene-label]', '.ia-badge', '[data-architecture-relation] text', '.ia-line[marker-end] + text',
+      '[data-architecture-item] > .ia-hit:has(~ .ia-line[marker-end])',
+      '.erp-dev-relations-line-label', '.erp-dev-relations-line-label-bg', '.erp-infra-lines text',
+      'button[data-graph-edge]:not([data-overview-relation])', '[data-graph-edge] button', '[data-graph-edge] a',
+    ].join(','))
+    for (const control of controls) {
+      const node = nodeBoxes.find((card) => card.left < control.right && card.right > control.left &&
+        card.top < control.bottom && card.bottom > control.top)
+      if (node) results.push({ layer: region, error: '连线文字或按钮覆盖节点', node: node.toJSON(), control: control.toJSON() })
+    }
+  }
   if (root.matches?.('svg:not(.erp-rule-example)')) {
+    checkControls(root, 'svg')
     compare(root, ink(root), 'svg/content')
     return results
   }
@@ -105,7 +121,7 @@ export function measureDiagramFit(root = document) {
   const fitting = (figure) => figure.querySelector(activeFit)
   const viewers = [
     ['.erp-dev-visualization__figure', '.erp-dev-visualization__figure-viewport', '.erp-dev-visualization__figure-stage',
-      '[data-station], [data-map-node], .erp-dev-testing-process-map__context, .erp-dev-testing-process-map__detail, .erp-doc-diagram figcaption, .erp-doc-diagram__layer-order, .erp-doc-diagram__group, .erp-doc-diagram__side, .erp-doc-diagram__stage, .erp-doc-diagram__node, .erp-doc-diagram__related'],
+      '[data-station], [data-map-node], .erp-dev-chain__phase-heading, [data-stage-card], [data-stage-exception], .erp-dev-testing-process-map__context, .erp-dev-testing-process-map__detail, .erp-doc-diagram figcaption, .erp-doc-diagram__layer-order, .erp-doc-diagram__group, .erp-doc-diagram__side, .erp-doc-diagram__stage, .erp-doc-diagram__node, .erp-doc-diagram__related'],
     ['.erp-markdown-mermaid[data-mermaid-status="rendered"]', '.erp-markdown-mermaid__viewport', '.erp-markdown-mermaid__canvas > svg'],
     ['.erp-scene__drawing', '.erp-scene__canvas', '.erp-scene__sheet', '[data-stage], .erp-scene__wire-captions li'],
     ['.erp-integration-diagram', '.erp-integration-diagram__viewport', '.erp-integration-diagram__drawing > svg'],
@@ -119,9 +135,10 @@ export function measureDiagramFit(root = document) {
       const figure = viewport.closest(host)
       if (!viewport.clientWidth || !figure || !fitting(figure)) continue
       covered.add(fitting(figure))
+      checkControls(viewport, region)
       if (sheet) compare(viewport, viewport.querySelectorAll(sheet), `${region}/sheet`, true)
       if (viewport.querySelector('.erp-chain-design__neighbors-content') && sheet) continue
-      const svg = viewport.querySelectorAll('.erp-markdown-mermaid__canvas > svg, .erp-integration-diagram__drawing > svg, .erp-dev-relations-plot__content > svg, .erp-scene__wires, .erp-chain-design__lines:not(.erp-chain-design__neighbor-lines), .erp-infra-lines, .erp-rule-example, .erp-dev-testing-process-map__connections, .erp-doc-diagram__exchange-connector')
+      const svg = viewport.querySelectorAll('.erp-markdown-mermaid__canvas > svg, .erp-integration-diagram__drawing > svg, .erp-dev-relations-plot__content > svg, .erp-scene__wires, .erp-dev-chain__wires, .erp-chain-design__lines:not(.erp-chain-design__neighbor-lines), .erp-infra-lines, .erp-task-pool, .erp-rule-example, .erp-dev-testing-process-map__connections, .erp-doc-diagram__exchange-connector')
       const cards = nodes ? [...viewport.querySelectorAll(nodes)] : []
       const items = [...cards, ...[...svg].flatMap(ink)]
       if (!items.length && figure.querySelector('[data-diagram-zoom-action="fit-all"]:disabled')) continue

@@ -1,14 +1,15 @@
-import { Button, Tag } from 'antd'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { Tag } from 'antd'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import WorkbenchObject from '../../../components/WorkbenchObject.jsx'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
-import { DevDocumentReferenceLink } from '../../../components/DevReadingNavigation.jsx'
+import { DevReferenceLink, DevDocumentReferenceLink } from '../../../components/DevReadingNavigation.jsx'
 import { WorkbenchFacts, WorkbenchSection, WorkbenchSectionHeading, WorkbenchSurface } from '../../../components/WorkbenchPattern.jsx'
 import { DEV_DELIVERY_TARGETS, deliveryReleaseEvidenceDescription, shortGitSha } from '../../../config/devDelivery.mjs'
 import { versionRetention } from '../../../config/devRetention.mjs'
 import { DEV_DRILL_RECOVERY_SOURCE_PATH } from '../../../config/devRecovery.mjs'
-import { DEV_CUSTOMER_CONFIG_ROUTE, DEV_DRILL_RECOVERY_ROUTE, DEV_TESTING_ROUTE, DEV_VERSION_CENTER_ROUTE } from '../../../config/devRoutes.mjs'
+import { DEV_CUSTOMER_CONFIG_ROUTE, DEV_TESTING_ROUTE, DEV_VERSION_CENTER_ROUTE } from '../../../config/devRoutes.mjs'
 
 export function SecurityPanel({ children, activeView, customerKey, overview, stale, summary }) {
   const [params, setParams] = useSearchParams()
@@ -22,12 +23,9 @@ export function SecurityPanel({ children, activeView, customerKey, overview, sta
   }
   const customerQuery = customerKey ? { customer: customerKey } : {}
   const targetKey = overview.target.key
-  const targetQuery = DEV_DELIVERY_TARGETS.some(({ key }) => key === targetKey)
+  const targetQuery = !stale && DEV_DELIVERY_TARGETS.some(({ key }) => key === targetKey)
     ? { ...customerQuery, target: targetKey }
-    : customerQuery
-  const versionSearch = new URLSearchParams(targetQuery).toString()
-  const versionRoute = versionSearch ? `${DEV_VERSION_CENTER_ROUTE}?${versionSearch}` : DEV_VERSION_CENTER_ROUTE
-  const backupRoute = `${DEV_DRILL_RECOVERY_ROUTE}?${new URLSearchParams({ ...customerQuery, view: 'backups' })}`
+    : null
   const release = summary?.versions?.find(({ gitSha }) => gitSha === overview.currentSha)
   const retention = release && versionRetention(release, summary)
   const backupCheck = overview.securityChecks.find(({ key }) => key === 'backup')
@@ -37,16 +35,15 @@ export function SecurityPanel({ children, activeView, customerKey, overview, sta
     {
       label: '目标身份',
       value: overview.currentSha ? `${overview.target.label} · ${shortGitSha(overview.currentSha)}` : '运行版本尚未读回',
-      to: `${DEV_TESTING_ROUTE}?${new URLSearchParams({ ...targetQuery, view: 'server', section: 'targets' })}`,
+      to: targetQuery && `${DEV_TESTING_ROUTE}?${new URLSearchParams({ ...targetQuery, view: 'server', section: 'targets' })}`,
     },
     {
       label: '制品完整性',
       value: retention?.state === 'cleaned' ? '制品文件已清理'
         : retention?.state === 'cleaning' ? '清理结果待核对'
           : release ? `${release.version} · ${deliveryReleaseEvidenceDescription(release)}` : '尚无同版本制品证据',
-      to: versionRoute,
     },
-    { label: '备份可恢复', value: backupCheck.statusLabel, to: backupRoute },
+    { label: '备份可恢复', value: backupCheck.statusLabel },
     {
       label: '业务对账',
       value: '对账待核对 · 单据、库存、财务',
@@ -60,7 +57,6 @@ export function SecurityPanel({ children, activeView, customerKey, overview, sta
     {
       label: '演练记录',
       value: drillCount ? `${drillCount} 项有有效回执` : '尚无有效演练回执',
-      to: `${DEV_DRILL_RECOVERY_ROUTE}?${new URLSearchParams({ ...customerQuery, view: 'drills' })}`,
     },
   ]
   const check = overview.securityChecks.find((row) => row.key === params.get('check')) || overview.securityChecks[0]
@@ -74,7 +70,7 @@ export function SecurityPanel({ children, activeView, customerKey, overview, sta
       title: '应用版本回滚',
       scope: '使用已留存的不可变制品，核对所选目标的迁移序列和配置兼容性。',
       retained: '数据库结构保留，已过账业务按原单据和流水核对。',
-      to: versionRoute,
+      to: targetQuery && `${DEV_VERSION_CENTER_ROUTE}?${new URLSearchParams(targetQuery)}`,
       label: '核对可回滚版本',
     },
     {
@@ -88,8 +84,7 @@ export function SecurityPanel({ children, activeView, customerKey, overview, sta
       title: '数据库与附件恢复',
       scope: '按同一恢复点核对数据库和附件，先在隔离目标验证再评审恢复。',
       retained: '恢复点之后新增的业务事实须单独对账。',
-      to: backupRoute,
-      label: '核对备份与恢复回执',
+      label: '备份记录页签',
     },
   ]
   return (
@@ -118,7 +113,7 @@ export function SecurityPanel({ children, activeView, customerKey, overview, sta
               embedded
               label={check.title}
               summary={<Tag>{stale ? '上次：' : ''}{check.statusLabel}</Tag>}
-              actions={<DevDocumentReferenceLink fromLabel="安全核验" path={check.guidePath} headingId={check.guideAnchor}>{check.actionLabel}</DevDocumentReferenceLink>}
+              actions={<DevDocumentReferenceLink buttonType="default" fromLabel="安全核验" path={check.guidePath} headingId={check.guideAnchor}>{check.actionLabel}</DevDocumentReferenceLink>}
               detail={(
                 <WorkbenchFacts
                   layout="rows"
@@ -149,8 +144,8 @@ export function SecurityPanel({ children, activeView, customerKey, overview, sta
               </thead>
               <tbody>
                 {overview.securityChecks.map((item) => (
-                  <tr key={item.key} aria-selected={item === check} onClick={() => selectCheck(item.key)}>
-                    <th scope="row"><Button type="link" aria-pressed={check === item} onClick={(event) => { event.stopPropagation(); selectCheck(item.key) }}>{item.title}</Button></th>
+                  <tr key={item.key} aria-selected={item === check} {...recordRowAction(() => selectCheck(item.key), { popup: false })}>
+                    <th scope="row">{item.title}</th>
                     {showDetails && <td>{item.next}</td>}
                     <td>
                       <Tag
@@ -189,7 +184,7 @@ export function SecurityPanel({ children, activeView, customerKey, overview, sta
                       <th scope="row">{title}</th>
                       {showDetails && <td>{scope}</td>}
                       <td>{retained}</td>
-                      <td><Link to={to}>{label}</Link></td>
+                      <td>{to ? <DevReferenceLink to={to}>{label}</DevReferenceLink> : label}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -204,7 +199,7 @@ export function SecurityPanel({ children, activeView, customerKey, overview, sta
                   label,
                   value: guide ? (
                     <DevDocumentReferenceLink {...guide} fromLabel="安全核验" aria-label={`查${label}依据`}>{value}</DevDocumentReferenceLink>
-                  ) : <Link to={to} aria-label={`查看${label} · ${value}`}>{value}</Link>,
+                  ) : to ? <DevReferenceLink to={to} aria-label={`查看${label} · ${value}`}>{value}</DevReferenceLink> : value,
                 }))}
               />
             </WorkbenchSection>

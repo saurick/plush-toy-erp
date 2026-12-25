@@ -1,15 +1,11 @@
-import { formatPaginationTotal } from '../../common/utils/pagination.mjs'
-import { BusinessPaginationPolicy } from '../../common/consts/policies.generated.mjs'
+import { normalizeBusinessPageSize } from '../../common/utils/pagination.mjs'
 
-export const DEFAULT_BUSINESS_PAGE_SIZE = BusinessPaginationPolicy.defaultPageSize
-export const BUSINESS_PAGE_SIZE_OPTIONS = [DEFAULT_BUSINESS_PAGE_SIZE, 100, 200, 300, BusinessPaginationPolicy.maxPageSize]
-
-export function normalizeBusinessPageSize(value) {
-  const pageSize = Number(value)
-  return BUSINESS_PAGE_SIZE_OPTIONS.includes(pageSize)
-    ? pageSize
-    : DEFAULT_BUSINESS_PAGE_SIZE
-}
+export {
+  BUSINESS_PAGE_SIZE_OPTIONS,
+  DEFAULT_BUSINESS_PAGE_SIZE,
+  createBusinessTablePagination,
+  normalizeBusinessPageSize,
+} from '../../common/utils/pagination.mjs'
 
 export function getBusinessPaginationParams(pagination = {}) {
   const pageSize = normalizeBusinessPageSize(pagination.pageSize)
@@ -17,29 +13,6 @@ export function getBusinessPaginationParams(pagination = {}) {
   return {
     limit: pageSize,
     offset: (current - 1) * pageSize,
-  }
-}
-
-export function createBusinessTablePagination({
-  pagination = {},
-  total = 0,
-  onChange,
-}) {
-  const pageSize = normalizeBusinessPageSize(pagination.pageSize)
-  const current = Math.max(Number(pagination.current) || 1, 1)
-  return {
-    current,
-    pageSize,
-    total,
-    showSizeChanger: true,
-    pageSizeOptions: BUSINESS_PAGE_SIZE_OPTIONS,
-    showTotal: formatPaginationTotal,
-    onChange: onChange
-      ? (nextPage, nextPageSize = pageSize) => {
-          const normalizedSize = normalizeBusinessPageSize(nextPageSize)
-          onChange(normalizedSize === pageSize ? nextPage : 1, normalizedSize)
-        }
-      : undefined,
   }
 }
 

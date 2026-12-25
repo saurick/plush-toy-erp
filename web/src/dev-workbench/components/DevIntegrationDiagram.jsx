@@ -2,28 +2,27 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 import { CloseOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
 import { useLocation } from 'react-router-dom'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { useDevReadingHistory } from './useDevReadingHistory.js'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { downloadMermaidSvg } from '@/common/components/diagram/mermaidSvg.mjs'
 import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom, MERMAID_ZOOM, normalizeMermaidZoom } from '@/common/components/diagram/mermaidViewport.mjs'
+import { useDiagramLegendVisibility } from '@/common/components/diagram/DiagramConnections.jsx'
 import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
-import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
+
 import { centeredIntegrationSvg, renderIntegrationArchitectureSvg } from '../config/devIntegrationArchitectureSvg.mjs'
+import { layoutRequestSequence } from '../config/devIntegrationArchitecture.mjs'
 import { preferredIntegrationDirection } from '../config/devIntegrationDiagramLayout.mjs'
 import { DEV_INTEGRATION_ROUTE, devFlowExplorerChainURL } from '../config/devRoutes.mjs'
 import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 import { DevReadingLink } from './DevReadingNavigation.jsx'
-import { WorkbenchFacts, WorkbenchSection, useWorkbenchDrawerFocus } from './WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchSection, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
 import '../styles/dev-integration-architecture.css'
 
 const initialView = { mode: DEFAULT_DIAGRAM_ZOOM_MODE, zoom: 1 }
 const directoryKey = 'directory'
 const sourceKey = 'graph-source'
-const readingModes = [
-  { value: 'canvas', label: '画布' },
-  { value: 'cards', label: '卡片阅读' },
-]
 
 function describeDiagram(diagram) {
   const nodes = diagram.nodes || []
@@ -46,7 +45,7 @@ function describeDiagram(diagram) {
   return { items: new Map(items.map((item) => [item.key, item])), nodes, relations }
 }
 
-function DiagramDetail({ item, onInspect, captureReading, children }) {
+function DiagramDetail({ item, onInspect, captureReading, contractRpc, children }) {
   const location = useLocation()
   const document = item.document && buildDevDocsLocation({ path: item.document, headingId: item.anchor })
   const documentHref = document && `${document.pathname}${document.search}${document.hash}`
@@ -57,7 +56,7 @@ function DiagramDetail({ item, onInspect, captureReading, children }) {
     contract.delete('detail')
     contract.delete('section')
   }
-  const methodHref = item.rpc ? `${DEV_INTEGRATION_ROUTE}?${contract}` : ''
+  const methodHref = item.rpc && item.rpc !== contractRpc ? `${DEV_INTEGRATION_ROUTE}?${contract}` : ''
   const { field } = item
   return (
     <div className="erp-integration-diagram__details">
@@ -79,9 +78,9 @@ function DiagramDetail({ item, onInspect, captureReading, children }) {
           <ul className="erp-integration-diagram__directory">
             {(item.allFields || item.visibleFields).map((entry) => (
               <li key={entry.name}>
-                <Button type="link" onClick={() => onInspect(`field:${item.key}.${entry.name}`)}>
+                <ToolbarButton size="small" onClick={() => onInspect(`field:${item.key}.${entry.name}`)}>
                   <code>{entry.name}</code> · {entry.type}{entry.nullable ? '?' : ''}
-                </Button>
+                </ToolbarButton>
               </li>
             ))}
           </ul>
@@ -108,9 +107,9 @@ function DiagramDetail({ item, onInspect, captureReading, children }) {
       ) : null}
       {documentHref || methodHref || item.chain ? (
         <div className="erp-integration-diagram__detail-links">
-          {documentHref ? <DevReadingLink to={documentHref} fromLabel="架构与数据" directoryDestination={(href) => href === documentHref} captureSourceContext={captureReading}>查看{item.sourceTitle}字段与约束</DevReadingLink> : null}
-          {methodHref ? <DevReadingLink to={methodHref} directoryDestination={(href) => href === methodHref} fromLabel="数据血缘" captureSourceContext={captureReading} underline={false}>查看方法合同</DevReadingLink> : null}
-          {item.chain ? <DevReadingLink to={devFlowExplorerChainURL('purchase_to_inventory', item.chain)} fromLabel="数据血缘" captureSourceContext={captureReading}>在采购链中定位本节点</DevReadingLink> : null}
+          {documentHref ? <DevReadingLink buttonType="default" to={documentHref} fromLabel="架构与数据" directoryDestination={(href) => href === documentHref} captureSourceContext={captureReading}>查看{item.sourceTitle}字段与约束</DevReadingLink> : null}
+          {methodHref ? <DevReadingLink buttonType="default" to={methodHref} directoryDestination={(href) => href === methodHref} fromLabel={contractRpc ? '操作时序' : '数据血缘'} captureSourceContext={captureReading} underline={false}>查看方法合同</DevReadingLink> : null}
+          {item.chain ? <DevReadingLink buttonType="default" to={devFlowExplorerChainURL('purchase_to_inventory', item.chain)} fromLabel="数据血缘" captureSourceContext={captureReading}>在采购链中定位本节点</DevReadingLink> : null}
         </div>
       ) : null}
       {children}
@@ -118,7 +117,7 @@ function DiagramDetail({ item, onInspect, captureReading, children }) {
   )
 }
 
-function DiagramDirectory({ graph, onInspect, cards = false, highlighted }) {
+function DiagramDirectory({ graph, onInspect }) {
   return (
     <div className="erp-integration-diagram__details">
       {[['节点', graph.nodes, false], ['关系', graph.relations, true]].map(([label, entries, relations]) => (
@@ -127,16 +126,13 @@ function DiagramDirectory({ graph, onInspect, cards = false, highlighted }) {
           <ul className="erp-integration-diagram__directory">
             {entries.map((entry) => (
               <li key={entry.key}>
-                <Button
-                  type={cards ? 'default' : 'link'}
-                  data-architecture-card={cards ? entry.key : undefined}
-                  data-architecture-relation={relations && !cards ? entry.key : undefined}
-                  aria-pressed={cards ? entry.key === highlighted : undefined}
-                  onClick={(event) => onInspect(entry.key, event.currentTarget)}
+                <ToolbarButton
+                  size="small"
+                  data-architecture-relation={relations ? entry.key : undefined}
+                  onClick={() => onInspect(entry.key)}
                 >
                   {entry.name || entry.label}
-                </Button>
-                {cards && !relations ? <p>{entry.detail}</p> : null}
+                </ToolbarButton>
               </li>
             ))}
           </ul>
@@ -147,7 +143,7 @@ function DiagramDirectory({ graph, onInspect, cards = false, highlighted }) {
 }
 
 export default function DevIntegrationDiagram({
-  ViewControls,
+  ViewControls, contractRpc,
   diagram: sourceDiagram, selectedKey, onSelect, readingKey = sourceDiagram.key, presentation, sourceInfo = sourceDiagram.sourceInfo,
   entryItem = '', entryIdentity = '', renderItemActions, renderSourceActions, renderFooterActions,
 }) {
@@ -160,9 +156,12 @@ export default function DevIntegrationDiagram({
   const returnedItem = returned && (
     returned.item === directoryKey || returned.item === sourceKey || graph.items.has(returned.item)
   ) ? returned.item : null
-  const inline = Boolean(presentation) && sourceDiagram.key !== 'sequence'
+  // 合同本身占用右栏，消息详情留在图内，避免替换正在阅读的接口。
+  const inline = Boolean(contractRpc) || (Boolean(presentation) && sourceDiagram.key !== 'sequence')
   const titleId = useId()
   const inspectorId = useId()
+  const legendId = useId()
+  const { visible: legendVisible } = useDiagramLegendVisibility()
   const host = useRef(null)
   const viewport = useRef(null)
   const drawing = useRef(null)
@@ -172,32 +171,31 @@ export default function DevIntegrationDiagram({
   const inspector = useRef(null)
   const closeButton = useRef(null)
   const triggerItem = useRef('')
-  const cards = useRef(null)
   const restore = useRef(null)
   const readingRestore = useRef(returned)
   const [size, setSize] = useState({ width: 0, height: 0, hostWidth: 0 })
   const [explicitDirection, setDirection] = useState(() => returned?.direction || '')
   const [view, setView] = useState(() => returned?.view ?? initialView)
-  const [readMode, setReadMode] = useState(() => returned?.readMode || '')
-  const canvasPosition = useRef({ left: returned?.left || 0, top: returned?.top || 0 })
   const [fullscreen, setFullscreen] = useState(false)
   const [open, setOpen] = useState(hasEntry ? entryItem : returnedItem)
   const [selectedItem, setSelectedItem] = useState(() => hasEntry ? entryItem : returned?.selected || '')
   const [fromDirectory, setFromDirectory] = useState(Boolean(!hasEntry && returnedItem && returned?.fromDirectory))
   const [error, setError] = useState('')
-  const { remember, close, afterOpenChange } = useWorkbenchDrawerFocus()
+  const { remember, close, afterOpenChange } = useWorkbenchPanelFocus()
   const { panning, resetPan, pointerHandlers } = useDiagramPan()
   const { layouts } = sourceDiagram
   // Inspector width changes the fit, while the chart's reading direction uses the full canvas area.
   const direction = layouts ? explicitDirection || preferredIntegrationDirection(layouts, size.hostWidth - 16, size.height - 16) : ''
   const nextDirection = layouts && (direction === 'LR' ? 'TB' : 'LR')
-  const diagram = useMemo(() => direction ? { ...sourceDiagram, ...layouts[direction] } : sourceDiagram,
-    [sourceDiagram, layouts, direction])
+  const embedded = Boolean(contractRpc) && !fullscreen
+  const compactSequence = embedded && size.hostWidth < sourceDiagram.width
+  const diagram = useMemo(() => {
+    if (compactSequence) return layoutRequestSequence(sourceDiagram, true)
+    return direction ? { ...sourceDiagram, ...layouts[direction] } : sourceDiagram
+  }, [sourceDiagram, layouts, direction, compactSequence])
   const markup = useMemo(() => centeredIntegrationSvg(renderIntegrationArchitectureSvg(diagram)), [diagram])
   const { width, height } = diagram
   const system = diagram.kind === 'system'
-  const readingMode = readMode || (size.hostWidth > 0 && size.hostWidth <= 560 ? 'cards' : 'canvas')
-  const showingCards = system && readingMode === 'cards' && !fullscreen
   const fit = (viewportHeight) => fitNativeDiagramZoom({ width, height, viewportWidth: size.width - 16, viewportHeight })
   const zoom = view.mode === 'fit-all' ? fit(size.height - 16) : view.mode === 'fit-width' ? fit() : view.zoom
   const active = open === directoryKey ? null : graph.items.get(open)
@@ -205,21 +203,20 @@ export default function DevIntegrationDiagram({
   const captureReading = useCallback(() => ({
     integrationDiagram: {
       key: readingKey,
+      viewportWidth: viewport.current.clientWidth,
+      windowWidth: window.innerWidth,
       item: open,
       selected: selectedItem,
       fromDirectory,
       entryIdentity,
-      readMode,
       direction: explicitDirection,
       ...(restore.current ?? {
         view,
-        ...(showingCards ? canvasPosition.current : {
-          left: viewport.current.scrollLeft,
-          top: viewport.current.scrollTop,
-        }),
+        left: viewport.current.scrollLeft,
+        top: viewport.current.scrollTop,
       }),
     },
-  }), [entryIdentity, explicitDirection, fromDirectory, open, readMode, readingKey, selectedItem, showingCards, view])
+  }), [entryIdentity, explicitDirection, fromDirectory, open, readingKey, selectedItem, view])
 
   const rememberTrigger = useCallback((trigger) => {
     triggerItem.current = trigger.dataset.architectureItem || ''
@@ -228,9 +225,7 @@ export default function DevIntegrationDiagram({
 
   const rememberPresentation = useCallback(() => {
     if (presentation && !readingRestore.current) {
-      const snapshot = captureReading().integrationDiagram
-      canvasPosition.current = { left: snapshot.left, top: snapshot.top }
-      presentation.current = snapshot
+      presentation.current = captureReading().integrationDiagram
     }
   }, [captureReading, presentation])
 
@@ -261,26 +256,31 @@ export default function DevIntegrationDiagram({
     if (trigger) remember(trigger)
   }, [markup, remember])
 
+  // 同一画布在查阅栏打开期间保持挂载，分栏缩窄时浏览器可能截断原滚动量。
+  useLayoutEffect(() => {
+    if (restoredReading) readingRestore.current = restoredReading
+  }, [restoredReading])
+
   useLayoutEffect(() => {
     const snapshot = readingRestore.current
-    if (!snapshot || (!showingCards && (!size.width || !size.height))) return
+    if (!snapshot || !size.width || !size.height) return
+    const element = viewport.current
+    // 回到仍挂载的画布时，外栏和内栏依次复位。在原视口下保留快照，直到两栏都恢复。
+    if (snapshot.windowWidth === window.innerWidth && snapshot.viewportWidth !== element.clientWidth &&
+        (element.closest('.app-side-source')?.parentElement.dataset.splitLayout === 'right' ||
+         snapshot.left > element.scrollWidth - element.clientWidth || snapshot.top > element.scrollHeight - element.clientHeight)) return
     readingRestore.current = null
-    if (!showingCards) viewport.current.scrollTo(snapshot.left, snapshot.top)
+    element.scrollTo(snapshot.left, snapshot.top)
     const item = hasEntry ? entryItem : returnedItem
     if (!item) return
     let trigger = sourceButton.current
     if ((!hasEntry && snapshot.fromDirectory) || item === directoryKey) trigger = directoryButton.current
     else if (item !== sourceKey) {
-      const marks = showingCards
-        ? [...cards.current.querySelectorAll('[data-architecture-card]')]
-        : [...drawing.current.querySelectorAll('[data-architecture-item]')]
-      trigger = marks.find((element) => (element.dataset.architectureItem || element.dataset.architectureCard) === item) || directoryButton.current
+      const marks = [...drawing.current.querySelectorAll('[data-architecture-item]')]
+      trigger = marks.find((element) => element.dataset.architectureItem === item) || directoryButton.current
     }
     if (trigger) rememberTrigger(trigger)
-  }, [entryItem, hasEntry, rememberTrigger, returnedItem, showingCards, size.height, size.width])
-  useLayoutEffect(() => {
-    if (!showingCards && !readingRestore.current) viewport.current.scrollTo(canvasPosition.current)
-  }, [showingCards])
+  }, [entryItem, hasEntry, rememberTrigger, restoredReading, returnedItem, size.height, size.width])
   useLayoutEffect(rememberPresentation, [rememberPresentation])
 
   useEffect(() => {
@@ -310,8 +310,7 @@ export default function DevIntegrationDiagram({
     if (mode !== 'manual') viewport.current?.scrollTo(0, 0)
   }
   const switchLayout = () => {
-    canvasPosition.current = { left: 0, top: 0 }
-    if (restore.current) restore.current = { view: initialView, ...canvasPosition.current }
+    if (restore.current) restore.current = { view: initialView, left: 0, top: 0 }
     setDirection(nextDirection)
     changeView('fit-all')
   }
@@ -379,18 +378,20 @@ export default function DevIntegrationDiagram({
     setOpen(null)
     setFromDirectory(false)
   }, [close])
-  useEffect(() => {
-    const element = inspector.current
+  useLayoutEffect(() => {
+    // 单击消息到焦点移入详情之间，Escape 仍可能来自画布。
+    const element = contractRpc && (open || fullscreen) ? host.current : inspector.current
     if (!element) return undefined
     const closeOnEscape = (event) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
-        event.preventDefault()
-        onClose()
-      }
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      event.stopPropagation()
+      if (!open) return
+      event.preventDefault()
+      onClose()
     }
     element.addEventListener('keydown', closeOnEscape)
     return () => element.removeEventListener('keydown', closeOnEscape)
-  }, [onClose, open])
+  }, [contractRpc, fullscreen, onClose, open])
   let closeTitle = active?.name || active?.label || '图中详情'
   if (open === directoryKey) closeTitle = '节点与关系'
   if (open === sourceKey) closeTitle = '图源说明'
@@ -406,14 +407,14 @@ export default function DevIntegrationDiagram({
     )
   } else if (active) {
     details = (
-      <DiagramDetail item={active} onInspect={(key) => inspect(key, null, fromDirectory)} captureReading={captureReading}>
+      <DiagramDetail item={active} contractRpc={contractRpc} onInspect={(key) => inspect(key, null, fromDirectory)} captureReading={captureReading}>
         {renderItemActions?.(active, captureReading)}
         {system && graph.nodes.includes(active) ? (
           <div className="erp-integration-diagram__detail-links">
             {graph.relations.filter(({ from, to }) => from === active.key || to === active.key).map((relation) => (
-              <Button type="link" size="small" key={relation.key} onClick={() => inspect(relation.key, null, fromDirectory)}>
+              <ToolbarButton size="small" key={relation.key} onClick={() => inspect(relation.key, null, fromDirectory)}>
                 {relation.name}
-              </Button>
+              </ToolbarButton>
             ))}
           </div>
         ) : null}
@@ -422,20 +423,19 @@ export default function DevIntegrationDiagram({
   }
 
   return (
-    <div ref={host} className="erp-integration-diagram" data-integration-diagram={diagram.key} data-diagram-direction={direction || undefined} data-system-diagram={system || undefined}>
+    <div ref={host} className="erp-integration-diagram" data-integration-diagram={diagram.key} data-diagram-direction={direction || undefined} data-system-diagram={system || undefined} data-contract-sequence={embedded || undefined}>
       <WorkbenchSection
         className="erp-dev-integration__surface erp-integration-diagram__section"
-        title={diagram.title}
-        description={diagram.description}
+        aria-label={diagram.title}
         tools={(
           <>
             <ViewControls
               label={diagram.title}
+              heading={{ title: diagram.subject || diagram.title }}
               zoom={zoom}
               zoomMode={view.mode}
               minZoom={MERMAID_ZOOM.min}
               maxZoom={MERMAID_ZOOM.max}
-              disabled={showingCards}
               onFit={changeView}
               nextLayoutDirection={nextDirection}
               fixedLayoutReason={layouts ? undefined : system ? '系统架构按固定层级阅读' : '此图按固定顺序阅读'}
@@ -445,33 +445,33 @@ export default function DevIntegrationDiagram({
               fullscreen={fullscreen}
               fullscreenButtonRef={fullscreenButton}
               onFullscreen={toggleFullscreen}
+              legendId={legendId}
               exportAction={{ onClick: exportSvg }}
             />
-            {graph.nodes.length ? <Button ref={directoryButton} type="link" size="small" aria-expanded={open === directoryKey} onClick={(event) => inspect(directoryKey, event.currentTarget)}>节点与关系</Button> : null}
+            {graph.nodes.length ? <ToolbarButton ref={directoryButton} aria-expanded={open === directoryKey} onClick={(event) => inspect(directoryKey, event.currentTarget)}>节点与关系</ToolbarButton> : null}
           </>
         )}
         footer={(
           <>
             <div className="erp-integration-diagram__footer">
-              <p className="erp-integration-diagram__legend">{diagram.legend}</p>
+              <p id={legendId} data-diagram-legend-target hidden={!legendVisible} className="erp-integration-diagram__legend">
+                {system ? <span>{graph.nodes.length} 个节点 · {graph.relations.length} 条关系 · </span> : null}
+                {diagram.legend}
+              </p>
               {sourceInfo ? (
-                <Button ref={sourceButton} type="link" size="small" aria-expanded={open === sourceKey} onClick={(event) => inspect(sourceKey, event.currentTarget)}>图源说明</Button>
+                <ToolbarButton ref={sourceButton} size="small" aria-expanded={open === sourceKey} onClick={(event) => inspect(sourceKey, event.currentTarget)}>图源说明</ToolbarButton>
               ) : null}
             </div>
             {renderFooterActions?.(captureReading)}
           </>
         )}
       >
+        {diagram.description && <div className="erp-workbench-section__description">{diagram.description}</div>}
         {error ? <p className="erp-integration-diagram__message" role="alert">{error}</p> : null}
-        {system && !fullscreen ? (
-          <div className="erp-integration-diagram__reading-bar">
-            <span>{graph.nodes.length} 个节点 · {graph.relations.length} 条关系</span>
-            <SlidingSegmented aria-label="读图方式" size="small" hierarchy="secondary" options={readingModes} value={readingMode} onChange={setReadMode} />
-          </div>
-        ) : null}
         <SplitLayout
           className="erp-integration-diagram__body"
           resizable
+          active={!embedded}
           resizeRight
           label="调整图中详情宽度"
           controls={inspectorId}
@@ -482,41 +482,33 @@ export default function DevIntegrationDiagram({
           minOther={345}
           stackAt={620}
         >
-          <>
-            {/* eslint-disable jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-noninteractive-element-interactions -- 可聚焦画布用于滚动，事件委托给图中可用键盘操作的按钮。 */}
+          {/* eslint-disable jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-noninteractive-element-interactions -- 可聚焦画布用于滚动，事件委托给图中可用键盘操作的按钮。 */}
+          <div
+            ref={viewport}
+            className="erp-integration-diagram__viewport erp-diagram-canvas"
+            aria-label={`${diagram.title}画布`}
+            role="region"
+            tabIndex={0}
+            data-panning={panning || undefined}
+            data-integration-zoom={zoom}
+            {...pointerHandlers}
+            onClick={inspectMark}
+            onKeyDown={inspectMark}
+            onScroll={presentation ? rememberPresentation : undefined}
+          >
             <div
-              ref={viewport}
-              className="erp-integration-diagram__viewport erp-diagram-canvas"
-              aria-label={`${diagram.title}画布`}
-              role="region"
-              tabIndex={0}
-              hidden={showingCards}
-              data-panning={panning || undefined}
-              data-integration-zoom={zoom}
-              {...pointerHandlers}
-              onClick={inspectMark}
-              onKeyDown={inspectMark}
-              onScroll={presentation ? rememberPresentation : undefined}
-            >
-              <div
-                ref={drawing}
-                className="erp-integration-diagram__drawing"
-                style={{
-                  width: width * zoom,
-                  height: height * zoom,
-                  visibility: size.width && size.height ? undefined : 'hidden',
-                }}
-                // eslint-disable-next-line react/no-danger -- 本地图形渲染器转义所有内容，并复用相同 SVG 导出。
-                dangerouslySetInnerHTML={{ __html: markup }}
-              />
-            </div>
-            {/* eslint-enable jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-noninteractive-element-interactions */}
-            {showingCards ? (
-              <div ref={cards} className="erp-integration-diagram__cards">
-                <DiagramDirectory graph={graph} cards highlighted={highlighted} onInspect={inspect} />
-              </div>
-            ) : null}
-          </>
+              ref={drawing}
+              className="erp-integration-diagram__drawing"
+              style={{
+                width: width * zoom,
+                height: height * zoom,
+                visibility: size.width && size.height ? undefined : 'hidden',
+              }}
+              // eslint-disable-next-line react/no-danger -- 本地图形渲染器转义所有内容，并复用相同 SVG 导出。
+              dangerouslySetInnerHTML={{ __html: markup }}
+            />
+          </div>
+          {/* eslint-enable jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-noninteractive-element-interactions */}
           {inline && open ? (
             <aside id={inspectorId} ref={inspector} className="erp-integration-diagram__inspector" role="dialog" aria-labelledby={titleId}>
               <header className="erp-integration-diagram__inspector-header">
@@ -529,7 +521,7 @@ export default function DevIntegrationDiagram({
         </SplitLayout>
       </WorkbenchSection>
       {inline ? null : (
-        <AppDrawer
+        <AppPanel
           title={closeTitle}
           width="min(490px, 100vw)"
           open={Boolean(open)}
@@ -540,7 +532,7 @@ export default function DevIntegrationDiagram({
           destroyOnHidden
         >
           {details}
-        </AppDrawer>
+        </AppPanel>
       )}
     </div>
   )

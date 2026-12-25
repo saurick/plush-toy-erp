@@ -447,14 +447,15 @@ export function validateDeploymentTarget(target) {
 
   assertExactKeys(
     target.capacity,
-    ["minimumAvailableBytes"],
+    ["minimumAvailableBytes", "systemMinimumAvailableBytes", "systemWarningAvailableBytes"],
     "target capacity",
   );
-  assertInteger(
-    target.capacity.minimumAvailableBytes,
-    { minimum: 10 * 1024 ** 3, maximum: 1024 * 1024 ** 3 },
-    "target minimum available bytes",
-  );
+  const { minimumAvailableBytes, systemMinimumAvailableBytes, systemWarningAvailableBytes } = target.capacity;
+  if (minimumAvailableBytes !== 30 * 1024 ** 3 ||
+      systemMinimumAvailableBytes !== 10 * 1024 ** 3 ||
+      systemWarningAvailableBytes !== 15 * 1024 ** 3) {
+    throw new Error("target capacity limits do not match the fixed deployment policy");
+  }
   return target;
 }
 
@@ -576,7 +577,7 @@ function publicTarget(target) {
       endpoint: target.publicEntry.endpoint,
       hostPort: target.publicEntry.hostPort,
     },
-    minimumAvailableBytes: target.capacity.minimumAvailableBytes,
+    ...target.capacity,
   };
 }
 

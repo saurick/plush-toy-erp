@@ -259,17 +259,18 @@ const (
 )
 
 type InventoryBalanceFilter struct {
-	StockCategory string
-	SubjectType   string
-	SubjectID     int
-	ProductSkuID  int
-	WarehouseID   int
-	LotID         int
-	Keyword       string
-	SortBy        string
-	SortDirection string
-	Limit         int
-	Offset        int
+	QuantityFilter string
+	StockCategory  string
+	SubjectType    string
+	SubjectID      int
+	ProductSkuID   int
+	WarehouseID    int
+	LotID          int
+	Keyword        string
+	SortBy         string
+	SortDirection  string
+	Limit          int
+	Offset         int
 }
 
 type InventoryLotFilter struct {
@@ -770,6 +771,11 @@ func isValidInventoryBalanceKey(key InventoryBalanceKey) bool {
 }
 
 func normalizeInventoryBalanceFilter(in InventoryBalanceFilter) (InventoryBalanceFilter, error) {
+	switch in.QuantityFilter {
+	case "", InventorySortRestricted, InventorySortReadyToShip, InventorySortIssuable, InventorySortPendingInspection, InventorySortPendingPackaging, InventorySortReserved:
+	default:
+		return InventoryBalanceFilter{}, ErrBadParam
+	}
 	in.SubjectType = strings.ToUpper(strings.TrimSpace(in.SubjectType))
 	if in.StockCategory != "" && (!ValidMaterialStockCategory(in.StockCategory) || in.SubjectType == InventorySubjectProduct) {
 		return InventoryBalanceFilter{}, ErrBadParam

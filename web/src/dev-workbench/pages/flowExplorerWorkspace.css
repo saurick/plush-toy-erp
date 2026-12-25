@@ -1,22 +1,3 @@
-.erp-flow-explorer__toolbar:where(:not(.erp-workbench-surface > *)) {
-  padding: 6px 8px;
-  border: 1px solid var(--erp-border);
-  border-radius: 8px;
-  background: var(--erp-surface-bg);
-}
-
-.erp-flow-explorer__toolbar > .erp-workbench-toolbar__controls {
-  gap: 6px 8px;
-}
-
-.erp-flow-explorer__toolbar > .erp-workbench-toolbar__tools {
-  gap: 6px 8px;
-}
-
-.erp-flow-explorer__graph-actions {
-  margin-inline-start: auto;
-}
-
 .erp-flow-explorer__graph-layers {
   flex: 1 1 100%;
 }

@@ -45,7 +45,7 @@ import {
   numeric20Scale6Units,
 } from '../../utils/numeric20Scale6.mjs'
 import { BusinessLineItemRow, BusinessLineResult } from '../business-list/BusinessLineItemsTable.jsx'
-import { productSKUOption, referenceLabel } from '../../utils/referenceSelectOptions.mjs'
+import { PRODUCT_SKU_LABEL, productSKUOption, referenceLabel } from '../../utils/referenceSelectOptions.mjs'
 import BusinessForm from '../business-list/BusinessForm.jsx'
 
 const OUTSOURCING_ORDER_COLUMNS = [
@@ -690,7 +690,7 @@ export default function OutsourcingOrderForm({
                       <Form.Item
                         className="erp-line-item-field erp-line-item-field--source"
                         name={[field.name, 'product_sku_id']}
-                        label="产品规格"
+                        label={PRODUCT_SKU_LABEL}
                       >
                         <Select
                           placeholder={productID ? '选择产品规格' : '请先选择产品'}

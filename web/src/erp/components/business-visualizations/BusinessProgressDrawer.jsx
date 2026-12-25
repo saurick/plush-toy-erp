@@ -7,7 +7,7 @@ import React, {
   useState,
 } from 'react'
 import { Alert, Button, Spin, Tag } from 'antd'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { progressPanel } from '../../config/sidePanelSizes.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
@@ -52,11 +52,6 @@ const MOBILE_TABS = [
   { key: 'execution', label: '生产' },
   { key: 'tasks', label: '任务' },
 ]
-
-const SUPPRESS_OPEN_MOTION = Object.freeze({
-  motionAppear: false,
-  motionEnter: false,
-})
 
 function ProductLineRecord({ record, selected, stage }) {
   const line = progressProductLine(record)
@@ -264,7 +259,6 @@ export default function BusinessProgressDrawer({
       // 返回时仅恢复本次进入的按钮，避免旧任务焦点覆盖生产单入口。
       focusTaskID: undefined,
       focusProductionID: undefined,
-      ...(inlineOrder && { inline: saved?.inline }),
       taskQuery: saved?.taskQuery || selection?.taskQuery,
       detailScroll: {
         ...selection?.detailScroll,
@@ -320,12 +314,7 @@ export default function BusinessProgressDrawer({
         },
         className: 'erp-progress-drawer erp-progress-drawer--mobile',
         classNames: { body: 'mobile-detail-content' },
-        ...(suppressOpenMotion
-          ? {
-              maskMotion: SUPPRESS_OPEN_MOTION,
-              motion: SUPPRESS_OPEN_MOTION,
-            }
-          : {}),
+        suppressOpenMotion,
       }
     : {
         title: (
@@ -444,7 +433,7 @@ export default function BusinessProgressDrawer({
     )
   }
   return (
-    <Drawer
+    <AppPanel
       sidePanel={progressPanel}
       {...surfaceProps}
       open={Boolean(selection) && !covered}
@@ -517,12 +506,10 @@ export default function BusinessProgressDrawer({
               <OrderInlineProgress
                 key={`${requestKey}:${selection.section || ''}:${selection.lineID || ''}`}
                 data={data}
-                selection={selection}
                 activeTab={activeTab}
                 tracking={orderFocus?.tracking}
                 renderRecords={renderRecords}
                 renderTasks={renderTasks}
-                remember={rememberContext}
               />
             ) : activeTab === 'overview' ? (
               mobile ? (
@@ -566,6 +553,6 @@ export default function BusinessProgressDrawer({
         </Spin>
         <MobileBackToTop enabled={mobile && Boolean(selection)} />
       </section>
-    </Drawer>
+    </AppPanel>
   )
 }

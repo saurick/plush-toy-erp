@@ -551,18 +551,8 @@ button.erp-dev-finance-rules__column:is(:hover, [aria-pressed='true']) {
   background: var(--erp-surface-bg-soft);
 }
 
-.erp-dev-finance-rules__statement-table tr:has(button[aria-pressed='true']) {
+.erp-dev-finance-rules__statement-table tr[aria-current='true'] {
   background: var(--erp-interactive-bg-active);
-}
-
-.erp-dev-finance-rules__table-event {
-  border: 0;
-  padding: 2px 0;
-  background: transparent;
-  color: var(--erp-primary-strong);
-  text-align: start;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .erp-dev-finance-rules__balance-comparison > div {
@@ -577,10 +567,10 @@ button.erp-dev-finance-rules__column:is(:hover, [aria-pressed='true']) {
   border-top: 1px solid var(--erp-border);
 }
 
-.erp-dev-finance-rules__evidence summary {
+.erp-dev-finance-rules__evidence h3 {
   width: fit-content;
   color: var(--erp-primary-strong);
-  cursor: pointer;
+  font-size: inherit;
 }
 
 .erp-dev-finance-rules__evidence dl {
@@ -591,8 +581,6 @@ button.erp-dev-finance-rules__column:is(:hover, [aria-pressed='true']) {
 .erp-dev-finance-rules__case:focus-visible,
 .erp-dev-finance-rules__node:focus-visible,
 .erp-dev-finance-rules__column:focus-visible,
-.erp-dev-finance-rules__table-event:focus-visible,
-.erp-dev-finance-rules__evidence summary:focus-visible,
 .erp-dev-finance-rules__heading h2:focus-visible {
   outline: 2px solid var(--erp-interactive-border-focus);
   outline-offset: 2px;

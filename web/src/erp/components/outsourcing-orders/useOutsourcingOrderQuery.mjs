@@ -54,6 +54,7 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
 
   const [statusFilter, setStatusFilter] = useState('')
 
+  const [contractKind, setContractKind] = useState('')
   const [supplierFilter, setSupplierFilter] = useState('')
 
   const [dateField, setDateField] = useState('order_date')
@@ -119,6 +120,7 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
         linkedKeyword,
         hasExactContext: Boolean(routeSelectedID || routeFactID),
       }),
+      contract_kind: routeSelectedID || routeFactID ? undefined : contractKind || undefined,
       supplier_id: supplierFilter || undefined,
       lifecycle_status: statusFilter,
       lifecycle_scope: lifecycleScope,
@@ -138,6 +140,7 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
     routeOutsourcingOrderID,
     sortValue,
     statusFilter,
+    contractKind,
     supplierFilter,
   ])
 
@@ -317,6 +320,8 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
     setLifecycleScope,
     statusFilter,
     setStatusFilter,
+    contractKind,
+    setContractKind,
     supplierFilter,
     setSupplierFilter,
     dateField,

@@ -28,16 +28,6 @@ const DRAFT_PERSISTENCE_STATUS_TEXT = Object.freeze({
 
 const SelectionContext = createContext({})
 
-function revealTool(node) {
-  for (
-    let parent = node?.parentElement;
-    parent;
-    parent = parent.parentElement
-  ) {
-    if (parent.tagName === 'DETAILS') parent.open = true
-  }
-}
-
 function PrintWorkspaceFeedback({ feedback, local = false, returnFocusRef }) {
   const feedbackRef = useRef(null)
   const [dismissedFeedback, setDismissedFeedback] = useState(null)
@@ -49,7 +39,6 @@ function PrintWorkspaceFeedback({ feedback, local = false, returnFocusRef }) {
   useEffect(() => {
     if (!local || !feedback) return
     const node = feedbackRef.current
-    revealTool(node)
     const panel = node?.closest('.erp-print-shell__record-panel')
     if (!panel || panel.scrollHeight <= panel.clientHeight) return
     const bounds = panel.getBoundingClientRect()
@@ -129,12 +118,8 @@ export function PrintWorkspaceToolSection({
   tool,
   count,
 }) {
-  const sectionRef = useRef(null)
   const selection = useContext(SelectionContext)
   const selected = selection.area === tool && Boolean(selection.mode)
-  useEffect(() => {
-    if (selected) revealTool(sectionRef.current)
-  }, [selected])
   if (!children) return null
   const content = (
     <div className="erp-print-shell__tool-content">
@@ -145,7 +130,6 @@ export function PrintWorkspaceToolSection({
   )
   return (
     <section
-      ref={sectionRef}
       className="erp-print-shell__tool-section"
       aria-label={title}
       data-print-tool={tool}
@@ -572,7 +556,7 @@ export default function PrintWorkspaceShell({
                 </PrintWorkspaceToolSection>
               ) : null}
               {formulaPanel && tools.includes('calculation') ? (
-                <PrintWorkspaceToolSection title="计算规则" collapsible>
+                <PrintWorkspaceToolSection title="计算规则">
                   <div className="erp-print-shell__formula-panel">
                     {formulaPanel}
                   </div>

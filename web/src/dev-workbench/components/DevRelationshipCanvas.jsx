@@ -1,7 +1,6 @@
 import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ConnectionSurface } from '@/common/components/diagram/DiagramConnections.jsx'
+import { ConnectionPath, ConnectionSurface, ConnectionTarget, useConnectionLegend, useDiagramLegendVisibility } from '@/common/components/diagram/DiagramConnections.jsx'
 import { diagramCenterOffset } from '@/common/components/diagram/diagramBounds.mjs'
-import { bindFlowCrossingGaps } from '@/common/components/diagram/mermaidFlowLayout.mjs'
 import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom } from '@/common/components/diagram/mermaidViewport.mjs'
 import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagramCanvas.js'
 import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
@@ -18,7 +17,6 @@ const MIN_ZOOM = 0.16
 const MAX_ZOOM = 4
 const INITIAL_VIEW = { mode: DEFAULT_DIAGRAM_ZOOM_MODE }
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
-const arrowKinds = ['base', 'active', 'reference', 'return', 'resume']
 
 function RelationshipPlot({
   graph,
@@ -29,6 +27,7 @@ function RelationshipPlot({
   highlightReturns,
   onInspect,
 }) {
+  const connections = useConnectionLegend()
   const markerId = useId()
   const drawing = useRef(null)
   const localSelection = graph.nodes.some(({ id }) => id === selectedId)
@@ -51,7 +50,6 @@ function RelationshipPlot({
     layer.style.setProperty('--plot-x', `${offset.x * zoom}px`)
     layer.style.setProperty('--plot-y', `${offset.y * zoom}px`)
     svg.setAttribute('viewBox', `${-offset.x} ${-offset.y} ${width} ${height}`)
-    return graph.flowDiagram ? bindFlowCrossingGaps(svg, [...svg.querySelectorAll('path[data-graph-edge]')]) : undefined
   }, [nodes, height, width, zoom, graph, highlightReturns])
   return (
     <div
@@ -63,51 +61,23 @@ function RelationshipPlot({
         '--erp-relations-node-zoom': zoom,
       }}
     >
-      <svg ref={drawing} viewBox={`0 0 ${width} ${height}`} aria-hidden={graph.directed || undefined}>
-        {graph.directed ? (
-          <defs>
-            {arrowKinds.map((kind) => (
-              <marker
-                key={kind}
-                id={`${markerId}-${kind}`}
-                className={`erp-dev-relations-arrow erp-dev-relations-line--${kind}`}
-                markerUnits="userSpaceOnUse"
-                viewBox="0 0 8 8"
-                markerWidth="8"
-                markerHeight="8"
-                refX="7.1"
-                refY="4"
-                orient="auto"
-              >
-                <path d="M0 .5 L7.4 4 L0 7.5 Z" />
-              </marker>
-            ))}
-          </defs>
-        ) : null}
-        {graph.edges.map((edge) => {
+      <svg ref={drawing} viewBox={`0 0 ${width} ${height}`} aria-label={`${graph.name}连线`}>
+        {graph.edges.map((edge, index) => {
           const key = projectGraphEdgeKey(edge)
           const active = activeEdges.includes(edge)
           const kind = projectGraphLineKind(edge, highlightReturns)
           const tone = projectGraphFlowLineKind(edge, highlightReturns)
-          const arrow = tone === 'base' && active ? 'active' : tone
-          const { path } = edges[key]
           return (
-            <path
+            <ConnectionPath
               key={key}
+              edge={connections.edges[index]}
               id={`${markerId}-wire-${edge.from}-${edge.to}`}
-              data-graph-edge={key}
-              role={!graph.directed ? 'button' : undefined}
-              tabIndex={!graph.directed ? 0 : undefined}
-              aria-label={!graph.directed ? [edge.from, edge.to].map((id) => graph.nodes.find((node) => node.id === id).label).join(' 与 ') : undefined}
               data-graph-edge-kind={kind}
               data-flow-wire-role={kind === 'return' ? edge.flowRole : kind === 'reference' ? kind : undefined}
               className={`erp-dev-relations-line erp-dev-relations-line--${tone}`}
               data-active={active}
               data-muted={localSelection && !active}
-              d={path}
-              markerEnd={
-                graph.directed ? `url(#${markerId}-${arrow})` : undefined
-              }
+              d={edges[key].paintD ?? edges[key].path}
             />
           )
         })}
@@ -115,8 +85,9 @@ function RelationshipPlot({
           const key = projectGraphEdgeKey(edge)
           const { label, labelWidth, leader } = edges[key]
           return label && edge.label ? (
-            <g
+            <ConnectionTarget
               key={key}
+              edgeKey={key}
               className={`erp-dev-relations-line--${projectGraphFlowLineKind(edge, highlightReturns)}`}
               transform={`translate(${label[0]} ${label[1]})`}
             >
@@ -127,7 +98,7 @@ function RelationshipPlot({
                 <rect className="erp-dev-relations-line-label-bg" x={-labelWidth / 2} y={-11} width={labelWidth} height={22} rx={5} />
               ) : null}
               <text className="erp-dev-relations-line-label">{edge.label}</text>
-            </g>
+            </ConnectionTarget>
           ) : null
         })}
       </svg>
@@ -234,13 +205,15 @@ function RelationshipViewport({
   fullscreen,
   onFullscreen,
   fullscreenButtonRef,
-  inlineLegend,
   inSection,
   position,
 }) {
   const viewport = useRef(null)
   const stage = useRef(null)
   const tooltip = useRef(null)
+  const legendId = useId()
+  const { visible: legendVisible } = useDiagramLegendVisibility()
+  const storageLegendId = graph.nodes.some(({ shape }) => shape === 'cylinder') ? legendId : undefined
   const [size, setSize] = useState(null)
   const [inspection, setInspection] = useState(null)
   const [exportFailed, setExportFailed] = useState(false)
@@ -311,7 +284,7 @@ function RelationshipViewport({
       const workspace = element.closest('.erp-dev-relations__workspace')
       const workbench = workspace?.closest('.erp-dev-resource-page')
       const surroundingLayout = [
-        element.previousElementSibling,
+        element.closest('.erp-dev-relations-plot')?.querySelector('.erp-dev-relations-plot__toolbar'),
         workspace,
         workbench,
       ]
@@ -375,11 +348,14 @@ function RelationshipViewport({
       data-graph-direction={geometry.direction}
     >
       <div className="erp-dev-relations-plot__toolbar">
-        {inlineLegend || (
-          <span className="erp-dev-relations__count">{direction}布局</span>
-        )}
         <ViewControls
+          legendId={storageLegendId}
           label={graph.name}
+          heading={{
+            title: inSection ? graph.name : '关系总图',
+            section: true,
+            counts: <><span>{graph.nodes.length} 个节点 · {graph.edges.length} 条关系</span> · {direction}布局</>,
+          }}
           zoom={zoom}
           zoomMode={view.mode}
           minZoom={MIN_ZOOM}
@@ -438,6 +414,12 @@ function RelationshipViewport({
         </div>
         {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
       </ConnectionSurface>
+      {storageLegendId && legendVisible && (
+        <div id={storageLegendId} data-diagram-legend-target className="erp-dev-relations__legend">
+          <i className="erp-dev-relations__storage-key" aria-hidden="true" />
+          数据库与附件存储
+        </div>
+      )}
       {inspection ? (
         <div
           ref={tooltip}

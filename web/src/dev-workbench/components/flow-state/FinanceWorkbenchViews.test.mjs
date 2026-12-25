@@ -140,10 +140,18 @@ test('采购页签保存情景，说明与采购图同时可见', async (t) => {
     '2'
   )
   const tabs = detail.querySelector('[role="tablist"]')
-  await harness.act(() => button(detail, '查看采购差额规则').click())
+  await harness.act(() => button(detail, '财务口径').click())
   assert(detail.querySelector('[role="tablist"]') === tabs)
   assert(purchase.querySelector('[data-business-flow]') === graph)
   assert(detail.querySelector('[data-finance-rules]'))
+  assert.equal(detail.querySelector('[aria-label^="财务口径类型"]'), null)
+  assert.equal(purchase.querySelectorAll('[aria-label="应付阶段"]').length, 1)
+  assert.equal(purchase.querySelectorAll('[aria-label="来源变化"]').length, 1)
+  assert.equal(purchase.querySelector('[aria-label="采购差额当前路径"]'), null)
+  assert.match(detail.textContent, /100 件 × ¥2.50 = ¥250.00/u)
+  await harness.act(() => sourceChoices[1].click())
+  assert.match(detail.textContent, /104 件 × ¥2.50 = ¥260.00/u)
+  await harness.act(() => sourceChoices[2].click())
   assert.equal(detail.querySelectorAll('a[href]').length, 0)
   assert.equal(state.location.pathname, '/__dev/status-flows')
   assert.equal(new URLSearchParams(state.location.search).has('view'), false)
@@ -152,6 +160,31 @@ test('采购页签保存情景，说明与采购图同时可见', async (t) => {
   assert.equal(root.querySelector('[aria-label="应付阶段"] label:has(input:checked)').textContent, '草稿')
   assert.equal(root.querySelector('[aria-label="来源变化"] label:has(input:checked)').textContent, '移库或批次修正')
   assert(root.querySelector('[data-finance-detail="purchase"]'))
+})
+
+test('履约采购差额只用一组模拟条件，余额不足与恢复同步到流程图和办理结果', async (t) => {
+  const { harness, state } = await mountRelationships(t, `${initialURL}&finance_topic=purchase&finance_balance=short`)
+  const root = harness.container
+  const choose = (group, text) => harness.act(() => [...root.querySelectorAll(`[aria-label="${group}"] label`)]
+    .find((item) => item.textContent === text).click())
+  const last = () => root.querySelector('[data-finance-node="purchase-3"]').getAttribute('aria-label')
+  assert.equal(last(), '先撤销足额核销')
+  assert.match(root.textContent, /余额不足时暂缓财务确认调减/u)
+  await harness.act(() => button(root, '财务口径').click())
+  assert.equal(root.querySelectorAll('[aria-label="未核销余额"]').length, 1)
+  await choose('未核销余额', '足够')
+  assert.equal(last(), '财务确认调减')
+  assert.equal(new URLSearchParams(state.location.search).get('finance_balance'), 'enough')
+  await choose('未核销余额', '不足')
+  await choose('来源变化', '数量调增')
+  assert.equal(root.querySelector('[aria-label="未核销余额"]'), null)
+  assert.equal(new URLSearchParams(state.location.search).has('finance_balance'), false)
+  assert.match(root.textContent, /4 件 × ¥2.50 = .¥10.00/u)
+  await choose('来源变化', '采购退货')
+  assert.equal(last(), '财务确认调减')
+  await harness.act(() => button(root, '办理说明').click())
+  assert.match(root.textContent, /追加调减记录/u)
+  assert(root.querySelector('a[href*="finance_records"]'))
 })
 
 test('专题深链接定位页内步骤，月结到期日与期间对账分别打开对应口径', async (t) => {
@@ -173,7 +206,7 @@ test('专题深链接定位页内步骤，月结到期日与期间对账分别�
   assert(root.querySelector('[data-finance-overview]'))
   await harness.act(() => button(root, '月结对账').click())
   const terms = root.querySelector('[data-finance-topic="terms"]')
-  await harness.act(() => button(terms, '查看月结到期日规则').click())
+  await harness.act(() => button(terms, '财务口径').click())
   assert(
     terms
       .querySelector('[data-finance-rules]')
@@ -182,7 +215,7 @@ test('专题深链接定位页内步骤，月结到期日与期间对账分别�
   await harness.act(() =>
     terms.querySelector('[data-finance-node="terms-3"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   )
-  await harness.act(() => button(terms, '查看期间对账规则').click())
+  await harness.act(() => button(terms, '财务口径').click())
   assert(terms.querySelector('[data-finance-rules]').textContent.includes('往来净余额'))
   assert(!root.querySelector('[data-finance-overview]'))
   assert.equal(state.location.pathname, '/__dev/status-flows')
@@ -233,18 +266,20 @@ test('财务关联只链接专项，账款详情保留焦点且返回时中止�
   assert.equal(records?.textContent, '查询财务记录')
   await harness.act(() => records.click())
   await harness.flush()
-  const rowButton = button(harness.container, 'AR-9')
+  const recordRow = [...harness.container.querySelectorAll('tr[data-row-action]')].find((row) => row.textContent.includes('AR-9'))
+  assert(recordRow)
+  assert.equal(recordRow.querySelectorAll('button').length, 0)
   await harness.act(() => {
-    rowButton.focus()
-    rowButton.click()
+    recordRow.focus()
+    recordRow.click()
   })
   await harness.flush()
   const detail = harness.container.querySelector('[data-finance-selected-record]')
   assert(detail && !detail.closest('tr'))
   assert(document.activeElement === detail)
   await harness.act(() => button(detail, '关闭详情').click())
-  assert(document.activeElement === rowButton)
-  await harness.act(() => rowButton.click())
+  assert(document.activeElement === recordRow)
+  await harness.act(() => recordRow.click())
   const refocused = harness.container.querySelector('[data-finance-selected-record]')
   assert(document.activeElement === refocused)
   assert.deepEqual(requests, ['list_finance_facts', 'get_finance_fact', 'get_finance_fact'])
@@ -280,14 +315,10 @@ test('财务口径默认展示六张图解，专题保留正式规则与可查�
   await render('terms')
   assert(harness.container.textContent.includes('2026-11-30'))
   assert(harness.container.textContent.includes('到期时间以服务端冻结记录为准'))
-  const select = harness.container.querySelector(
-    '[role="combobox"][aria-label="财务口径类型"]'
-  )
-  await harness.act(() =>
-    select.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true }))
-  )
+  const select = harness.container.querySelector('button[aria-label^="财务口径类型："]')
+  await harness.act(() => select.click())
   await harness.flush()
-  const option = [...document.querySelectorAll('.ant-select-item-option')].find(
+  const option = [...document.querySelectorAll('[role="group"][aria-label="财务口径类型"] button')].find(
     (node) => node.textContent === '责任与凭据'
   )
   await harness.act(() => option.click())
@@ -296,8 +327,8 @@ test('财务口径默认展示六张图解，专题保留正式规则与可查�
   const { FINANCE_RULES } = await import('../../config/devFinanceWorkbench.mjs')
   for (const rule of FINANCE_RULES) {
     await render(rule.key)
-    const detail = harness.container.querySelector(`[data-finance-rule-detail="${rule.key}"] details`)
-    assert.equal(detail.open, false)
+    const detail = harness.container.querySelector(`[data-finance-rule-detail="${rule.key}"] .erp-dev-finance-rules__evidence`)
+    assert.equal(Boolean(detail.closest('details, [hidden]')), false)
     for (const [label, value] of rule.facts) {
       assert(detail.textContent.includes(label))
       assert(detail.textContent.includes(value))

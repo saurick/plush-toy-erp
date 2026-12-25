@@ -161,6 +161,15 @@ BEGIN
     END CASE;
   END LOOP;
 
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'quality_inspections' AND column_name = 'gate_code') THEN
+    SELECT count(*) INTO invalid_count FROM public.quality_inspections
+      WHERE gate_code = 'NEEDLE' AND status NOT IN ('PASSED', 'REJECTED', 'CANCELLED');
+    IF invalid_count > 0 THEN
+      blockers := array_append(blockers, format('quality_inspections has %s unfinished retired gate inspections', invalid_count));
+    END IF;
+  END IF;
+
   IF to_regclass('public.quality_inspections') IS NOT NULL THEN
     SELECT count(*)
       INTO column_count

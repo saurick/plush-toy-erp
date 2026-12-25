@@ -300,7 +300,7 @@ export default function BOMEditor({ open, mode = 'view', record, initialValues, 
       }
       const attachmentsSaved = (await attachment.current?.flushPendingAttachments(saved.id)) !== false
       if (!attachmentsSaved) {
-        setError('BOM 草稿已保存，部分附件尚未上传，请保留当前内容重试。')
+        setError('BOM 草稿已保存，请在「备注与附件」核对未完成项。')
         return false
       }
       attachment.current?.clearPendingAttachments()
@@ -490,7 +490,27 @@ export default function BOMEditor({ open, mode = 'view', record, initialValues, 
           <Alert type="warning" showIcon message="当前版本已找不到该部位，请返回用料汇总查看提交时的资料。" />
         ) : null}
         <BusinessForm name={inWorkspace ? `bom-${formID}` : undefined} form={form} layout="vertical" className="erp-business-action-form" disabled={!writable || saving} onValuesChange={changeValues}>
-          <BOMHeaderFormFields form={form} disabled={!writable} productDisabled={['edit', 'copy'].includes(editorMode) || (inWorkspace && Boolean(initialValues?.product_id))} productActions={writable && !['edit', 'copy'].includes(editorMode) ? renderProductActions?.({ onSelect: (product) => { setProducts((current) => mergeReferenceRecords(current, [product])); applyBusinessFormReadback(form, { product_id: product.id }) } }) : null} productOptions={productOptions} attachmentPanel={<BusinessAttachmentPanel ref={attachment} ownerType="bom_header" ownerId={!loading && referencesReady ? detail?.id : undefined} title="BOM 附件" description="色卡、工艺图、作业说明和原始材料清单" canUpload={writable} canWithdraw={writable && canUpdate} variant="inline" compact />}>
+          <BOMHeaderFormFields
+            form={form}
+            disabled={!writable}
+            productDisabled={['edit', 'copy'].includes(editorMode) || (inWorkspace && Boolean(initialValues?.product_id))}
+            productActions={writable && !['edit', 'copy'].includes(editorMode) ? renderProductActions?.({ onSelect: (product) => { setProducts((current) => mergeReferenceRecords(current, [product])); applyBusinessFormReadback(form, { product_id: product.id }) } }) : null}
+            productOptions={productOptions}
+            attachmentPanel={
+              <BusinessAttachmentPanel
+                ref={attachment}
+                savedNotice={saving ? '草稿已保存' : undefined}
+                ownerType="bom_header"
+                ownerId={!loading && referencesReady ? detail?.id : undefined}
+                title="BOM 附件"
+                description="色卡、工艺图、作业说明和原始材料清单"
+                canUpload={writable}
+                canWithdraw={writable && canUpdate}
+                variant="inline"
+                compact
+              />
+            }
+          >
             {review ? <BOMImportReviewSummary form={form} review={review} productOptions={productOptions} /> : null}
             <BusinessFormSection title="材料分析明细表" className="erp-bom-sheet" showHeading={editorMode === 'copy'}>
               {editorMode !== 'copy' ? <BOMContextLine form={form} products={products} units={units} onChange={changeValues} disabled={!writable || saving} /> : null}

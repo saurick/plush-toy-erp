@@ -15,13 +15,13 @@ test('exception contact is shown only for a blocked or escalated task', () => {
   })
   assert.equal(
     blockedContact.text,
-    '先联系 仓库岗位；仍无法解决时联系 PMC岗位。'
+    '先联系 仓库岗位；仍无法解决时联系 生产计划与物料控制（PMC）岗位。'
   )
   assert.deepEqual(blockedContact.parts, [
     { kind: 'text', text: '先联系 ' },
     { kind: 'role', text: '仓库岗位' },
     { kind: 'text', text: '；仍无法解决时联系 ' },
-    { kind: 'role', text: 'PMC岗位' },
+    { kind: 'role', text: '生产计划与物料控制（PMC）岗位' },
     { kind: 'text', text: '。' },
   ])
   assert.doesNotMatch(blockedContact.text, /\u00a0|&nbsp;/u)
@@ -29,7 +29,7 @@ test('exception contact is shown only for a blocked or escalated task', () => {
     blockedContact.parts
       .filter((part) => part.kind === 'role')
       .map((part) => part.text),
-    ['仓库岗位', 'PMC岗位']
+    ['仓库岗位', '生产计划与物料控制（PMC）岗位']
   )
   assert.equal(
     getWorkflowTaskExceptionContactHint({
@@ -53,7 +53,7 @@ test('exception contact is shown only for a blocked or escalated task', () => {
       task_status_key: 'blocked',
       owner_role_key: 'pmc',
     }),
-    '请联系 PMC岗位，确认卡点和恢复条件。'
+    '请联系 生产计划与物料控制（PMC）岗位，确认卡点和恢复条件。'
   )
   assert.equal(
     getWorkflowTaskExceptionContactHint({

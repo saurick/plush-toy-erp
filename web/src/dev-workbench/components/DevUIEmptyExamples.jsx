@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Button, Form, Input, InputNumber } from 'antd'
+import DevSimulationControls from './DevSimulationControls.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
 import Table from '@/common/components/table/AppTable'
@@ -37,7 +38,7 @@ const STATES = [
   { value: 'data', label: '有数据' },
 ]
 
-export default function DevUIEmptyExamples({ usageExample }) {
+export default function DevUIEmptyExamples({ usageExample, simulating }) {
   const [form] = Form.useForm()
   const [scene, setScene] = useState('form')
   const [states, setStates] = useState({
@@ -143,6 +144,7 @@ export default function DevUIEmptyExamples({ usageExample }) {
     }
     return <Empty variant={variant} description={`暂无可选${noun}`} />
   }
+  const choices = STATES.filter((item) => scene !== 'form' || item.value !== 'filtered')
   const listRows =
     states.list === 'data'
       ? RECORDS.filter((row) =>
@@ -160,6 +162,7 @@ export default function DevUIEmptyExamples({ usageExample }) {
 
   return (
     <div className="erp-ui-empty-examples">
+      {simulating && <DevSimulationControls options={choices} value={states[scene]} onChange={changeState} />}
       <div className="erp-ui-empty-examples__toolbar">
         <SlidingSegmented
           aria-label="空提示位置"
@@ -174,16 +177,16 @@ export default function DevUIEmptyExamples({ usageExample }) {
             { value: 'select', label: '下拉候选' },
           ]}
         />
-        <Select
-          aria-label="空提示状态"
-          label="预览状态"
-          value={states[scene]}
-          allowClear={false /* 不可清空：样例必须指定一种预览状态 */}
-          onChange={changeState}
-          options={STATES.filter(
-            (item) => scene !== 'form' || item.value !== 'filtered'
-          )}
-        />
+        {!simulating && (
+          <Select
+            aria-label="空提示状态"
+            label="预览状态"
+            value={states[scene]}
+            allowClear={false /* 不可清空：样例必须指定一种预览状态 */}
+            onChange={changeState}
+            options={choices}
+          />
+        )}
       </div>
       <div hidden={scene !== 'form'} data-empty-demo="form">
         <Form

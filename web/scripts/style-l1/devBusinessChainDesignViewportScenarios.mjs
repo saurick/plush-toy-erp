@@ -59,6 +59,18 @@ export function createDevBusinessChainDesignViewportScenarios({
         const exitFullscreen = controls.getByRole('button', { name: '退出全屏', exact: true })
         await exitFullscreen.hover()
         await expectDiagramControlTooltip(controls, '退出全屏')
+        const legendButton = controls.locator('[data-diagram-legend-action]')
+        const legend = editor.getByRole('complementary', { name: '画布图例', exact: true })
+        await expect(legend).toBeVisible()
+        await expect(controls.getByRole('button', { name: '隐藏图例' })).toHaveAttribute('aria-pressed', 'true')
+        await expect(legend).toBeInViewport({ ratio: 0.99 })
+        await legendButton.press('Enter')
+        await expect(legend).toBeHidden()
+        await expect(legendButton).toBeFocused()
+        await expect(legendButton).toHaveAccessibleName('显示图例')
+        await legendButton.press('Space')
+        await expect(legend).toBeVisible()
+        await expect(exitFullscreen).toBeVisible()
         await editor
           .getByRole('button', { name: '适应画布全图', exact: true })
           .click()
@@ -111,7 +123,6 @@ async function assertChainFitWidth(page, assert) {
   await detail('链路概览')
   await action('查看步骤：采购下单到入库应付').click()
   await expectCanvasFits(editor)
-  await editor.getByRole('checkbox', { name: '异常与回接', exact: true }).check()
   const purchaseIds = await stepIds()
   assert(purchaseIds.length > 10, '复现有多行步骤的采购链路')
   await fitWidth.click()
@@ -151,7 +162,6 @@ async function assertChainFitWidth(page, assert) {
   assert.deepEqual(await working(), beforeFit, '宽度适配和窗口变化只更新镜头，不改范围、节点或布局')
 
   await detail('业务步骤')
-  await expect(editor.getByRole('checkbox', { name: '异常与回接', exact: true })).toBeChecked()
   await expectCanvasFits(editor)
   await assertNodeAndEdgeVisualSemantics(editor, assert)
   await detail('链路概览')
@@ -171,8 +181,7 @@ async function assertChainFitWidth(page, assert) {
   await page.goBack()
   await action('查看步骤：采购下单到入库应付').click()
   await expect(canvas).toHaveAttribute('data-view-mode', 'all')
-  await expect(canvas).toHaveAttribute('data-reading-layers', 'mainline')
-  await expect(editor.getByRole('checkbox', { name: '异常与回接', exact: true })).not.toBeChecked()
+  await expect(canvas.locator('[data-design-node$=":reject_purchase_order"]')).toHaveCount(1)
   await expectCanvasFits(editor)
   const mainlinePurchaseIds = await stepIds()
   assert(mainlinePurchaseIds.length > 10 && mainlinePurchaseIds.every((id) => !outsourceIds.includes(id)),
@@ -200,20 +209,14 @@ async function assertChainFitWidth(page, assert) {
 }
 
 async function assertNodeAndEdgeVisualSemantics(editor, assert) {
-  await editor.getByRole('button', { name: '图例与操作说明', exact: true }).click()
-  const legendPanel = editor.getByRole('dialog', { name: '画布图例', exact: true })
+  const legendPanel = editor.getByRole('complementary', { name: '画布图例', exact: true })
   await expect(legendPanel).toBeVisible()
-  await expect(legendPanel).toBeFocused()
   const currentLegend = legendPanel.locator('[data-current-legend]')
-  await expect(currentLegend.locator('[data-legend-edge="exception"]')).toBeVisible()
-  await expect(currentLegend.locator('[data-legend-edge="unknown"]')).toHaveCount(0)
-  const completeLegend = legendPanel.locator('[data-complete-legend]')
-  if (!(await completeLegend.isVisible())) {
-    await legendPanel.getByText('查看完整图例', { exact: true }).click()
-  }
-  await expect(completeLegend.locator('[data-legend-edge="unknown"]')).toBeVisible()
+  await expect(currentLegend.locator('[data-line-kind="exception"]')).toBeVisible()
+  await expect(currentLegend.locator('[data-line-kind="pending"]')).toHaveCount(0)
+  await expect(legendPanel.locator('[data-complete-legend]')).toHaveCount(0)
   const visual = await editor.evaluate((root) => {
-    const legend = root.querySelector('[data-complete-legend]')
+    const legend = root.querySelector('[data-current-legend]')
     const icon = (element) => element.querySelector('[data-node-type-icon] svg')?.getAttribute('data-icon')
     const systemFace = (element) => element.querySelector('.erp-chain-design__system-face')
     const cutCorners = (face) => {
@@ -223,40 +226,43 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
     const types = [...legend.querySelectorAll('[data-type]')].map((item) => ({
       type: item.dataset.type,
       icon: icon(item),
+      terminal: item.dataset.legendOutline === 'capsule',
       label: item.textContent.trim(),
     }))
-    const outlines = [...legend.querySelectorAll('[data-type][data-legend-outline]')].map((item) => {
-      const swatch = item.querySelector('[data-node-outline]')
-      const style = getComputedStyle(swatch)
-      return [item.dataset.type, {
-        outline: item.dataset.legendOutline,
-        swatch: swatch.dataset.nodeOutline,
-        radius: style.borderRadius,
-        border: style.borderTopStyle,
-        cutCorners: cutCorners(systemFace(swatch)),
-      }]
-    })
+    const outlines = [...legend.querySelectorAll('[data-type]')].map((item) => [item.dataset.type, item.dataset.legendOutline])
+    const iconsByType = {
+      task: 'user',
+      business_action: 'activity',
+      document: 'object',
+      record: 'file-done',
+      master: 'store',
+      group: 'group',
+      result: 'flag',
+      rule: 'branches',
+      system: 'service',
+    }
+    const expectedIcon = (type, terminal) => type === 'result' && terminal ? 'end' : iconsByType[type]
     const matchesLegend = (element) => {
       const icons = element.querySelectorAll('[data-node-type-icon]')
       return icons.length === 1 && icons[0].getAttribute('aria-hidden') === 'true' &&
-        icon(element) === types.find((type) => type.type === icons[0].dataset.nodeTypeIcon)?.icon
+        icon(element) === expectedIcon(icons[0].dataset.nodeTypeIcon, element.hasAttribute('data-terminal') || element.hasAttribute('data-terminal-result'))
     }
     const edge = (element) => {
-      const line = element.querySelector('.erp-chain-design__edge')
+      const line = element.querySelector('.erp-chain-design__edge, svg > path')
       const marker = /^url\(#(.+)\)$/.exec(line.getAttribute('marker-end') || '')?.[1]
       const label = element.querySelector('text')
-      const isLegend = element.hasAttribute('data-legend-edge')
+      const isLegend = element.hasAttribute('data-line-kind')
       return {
         name: element.getAttribute('aria-label'),
         color: getComputedStyle(line).stroke,
         dash: getComputedStyle(line).strokeDasharray,
-        arrow: marker ? getComputedStyle(document.getElementById(marker).querySelector('path')).fill : null,
+        arrow: marker ? getComputedStyle(document.getElementById(marker).querySelector('path')).fill : isLegend ? getComputedStyle(element.querySelector('svg g path')).fill : null,
         labelColor: label ? getComputedStyle(label).fill : isLegend ? getComputedStyle(element).color : null,
-        label: label?.textContent.trim() || (isLegend ? element.textContent.trim() : null),
+        label: label?.textContent.trim() || (isLegend ? element.querySelector('span').textContent.trim() : null),
       }
     }
     return {
-      types,
+      types: types.map((entry) => ({ ...entry, expected: expectedIcon(entry.type, entry.terminal) })),
       outlines,
       nodes: [...root.querySelectorAll('[data-design-node]')].map((node) => {
         const face = systemFace(node)
@@ -277,35 +283,25 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
       }),
       libraryMatches: [...root.querySelectorAll('.erp-chain-design__library-item')].every(matchesLegend),
       exceptions: [...root.querySelectorAll('[data-design-edge="exception"]')].map(edge),
-      normal: edge(root.querySelector('[data-design-edge="known"]')),
-      legendException: edge(legend.querySelector('[data-legend-edge="exception"]')),
-      legendUnknown: edge(legend.querySelector('[data-legend-edge="unknown"]')),
+      normal: edge(root.querySelector('[data-wire-kind="main"]')),
+      legendText: getComputedStyle(legend.querySelector('[data-line-kind="main"]')).color,
+      legendException: edge(legend.querySelector('[data-line-kind="exception"]')),
     }
   })
-  assert.equal(visual.types.length, 9, '图例完整列出九种节点类型')
-  assert(visual.types.every((type) => type.icon && type.label), '每种类型保留图标和中文说明')
-  assert.equal(new Set(visual.types.map((type) => type.icon)).size, 9, '不同类型使用可区分的图标')
+  assert(visual.types.every((type) => type.icon && type.icon === type.expected && type.label), '每种类型保留图标和中文说明')
   assert(visual.nodes.every((node) => node.matches && node.typeMatches && node.title), '画布节点与图例共用类型图标并保留步骤名称')
   assert(visual.libraryMatches, '节点库和分支入口使用同一套类型图标')
   assert(new Set(visual.nodes.map((node) => node.background)).size > 1, '节点仍以业务领域区分底色')
   assert(visual.exceptions.length > 0, '采购链路包含可核对的异常分支')
   const exceptionColor = visual.legendException.color
-  const expectedOutlines = [
-    { outline: 'rectangular', types: ['task', 'document', 'master', 'group', 'result', 'rule'], radius: '1px', border: 'solid', cutCorners: 0 },
-    { outline: 'rounded', types: ['business_action'], radius: '12.5% / 25%', border: 'solid', cutCorners: 0 },
-    { outline: 'double', types: ['record'], radius: '1px', border: 'double', cutCorners: 0 },
-    { outline: 'shallow-cut', types: ['system'], radius: '4px', border: 'none', cutCorners: 4 },
-  ]
-  const byType = Object.fromEntries(expectedOutlines.flatMap(({ types, ...sample }) =>
-    types.map((type) => [type, { ...sample, swatch: sample.outline }])))
-  assert.deepEqual(Object.fromEntries(visual.outlines), byType, '完整图例的四种实际样框对应正确的节点类型')
-  const outlineByType = new Map(visual.outlines.map(([type, { outline }]) => [type, outline]))
-  await expect(completeLegend.locator('[data-node-outline="capsule"]')).toHaveCSS('border-radius', '999px')
-  assert(visual.nodes.every((node) => node.outline === (node.terminal && node.type === 'result' ? 'capsule' : outlineByType.get(node.type))), '真实终点用胶囊，其余轮廓由节点类型决定')
+  const shown = visual.outlines
+  const expected = visual.nodes.map(({ type, outline }) => [type, outline])
+  assert.deepEqual(shown.map((pair) => pair.join()).sort(), [...new Set(expected.map((pair) => pair.join()))].sort(), '逐一匹配画布类型与轮廓且无重复')
+  await expect(currentLegend.locator('[data-legend-outline="capsule"] [data-node-outline="capsule"]')).toHaveCSS('border-radius', '999px')
   assert(visual.nodes.every((node) => node.cutCorners === (node.type === 'system' ? 4 : 0)), '画布只有系统处理节点使用四角浅切')
   const systemNodes = visual.nodes.filter((node) => node.type === 'system')
   assert(systemNodes.some((node) => !node.exception && node.dash === 'none'), '系统处理主线保留实线')
-  assert(systemNodes.some((node) => node.exception && node.dash === '9px, 6px' && node.stroke === exceptionColor), '异常系统节点沿浅切边框保留橙色虚线')
+  assert(systemNodes.some((node) => node.exception && node.dash === '9px, 6px' && node.stroke !== 'none' && node.stroke !== exceptionColor), '异常系统节点沿浅切边框保留橙色虚线')
   const rejection = '查看连线：采购订单审批 → 驳回采购订单'
   const rejectedProcess = '查看连线：驳回采购订单 → 采购订单审批驳回结束'
   const rejectedOrder = '查看连线：驳回采购订单 → 采购审批拒绝 · 本次结束'
@@ -316,16 +312,11 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
   assert.equal(visual.exceptions.find(({ name }) => name === rejection).labelColor, exceptionColor, '驳回出口胶囊文字与图例同色')
   assert.equal(visual.legendException.label, '异常分支')
   assert.equal(visual.legendException.arrow, exceptionColor, '异常图例箭头与线条同色')
-  assert.equal(visual.legendException.labelColor, exceptionColor, '异常图例文字与线条同色')
+  assert.equal(visual.legendException.labelColor, visual.legendText, '图例名称使用公共正文色，线条单独呈现关系颜色')
   assert.notEqual(exceptionColor, visual.normal.color, '异常线路颜色与正常线路区分')
-  assert(visual.exceptions.every((edge) => edge.dash === '8px, 5px'), '异常线路保留虚线，不只依赖颜色')
+  assert(visual.exceptions.every((edge) => edge.dash === '8px, 3px, 3px, 3px'), '异常线路保留虚线，不只依赖颜色')
   assert.equal(visual.normal.dash, 'none', '正常线路保留实线')
   assert.equal(visual.normal.arrow, visual.normal.color, '正常箭头不被异常配色污染')
-  assert.equal(visual.legendUnknown.dash, '2px, 5px', '待核对关系保留点线')
-  assert.equal(visual.legendUnknown.arrow, null, '待核对关系保持无方向')
-  assert.notEqual(visual.legendUnknown.color, exceptionColor, '待核对关系不混入异常红色')
-  await legendPanel.press('Escape')
-  await expect(legendPanel).toBeHidden()
   for (const name of [rejectedProcess, rejectedOrder]) {
     await editor.getByRole('button', { name, exact: true }).press('Enter')
     await expect(editor.getByRole('dialog', { name: '接入条件', exact: true })).toContainText(/本次结束|审批驳回结束/u)
@@ -352,6 +343,7 @@ async function assertChainDesignPageHeight(page, editor, assert) {
       await expectDiagramControlTooltip(controls, '进入全屏')
     }
     await page.setViewportSize(viewport)
+    await expect(editor.locator('.erp-chain-design__drawing')).toHaveAttribute('data-split-layout', 'right')
     await page.evaluate(() => window.scrollTo(0, 0))
     const layout = await page.evaluate(() => {
       const rect = (selector) => {
@@ -371,7 +363,7 @@ async function assertChainDesignPageHeight(page, editor, assert) {
     assert(layout.pageHeight <= viewport.height + 1, '足够高的窗口无需整页滚动')
     assert(layout.pageWidth <= viewport.width, '流程探索没有页面级横向溢出')
     assert(layout.canvas.bottom <= layout.footer.top, '简短状态栏排在画布下方')
-    assert(layout.footer.bottom <= viewport.height, '状态与图例入口在当前窗口内可见')
+    assert(layout.footer.bottom <= viewport.height, '底部状态在当前窗口内可见')
     assert(layout.footer.height <= 40, '图例不常驻占用纵向空间')
     heights.push(layout.canvas.height)
     console.log(`[chain-design-page-height] ${viewport.width}x${viewport.height} ${JSON.stringify(layout)}`)
@@ -382,8 +374,9 @@ async function assertChainDesignPageHeight(page, editor, assert) {
   await page.setViewportSize({ width: 1280, height: 600 })
   assert((await editor.locator('.erp-chain-design__workspace').boundingBox()).height >= 520, '短窗口保留可阅读的画布高度')
   assert(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight), '短窗口允许页面纵向滚动')
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect(editor.locator('.erp-diagram-view-controls').getByRole('button', { name: '隐藏图例', exact: true })).toBeInViewport()
   await editor.locator('.erp-chain-design__footer').scrollIntoViewIfNeeded()
-  await expect(editor.getByRole('button', { name: '图例与操作说明', exact: true })).toBeInViewport()
   await expect(editor.locator('.erp-chain-design__footer')).toBeInViewport()
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '短窗口换行后仍无横向溢出')
   await page.setViewportSize({ width: 1920, height: 1080 })
@@ -416,7 +409,7 @@ async function assertChainDesignNavigation(page, editor, assert) {
     await controls
       .locator('button')
       .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
-    ['切换画布为纵向布局', '适应画布全图', '适配画布宽度', '缩小画布', '放大画布', '重置画布为 100%', '导出当前范围', '全屏探索'],
+    ['切换画布为纵向布局', '适应画布全图', '适配画布宽度', '缩小画布', '放大画布', '重置画布为 100%', '隐藏图例', '导出当前范围', '全屏探索'],
     '画布沿用 Mermaid 的工具顺序，比例为独立显示'
   )
   const controlSize = await controls.locator('button').first().boundingBox()

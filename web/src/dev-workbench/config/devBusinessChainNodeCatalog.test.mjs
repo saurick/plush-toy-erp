@@ -110,7 +110,7 @@ test('完整保留原节点坐标、关系及阅读模式，无需清空浏览�
     edges: library.relations
       .filter((edge) => ids.has(edge.from) && ids.has(edge.to))
       .map(({ from, to }) => ({ from, to, kind: 'known' })),
-    presentation: { mode: 'all', highlightedRoles: ['quality'] },
+    presentation: { mode: 'all' },
   }
   draft.edges = [
     ...new Map(

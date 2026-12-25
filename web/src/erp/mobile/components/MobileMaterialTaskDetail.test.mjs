@@ -121,8 +121,8 @@ test('mobile material task separates on-demand reading from versioned task proce
   }
   const openDialogs = () =>
     [...document.querySelectorAll('[role="dialog"]')].filter((node) => {
-      const drawer = node.closest('.ant-drawer')
-      return (!drawer || drawer.classList.contains('ant-drawer-open')) &&
+      const drawer = node.closest('.app-panel')
+      return (!drawer || drawer.classList.contains('app-panel-open')) &&
         !node.closest('[hidden], [aria-hidden="true"]')
     })
   t.after(async () => {

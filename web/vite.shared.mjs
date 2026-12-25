@@ -18,6 +18,7 @@ const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url))
 const PROJECT_ROOT = resolve(ROOT_DIR, '..')
 const devPorts = loadDevPorts(PROJECT_ROOT)
 const DEV_HOST = '127.0.0.1'
+const COMPONENT_USAGE_MODULE = new URL('./vite.component-usage.mjs', import.meta.url).href
 const DEV_DOCS_MODULE = new URL('./vite.docs.mjs', import.meta.url).href
 export const DEV_WORKBENCH_PLUGIN_MODULE = new URL(
   './dev-server/devWorkbenchPlugins.mjs',
@@ -183,6 +184,7 @@ export function createERPViteConfig(appId) {
       console.log(`[vite] erp app=${app.id} command=${command} mode=${mode}`)
     }
 
+    const usageModule = isDev ? await import(COMPONENT_USAGE_MODULE) : null
     const devDocsModule = isDev ? await import(DEV_DOCS_MODULE) : null
     const devWorkbenchModule =
       isDev && command === 'serve'
@@ -219,6 +221,7 @@ export function createERPViteConfig(appId) {
         isDev ? createDevResolvedPortGuard(serverPort) : null,
         isDev ? createDevLinkedDependencyAssets() : null,
         devDocsModule?.createDevDocsMetadataPlugin(),
+        usageModule?.componentUsagePlugin(),
         react(),
         devWorkbenchModule?.createERPDesignPreviewPagePlugin(),
         ...devWorkbenchServePlugins,

@@ -1,6 +1,7 @@
 import React, { Children, isValidElement, useState } from 'react'
-import { ArrowRightOutlined, BranchesOutlined, CheckSquareOutlined, DownOutlined, InfoCircleOutlined } from '@ant-design/icons'
-import { Button, Checkbox, Progress } from 'antd'
+import { ArrowRightOutlined, BranchesOutlined, CheckSquareOutlined, InfoCircleOutlined } from '@ant-design/icons'
+import { Checkbox, Progress } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import SearchInput from '@/common/components/SearchInput'
 
 function readableText(nodes) {
@@ -32,7 +33,7 @@ function GuideChecks({ rows }) {
         <strong><CheckSquareOutlined /> 本次核对</strong>
         <Progress className="erp-doc-guide__progress" aria-label="本次阅读核对进度" percent={Math.round(100 * checked.length / rows.length)} showInfo={false} />
         <span role="status">{checked.length} / {rows.length}</span>
-        <Button size="small" type="link" disabled={!checked.length} onClick={() => setChecked([])}>重置</Button>
+        <ToolbarButton size="small" disabled={!checked.length} onClick={() => setChecked([])}>重置</ToolbarButton>
       </div>
       {rows.map(({ name, body }, index) => (
         <div className="erp-doc-guide__row" key={index}>
@@ -70,10 +71,10 @@ function GuideQuestions({ rows }) {
         />
       </div>
       {rows.map((row, index) => (
-        <details key={index} hidden={!matches[index]}>
-          <summary>{row.name}<DownOutlined aria-hidden="true" /></summary>
+        <section data-reading-group key={index} hidden={!matches[index]}>
+          <h3>{row.name}</h3>
           <div>{row.body}</div>
-        </details>
+        </section>
       ))}
       {!matches.some(Boolean) && <div role="status">本组没有匹配的问题。清空搜索可查看全部。</div>}
     </div>

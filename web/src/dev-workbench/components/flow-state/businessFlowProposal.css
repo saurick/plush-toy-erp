@@ -12,7 +12,7 @@
   gap: 16px;
   align-content: start;
 }
-.erp-proposal__rules p, .erp-proposal__check p { line-height: 1.8; margin: 4px 0 12px; }
+.erp-proposal__help p, .erp-proposal__check p { line-height: 1.8; margin: 4px 0 12px; }
 .erp-proposal__tools, .erp-proposal__facts {
   display: flex;
   align-items: center;
@@ -45,9 +45,8 @@
 .erp-proposal__route .erp-scene__stage > span { color: var(--erp-text-muted); }
 .erp-proposal__detail { padding: 0 22px; border-inline-start: 1px solid var(--erp-border); }
 .erp-proposal__detail ol { max-height: 49vh; overflow: auto; }
-.erp-scene summary { color: var(--erp-primary-strong); cursor: pointer; }
-.erp-proposal__route ol, .erp-scene details ol { padding-inline-start: 24px; }
-.erp-proposal__route li, .erp-scene details li { padding: 5px 0; }
+.erp-proposal__route ol, .erp-scene [data-reading-group] ol { padding-inline-start: 24px; }
+.erp-proposal__route li, .erp-scene [data-reading-group] li { padding: 5px 0; }
 .erp-proposal__check { padding: 16px 20px; background: var(--erp-surface-bg-soft); border-radius: 8px; }
 
 @container business-scene (max-width: 840px) {

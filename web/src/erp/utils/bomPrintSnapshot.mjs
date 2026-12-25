@@ -2,9 +2,10 @@ import { listReferenceRecordsByIDs } from './referencePagination.mjs'
 
 export async function loadBOMPrintSnapshot(
   id,
-  { getBOMVersion, getProduct, listMaterials, listUnits }
+  { getBOMVersion, getProduct, listMaterials, listUnits },
+  options = {}
 ) {
-  const detail = await getBOMVersion({ id })
+  const detail = await getBOMVersion({ id }, options)
   if (!detail?.product_id || !Array.isArray(detail.items)) {
     throw new Error('物料清单资料不完整，请刷新后重试')
   }
@@ -12,8 +13,8 @@ export async function loadBOMPrintSnapshot(
   // the editor's active-only options or a previously selected version.
   const [product, materialData, unitData] = await Promise.all([
     getProduct({ id: detail.product_id }),
-    listReferenceRecordsByIDs(listMaterials, { active_only: false }, 'materials', detail.items.map((item) => item.material_id)),
-    listReferenceRecordsByIDs(listUnits, {}, 'units', detail.items.map((item) => item.unit_id)),
+    listReferenceRecordsByIDs(listMaterials, { active_only: false }, 'materials', detail.items.map((item) => item.material_id), options),
+    listReferenceRecordsByIDs(listUnits, {}, 'units', detail.items.map((item) => item.unit_id), options),
   ])
   const materials = materialData?.materials || []
   const units = unitData?.units || []

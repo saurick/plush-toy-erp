@@ -1,5 +1,4 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
-import { Button } from 'antd'
 import SplitDivider, { useSplitWidth } from '@/common/components/layout/SplitDivider.jsx'
 
 const SIDEBAR_WIDTH_KEY = 'plush_erp_dev_docs_sidebar_width'
@@ -7,8 +6,13 @@ const SIDEBAR_MIN_WIDTH = 200
 const READER_MIN_WIDTH = 480
 const DIVIDER_WIDTH = 12
 
-export default function DevDocsLayout({ children, directoryOpen, onToggleDirectory, readingSection }) {
+export default function DevDocsLayout({ children, readerOnly }) {
   const [sidebar, reader] = children
+  if (readerOnly) return reader
+  return <DocumentColumns sidebar={sidebar} reader={reader} />
+}
+
+function DocumentColumns({ sidebar, reader }) {
   const shellRef = useRef(null)
   const [containerWidth, setContainerWidth] = useState(0)
 
@@ -32,8 +36,7 @@ export default function DevDocsLayout({ children, directoryOpen, onToggleDirecto
     <main
       ref={shellRef}
       className="erp-dev-docs-shell"
-      data-directory-open={directoryOpen || undefined}
-      data-reading-section={readingSection || undefined}
+      data-workbench-columns=""
       style={{
         '--dev-docs-sidebar-min': `${SIDEBAR_MIN_WIDTH}px`,
         '--dev-docs-divider-width': `${DIVIDER_WIDTH}px`,
@@ -41,16 +44,6 @@ export default function DevDocsLayout({ children, directoryOpen, onToggleDirecto
         '--app-split-width': `${size.value}px`,
       }}
     >
-      {onToggleDirectory ? (
-        <Button
-          className="erp-dev-docs-narrow-directory"
-          aria-controls={sidebar.props.id}
-          aria-expanded={Boolean(directoryOpen)}
-          onClick={onToggleDirectory}
-        >
-          目录与搜索
-        </Button>
-      ) : null}
       {sidebar}
       <SplitDivider
         className="erp-dev-docs-divider"

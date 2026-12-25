@@ -1,3 +1,4 @@
+import { PRODUCT_SKU_LABEL } from './referenceSelectOptions.mjs'
 import { businessStatusTone } from './businessStatusTone.mjs'
 import {
   OutsourcingOrderStatus,
@@ -180,9 +181,9 @@ export const HISTORY_RECORD_SOURCES = Object.freeze([
   }),
   masterSource({
     key: 'product_skus',
-    primaryLabel: '规格编号',
-    secondaryLabel: '规格名称',
-    label: '产品规格',
+    primaryLabel: '规格编号（SKU）',
+    secondaryLabel: '规格名称（SKU）',
+    label: PRODUCT_SKU_LABEL,
     menuPath: '/erp/master/products',
     responseKey: 'product_skus',
     readPermissions: [PermissionCode.PRODUCT_SKU_READ],

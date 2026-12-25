@@ -117,6 +117,7 @@ function financeResponsibilityFixture() {
       key: 'receivables',
       label: '应收管理',
       path: '/erp/finance/receivables',
+      required_any: ['finance.receivable.read', 'finance.receivable.confirm'],
       rbac_granted: true,
       effective: true,
     }],
@@ -212,6 +213,7 @@ function createPermissionContextScenarios() {
         await expect(page).toHaveURL(hasQuery)
         await tab('有效权限').click()
         await expect(page).toHaveURL((url) => hasQuery(url) && url.searchParams.get('tab') === 'menu')
+        await tab('权限核对').click()
         await page.getByRole('button', { name: '核对岗位配置', exact: true }).click()
         await page.getByRole('dialog').getByRole('region', { name: '职责配置检查' }).getByRole('button', { name: '业务', exact: true }).click()
         await expect(page).toHaveURL((url) => url.searchParams.get('target') === 'sales' &&
@@ -227,6 +229,7 @@ function createPermissionContextScenarios() {
           url.searchParams.get('dutyRole') === 'finance')
         await tab('有效权限').click()
         await expect(desktop).toContainText('仓库')
+        await tab('权限核对').click()
         await page.getByRole('button', { name: '核对岗位配置', exact: true }).click()
         await page.getByRole('dialog').getByRole('button', { name: '查看岗位功能', exact: true }).click()
         await expect(tab('授权明细')).toHaveAttribute('aria-selected', 'true')
@@ -249,12 +252,14 @@ function createPermissionContextScenarios() {
       beforeNavigate,
       verify: async (page) => {
         const state = states.get(page)
+        await page.getByRole('tab', { name: '权限核对' }).click()
         const open = page.getByRole('button', { name: '核对岗位配置', exact: true })
         const refresh = page.getByRole('button', { name: '刷新结果', exact: true })
         const drawer = page.getByRole('dialog', { name: '财务 · 岗位配置核对', exact: true })
         const permission = drawer.locator('.erp-dev-role-responsibilities__core > div').filter({ hasText: '查看应收' })
         await open.click()
-        await expect(permission).toContainText('可用')
+        await expect(drawer.getByText('没有预设功能差异')).toBeVisible()
+        await expect(permission).toHaveCount(0)
         await drawer.getByRole('button', { name: '关闭', exact: true }).click()
         await expect(drawer).toBeHidden()
 
@@ -291,7 +296,8 @@ function createPermissionContextScenarios() {
         } finally {
           release()
         }
-        await expect(permission).toContainText('可用')
+        await expect(drawer.getByText('没有预设功能差异')).toBeVisible()
+        await expect(permission).toHaveCount(0)
       },
     },
     {
@@ -384,7 +390,7 @@ function createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflo
         await page.evaluate(() => document.fonts.ready)
         await page.screenshot({ path: path.join(folder, name), scale: 'device', animations: 'disabled' })
       }
-      const scope = page.getByRole('combobox', { name: '办理事项范围', exact: true })
+      const scope = page.getByRole('button', { name: /^办理事项范围：/u })
       const search = page.getByRole('textbox', { name: '搜索岗位职责', exact: true })
       const matrix = page.getByRole('table', { name: '岗位与办理事项', exact: true })
       const keys = () => matrix.locator('tbody tr').evaluateAll((rows) => rows.map(({ dataset }) => dataset.dutyRow))
@@ -426,10 +432,9 @@ function createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflo
       await expect(cell).toHaveAttribute('aria-pressed', 'true')
       await expect(search).toHaveValue('汇总的用料')
       await cell.press('Enter')
-      await drawer.getByRole('link', { name: '查看任务办理', exact: true }).click()
-      await expect(page).toHaveURL((url) => url.pathname === '/__dev/task-handling' && url.searchParams.get('role') === 'finance')
-      await page.goBack()
-      await expect(drawer).toBeVisible()
+      await expect(drawer.getByRole('link', { name: '查看任务办理', exact: true })).toHaveCount(0)
+      await expect(drawer.getByText('办理条件与输入', { exact: true })).toBeVisible()
+      await expect(drawer.getByText('结果与交接', { exact: true })).toBeVisible()
       await drawer.getByRole('button', { name: '关闭', exact: true }).click()
       await expect(cell).toBeFocused()
 
@@ -451,11 +456,9 @@ function createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflo
       await drawer.getByRole('button', { name: '关闭', exact: true }).click()
       await expect(graphDuty).toBeFocused()
       await graphDuty.press('Enter')
-      await drawer.getByRole('link', { name: '查看业务流程', exact: true }).click()
-      await expect(page).toHaveURL((url) => url.pathname === '/__dev/status-flows' &&
-        url.searchParams.get('flow_role') === 'finance' && url.searchParams.get('flow_stage') === 'sales_order')
-      await page.goBack()
-      await expect(drawer).toBeVisible()
+      await expect(drawer.getByRole('link', { name: '查看业务流程', exact: true })).toHaveCount(0)
+      await expect(drawer.locator('[data-relation-action]')).toBeVisible()
+      await expect(drawer.locator('[data-relation-action] a')).toHaveCount(0)
       await drawer.getByRole('button', { name: '关闭', exact: true }).click()
       await expect(graphDuty).toBeFocused()
       await expect(search).toHaveValue('汇总的用料')
@@ -472,20 +475,38 @@ function createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflo
       const headerControls = await Promise.all([
         page.getByRole('combobox', { name: '选择要查看的岗位', exact: true }).boundingBox(),
         page.getByRole('button', { name: '查看依据', exact: true }).boundingBox(),
-        page.getByRole('button', { name: '刷新结果', exact: true }).boundingBox(),
       ])
       const controlCenters = headerControls.map((box) => box.y + box.height / 2)
-      assert(Math.max(...controlCenters) - Math.min(...controlCenters) <= 8, '1920 菜单对象、依据和刷新同排')
+      assert(Math.max(...controlCenters) - Math.min(...controlCenters) <= 8, '1920 菜单对象与依据同排')
+      const refreshBox = await page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '刷新结果', exact: true }).boundingBox()
+      assert(refreshBox.y + refreshBox.height < headerControls[0].y, '权限刷新位于页头，和对象选择分行')
       await capture('finance-b-desktop-menu-results.png')
+      await menu.getByRole('button', { name: /应收管理.*1 项可用/u }).click()
+      await expect(tab('授权明细')).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('row').filter({ hasText: '确认应收' }).first()).toBeVisible()
+      await page.getByRole('button', { name: '清空筛选', exact: true }).click()
+      await tab('权限核对').click()
+      const review = page.getByRole('region', { name: '职责与权限差异' })
+      await review.getByRole('button', { name: /已选受限/u }).click()
+      await expect(review).toContainText('模拟配置未开放确认应收')
+      await expect(review.getByRole('button', { name: /已选受限/u })).toHaveAttribute('aria-pressed', 'true')
+      const inspect = review.getByRole('row').filter({ has: page.getByText('确认应收', { exact: true }) }).filter({ hasText: '财务' })
+      await inspect.click()
+      await expect(page.getByRole('dialog')).toContainText('确认应收')
+      await page.keyboard.press('Escape')
+      await expect(inspect).toBeFocused()
+      await tab('可见菜单').click()
       await phone.click()
       await expect(device('手机')).toBeChecked()
       const mobile = page.getByRole('table', { name: '手机入口授权', exact: true })
       await expect(mobile).toContainText('mobile.finance.access')
       await expect(mobile).toContainText('已生效')
+      await expect(mobile).toContainText('应收登记')
+      await expect(mobile).toContainText('确认应收 · 受限')
       await tab('授权明细').click()
       const access = page.getByRole('region', { name: '功能与可用结果', exact: true })
       await expect(access.getByRole('columnheader')).toHaveText(['功能', '结果', '授权类别', '关联'])
-      await page.getByRole('button', { name: '只看受限', exact: true }).click()
+      await page.getByRole('button', { name: '受限', exact: true }).click()
       await expect(access).toContainText('模拟配置未开放确认应收')
       await page.getByText('按员工', { exact: true }).click()
       const accountSelector = page.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: '选择要查看的员工' }) })
@@ -544,10 +565,11 @@ function createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflo
       await assertNoHorizontalOverflow(page, '1280 全部岗位职责')
       await viewport.evaluate((node) => { node.scrollLeft = 160; node.scrollTop = 100 })
       await capture('duty-all-narrow.png')
+      const scrolled = await viewport.evaluate((node) => ({ left: node.scrollLeft, top: node.scrollTop }))
       await visibleDuty.press('Enter')
       const openDetail = page.getByRole('dialog', { name: '财务 · 应收登记' })
       await expect(openDetail).toBeVisible()
-      const scrolled = await viewport.evaluate((node) => ({ left: node.scrollLeft, top: node.scrollTop }))
+      await expect.poll(() => viewport.evaluate((node) => node.clientWidth)).toBeLessThan(900)
       await openDetail.getByRole('button', { name: '关闭', exact: true }).click()
       await expect(visibleDuty).toBeFocused()
       assert.deepEqual(await viewport.evaluate((node) => ({ left: node.scrollLeft, top: node.scrollTop })), scrolled)
@@ -678,7 +700,7 @@ export function createPermissionRelationshipScenarios({
               ['engineering', '工程用料审批'], ['purchase', '采购'], ['outsourcing', '委外'],
               ['pmc', '生产计划'], ['production', '生产执行'], ['quality', '品质'],
               ['shipment', '出货'], ['finance', '财务'], ['masterdata', '基础资料'],
-              ['bom', '物料清单（BOM）'], ['workflow', '任务协同'], ['erp', '工作台与通用工具'],
+              ['bom', '物料清单（BOM）'], ['workflow', '任务协同'], ['erp', '工作概览与通用工具'],
               ['mobile', '手机待办'], ['help', '帮助与企业补充'], ['system', '系统管理'],
               ['customer_config', '客户配置'], ['process_runtime', '异常流程恢复'], ['field', '敏感字段'],
             ].map(([module, name]) => ({ permission_key: `${module}.catalog.read`, name: `查看${name}`, module, module_name: name }))
@@ -738,6 +760,12 @@ export function createPermissionRelationshipScenarios({
         await search.fill('调试能力')
         await search.press('Enter')
         await results.getByText('未授予', { exact: true }).waitFor()
+        const restricted = page.getByRole('button', { name: '受限', exact: true })
+        await restricted.click()
+        await expect(results).toContainText('没有匹配的功能')
+        await expect(results.getByText('未授予', { exact: true })).toHaveCount(0)
+        await restricted.click()
+        await expect(results.getByText('未授予', { exact: true })).toBeVisible()
         await page.getByRole('tab', { name: '可见菜单', exact: true }).click()
         await page
           .getByRole('region', { name: '实际侧栏 / 可用菜单' })
@@ -839,6 +867,7 @@ export function createPermissionRelationshipScenarios({
           '/erp/production/exceptions',
           '/erp/warehouse/shipments',
           '/erp/print-center',
+          '/erp/system/permissions',
         ]
         fixture.roles[0].navigation_mode = 'custom'
         fixture.roles[0].primary_menu_paths = ['/erp/warehouse/shipments']
@@ -856,12 +885,13 @@ export function createPermissionRelationshipScenarios({
         const navigation = page.getByRole('region', {
           name: '实际侧栏 / 可用菜单',
         })
-        await navigation.getByText('按业务模块', { exact: true }).waitFor()
+        await navigation.getByText('业务模块', { exact: true }).waitFor()
+        await expect(navigation.getByText('按业务模块', { exact: true })).toHaveCount(0)
         assert.deepEqual(
           await navigation
             .locator('.erp-permission-navigation__group-head strong')
             .allTextContents(),
-          ['工作中心', '业务模块', '工具与查询', '系统管理']
+          ['工作中心', '业务模块', '工具与查询', '系统管理', '无独立侧栏入口']
         )
         assert.equal(
           await navigation.getByText('常用工作', { exact: true }).count(),
@@ -1124,7 +1154,7 @@ export function createPermissionRelationshipScenarios({
           permission_key: 'erp.print_template.read',
           name: '查看打印模板',
           module: 'erp',
-          module_name: '工作台与通用工具',
+          module_name: '工作概览与通用工具',
         })
         await page.route(`**${DEV_PERMISSION_RELATIONSHIPS_API}`, (route) =>
           route.fulfill({ json: fixture })
@@ -1135,6 +1165,7 @@ export function createPermissionRelationshipScenarios({
           .getByRole('region', { name: '权限生效关系图', exact: true })
           .locator('.erp-markdown-mermaid__canvas > svg')
           .waitFor()
+        await page.getByRole('tab', { name: '权限核对' }).click()
         await page
           .getByRole('button', { name: '核对岗位配置', exact: true })
           .click()

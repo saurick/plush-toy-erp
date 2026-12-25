@@ -28,6 +28,7 @@ import {
   validateReleaseManifest,
   validateReleaseRehearsalReceipt,
 } from "./release-catalog.mjs";
+import { capacityBlockerMessage } from "./target-readonly-execution.mjs";
 import { runTargetPreflight } from "./target-preflight.mjs";
 import {
   buildTargetInitializationManifest,
@@ -64,11 +65,6 @@ function issueForBlocker(code) {
   const messages = {
     initialization_production_backup_unprepared: "生产备份工具或受控配置未准备好",
     initialization_production_offsite_unproven: "生产异机备份挂载与标记尚未核验",
-    initialization_system_disk_capacity_low: "系统根盘可用空间低于登记安全线",
-    initialization_disk_capacity_low: "目标部署盘可用空间低于固定安全线",
-    target_system_disk_capacity_low: "系统根盘可用空间低于登记安全线",
-    target_disk_capacity_low: "目标部署盘可用空间低于固定安全线",
-    target_capacity_unknown: "无法证明目标部署目录所在磁盘容量",
     target_migration_lock_held: "133 migration lock 正在被其他操作持有",
     target_runtime_sha_mismatch: "133 Server/Web 当前 SHA 不一致",
     promotion_service_scope_unavailable:
@@ -79,7 +75,7 @@ function issueForBlocker(code) {
   return {
     code,
     level: "error",
-    message: messages[code] || `目标预检阻断：${code}`,
+    message: capacityBlockerMessage(code) || messages[code] || `目标预检阻断：${code}`,
   };
 }
 

@@ -353,7 +353,7 @@ export function createGlobalSurfaceScenarios({
             ?.topNavigation[0]
           if (first) {
             const appearance = (value) => Object.fromEntries(Object.entries(value).filter(([key]) => !['height', 'selectedHeight'].includes(key)))
-            assert.deepEqual(appearance(navigation), appearance(first), `${route}: 与工作台共用内容页签外观，几何尺寸由页面布局负责`)
+            assert.deepEqual(appearance(navigation), appearance(first), `${route}: 与控制台共用内容页签外观，几何尺寸由页面布局负责`)
           }
         }
         for (const navigation of result.tableNavigationInsets) {

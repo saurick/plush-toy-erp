@@ -58,7 +58,7 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/gu, (character) => 
 })[character])
 
 export function renderWorkbenchLoginPage(returnTo, error = '') {
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" type="image/svg+xml" href="/favicon-dev.svg"><title>登录 · 研发效能工作台</title><style>
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" type="image/svg+xml" href="/favicon-dev.svg"><title>登录 · 研发控制台</title><style>
 :root {
   --erp-primary: ${defaultAccent.primary};
   --erp-primary-strong: ${defaultAccent.strong};
@@ -86,5 +86,5 @@ button { border: 0; margin-top: 26px; padding: 10px 16px; background: var(--erp-
 button:hover { background: var(--erp-primary-hover); }
 .error { margin: 18px 0 0; color: #b42318; background: #fef3f2; padding: 10px 12px; border-radius: 8px; }
 [data-erp-theme='dark'] .error { color: #fda4af; background: #2a1519; }
-</style><script id="workbench-appearance">${appearanceScript}</script></head><body><main><div class="mark" aria-hidden="true">&lt;/&gt;</div><h1>研发效能工作台</h1><p>登录后查看项目、验证与交付情况</p><form method="post" action="/__dev/auth/login"><input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}"><label for="username">工作台账号</label><input id="username" name="username" autocomplete="username" maxlength="64" required autofocus><label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>${error ? `<div class="error" role="alert">${escapeHtml(error)}</div>` : ''}<button type="submit">登录工作台</button></form></main></body></html>`
+</style><script id="workbench-appearance">${appearanceScript}</script></head><body><main><div class="mark" aria-hidden="true">&lt;/&gt;</div><h1>研发控制台</h1><p>登录后查看项目、验证与交付情况</p><form method="post" action="/__dev/auth/login"><input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}"><label for="username">控制台账号</label><input id="username" name="username" autocomplete="username" maxlength="64" required autofocus><label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>${error ? `<div class="error" role="alert">${escapeHtml(error)}</div>` : ''}<button type="submit">登录控制台</button></form></main></body></html>`
 }

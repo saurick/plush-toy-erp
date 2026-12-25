@@ -36,7 +36,7 @@ import MobileListContinuation from '@/common/components/navigation/MobileListCon
 import SearchMatch, { matchesSearchText } from '@/common/components/SearchMatch'
 import { getWorkflowTaskCalendar, listWorkflowRoleTasks } from '../../api/workflowApi.mjs'
 import WorkflowTaskIdentity from '../../components/workflow/WorkflowTaskIdentity.jsx'
-import WorkflowTaskCard from '../../components/workflow/WorkflowTaskCard.jsx'
+import BusinessCard from '@/common/components/layout/BusinessCard.jsx'
 import { WorkflowTaskSource } from '../../components/workflow/WorkflowTaskCopy.jsx'
 import WorkflowTaskTiming from '../../components/workflow/WorkflowTaskTiming.jsx'
 import { WorkflowTaskBlockedTag } from '../../components/workflow/WorkflowTaskBlocker.jsx'
@@ -76,7 +76,7 @@ import {
 import WorkflowTaskCalendar from '../../components/workflow/WorkflowTaskCalendar.jsx'
 
 const MOBILE_MAIN_TAB_ITEMS = [
-  { key: MOBILE_MAIN_TAB_KEYS.WORKBENCH, label: '工作台', Icon: HomeOutlined },
+  { key: MOBILE_MAIN_TAB_KEYS.WORKBENCH, label: '工作概览', Icon: HomeOutlined },
   { key: 'tasks', label: '任务管理', Icon: InboxOutlined },
   { key: MOBILE_MAIN_TAB_KEYS.MINE, label: '我的', Icon: UserOutlined },
 ]
@@ -250,7 +250,7 @@ export default function MobileTaskListScreen({
   const filterCount = filterSummary.length
   const layoutToggle = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO ? (
     <Button
-      className="mobile-task-layout-toggle"
+      className="mobile-list-view-trigger mobile-task-layout-toggle"
       type={activeCalendar ? 'primary' : 'default'}
       icon={activeCalendar ? <CalendarOutlined /> : <UnorderedListOutlined />}
       aria-pressed={Boolean(activeCalendar)}
@@ -394,13 +394,14 @@ export default function MobileTaskListScreen({
       : severity.tone === 'regular' ? '待处理' : severity.label
     const tagColor = history ? statusTagColor('task', task.task_status_key) : severity.tagColor
     return (
-      <WorkflowTaskCard
+      <BusinessCard
         key={task.id}
         compact
         label={`查看${getWorkflowTaskDisplayName(task)}${history ? '处理结果' : '详情'}`}
+        selected={isSelected}
         data-mobile-task-id={task.id}
         data-task-code={task.task_code || undefined}
-        className={`erp-mobile-list-item mobile-task-list-row${messageTone ? ` mobile-role-message-card mobile-role-message-card--${messageTone}` : ''}${isSelected ? ' mobile-task-list-row--selected' : ''}`}
+        className={`erp-mobile-list-item mobile-task-list-row${messageTone ? ` mobile-role-message-card mobile-role-message-card--${messageTone}` : ''}`}
         onOpen={onOpen || (() => {
           setSelectedTaskID(task.id)
           setDetailAction(null)
@@ -427,18 +428,18 @@ export default function MobileTaskListScreen({
         />
         {matchesSearchText(task.task_no, keyword) && <div className="mobile-task-list-row__meta">任务编号：<SearchMatch>{task.task_no}</SearchMatch></div>}
         {listMeta ? <div className="mobile-task-list-row__meta"><SearchMatch>{listMeta}</SearchMatch></div> : null}
-        <div className="erp-task-card__footer mobile-task-list-row__footer">
+        <BusinessCard.Footer className="mobile-task-list-row__footer">
           {renderTaskAssignee(task)}
           {!history && taskNeedsDesktop(task) ? <span>电脑办理</span> : null}
           <WorkflowTaskTiming task={task} includeKeys={['due', 'ended']} showDueRisk={blocked || severity.tone !== 'overdue'} />
-        </div>
+        </BusinessCard.Footer>
         <WorkflowTaskReason
           meta={blocked && !reason?.value ? { kind: 'blocked', value: '暂无可见说明' } : reason}
           showLabel={!blocked}
-          collapseNotes={!matchesSearchText(reason?.value, keyword)}
+          compactNote={!matchesSearchText(reason?.value, keyword)}
           waiting={waiting}
         />
-      </WorkflowTaskCard>
+      </BusinessCard>
     )
   }
   const renderTaskRow = (task) => renderTaskCard(task)
@@ -683,9 +684,9 @@ export default function MobileTaskListScreen({
         openTaskBucket({ filterKey: key })
       }
       return (
-        <section className="mobile-task-workbench" aria-label="岗位工作台">
+        <section className="mobile-task-workbench" aria-label="工作概览">
           <div className="mobile-task-workbench__actions">
-            <HorizontalScroll className="mobile-task-workbench__shortcuts erp-mobile-action-row" role="group" aria-label="工作台快捷入口">
+            <HorizontalScroll className="mobile-task-workbench__shortcuts erp-mobile-action-row" role="group" aria-label="工作概览快捷入口">
               {filterItems.filter(({ key }) => key !== MOBILE_TASK_FILTER_KEYS.OVERDUE).map(({ key, count, label }) => (
                 <button key={key} type="button" onClick={() => openBucket(key)}>
                   <span>
@@ -714,7 +715,7 @@ export default function MobileTaskListScreen({
               <button type="button" onClick={() => openBucket(MOBILE_TASK_FILTER_KEYS.ALL)}>全部任务 <RightOutlined aria-hidden="true" /></button>
             </div>
           </div>
-          <MobileTaskListContent {...listLoadingProps} label="正在加载工作台任务">
+          <MobileTaskListContent {...listLoadingProps} label="正在加载工作概览任务">
             {filteredTasks.length ? (
               <div className="mobile-task-card-list">
                 {filteredTasks.slice(0, 3).map((task) => renderTaskCard(task))}
@@ -955,12 +956,12 @@ export default function MobileTaskListScreen({
     >
       {isWorkbench && (
         <header className="mobile-task-workbench__navigation erp-mobile-action-row">
-          <div className="mobile-task-workbench__head"><h2>工作台</h2><span>{roleLabel}</span></div>
+          <div className="mobile-task-workbench__head"><h2>工作概览</h2><span>{roleLabel}</span></div>
           {summaryType && (
             <SlidingSegmented
               block
               name={`${navigationId}-workbench-view`}
-              aria-label="工作台视图"
+              aria-label="工作概览视图"
               options={WORKBENCH_VIEWS}
               value={workbenchView}
               onChange={(next) => {
@@ -1078,6 +1079,7 @@ export default function MobileTaskListScreen({
                 </HorizontalScroll>
               )}
               {isRisk && renderRiskFilters()}
+              {layoutToggle}
               {history ? (
                 <MobileTaskHistoryOptions counts={taskStatusCounts} loading={loading} options={taskHistoryOptions} onChange={onTaskListOptionsChange} sourceTypes={taskFacets.sourceTypes} count={filterCount} summary={filterSummary} onReset={resetTaskFilters} triggerRef={filterTriggerRef} />
               ) : (
@@ -1099,7 +1101,6 @@ export default function MobileTaskListScreen({
                   triggerRef={filterTriggerRef}
                 />
               )}
-              {layoutToggle}
             </div>
           )}
         </MobileTaskListToolbar>

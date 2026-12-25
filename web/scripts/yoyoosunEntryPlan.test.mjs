@@ -19,7 +19,7 @@ import {
 const repoRoot = path.resolve(import.meta.dirname, '..', '..')
 const webRoot = path.join(repoRoot, 'web')
 
-test('日常前端和客户命令使用同一入口，独立工作台与临时验证互不占用', async () => {
+test('日常前端和客户命令使用同一入口，独立控制台与临时验证互不占用', async () => {
   const ports = loadDevPorts(repoRoot)
   assert.equal(ports.web, ports.auxStart)
   assert.equal(resolveWorkbenchDevPort(ports), ports.web + 2)

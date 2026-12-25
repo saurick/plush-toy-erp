@@ -18,6 +18,9 @@ import {
   PageHeaderCard,
 } from '../business-list/BusinessListLayout.jsx'
 import { BusinessViewSwitch } from '../business-visualizations/BusinessVisualizationFrame.jsx'
+import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
+import { purchaseInvoiceAccess } from '../../utils/purchaseInvoiceAccess.mjs'
+import FinanceInvoiceChecksPanel from './FinanceInvoiceChecksPanel.jsx'
 import FinanceCreditNotesPanel from './FinanceCreditNotesPanel.jsx'
 import FinanceSourceAdjustmentsPanel from './FinanceSourceAdjustmentsPanel.jsx'
 import FinanceStatementPanel from './FinanceStatementPanel.jsx'
@@ -96,6 +99,11 @@ export default function FinanceWorkspace({ moduleKey, children }) {
               inWorkspace
               canReadReceivables={can(PermissionCode.FINANCE_RECEIVABLE_READ)}
               canReadPayables={can(PermissionCode.FINANCE_PAYABLE_READ)}
+            />
+          ) : activeView === 'invoice-checks' ? (
+            <FinanceInvoiceChecksPanel
+              key={adminAccessRequestIdentity(adminProfile)}
+              canSave={purchaseInvoiceAccess(adminProfile).save}
             />
           ) : activeView === 'source-adjustments' ? (
             <FinanceSourceAdjustmentsPanel

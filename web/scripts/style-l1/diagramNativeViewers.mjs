@@ -32,6 +32,8 @@ function Chain({ chainKey, mode, layout, direction, layers }) {
     className: 'erp-chain-design__workspace', 'data-library-visible': 'false', style: { height: 720 },
   }, React.createElement(DiagramViewer, {
     renderer: BusinessChainDesignCanvas,
+    diagramKind: 'editor',
+    notation: 'dependency',
     catalog,
     library,
     draft,
@@ -65,7 +67,7 @@ export async function measureLaneGroups(widths) {
   try {
     for (const scene of scenes) {
       const groups = []
-      for (const section of [...scene.sections, ...scene.checks]) {
+      for (const section of scene.sections) {
         let start = 0
         do {
           const row = section.rows[start]
@@ -83,12 +85,15 @@ export async function measureLaneGroups(widths) {
       for (const width of widths) {
         host.style.width = `${width}px`
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-        const boards = host.querySelectorAll('.erp-lanes__board')
+        const boards = host.querySelectorAll('.erp-lanes__board, [data-approval-stage]')
         if (boards.length !== groups.length) throw new Error(`${scene.key} 岗位泳道数量不符`)
         boards.forEach((board, index) => {
           const { key, group } = groups[index]
-          const actions = [...board.querySelectorAll('.erp-lanes__action')].filter((node) => node.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
-          if (actions.length !== group.visible.length || board.querySelectorAll('.erp-lanes__track').length !== group.lanes.length) throw new Error(`${key} 泳道动作缺失`)
+          const lanes = board.hasAttribute('data-approval-stage')
+          const actionSelector = lanes ? 'svg.erp-task-pool [data-graph-node][role="button"]' : '.erp-lanes__action'
+          const roleSelector = lanes ? 'svg.erp-task-pool > g[data-lane]' : '.erp-lanes__track'
+          const actions = [...board.querySelectorAll(actionSelector)].filter((node) => node.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+          if (actions.length !== group.visible.length || board.querySelectorAll(roleSelector).length !== group.lanes.length) throw new Error(`${key} 泳道动作缺失`)
           results.push({ key: `lane-group/${key}/${width}`, fitOnly: true, fit: measureDiagramFit(board) })
         })
       }

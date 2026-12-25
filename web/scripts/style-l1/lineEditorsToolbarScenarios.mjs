@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createOrderEntryScenarios } from './lineEntryPerformance.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { createBusinessFormPagesScenarios } from './businessFormPagesScenarios.mjs'
 import { assertEditorTableHeadersCentered, assertSharedLineTableSurface, assertSharedLineActions } from './businessFormPageAssertions.mjs'
@@ -64,7 +65,7 @@ export function createLineEditorsToolbarScenarios(deps) {
       }
       await page.route('**/rpc/quality', async (route) => {
         const { id, method, params } = route.request().postDataJSON()
-        if (!['list_quality_inspections', 'get_quality_inspection'].includes(method)) return route.fallback()
+        if (!['list_quality_worklist', 'get_quality_inspection'].includes(method)) return route.fallback()
         const data = method === 'get_quality_inspection'
           ? { quality_inspection: inspection }
           : stylePaginatedRpcData([inspection], 'quality_inspections', params)
@@ -252,5 +253,5 @@ export function createLineEditorsToolbarScenarios(deps) {
       await original.dispose()
     },
   }
-  return [...scenarios, { ...purchase, name: 'line-editor-toolbar-dark', themeMode: 'dark', deviceScaleFactor: 1 }, finance, salesMobile]
+  return [...createOrderEntryScenarios(editors, bases), ...scenarios, { ...purchase, name: 'line-editor-toolbar-dark', themeMode: 'dark', deviceScaleFactor: 1 }, finance, salesMobile]
 }

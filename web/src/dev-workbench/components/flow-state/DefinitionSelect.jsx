@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { Button } from 'antd'
+import React, { useRef, useState } from 'react'
+import { CheckOutlined } from '@ant-design/icons'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import SearchInput from '@/common/components/SearchInput'
-import FilterChip from '@/common/components/navigation/FilterChip.jsx'
-import Select from '@/common/components/select/AppSelect'
-import { DEFINITION_SELECT_CLASS_NAMES, renderDefinitionSelectOption } from './FlowStateShared.jsx'
+import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
+import ChoicePopover from '@/common/components/overlay/ChoicePopover.jsx'
 import { filterDefinitionSelectOptions } from '../../pages/devFlowDefinitionSelectOptions.mjs'
 import './definitionSelect.css'
 
@@ -15,13 +15,9 @@ const stateTypes = [
 ]
 
 export default function DefinitionSelect({ id, label, value, selectedLabel, groups, stateObjects = false, onChange }) {
-  const [open, setOpen] = useState(false)
   const [keyword, setKeyword] = useState('')
   const [scopeKey, setScopeKey] = useState('')
-  const selectRef = useRef(null)
-  const popupRef = useRef(null)
   const searchRef = useRef(null)
-  const searchFocusFrame = useRef(null)
   const types = stateObjects ? stateTypes.filter(({ key }) => groups.some((group) => group.scopeKey === key)) : []
   const options = filterDefinitionSelectOptions(groups, keyword, scopeKey)
   const count = options.reduce((total, group) => total + group.options.length, 0)
@@ -31,95 +27,49 @@ export default function DefinitionSelect({ id, label, value, selectedLabel, grou
     setKeyword('')
     setScopeKey('')
   }
-  const close = (restoreFocus = false) => {
-    if (restoreFocus) selectRef.current?.focus({ preventScroll: true })
-    setOpen(false)
-    clear()
-  }
-
-  useEffect(() => {
-    if (!open) return undefined
-    searchFocusFrame.current = window.requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true }))
-    return () => window.cancelAnimationFrame(searchFocusFrame.current)
-  }, [open])
-
-  const renderPopup = (menu) => (
-    <div
-      ref={popupRef}
-      className="erp-dev-rule-definition-popup"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget?.id !== id) close()
-      }}
-      onKeyDownCapture={(event) => {
-        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
-        const enterOptions = event.key === 'ArrowDown' && event.target === searchRef.current?.input
-        if (event.key !== 'Escape' && !enterOptions) return
-        event.preventDefault()
-        event.stopPropagation()
-        if (enterOptions) {
-          window.cancelAnimationFrame(searchFocusFrame.current)
-          selectRef.current?.focus({ preventScroll: true })
-        }
-        else close(true)
-      }}
-    >
-      <div className="erp-dev-rule-definition-popup__search">
-        <SearchInput
-          ref={searchRef}
-          aria-label={searchLabel}
-          placeholder={searchLabel}
-          value={keyword}
-          onFilter={setKeyword}
-        />
-        {types.length > 0 ? (
-          <div className="erp-filter-chip-group" role="group" aria-label="按对象类型筛选候选">
-            {[{ key: '', label: '全部' }, ...types].map(({ key, label: typeLabel }) => (
-              <FilterChip key={key} selected={scopeKey === key} onClick={() => setScopeKey(key)}>{typeLabel}</FilterChip>
-            ))}
-          </div>
-        ) : null}
-      </div>
-      {menu}
-      <div className="erp-dev-rule-definition-popup__footer">
-        <span role="status" aria-label="候选结果">{count} 项候选{selectedLabel ? ` · 当前：${selectedLabel}` : ''}</span>
-        <Button type="link" size="small" disabled={!keyword && !scopeKey} onClick={() => { clear(); searchRef.current?.focus() }}>
-          清除条件
-        </Button>
-      </div>
-    </div>
-  )
-
   return (
-    <Select
-      ref={selectRef}
-      id={id}
-      placeholder={label}
-      aria-label={label}
-      virtual={false}
-      listHeight={264}
-      popupMatchSelectWidth={false}
-      classNames={DEFINITION_SELECT_CLASS_NAMES}
-      value={value}
-      labelRender={() => selectedLabel}
-      options={options}
-      optionRender={renderDefinitionSelectOption}
-      notFoundContent={keyword || scopeKey ? '没有匹配的定义' : '当前范围内没有定义'}
-      open={open}
-      onOpenChange={(next) => {
-        if (next) setOpen(true)
-        else if (!popupRef.current?.contains(document.activeElement)) close()
-      }}
-      onInputKeyDown={(event) => {
-        if (!open) return
-        if (event.key === 'Escape') close(true)
-        if (event.key === 'Tab' && !event.shiftKey) {
-          event.preventDefault()
-          searchRef.current?.focus()
-        }
-      }}
-      onChange={onChange}
-      onSelect={() => close(true)}
-      popupRender={renderPopup}
-    />
+    <ChoicePopover
+      kind="definition"
+      triggerId={id}
+      title={label}
+      current={selectedLabel || label}
+      closeLabel={`关闭${label}`}
+      singleChoice
+      onOpenChange={(next) => { if (!next) clear() }}
+      renderControls={(dismiss) => (
+        <div className="erp-definition-tools">
+          <SearchInput ref={searchRef} aria-label={searchLabel} placeholder={searchLabel} value={keyword} onFilter={setKeyword} />
+          {types.length > 0 && (
+            <FilterChipGroup
+              aria-label="按对象类型筛选候选"
+              options={[{ value: '', label: '全部' }, ...types.map(({ key, label }) => ({ value: key, label }))]}
+              value={scopeKey}
+              onChange={setScopeKey}
+            />
+          )}
+          <div className="erp-definition-tools__actions">
+            <span role="status" aria-label="候选结果">{count} 项候选{selectedLabel ? ` · 当前：${selectedLabel}` : ''}</span>
+            {(keyword || scopeKey) && (
+              <ToolbarButton size="small" onClick={() => { clear(); searchRef.current?.focus() }}>清除条件</ToolbarButton>
+            )}
+            {selectedLabel && (
+              <ToolbarButton size="small" onClick={() => { onChange(undefined); dismiss() }}>清空选择</ToolbarButton>
+            )}
+          </div>
+        </div>
+      )}
+    >
+      {(dismiss) => options.length ? options.map((group) => (
+        <FilterChipGroup
+          key={group.key}
+          label={group.label}
+          value={value}
+          options={group.options.map(({ value, businessLabel }) => ({ value, label: businessLabel }))}
+          selectedIndicator={<CheckOutlined aria-hidden="true" />}
+          onChange={(key) => onChange(key)}
+          onSelect={dismiss}
+        />
+      )) : <span role="status">{keyword || scopeKey ? '没有匹配的定义' : '当前范围内没有定义'}</span>}
+    </ChoicePopover>
   )
 }

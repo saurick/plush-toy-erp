@@ -1,6 +1,5 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react'
-import { ReloadOutlined } from '@ant-design/icons'
-import { Button, Typography } from 'antd'
+import { Typography } from 'antd'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Loading } from '@/common/components/loading'
 import { lazyWithDynamicImportRetry } from '@/common/utils/lazyImportRetry.mjs'
@@ -9,6 +8,7 @@ import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import { ERP_DESIGN_PREVIEW_ENTRIES, erpDesignPreviewLocation, erpDesignPreviewParams } from '../config/devERPDesignPreview.mjs'
+import { DEV_UI_DESIGN_VIEWS, resolveDevUIDesignView } from '../config/devWorkspaceTools.mjs'
 
 const DevERPDesignPreview = lazyWithDynamicImportRetry(
   () => import('../components/DevERPDesignPreview.jsx')
@@ -25,18 +25,9 @@ const READING_VIEWS = [
   { key: 'rationale', label: '设计依据' },
 ]
 
-const SAMPLES_LABEL = '组件样例'
-const VIEWS = [
-  { key: 'preview', label: '可交互设计' },
-  { key: 'samples', label: SAMPLES_LABEL },
-  { key: 'specification', label: '设计规范' },
-]
+const SAMPLES_LABEL = DEV_UI_DESIGN_VIEWS.find(({ value }) => value === 'samples').label
 const READING_PARAMS = ['topic', 'chapter', 'read', 'point', 'q']
 const PREVIEW_PARAMS = ['view', 'page', 'erp', 'role', 'from', 'legalFrom']
-function viewFromParams(params) {
-  const reading = READING_VIEWS.find(({ key }) => key === params.get('view'))
-  return reading?.key ?? (params.get('page') === 'controls' ? 'samples' : 'preview')
-}
 
 export default function DevUIDesignPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -46,7 +37,7 @@ export default function DevUIDesignPage() {
   const requestedView = searchParams.get('view')
   const readingView = READING_VIEWS.find(({ key }) => key === requestedView)?.key
   const invalidView = Boolean(requestedView && requestedView !== 'preview' && !readingView)
-  const view = viewFromParams(searchParams)
+  const view = resolveDevUIDesignView(searchParams)
   const previewActive = view === 'preview'
   const previewSelection = erpDesignPreviewLocation(searchParams)
   const [previewVisited, setPreviewVisited] = useState(previewActive)
@@ -104,7 +95,7 @@ export default function DevUIDesignPage() {
   }
   const reflectPreviewLocation = (mode, path, details) => {
     const current = new URLSearchParams(window.location.search)
-    if (viewFromParams(current) === 'preview') openPreview(mode, path, details)
+    if (resolveDevUIDesignView(current) === 'preview') openPreview(mode, path, details)
   }
   const openView = (key, guide) => {
     if (key === 'samples') {
@@ -148,26 +139,15 @@ export default function DevUIDesignPage() {
             compact
             wrap
             level="primary"
-            items={VIEWS.map(({ key, label }) => ({ value: key, label }))}
+            items={DEV_UI_DESIGN_VIEWS}
             value={readingView ? 'specification' : view}
             onChange={(key) => {
               // A lazy reader can still be on screen after the URL changes.
               if (key === 'specification' && readingView) return
-              if (key !== view || key !== viewFromParams(new URLSearchParams(window.location.search))) openView(key)
+              if (key !== view || key !== resolveDevUIDesignView(new URLSearchParams(window.location.search))) openView(key)
             }}
           />
         }
-        tools={view === 'samples' && controlKey !== 'components' ? (
-          <Button
-            icon={<ReloadOutlined aria-hidden="true" />}
-            onClick={() => {
-              if (searchParams.get('controlSection') === 'columns') updateQuery({ controlSection: '' }, '', true)
-              setControlRevisions((current) => ({ ...current, [controlKey]: (current[controlKey] ?? 0) + 1 }))
-            }}
-          >
-            重置演示
-          </Button>
-        ) : null}
       />
 
       <div className="erp-dev-ui-design-preview-shell" hidden={Boolean(readingView)}>
@@ -196,7 +176,14 @@ export default function DevUIDesignPage() {
         {controlsVisited || view === 'samples' ? (
           <section className="erp-dev-ui-design-reader" aria-label={SAMPLES_LABEL} hidden={view !== 'samples'}>
             <Suspense fallback={<Loading title="正在加载组件设计" />}>
-              <DevControlStandards active={view === 'samples'} revision={controlRevisions[controlKey] ?? 0} />
+              <DevControlStandards
+                active={view === 'samples'}
+                revision={controlRevisions[controlKey] ?? 0}
+                onReset={controlKey === 'components' ? undefined : () => {
+                  if (searchParams.get('controlSection') === 'columns') updateQuery({ controlSection: '' }, '', true)
+                  setControlRevisions((current) => ({ ...current, [controlKey]: (current[controlKey] ?? 0) + 1 }))
+                }}
+              />
             </Suspense>
           </section>
         ) : null}
@@ -205,13 +192,13 @@ export default function DevUIDesignPage() {
         <Suspense fallback={readingView ? <Loading title="正在加载设计说明" /> : null}>
           {lastReading.current && (
             <DevUIDesignReading view={lastReading.current} active={Boolean(readingView)}>
-              {(guide) => (
+              {(guide, displayedView, switchSearchView) => (
                 <Segmented
                   aria-label="设计规范内容"
                   hierarchy="secondary"
                   options={READING_VIEWS.map(({ key, label }) => ({ value: key, label }))}
-                  value={lastReading.current}
-                  onChange={(key) => { if (key !== readingView) openView(key, guide) }}
+                  value={displayedView}
+                  onChange={switchSearchView ?? ((key) => { if (key !== displayedView) openView(key, guide) })}
                 />
               )}
             </DevUIDesignReading>

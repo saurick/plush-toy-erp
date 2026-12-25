@@ -1,6 +1,7 @@
 import { WorkflowTaskDiscoveryCatalog as tasks } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
 import { PermissionCode, PermissionLabel } from '../../common/consts/permissions.generated.mjs'
 import { getRoleDisplayName } from '../../erp/utils/roleKeys.mjs'
+import { businessChainRoleLabel } from './devBusinessChainNodeCatalog.mjs'
 import { buildDevBusinessChainProjection } from './devBusinessChainProjection.mjs'
 
 const chainStep = (chainKey, stepKey) => ({ chainKey, stepKey })
@@ -36,6 +37,17 @@ const assignment = {
   condition: '按冻结路线选择本厂或外发，外发时核对合同和用料。',
   sourceRefs: ['server/internal/service/jsonrpc_production_wip.go', 'server/internal/data/production_wip_repo.go'],
 }
+// The warehouse issues materials. Starting the operation is a separate production action.
+const issueMaterials = {
+  command: 'create_outsourcing_material_issue_from_order',
+  machineKey: 'fact.outsourcing',
+  verificationRuleIds: ['outsourcing-source-handoff'],
+  permissionKeys: [PermissionCode.OUTSOURCING_MATERIAL_ISSUE_CREATE],
+  input: '已确认的加工合同与待发材料',
+  result: '加工发料记录',
+  condition: '按加工合同和仓库范围核对发料，不代表工序已开工。',
+  sourceRefs: ['server/internal/biz/fulfillment_tasks.go'],
+}
 const processing = {
   route: [assignment],
   internal: [
@@ -43,7 +55,7 @@ const processing = {
     wip('IN_PROGRESS->WAITING_QUALITY'),
     wip('IN_PROGRESS->ACCEPTED'),
   ],
-  issue: [wip('PLANNED->OUTSOURCED')],
+  issue: [issueMaterials],
   return: [wip('OUTSOURCED->WAITING_QUALITY'), wip('OUTSOURCED->ACCEPTED')],
 }
 const inspection = {
@@ -140,7 +152,7 @@ export const FULFILLMENT_RELATION_REFS = Object.freeze({
     release: [production('released_production_order:posts_fact:wip_batch')],
     plan: [assignment],
     contract: [chainStep('outsourcing_to_inventory', 'outsourcing_order:posts_fact:outsourcing_issue')],
-    issue: [wip('PLANNED->OUTSOURCED')],
+    issue: [issueMaterials],
   },
   cutting_return: {
     '': [wip('OUTSOURCED->WAITING_QUALITY'), wip('OUTSOURCED->ACCEPTED')],
@@ -158,7 +170,6 @@ export const FULFILLMENT_RELATION_REFS = Object.freeze({
       production('wip_batch:requires:finished_quality'),
       quality('SUBMITTED->REJECTED'),
     ],
-    needle: inspection.inspect.slice(0, 2),
     sampling: inspection.inspect.slice(0, 2),
     customer: inspection.inspect.slice(0, 2),
     passed: [wip('WAITING_QUALITY->ACCEPTED')],
@@ -252,7 +263,10 @@ export function buildChainActionRelations(catalog, chain) {
       nodeKeys: [input.key, result.key],
       roleKeys: step.responsibility.ownerPoolKeys,
       responsibilityMode: step.responsibility.mode,
-      permissionKeys: step.responsibility.capabilityKeys,
+      // A shared fact transition may cover unrelated commands (inbound and rework).
+      permissionKeys: step.actionAccess.length
+        ? [...new Set(step.actionAccess.flatMap(({ anyOf, required }) => [...anyOf, ...required]))]
+        : step.responsibility.capabilityKeys,
       // Object filtering refers to the action's changed/result object, not an
       // upstream prerequisite belonging to a different action in the stage.
       machineKeys: changedMachines.length
@@ -390,41 +404,15 @@ export function relationMatches(action, filters = EMPTY_RELATION_FILTERS) {
   )
 }
 
-export function buildRelationFacets(catalog, actions, filters) {
-  const dimensions = {
-    role: {
-      keys: 'roleKeys',
-      label: (key) => getRoleDisplayName(key, '已配置岗位'),
-    },
-    machine: {
-      keys: 'machineKeys',
-      label: (key) =>
-        catalog.flows.find((flow) => flow.key === key)?.label || key,
-    },
-    permission: {
-      keys: 'permissionKeys',
-      label: (key) => PermissionLabel[key] || key,
-    },
+export function relationFilterLabel(catalog, actions, dimension, key) {
+  if (dimension === 'role') {
+    return actions.some((action) => action.roleKeys.includes(key))
+      ? businessChainRoleLabel(catalog, key)
+      : getRoleDisplayName(key, '未登记岗位')
   }
-  return Object.fromEntries(
-    Object.entries(dimensions).map(([dimension, { keys, label }]) => [
-      dimension,
-      unique([
-        ...actions.flatMap((action) => action[keys]),
-        filters[dimension] === 'all' ? '' : filters[dimension],
-      ]).map((key) => {
-        const count = actions.filter((action) =>
-          relationMatches(action, { ...filters, [dimension]: key })
-        ).length
-        return {
-          value: key,
-          label: label(key),
-          count,
-          disabled: count === 0 && filters[dimension] !== key,
-        }
-      }),
-    ])
-  )
+  if (dimension === 'machine') return catalog.flows.find((flow) => flow.key === key)?.label || key
+  if (dimension === 'permission') return PermissionLabel[key] || key
+  throw new Error(`Unknown relation filter: ${dimension}`)
 }
 
 export function projectFulfillmentRelations(

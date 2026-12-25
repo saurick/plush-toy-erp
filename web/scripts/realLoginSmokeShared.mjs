@@ -398,7 +398,7 @@ export async function loginAsAdmin(page, credentials, baseURL) {
 }
 
 export async function waitForAdminDashboardReady(page) {
-  await page.getByRole('heading', { name: '工作台', exact: true }).waitFor({
+  await page.getByRole('heading', { name: '工作概览', exact: true }).waitFor({
     state: 'visible',
     timeout: 15_000,
   })

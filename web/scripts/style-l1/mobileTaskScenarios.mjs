@@ -531,7 +531,7 @@ export function createMobileTaskScenarios({
         })
         await endedTask.waitFor({ state: 'visible' })
         const endedCard = page
-          .locator('.erp-task-card')
+          .locator('.erp-business-card')
           .filter({ has: endedTask })
         assert.deepEqual(
           await endedCard.locator('.erp-task-timing dt').allTextContents(),
@@ -1353,7 +1353,7 @@ export function createMobileTaskScenarios({
         })
         await expectText(processContextCard, '销售订单受理')
         await expectText(page, 'SO-L1-601')
-        assert.equal(await processContextCard.getByRole('button', { name: '查看流程详情', exact: true }).getAttribute('aria-expanded'), 'false')
+        await processContextCard.getByRole('region', { name: '流程详情', exact: true }).waitFor()
         await expectText(processContextCard, '办理中')
         const mobileTaskEventTrail = page.getByTestId(
           'workflow-task-event-trail'
@@ -1363,7 +1363,7 @@ export function createMobileTaskScenarios({
           timeout: 10_000,
         })
         await expectText(mobileTaskEventTrail, '本任务处理记录')
-        await mobileTaskEventTrail.getByRole('button', { name: '展开记录', exact: true }).click()
+        await mobileTaskEventTrail.locator('.workflow-task-event-trail__body').first().waitFor()
         await expectText(mobileTaskEventTrail, '任务已创建')
         assert.equal(
           await mobileTaskEventTrail.locator('dl').count(),
@@ -2787,7 +2787,7 @@ export function createMobileTaskScenarios({
         assert.equal(
           await page.locator('[data-testid^="mobile-role-nav-"]').count(),
           3,
-          '无进度权限的账号保留工作台、任务管理、我的三个入口；审批仍位于任务内'
+          '无进度权限的账号保留工作概览、任务管理、我的三个入口；审批仍位于任务内'
         )
         const roleTaskViewRequests = []
         const captureRoleTaskViewRequest = (request) => {

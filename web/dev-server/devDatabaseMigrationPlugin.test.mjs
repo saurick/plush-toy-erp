@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { runLocalMigrationWorkflow } from '../../scripts/local-migration-workflow.mjs'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -201,6 +202,10 @@ test('database migration output parser keeps low-level confirmations server-side
 `
   assert.throws(() => parseMigrationPlanOutput(planOutput), /incomplete/u)
   const plan = parseMigrationPlanOutput(`[migration] data_audit=passed writes=0\n${planOutput}`)
+  assert.equal(plan.automatic, false)
+  const reviewed = `[migration] data_audit=passed writes=0\n${planOutput}`
+  assert.equal(parseMigrationPlanOutput(`[migration] execution=automatic\n${reviewed}`).automatic, true)
+  assert.equal(parseMigrationPlanOutput(`[migration] execution=review\n[migration] execution=automatic\n${reviewed}`).automatic, false)
   assert.equal(plan.applyConfirmation, 'APPLY_DEV_MIGRATIONS:plan-proof')
   assert.match(plan.outputHash, /^[a-f0-9]{64}$/u)
 })
@@ -1489,7 +1494,7 @@ test('LAN remains read only during recovery and local writes stop after recovery
   assert.equal(detail.statusCode, 200)
   assert.equal(JSON.parse(detail.body).operation.id, operationId)
   assert.equal((await requestMiddleware(middleware, lan)).statusCode, 403)
-  for (const action of ['prepare', 'execute', 'restart']) {
+  for (const action of ['prepare', 'upgrade', 'execute', 'restart']) {
     const response = await requestMiddleware(middleware, {
       ...lan,
       url: DEV_DATABASE_MIGRATION_ACTION_API_PATH,
@@ -1591,4 +1596,81 @@ test('a verified daily version can restart while an unfinished candidate has pen
     calls.some((value) => value.startsWith('apply:')),
     false
   )
+})
+
+test('shared-dev upgrade holds one operation through rehearsal, application and recovery', async (t) => {
+  for (const scenario of ['automatic', 'manual', 'prepare', 'drift', 'unknown', 'unwritten']) {
+    const { root, store } = createProject(t)
+    const calls = []
+    const deps = dependencies(calls)
+    const plan = deps.plan
+    deps.plan = async (...args) => ({ ...await plan(...args), automatic: scenario !== 'manual' })
+    const source = deps.sourceIdentity
+    if (scenario === 'drift') deps.sourceIdentity = async () => calls.includes('stop') ? { fingerprint: 'f'.repeat(64) } : source()
+    if (['unknown', 'unwritten'].includes(scenario)) deps.apply = async () => {
+      calls.push('apply:attempt')
+      const error = new Error('connection lost')
+      if (scenario === 'unwritten') error.diagnostic = '[migration-summary] result=failed writes=0 apply=attempted_once auto_retry=false'
+      throw error
+    }
+    deps.restorePrevious = async () => {
+      calls.push('restore-previous')
+      return deps.runtime()
+    }
+    const service = createDevDatabaseMigrationService({
+      projectRoot: root, apiOrigin: 'http://127.0.0.1:8300', operationStore: store, dependencies: deps,
+    })
+    const action = scenario === 'prepare' ? 'prepare' : 'upgrade'
+    const request = validateDevDatabaseMigrationAction({ action, idempotencyKey: PREPARE_KEY.replace('prepare', action) })
+    const { operation } = await service.act(request)
+    const result = await waitForOperation(service, operation.id, ['ready', 'passed', 'blocked', 'failed', 'not_proven'])
+    assert.equal((await service.act(request)).accepted, false)
+    assert.equal(result.status, { automatic: 'passed', prepare: 'ready', manual: 'ready', drift: 'blocked', unknown: 'not_proven', unwritten: 'blocked' }[scenario])
+    assert.equal(calls.filter((call) => call.startsWith('apply:')).length, ['automatic', 'unknown', 'unwritten'].includes(scenario) ? 1 : 0)
+    assert.equal(calls.includes('restore-previous'), ['drift', 'unwritten'].includes(scenario))
+    assert.equal(result.plan.execution, result.status === 'ready' ? 'review' : 'automatic')
+    if (['drift', 'unwritten'].includes(scenario)) assert.equal(result.readback.previousRestored, true)
+    if (scenario === 'unknown') {
+      assert.equal(calls.includes('maintenance:false'), false)
+      const another = await service.act({ ...request, idempotencyKey: request.idempotencyKey.replace('11111111', '22222222') })
+      await waitForOperation(service, another.operation.id, ['blocked'])
+      assert.equal(calls.filter((call) => call.startsWith('apply:')).length, 1)
+    }
+    if (result.status === 'ready') {
+      assert.ok(result.confirmationPrompt)
+      assert.equal(calls.includes('stop'), false)
+    } else if (scenario === 'automatic') {
+      assert.equal(result.readback.pendingFiles, 0)
+      assert.equal(result.readback.runtime.available, true)
+      assert.equal(result.confirmationPrompt, null)
+      assert.ok(result.events.some((event) => event.message.includes('自动执行')))
+      assert.equal(calls.filter((call) => call.startsWith('backup:')).length, 2)
+      assert.equal(calls.filter((call) => call.startsWith('restart:')).length, 1)
+    }
+  }
+  assert.throws(() => validateDevDatabaseMigrationAction({ action: 'upgrade', idempotencyKey: PREPARE_KEY }))
+})
+
+test('CLI and local service complete an eligible upgrade without a confirmation or an extra apply', async (t) => {
+  const { root, store } = createProject(t)
+  const calls = []
+  const deps = dependencies(calls)
+  const plan = deps.plan
+  deps.plan = async (...args) => ({ ...await plan(...args), automatic: true })
+  const service = createDevDatabaseMigrationService({ projectRoot: root, operationStore: store, dependencies: deps })
+  let log = ''
+  const run = () => runLocalMigrationWorkflow({
+    service, environment: {}, interactive: false,
+    output: { write: (part) => { log += part } },
+    waitOptions: { pollIntervalMs: 5, timeoutMs: 3000 },
+  })
+  const result = await run()
+  assert.equal(result.status, 'passed')
+  assert.equal(result.plan.execution, 'automatic')
+  assert.equal(service.readOperation(result.id).readback.pendingFiles, 0)
+  assert.match(log, /result=passed writes=committed apply=executed_once/u)
+  assert.doesNotMatch(log, /MIGRATE_OPERATION_CONFIRM|action_required/u)
+  await run()
+  assert.match(log, /result=up_to_date writes=0 apply=skipped/u)
+  assert.equal(calls.filter((name) => name.startsWith('apply:')).length, 1)
 })

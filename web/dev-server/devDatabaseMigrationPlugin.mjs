@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { unresolvedDatabaseMigrationOperation } from '../src/dev-workbench/config/devDatabaseMigration.mjs'
 import path from 'node:path'
 import { LocalRuntimePreflightError } from '../../scripts/local-runtime-preflight.mjs'
 import { WORKSPACE_RUNTIME_SOURCE_CHANGED_CODE } from '../../scripts/local-runtime-bundle.mjs'
@@ -49,7 +50,7 @@ const OPERATION_PATH_PATTERN = new RegExp(
 const OPERATION_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 const IDEMPOTENCY_PATTERN =
-  /^database-migration:(?:prepare|restart):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
+  /^database-migration:(?:prepare|upgrade|restart):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
 const MAX_REQUEST_BYTES = 16 * 1024
 const TOOL_CHECK_KEYS = new Set([
   'container_runtime',
@@ -87,16 +88,16 @@ export function validateDevDatabaseMigrationAction(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('database migration action is invalid')
   }
-  if (value.action === 'prepare') {
+  if (value.action === 'prepare' || value.action === 'upgrade') {
     assertExactKeys(value, ['action', 'idempotencyKey'], 'prepare action')
-    if (!IDEMPOTENCY_PATTERN.test(String(value.idempotencyKey || ''))) {
+    if (!IDEMPOTENCY_PATTERN.test(String(value.idempotencyKey || '')) || !value.idempotencyKey.startsWith(`database-migration:${value.action}:`)) {
       throw new Error('prepare idempotency key is invalid')
     }
     return value
   }
   if (value.action === 'restart') {
     assertExactKeys(value, ['action', 'idempotencyKey'], 'restart action')
-    if (!IDEMPOTENCY_PATTERN.test(String(value.idempotencyKey || ''))) {
+    if (!IDEMPOTENCY_PATTERN.test(String(value.idempotencyKey || '')) || !value.idempotencyKey.startsWith(`database-migration:${value.action}:`)) {
       throw new Error('restart idempotency key is invalid')
     }
     return value
@@ -377,6 +378,14 @@ function logFailure(label, error) {
   )
 }
 
+function requireRehearsedVersions(backup, target) {
+  if (backup?.restoreVerified !== true ||
+      String(backup.migrationBefore ?? '') !== target.currentVersion ||
+      String(backup.migrationAfter ?? '') !== target.latestVersion) {
+    throw new DatabaseMigrationActionError('备份恢复版本与本次迁移不一致', { code: 'backup_restore_failed' })
+  }
+}
+
 function confirmationPrompt(operationId, latestVersion) {
   return `升级共享开发库:${latestVersion}:${operationId}`
 }
@@ -447,7 +456,8 @@ export function createDevDatabaseMigrationService({
               : previous.status === 'preparing'
                 ? `${previous.message.replace(/^正在/u, '')}未完成，操作已停止`
                 : failureReadback?.noWritesProven
-                  ? '升级已停止，已确认本次未写入原库'
+                  ? '升级已停止，已确认本次未写入原库' + (failureReadback.previousRestored === undefined
+                      ? '' : failureReadback.previousRestored ? '，原服务已恢复' : '，原服务恢复未通过')
                 : '操作被安全停止',
       readback: failureReadback
         ? { ...previous.readback, ...failureReadback }
@@ -457,7 +467,8 @@ export function createDevDatabaseMigrationService({
     })
   }
 
-  const runPrepare = async (operationId) => {
+  const runPrepare = async (operationId, upgrade) => {
+    let executing = false
     let failureCode = 'migration_workspace_check_failed'
     let auditReadback
     const progress = (message, readback) =>
@@ -497,6 +508,9 @@ export function createDevDatabaseMigrationService({
         source,
         now: now().toISOString(),
       })
+      if (!Number.isSafeInteger(initialTarget.pendingFiles) || initialTarget.pendingFiles < 0) {
+        throw new DatabaseMigrationActionError('待迁移数量无效，请重新核对目标')
+      }
       if (initialTarget.pendingFiles === 0) {
         failureCode = 'migration_runtime_check_failed'
         const readback = {
@@ -525,6 +539,10 @@ export function createDevDatabaseMigrationService({
           now: now().toISOString(),
         })
         return
+      }
+      // An earlier ambiguous commit cannot be resolved by another automatic request.
+      if (upgrade && unresolvedDatabaseMigrationOperation({ operations: listDatabaseMigrationOperations(store) })) {
+        throw new DatabaseMigrationActionError('上次迁移结果尚未证明，请先只读核对原操作和数据库版本')
       }
       failureCode = 'migration_tool_unavailable'
       progress('正在检查迁移准备工具')
@@ -568,6 +586,7 @@ export function createDevDatabaseMigrationService({
       const finalTarget = await runtime.status()
       if (
         finalTarget.key !== initialTarget.key ||
+        finalTarget.safeTarget !== initialTarget.safeTarget ||
         finalTarget.currentVersion !== initialTarget.currentVersion ||
         finalTarget.latestVersion !== initialTarget.latestVersion ||
         finalTarget.pendingFiles !== initialTarget.pendingFiles ||
@@ -578,16 +597,18 @@ export function createDevDatabaseMigrationService({
           { code: 'database_state_changed' }
         )
       }
-      const prompt = confirmationPrompt(
-        operationId,
-        initialTarget.latestVersion
-      )
+      requireRehearsedVersions(backup, initialTarget)
+      const automatic = upgrade && plan.automatic === true
+      const prompt = automatic ? null : confirmationPrompt(operationId, initialTarget.latestVersion)
       transitionDatabaseMigrationOperation(store, operationId, {
         status: 'ready',
-        message: '升级计划、真实备份和隔离恢复验证已完成',
+        message: automatic
+          ? '备份与隔离恢复已验证，常规结构变更将自动执行'
+          : upgrade ? '迁移涉及数据变更或超出自动范围，须先审查计划' : '升级计划、真实备份和隔离恢复验证已完成',
         target: normalizeTarget(initialTarget),
         source,
         plan: {
+          execution: automatic ? 'automatic' : 'review',
           hash: plan.outputHash,
           preparedAt: now().toISOString(),
         },
@@ -602,10 +623,20 @@ export function createDevDatabaseMigrationService({
         },
         now: now().toISOString(),
       })
+      if (automatic) {
+        // Hand off the same lock and fixed plan. Only runExecute releases it.
+        transitionDatabaseMigrationOperation(store, operationId, {
+          status: 'applying',
+          message: '常规升级自动执行，正在复核目标与恢复点',
+          now: now().toISOString(),
+        })
+        executing = true
+        return runExecute(operationId)
+      }
     } catch (error) {
       transitionFailure(operationId, error, 'blocked', failureCode, auditReadback)
     } finally {
-      releaseDatabaseMigrationExecutionLock(store, operationId)
+      if (!executing) releaseDatabaseMigrationExecutionLock(store, operationId)
     }
   }
 
@@ -613,6 +644,7 @@ export function createDevDatabaseMigrationService({
     let applyStarted = false
     let noWritesProven = false
     let maintenanceEntered = false
+    let serviceStopped = false
     try {
       const operation = readDatabaseMigrationOperation(store, operationId)
       const source = await runtime.sourceIdentity()
@@ -628,6 +660,7 @@ export function createDevDatabaseMigrationService({
       const before = await runtime.status()
       if (
         before.key !== 'shared-dev' ||
+        before.safeTarget !== operation.target?.safeTarget ||
         before.currentVersion !== operation.target?.currentVersion ||
         before.latestVersion !== operation.target?.latestVersion ||
         before.pendingFiles !== operation.target?.pendingFiles ||
@@ -647,15 +680,17 @@ export function createDevDatabaseMigrationService({
           { code: 'backup_restore_failed' }
         )
       }
-      // The confirmation is consumed before entering maintenance. A new backup
+      // The plan is consumed before entering maintenance. A new backup
       // is required because normal business writes can continue after prepare.
       await runtime.maintenance(true)
       maintenanceEntered = true
       await runtime.stopRuntime(operationId)
+      serviceStopped = true
       const finalBackup = await runtime.backup(operationId, before)
+      requireRehearsedVersions(finalBackup, before)
       transitionDatabaseMigrationOperation(store, operationId, {
         status: 'applying',
-        message: '停服后的恢复点已验证，正在执行已确认的迁移',
+        message: '停服后的恢复点已验证，正在执行本次迁移',
         backup: finalBackup,
         now: now().toISOString(),
       })
@@ -680,6 +715,8 @@ export function createDevDatabaseMigrationService({
       }
       const after = await runtime.status()
       if (
+        after.key !== 'shared-dev' ||
+        after.safeTarget !== operation.target.safeTarget ||
         after.currentVersion !== operation.target.latestVersion ||
         after.latestVersion !== operation.target.latestVersion ||
         after.pendingFiles !== 0
@@ -708,6 +745,10 @@ export function createDevDatabaseMigrationService({
         operationId,
         operation.backup.bundleId
       )
+      if (!runtimeReadback?.available || runtimeReadback.health?.status !== 'passed' ||
+          runtimeReadback.ready?.status !== 'passed') {
+        throw new DatabaseMigrationActionError('数据库已升级，后端健康或就绪检查未通过')
+      }
       await reportRuntimeReady(after, runtimeReadback)
       transitionDatabaseMigrationOperation(store, operationId, {
         status: 'passed',
@@ -745,12 +786,17 @@ export function createDevDatabaseMigrationService({
         // explicit restart first proves a compatible fixed database version.
         maintenanceEntered = false
       }
-      if (!applyStarted || noWritesProven) {
-        // Only a previously verified artifact matching the live database may
-        // restore service. There is no automatic apply or database rollback.
-        await runtime
-          .restorePrevious?.(operationId)
-          .catch((restoreError) => logFailure(operationId, restoreError))
+      let previousRestored
+      if (serviceStopped && !maintenanceEntered && (!applyStarted || noWritesProven)) {
+        // Only a compatible, previously verified artifact may resume service.
+        previousRestored = false
+        try {
+          const previous = await runtime.restorePrevious?.(operationId)
+          previousRestored = previous?.available === true &&
+            previous.health?.status === 'passed' && previous.ready?.status === 'passed'
+        } catch (restoreError) {
+          logFailure(operationId, restoreError)
+        }
       }
       transitionFailure(
         operationId,
@@ -760,6 +806,7 @@ export function createDevDatabaseMigrationService({
         {
           applyStarted,
           noWritesProven: !applyStarted || noWritesProven,
+          previousRestored,
         }
       )
     } finally {
@@ -881,7 +928,7 @@ export function createDevDatabaseMigrationService({
           targetKey: 'shared-dev',
           arbitraryTargetAccepted: false,
           arbitraryCommandAccepted: false,
-          automaticApply: false,
+          automaticApply: 'verified-structure',
           automaticRetry: false,
           productionSupported: false,
         },
@@ -893,7 +940,7 @@ export function createDevDatabaseMigrationService({
       )
     },
     async act(action) {
-      if (action.action === 'prepare') {
+      if (action.action === 'prepare' || action.action === 'upgrade') {
         const created = createOrReuseDatabaseMigrationOperation(store, {
           idempotencyKey: action.idempotencyKey,
           kind: 'migration',
@@ -920,7 +967,7 @@ export function createDevDatabaseMigrationService({
                 })
               }
             }
-            runPrepare(created.operation.id).catch((error) =>
+            runPrepare(created.operation.id, action.action === 'upgrade').catch((error) =>
               logFailure('prepare-background', error)
             )
           } catch (error) {
@@ -942,7 +989,7 @@ export function createDevDatabaseMigrationService({
         )
         if (
           operation.status !== 'ready' ||
-          operation.confirmationPrompt !== action.confirmation
+          !operation.confirmationPrompt || operation.confirmationPrompt !== action.confirmation
         ) {
           throw new DatabaseMigrationActionError(
             '确认文本或操作状态与当前不可变计划不一致'
@@ -1071,9 +1118,12 @@ export function createDevDatabaseMigrationMiddleware({
         request.method === 'GET' &&
         requestPath === DEV_DATABASE_MIGRATION_SUMMARY_API_PATH
       ) {
+        const summary = await migrationService.summary()
+        const readOnly = !canRecover()
         sendJson(response, 200, {
-          ...(await migrationService.summary()),
-          readOnly: !canRecover(),
+          ...summary,
+          boundary: readOnly ? { ...summary.boundary, automaticApply: false } : summary.boundary,
+          readOnly,
         })
         return
       }

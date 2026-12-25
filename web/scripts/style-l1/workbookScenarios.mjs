@@ -232,14 +232,14 @@ export function createWorkbookScenarios({
       name: 'bom-workbook-usage',
       path: '/erp/purchase/material-bom',
       beforeNavigate: async (page) => {
-        const version = {
-          id: 1,
+        const versions = Array.from({ length: 301 }, (_, index) => ({
+          id: 301 - index,
           product_id: 1,
-          version: 'V1',
-          status: 'ACTIVE',
+          version: `V${301 - index}`,
+          status: 'DRAFT',
           edit_version: 2,
           item_count: 1,
-        }
+        }))
         await page.route('**/rpc/bom', async (route) => {
           const { id, method, params } = route.request().postDataJSON()
           const reply = (data) =>
@@ -248,32 +248,48 @@ export function createWorkbookScenarios({
             })
           if (method === 'list_bom_versions')
             { return reply(
-              stylePaginatedRpcData([version], 'bom_versions', params)
+              stylePaginatedRpcData(versions, 'bom_versions', params)
             ) }
-          if (method === 'get_bom_version')
-            { return reply({
-              bom_version: {
-                ...version,
-                items: [
-                  {
-                    id: 1,
-                    bom_header_id: 1,
-                    material_id: 1,
-                    quantity: '2.5',
-                    unit_id: 1,
-                    loss_rate: '0',
-                  },
-                ],
-              },
-            }) }
+          if (method === 'export_bom_usage') {
+            return reply({
+              total: versions.length,
+              bom_versions: versions,
+              bom_items: versions.map(({ id }) => ({
+                id,
+                bom_header_id: id,
+                material_id: 1,
+                unit_id: 1,
+                quantity: '2.5',
+                loss_rate: '0',
+                note: `行${id}`,
+              })).reverse(),
+              products: [{ id: 1, code: 'P1', name: '样品', style_no: 'S1' }],
+              materials: [{ id: 1, code: 'M1', name: '面料', spec: '白色' }],
+              units: [{ id: 1, name: '米' }],
+            })
+          }
           return route.fallback()
         })
       },
       verify: async (page) => {
-        await page.getByText('V1', { exact: true }).first().waitFor()
+        await page.getByText('V301', { exact: true }).first().waitFor()
+        await waitForFiniteAnimations(page)
+        const reads = []
+        page.on('request', (request) => {
+          if (!/\/rpc\/(bom|master_data|masterdata)$/u.test(request.url())) return
+          const { method, params } = request.postDataJSON()
+          reads.push([method, params])
+        })
         await menu(page, '导出用料明细')
         const [sheet] = await download(page, '下载 Excel')
+        assert.deepEqual(reads.map(([method]) => method), ['export_bom_usage'])
+        assert.equal(reads[0][1].lifecycle_scope, 'current')
         assert.equal(sheet.name, '用料明细')
+        assert.equal(sheet.rows.length, 302)
+        assert.deepEqual(sheet.rows[1].values.slice(0, 3), ['P1 样品 S1', 'V301', '草稿'])
+        assert.deepEqual(sheet.rows[1].values.slice(4, 7), ['M1', '面料', '白色'])
+        assert.equal(sheet.rows[1].values[8], '米')
+        assert.equal(sheet.rows[301].values[12], '行1')
         assert.deepEqual(sheet.rows[1].values.slice(9, 11), ['2.5', '0'])
       },
     },

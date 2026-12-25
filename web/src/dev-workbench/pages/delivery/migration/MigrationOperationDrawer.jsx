@@ -1,5 +1,5 @@
 import { Alert, Descriptions, List, Space, Typography } from 'antd'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import {
   StatusTag,
   operationUpdateAction,
@@ -20,7 +20,7 @@ export function MigrationOperationDrawer({
   setOperationDetail,
 }) {
   return (
-    <Drawer
+    <AppPanel
       title="数据库迁移 Operation"
       open={Boolean(operationDetail)}
       width={640}
@@ -166,6 +166,6 @@ export function MigrationOperationDrawer({
           />
         </Space>
       ) : null}
-    </Drawer>
+    </AppPanel>
   )
 }

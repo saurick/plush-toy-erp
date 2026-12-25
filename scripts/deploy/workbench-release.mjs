@@ -19,13 +19,13 @@ function run(command, args, options = {}) {
   try {
     return execFileSync(command, args, { encoding: 'utf8', timeout: 600_000,
       maxBuffer: 4 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], ...options }).trim()
-  } catch { throw new Error(`工作台发布步骤执行失败：${path.basename(command)}`) }
+  } catch { throw new Error(`控制台发布步骤执行失败：${path.basename(command)}`) }
 }
 
 function assertHost() {
   const addresses = Object.values(os.networkInterfaces()).flat().map((item) => item.address)
   if (process.platform !== 'linux' || os.hostname().split('.')[0] !== target.hostname ||
-    !addresses.includes(target.bindAddress) || process.getuid?.() !== 0) throw new Error('当前主机不匹配登记的独立工作台目标')
+    !addresses.includes(target.bindAddress) || process.getuid?.() !== 0) throw new Error('当前主机不匹配登记的独立控制台目标')
 }
 
 async function assertPlainDirectory(directory) {
@@ -41,10 +41,10 @@ export async function inspectWorkbenchState(releaseRoot) {
   if (top.some((name) => !['dev-workbench', 'dev-customer-config-operations', 'qa', 'playwright'].includes(name))) throw new Error('存在未确认归属的 output，保留现场')
   const entries = await inventoryWorkbench(output, { state: true })
   for (const entry of entries) {
-    if (/(?:^|\/)(?:[^/]*[.-])?lock(?:[./-]|$)/iu.test(entry.path)) throw new Error('存在执行锁，工作台不能切换')
+    if (/(?:^|\/)(?:[^/]*[.-])?lock(?:[./-]|$)/iu.test(entry.path)) throw new Error('存在执行锁，控制台不能切换')
     if (/(?:^|\/)operations\/[^/]+\.json$/u.test(entry.path)) {
       const operation = JSON.parse(await readFile(path.join(output, entry.path), 'utf8'))
-      if (!TERMINAL.has(operation.status)) throw new Error('存在未结束或未知操作，工作台不能切换')
+      if (!TERMINAL.has(operation.status)) throw new Error('存在未结束或未知操作，控制台不能切换')
     }
   }
   return entries
@@ -103,7 +103,7 @@ const runtime = {
       } catch { /* Bounded readback during service startup, never a write retry. */ }
       await new Promise((resolve) => setTimeout(resolve, 500))
     }
-    throw new Error('独立工作台健康读取失败')
+    throw new Error('独立控制台健康读取失败')
   },
   httpsCheck: checkWorkbenchHttpsBoundary,
 }
@@ -151,7 +151,7 @@ export async function activateWorkbench({ input: requestedInput, root: requested
   try {
     await writeFile(path.join(marker, 'owner.json'), JSON.stringify({ id, pid: process.pid }), { flag: 'wx', mode: 0o600 })
     const health = await services.health()
-    if (health.maintenance !== true || health.activeWrites !== 0) throw new Error('工作台未静止或仍有写请求；本次未停服')
+    if (health.maintenance !== true || health.activeWrites !== 0) throw new Error('控制台未静止或仍有写请求；本次未停服')
     await inspectWorkbenchState(previous)
     // Pre-copy and verify immutable inputs while reads stay available.
     stage = 'candidate-copy'
@@ -242,9 +242,9 @@ export async function main(args = process.argv.slice(2)) {
     const key = rest[i]
     if (key === '--execute') { if (options.execute) throw new Error('重复执行参数'); options.execute = true }
     else if (['--input', '--release', '--artifact'].includes(key) && rest[i + 1] && !Object.hasOwn(options, key)) options[key] = rest[++i]
-    else throw new Error('工作台发布参数无效')
+    else throw new Error('控制台发布参数无效')
   }
-  if (!['seal', 'verify', 'deploy', 'activate', 'rollback'].includes(command)) throw new Error('工作台发布动作无效')
+  if (!['seal', 'verify', 'deploy', 'activate', 'rollback'].includes(command)) throw new Error('控制台发布动作无效')
   if (command === 'rollback') {
     if (!RELEASE_KEY.test(options['--release'] || '') || options['--input'] || options['--artifact']) throw new Error('回滚版本必须为精确 release key')
     if (!options.execute) return { target: target.key, release: options['--release'], remoteWrites: false }

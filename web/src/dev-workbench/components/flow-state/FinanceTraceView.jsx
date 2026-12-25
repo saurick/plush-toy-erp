@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Button, Space } from 'antd'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE } from '@/common/utils/pagination.mjs'
 import SearchInput from '@/common/components/SearchInput'
 import AppPagination from '@/common/components/pagination/AppPagination'
 
@@ -11,11 +14,13 @@ import {
   listFinanceCreditNotes,
   listFinanceSourceAdjustments,
 } from '@/common/api/financeReadApi.mjs'
+import { DevPageRefresh } from '../DevPageHeader.jsx'
 import { paymentStatusLabel } from '@/erp/components/finance/financePaymentPresentation.jsx'
 import {
   WorkbenchEmpty,
   WorkbenchNotice,
   WorkbenchSection,
+  WorkbenchSurface,
   WorkbenchToolbar,
 } from '../WorkbenchPattern.jsx'
 import {
@@ -93,6 +98,7 @@ function RecordTable({
   rows,
   rowKey = (row) => row.id,
   selectedID,
+  onOpen,
 }) {
   return (
     <div className="erp-dev-finance__table">
@@ -109,7 +115,10 @@ function RecordTable({
         <tbody>
           {rows.map((row) => (
             <React.Fragment key={rowKey(row)}>
-              <tr data-selected={row.id === selectedID || undefined}>
+              <tr
+                data-selected={row.id === selectedID || undefined}
+                {...(onOpen && recordRowAction((trigger) => onOpen(row, trigger)))}
+              >
                 {columns.map((column) => (
                   <td key={column.key}>{column.render(row)}</td>
                 ))}
@@ -131,6 +140,7 @@ const pageValidators = Object.fromEntries(
 
 function PagedRecords({
   title,
+  primary = false,
   description,
   api,
   params,
@@ -139,12 +149,15 @@ function PagedRecords({
   rowKey,
   emptyText,
   selectedID,
+  onOpen,
+  pageSize = PAGE_SIZE,
+  onPageSizeChange,
   children,
 }) {
   const [page, setPage] = useState(1)
   const read = useFinanceRead(
     api,
-    { ...params, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE },
+    { ...params, limit: pageSize, offset: (page - 1) * pageSize },
     pageValidators[field]
   )
   const { data } = read
@@ -154,11 +167,11 @@ function PagedRecords({
       description={description}
       flat
       footer={read.data ? `读取于 ${financeTime(read.at)}` : undefined}
-      tools={
-        <Button onClick={read.retry} disabled={read.loading}>
-          刷新
-        </Button>
-      }
+      tools={primary ? (
+        <DevPageRefresh label="刷新账款记录" loading={read.loading} onClick={read.retry} />
+      ) : (
+        <ToolbarButton onClick={read.retry} disabled={read.loading}>刷新</ToolbarButton>
+      )}
     >
       <ReadStatus read={read} />
       {data && !read.error && !read.loading ? (
@@ -169,19 +182,22 @@ function PagedRecords({
               rows={data.rows}
               rowKey={rowKey}
               selectedID={selectedID}
+              onOpen={onOpen}
             />
           ) : (
             <WorkbenchEmpty title={page > 1 ? '当前页已无记录' : emptyText} />
           )}
-          {data.total > PAGE_SIZE || page > 1 ? (
+          {onPageSizeChange || data.total > pageSize || page > 1 ? (
             <div className="erp-dev-finance__pagination">
               <AppPagination
-                current={page}
-                pageSize={PAGE_SIZE}
-                total={data.total}
-                showSizeChanger={false}
-                onChange={setPage}
-                showTotal={(total) => `共 ${total} 条`}
+                {...(onPageSizeChange ? createBusinessTablePagination({
+                  pagination: { current: page, pageSize },
+                  total: data.total,
+                  onChange: (current, size) => {
+                    setPage(current)
+                    onPageSizeChange(size)
+                  },
+                }) : { current: page, pageSize, total: data.total, onChange: setPage })}
               />
             </div>
           ) : null}
@@ -234,6 +250,7 @@ function FactRelations({ fact }) {
         api={listFinancePayments}
         params={params}
         field="payments"
+        onOpen={setPayment}
         emptyText="未查到与此账款关联的收付款"
         columns={[
           ...paymentColumns,
@@ -252,15 +269,6 @@ function FactRelations({ fact }) {
                     ) : null}
                   </div>
                 )),
-          },
-          {
-            key: 'refunds',
-            label: '关联退款',
-            render: (row) => (
-              <Button type="link" onClick={() => setPayment(row)}>
-                查看退款
-              </Button>
-            ),
           },
         ]}
       >
@@ -397,10 +405,10 @@ function SelectedFact({ id, onClear, focusOnOpen = true }) {
         }
         tools={
           <Space>
-            <Button onClick={read.retry} disabled={read.loading}>
+            <ToolbarButton onClick={read.retry} disabled={read.loading}>
               刷新详情
-            </Button>
-            <Button onClick={onClear}>关闭详情</Button>
+            </ToolbarButton>
+            <ToolbarButton onClick={onClear}>关闭详情</ToolbarButton>
           </Space>
         }
       >
@@ -431,10 +439,11 @@ export default function FinanceTraceView({
     selectedButton.current?.focus({ preventScroll: true })
   }
   const [keyword, setKeyword] = useState('')
+  const [pageSize, setPageSize] = useState(DEFAULT_BUSINESS_PAGE_SIZE)
   const [searchRevision, setSearchRevision] = useState(0)
   return (
     <div className="erp-dev-finance" data-finance-trace>
-      <WorkbenchToolbar>
+      <WorkbenchToolbar surface>
         <SearchInput
           className="erp-dev-finance__search"
           aria-label="查询财务记录"
@@ -453,72 +462,71 @@ export default function FinanceTraceView({
         />
         <span>当前登录环境 · 按读取权限展示</span>
       </WorkbenchToolbar>
-      <PagedRecords
-        key={`${keyword}:${searchRevision}`}
-        title="账款记录"
-        api={listFinanceFacts}
-        params={{ keyword }}
-        field="finance_facts"
-        emptyText={keyword ? '没有匹配的账款' : '当前权限范围内没有账款'}
-        selectedID={factID}
-        columns={[
-          {
-            key: 'no',
-            label: '账款',
-            render: (row) => (
-              <Button
-                type="link"
-                onClick={(event) => {
-                  selectedButton.current = event.currentTarget
-                  onSelectFact(row.id)
-                }}
-              >
-                {row.fact_no || `记录 ${row.id}`}
-              </Button>
-            ),
-          },
-          {
-            key: 'type',
-            label: '类型 / 状态',
-            render: (row) => (
-              <>
-                {FINANCE_FACT_LABELS[row.fact_type] || '类型待核对'}
-                <small>{financeStatus(row.status)}</small>
-              </>
-            ),
-          },
-          {
-            key: 'source',
-            label: '来源单据',
-            render: (row) =>
-              row.source_no ||
-              (row.source_id ? `来源 #${row.source_id}` : '未关联来源'),
-          },
-          {
-            key: 'amount',
-            label: '原账金额',
-            render: (row) => financeAmount(row.amount, row.currency),
-          },
-          {
-            key: 'balance',
-            label: '未核销余额',
-            render: (row) =>
-              financeAmount(row.outstanding_amount, row.currency),
-          },
-        ]}
-      />
-      {factID ? (
-        <SelectedFact
-          key={factID}
-          id={factID}
-          onClear={clearFact}
+      <WorkbenchSurface className="erp-workbench-stack">
+        <PagedRecords
+          key={`${keyword}:${searchRevision}`}
+          primary
+          title="账款记录"
+          api={listFinanceFacts}
+          params={{ keyword }}
+          field="finance_facts"
+          pageSize={pageSize}
+          onPageSizeChange={setPageSize}
+          emptyText={keyword ? '没有匹配的账款' : '当前权限范围内没有账款'}
+          selectedID={factID}
+          onOpen={(row, trigger) => {
+            selectedButton.current = trigger
+            onSelectFact(row.id)
+          }}
+          columns={[
+            {
+              key: 'no',
+              label: '账款',
+              render: (row) => row.fact_no || `记录 ${row.id}`,
+            },
+            {
+              key: 'type',
+              label: '类型 / 状态',
+              render: (row) => (
+                <>
+                  {FINANCE_FACT_LABELS[row.fact_type] || '类型待核对'}
+                  <small>{financeStatus(row.status)}</small>
+                </>
+              ),
+            },
+            {
+              key: 'source',
+              label: '来源单据',
+              render: (row) =>
+                row.source_no ||
+                (row.source_id ? `来源 #${row.source_id}` : '未关联来源'),
+            },
+            {
+              key: 'amount',
+              label: '原账金额',
+              render: (row) => financeAmount(row.amount, row.currency),
+            },
+            {
+              key: 'balance',
+              label: '未核销余额',
+              render: (row) =>
+                financeAmount(row.outstanding_amount, row.currency),
+            },
+          ]}
         />
-      ) : !factID ? (
-        <WorkbenchEmpty
-          title="选择一笔账款，查看收付、核销、调整与退款关联"
-          description="只展示已读取的实际记录，不推断完整历史或补造缺失关联。"
-        />
-      ) : null}
+        {factID ? (
+          <SelectedFact
+            key={factID}
+            id={factID}
+            onClear={clearFact}
+          />
+        ) : !factID ? (
+          <WorkbenchEmpty
+            title="选择一笔账款，查看收付、核销、调整与退款关联"
+            description="只展示已读取的实际记录，不推断完整历史或补造缺失关联。"
+          />
+        ) : null}
+      </WorkbenchSurface>
     </div>
   )
 }

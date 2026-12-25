@@ -1,10 +1,12 @@
 import React, { useState } from 'react'
 import { QuestionCircleOutlined } from '@ant-design/icons'
 import { Button, Progress, Space, Tag, Typography } from 'antd'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { EMBEDDED_REPORTS } from '../../config/devPagination.mjs'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import WorkbenchRecordList from '../WorkbenchRecordList.jsx'
 import DevTimestamp from '../DevTimestamp.jsx'
-import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar, useWorkbenchDrawerFocus } from '../WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar, useWorkbenchPanelFocus } from '../WorkbenchPattern.jsx'
 import {
   DEV_QUALITY_GATE_ACTIVE_STATUSES,
   formatQualityGateDuration,
@@ -60,34 +62,29 @@ function PlanDistribution({ plan }) {
 }
 
 export function LocalDiagnosticsSummary({
-  context,
   summary,
   initialLoading,
   operation,
-  refreshing,
   summaryError,
   revision,
 }) {
-  const [showPlan, setShowPlan] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
-  const helpFocus = useWorkbenchDrawerFocus()
-  const selection = useWorkbenchRead(readSelection, DEV_TESTING_OPERATION_PLAN_API_PATH, String(revision))
+  const helpFocus = useWorkbenchPanelFocus()
+  const selection = useWorkbenchRead(readSelection, DEV_TESTING_OPERATION_PLAN_API_PATH, '', true, revision)
   const result = diagnosticVerdict({
     summary,
     operation,
     plan: selection.data,
     failed: Boolean(summaryError),
-    pending: initialLoading || refreshing,
+    pending: initialLoading,
     planFailed: Boolean(selection.error),
   })
   return (
-    <WorkbenchSection flat className="erp-dev-quality-summary" aria-label="本机诊断概览">
+    <WorkbenchSection flat headingLevel={3} className="erp-dev-quality-summary" title="本次选测" aria-label="本次选测">
       <WorkbenchToolbar
         className="erp-dev-quality-conclusion"
         tools={(
-          <Button
-            type="text"
-            size="small"
+          <ToolbarButton
             aria-label="诊断说明"
             aria-haspopup="dialog"
             title="诊断说明"
@@ -102,12 +99,7 @@ export function LocalDiagnosticsSummary({
         </Space>
       </WorkbenchToolbar>
       {result.plan ? (
-        <WorkbenchToolbar tools={result.plan.changedCount ? (
-          <Button size="small" type="link" aria-expanded={showPlan} onClick={() => setShowPlan(!showPlan)}>
-            {showPlan ? '收起选测范围' : '查看选测范围'}
-          </Button>
-        ) : null}
-        >
+        <WorkbenchToolbar>
           <WorkbenchFacts items={[
             { label: '改动文件', value: result.plan.changedCount },
             { label: '计划检查', value: result.plan.commands.length },
@@ -116,9 +108,8 @@ export function LocalDiagnosticsSummary({
           />
         </WorkbenchToolbar>
       ) : selection.error ? <Text type="warning">选测范围读取失败，请刷新。</Text> : null}
-      {showPlan && result.plan?.changedCount ? <PlanDistribution plan={result.plan} /> : null}
-      {context}
-      <Drawer
+      {result.plan?.changedCount ? <PlanDistribution plan={result.plan} /> : null}
+      <AppPanel
         title="诊断说明"
         width={800}
         open={helpOpen}
@@ -134,7 +125,57 @@ export function LocalDiagnosticsSummary({
           </div>
         )}
         />
-      </Drawer>
+      </AppPanel>
+    </WorkbenchSection>
+  )
+}
+
+function BrowserRun({ run, expected, playwrightVersion, chrome }) {
+  if (run === null) return <Text type="secondary">暂无记录</Text>
+  if (run === 'invalid') return <Text type="warning">报告无效或信息不完整，请重新验证</Text>
+  const remaining = run.selectedCount - run.passed - run.failed
+  const outcome = run.failed ? '未通过' : remaining ? '未完成' : '通过'
+  return (
+    <Space wrap size={[8, 2]}>
+      <span>{run.browserVersion}</span>
+      {expected && run.browserVersion !== expected ? (
+        <Text type="warning">{chrome ? '与当前安装版本不同' : '与锁定版本不符'}</Text>
+      ) : null}
+      {run.playwrightVersion !== playwrightVersion ? (
+        <Text type="warning">实测 Playwright {run.playwrightVersion} 与锁定版本不符</Text>
+      ) : null}
+      <DevTimestamp value={run.recordedAt} />
+      <Tag color={run.failed ? 'error' : remaining ? 'warning' : 'success'}>{outcome}</Tag>
+      <span>{run.passed} / {run.selectedCount} 项通过{run.failed ? ` · 失败 ${run.failed}` : ''}{remaining ? ` · 未记录 ${remaining}` : ''}</span>
+    </Space>
+  )
+}
+
+function BrowserEnvironment({ data, standalone }) {
+  if (!data) return <Text type="warning">当前服务未提供浏览器测试环境，请重启对应的控制台服务。</Text>
+  const { playwrightVersion, chromiumVersion, installedChrome, installedPlaywright } = data
+  return (
+    <WorkbenchSection flat title="浏览器测试环境" tools={<Text type="secondary">项目固定版本，手动升级 · 仅列默认目录最近记录</Text>}>
+      <WorkbenchFacts items={[
+        { label: '锁定 Playwright', value: playwrightVersion },
+        { label: '锁定 Chromium', value: chromiumVersion },
+        {
+          label: '已安装 Playwright',
+          value: installedPlaywright && installedPlaywright !== playwrightVersion
+            ? <Text type="warning">{installedPlaywright} · 与锁定版本不符</Text>
+            : installedPlaywright || '未检测到',
+        },
+        { label: standalone ? '服务端 Chrome' : '本机 Chrome', value: installedChrome || '未检测到' },
+      ]}
+      />
+      <WorkbenchFacts
+        layout="rows"
+        items={[
+          { label: '固定版回归', value: <BrowserRun run={data.chromiumRun} expected={chromiumVersion} playwrightVersion={playwrightVersion} /> },
+          { label: 'Chrome 复验', value: <BrowserRun chrome run={data.chromeRun} expected={installedChrome} playwrightVersion={playwrightVersion} /> },
+        ]}
+        aria-label="默认目录最近的浏览器测试记录"
+      />
     </WorkbenchSection>
   )
 }
@@ -142,25 +183,42 @@ export function LocalDiagnosticsSummary({
 export function RunView({
   stale,
   requestedId,
+  reading = false,
   summary,
   operation,
   standalone = false,
 }) {
-  const [openRecord, setOpenRecord] = useState(null)
-  const drawerFocus = useWorkbenchDrawerFocus()
+  // 只按请求编号打开同一份回执，等待目录期间不能代入最近一次诊断。
+  const [openRecord, setOpenRecord] = useState(() => requestedId ? { id: requestedId, current: false } : null)
+  const panelFocus = useWorkbenchPanelFocus()
   const active = Boolean(operation && DEV_QUALITY_GATE_ACTIVE_STATUSES.includes(operation.status))
   const stages = active ? deriveStages(summary, operation) : []
   const evidence = terminalEvidence(operation)
   const progress = active ? stageProgress(stages) : 0
   const historyTitle = standalone ? '服务端最近诊断' : '本机最近诊断'
-  const history = (summary?.operations || []).slice(0, 20)
+  const records = summary?.operations || []
+  const history = requestedId ? [...records].sort((a, b) => Number(b.id === requestedId) - Number(a.id === requestedId)) : records
+  const now = Date.now()
+  const durations = new Map(history.map((row) => [row.id, operationDuration(row, now)]))
+  const longest = Math.max(0, ...[...durations.values()].filter(Number.isFinite))
   const historical = operation?.displayContext === 'history'
   const showCurrent = !stale && operation && !historical
   const selected = openRecord?.current
     ? showCurrent && operation.id === openRecord.id && operation
     : history.find(({ id }) => id === openRecord?.id)
+  const details = selected ? (
+    <div className="erp-workbench-stack">
+      <Text>记录版本 {shortCommit(selected.repository.commit)} · {selected.repository.dirty ? '未提交改动' : '干净版本'}</Text>
+      {selected.firstFailure ? <Text type="danger">{selected.firstFailure}</Text> : null}
+      <GateExecutionFlow key={selected.id} summary={summary} operation={selected} profile={selected.profile} stages={deriveStages(summary, selected)} standalone={standalone} />
+      <TechnicalDetails operation={selected} />
+    </div>
+  ) : null
+  if (reading && requestedId) {
+    return details || <p role="status">{stale ? '诊断记录读取失败' : summary ? '未找到指定诊断回执' : '正在读取诊断回执…'}</p>
+  }
   const open = (row, trigger = document.activeElement, current = false) => {
-    drawerFocus.remember(trigger)
+    panelFocus.remember(trigger)
     setOpenRecord({ current, id: row.id })
   }
   const historyColumns = [
@@ -172,7 +230,7 @@ export function RunView({
       width: '30%',
       render: (rowProfile, row) => (
         <div className="erp-dev-quality-history__identity">
-          <Button type="link" aria-haspopup="dialog" onClick={(event) => open(row, event.currentTarget)}>{rowProfile === 'strict' ? '严格诊断' : '完整诊断'}</Button>
+          <span>{rowProfile === 'strict' ? '严格诊断' : '完整诊断'}</span>
           <DevTimestamp value={row.finishedAt || row.updatedAt} missing="时间未证明" />
         </div>
       ),
@@ -192,7 +250,17 @@ export function RunView({
       title: '耗时',
       key: 'duration',
       width: '22%',
-      render: (_, row) => formatQualityGateDuration(operationDuration(row)),
+      render: (_, row) => {
+        const duration = durations.get(row.id)
+        return (
+          <div className="erp-dev-quality-duration">
+            <span>{formatQualityGateDuration(duration)}</span>
+            {longest > 0 && Number.isFinite(duration) ? (
+              <span aria-hidden="true"><i style={{ width: `${duration / longest * 100}%` }} /></span>
+            ) : null}
+          </div>
+        )
+      },
     },
   ]
 
@@ -245,40 +313,33 @@ export function RunView({
       ) : summary && !stale ? (
         <Text type="secondary">{historical ? '当前工作区没有匹配的诊断记录。历史结果仅供追溯。' : '暂无诊断记录。'}</Text>
       ) : null}
+      {summary && !stale ? <BrowserEnvironment data={summary.browserEnvironment} standalone={standalone} /> : null}
       {history.length ? (
-        <details className="erp-dev-quality-history" open={standalone || (historical && requestedId === operation.id) || undefined}>
-          <summary>{historyTitle}（{history.length}）</summary>
+        <section className="erp-dev-quality-history" aria-label={historyTitle}>
           <WorkbenchRecordList
-            embeddedTitle="诊断回执"
+            embeddedTitle={`${historyTitle}（${history.length}）`}
             scroll={{ x: 650 }}
             rowKey="id"
-            onOpen={(row) => open(row)}
-            recordLabel={(row) => row.profile === 'strict' ? '严格诊断' : '完整诊断'}
+            onOpen={open}
+            selectedKey={selected?.id}
             actionLabel="查看诊断回执"
-            pagination={{ pageSize: 5, showSizeChanger: false, hideOnSinglePage: true }}
+            pagination={EMBEDDED_REPORTS}
             dataSource={history}
             columns={historyColumns}
             emptyDescription="尚无运行记录"
           />
-        </details>
+        </section>
       ) : null}
-      <Drawer
+      <AppPanel
         title={openRecord?.current ? '诊断详情' : '历史诊断回执'}
         width={900}
         open={Boolean(selected)}
-        onClose={() => { drawerFocus.close(); setOpenRecord(null) }}
-        afterOpenChange={drawerFocus.afterOpenChange}
+        onClose={() => { panelFocus.close(); setOpenRecord(null) }}
+        afterOpenChange={panelFocus.afterOpenChange}
         destroyOnHidden
       >
-        {selected ? (
-          <div className="erp-workbench-stack">
-            <Text>记录版本 {shortCommit(selected.repository.commit)} · {selected.repository.dirty ? '未提交改动' : '干净版本'}</Text>
-            {selected.firstFailure ? <Text type="danger">{selected.firstFailure}</Text> : null}
-            <GateExecutionFlow key={selected.id} summary={summary} operation={selected} profile={selected.profile} stages={deriveStages(summary, selected)} standalone={standalone} />
-            <TechnicalDetails operation={selected} />
-          </div>
-        ) : null}
-      </Drawer>
+        {details}
+      </AppPanel>
     </div>
   )
 }

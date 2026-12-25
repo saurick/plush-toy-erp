@@ -93,6 +93,7 @@ export default function DevTaskResponsibilityMatrix({
         <WorkbenchEmpty title="请选择一个业务范围或岗位后查看职责图" />
       ) : graph ? (
         <DiagramViewer
+          notation="association"
           responsive
           graph={graph}
           label="岗位与办理事项关系"

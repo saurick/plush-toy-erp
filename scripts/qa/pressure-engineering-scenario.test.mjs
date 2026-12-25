@@ -5,7 +5,7 @@ import { ENGINEERING_RECIPES, engineeringDataFingerprint } from "./pressure-engi
 import { checkEngineeringDemand, checkEngineeringPurchases, quantity6, assertEngineeringPressureReceipt,
   createEngineeringPressureClient, ENGINEERING_API, ENGINEERING_STATUS, checkSalesOrderExportSnapshot, createSalesOrderPageProbe, runEngineeringCompetition } from "./pressure-engineering-scenario.mjs";
 import { RpcErrorCode } from "../../web/src/common/consts/errorCodes.generated.js";
-import { SalesOrderExportPolicy } from "../../web/src/common/consts/policies.generated.mjs";
+import { WorkbookExportPolicy } from "../../web/src/common/consts/policies.generated.mjs";
 import { engineeringPressurePoolSize } from "./engineering-pressure.mjs";
 import { pressureLifecyclePlan } from "./pressure-isolated-lifecycle.mjs";
 
@@ -115,7 +115,7 @@ test("complete exports reconcile every historical and working order with stable 
     (d) => { d.sales_orders[0].lifecycle_status = "draft"; },
     (d) => { d.sales_orders.reverse(); },
     (d) => { d.sales_orders[0].order_date++; },
-    (d) => { d.sales_orders[0].note = "中".repeat(SalesOrderExportPolicy.maxBytes / 3 + 1); },
+    (d) => { d.sales_orders[0].note = "中".repeat(WorkbookExportPolicy.maxBytes / 3 + 1); },
   ]) {
     const bad = structuredClone(data); mutate(bad);
     assert.throws(() => checkSalesOrderExportSnapshot(bad, receipt), (error) => error.errorClass === "consistency_mismatch");

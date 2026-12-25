@@ -25,7 +25,7 @@ const STAGE_COPY = Object.freeze({
 const PHASES = Object.freeze([
   { key: 'preparation', label: '接单与备料', stages: ['sales_order', 'purchasing', 'purchase_count', 'incoming_quality'], branches: ['customer_advance', 'supplier_advance'] },
   { key: 'production', label: '加工生产', stages: ['cutting_issue', 'cutting_return', 'cutting_quality', 'sewing_execute', 'shell_quality', 'handwork_execute'], branches: [] },
-  { key: 'delivery', label: '入库与交付', stages: ['finished_inbound', 'finished_quality', 'packaging', 'shipment', 'financial_settlement'], branches: [] },
+  { key: 'delivery', label: '入库与交付', stages: ['finished_quality', 'finished_inbound', 'packaging', 'shipment', 'financial_settlement'], branches: [] },
 ])
 
 const RELATED_STAGES = Object.freeze({

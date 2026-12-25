@@ -61,7 +61,9 @@ Runner slot 的唯一显式参数名是 `RUNNER_CONCURRENT_SLOTS`，不能由 `n
 
 `concurrent=limit` 把多 Pipeline 即使短暂重叠时的总资源使用也限制在同一个全局上限内；普通完整质量只接受 protected main 的自然 push，新的 commit 自动取消可中断的旧 Pipeline。
 
-Job 内 Node 并发仍为 1；`.gitlab-ci.yml` 统一设置 `GOMAXPROCS=4` 与 `GOFLAGS=-p=4`，限制每个 Go 进程的运行并发和包编译并发，避免每个并行 Job 都按 VM 全部 vCPU 展开。govulncheck 继续完整扫描符号调用路径，并保留 `GOGC=25` 的堆预算。
+Job 内 Node 测试并发仍为 1。[CI 依赖安装策略](../../../scripts/qa/README.md#运行缓存与依赖安装)分别限制单个 pnpm 的工作线程和同一账号下的并行离线安装数。Shell Runner 须提供 util-linux 的 `flock`，同机质量作业共用可写的用户主目录。排查 I/O 等待时，按同一时间窗对照缓存恢复、依赖安装、虚拟机内存压力和实际数据存储的延迟。
+
+`.gitlab-ci.yml` 统一设置 `GOMAXPROCS=4` 与 `GOFLAGS=-p=4`，限制每个 Go 进程的运行并发和包编译并发，避免每个并行 Job 都按 VM 全部 vCPU 展开。govulncheck 继续完整扫描符号调用路径，并保留 `GOGC=25` 的堆预算。
 
 语言并发参数不是宿主 CPU 硬配额，实际 CPU 峰值与整条关键路径仍须分别实测。PostgreSQL、Docker、Chromium、浏览器锁和 resource-sensitive lane 继续按既有资源边界串行或隔离。只有 VM 资源规格变化，或出现 OOM、swap、持续 iowait、资源残留或清理污染证据时，才重新评估安全上限；不得通过跳过测试保速。
 
@@ -99,17 +101,23 @@ exact SHA `3aba488752b04e3b930ea181aa04e11d5f143cb8` 的自然 push pipeline `16
 
 运维闭环已按仓库声明恢复精确 root-owned helper 和单命令 sudo drop-in、经全局 `visudo` 与 CI 用户调用验证后删除这两个残留；后续 `prepare` 会在任何 cache 写入前先校验该清理入口。不得重试 pipeline `16`，修复仍须新 SHA 的自然流水线证明。
 
-CI 冷启动因此不再承担公网下载。运行包合同固定 `playwright 1.63.0 / Chromium 153.0.8010.12 / revision 1243 / FFmpeg 1011`，并绑定下列原始 ZIP：
+<a id="playwright-runtime"></a>
+
+### Playwright 运行包与 Runner
+
+CI 冷启动从本地种子或 GitLab 取包。运行包合同固定 `playwright 1.66.1 / Chromium 161.0.8219.4 / revision 1260 / FFmpeg 1013`，并绑定下列原始 ZIP：
 
 | 文件 | 字节数 | SHA-256 |
 | --- | ---: | --- |
-| `chrome-linux64.zip` | `195836009` | `8aac35011c18f6e2d10696154af89a5728ac2ddd6dc6fad24ffdf243c3fcfd5a` |
-| `chrome-headless-shell-linux64.zip` | `119809080` | `a9da028861a0cf789ff25c2fed45f5f1aaf969ed9247835b6a7821a4f7af9d1d` |
-| `ffmpeg-linux.zip` | `2376500` | `ebc74fc5b94830176a3c2914ae96bd8bc7f6a91f4f33890230f84a172ee61ccc` |
+| `chrome-linux64.zip` | `218035902` | `bab3d35844e4db61a3393fef2347fb6c8f41d2e8a5eaafb2aa87e4696684d859` |
+| `chrome-headless-shell-linux64.zip` | `138014538` | `5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430` |
+| `ffmpeg-linux.zip` | `2302701` | `ee986434d158f74fb5d9c5ff1092026ceedb63f324fe90b5be89460926b7b679` |
 
-只有 protected main 的自然 push `prepare` job 在同项目 Generic Package 精确返回 404 时，才允许消费一次 Runner 本地冷种子。
+升级前按[运行包清单](../../../scripts/qa/ci-playwright-runtime.mjs)核验三个 ZIP，并复核 `chrome-linux64/chrome_sandbox` 的摘要和[沙箱脚本](runner-chromium-sandbox.sh)的来源路径。已有 Runner 需在获准的维护窗口等旧版作业结束，保留旧脚本和运行包回滚点，更新并回读 `/usr/local/sbin/plush-chromium-sandbox` 的内容与 `root:root 0755` 权限，再切换版本。仅改仓库不会更新现有主机。
 
-运维 owner 在 CI 外下载上述三个公开固定文件，逐项核对长度和 SHA-256，再通过受信 SSH 写入 `/home/gitlab-runner/.plush-ci-playwright-runtime-seed-playwright-1.63.0-linux-x64-r1243-v1`：目录必须为当前 `gitlab-runner` uid、真实目录、`0700`，且只含三个当前 uid、真实普通文件、`0600` 的精确 basename。
+只有 protected main 的自然 push 或手动 full 的 `prepare` job 在同项目 Generic Package 精确返回 404 时，才允许消费一次 Runner 本地冷种子。
+
+运维 owner 在 CI 外下载上述三个公开固定文件，逐项核对长度和 SHA-256，再通过受信 SSH 写入 `/home/gitlab-runner/.plush-ci-playwright-runtime-seed-playwright-1.66.1-linux-x64-r1260-v1`：目录必须为当前 `gitlab-runner` uid、真实目录、`0700`，且只含三个当前 uid、真实普通文件、`0600` 的精确 basename。
 
 `prepare` 会在任何 package 写入前再次检查身份、mode、inventory、长度和 SHA-256，只把校验后的副本打为 `runtime.tar`，用内存中的 job token 上传 GitLab Generic Package，再下载、解包并复核同一内层集合；成功或失败后仅删除已经完整接受的精确本地种子目录。
 
@@ -227,7 +235,7 @@ Git over SSH 默认只供 LAN 使用；确需公网 SSH 时另行评审端口、
 
 6. 用 `runner-vm.sh` 显式传入 Ubuntu 24.04 base volume、vCPU、内存、磁盘和受信 SSH 公钥；槽位与安全上限只从 `runner-capacity.env` 读取。preview 给出绑定全部参数和源文件身份的精确确认值，execute 才渲染并应用 `runner-vm-cloud-init.yml`。
 
-   cloud-init 固定安装 GNU Make、GCC、用于 PDF 验证的 `poppler-utils`、QEMU Guest Agent、Docker Buildx v0.30.1、Docker Compose v2.40.3 与当前 Playwright 1.63.0 Chromium 所需系统包，并要求 `ubuntu`、`root`、`gitlab-runner` 的 Go 环境都读回 `CGO_ENABLED=1`，job 不能自行取得 apt 权限。
+   cloud-init 固定安装 GNU Make、GCC、用于 PDF 验证的 `poppler-utils`、QEMU Guest Agent、Docker Buildx v0.30.1、Docker Compose v2.40.3 与当前 Playwright 1.66.1 Chromium 所需系统包，并要求 `ubuntu`、`root`、`gitlab-runner` 的 Go 环境都读回 `CGO_ENABLED=1`，job 不能自行取得 apt 权限。
 
    先在 GitLab 宿主上完成上一节的 proxy listener 与精确 UFW bridge 规则并读回，再在 GitLab 创建 project runner，把 token 只写入 VM 的 `/etc/plush-runner/registration.env`，权限 `0600`，运行 `/usr/local/sbin/plush-register-gitlab-runner`。
 
@@ -286,7 +294,7 @@ GitLab 的完整备份由 r740xd 每日生成，Mac 经 SSH 拉取加密包到 P
 
 5. 失败时保留最近成功备份和回执，查看 Mac 状态与服务器 journal / 恢复回执中的阶段，再修复并实际重跑；不以刷新状态、删除失败记录或切换内盘伪装恢复。旧 Linux `gitlab-offsite-backup-verify.sh` 只支持独立 Linux 挂载上的归档级解密检查，不是 Mac 主路径，也不能替代完整恢复。
 
-每次 GitLab 升级前都必须新建匹配当前版本的完整备份，复制到 PD-SSD 并强制执行 `verify`；升级后新建并同步新版本备份，再强制 `verify`，同时检查定时配置和备份工具内容身份。不能沿用旧版本恢复回执或等待 30 天周期。普通 ERP / 工作台发布按[部署备份约定](../../../docs/engineering/部署约定.md#部署后的备份闭环--deployment-backup)核对对应数据与回执，不为无关版本切换重复执行全量 GitLab 恢复。
+每次 GitLab 升级前都必须新建匹配当前版本的完整备份，复制到 PD-SSD 并强制执行 `verify`；升级后新建并同步新版本备份，再强制 `verify`，同时检查定时配置和备份工具内容身份。不能沿用旧版本恢复回执或等待 30 天周期。普通 ERP / 控制台发布按[部署备份约定](../../../docs/engineering/部署约定.md#部署后的备份闭环--deployment-backup)核对对应数据与回执，不为无关版本切换重复执行全量 GitLab 恢复。
 
 升级前先固定当前 compose digest、GitLab 版本、最新已验证备份和回滚窗口；按 GitLab 支持的逐版本升级路径修改 digest。不得使用浮动 `latest`，不得在失败时删除 `/srv/gitlab` 或 RAID5 备份。
 

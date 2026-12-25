@@ -12,7 +12,7 @@ async function setup(t, { dirty = false } = {}) {
   const { useOverlayScope } = await import('./OverlayScopeContext.mjs')
   const { default: Modal } = await import('../modal/AppModal.jsx')
   const { default: BusinessModal } = await import('../../../erp/components/business-list/BusinessModal.jsx')
-  const { default: Drawer } = await import('../drawer/AppDrawer.jsx')
+  const { default: AppPanel } = await import('../layout/AppPanel.jsx')
   const { ConfigProvider } = await import('antd')
   const apis = {}
   const scopes = {}
@@ -27,7 +27,7 @@ async function setup(t, { dirty = false } = {}) {
     scopes[name] = useOverlayScope()
     popups[name] = useContext(ConfigProvider.ConfigContext).getPopupContainer
     controls[name] = setOpen
-    return h('div', null, h('button', { 'data-open': name, onClick: () => setOpen(true) }, `打开 ${name}`), h('input', { 'aria-label': `${name} 背景`, defaultValue: '' }), h(name === 'left' ? dirty ? BusinessModal : Modal : Drawer, { open, ...(dirty && name === 'left' ? { hasChanges: true } : {}), title: `${name} 办理`, onCancel: () => setOpen(false), onClose: () => setOpen(false), destroyOnHidden: true }, h('input', { 'aria-label': `${name} 草稿`, defaultValue: `${name} 原值` })
+    return h('div', null, h('button', { 'data-open': name, onClick: () => setOpen(true) }, `打开 ${name}`), h('input', { 'aria-label': `${name} 背景`, defaultValue: '' }), h(name === 'left' ? dirty ? BusinessModal : Modal : AppPanel, { open, ...(dirty && name === 'left' ? { hasChanges: true } : {}), title: `${name} 办理`, onCancel: () => setOpen(false), onClose: () => setOpen(false), destroyOnHidden: true }, h('input', { 'aria-label': `${name} 草稿`, defaultValue: `${name} 原值` })
       )
     )
   }

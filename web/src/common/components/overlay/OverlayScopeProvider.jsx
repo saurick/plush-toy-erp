@@ -200,10 +200,9 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
       body: { ...parent.modal?.styles?.body, minHeight: 0, overflowY: 'auto' },
     },
   }) : parent.modal, [enabled, parent.modal])
-  const drawerConfig = useMemo(() => enabled ? ({ ...parent.drawer, styles: { ...parent.drawer?.styles, wrapper: { ...parent.drawer?.styles?.wrapper, maxWidth: '100%' } } }) : parent.drawer, [enabled, parent.drawer])
   return (
     <OverlayScopeContext.Provider value={value}>
-      <ConfigProvider getPopupContainer={getPopupContainer} modal={modalConfig} drawer={drawerConfig}>
+      <ConfigProvider getPopupContainer={getPopupContainer} modal={modalConfig}>
         {children}
         {holder}
       </ConfigProvider>

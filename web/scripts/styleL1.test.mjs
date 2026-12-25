@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import path from 'node:path'
 import test from 'node:test'
 import {
   getStyleL1ContextOptions,
   resolveStyleL1BrowserName,
+  resolveStyleL1OutputDirectory,
 } from './styleL1.mjs'
 
 test('Style L1 rejects an unknown engine instead of producing Chromium evidence', () => {
@@ -10,6 +12,29 @@ test('Style L1 rejects an unknown engine instead of producing Chromium evidence'
   assert.equal(resolveStyleL1BrowserName('webkit'), 'webkit')
   assert.throws(() => resolveStyleL1BrowserName('safari'), /STYLE_L1_BROWSER/)
   assert.throws(() => resolveStyleL1BrowserName('firefox'), /STYLE_L1_BROWSER/)
+})
+
+test('local Chrome checks cannot replace CI or overwrite the default browser report', () => {
+  assert.equal(resolveStyleL1BrowserName('chrome', {}), 'chrome')
+  for (const env of [{ CI: '1' }, { GITLAB_CI: 'true' }]) {
+    assert.equal(resolveStyleL1BrowserName(undefined, env), 'chromium')
+    assert.throws(() => resolveStyleL1BrowserName('chrome', env), /仅用于本地/)
+  }
+  const root = path.resolve(import.meta.dirname, '../..')
+  const web = path.join(root, 'web')
+  const reports = path.join(web, 'output', 'playwright')
+  assert.equal(resolveStyleL1OutputDirectory(root, web), path.join(reports, 'style-l1'))
+  assert.equal(
+    resolveStyleL1OutputDirectory(root, web, '', 'chrome'),
+    path.join(reports, 'style-l1-chrome')
+  )
+  assert.equal(
+    resolveStyleL1OutputDirectory(root, web, '', 'webkit'),
+    path.join(reports, 'style-l1-webkit')
+  )
+  const custom = path.join(root, 'output', 'compatibility')
+  assert.equal(resolveStyleL1OutputDirectory(root, web, custom, 'chrome'), custom)
+  assert.throws(() => resolveStyleL1OutputDirectory(root, web, web, 'chrome'), /STYLE_L1_OUTPUT_DIR/)
 })
 
 test('phone regressions enable mobile layout and touch while preserving explicit scenario settings', () => {

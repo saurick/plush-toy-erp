@@ -1,3 +1,4 @@
+import { expect } from 'playwright/test'
 import {
   installDataPreparationContractFailureRoute,
   installSummaryRoute,
@@ -11,7 +12,7 @@ export async function installDrillRecoveryRoutes(page) {
     status: 'passed',
     generatedAt: new Date().toISOString(),
     backups: ['demo', 'test', 'erp', 'gitlab'].flatMap((environment) =>
-      Array.from({ length: 9 }, (_, index) => ({
+      Array.from({ length: 52 }, (_, index) => ({
         id: `${environment}-backup-${index + 1}`,
         environment,
         name: `${environment}-backup-${index + 1}.tar`,
@@ -62,18 +63,16 @@ export function createDevDrillRecoveryScenarios({
         }
       },
       verify: async (page) => {
-        const open = page.getByRole('button', { name: '核对恢复演练' })
+        assert.equal(await page.getByRole('button', { name: '核对恢复演练' }).count(), 0)
         const detail = page.getByRole('dialog')
         const evidence = page.getByRole('table', { name: '成套恢复证据' })
-        const choices = page.locator('.erp-workbench-records tbody').getByRole('radio')
-        await choices.first().check()
-        await open.click()
+        const choices = page.locator('.erp-workbench-records tr[data-row-action]')
+        await choices.first().click()
         await evidence.getByText(/三项核验通过/u).waitFor()
         assert.deepEqual(await evidence.locator('code').allTextContents(), Array(3).fill('demo-backup-1.tar'))
         await detail.getByRole('button', { name: '关闭' }).click()
         await detail.waitFor({ state: 'hidden' })
-        await choices.nth(1).check()
-        await open.click()
+        await choices.nth(1).press('Enter')
         await evidence.getByText('证据不全，暂停切回').waitFor()
         await detail.getByText('该份备份没有匹配的恢复回执。').waitFor()
         assert.equal(await detail.getByText('最近证据可用').count(), 0)
@@ -83,7 +82,7 @@ export function createDevDrillRecoveryScenarios({
         await evidence.getByText(/三项核验通过/u).waitFor()
         const failRead = (route) => route.fulfill({ json: { status: 'failed' } })
         await page.route('**/__dev/api/delivery/summary', failRead)
-        await page.getByRole('button', { name: /核验目标/u }).click()
+        await page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '核验目标', exact: true }).click()
         await page.getByText('最新状态核对失败', { exact: true }).waitFor()
         await evidence.getByText('当前状态待核对，暂停切回').waitFor()
         assert.equal(await evidence.getByText(/上次读回/u).count(), 3)
@@ -123,12 +122,8 @@ export function createDevDrillRecoveryScenarios({
           assert.equal(await recoveryEvidence.count(), 0)
           assert.equal(await paths.getByRole('rowheader').count(), 3)
           await page.getByText('核验明细', { exact: true }).click()
-          await recoveryEvidence.getByRole('link', { name: '查看目标身份 · 运行版本尚未读回', exact: true }).waitFor()
-          for (const { link, pathname } of targetLinks) {
-            const url = new URL(await link.getAttribute('href'), page.url())
-            assert.equal(url.pathname, pathname)
-            assert.equal(url.searchParams.has('target'), false, '首读时只链接到原模块')
-          }
+          await recoveryEvidence.getByText('运行版本尚未读回', { exact: true }).waitFor()
+          for (const { link } of targetLinks) assert.equal(await link.count(), 0, '目标未读回时不提供无定位的工具入口')
         } finally {
           initialRead.resolve()
         }
@@ -151,7 +146,7 @@ export function createDevDrillRecoveryScenarios({
         const security = page.getByRole('table', { name: '安全检查' })
         assert.equal(await security.locator('tbody tr').count(), 4)
         const command = page.locator('.erp-dev-security-checks [data-workbench-area="operations"]')
-        const second = security.getByRole('rowheader').nth(1).getByRole('button')
+        const second = security.getByRole('rowheader').nth(1)
         await second.click()
         await command.getByText(await second.innerText(), { exact: true }).waitFor()
         assert.equal(await command.getByRole('link').count(), 1, '当前核验对象的下一步集中在操作区')
@@ -163,13 +158,16 @@ export function createDevDrillRecoveryScenarios({
             .innerText(), boundary)
         }
         assert.deepEqual(await recoveryEvidence.locator('dt').allTextContents(), ['目标身份', '制品完整性', '备份可恢复', '业务对账', '入口隔离', '演练记录'])
-        assert.equal(await recoveryEvidence.getByRole('link', { name: '查看备份可恢复 · 未核验', exact: true }).count(), 1)
+        assert.equal(await recoveryEvidence.getByRole('link', { name: /^查看(备份可恢复|制品完整性|演练记录)/u }).count(), 0)
+        assert.equal(await paths.getByRole('link').count(), 2)
+        await paths.getByText('备份记录页签', { exact: true }).waitFor()
         assert.equal(await recoveryEvidence.getByRole('link', { name: '查业务对账依据', exact: true }).count(), 1)
         await recoveryEvidence.getByRole('link', { name: /^查看目标身份 · 项目方演练造数环境 · [a-f0-9]{12}$/u }).waitFor()
         for (const { link, pathname } of targetLinks) {
           const url = new URL(await link.getAttribute('href'), page.url())
           assert.equal(url.pathname, pathname)
           assert.equal(url.searchParams.get('target'), 'demo-133', '读回登记目标后保留有效深链')
+          assert.equal(await link.getAttribute('aria-haspopup'), null)
         }
         const viewport = page.viewportSize()
         await page.setViewportSize({ width: 1920, height: 818 })
@@ -216,11 +214,9 @@ export function createDevDrillRecoveryScenarios({
 
         assert.equal(await page.getByRole('table', { name: '演练清单' }).getByRole('columnheader').count(), 3)
         assert.equal(await page.getByText('验证服务、网络或依赖故障发生时的告警、降级和恢复证据。', { exact: true }).isVisible(), false)
-        const trigger = page.getByRole('button', {
-          name: '查看故障注入与恢复要点',
-        })
-        assert.equal(await trigger.evaluate((element) => getComputedStyle(element).textDecorationLine), 'underline', '名称入口应能与普通文字区分')
-        await trigger.click()
+        const trigger = page.getByRole('table', { name: '演练清单' }).getByRole('row').filter({ hasText: '故障注入与恢复' })
+        assert.equal(await trigger.getByRole('button').count(), 0)
+        await trigger.press('Enter')
         const detail = page.getByRole('dialog')
         await detail.waitFor({ state: 'visible' })
         await detail.getByText('验证服务、网络或依赖故障发生时的告警、降级和恢复证据。', { exact: true }).waitFor()
@@ -230,24 +226,23 @@ export function createDevDrillRecoveryScenarios({
         assert.equal(await page.locator('.erp-dev-recovery-recommendation').count(), 0)
         await detail.getByRole('button', { name: '关闭' }).click()
         await detail.waitFor({ state: 'hidden' })
-        await page.waitForFunction(
-          () =>
-            document.activeElement?.getAttribute('aria-label') ===
-            '查看故障注入与恢复要点'
-        )
+        await expect(trigger).toBeFocused()
         await verifySlidingMotion(page, assert, '.erp-dev-recovery-page .erp-dev-delivery-taskbar', 2)
         const backups = page.getByRole('tabpanel', { name: '备份记录', exact: true })
         await backups.waitFor({ state: 'visible' })
         assert.equal(await page.getByRole('table', { name: '演练清单' }).isVisible(), false)
-        assert.equal(await backups.getByRole('table').locator('tbody tr[data-row-key]').count(), 7)
+        assert.equal(await backups.getByRole('table').locator('tbody tr[data-row-key]').count(), 50)
         await backups.getByText('test', { exact: true }).click()
         await backups.getByRole('button', { name: '下一页', exact: true }).click()
-        await backups.getByText('备份详情', { exact: true }).first().click()
-        await backups.getByText('test-backup-8.tar', { exact: true }).waitFor()
+        const backup = backups.getByRole('table').getByText('test-backup-51.tar', { exact: true })
+        await backup.click()
+        await detail.getByText('test-backup-51.tar', { exact: true }).waitFor()
+        await detail.getByRole('button', { name: '关闭' }).click()
+        await detail.waitFor({ state: 'hidden' })
         await page.getByRole('tab', { name: '恢复演练', exact: true }).click()
         await page.getByRole('table', { name: '演练清单' }).waitFor({ state: 'visible' })
         await page.getByRole('tab', { name: '备份记录', exact: true }).click()
-        await backups.getByText('test-backup-8.tar', { exact: true }).waitFor()
+        await backup.waitFor({ state: 'visible' })
         assert.equal(await backups.getByRole('radio', { name: 'test', exact: true }).isChecked(), true, '切换任务保留备份环境和分页')
         assert.equal(viewReadCount, 0, '页签切换复用现有读取，不新增服务器请求')
         page.off('request', countViewReads)
@@ -276,7 +271,7 @@ export function createDevDrillRecoveryScenarios({
           await route.fulfill({ status: 409, json: { status: 'failed', message: '操作未完成；请刷新版本中心查看已记录状态' } })
         }
         await page.route(summaryEndpoint, failRead)
-        const refresh = page.getByRole('button', { name: /核验目标/u })
+        const refresh = page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '核验目标', exact: true })
         try {
           await refresh.click()
           await previousReadiness.getByText('当前状态待核对', { exact: true }).waitFor()

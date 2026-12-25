@@ -738,7 +738,7 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
 
         await listRows
           .first()
-          .locator('.erp-task-card__open')
+          .locator('.erp-business-card__open')
           .tap({
             position: { x: 24, y: 24 },
           })

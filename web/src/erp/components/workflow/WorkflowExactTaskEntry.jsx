@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { taskInfoPanel } from '../../config/sidePanelSizes.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { getWorkflowTask } from '../../api/workflowApi.mjs'
@@ -31,13 +31,13 @@ export default function WorkflowExactTaskEntry({ value, profile, onOpen, onClose
   }, [id, attempt, profile])
   if (state === 'opened') return null
   return (
-    <Drawer sidePanel={taskInfoPanel} title="任务详情" open onClose={onClose}>
+    <AppPanel sidePanel={taskInfoPanel} title="任务详情" open onClose={onClose}>
       {!id || state === 'error' ? <Alert
         showIcon
         type="error"
         message={id ? error : '任务编号无效'}
         action={id && <Button onClick={() => setAttempt((n) => n + 1)}>重新读取</Button>}
       /> : <Spin aria-label="正在读取任务" />}
-    </Drawer>
+    </AppPanel>
   )
 }

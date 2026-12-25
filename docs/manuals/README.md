@@ -32,4 +32,4 @@ node scripts/docs/project-manuals.mjs --export
 
 业务手册复用岗位说明、页面说明和字段词条。`businessUsabilityCatalog.mjs` 维护页内顺序和词条，`businessHandbookOperations.mjs` 维护详细办理动作及异常恢复，`businessHandbook.mjs` 组装生成正文。调整字段或动作时，先核对实际表单和服务端规则，再更新所属来源并重新生成。
 
-管理与运维册直接维护 Markdown 正文，专题文档保存细则。工作台和导出器均读取仓库手册。归档中的企业说明与员工纠错按[历史资料保全](技术维护与运维手册.md#帮助资料保全--archived-help-data)查阅。
+管理与运维册直接维护 Markdown 正文，专题文档保存细则。控制台和导出器均读取仓库手册。归档中的企业说明与员工纠错按[历史资料保全](技术维护与运维手册.md#帮助资料保全--archived-help-data)查阅。

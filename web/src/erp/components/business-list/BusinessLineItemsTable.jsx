@@ -103,7 +103,7 @@ export function BusinessLineItemRow({
   const [active, setActive] = React.useState(false)
   const errorCount = useBusinessLineItemErrorCount(group?.lineErrors, group?.index ?? index)
   const detailsID = React.useId()
-  const [expanded, setExpanded] = React.useState(false)
+  const [expanded, setExpanded] = React.useState(true)
   const canFold = Boolean(collapsibleDetails && children && !cardColumns)
   const detailsRef = React.useRef(null)
   const [detailsInvalid, setDetailsInvalid] = React.useState(false)
@@ -136,7 +136,7 @@ export function BusinessLineItemRow({
       if (!event.currentTarget.contains(event.relatedTarget)) setActive(false)
     },
   }
-  const selection = useBusinessLineEditorRow({ actions, rowRef, onFocus: focusProps.onFocusCapture })
+  const selection = useBusinessLineEditorRow({ index, actions, rowRef, onFocus: focusProps.onFocusCapture })
   if (cardColumns) { return (
     <section className="erp-task-line-card erp-editable-line-group" aria-label={`第 ${index + 1} 条明细`} data-line-item-index={group?.index} {...focusProps} {...selection.rowProps}>
       <div className="erp-task-line-card__heading">

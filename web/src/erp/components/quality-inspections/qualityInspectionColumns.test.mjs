@@ -8,14 +8,16 @@ const source = readFileSync(
 )
 
 test('quality inspection columns distinguish business source and subject grain', () => {
-  assert.match(source, /OUTSOURCING_RETURN: '委外回货'/u)
+  assert.match(source, /OUTSOURCING_RETURN: inspectionGroupLabels\.OUTSOURCING_RETURN/u)
   assert.match(source, /INCOMING: '采购来料'/u)
   assert.match(source, /sourceType === 'OUTSOURCING_FACT'/u)
   assert.match(source, /subjectType === 'PRODUCT'/u)
   assert.match(source, /productOptions/u)
   assert.match(source, /title: '检验来源'/u)
   assert.match(source, /sourceNo \|\|/u)
-  assert.match(source, /title: '产品 \/ 材料 \/ 在制品'/u)
+  assert.equal(source.match(/title: inspectionSubjectTitle/gu)?.length, 2)
+  assert.equal(source.match(/exportTitle: inspectionSubjectTitle/gu)?.length, 2)
+  assert.match(source, /const inspectionSubjectTitle = `产品 \/ 材料 \/ \$\{businessSubjectLabel\('WIP'\)\}`/u)
   assert.doesNotMatch(source, /title: '采购来源'/u)
   assert.doesNotMatch(source, /title: '物料批次'/u)
 })
@@ -25,8 +27,7 @@ test('quality inspection columns expose production-stage gates as separate Chine
   for (const [gateCode, label] of [
     ['CUT_PIECE', '裁片检验'],
     ['SHELL', '皮套检验'],
-    ['FINISHED_GOODS', '成品检验'],
-    ['NEEDLE', '针检'],
+    ['FINISHED_GOODS', '成品检验（FQC）'],
     ['SAMPLING', '抽检'],
     ['CUSTOMER_ACCEPTANCE', '客户验货'],
   ]) {

@@ -1,10 +1,3 @@
-.erp-dev-testing-overview__links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  padding: 0 var(--dev-workbench-panel-padding-inline) 10px;
-}
-
 .erp-dev-testing-scenario-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -305,12 +298,12 @@
   border-block-start: 1px solid var(--erp-border);
 }
 
-.erp-dev-testing-chain__row:is(:hover, :focus-visible, [aria-expanded='true']) {
+.erp-dev-testing-chain__row:is(:hover, :focus-visible, [aria-pressed='true']) {
   background: var(--erp-primary-softer);
   box-shadow: inset 0 0 0 1px var(--erp-primary);
 }
 
-.erp-dev-testing-chain__row[aria-expanded='true'] > strong {
+.erp-dev-testing-chain__row[aria-pressed='true'] > strong {
   color: var(--erp-primary-strong);
 }
 
@@ -448,15 +441,6 @@
   outline-offset: 2px;
 }
 
-.erp-dev-testing-chain__report {
-  height: auto;
-  min-height: 32px;
-  max-width: 100%;
-  padding-inline: 0;
-  text-align: start;
-  white-space: normal;
-}
-
 
 .erp-dev-testing-chain__step-feedback {
   display: flex;
@@ -519,11 +503,5 @@
 
   .erp-dev-test-reason:empty {
     display: none;
-  }
-}
-
-@media (width <= 767px) {
-  .erp-dev-testing-chain__report {
-    min-height: 44px;
   }
 }

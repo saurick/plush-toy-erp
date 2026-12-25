@@ -27,7 +27,7 @@ const DOCUMENT_ROUTES = new Set([
 const PROJECT_DOCUMENT_HOME = buildDevDocsLocation({ path: DEV_DOCS_HOME_PATH })
 
 export default function DevWorkspaceDocuments() {
-  const { location, routedPathname, currentPathname, currentTool, routePending } = useDevWorkspaceNavigation()
+  const { location, routedPathname, currentPathname, currentTool, routePending, reading } = useDevWorkspaceNavigation()
   const { pathname, search, hash } = location
   const params = new URLSearchParams(search)
   const documentPath = params.get('path')
@@ -42,6 +42,7 @@ export default function DevWorkspaceDocuments() {
     }
   }, [documentPath, hash, pathname, reader, search])
 
+  if (reading && reader) return <Outlet />
   const projectLocation = reader ? location : lastProjectDocument.current
   const getViewLocation = (view) => view.sourceKey === 'docs' ? projectLocation : undefined
   const documentWorkspace = currentTool?.tool.key === 'docs'

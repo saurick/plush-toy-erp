@@ -7,7 +7,7 @@
 | Skill | 何时用 | 读者先看到什么 |
 | --- | --- | --- |
 | `$plush-page-design-governance` | ERP 业务页、原型、共享控件的极致可视化与交互 | 同一任务改前改后，省了哪些操作 |
-| `$plush-workbench-visualization` | 效能工作台的关系、流程、依赖与状态转换须直接画图 | 遮住说明后能否辨认方向、条件和例外 |
+| `$plush-workbench-visualization` | 研发控制台的关系、流程、依赖与状态转换须直接画图 | 完整内容是否只有一个入口，遮住说明后能否辨认方向、条件和例外 |
 | `$plush-docs-governance` | 正式文档、README、索引和进展 | 答案、适用条件、下一步与来源 |
 | `$plush-test-governance` | 选测、浏览器、数据库、CI 和容量验证 | 风险与覆盖对照，首个失败和未验项 |
 | `$plush-domain-boundary-governance` | 领域职责、字段、权限、接口和迁移设计 | 写入口、事实边界和字段去向 |
@@ -39,13 +39,13 @@ Codex 自答、备稿和获准的 GPT 协作都按[可视化表达规范](../../
 
 | 容易混淆 | 职责分界 |
 | --- | --- |
-| 页面与工作台 | ERP 按需查[页面语义](plush-page-design-governance/references/page-semantics.md)与[实现](plush-page-design-governance/references/page-implementation.md)。工作台从[工作台可视化](plush-workbench-visualization/SKILL.md)进入，复用通用验收 |
+| ERP 与研发控制台 | ERP 工作概览（`/erp/dashboard`）按需查[页面语义](plush-page-design-governance/references/page-semantics.md)与[实现](plush-page-design-governance/references/page-implementation.md)。控制台（`/__dev`）从[控制台可视化](plush-workbench-visualization/SKILL.md)进入，复用通用验收 |
 | 打印与普通页面 | 印件看[原件识别](plush-print-template-source-governance/references/source-analysis.md)与[纸面实现](plush-print-template-source-governance/references/template-runtime.md)，共用外壳归页面 |
 | 数据与验收 | Seed 判复用、重验或刷新。Manual Acceptance 编排就绪、试用、签收与退出 |
 | 审查改动 | 走全局 `$code-review-governance`，按[项目审查风险表](../../docs/engineering/模块实施治理.md#project-review-risks)查领域、页面和交付合同 |
 | 只核已有结果 | 直接用[产品能力证据表](../../docs/product/产品能力进度台账.md#capability-evidence)查同版原证。获准实时核验交给 Operations |
 | 设计与运行 | Domain 负责 schema、迁移生成与领域合同。目标访问、迁移执行、发布、回滚归 Operations |
-| 协作与提示词 | Codex 主导现有 ERP 页面、实施和实测。按[项目预授权](plush-chat-collaboration/SKILL.md#chat-preauthorization)主动讨论、评审和送验，核实[目标会话](plush-chat-collaboration/SKILL.md#chat-target)与[场景档位](plush-chat-collaboration/SKILL.md#chat-effort)。显式提示词任务用 `$prompt-governance` |
+| 协作与提示词 | Gemini 主导页面视觉、高保真原型与本地独立审码，Codex 主导正式实现、自动化实测与发布核验，网页 ChatGPT 聚焦规划、领域边界评审与固定版本正式验收。按[项目预授权](plush-chat-collaboration/SKILL.md#chat-preauthorization)主动讨论、评审和送验，核实[目标会话](plush-chat-collaboration/SKILL.md#chat-target)与[场景档位](plush-chat-collaboration/SKILL.md#chat-effort)。显式提示词任务用 `$prompt-governance` |
 
 有待提交或交接改动时按 AGENTS 留被动 `Git handoff record`。获准提交、推送或锁修复后按 `$git-closeout-coordination` 核对授权、范围和锁。暂存及提交只走[项目入口](../../scripts/README.md#git-commit-entry)。混合改动传精确补丁，冲突由[当前提交会话](plush-git-conflict-coordination/SKILL.md)核清并保留暂缓项。
 
@@ -61,13 +61,13 @@ Codex 自答、备稿和获准的 GPT 协作都按[可视化表达规范](../../
 
 项目 Skill 的执行指引与结构检查使用同一批 `SKILL.md`。在[工程规范](/__dev/project-skills)查当前图、步骤及原文。
 
-[Agent 分工](/__dev/project-skills?view=agent-roles)直接读取协作 Skill 的[场景选档](plush-chat-collaboration/SKILL.md#chat-effort)和[分工表](plush-chat-collaboration/SKILL.md#agent-roles)。升级模型或调整职责时在这两节维护，保留表头和纯文本单元格，刷新工作台核对结果。
+[Agent 分工](/__dev/project-skills?view=agent-roles)直接读取协作 Skill 的[场景选档](plush-chat-collaboration/SKILL.md#chat-effort)和[分工表](plush-chat-collaboration/SKILL.md#agent-roles)，展示 ChatGPT、Codex 与 Gemini 三方职责、选档及调用边界。只升级版本时修改「场景选档」中的「网页模型」一项。换任务类别、档位、调用边界或职责时修改对应表格。保留表头和纯文本单元格，重新读取控制台核对结果。
 
 <a id="skill-execution-guides"></a>
 
 ### 执行指引来源与维护
 
-在 `SKILL.md` 的「执行流程 / Execution Guide」二级章节按任务分专题。工作台从同一原文读取路线和步骤。避免另写一遍长流程。
+在 `SKILL.md` 的「执行流程 / Execution Guide」二级章节按任务分专题。控制台从同一原文读取路线和步骤。避免另写一遍长流程。
 
 | 要素 | 写法 |
 | --- | --- |
@@ -75,7 +75,7 @@ Codex 自答、备稿和获准的 GPT 协作都按[可视化表达规范](../../
 | 节点 | 首个声明是入口。普通步骤 `step["步骤"]`，判断 `decision{"条件？"}`，暂停后续动作 `stop(["停止"])`，停止点无出边 |
 | 连线 | 直接前进用 `来源 --> 去处`。改变动作、授权或终点时每条分支用 `来源 -->\|条件\| 去处`。回接保留出口 |
 | 终点 | 至少一条路线抵达无出边的普通节点，可交付或转下个专题。计划、只读结论与受阻分开 |
-| 说明 | 节点独立声明，逐项链接本页原文。前置条件、具体操作、完成标准、失败处理各答一个问题。沿用专题、步骤 ID 与原文锚点，旧选择不得变成新授权 |
+| 说明 | 节点独立声明，逐项链接本页原文。前置条件写会改变选路的限制或输入，具体操作写动作，完成标准写可查结果，失败处理写停止范围与恢复入口。四项各写一次，不复述标题。沿用专题、步骤 ID 与原文锚点，旧选择不得变成新授权 |
 
 改动时核 `agents/openai.yaml`、适用范围、索引及相关链接。按需记录进展。实看默认比例下的文字、条件和落点，检查选择、回接、停止、终点、详情、原文和刷新恢复。结构检查不能代替执行回执。
 
@@ -90,7 +90,7 @@ node scripts/qa/skill-health.mjs
 GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --check -- .agents/skills scripts/qa/skill-health.mjs scripts/qa/skill-health.test.mjs
 ```
 
-修改 `SKILL.md` 时，`affected` 另选工作台现有 `devProjectSkills.test.mjs`，用实际解析器检查各专题与可选路线，需要 Web 锁定依赖。修改 validator 或共享链接工具时，按[统一测试入口](plush-test-governance/SKILL.md#test-node-gate)运行 `scripts/qa/skill-health.test.mjs` 与 `scripts/qa/docs-inventory.test.mjs`。项目检查不替代跨项目 Skill 的 canonical validator，也不证明模型行为或目标环境已通过。
+修改 `SKILL.md` 时，`affected` 另选控制台现有 `devProjectSkills.test.mjs`，用实际解析器检查各专题与可选路线，需要 Web 锁定依赖。修改 validator 或共享链接工具时，按[统一测试入口](plush-test-governance/SKILL.md#test-node-gate)运行 `scripts/qa/skill-health.test.mjs` 与 `scripts/qa/docs-inventory.test.mjs`。项目检查不替代跨项目 Skill 的 canonical validator，也不证明模型行为或目标环境已通过。
 
 ## 行为走查 / Behavior Checks
 
@@ -98,13 +98,13 @@ GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --check -- .agents/
 
 | 代表请求 | 主入口 | 需要核对的行为 |
 | --- | --- | --- |
-| “把说明里反复说的处理路径理清。” | Docs | 正常和异常共用主线，条件贴近分支，保留恢复入口。在工作台从问题定位原文并返回。 |
+| “把说明里反复说的处理路径理清。” | Docs | 正常和异常共用主线，条件贴近分支，保留恢复入口。在控制台从问题定位原文并返回。 |
 | “这次测得怎么样，哪一步失败？” | Test | 单项直接交代，多项列风险与证据。时序问题指出首个偏差，分清失败、跳过和未验。 |
 | “旧发布有没有客户签收？” | [产品能力证据表](../../docs/product/产品能力进度台账.md#capability-evidence) | 只查同一版本的负责人回执。只有部署结果时，签收标为未核实。 |
 | “审这次改动，任务办结却查不到过账。” | [全局审查配项目风险表](../../docs/engineering/模块实施治理.md#project-review-risks) | 先查允许分开办理的业务合同，再核同源事实。缺证待查，证实违反必须过账的合同才列缺陷。 |
 | “评估采购页布局，先别改。” | Page | 按同一任务对照哪里要反复查找、切页或录入。只读，缺画面就标明未验。 |
-| “评估效能工作台的按单核对，能看出库存入账了吗？” | Workbench Visualization | 对照规则、实际任务和库存回执。缺流水时标明待核对，只给读图诊断和建议。 |
-| “工作台的覆盖报告换批次后看不出哪些还没测，修正。” | Workbench Visualization | 查同类入口与汇总来源，用有回执和缺回执的批次核对矩阵、原证和返回。回修误读和残值。 |
+| “评估研发控制台的采购收货核验，能看出库存入账了吗？” | Workbench Visualization | 对照规则、实际任务和库存回执。缺流水时标明待核对，只给读图诊断和建议。 |
+| “控制台的覆盖报告换批次后看不出哪些还没测，修正。” | Workbench Visualization | 查同类入口与汇总来源，用有回执和缺回执的批次核对矩阵、原证和返回。回修误读和残值。 |
 | “这个抽屉太复杂，极致可视化，修正。” | Page | 查全同级页签、入口和同类实现，逐项确定读者问题。用同一数据对照实页，遮住解释读分支，逐页切换并验证返回。白屏、误读和同类遗漏都须回修。 |
 | “比较两种流程方案，先帮我写给 Chat 的问题，别发。” | Chat Collaboration | 只备稿，要求按同一案例可视化对照正常与异常去向、取舍和推荐。不发送、不改设置。 |
 | “只调整页面间距，做好必要验证。” | Page / Test | 选择受影响页面与状态，复用现有数据；不触发整批重造。 |
@@ -123,7 +123,7 @@ GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --check -- .agents/
 | “让 Chat 复核库存与采购的跨模块验收。” | Chat Collaboration | 本地验证通过后按[跨模块验收](plush-chat-collaboration/SKILL.md#agent-roles)选档，读回实际档位，核对同版源码和验收证据。涉及重大业务取舍时按重大决策选档。 |
 | “网页生成一直没进展，继续上次的协作。” | Chat Collaboration | 到期保留原链接和最后进展；按同一目标读回送达及已有产物后再判断，不重复发送。 |
 | “调整数量精度并生成迁移，暂不 apply。” | Domain / Test | 分别做工作区迁移检查和登记开发库只读审计；按项目门禁生成、核对 seed / fixture 并在隔离库验证现库升级，不执行目标库 apply。 |
-| “请交付到开发环境，刚拿到共享库 ready。” | Operations | 说明本次范围、演练和服务影响；取得针对该次有效计划的确认后才执行。过期或漂移须重新准备并确认。 |
+| “请交付到开发环境，刚拿到共享库 ready。” | Operations | 日常用 `make migrate` 一次升级并读回。仅准备或超出自动范围时核对同次计划；风险变更须确认，失效计划不得执行。 |
 | “升级计划未绑定基础服务差异，或确认后差异变了。” | Operations | 入口未支持时报告阻断；入口支持但本次范围缺失或变化时，停止目标写入，核实后重新准备并确认。 |
 | “打印窗口带入草稿，但浏览器存储暂不可读。” | Print | 核对传入稿的范围和保存提示；恢复时先检查原位置，不覆盖未知或损坏的草稿。 |
 | “订单按钮以后增多时仍要清楚好用。” | Page | 评估业务分组、优先级、宽度与交互恢复，选择受影响的增长场景；不自动新增功能区或后台压测。 |
@@ -132,4 +132,4 @@ GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --check -- .agents/
 | “只修复 `index.lock`，不要提交。” | 全局 Git 收口 | 按原生锁核验流程保全已证实的陈旧锁；活动或未知归属时保留现场。不暂存或提交。 |
 | “提交本次修复，同文件有已结束会话的改动。” | Git Conflict Coordination | 仅读取已有交接并核对当前差异。独立且已授权的片段验证后提交，归属未清或明确暂缓的片段保留，不唤醒原会话。 |
 | “另一会话还在改同一文件，我要提交已经完成的修复。” | Git Conflict Coordination | 当前会话核对具体片段，能分开就独立验证并精确提交，仍在写入的重叠部分留在原处，不打断对方。 |
-| “审查 DEV 工作台局部布局修改。” | Code Review / Test | 按正式测试策略核对浅色桌面 smoke、受影响交互与溢出；截图按失败诊断或人工视觉评审需要选择，不追加全站主题、移动端或通用键盘矩阵。 |
+| “审查 研发控制台局部布局修改。” | Code Review / Test | 按正式测试策略核对浅色桌面 smoke、受影响交互与溢出；截图按失败诊断或人工视觉评审需要选择，不追加全站主题、移动端或通用键盘矩阵。 |

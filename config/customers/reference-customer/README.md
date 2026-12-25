@@ -16,7 +16,7 @@
 
 ### 在仓库维护草稿 / Workspace Files
 
-后续差异维护在该客户的 `customerPackage.json`，确认依据记在同目录的 `README.md`。检查脚本和工作台通过同一登记读取草稿。
+后续差异维护在该客户的 `customerPackage.json`，确认依据记在同目录的 `README.md`。检查脚本和控制台通过同一登记读取草稿。
 
 | 配置 | 有客户差异时 | 默认值 |
 | --- | --- | --- |

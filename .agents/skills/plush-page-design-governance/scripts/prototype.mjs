@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
@@ -10,12 +10,70 @@ export const fromWeb = createRequire(join(web, 'package.json'))
 const hash = data => createHash('sha256').update(data).digest('hex')
 const text = value => typeof value === 'string' && value.trim().length > 0
 const list = value => Array.isArray(value) && value.every(text)
+const SHARED_CONTROL_RULES = new Set(['no-restricted-imports', 'no-restricted-syntax', 'shared-controls/syntax'])
+
+// 复用仓库既有 ESLint 共享控件守卫，防止原型在下拉、搜索、页签、弹窗与选线上退回原生 DOM 或绕过共享入口。
+export async function checkSharedControls(plan, folder, files) {
+  const scopePath = workbenchPage(plan)
+    ? 'src/dev-workbench/pages/PrototypeEntry.jsx'
+    : 'src/erp/pages/PrototypeEntry.jsx'
+  const violations = []
+  if (files.html !== undefined) {
+    const htmlChecks = [
+      [/<select\b/iu, '禁止原生 <select>，请使用 FixedFilterPicker / AppSelect / FilterSelect'],
+      [/<dialog\b/iu, '禁止原生 <dialog>，请使用 AppModal / AppPanel'],
+      [/role\s*=\s*["']tablist["']/iu, '禁止手写 role="tablist"，请使用 SlidingTabList / SlidingTabs'],
+      [/<input\b[^>]*type\s*=\s*["'](?:date|datetime-local)["']/iu, '禁止原生日期输入，请使用共享日期组件'],
+    ]
+    for (const [pattern, message] of htmlChecks) {
+      if (pattern.test(files.html)) violations.push(`${plan.entry}: ${message}`)
+    }
+  }
+  if (files.scripts?.length) {
+    const { ESLint } = fromWeb('eslint')
+    const lint = new ESLint({
+      cwd: web,
+      overrideConfig: {
+        settings: { react: { version: '18.3' } },
+        rules: {
+          'import/no-cycle': 'off',
+          'tailwindcss/classnames-order': 'off',
+          'tailwindcss/enforces-negative-arbitrary-values': 'off',
+          'tailwindcss/enforces-shorthand': 'off',
+          'tailwindcss/migration-from-tailwind-2': 'off',
+          'tailwindcss/no-arbitrary-value': 'off',
+          'tailwindcss/no-custom-classname': 'off',
+          'tailwindcss/no-contradicting-classname': 'off',
+          'tailwindcss/no-unnecessary-arbitrary-value': 'off',
+        },
+      },
+    })
+    for (const filePath of files.scripts) {
+      const source = await readFile(filePath, 'utf8')
+      const [result] = await lint.lintText(source, { filePath: scopePath })
+      const hits = result.messages.filter(({ ruleId, fatal }) => fatal || SHARED_CONTROL_RULES.has(ruleId))
+      for (const hit of hits) {
+        const rel = filePath.startsWith(folder) ? filePath.slice(folder.length + 1) : filePath
+        violations.push(`${rel}:${hit.line}: ${hit.message}`)
+      }
+    }
+  }
+  assert(!violations.length, '高保真原型违反共享控件边界（请复用项目正式组件）：\n' + violations.join('\n'))
+}
+
+export function workbenchPage(plan) {
+  return /^\/__dev(?:\/|$)/u.test(new URL(plan.reference.url).pathname) && plan.scope !== 'component'
+}
 
 export function checkPlan(plan) {
   assert(text(plan.title) && text(plan.entry), '需要标题和当前任务的原型入口')
   const url = new URL(plan.reference.url)
   assert(url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname) &&
     !url.username && !url.password && text(plan.reference.selector), '基准必须是本机只读页面及可见定位器')
+  assert(plan.scope === undefined || ['page', 'component'].includes(plan.scope), 'scope 只能是 page 或 component')
+  if (plan.scope === 'component') {
+    assert(!/^(?:body|html|#root|\.erp-dev-workspace-page)$/u.test(plan.reference.selector.trim()), '组件稿须指定局部基准')
+  }
   assert(['none', 'project', 'independent'].includes(plan.viewer), '声明查看器类型 none / project / independent')
   assert(list(plan.mocked) && list(plan.issues) && list(plan.unverified), '逐项声明模拟、问题和未验范围，可为空数组')
   assert(text(plan.intent), '需要说明本次有意改变什么')
@@ -34,6 +92,9 @@ export function checkPlan(plan) {
     } else {
       assert(mode === 'independent' && text(reason) && text(standard), name + ' 独立实现需要理由和设计依据')
     }
+  }
+  if (workbenchPage(plan)) {
+    for (const name of ['title', 'content']) assert(names.has(name), '控制台整页缺少分层 ' + name)
   }
   if (plan.viewer !== 'none') {
     for (const name of ['viewer', 'canvas', 'content']) assert(names.has(name), '图形缺少独立核对层 ' + name)
@@ -87,6 +148,7 @@ export async function compile(plan, folder) {
     imports = checkImports(plan, {})
     fragment = await readFile(entry, 'utf8')
     assert(!/<(?:!doctype|html|body|iframe)\b/i.test(fragment), 'HTML 入口必须为自包含片段')
+    await checkSharedControls(plan, folder, { html: fragment })
   } else {
     const { build } = createRequire(fromWeb.resolve('vite'))('esbuild')
     const bundle = await build({
@@ -119,6 +181,16 @@ export async function compile(plan, folder) {
         },
       }] : [])],
     })
+    const real = (target) => { try { return realpathSync(target) } catch { return resolve(target) } }
+    const prototypeRoot = real(folder)
+    const entryReal = real(entry)
+    const prototypeScripts = [...new Set([
+      entryReal,
+      ...Object.keys(bundle.metafile.inputs)
+        .map(input => real(resolve(web, input)))
+        .filter(file => (file === entryReal || file.startsWith(prototypeRoot + '/')) && /\.[cm]?[jt]sx?$/u.test(file)),
+    ])]
+    await checkSharedControls(plan, prototypeRoot, { scripts: prototypeScripts })
     imports = checkImports(plan, bundle.metafile.outputs)
     const output = ext => bundle.outputFiles.find(f => f.path.endsWith(ext))?.text || ''
     const script = output('.js')
@@ -165,6 +237,16 @@ function evidenceFiles(plan, evidence) {
         for (const layer of plan.layers) assert(row.facts[layer.name], '缺少分层测量 ' + layer.name)
         if (target === 'reference') continue
         assert.deepEqual(row.steps, plan.steps.map(s => s.expect), '交互证据不全')
+        if (workbenchPage(plan)) {
+          assert.equal(row.layout?.length, plan.steps.length + 1, '缺少整页初始或交互后分区测量')
+          for (const [step, area] of row.layout.entries()) {
+            assert.equal(area.step, step, '分区测量步骤不符')
+            assert.deepEqual(area.errors, [], '控制台页面分区检查未通过')
+            const order = area.reading || area.empty ? ['title', 'content'] : ['title', 'operations', 'content']
+            assert.deepEqual(area.kinds, order, '分区数量或顺序')
+            assert(area.gaps?.length === order.length - 1 && area.gaps.every(gap => Number.isFinite(gap) && gap > 0), '缺少分区间距')
+          }
+        }
         const checks = evidence.screens.filter(s => s.width === width && s.target === target && s.variant === i + 1)
         assert.deepEqual(checks.map(s => s.step), [0, ...plan.steps.map((_, index) => index + 1)], '渲染检查不全')
         assert(checks.every(s => !s.issues.length && (plan.viewer === 'none' ? !s.viewers : s.viewers > 0)), '渲染检查未通过')
@@ -203,6 +285,7 @@ export async function publish(destination, plan, documents, audit) {
 export async function verify(folder) {
   const receipt = JSON.parse(await readFile(join(folder, 'receipt.json'), 'utf8'))
   assert.equal(receipt.result, 'automated-checks-passed')
+  checkPlan(receipt.plan)
   assert.deepEqual(receipt.imports.filter(i => i.bytes > 0).map(i => [i.name, i.source]),
     receipt.plan.layers.filter(l => l.mode === 'reuse').map(l => [l.name, l.source]), '组件依赖证据缺失')
   for (const name of ['prototype.html', 'site/index.html', ...evidenceFiles(receipt.plan, receipt.evidence)]) {

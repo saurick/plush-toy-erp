@@ -5,10 +5,11 @@ export default function useDevTestingProjectRead(path, query = '', active = true
   return useWorkbenchRead(readTestingProject, path, query, active)
 }
 
-export function useWorkbenchRead(reader, path, query = '', active = true) {
+export function useWorkbenchRead(reader, path, query = '', active = true, refreshKey = 0) {
   const [snapshot, setSnapshot] = useState(null)
   const [revision, setRevision] = useState(0)
-  const key = `${path}?${query}:${revision}`
+  // 联动刷新只使本次读取失效，不向业务接口追加查询参数。
+  const key = JSON.stringify([path, query, revision, refreshKey])
 
   useEffect(() => {
     if (!active) return undefined

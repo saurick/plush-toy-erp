@@ -1,5 +1,5 @@
 import { getMermaidDirection } from './mermaidViewport.mjs'
-import { alignedTrack, PORT_ALIGNMENT_TOLERANCE } from './diagramRouting.mjs'
+import { alignedTrack, PORT_ALIGNMENT_TOLERANCE, routeAroundCards, straightRuns } from './diagramRouting.mjs'
 
 const point = (x, y) => ({ x, y })
 
@@ -340,10 +340,10 @@ export function routeMermaidFlow(svg, chart, paths, roles, links, matrixFor) {
     const start = new DOMPoint(x, y).matrixTransform(matrix)
     const end = new DOMPoint(x + width, y + height).matrixTransform(matrix)
     return {
-      left: start.x + 1,
-      top: start.y + 1,
-      right: end.x - 1,
-      bottom: end.y - 1,
+      left: start.x + 0.25,
+      top: start.y + 0.25,
+      right: end.x - 0.25,
+      bottom: end.y - 0.25,
       flat: Boolean(node.querySelector(':scope > rect.label-container')),
       intersect: outlinePort(node, matrixFor),
     }
@@ -355,7 +355,17 @@ export function routeMermaidFlow(svg, chart, paths, roles, links, matrixFor) {
     const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix)
     const inverse = matrix.inverse()
     const trims = direction ? [arrowSpace(svg, path, 'marker-start'), arrowSpace(svg, path, 'marker-end')] : [0, 0]
-    const points = reserveFlowRun(start, end, vertical, boxes, runs, trims)
+    let points = reserveFlowRun(start, end, vertical, boxes, runs, trims)
+    if (!points) {
+      const project = ({ x, y }) => new DOMPoint(x, y).matrixTransform(matrix)
+      const segments = straightRuns(path.getAttribute('d')).map((leg) => ({
+        start: project(leg.start), end: project(leg.end),
+      }))
+      // 菱形和圆角的实际接点可能位于自身外接框内部。
+      const obstacles = boxes.filter((box) => ![start, end].some((p) =>
+        p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom))
+      points = routeAroundCards(start, end, segments, obstacles)
+    }
     if (points) {
       routes.set(path, points)
       path.setAttribute('d', pathData(points.map((p) => new DOMPoint(p.x, p.y).matrixTransform(inverse))))

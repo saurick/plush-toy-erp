@@ -1,10 +1,11 @@
 import { theme } from 'antd'
+import { layoutSpacing, tableCellBlock } from './erpLayoutSpacing.mjs'
 import { ERP_DARK_PALETTE, ERP_LIGHT_PALETTE, getERPAccentTokens, getERPSurfaceTokens } from './erpThemePalette.mjs'
 
 // Entry points and isolated previews share this baseline; their providers own preferences.
 export function createERPAntdTheme({ isDark, accent, density, mobile = false, workbench = false }) {
   const phone = mobile && !workbench
-  const cellPaddingBlock = density === 'compact' ? 4 : 9
+  const cellPaddingBlock = tableCellBlock(density)
   const palette = isDark ? ERP_DARK_PALETTE : ERP_LIGHT_PALETTE
   const overlaySurface = isDark ? palette.surfaceRaised : palette.surface
   const fieldTokens = {
@@ -17,6 +18,14 @@ export function createERPAntdTheme({ isDark, accent, density, mobile = false, wo
   return {
     algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
     components: {
+      // Ant Design 的 Tag 用第七档预设色和 colorError 作正文，暗色下改用控制台的文字色。
+      ...(workbench && isDark ? {
+        Tag: {
+          colorError: palette.danger,
+          purple7: 'var(--erp-visual-closed-text)',
+          geekblue7: palette.info,
+        },
+      } : {}),
       Input: fieldTokens,
       InputNumber: fieldTokens,
       DatePicker: fieldTokens,
@@ -34,7 +43,6 @@ export function createERPAntdTheme({ isDark, accent, density, mobile = false, wo
         footerBg: overlaySurface,
         titleColor: palette.text,
       },
-      Drawer: { colorBgElevated: overlaySurface },
       Message: { contentBg: isDark ? palette.surfaceRaised : palette.surfaceSoft },
       Notification: { colorBgElevated: isDark ? palette.surfaceRaised : palette.surfaceSoft },
       Popover: { colorBgElevated: palette.surfaceRaised },
@@ -43,7 +51,7 @@ export function createERPAntdTheme({ isDark, accent, density, mobile = false, wo
         colorTextLightSolid: isDark ? palette.text : '#ffffff',
       },
       Button: {
-        controlHeight: phone ? 44 : 34,
+        controlHeight: phone ? 44 : layoutSpacing.control,
         paddingInline: 12,
         paddingInlineSM: 12,
         paddingInlineLG: 16,
@@ -58,7 +66,7 @@ export function createERPAntdTheme({ isDark, accent, density, mobile = false, wo
         cellPaddingBlock,
         cellPaddingBlockMD: cellPaddingBlock,
         cellPaddingBlockSM: cellPaddingBlock,
-        cellPaddingInlineSM: 11,
+        cellPaddingInlineSM: layoutSpacing.smallCellInline,
         headerBg: palette.surfaceSoft,
         headerColor: palette.textMuted,
         rowSelectedBg: 'var(--erp-primary-softer)',
@@ -73,7 +81,7 @@ export function createERPAntdTheme({ isDark, accent, density, mobile = false, wo
       borderRadius: 8,
       fontSize: phone ? 16 : 14,
       fontSizeSM: phone ? 14 : 12,
-      controlHeight: phone ? 46 : 34,
+      controlHeight: phone ? 46 : layoutSpacing.control,
       controlHeightSM: phone ? 44 : 28,
       controlHeightLG: phone ? 48 : 40,
       fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',

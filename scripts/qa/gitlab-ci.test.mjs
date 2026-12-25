@@ -204,6 +204,11 @@ test("documentation routing is guarded by the shared complete non-Markdown path 
     /pnpm --dir web install --frozen-lockfile --prefer-offline/u,
   );
   assert.match(docs, /\.flags.needsWeb/u);
+  for (const job of [docs, yamlJobBlock("quality_affected")]) {
+    assert.match(job, /\.flags.diagram/u);
+    assert.match(job, /true\) bash scripts\/qa\/ci-diagram.sh/u);
+    assert(job.indexOf("ci-diagram.sh") < job.indexOf("write_quality_completion"));
+  }
   assert.doesNotMatch(docs, /docker|atlas|ci-playwright-runtime/u);
   const gate = yamlJobBlock("CI Gate");
   assert.match(gate, /job: quality_docs/u);
@@ -305,6 +310,13 @@ test("server test/build follows database cleanup without waiting for Browser", (
       "Browser uses the resource cleanup fan-in instead of duplicating server dependencies",
     );
   }
+});
+
+test("parallel CI installs share one explicit pnpm worker limit", () => {
+  const globals = workflow.match(/^variables:\n(?:  .*\n)+/mu)?.[0];
+  assert.ok(globals);
+  assert.match(globals, /^  PNPM_MAX_WORKERS: "2"$/mu);
+  assert.equal(workflow.match(/\bPNPM_MAX_WORKERS\b/gu)?.length, 1);
 });
 
 test("Runner checkout retains only dependency caches and clears stale runtime evidence", () => {
@@ -1776,5 +1788,41 @@ test("full and MR preserve migration coverage, database diagnostics and cleanup"
   for (const block of [mr, yamlJobBlock("quality_server_critical_postgres")]) {
     assert(block.includes("output/ci/critical-postgres.json"));
     assert(!block.includes("output/dev-workbench/database/"));
+  }
+});
+
+test("图形 CI 复用同一浏览器场景，失败和缺报告均阻断，文档作业清理自有运行时", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "plush-diagram-ci-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const script = path.join(import.meta.dirname, "ci-diagram.sh");
+  const record = path.join(root, "events");
+  // 模拟专用 Runner 工具，实际执行 Job 调用的 shell 入口。
+  for (const [tool, body] of Object.entries({
+    node: 'echo "$*" >> events\ncase "$1" in -p) echo /fixture/chrome ;; scripts/dev-ports.mjs) echo 15249 ;; esac',
+    sudo: 'echo "$*" >> events',
+    pnpm: `[[ "$*" == "--dir web style:l1" && "$STYLE_L1_SCENARIOS" == dev-diagram-geometry && "$STYLE_L1_PORT" == 15249 ]]
+[[ -z "$STYLE_L1_BASE_URL" && "$STYLE_L1_SCENARIO_MAX_ATTEMPTS" == 1 ]]
+case "$FIXTURE" in
+  failed) exit 29 ;;
+  missing) exit 0 ;;
+  success) mkdir -p "$STYLE_L1_OUTPUT_DIR"; echo '[{}]' > "$STYLE_L1_OUTPUT_DIR/diagram-geometry.json" ;;
+esac`,
+  })) {
+    writeFileSync(path.join(root, tool), `#!/bin/bash\nset -eu\n${body}\n`, { mode: 0o755 });
+  }
+  for (const job of ["quality_docs", "quality_affected"]) {
+    for (const fixture of ["failed", "missing", "success"]) {
+      rmSync(path.join(root, "output"), { recursive: true, force: true });
+      writeFileSync(record, "");
+      const result = spawnSync("bash", [script], {
+        cwd: root, timeout: 5000, encoding: "utf8",
+        env: { PATH: `${root}:/usr/bin:/bin`, FIXTURE: fixture, CI_PROJECT_DIR: root,
+          CI_JOB_NAME: job, CI_JOB_ID: "123", CHROME_DEVEL_SANDBOX: "/bin/bash", STYLE_L1_BASE_URL: "invalid" },
+      });
+      assert.equal(result.status, fixture === "success" ? 0 : fixture === "failed" ? 29 : 1, result.stderr);
+      const events = readFileSync(record, "utf8");
+      if (job === "quality_docs") assert.match(events, /materialize.*install 123.*remove 123.*cleanup/su);
+      else assert.doesNotMatch(events, /materialize|install|remove|cleanup/u);
+    }
   }
 });

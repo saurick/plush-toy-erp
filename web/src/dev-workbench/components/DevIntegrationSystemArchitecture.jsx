@@ -72,6 +72,7 @@ function ArchitectureSources({ keys, captureReading }) {
 export default function DevIntegrationSystemArchitecture({ params, presentations, onPatch, systemReadingReturn }) {
   const location = useLocation()
   const { view, reading, node } = resolveIntegrationSystemView(params)
+  const primary = reading === 'layers'
   const diagram = useMemo(() => buildIntegrationSystemDiagram(view), [view])
   if (!presentations.has(diagram.key)) presentations.set(diagram.key, { current: null })
   const presentation = presentations.get(diagram.key)
@@ -157,9 +158,9 @@ export default function DevIntegrationSystemArchitecture({ params, presentations
         )}
       </WorkbenchSection>
       <div
-        id={reading === 'layers' ? `dev-integration-system-panel-${view}` : undefined}
-        role={reading === 'layers' ? 'tabpanel' : undefined}
-        aria-labelledby={reading === 'layers' ? `dev-integration-system-tab-${view}` : undefined}
+        id={primary ? `dev-integration-system-panel-${view}` : undefined}
+        role={primary ? 'tabpanel' : undefined}
+        aria-labelledby={primary ? `dev-integration-system-tab-${view}` : undefined}
       >
         <DiagramViewer
           renderer={DevIntegrationDiagram}

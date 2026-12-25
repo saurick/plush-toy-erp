@@ -1,9 +1,9 @@
 import { Remarkable } from 'remarkable'
-import { CONNECTIONS } from '../../common/components/diagram/diagramConnections.mjs'
+import { LINEAGE_LINKS } from '../../common/components/diagram/diagramConnections.mjs'
 import { resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
 
 const CHOICES_HEADING = '选择表达 / Choosing A View'
-const DIRECTORY_HEADING = '正式工作台入口 / Workbench Views'
+const DIRECTORY_HEADING = '正式控制台入口 / Workbench Views'
 const PRESENTATIONS_HEADING = '结构关系的呈现形式 / Structural Diagram Forms'
 const CHOICE = /^<a id="visual-form-([a-z][a-z-]*)"><\/a>([^<]+)$/u
 const PRESENTATION = /^<a id="(visual-presentation-[a-z][a-z-]*)"><\/a>([^<]+)$/u
@@ -51,15 +51,28 @@ export function readVisualizationGuideSection(source, anchor) {
   return lines.slice(anchorLine, nextChapter).join('\n').trim().replace(/\n\s*<a id="[^"]+"><\/a>$/u, '')
 }
 
+export function readBpmnSymbols(source) {
+  const remaining = new Set(['start', 'intermediate', 'end', 'task', 'exclusive', 'parallel', 'sequence', 'message', 'pool', 'lane',
+    'user', 'service', 'manual', 'subprocess', 'timer', 'messageevent', 'boundary', 'inclusive'])
+  const symbols = []
+  for (const cells of readVisualizationRows(source, 'BPMN 标准图例 / BPMN Notation')) {
+    const [identity, appearance, meaning] = cells
+    const match = /^<a id="bpmn-([a-z]+)"><\/a>([^<]+)$/u.exec(identity)
+    if (!match || cells.length !== 3 || !appearance || !meaning || !remaining.delete(match[1])) return []
+    symbols.push({ kind: match[1], label: match[2], appearance, meaning })
+  }
+  return remaining.size ? [] : symbols
+}
+
 export function readVisualizationWireTypes(source) {
-  const remaining = new Set(Object.keys(CONNECTIONS))
+  const remaining = new Set(Object.keys(LINEAGE_LINKS))
   const types = []
   for (const cells of readVisualizationRows(source, '基础线型 / Wire Types')) {
     const [identity, appearance, meaning] = cells
     const match = /^<a id="visual-wire-([a-z-]+)"><\/a>([^<]+)$/u.exec(identity)
     if (!match || cells.length !== 3 || !appearance || !meaning || !remaining.delete(match[1])) return []
     const [, kind, label] = match
-    if (CONNECTIONS[kind].name !== label) return []
+    if (LINEAGE_LINKS[kind].name !== label) return []
     types.push({ kind, label, appearance, meaning })
   }
   return remaining.size ? [] : types

@@ -16,7 +16,7 @@ export async function openTestingDetails(page, trigger, title) {
 export async function closeTestingDetails(page) {
   const dialog = page.getByRole('dialog').last()
   if (await dialog.isVisible()) {
-    await dialog.locator('.ant-drawer-close').click()
+    await dialog.locator('.app-panel-close').click()
     await dialog.waitFor({ state: 'hidden' })
   }
 }

@@ -37,6 +37,7 @@ func advanceProductionWIPConcededGate(ctx context.Context, client *ent.Client, b
 	if err != nil {
 		return "", err
 	}
+	operation.RequiredQualityGates = effectiveProductionGates(operation)
 	rows, err := client.QualityInspection.Query().Where(qualityinspection.ProductionWipBatchID(batch.ID)).All(ctx)
 	if err != nil {
 		return "", err
@@ -82,6 +83,7 @@ func prepareProductionWIPConcessionReversal(ctx context.Context, tx *inventoryDB
 	if err != nil {
 		return "", err
 	}
+	operation.RequiredQualityGates = effectiveProductionGates(operation)
 	rows, err := tx.client.QualityInspection.Query().Where(qualityinspection.ProductionWipBatchID(batch.ID)).All(ctx)
 	if err != nil {
 		return "", err

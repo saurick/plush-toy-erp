@@ -506,10 +506,11 @@ compose=(
   --out "$operation_dir/predecessor-preflight-report.json" \
   >>"$log_file" 2>&1
 
-available_bytes="$(df -B1 --output=avail / | awk 'NR==2 {print $1}')"
-[[ "$available_bytes" =~ ^[0-9]+$ &&
-  "$available_bytes" -ge "$minimum_available_bytes" ]] ||
-  fail "target disk capacity is below the fixed minimum"
+identity_helper=$current/scripts/deploy/release-runtime-identity.sh
+[[ -f "$identity_helper" && ! -L "$identity_helper" ]] || fail "release identity helper is unavailable"
+# shellcheck source=scripts/deploy/release-runtime-identity.sh
+source "$identity_helper"
+verify_release_capacity "$root" "$minimum_available_bytes" || fail "target disk capacity check failed"
 [[ -d "$data_dir" && ! -L "$data_dir" ]] ||
   fail "registered PostgreSQL data directory is invalid"
 [[ ! -e "$rollback_dir" && ! -e "$failed_fresh_dir" ]] ||

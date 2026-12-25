@@ -6,7 +6,7 @@
       "key": "backpack_elephant",
       "name": "背包小象",
       "file": "backpack_elephant.jpg",
-      "sha256": "e08508b3b3955e31e26c86c9651df2bb5eae79a3b79080d368fc1107a3f14c4c",
+      "sha256": "146d0b24efaa9ac6bdb7db5c26030b738425b9eb65acaf9c34e9e93ecc303e28",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 背包小象: a cream-white seated elephant plush with large round ears and a short curved trunk, wearing a small pale blue backpack clearly visible beside its shoulder in a three-quarter view. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile, sewn seams and friendly embroidered features. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -22,7 +22,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/backpack_elephant-side.jpg",
-          "sha256": "8d81c08e1a69dd961d1aa9f231bf9cc51f3f4dd57c5088e277da44bd3528585d",
+          "sha256": "90216e2e07164b7ead50d8cd077569ab5d10b22366342b327acd8604dfb7d4ab",
           "width": 627,
           "height": 627
         },
@@ -31,7 +31,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/backpack_elephant-angle.jpg",
-          "sha256": "826431329b28b318de61f76e3f606475d0a496232f549cb239ac4382b5e510d4",
+          "sha256": "a591db112c85674010219b5892c2f296b1bdfccfcfae7cb4f175d692baa14425",
           "width": 627,
           "height": 627
         },
@@ -40,7 +40,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/backpack_elephant-detail.png",
-          "sha256": "c903458eae09b09a539121764fbadf7a0d905a08001bd1da5e756fe08e4d7efa",
+          "sha256": "afa143c20ed15d2e750228bd5343836d261cd3f03013b020fad7c691a2ea71af",
           "width": 627,
           "height": 627
         },
@@ -49,7 +49,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/backpack_elephant-back.jpg",
-          "sha256": "985226c0d5989fcc278857ed47a745ce7e30bce8615125cd3f0d3dd436d1f66a",
+          "sha256": "51a8809fa84cfe7c08a0128606144d47e8eeb648edd3c512bfd0ccd98c5b57ed",
           "width": 627,
           "height": 627
         }
@@ -59,7 +59,7 @@
       "key": "bell_deer",
       "name": "铃铛小鹿",
       "file": "bell_deer.jpg",
-      "sha256": "d2041aad1c80063c2afa2432b00df055cdb3d515af471b5b27ef17770e333772",
+      "sha256": "d746d92da430dfc372d1efc344b813cfcbd1ebe832228e4320251b8000939cd8",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 铃铛小鹿: a cream-white seated deer plush with small soft beige antlers, long ears and one tiny golden bell on a pale pink ribbon. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile and sewn seams, embroidered friendly face. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -75,7 +75,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/bell_deer-side.jpg",
-          "sha256": "2c38805a57639d0ff954802f602a7e7a79e514c1cd5b1dcf8928d34898ce68db",
+          "sha256": "1112fa0499e80784bd7bb7057564dddb7f4f09080f989d3fa46644b95757d0d4",
           "width": 627,
           "height": 627
         },
@@ -84,7 +84,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/bell_deer-angle.jpg",
-          "sha256": "ae11805235af963b6d8072c098c37a5d6d3d5d353ed7f312785fd44747c80485",
+          "sha256": "16f48dab3491bec4f874976e30070e0ef42b7c5c6d08699f81efaa1f018a60a7",
           "width": 627,
           "height": 627
         },
@@ -93,7 +93,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/bell_deer-detail.webp",
-          "sha256": "2a792e55126d54adc213a477a279b22c13389a1f93ac92bb0b40944955d6ecf6",
+          "sha256": "8050442ffd319cf57d05f12ef6fe887d02d2d708c07f92cab1276a51fab117b6",
           "width": 627,
           "height": 627
         },
@@ -102,7 +102,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/bell_deer-back.jpg",
-          "sha256": "ea4fbb3d5e578ed5d927a3b0903febb3541005f5f8826323ba84802b3ecd6324",
+          "sha256": "19eaa8c3cb7c1fb4bf5dc5b1aa505cf4b5f42fa5f0673ecd262287e24bf80ce1",
           "width": 627,
           "height": 627
         }
@@ -112,7 +112,7 @@
       "key": "butterfly_cat",
       "name": "蝴蝶小猫",
       "file": "butterfly_cat.jpg",
-      "sha256": "88b4ba43e2b97d8f5fe13a50ce3e4e40c9960069a89889f330e26e02355ebe19",
+      "sha256": "7053f053f8e13ee85febb0424f403fa436074ebfde930e3374a1c8045a154e8c",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 蝴蝶小猫: a cream-white seated kitten plush with triangular ears, small pink nose and a small pale purple butterfly applique on its chest. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile, sewn seams and friendly embroidered features. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -128,7 +128,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/butterfly_cat-side.jpg",
-          "sha256": "5be5af6442c14a3651ccd41a78fe07dfaa1c0565f47f47c93bd9dc47180e4908",
+          "sha256": "2f18156087fd0f9c2828255b69aa377d3d8c02ae5bab8d11bf55a47260cd219e",
           "width": 627,
           "height": 627
         },
@@ -137,7 +137,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/butterfly_cat-angle.jpg",
-          "sha256": "16459ddab32daeca93bc1883ae3bc300978e62ff7597566f0f69d12ec5976378",
+          "sha256": "ff94b2530003d71fabdfe6e79f5b9cc797e0b1be3b22e69f91697a09f747fcca",
           "width": 627,
           "height": 627
         },
@@ -146,7 +146,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/butterfly_cat-detail.jpg",
-          "sha256": "1b1a2f48834ee86f8c26309445c122d088e4be0a57abdfe7c202fba3a33c3208",
+          "sha256": "9e6e5d06cfd9ac031480a849ae955f0bc7768da923384ee5aa512733f34df967",
           "width": 627,
           "height": 627
         },
@@ -155,7 +155,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/butterfly_cat-back.jpg",
-          "sha256": "0abaee1d8b99495de928fbe9062728cc83e682197ea51592e8cf439c98c6443b",
+          "sha256": "0276cefdf0a7a424e911ca9d8b97f55d3928f12b7a3ef239b63c072d2bd61f49",
           "width": 627,
           "height": 627
         }
@@ -165,7 +165,7 @@
       "key": "cloud_bear",
       "name": "云朵小熊",
       "file": "cloud_bear.jpg",
-      "sha256": "fb27edfda238f078ccd2cd3b02a29729f11dddf05cf3c9ecc4f7b8a107b613af",
+      "sha256": "2547d158cc8d930ba0962124d7413bd948d534664fde12594dfbc9ff8cb4238d",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. Create one photorealistic studio product photograph for a fictional ERP product named 云朵小熊 (Cloud Teddy Bear). A single seated cream-white plush teddy bear, cloud-soft short pile fabric, rounded ears, small black embroidered eyes, warm brown embroidered nose, pale blue small cloud applique on chest. Entire plush visible, centered, simple seamless white background with a subtle contact shadow, soft diffused catalog lighting, realistic sewn seams and tactile textile, neutral color accurate photograph, no text, no numbers, no watermark, no brand, no props. Square composition with safe white margins, native 3840x3840 if available. This is a concrete product catalog photograph asset, no UI or placeholder icon.",
@@ -181,7 +181,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/cloud_bear-side.jpg",
-          "sha256": "4240ed5fd2e3d3f1e4a0a7a40c7b3b7522b8dbe71ced4f3d35a95a93a3bd983b",
+          "sha256": "d91de9bf1c7cadfdce77a30b428775b437a6b3e35ea1bcbb746f046d0f7a8835",
           "width": 627,
           "height": 627
         },
@@ -190,7 +190,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/cloud_bear-angle.jpg",
-          "sha256": "5eb24662f03f79115faf29338906db1447427684d6b8f36f4e371b825f3cbfd1",
+          "sha256": "5d07652eee507fafae048340d34bc1c714d413e20378c5635c9003c5b9d5f74e",
           "width": 627,
           "height": 627
         },
@@ -199,7 +199,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/cloud_bear-detail.jpg",
-          "sha256": "2fcae8155781942d214a684d94766300119713b707e77d77538b37b7617dca4f",
+          "sha256": "7b51aed7bc3668b66ddf3dab94c9ddb25a10bb90aef413ee4fddde04a49c4d1a",
           "width": 627,
           "height": 627
         },
@@ -208,7 +208,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/cloud_bear-back.jpg",
-          "sha256": "b0e5832f9e168e77149d91c9e5289f2d535ac6d2ba11b1de9d5fbcd0a0734721",
+          "sha256": "827ef1365dd84d237d8577791b2c3dcca1d6892b192955942742330f841881e3",
           "width": 627,
           "height": 627
         }
@@ -218,7 +218,7 @@
       "key": "coffee_dog",
       "name": "咖啡小狗",
       "file": "coffee_dog.jpg",
-      "sha256": "d15db0cff6ce22795daee81404916d54b2d6101c9720ead3aec2af080cf5bd20",
+      "sha256": "ea88790ded8e3fd690b09cef5e5dce49fc2165215a1cf793f2b9d8b4a4aa90c5",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 咖啡小狗: a seated warm cream and coffee-beige puppy plush with floppy darker beige ears holding a tiny soft brown fabric coffee cup without any text. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile, sewn seams and friendly embroidered features. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -234,7 +234,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/coffee_dog-side.jpg",
-          "sha256": "3dc43e2d54c0fe7799b9a30151ab02ae465a690297165cb6d344eb8c77c71175",
+          "sha256": "079ed81c127cf8a0899f44469f9cb52a5bbef4bac71ef9c44b5c6a995eb98e20",
           "width": 627,
           "height": 627
         },
@@ -243,7 +243,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/coffee_dog-angle.jpg",
-          "sha256": "e8b21836825f2e265dac2a8609d0a13b75a70febd2deace11803f9b2f3845754",
+          "sha256": "d3b2dfd706d2417f562bdc459086f8eccbf488538e68e0d44a3d0244fdfe8cb2",
           "width": 627,
           "height": 627
         },
@@ -252,7 +252,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/coffee_dog-detail.png",
-          "sha256": "20836c5a8cc96013b55ad40eadad74e2f8bc7fef7f0e19f9d1c8d8615cb223f7",
+          "sha256": "efaadb4fc8ad4dfb59551a9b405ed9a8d81ba4f1d7e1e02f22e77c64132d913c",
           "width": 627,
           "height": 627
         },
@@ -261,7 +261,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/coffee_dog-back.jpg",
-          "sha256": "1b9a75334f2c06193f9dc2341660264330903707719f45acd6a960fd3778048a",
+          "sha256": "7efa79d9fe1b93056aca9d8abbc302abdaf5f30b9c32b9fdb25d1395e300a250",
           "width": 627,
           "height": 627
         }
@@ -271,7 +271,7 @@
       "key": "cookie_bear",
       "name": "饼干小熊",
       "file": "cookie_bear.jpg",
-      "sha256": "4d15421b475e1a227491f2a4327ed93c8173bed7096219c187382cf7c7ae7ab0",
+      "sha256": "0fe0b4fdc099326b9bb8e7f1893da0cd5b79ed1f9df22c66283e706fdfc34d5d",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 饼干小熊: a cream-white seated teddy bear plush holding one round beige plush biscuit with small chocolate-brown embroidered dots. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile, sewn seams and friendly embroidered features. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -287,7 +287,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/cookie_bear-side.jpg",
-          "sha256": "07344d061da4b2469777bc7b0e5b997c6c515b683e5726589cef019804a849e9",
+          "sha256": "132ae9e5b63bf5d21c8df857fb34b99dff8bbe60632c056cbf3975ab24b4eb11",
           "width": 627,
           "height": 627
         },
@@ -296,7 +296,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/cookie_bear-angle.jpg",
-          "sha256": "f6e9d24fa7dfb07066770623beb55490af1863be970258507ea970bb14a89d89",
+          "sha256": "a300492fd13582b4d4ce60d03bb5889a993c0623ad17d061ebf45f3ab9921a2c",
           "width": 627,
           "height": 627
         },
@@ -305,7 +305,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/cookie_bear-detail.webp",
-          "sha256": "0bf212f8d47bb7e204fd39e27613472877eda223e0dbb7b042eaf291492ce1c9",
+          "sha256": "1b4c47cce7c4692ebb70fc40def489e51c0f23604300707fb54ed004ba2779b6",
           "width": 627,
           "height": 627
         },
@@ -314,7 +314,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/cookie_bear-back.jpg",
-          "sha256": "8410da2b893cfeffce85d4e261a059c161c5f220bb761e80c2387cc89b4cd722",
+          "sha256": "a80d819c9a642204a67f57bce74874fc0bc8296b3f1d120ed4676dfe52a7945f",
           "width": 627,
           "height": 627
         }
@@ -324,7 +324,7 @@
       "key": "cream_dog",
       "name": "奶油小狗",
       "file": "cream_dog.jpg",
-      "sha256": "6ef19a11676aad6ca7ff34a76f4b85ea2a06cb9a805b2dd8504316dcd3d46cc9",
+      "sha256": "4d314ffbeac4d0c09457e3ed2a163171540839c5349a6406b60511dbfc76a5f8",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 奶油小狗: a cream-white seated plush puppy with floppy beige ears, embroidered black eyes and brown nose. Exactly one full toy centered, entire toy visible, realistic textile pile, sewn seams, soft embroidered features. Seamless white studio background, subtle contact shadow, soft diffused natural studio lighting. No text, number, logo, watermark, UI, collage, other toy, human or clutter. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -340,7 +340,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/cream_dog-side.jpg",
-          "sha256": "4fecc1335afdd169e79e309b01db78fc5347ade9c51985f575fd79dc6892b5e7",
+          "sha256": "ab5e334df41eedcaba2355a77f780e8994998fe25e435f1530ed29d5f9085fb9",
           "width": 627,
           "height": 627
         },
@@ -349,7 +349,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/cream_dog-angle.jpg",
-          "sha256": "aeae8337640944fd53a84830362412a884c055edacfe612faa99e8c9f8bf09f9",
+          "sha256": "fc6131740343075938f39ce13d8bb29f5cff7381d98c2a7c614598d4318e36b9",
           "width": 627,
           "height": 627
         },
@@ -358,7 +358,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/cream_dog-detail.jpg",
-          "sha256": "c110435c713dc4a57434e3dd150698251fb2e5366c6154331e4c139b0a075327",
+          "sha256": "22970c45d8216163632d3e1794b7f0c7edd4dd577fd0938162ea8245fc79141a",
           "width": 627,
           "height": 627
         },
@@ -367,7 +367,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/cream_dog-back.jpg",
-          "sha256": "6106013cae6c5b8e99aca6fb644bbc45bdcf52d2772b4760121976efbf6fa69b",
+          "sha256": "9dd69ccb0a38711ffe57500a367a42d72381ad367dccd1fe2ad5280073ab7cd0",
           "width": 627,
           "height": 627
         }
@@ -377,7 +377,7 @@
       "key": "garden_cat",
       "name": "花园小猫",
       "file": "garden_cat.jpg",
-      "sha256": "942ac824c740b0ee707b9d6c2de83a48a1153885aed0b8bae2bf064289817fe5",
+      "sha256": "8493b9a26acc4e4e1fdaa0923d3f1b4131afaea634b62b70ac866c58db7d242d",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 花园小猫: a cream-white seated kitten plush with a small soft pale pink flower crown and tiny embroidered green leaf on its chest. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile, sewn seams, friendly embroidered features. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -393,7 +393,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/garden_cat-side.jpg",
-          "sha256": "1711677e7a423ce94b11e496cd6715f3a3878f9280b1015221c9da7a0fbbb834",
+          "sha256": "5ebb3996cff77b47dea9e0a68a259fc09211683a79f408e499b1c6b48d7a9559",
           "width": 627,
           "height": 627
         },
@@ -402,7 +402,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/garden_cat-angle.jpg",
-          "sha256": "9972c1c56b2bb1ac6f0c60b03c84776982335c1a47816f405bc82b8c600564e0",
+          "sha256": "0ecc9905022a0c94b684e8095f80214d4677220031b9bef74aa42f3fc58456c7",
           "width": 627,
           "height": 627
         },
@@ -411,7 +411,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/garden_cat-detail.jpg",
-          "sha256": "69b354b8f48a0447454f8b19010c9ef4a53fd970e4fe4fca4288d94183feadb0",
+          "sha256": "a32d5dbf26700834389a40365fc8b944c8cd4f7fca0a0f3229bafcd071d4ce9f",
           "width": 627,
           "height": 627
         },
@@ -420,7 +420,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/garden_cat-back.jpg",
-          "sha256": "e27ae3868e11bbf7228a9ccb7e50e371572e5eb3cf708b462ea969cd8f6b2423",
+          "sha256": "f9d510bca948a3224a2b431a51b04519fd665dc24faaf1e9c09203e89c43b12f",
           "width": 627,
           "height": 627
         }
@@ -430,7 +430,7 @@
       "key": "long_tail_cat",
       "name": "长尾小猫",
       "file": "long_tail_cat.jpg",
-      "sha256": "999c41521c9ed989fc9b3dfeb158cafb622830e5709d9557508d60a394bbb77b",
+      "sha256": "a3c21a1295497e6f75aa19c9ef590c17700733bf120b6725ce71b070b070bda4",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 长尾小猫: a cream-white seated plush kitten with triangular ears, pale pink nose, and a clearly visible long curled tail. Exactly one full toy centered, entire toy visible, realistic textile pile, sewn seams, soft embroidered features. Seamless white studio background, subtle contact shadow, soft diffused natural studio lighting. No text, number, logo, watermark, UI, collage, other toy, human or clutter. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -446,7 +446,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/long_tail_cat-side.jpg",
-          "sha256": "6f726bf41c45bdfe67d090684e8a06e1db959794302d2dc61c61897dd1403ca8",
+          "sha256": "4cad91b84aca5ea96f2bfaad1d40a74344d3b8ae66c3d7cc72fb1f239fba7e82",
           "width": 627,
           "height": 627
         },
@@ -455,7 +455,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/long_tail_cat-angle.jpg",
-          "sha256": "4a7ace9f09c6cbb6a29e20dc8ace28b4c2ff0760211f06c64caab72d8f2167ee",
+          "sha256": "287001bbe6835ba2a2e3a955e142c06fc271a3c9b110cd4c78de60f992133284",
           "width": 627,
           "height": 627
         },
@@ -464,7 +464,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/long_tail_cat-detail.png",
-          "sha256": "59d652c20395d7df1023133792aa85e14c72405e41fa1987bbcfd11fa24eb9d1",
+          "sha256": "a06d6ad8de297ae203813152655c8c90cf49bfdc943424bd3b0378cbc5a1e639",
           "width": 627,
           "height": 627
         },
@@ -473,7 +473,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/long_tail_cat-back.jpg",
-          "sha256": "d6460b7312add51dd625f39d283b6ac568bc92f903e39d9b43234575fad02de9",
+          "sha256": "0956b65adec3b25b76b4e0a701f14eeb7094d5686aedd4d64f117831cb946ab1",
           "width": 627,
           "height": 627
         }
@@ -483,7 +483,7 @@
       "key": "lying_dog",
       "name": "趴趴小狗",
       "file": "lying_dog.jpg",
-      "sha256": "7797b8d93b43151d2b150fc4cec945630436a51ec6a1822f231af517d67a3c4f",
+      "sha256": "52875c2da56bab850a93dc8ee36ea703905686e22e638582be6cb4c3e8bf423a",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 趴趴小狗: a cream-white plush puppy lying flat on its belly with its front paws stretched forward, floppy beige ears and a tiny brown nose. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile, sewn seams, friendly embroidered features. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -499,7 +499,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/lying_dog-side.jpg",
-          "sha256": "dd880c56a78337f414379ae39e0e21f83597618dbb63ad29267d28d86936cc80",
+          "sha256": "93260ed640c899a90cbd71cece04bec3bd3bd920b786daf795d44f7c7953691e",
           "width": 627,
           "height": 627
         },
@@ -508,7 +508,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/lying_dog-angle.jpg",
-          "sha256": "8da482552b4804e0024045837c292a0dac3f37d6b7f9e0451e5a096c9a787afc",
+          "sha256": "c86693cca9748b23844de0aae609f954fc169c3757e645493ce0ec5d352b06e2",
           "width": 627,
           "height": 627
         },
@@ -517,7 +517,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/lying_dog-detail.webp",
-          "sha256": "1588daa65958bf505fd7c06da21316d6221e25db2cd09d6a67f60f94dc136386",
+          "sha256": "bf58eddd2e26a68042fb40c77c3ac88c13181354254d475a5d8e239475a505ac",
           "width": 627,
           "height": 627
         },
@@ -526,7 +526,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/lying_dog-back.jpg",
-          "sha256": "f3d4fc478fffc2bf3c91d66f59ef371e92170022b3032a8f3c9cf1e681c6cb8d",
+          "sha256": "32f0a99bd5b94004fa23a1269154ef949c6771864b840bce4fa0c4c3593bde82",
           "width": 627,
           "height": 627
         }
@@ -536,7 +536,7 @@
       "key": "moon_rabbit",
       "name": "月亮小兔",
       "file": "moon_rabbit.jpg",
-      "sha256": "88c86733cb3d5da1f3ffa229cd2f0ca8e76251e25199bd0b9f146f3a12b48e5a",
+      "sha256": "c98879084fb41dc9fadd75cf757a0f53ad8023223c394546c55a8f9263f9a25d",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 月亮小兔: a cream-white seated long-eared rabbit plush holding one small pale yellow crescent moon pillow. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile and sewn seams, embroidered friendly face. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -552,7 +552,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/moon_rabbit-side.jpg",
-          "sha256": "3b4e691acab431468ee41525b083d648c4f3d81c6bab38bfff82bf997a39e239",
+          "sha256": "8df889ebd5abc3a0a068d5c9fc16c31a42ae9387d70971af714446179c344369",
           "width": 627,
           "height": 627
         },
@@ -561,7 +561,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/moon_rabbit-angle.jpg",
-          "sha256": "b292ea9a24a1a6c88e51d4bac22db30fdae6d118ebdddb2060380bfc3237d6b6",
+          "sha256": "8d1d7d9f251b5c746014be0d22e359569e6755486f93ccbcfa42e2485da44854",
           "width": 627,
           "height": 627
         },
@@ -570,7 +570,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/moon_rabbit-detail.jpg",
-          "sha256": "49d994d87c9127a656027c90bbcc62f876bccc409e4fc49a268283a99d5923c1",
+          "sha256": "2c02274c0030d277c24781da1d349902845a699dfdb95607bf5be7de4ba9fa2a",
           "width": 627,
           "height": 627
         },
@@ -579,7 +579,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/moon_rabbit-back.jpg",
-          "sha256": "d718d0b705e78e4300b4b54c6e7ec0768f496d6710322da42f81f2dfde971669",
+          "sha256": "56f5c6bad657b7ef9ae69d420f86e7aa7c39ebe8f88817017cb6efbc72a9b3a1",
           "width": 627,
           "height": 627
         }
@@ -589,7 +589,7 @@
       "key": "orange_fox",
       "name": "橘子狐狸",
       "file": "orange_fox.jpg",
-      "sha256": "052c81b8ca0e853cca2f21adcf05b604edc5cc6849f48a42c85d966c80c97c05",
+      "sha256": "3806b1637d7a0e09f410c472ac86e5e1beb823c90fea9dd710c6984c428323ba",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 橘子狐狸: a cream-white seated fox plush with pointed ears, bushy tail and a small plush orange fruit held in its paws. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile, sewn seams, friendly embroidered features. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -605,7 +605,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/orange_fox-side.jpg",
-          "sha256": "b43b88d7af7a99b36377cba0af663dfe05945952f20369bea4fef73d41c17ab5",
+          "sha256": "945d62f915cd586761e186f34e3d1aa153e31b87d8f7e59f1e02253e994a6bb7",
           "width": 627,
           "height": 627
         },
@@ -614,7 +614,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/orange_fox-angle.jpg",
-          "sha256": "c9abac4d369bfb4e6017fd59cf77f496d7a02c24dc50726176e068a249f22893",
+          "sha256": "ce11d8e5ecc9d1875a75566a2ed68d4fb0764b6772361592d88a62dce2257c24",
           "width": 627,
           "height": 627
         },
@@ -623,7 +623,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/orange_fox-detail.jpg",
-          "sha256": "6fd847bcb4bf52afdc96193e77fc5b5b622b562941ebe1b419bacf861775b24b",
+          "sha256": "9ebf68ad033e347f696626dd4c44abc9508b943397a7a1e43793ed5f7f424c7f",
           "width": 627,
           "height": 627
         },
@@ -632,7 +632,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/orange_fox-back.jpg",
-          "sha256": "9788d3cf12c4a2400aedae435834aa9d5d851357943101fcfb64df1619351a21",
+          "sha256": "9fc5da23adb17fcceec2441877169029f9194a3b2a1637c112598dcb567c4cec",
           "width": 627,
           "height": 627
         }
@@ -642,7 +642,7 @@
       "key": "pocket_elephant",
       "name": "口袋小象",
       "file": "pocket_elephant.jpg",
-      "sha256": "32588fb12531e66444042315a08b21bce16a910484119be6db404e24eba65046",
+      "sha256": "c7b39bac2cd159c9a61b41645bb8bf20e18a6faf96223f76120e47eb54422ad1",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 口袋小象: a cream-white seated elephant plush with large round floppy ears, a short curved trunk and one small pale blue fabric pocket on the belly. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile and sewn seams, embroidered friendly face. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -658,7 +658,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/pocket_elephant-side.jpg",
-          "sha256": "b9fa057e03fac481e8adb2691240a0c7fe4eeae0a5939a703de2856ab078caef",
+          "sha256": "71bb2a0247dd5b4fddec69d54f571c37b0b553d6af5253db37b7f945d3e1cd95",
           "width": 627,
           "height": 627
         },
@@ -667,7 +667,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/pocket_elephant-angle.jpg",
-          "sha256": "6cf4ae4298074fc03eaa04b898f36eb1f7be9a00f885563b10f3013d5f284d2b",
+          "sha256": "35c4693479dcc754c8a8884121bc8ad749391e96ab5ba81305c066b5e1f5bc91",
           "width": 627,
           "height": 627
         },
@@ -676,7 +676,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/pocket_elephant-detail.png",
-          "sha256": "bb049fe315d396419cac5d68de8e2ab59d851e57853c3c16923c6273541e6fb3",
+          "sha256": "dd99f8f09d1e6c06bad2513c1e9c86df18e0e77f21c72d9a0cd4470f71d09801",
           "width": 627,
           "height": 627
         },
@@ -685,7 +685,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/pocket_elephant-back.jpg",
-          "sha256": "13676518c39982deee44681302c95b8348daafb61e8ecd2f88efbbe0ea773feb",
+          "sha256": "65732becad937af96f85f2e28d66fee5644c39f0f17b632aa7650404fc70dd4d",
           "width": 627,
           "height": 627
         }
@@ -695,7 +695,7 @@
       "key": "rainbow_rabbit",
       "name": "彩虹小兔",
       "file": "rainbow_rabbit.jpg",
-      "sha256": "c1ef0fbcbdb0d0e1645fffc28640190ac482c6796bff2a55106026e7bd3b9173",
+      "sha256": "afaf5399c2aa0b486e24a860875129ff36dd9111b9617fac4a82f0f029bc4fa0",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 彩虹小兔: a cream-white seated rabbit plush with long upright ears and a small pastel rainbow applique on its chest. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile, sewn seams and friendly embroidered features. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -711,7 +711,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/rainbow_rabbit-side.jpg",
-          "sha256": "23d287e052bbb2c646049bcda1c2e1ffed78d47b6231082de4231065bc5bcae7",
+          "sha256": "e10298005f300eb0533f1b87cb63f4ec7d05a81a925f05cb2b5d333d901fcb34",
           "width": 627,
           "height": 627
         },
@@ -720,7 +720,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/rainbow_rabbit-angle.jpg",
-          "sha256": "98dff53e4d370e564b84f1766b75c6a71865ca8f5d8c7411174da0bd738a336c",
+          "sha256": "557d18e433bae4d73f044dd96383917627eee48b1eb66dfa906df90df2202683",
           "width": 627,
           "height": 627
         },
@@ -729,7 +729,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/rainbow_rabbit-detail.webp",
-          "sha256": "2dddd46af2c4d3eed1cf8766f7b28f9d180d16d9093020e2b6c6030e9c3f19c7",
+          "sha256": "4396bd71b68cfb73fd9e850486e5b67bb838da4a89460b6a552c76f7213481e8",
           "width": 627,
           "height": 627
         },
@@ -738,7 +738,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/rainbow_rabbit-back.jpg",
-          "sha256": "9fbd87c02e2a4652ee9b0329b492d484f8666a006d2b384c6efddd1e2ab3d904",
+          "sha256": "d124ccaaef3e6464fd1c444bacf1d48aff80f61e8b45a673f19484786cddf544",
           "width": 627,
           "height": 627
         }
@@ -748,7 +748,7 @@
       "key": "sailor_penguin",
       "name": "水手企鹅",
       "file": "sailor_penguin.jpg",
-      "sha256": "4eb391fbf9eca7fd1538a392c496512ae436bc58b35c03a78a7c462a2f4b43e7",
+      "sha256": "ac34e2057c91c55889593efcacb931b3a7763cf81e6b69b25f4dcee28612272f",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 水手企鹅: a seated penguin plush with cream-white belly, fog-blue body, small orange beak and white sailor collar with blue edging. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile, sewn seams, friendly embroidered features. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -764,7 +764,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/sailor_penguin-side.jpg",
-          "sha256": "8bb960d3d216d16dd83d707b630836f4cd0081bff00d98ca6547671bf69470a7",
+          "sha256": "c6cc938d210473de627c4230f5f8c00f7d0b93203b52d9d425f8a9a63e6eaf9e",
           "width": 627,
           "height": 627
         },
@@ -773,7 +773,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/sailor_penguin-angle.jpg",
-          "sha256": "1361553f0d044226cd07c4c6084a1820820a01dec324e168d3a3d4681ef7278a",
+          "sha256": "bc590f20f6c27626c51bb4063ce383a21cedce36443aa7d54c08d707e3511c29",
           "width": 627,
           "height": 627
         },
@@ -782,7 +782,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/sailor_penguin-detail.jpg",
-          "sha256": "5c731277d36322d23a581f8e9079ff2808e8af2eab16c89ee066d361fd26fcfd",
+          "sha256": "3ffa3048c69f16c6d0219d79943f3785ed9605f309f9bcdd59cbdd00537414b7",
           "width": 627,
           "height": 627
         },
@@ -791,7 +791,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/sailor_penguin-back.jpg",
-          "sha256": "50541a7a43a6ee7f2b43d716ec9c871129616d6982c72f6f0ff81dfd742c687d",
+          "sha256": "411eef808c59ff76eb28ef2e0c68a22b6c0285f743b9bac526aef3dfb6d4c394",
           "width": 627,
           "height": 627
         }
@@ -801,7 +801,7 @@
       "key": "scarf_fox",
       "name": "围巾狐狸",
       "file": "scarf_fox.jpg",
-      "sha256": "fd00d8cc1791c2c536c616745223b346ae929d3a536efa1f925493d8adc385b3",
+      "sha256": "134be1aded9bb51867ce7d5ea98dac6f657993c1316a7b1decbe47fec5fe751e",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 围巾狐狸: a cream-white seated arctic fox plush with pointed ears, bushy tail and a soft muted orange scarf. Exactly one full toy centered, entire toy visible, realistic textile pile, sewn seams, soft embroidered features. Seamless white studio background, subtle contact shadow, soft diffused natural studio lighting. No text, number, logo, watermark, UI, collage, other toy, human or clutter. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -817,7 +817,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/scarf_fox-side.jpg",
-          "sha256": "5a2100612d4b0929ea1be09d8bb61b29ced567dec8b0ea1939d096f98ea0ff98",
+          "sha256": "efdfa8ff16e2e08540b36f3206013a8d8644491a12dd6967eace0813945e1e7d",
           "width": 627,
           "height": 627
         },
@@ -826,7 +826,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/scarf_fox-angle.jpg",
-          "sha256": "5a10ce82dba112f669806b561bbd9ae57b05debc9a5aa1716ac9c009fe3f76d2",
+          "sha256": "da2d798b1960bfa3c0a71e07c922ec6913e95a5272c4fe993979bb7a84fc7b28",
           "width": 627,
           "height": 627
         },
@@ -835,7 +835,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/scarf_fox-detail.jpg",
-          "sha256": "44575534e3b7fc96b587acca6fc6cce6290550ed996712c8a13ec13cd393a638",
+          "sha256": "9bee8fb27d96d2b19e3c386491289d5797908a21b0141240f3454fac67035ecb",
           "width": 627,
           "height": 627
         },
@@ -844,7 +844,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/scarf_fox-back.jpg",
-          "sha256": "7642cbb6be04a0e10d836de3977d2b4512575617f410c53bc24f9ebeebd8c093",
+          "sha256": "47a3c0b723b5bc1edd74c0713812141cbca9d0becf6d0db34c1f1860eee16759",
           "width": 627,
           "height": 627
         }
@@ -854,7 +854,7 @@
       "key": "sea_salt_penguin",
       "name": "海盐企鹅",
       "file": "sea_salt_penguin.jpg",
-      "sha256": "df59e0c8a7e5730cd97b3bd2e9cc722d24a9799a90e24f12533d789fe5a3cd56",
+      "sha256": "106ab101e780404724c0694e37fe0c9d8eee216ebda1c674fb91cd20a915659d",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 海盐企鹅: a small seated penguin plush, fog-blue flippers and head with a cream-white belly, small pale orange beak and feet. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile and sewn seams, embroidered friendly face. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -870,7 +870,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/sea_salt_penguin-side.jpg",
-          "sha256": "2fe7b193435eddda974e435c8d7a4b5f9be802d2ace7b0dc045ea81fd517e76a",
+          "sha256": "a34c035c0d60f8caafa08db25cdee7f6f3d56666dfc35a0c1570d26213bff46e",
           "width": 627,
           "height": 627
         },
@@ -879,7 +879,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/sea_salt_penguin-angle.jpg",
-          "sha256": "f0ce2e49814e6320e27ed556226b3a8046bb21ee8d7fc99f06e80e0c2617b099",
+          "sha256": "7b42acb0be6b2d36be6eae6e52f1806322e261dae43040ec80a818594f11f1ee",
           "width": 627,
           "height": 627
         },
@@ -888,7 +888,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/sea_salt_penguin-detail.png",
-          "sha256": "89a376a498ce20af14428d0e74c0f2a46e916891b983df5aeed390a7576638f9",
+          "sha256": "2cf1abe059fcf862e8702d711898b3f2d4eb856d3863861bef2dd881ca25f866",
           "width": 627,
           "height": 627
         },
@@ -897,7 +897,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/sea_salt_penguin-back.jpg",
-          "sha256": "1d736cf6cb0b74da75ca34321a7b59baf5f7c618a399befb0b93fe5f570e6152",
+          "sha256": "52754fa902f25da6cbd1b8255c4f0ab9eb7819c4915dca6bdcf1c8612e1977dc",
           "width": 627,
           "height": 627
         }
@@ -907,7 +907,7 @@
       "key": "snow_deer",
       "name": "雪花小鹿",
       "file": "snow_deer.jpg",
-      "sha256": "ca73a408557642de62fab237e70c7c9e8cb64b6e779a2f69704a1a29d6e5174a",
+      "sha256": "a66d64a12affadfb0c6a7397c023012447ea5157f1e5e54f2f13cbb2a1a32e63",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 雪花小鹿: a cream-white seated deer plush with soft beige antlers and a pale blue snowflake applique on its chest. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile, sewn seams, friendly embroidered features. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -923,7 +923,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/snow_deer-side.jpg",
-          "sha256": "ce035f1ecec480f87ad73bc916f4125086d56c61d0f41b946ec68cbd8f82c3e2",
+          "sha256": "85f39c6b692ee1459191bcf492705cf36f8e7756cfafe3895af2f88362f45d65",
           "width": 627,
           "height": 627
         },
@@ -932,7 +932,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/snow_deer-angle.jpg",
-          "sha256": "cad02ef03fddc689a585642f5736988b1304fba6b37cc5afe145fcb0ac3b6b23",
+          "sha256": "662c9d260c9bae73e5fda9a001290adcf643f50e8fb66011826775de7d9fbbf5",
           "width": 627,
           "height": 627
         },
@@ -941,7 +941,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/snow_deer-detail.webp",
-          "sha256": "320c56099c6900eabe4e89b36e03389269c0ad9d0cfe359918879d468563b8b1",
+          "sha256": "6f3dbc1e334e4163a96bc28110467c3ff333abef4f1f902a3a57c4e5abb6414d",
           "width": 627,
           "height": 627
         },
@@ -950,7 +950,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/snow_deer-back.jpg",
-          "sha256": "d50be7c3b088b598956536ec69451104db6a3e8be3d4ec67fa173f8ec67a48ca",
+          "sha256": "214b8da58dca4d04c1fab77e34ba8d0a2a54647f8a5613e209cc53356e2013a0",
           "width": 627,
           "height": 627
         }
@@ -960,7 +960,7 @@
       "key": "star_rabbit",
       "name": "星星挂兔",
       "file": "star_rabbit.jpg",
-      "sha256": "106936d24c6f306cb64560fccf466f4a4e92f971c36a229363a2639f8f472d0b",
+      "sha256": "4d8cc0ee35975b3e149a4c4ec7e476d129dde9b8d04e9d0bb2d26adace9679e1",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 星星挂兔: a cream-white plush rabbit bag charm with long upright ears, tiny pale yellow star applique on its chest, small stitched hanging loop on top. Exactly one full toy centered, entire toy visible, realistic textile pile, sewn seams, soft embroidered features. Seamless white studio background, subtle contact shadow, soft diffused natural studio lighting. No text, number, logo, watermark, UI, collage, other toy, human or clutter. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -976,7 +976,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/star_rabbit-side.jpg",
-          "sha256": "29dc58df4525b7eff59a5e8f89a6ba96e893b6a223ac39fd343423a440d870b0",
+          "sha256": "4dc11750a26d1d961f89115a68ffabfd20d0f4dc04dfe76ff96ba045ad3a2db0",
           "width": 627,
           "height": 627
         },
@@ -985,7 +985,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/star_rabbit-angle.jpg",
-          "sha256": "87ae7407afbe80f98333534dfbdd19563ca4efdfc699aae7ebb73534b964b832",
+          "sha256": "5d3020ab13f7275616116f877b1a103ba307aab665a5fb87e00ecfb819ae0f1e",
           "width": 627,
           "height": 627
         },
@@ -994,7 +994,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/star_rabbit-detail.jpg",
-          "sha256": "1019e8f958aadb02375b4f6be2e6661b22ea17e3a25c8132a8c1f622f79b16f9",
+          "sha256": "3d10b5e935b595e0e8de7aebf5df6fdb3f7c74ca1fc371191af906ded9ea83f8",
           "width": 627,
           "height": 627
         },
@@ -1003,7 +1003,7 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/star_rabbit-back.jpg",
-          "sha256": "0479aa86bf82b3953ea2d1f107ea0f07e4a42b12916c6406c5affbfcb7ede98d",
+          "sha256": "8f5a6c9ab3ed2597052c4fee2fcca0bf597bf2a543435ff02da29604eb9673ea",
           "width": 627,
           "height": 627
         }
@@ -1013,7 +1013,7 @@
       "key": "strawberry_bear",
       "name": "草莓小熊",
       "file": "strawberry_bear.jpg",
-      "sha256": "9b56dc56ed6655fc549bf241ab1329d4875d156e5a4516e4700575c3310fbfac",
+      "sha256": "b87ed821912a25c041f136bbc7f46d52b940daa1c9ad804b44a8ebcdb1f9e45e",
       "nativeWidth": 1254,
       "nativeHeight": 1254,
       "prompt": "Use case: product-mockup. One photorealistic catalog photograph of a fictional plush toy named 草莓小熊: a cream-white seated teddy bear plush holding one small red plush strawberry with green felt leaves. Exactly one full toy centered, entire toy visible, realistic tactile fabric pile and sewn seams, embroidered friendly face. Seamless white studio background, subtle contact shadow, soft diffused studio lighting. No text, number, logo, watermark, UI, collage, other toy or human. Square composition, safe white margins, native 3840 square pixels if supported.",
@@ -1029,7 +1029,7 @@
           "label": "侧面图",
           "slot": "secondary",
           "file": "views/strawberry_bear-side.jpg",
-          "sha256": "2cf06b780b6fc3f16d919bfe9d126b5d33582e5a565685607093710eba984444",
+          "sha256": "c42601aeabdb675d9a2d47cefa096b67b43b6946082bbcb5c73abe30b2fcafee",
           "width": 627,
           "height": 627
         },
@@ -1038,7 +1038,7 @@
           "label": "斜俯视图",
           "slot": "supplemental",
           "file": "views/strawberry_bear-angle.jpg",
-          "sha256": "2681637c783ef2d4d168cdc2e9ecaa25d5eaf2a4ddd44d9bee87b62634491258",
+          "sha256": "329d0ca03a8fed580e6302d9885b38251c826ebc5f103fe7a6126ab309ec6c3c",
           "width": 627,
           "height": 627
         },
@@ -1047,7 +1047,7 @@
           "label": "工艺细节图",
           "slot": "supplemental",
           "file": "views/strawberry_bear-detail.jpg",
-          "sha256": "1e50166657edd6d6bc0c16bb835387d7cf4817d9645d23b92bffae6a432243ba",
+          "sha256": "f845a5015f1c25fcab3e682763c50e04d1f80ecbd684dfaf9a0313eb0cfa682c",
           "width": 627,
           "height": 627
         },
@@ -1056,11 +1056,13 @@
           "label": "背面图",
           "slot": "supplemental",
           "file": "views/strawberry_bear-back.jpg",
-          "sha256": "26ab268f2b8d8824eacd4f2c732fa99becfe75e06caad79d2931a541bba3c9ac",
+          "sha256": "7fa8d677a3621a3378be2fa89f778d858c79d2cc310558d91190309c8db2c190",
           "width": 627,
           "height": 627
         }
       ]
     }
-  ]
+  ],
+  "referenceMark": "参考图",
+  "samplePngSha256": "a3681f1ddca90aaf298348941eae0a48afa5493594c2170c06a8738799018888"
 }

@@ -96,7 +96,6 @@ export function useDocumentStatusHistory({ type, id, number, inline = false, pro
   const scope = Number.isSafeInteger(id) && id > 0 && isHistoryDocumentType(type)
     ? JSON.stringify([identity, type, id]) : null
   const [previousScope, setPreviousScope] = useState(scope)
-  const [expanded, setExpanded] = useState(!inline)
   const [offset, setOffset] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState(null)
@@ -104,13 +103,12 @@ export function useDocumentStatusHistory({ type, id, number, inline = false, pro
   const bodyID = useId()
   if (scope !== previousScope) {
     setPreviousScope(scope)
-    setExpanded(!inline)
     setOffset(0)
     setAttempt(0)
     setResult(null)
   }
   useEffect(() => {
-    if (!scope || !expanded) return undefined
+    if (!scope) return undefined
     const controller = new AbortController()
     const params = { document_type: type, document_id: id, offset }
     rpc.call(RpcMethod.admin.LIST_DOCUMENT_HISTORY, params, { signal: controller.signal }).then(({ data }) => {
@@ -124,32 +122,20 @@ export function useDocumentStatusHistory({ type, id, number, inline = false, pro
       if (!controller.signal.aborted) setResult({ offset, error: getActionErrorMessage(error, '读取单据状态记录') })
     })
     return () => controller.abort()
-  }, [scope, type, id, offset, expanded, attempt])
+  }, [scope, type, id, offset, attempt])
   if (!scope) return null
   const page = result?.offset === offset ? result : null
   return (
     <div className="erp-status-history" ref={ref}>
-      {inline && (
-        <Button
-          aria-expanded={expanded}
-          aria-controls={bodyID}
-          onClick={() => {
-            setResult(null)
-            setOffset(0)
-            setExpanded(!expanded)
-          }}
-        >
-          {expanded ? '收起状态记录' : '查看状态记录'}
-        </Button>
-      )}
-      <div id={bodyID} hidden={!expanded}>
+      {inline && <h3>单据状态记录</h3>}
+      <div id={bodyID}>
         {number && (
           <div className="erp-status-history__summary">
             <BusinessCopyField label="单号" value={number}>{number}</BusinessCopyField>
             {page?.total > 0 && <span>共 {page.total} 条 · 最近在前</span>}
           </div>
         )}
-        {expanded && (!page ? <span role="status"><Spin size="small" /> 正在读取状态记录…</span>
+        {!page ? <span role="status"><Spin size="small" /> 正在读取状态记录…</span>
           : page.error ? <Alert showIcon type="error" message={page.error} action={<Button onClick={() => { setResult(null); setAttempt((v) => v + 1) }}>重试</Button>} />
             : (
               <>
@@ -180,7 +166,7 @@ export function useDocumentStatusHistory({ type, id, number, inline = false, pro
                   />
                 )}
               </>
-            ))}
+            )}
       </div>
     </div>
   )

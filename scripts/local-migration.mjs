@@ -1093,6 +1093,33 @@ export async function runPendingMigrationAudits(
   }
 }
 
+// Only classify the exact pending snapshot. Data rewrites, destructive DDL
+// and syntax outside the ordinary Atlas subset stay on the reviewed path.
+export function automaticMigrationEligible(sources) {
+  return sources.length > 0 && sources.every((source) => {
+    // The shared scanner strips comments and literals. Reject complex quoted
+    // identifiers and procedural bodies before classifying statement boundaries.
+    if (/\$[\w]*\$|\b[eE]'|\\|""/u.test(source)) return false;
+    const sql = source.replace(/"[a-zA-Z_][a-zA-Z_0-9]*"/gu, "identifier");
+    if (sql.includes('"')) return false;
+    const statements = sqlCodeStatements(sql);
+    return statements.length > 0 && statements.every((raw) => {
+      // Atlas emits this identity declaration for new tables. Do not admit
+      // an ALTER that changes the identity of an existing column.
+      const statement = raw.startsWith("create ")
+        ? raw.replace(/\bgenerated\s+(?:always|by\s+default)\s+as\s+identity\b/gu, "")
+        : raw;
+      if (/\b(?:truncate|delete|update|insert|merge|copy|execute|select|cascade|using|type|generated|attach|detach|disable|enable|force|owner|inherit|partition|rule|trigger|tablespace|access|logged|unlogged|reset|rename|replica|identity|restart|expression)\b/u.test(statement)) return false;
+      if (/^create\s+(?:table|(?:unique\s+)?index)\s/u.test(statement)) {
+        return !/\b(?:drop|as|inherits)\b/u.test(statement);
+      }
+      if (!/^alter\s+table\s+(?:only\s+)?(?:\w+\.)?\w+\s+(?:add|alter|drop|validate)\s/u.test(statement)) return false;
+      // DROP without COLUMN is also a column deletion in PostgreSQL.
+      return !/\bdrop\b(?!\s+(?:constraint\s+\w+|not\s+null\b|default\b))/u.test(statement);
+    });
+  });
+}
+
 function pendingSQL(snapshot, pendingVersions) {
   const files = fs
     .readdirSync(snapshot.snapshotDir)
@@ -1362,7 +1389,7 @@ async function runPlan(receipt) {
     ).trim();
     if (suppliedTargetConfirmation !== context.confirmation.value) {
       throw new MigrationCommandError(
-        "migrate_plan 是编排器使用的低层目标，缺少当前 status 对应的目标确认。共享开发库交互终端请运行 make migrate，非交互环境请运行 make migrate_prepare",
+        "migrate_plan 是编排器使用的低层目标，缺少当前 status 对应的目标确认。登记开发库请运行 make migrate，仅需演练时运行 make migrate_prepare",
         {
           result: "action_required",
           errorCode: "target_confirmation_required",
@@ -1383,6 +1410,10 @@ async function runPlan(receipt) {
       currentVersion: context.evaluated.currentVersion,
       pendingVersions: context.versions.pendingVersions,
     });
+    const eligible = automaticMigrationEligible(
+      pendingSQL(context.snapshot, context.versions.pendingVersions),
+    );
+    process.stdout.write(`[migration] execution=${eligible ? "automatic" : "review"}\n`);
     process.stdout.write("[migration] plan=complete writes=0\n");
     process.stdout.write(
       `[migration] MIGRATE_CONFIRM=${applyConfirmation(planID)}\n`,
@@ -1475,7 +1506,7 @@ async function runApply(receipt) {
       String(process.env.LOCAL_MIGRATION_CONFIRM || "").trim() !== expectedApply
     ) {
       throw new MigrationCommandError(
-        "migrate_apply 是编排器使用的低层目标，缺少与当前目标、pending revisions 和 migration hash 完全一致的 MIGRATE_CONFIRM；共享开发库交互终端请运行 make migrate，非交互环境请运行 make migrate_prepare",
+        "migrate_apply 是编排器使用的低层目标，缺少与当前目标、pending revisions 和 migration hash 完全一致的 MIGRATE_CONFIRM；登记开发库请运行 make migrate，仅需演练时运行 make migrate_prepare",
         {
           result: "action_required",
           errorCode: "apply_confirmation_required",

@@ -17,26 +17,7 @@ function publicProbeLabel(status, reading) {
   return reading ? '读取中' : '待证明'
 }
 
-export function VersionOverview({
-  compact = false,
-  checkedAt,
-  currentTargetSha,
-  deliveryProviderName,
-  initializationPreflight,
-  initializationReady,
-  publicEntry,
-  qualityGateIdentityCurrent,
-  reading,
-  releaseDecision,
-  repository,
-  selectedTargetDefinition,
-  showPrevious,
-  strictProof,
-  strictSummaryLabel,
-  target,
-  targetPassed,
-  versions,
-}) {
+export function deploymentChecks({ target, initializationPreflight, initializationReady, publicEntry, reading, selectedTargetDefinition, targetPassed }) {
   const targetBlocked = target?.status === 'blocked' || initializationPreflight?.status === 'blocked'
   const preflightPresentation = targetPassed
     ? { label: '运行态只读预检通过', color: 'success' }
@@ -50,19 +31,47 @@ export function VersionOverview({
     : publicEntry?.status === 'blocked'
       ? { label: '公网入口检查阻断', color: 'warning' }
       : { label: reading ? '公网入口读取中' : '尚未取得公网入口证明', color: reading ? 'processing' : 'default' }
-  const capacitySummary = (
-    <Text type="secondary">
-      可用空间{' '}
-      {formatDeliveryBytes(
-        target?.remote?.capacity?.availableBytes ??
-          initializationPreflight?.remote?.capacity?.availableBytes
-      )}
-      {' / '}最低要求{' '}
-      {formatDeliveryBytes(
-        target?.remote?.capacity?.minimumAvailableBytes ??
-          initializationPreflight?.remote?.capacity?.minimumAvailableBytes
-      )}
-    </Text>
+  return { preflightPresentation, entryPresentation }
+}
+
+export function VersionOverview({
+  checkedAt,
+  currentTargetSha,
+  deliveryProviderName,
+  initializationPreflight,
+  checks,
+  publicEntry,
+  qualityGateIdentityCurrent,
+  reading,
+  releaseDecision,
+  repository,
+  selectedTargetDefinition,
+  showPrevious,
+  strictProof,
+  strictSummaryLabel,
+  target,
+  versions,
+}) {
+  const { preflightPresentation, entryPresentation } = checks
+  const capacity = target?.remote?.capacity ?? initializationPreflight?.remote?.capacity
+  const system = capacity?.system
+  const capacitySummary = capacity && (
+    <Space wrap size={[16, 4]}>
+      {[
+        ['系统盘', system, system?.status],
+        ['Docker 数据盘', capacity.docker, capacity.docker?.status],
+        ['部署盘', capacity, capacity.deploymentStatus],
+      ].map(([label, disk, status]) => (
+        <div key={label}>
+          <Text type={['blocked', 'unknown'].includes(status) ? 'danger' : 'secondary'}>
+            {label} · {status === 'unknown' || !disk ? '容量未核实' : (
+              <>可用 {formatDeliveryBytes(disk.availableBytes)} / 最低 {formatDeliveryBytes(disk.minimumAvailableBytes)}</>
+            )}
+            {status === 'blocked' && ' · 空间不足'}
+          </Text>
+        </div>
+      ))}
+    </Space>
   )
   const publicCheckSummary = (
     <Text type="secondary">
@@ -72,7 +81,7 @@ export function VersionOverview({
       {publicProbeLabel(publicEntry?.provider, reading)}
     </Text>
   )
-  const report = (
+  return (
     <div className="erp-dev-version-overview erp-workbench-stack">
       {showPrevious ? (
         <p role="status" className="erp-dev-version-workspace__evidence-note">
@@ -120,8 +129,7 @@ export function VersionOverview({
               {strictSummaryLabel}
             </Tag>
           </Space>
-          <section className="erp-dev-reading-section erp-dev-delivery-inline-details">
-            <h3>时间与耗时</h3>
+          <Space wrap size={[12, 4]}>
             <Text type="secondary">
               实际耗时{' '}
               {formatQualityGateDuration(strictProof?.receipt?.durationMs)}
@@ -134,8 +142,7 @@ export function VersionOverview({
               missing="完成时间未证明"
               className="erp-dev-quality-gate-finished-at"
             />
-          </section>
-
+          </Space>
         </section>
       </aside>
 
@@ -171,11 +178,15 @@ export function VersionOverview({
                     <Text strong>{versions[0]?.version || '尚无可用版本'}</Text>
                     <Text code>{shortGitSha(versions[0]?.gitSha)}</Text>
                   </div>
-                  {versions[0] && !versions[0].promotionEligible ? (
-                    <Text type="secondary">
-                      {deliveryReleaseEvidenceDescription(versions[0])}
-                    </Text>
-                  ) : null}
+                  <Space wrap size={[12, 4]}>
+                    <DevTimestamp
+                      value={versions[0]?.publishedAt}
+                      action="发布于"
+                      missing="发布时间未证明"
+                      className="erp-dev-latest-version-published-at"
+                    />
+                    <Text type="secondary">{deliveryReleaseEvidenceDescription(versions[0])}</Text>
+                  </Space>
                 </td>
               </tr>
               <tr className="erp-dev-version-fact" data-kind="target">
@@ -187,7 +198,12 @@ export function VersionOverview({
                     <Text code>{shortGitSha(currentTargetSha)}</Text>
                     <Tag color={preflightPresentation.color}>{preflightPresentation.label}</Tag>
                   </div>
-                  {!targetPassed ? capacitySummary : null}
+                  {system?.status === 'warning' && (
+                    <Text type="warning" role="status">
+                      系统盘可用 {formatDeliveryBytes(system.availableBytes)}，低于 {formatDeliveryBytes(system.warningAvailableBytes)} 提醒线，请安排清理。
+                    </Text>
+                  )}
+                  {capacitySummary}
                 </td>
               </tr>
               <tr className="erp-dev-version-fact" data-kind="public-entry">
@@ -197,7 +213,7 @@ export function VersionOverview({
                     <Text code>{shortGitSha(publicEntry?.gitSha)}</Text>
                     <Tag color={entryPresentation.color}>{entryPresentation.label}</Tag>
                   </div>
-                  {publicEntry?.status !== 'passed' ? publicCheckSummary : null}
+                  {publicCheckSummary}{' '}
                   <Link
                     href={
                       publicEntry?.endpoint || selectedTargetDefinition.endpoint
@@ -211,49 +227,7 @@ export function VersionOverview({
             </tbody>
           </table>
         </div>
-        <details className="erp-dev-delivery-inline-details">
-          <summary>版本与目标详情</summary>
-          <Text strong>不可变制品</Text>
-          <DevTimestamp
-            value={versions[0]?.publishedAt}
-            action="发布于"
-            missing="发布时间未证明"
-            className="erp-dev-latest-version-published-at"
-          />
-          <Text type="secondary">
-            {deliveryReleaseEvidenceDescription(versions[0])}
-          </Text>
-          {targetPassed ? (
-            <>
-              <Text strong>目标容量</Text>
-              {capacitySummary}
-            </>
-          ) : null}
-          {publicEntry?.status === 'passed' ? (
-            <>
-              <Text strong>公网检查</Text>
-              {publicCheckSummary}
-            </>
-          ) : null}
-        </details>
       </div>
     </div>
-  )
-  if (!compact) return report
-  return (
-    <details key={selectedTargetDefinition.key} className="erp-dev-version-review">
-      <summary>
-        <strong>候选版本资格</strong>
-        <span className="erp-dev-version-review__verdict">{releaseDecision.title}</span>
-        {showPrevious ? <Tag>上次结果待核对</Tag> : (
-          <>
-            <Tag color={qualityGateIdentityCurrent && strictProof?.current && strictProof.status === 'passed' ? 'success' : 'warning'}>本地严格诊断 · {strictSummaryLabel}</Tag>
-            <Tag color={preflightPresentation.color}>{preflightPresentation.label}</Tag>
-            <Tag color={entryPresentation.color}>{entryPresentation.label}</Tag>
-          </>
-        )}
-      </summary>
-      {report}
-    </details>
   )
 }

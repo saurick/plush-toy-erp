@@ -6,6 +6,10 @@
 
 | 活跃事项或风险 | 接手时先查什么 |
 | --- | --- |
+| 采购用途与三单核对 | 决定 `73:1`、`75:1`、`76:2`。2026-12-24 22:29 共享开发库已应用[采购用途与核对记录迁移](server/internal/data/model/migrate/20261224110927_migrate.sql)，待迁移 0 项。后端切换、健康和就绪检查通过。[操作回执](/__dev/database-migration?view=history)编号 `b126439c-288a-4067-94a7-7c8fa6379650`，停写恢复点 `br-yoyoosun-20261224T222838+0800`。本地超级管理员已验证采购用途筛选、供应商类型选项及[三单核对](docs/business/finance/财务业务与核销.md#purchase-invoice-check)读取。共享库未写入测试发票，未实测付款。 |
+| 需求变更附件的控制台升级 | 决定 `54:2`。本机专用库已应用 `20261222134000`，54 条记录摘要一致。隔离恢复后实测 9 件含单件 200 MiB 的保存、下载与回执重放。远端专用库、网关与服务未升级。后续升级独立控制台前按[专用库备份与迁移](server/deploy/workbench/README.md#workbench-change-database)核实目标库，使用同版页面与服务验证[附件](web/dev-server/README.md#change-files)。 |
+| 生产分段检验调整 | 决定 `52:1`。2026-12-22 23:58 共享开发库已应用[质检约束迁移](server/internal/data/model/migrate/20261222071051_migrate.sql)，存量恢复演练、后端切换和读回通过，待迁移 0 项。[控制台操作记录](/__dev/database-migration?view=history)可按开始时间 23:41:44 核对。尚未用切换后的实际岗位页面验证成品检验直接转抽检。 |
+| 共享图形查看器的独立验收 | 决定 `16:11` 的[按用途校验图例](docs/design/可视化表达规范.md#inline-connection-legend)已通过本地专项测试。项目会话接口拒绝访问，尚未外发。核实协作项目访问权限后，按同版回执及 `dev-approval-wire-selection`、`dev-document-wire-selection`、`dev-specialist-diagram-legends` 场景送验。 |
 | 销售订单余量改期的客户岗位权限 | 客户环境启用时，核对生效配置的确认权限，并分别用业务和确认岗位账号验收申请与确认。[交付接口合同](server/docs/api.md#销售订单-sales_order) |
 | 双端任务、工作台流程与返工复检 | 2026-12-12 已完成单张模拟生产单桌面七岗复验和独立业务链批次。查 `output/qa/production-cycle/20261212-085320/05/lifecycle.json` 和 `output/qa/business-chain-audit/project-business-e2e-e0755ce702b9/report.md`。两批均绑定当时的隔离源码，未替换共享后端。AI 方案与七岗试跑按[流程探索](docs/engineering/研发效能工作台设计.md#flow-explorer-canvas)回查。跨版本验收须重新比对源码与同单记录。2026-12-13 已确定 PMC 申请、生产经理批准后重算未投入余量，返工按生产登记、仓库实点、生产确认扣账办理。目标环境须核对迁移 `20261213050224`、`20261213050225`、三项权限及存量返工草稿的实点记录。[生产订单边界](docs/architecture/生产订单源单边界评审.md#production-material-preparation)。2026-12-02 有双端与链路定向回执，全交易事务复验、目标发布和客户验收须分别核对。原执行端线索见 `output/qa/erp-dual-task-handling.6ub0nsis/` 与 `output/qa/erp-backend-chain-contracts.aq6m815h/`。 |
 | 实施工作台与客户流程候选 | 2026-12-01 的交接已完成本地候选与发布计划。真实客户启用前核对固定版本、目标实际配置、发布与验收条件。查[客户实施流程](docs/engineering/新增甲方客户实施流程.md)。 |

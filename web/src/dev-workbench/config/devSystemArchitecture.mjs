@@ -11,6 +11,11 @@ import { RpcTransport } from '../../common/consts/rpcMethods.generated.mjs'
 
 export const DEV_SYSTEM_ARCHITECTURE_KEY = 'architecture'
 
+export const FULL_ARCHITECTURE_READING = {
+  relation: '调用与数据关系',
+  reference: '引用与约束',
+}
+
 export const DEV_SYSTEM_ARCHITECTURE_SOURCES = Object.freeze({
   entry: { label: '正式前端入口', path: 'docs/当前真源与交接顺序.md' },
   layers: { label: '后端分层', path: 'server/README.md' },
@@ -23,7 +28,7 @@ export const DEV_SYSTEM_ARCHITECTURE_SOURCES = Object.freeze({
   rules: { label: '业务规则', route: DEV_BUSINESS_RULES_ROUTE },
   compose: { label: '生产部署与附件存储', path: 'server/deploy/compose/prod/README.md' },
   trace: { label: '日志、链路追踪与审计', path: 'docs/engineering/observability/日志链路追踪与审计.md' },
-  workbench: { label: '研发效能工作台设计', path: 'docs/engineering/研发效能工作台设计.md', headingId: 'development-resources' },
+  workbench: { label: '研发控制台设计', path: 'docs/engineering/研发效能工作台设计.md', headingId: 'development-resources' },
   delivery: { label: '持续交付设计', path: 'docs/engineering/持续交付设计.md' },
   migration: { label: '数据库迁移', route: DEV_DATABASE_MIGRATION_ROUTE },
   version: { label: '版本发布与部署中心', route: DEV_VERSION_CENTER_ROUTE },
@@ -37,13 +42,14 @@ const desktop = node('desktop', '电脑后台', '电脑端查看完整单据、�
 const mobile = node('mobile', '手机岗位端', '手机端查看和办理本岗位任务。任务访问、动作权限与结果由同一业务后端确认。', 'entry', 'rpc')
 const database = { ...node('postgres', 'PostgreSQL', '保存主数据、单据、协同记录、领域事实及附件元数据。业务写入经归属用例与事务。', 'layers', 'compose'), shape: 'cylinder' }
 const storage = { ...node('attachments', '附件存储', 'SeaweedFS 通过 S3 接口保存图片和业务附件，PostgreSQL 中的对象键关联文件与业务记录。', 'compose'), shape: 'cylinder' }
-const workbench = node('workbench', '效能工作台', '从独立工程入口查接口、测试、发布及恢复依据。本地开发与独立部署各有工作台访问规则。', 'workbench', 'delivery')
+const workbench = node('workbench', '研发控制台', '从独立工程入口查接口、测试、发布及恢复依据。本地开发与独立部署各有控制台访问规则。', 'workbench', 'delivery')
 
 export const DEV_SYSTEM_ARCHITECTURE_SUMMARY = Object.freeze({
+  notation: 'structure',
   name: '系统架构总览',
   direction: 'LR',
   directed: true,
-  caption: '实线表示请求与数据访问，圆柱表示数据库和附件存储。研发效能工作台作为独立工程入口。',
+  caption: '实线表示请求与数据访问，圆柱表示数据库和附件存储。研发控制台作为独立工程入口。',
   destinations: [
     DEV_SYSTEM_ARCHITECTURE_SOURCES.rpc,
     DEV_SYSTEM_ARCHITECTURE_SOURCES.rules,
@@ -141,7 +147,7 @@ export const DEV_SYSTEM_ARCHITECTURE_SECTIONS = Object.freeze([
     direction: 'TB',
     nodes: [
       workbench,
-      node('bridge', '工具 Bridge', '工作台通过受控 Node Bridge 读取 GitLab 证据，并向已确认的目标执行登记操作。', 'workbench', 'delivery'),
+      node('bridge', '工具 Bridge', '控制台通过受控 Node Bridge 读取 GitLab 证据，并向已确认的目标执行登记操作。', 'workbench', 'delivery'),
       node('gitlab', 'GitLab 与 Runner', 'GitLab 管理提交和流水线。独立 Runner 验证固定提交并构建制品。', 'delivery'),
       node('artifact', '固定制品', 'GitLab Release、Package 和容器镜像对应固定提交并提供校验摘要，供登记目标加载。', 'delivery', 'version'),
       node('mirror', 'GitHub 审查镜像', '接收 GitLab main 单向镜像，用于只读浏览和外部评审。', 'delivery'),
@@ -161,7 +167,7 @@ export const DEV_SYSTEM_ARCHITECTURE_SECTIONS = Object.freeze([
       edge('target', 'backup', '保护与恢复', 'reference'),
     ],
   },
-])
+].map((section) => ({ ...section, notation: 'structure' })))
 
 export const DEV_SYSTEM_ARCHITECTURE_FULL = Object.freeze({
   directed: true,

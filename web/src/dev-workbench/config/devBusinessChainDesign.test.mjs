@@ -32,7 +32,7 @@ test('不能绕过采购批准或收付款执行，重开画布保留其余已�
   const draft = {
     nodes: ids.map((id, index) => ({ id, x: index * 30, y: index * 20, manual: true })),
     edges: [approved, executed],
-    presentation: { mode: 'all', highlightedRoles: [], direction: 'TB' },
+    presentation: { mode: 'all', direction: 'TB' },
   }
   for (const [from, to] of pairs) {
     assert.equal(assessBusinessChainConnection(library, from, to).code, 'incompatible-action-states')

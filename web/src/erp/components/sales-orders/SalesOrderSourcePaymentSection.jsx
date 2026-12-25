@@ -66,7 +66,21 @@ export function SalesOrderSourcePaymentRecords({ items, showTitle = false }) {
 }
 
 export default function SalesOrderSourcePaymentSection({ form }) {
-  const items = Form.useWatch('items', form)
+  return (
+    <Form.Item
+      noStyle
+      shouldUpdate={(before, after) => {
+      if (before.items === after.items) return false
+      return before.items?.length !== after.items?.length ||
+        after.items?.some((line, index) => line?.import_source !== before.items?.[index]?.import_source)
+    }}
+    >
+      {() => <SourcePayment items={form.getFieldValue('items')} />}
+    </Form.Item>
+  )
+}
+
+function SourcePayment({ items }) {
   if (!salesOrderSourcePayment(items).rows.length) return null
   return (
     <>

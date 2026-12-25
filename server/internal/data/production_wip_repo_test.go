@@ -154,7 +154,7 @@ func TestProductionWIPReleaseFreezesExactRouteAndRollsBackInvalidResolution(t *t
 			}
 		}
 		handwork := productionWIPOperationForCode(t, aggregate, biz.ProductionWIPOperationHandwork)
-		if len(handwork.RequiredQualityGates) != 4 || handwork.RequiredQualityGates[3] != biz.ProductionWIPQualityGateCustomerAcceptance {
+		if len(handwork.RequiredQualityGates) != 3 || handwork.RequiredQualityGates[2] != biz.ProductionWIPQualityGateCustomerAcceptance {
 			t.Fatalf("customer inspection gate snapshot = %#v", handwork.RequiredQualityGates)
 		}
 		sewing := productionWIPOperationForCode(t, aggregate, biz.ProductionWIPOperationSewing)

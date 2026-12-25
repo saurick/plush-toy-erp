@@ -58,7 +58,7 @@ for (const device of ['desktop', 'mobile']) {
   })
 }
 
-test('standalone record keeps a closable drawer with its original return action', async (t) => {
+test('standalone record keeps a closable panel with its original return action', async (t) => {
   const screen = await mountRecord(t)
   assert.equal(document.querySelectorAll('[role="dialog"]').length, 1)
   assert.equal(document.querySelectorAll('[data-business-form-page]').length, 0)
@@ -68,5 +68,5 @@ test('standalone record keeps a closable drawer with its original return action'
   assert.equal(returnButton.disabled, true)
   await screen.update({ open: true, readOnly: false, loading: false })
   await act(async () => returnButton.click())
-  assert.equal(document.querySelectorAll('.ant-drawer-open').length, 0)
+  assert.equal(document.querySelectorAll('.app-panel-open').length, 0)
 })

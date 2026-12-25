@@ -1,3 +1,5 @@
+import { CUSTOMER_CHAIN_REVIEW_KEYS } from './devCustomerChainReview.mjs'
+import { DEV_CUSTOMER_CONFIG_ROUTE } from './devRoutes.mjs'
 import { checkBusinessPath } from './devBusinessComposition.mjs'
 import { isBusinessChainStep } from './devBusinessChainDesignView.mjs'
 import { PRODUCTION_SCENE } from './devBusinessScenes.mjs'
@@ -48,10 +50,16 @@ export function registeredModelReference(chain, library, scene) {
       source: receipt,
       path: actions.map(({ nodeID }) => nodeID),
       label: '成品收仓',
-      scope: '从入库草稿到仓库过账。收仓和质检可先后办理，包装移交须核对收仓与质量放行两项结果。',
+      scope: '从入库草稿到仓库过账。手工批质检放行后才能登记收仓，包装移交须核对收仓与质量放行两项结果。',
     }
   }
   return reference && modelPathIsKnown(library, reference.path) ? reference : null
+}
+
+export function modelConfigurationURL(chainKey) {
+  const params = new URLSearchParams({ view: 'preflight', section: 'flow' })
+  if (CUSTOMER_CHAIN_REVIEW_KEYS.includes(chainKey)) params.set('reviewChain', chainKey)
+  return `${DEV_CUSTOMER_CONFIG_ROUTE}?${params}`
 }
 
 export function modelSubprocesses(chain, library) {

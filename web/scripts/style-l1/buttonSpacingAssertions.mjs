@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict'
 
-export async function assertButtonSpacing(
-  scope,
-  scenarioName,
-  { paddingInline = 12, contentSized = false } = {}
-) {
-  const metrics = await scope.locator('.ant-btn').evaluateAll((buttons) =>
+async function measureButtons(locator) {
+  return locator.evaluateAll((buttons) =>
     buttons
       .filter((button) => {
         const rect = button.getBoundingClientRect()
@@ -40,6 +36,9 @@ export async function assertButtonSpacing(
         const right = Math.max(...content.map((child) => child.right))
         return {
           text: String(button.textContent || '').trim(),
+          large: button.classList.contains('ant-btn-lg'),
+          filterTrigger: button.matches('.erp-anchored-control-trigger') &&
+            Boolean(button.closest('[data-relation-filters], .erp-business-filter-trigger-group')),
           width: rect.width,
           height: rect.height,
           top: rect.top,
@@ -66,25 +65,86 @@ export async function assertButtonSpacing(
         }
       })
   )
+}
+
+function spacingError(metric, contentSized = true) {
+  const padding = metric.large ? 16 : 12
+  if (metric.paddingLeft !== padding || metric.paddingRight !== padding) return `左右内边距应为 ${padding}px`
+  if (!(metric.insetLeft >= padding - 1 && metric.insetRight >= padding - 1 &&
+      metric.blockSpace >= -1 && metric.contentOverflow <= 1)) {
+    return '图标和文案不得挤占留白或裁切'
+  }
+  if (contentSized && (metric.insetLeft > padding + 1 || metric.insetRight > padding + 1)) {
+    return '操作按钮应按内容定宽，不能用固定宽度填充留白'
+  }
+  return null
+}
+
+export async function assertButtonSpacing(scope, scenarioName, { contentSized = true } = {}) {
+  const metrics = await measureButtons(scope.locator('.ant-btn'))
   assert(metrics.length > 0, `${scenarioName} 应实际检查可见文字按钮`)
   for (const metric of metrics) {
-    const evidence = `${scenarioName} ${JSON.stringify(metric)}`
-    assert.equal(metric.paddingLeft, paddingInline, `${evidence} 左内边距`)
-    assert.equal(metric.paddingRight, paddingInline, `${evidence} 右内边距`)
-    assert(
-      metric.insetLeft >= paddingInline - 1 &&
-        metric.insetRight >= paddingInline - 1 &&
-        metric.blockSpace >= -1 &&
-        metric.contentOverflow <= 1,
-      `${evidence} 图标和文案不得挤占留白或裁切`
-    )
-    if (contentSized) {
-      assert(
-        metric.insetLeft <= paddingInline + 1 &&
-          metric.insetRight <= paddingInline + 1,
-        `${evidence} 操作按钮应按内容定宽，不能用固定宽度填充留白`
-      )
-    }
+    const error = spacingError(metric, contentSized)
+    if (error) assert.fail(`${scenarioName} ${JSON.stringify(metric)} ${error}`)
   }
   return metrics
+}
+
+// 分区巡检只记录几何数据。整行按钮、行内链接和日期输入触发框有各自的宽度合同。
+export async function readButtonSpacing(root, route) {
+  const metrics = await measureButtons(root.locator(
+    '.ant-btn:not(.ant-btn-block,.ant-btn-link,.ant-btn-text,.ant-btn-circle,.erp-filter-date-trigger)'
+  ))
+  const errors = []
+  const buttons = []
+  let measuredFilter = false
+  for (const { text, ...metric } of metrics) {
+    if (!text) continue
+    measuredFilter ||= metric.filterTrigger
+    buttons.push([metric.insetLeft, metric.insetRight])
+    const error = spacingError(metric)
+    if (error) errors.push(`文字按钮 #${buttons.length} ${error} ${JSON.stringify(metric)}`)
+  }
+  if (route?.split('?')[0] === '/__dev/business-rules') {
+    if (measuredFilter) errors.push('规则与事实不应显示跨对象筛选')
+    if (metrics.some(({ text }) => text === '导出')) errors.push('规则与事实不应显示视图导出')
+    if (metrics.some(({ text }) => text === '搜索定义')) errors.push('规则与事实不应显示独立搜索定义按钮')
+  }
+  if (!measuredFilter && route === '/erp/purchase/accessories') {
+    errors.push('未测到操作区的筛选按钮')
+  }
+  return { buttons, errors }
+}
+
+export async function verifyButtonSpacingGuards(page) {
+  const fixture = await page.context().newPage()
+  try {
+    await fixture.setContent(`<style>
+      .ant-btn { display:inline-flex; justify-content:center; padding:4px 12px; border:1px solid; gap:8px; font-size:12px }
+      .ant-btn-lg { padding-inline:16px }
+      .ant-btn-block { width:100% }
+      </style><main>
+      <button class="ant-btn"><span style="width:14px"></span><span style="width:28px">筛选</span></button>
+      <button class="ant-btn ant-btn-lg"><span>确认</span></button>
+      <button class="ant-btn ant-btn-block"><span>整行</span></button>
+      <button class="ant-btn ant-btn-icon-only"><span>+</span></button>
+      </main>`)
+    const root = fixture.locator('main')
+    const trigger = root.locator('button').first()
+    const measure = async (style) => {
+      await trigger.evaluate((button, css) => { button.style.cssText = css }, style)
+      return readButtonSpacing(root)
+    }
+    const valid = await measure('')
+    assert.deepEqual(valid, { buttons: [[12, 12], [16, 16]], errors: [] })
+    const wide = await measure('min-width:100px')
+    assert.deepEqual(wide.buttons[0], [24, 24])
+    assert.match(wide.errors[0], /按内容定宽/u)
+    const tight = await measure('padding-inline:8px')
+    assert.match(tight.errors[0], /左右内边距/u)
+    assert.deepEqual(await measure(''), valid)
+    return { normal: valid.buttons, stretched: wide.buttons[0], tight: tight.buttons[0] }
+  } finally {
+    await fixture.close()
+  }
 }

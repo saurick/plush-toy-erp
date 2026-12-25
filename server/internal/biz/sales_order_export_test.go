@@ -20,18 +20,18 @@ func (r *salesOrderExportTestRepo) ExportSalesOrders(ctx context.Context, query 
 func TestSalesOrderExportAdmissionCancellationAndPreparation(t *testing.T) {
 	uc := NewSalesOrderUsecase(&salesOrderExportTestRepo{})
 	releases := []func(){}
-	for i := 0; i < SalesOrderExportConcurrency; i++ {
+	for i := 0; i < WorkbookExportConcurrency; i++ {
 		ctx, release, err := uc.BeginSalesOrderExport(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
 		deadline, ok := ctx.Deadline()
-		if !ok || time.Until(deadline) > SalesOrderExportTimeout {
+		if !ok || time.Until(deadline) > WorkbookExportTimeout {
 			t.Fatal("export deadline is not bounded")
 		}
 		releases = append(releases, release)
 	}
-	if _, _, err := uc.BeginSalesOrderExport(context.Background()); !errors.Is(err, ErrSalesOrderExportBusy) {
+	if _, _, err := uc.BeginSalesOrderExport(context.Background()); !errors.Is(err, ErrWorkbookExportBusy) {
 		t.Fatalf("admission=%v", err)
 	}
 	for _, release := range releases {
@@ -64,7 +64,7 @@ func TestSalesOrderExportFailureAndDeadline(t *testing.T) {
 				}
 				switch mode {
 				case "row limit":
-					return make([]*SalesOrder, SalesOrderExportMaxRows+1), nil
+					return make([]*SalesOrder, WorkbookExportMaxRows+1), nil
 				case "read error":
 					return nil, failure
 				case "deadline":
@@ -88,9 +88,9 @@ func TestSalesOrderExportFailureAndDeadline(t *testing.T) {
 			want := failure
 			switch mode {
 			case "row limit":
-				want = ErrSalesOrderExportLimit
+				want = ErrWorkbookExportLimit
 			case "deadline":
-				want = ErrSalesOrderExportTimeout
+				want = ErrWorkbookExportTimeout
 			case "invalid filter":
 				want = ErrBadParam
 			}

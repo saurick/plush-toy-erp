@@ -87,7 +87,7 @@ export async function verifyBusinessCoreQuality(page, deps) {
     [
       '质检单号',
       '状态 / 判定',
-      '产品 / 材料 / 在制品',
+      '产品 / 材料 / 在制品（WIP）',
       '批次',
       '检验来源',
       '估算不良比例',
@@ -132,7 +132,7 @@ export async function verifyBusinessCoreQuality(page, deps) {
     const body = route.request().postDataJSON() || {}
     if (
       forceEmptyQualityInspections &&
-      body.method === 'list_quality_inspections'
+      body.method === 'list_quality_worklist'
     ) {
       await route.fulfill({
         status: 200,

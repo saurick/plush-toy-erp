@@ -7,7 +7,7 @@ export const CHAIN_EXPLORER_READING_KEY = 'plush-workbench:business-chain-design
 
 function createBusinessChainReading(library, range) {
   const mode = range === 'all' ? 'overview' : 'all'
-  const draft = { ...emptyBusinessChainDraft(), presentation: { mode, highlightedRoles: [] } }
+  const draft = { ...emptyBusinessChainDraft(), presentation: { mode } }
   return arrangeBusinessChainMap(showBusinessChainWhole(draft, library, range), library, mode)
 }
 
@@ -22,7 +22,7 @@ export function useBusinessChainReading(library, range = 'all') {
           const next = arrangeAutomaticBusinessChainMap(draft, library, 'all')
           return {
             ...next,
-            presentation: { mode: 'mainline', highlightedRoles: [], ...next.presentation, layout: DEFAULT_BUSINESS_CHAIN_LAYOUT },
+            presentation: { mode: 'mainline', ...next.presentation, layout: DEFAULT_BUSINESS_CHAIN_LAYOUT },
           }
         }
       } catch {

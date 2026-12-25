@@ -127,16 +127,22 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       BUSINESS_HELP_TYPES.DISABLED,
     ],
     flowSteps: [
-      '先搜索产品，在“产品基础信息”和“产品规格”中选择要维护的资料。',
+      '先搜索产品，在“产品基础信息”和“产品规格（SKU）”中选择要维护的资料。',
       '核对所属产品、颜色、尺码、包装、编号和默认单位。',
       '保存后重新查看，后续单据选择正确规格而不只看产品名称。',
     ],
     items: [
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
+        'hs-code',
+        '海关编码（HS Code）是什么',
+        'HS 是 Harmonized System 的缩写。海关编码（Harmonized System Code）用于商品归类，按确认的报关资料填写。它和内部款号、客户规格编号各有用途。'
+      ),
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
         'product-sku',
         '产品和规格（SKU）有什么区别',
-        '产品是基础款，规格是可分别下单和记录库存的具体款式。',
+        '产品是基础款。产品规格（SKU，Stock Keeping Unit）是可单独下单和记录库存的具体款式。系统规格编号用于内部识别，客户 SKU 是客户提供的规格编号。',
         { example: '同一款玩偶的红色小号和蓝色大号，分别使用各自的规格。' }
       ),
       helpItem(
@@ -190,7 +196,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   processes: guide({
-    task: '由 PMC 维护生产和委外可选择的加工环节。',
+    task: '由计划人员（PMC）维护生产和委外可选择的加工环节。',
     completion: '环节名称、适用方式、对应生产环节和启用状态已核对并保存。',
     handoff: '工程或委外经办岗位引用；实际加工顺序回生产路线或合同核对。',
     requiredHelpTypes: [
@@ -214,7 +220,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
         BUSINESS_HELP_TYPES.DISABLED,
         'process-blocked',
         '什么情况要先核实',
-        '内制或委外适用范围、对应生产环节不明确时，先找 PMC 核对，不靠名称猜测路线。'
+        '内制或委外适用范围、对应生产环节不明确时，先找计划人员（PMC）核对，不靠名称猜测路线。'
       ),
     ],
   }),
@@ -252,7 +258,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     task: '记录实际领料、返工和完工入库。',
     completion:
       '对应记录已过账且数量可查；成品收仓草稿须由仓库确认入库后才增加库存。',
-    handoff: '成品收仓草稿交仓库；缺料找 PMC / 采购，数量差异找来源经办岗位核对。',
+    handoff: '成品收仓草稿交仓库；缺料找计划人员（PMC）/ 采购，数量差异找来源经办岗位核对。',
     requiredHelpTypes: [
       BUSINESS_HELP_TYPES.TERM,
       BUSINESS_HELP_TYPES.SOURCE,
@@ -291,7 +297,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     completion:
       '来源、原因和审批结果可查；需要执行的处置还须核对正式执行结果。',
     handoff:
-      '质量判定找品质，缺料与计划找 PMC / 采购；批准后由生产按允许动作执行。',
+      '质量判定找品质，缺料与计划找计划人员（PMC）/ 采购；批准后由生产按允许动作执行。',
     requiredHelpTypes: [
       BUSINESS_HELP_TYPES.TERM,
       BUSINESS_HELP_TYPES.SOURCE,
@@ -337,7 +343,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
     flowSteps: [
       '先选择办理类别，核对来源单据、存货、规格、仓库与批次。',
-      '出货先核对放行、检验与包装，发料核对来源和可领用数量，预留核对占用数量与状态。',
+      '出货先核对放行与包装，客户要求时再核对验货结果，发料核对来源和可领用数量，预留核对占用数量与状态。',
       '办理后刷新核对结果；释放预留不产生出库，实际出货或发料须核对正式过账及流水。',
     ],
     items: [
@@ -427,6 +433,18 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
     items: [
       helpItem(
+        BUSINESS_HELP_TYPES.TERM,
+        'three-way-match',
+        '三单核对在哪里办',
+        '在“对账 → 三单核对”或“采购入库 → 三单核对”选择已过账收货单。按采购行及净入库量分摊供应商发票。差异保留在核对记录，不改变应付或付款。'
+      ),
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
+        'payable-kind',
+        '按什么来源查应付',
+        '采购应付查采购入库单。普通委外查已验收的加工回货，工序委外查验收结清的加工合同。来源分类不改变应付、付款或核销结果。'
+      ),
+      helpItem(
         BUSINESS_HELP_TYPES.SOURCE,
         'payable-source',
         '应付从哪里来',
@@ -456,7 +474,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   reconciliation: guide({
-    task: '按往来方和期间核对余额，或保留单笔业务核对结果。',
+    task: '核对单笔记录、往来余额或采购订单与入库、供应商发票的差异。',
     completion:
       '当前对账记录已完成核对，来源和核对结果可查；不表示已收款或付款。',
     handoff: '金额或来源有差异找来源岗位；需要收付款仍到收付款页面办理。',
@@ -473,6 +491,12 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       '核对清楚后点“完成核对”；发现差异先联系来源岗位，不直接改余额。',
     ],
     items: [
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
+        'invoice-comparison',
+        '三单核对查什么',
+        '按已过账采购收货单核对采购订单、净入库和供应商发票。仓库与财务查看同一份分摊记录。差异仅提示，不限制应付、付款和核销。'
+      ),
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
         'reconciliation-vs-settlement',
@@ -606,12 +630,18 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       BUSINESS_HELP_TYPES.DISABLED,
     ],
     flowSteps: [
-      '工程先按订单需求建立产品图样，再建立 BOM；材料只选一次，同料各部位连续填写。',
+      '工程先按订单需求建立产品图样，再建立物料清单（BOM）；材料只选一次，同料各部位连续填写。',
       '核对每种材料的单位、单件用量和损耗率。',
       '确认无误后激活正确版本；同一产品只保留一个当前生效版本。',
       '新生产订单发布时读取并冻结当时的工程资料，后续变更不偷偷改写旧订单。',
     ],
     items: [
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
+        'bill-of-materials',
+        '物料清单（BOM）是什么',
+        'BOM 是 Bill of Materials 的缩写。物料清单按产品和版本列出各部位用到的材料、单位用量和损耗。下单时应核对所选版本。'
+      ),
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
         'active-bom-version',
@@ -626,7 +656,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
         BUSINESS_HELP_TYPES.FORMULA,
         'loss-rate',
         '损耗率怎么理解',
-        '页面按百分比填写部位损耗。部位用量为生产数量乘单位用量再乘一加损耗率，片数不重复相乘；采购汇总包含船头样，实际领料以发布时冻结的需求和领料事实为准。',
+        '损耗按百分比填写，5% 填 5。手工添加物料或部位时，损耗栏默认留空，未填按 0% 计算和保存。Excel 导入时提示损耗有误的行，须核对后填写。部位用量为生产数量乘单位用量再乘一加损耗率，片数不重复相乘。采购汇总包含船头样，实际领料以发布时冻结的需求和领料事实为准。',
         {
           source: '物料清单明细中的单件用量和损耗率。',
           example: '净用量 100，损耗率 5%，可理解为额外考虑 5。',
@@ -710,9 +740,9 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
   }),
   inbound: guide({
     completion:
-      '选择采购收货、成品入库、委外回货或工序回货，核对来源、实收数量、仓库、批次与当前去向；成品入库后可接续查货包装，待检或待包装仍禁止发货。',
+      '选择采购收货、成品入库、委外回货或工序回货，核对来源、实收数量、仓库、批次与当前去向；成品先质检放行，再入库和查货包装。',
     handoff:
-      '采购材料按质量关口确认入库；成品可先正式入库，再完成检验与查货包装；工序回货只点数后交品质，不增加成品库存。',
+      '采购材料按质量关口确认入库；成品经质检放行后入库，再查货包装；工序回货只点数后交品质，不增加成品库存。',
     requiredHelpTypes: [
       BUSINESS_HELP_TYPES.TERM,
       BUSINESS_HELP_TYPES.SOURCE,
@@ -767,11 +797,26 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
     flowSteps: [
       '从采购入库、委外回货、生产在制批次或出货单发起检验。',
-      '来料由 IQC 核对数量并检验；按材料保留或补充检查项，记录依据、实际情况和检查范围。',
+      '仓库清点实收数量，品质人员办理来料检验（IQC），按材料记录检查项目、实际情况和检查范围。',
       '完成检查再提交判定；未检不算合格，不适用注明原因，抽检注明范围，让步接收填写理由。',
       '来源岗位根据判定继续入库、返工、退厂、补换或出货。',
     ],
     items: [
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
+        'quality-abbreviations',
+        '检验名称里的字母代表什么',
+        'IQC（Incoming Quality Control）指来料检验，IPQC（In-Process Quality Control）指制程检验，FQC（Final Quality Control）指成品检验。OSP（Outside Processing）指委外加工。客户出货验货按约定单独办理。'
+      ),
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
+        'quality-worklist',
+        '怎样选择检验分类',
+        '来料检验（IQC）查采购到货，委外回货检验（OSP）查普通加工回货。OSP 是 Outside Processing 的缩写，指委外加工。制程检验（IPQC）查裁片和皮套，成品检验（FQC）查手工完工后的成品、抽检和客户验货。客户出货验货按出货单查，无此约定无需办理。',
+        {
+          effect: '在下方状态筛选栏查看当前分类下的各状态数量。切换分类会清除原单定位和专属条件。',
+        }
+      ),
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
         'concession-acceptance',
@@ -829,6 +874,12 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       '盘点和人工调整经他人复核后过账；零差异盘点保留完成记录，不生成库存流水。',
     ],
     items: [
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
+        'quality-and-availability',
+        '检验合格后能直接发货吗',
+        '在质量检验按结果查合格或不合格，在库存批次查可用、冻结、不合格和停用。批次可用只表示该批次未受限。发货前还要核对已预留、待检、待包装和可发货数量。'
+      ),
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
         'inventory-balance-reservation',
@@ -889,6 +940,12 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     items: [
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
+        'outsourcing-kind',
+        '普通委外和工序委外怎样区分',
+        '工序委外合同关联生产批次，回货和质检在生产工序中跟进。普通委外在加工合同里跟进发料和回货。合同含工序明细时归入工序委外，具体办理仍逐行核对。'
+      ),
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
         'confirmed-outsourcing-contract',
         '合同确认为什么不等于已经发料或回货',
         '合同确认只表示加工约定已经确认；实物发出、实物回厂、质量结论和应付都必须在各自业务记录中办理。',
@@ -939,12 +996,18 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
     flowSteps: [
       '从销售来源、产品和当前生效物料清单准备生产订单。',
-      '发布时冻结产品、物料需求和固定工序路线，并生成 PMC 排程待办。',
+      '发布时冻结产品、物料需求和固定工序路线，并向计划人员（PMC）发送排程待办。',
       '打开「物料齐套」查看还需领、可领库存和缺口。调整数量或换料后，按新计划重新检查物料是否齐套。',
       '生产按在制批次推进布料加工、车缝、手工、包装及必要质检。',
-      '手工全部完成后，仓库从原领料办理余料退仓，并按成品记录办理成品入库。成品完成检验、查货与包装后再发货。',
+      '手工全部完成后，仓库可从原领料办理余料退仓。成品按批质检放行后入库，完成查货与包装后再发货。',
     ],
     items: [
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
+        'production-planning',
+        '生产计划与物料控制（PMC）和在制品（WIP）',
+        'PMC 是 Production and Material Control 的缩写。计划人员核对交期、物料和产能，安排生产。WIP 是 Work in Process 的缩写，表示仍在加工或等待下一道工序的在制品。'
+      ),
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
         'production-wip',
@@ -985,7 +1048,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
     flowSteps: [
       '从销售订单准备出货草稿，核对客户、产品、规格、仓库、批次和数量。',
-      '发起出货前检验后，品质从待办打开对应检验单并判定。不合格时发货仍受阻，合格或让步接收后再申请财务放行。',
+      '出货不重复厂内质检。客户要求验货时，品质从待办登记客户验货结果。不合格时发货仍受阻，合格或让步接收后再申请财务放行。',
       '提交出货审批后，在任务管理的待我审批中办理；出货单显示财务审批状态，查看审批直达本单流程。',
       '业务确认实际出货后才扣减库存，再由财务生成应收或发票记录。',
     ],
@@ -1176,7 +1239,7 @@ const auditPageHelp = Object.freeze({
       [auditSources.admin_manage.label, '谁调整了员工岗位、权限或仓库范围？'],
       [auditSources.customer_config.label, '谁调整了审批责任或回滚了设置？'],
       [auditSources.server_bootstrap.label, '系统准备是否完成？'],
-      [auditSources.sensitive_access.label, '谁读取了附件原件或导出了销售订单？'],
+      [auditSources.sensitive_access.label, '谁读取了附件原件、导出了销售订单或 BOM 用料明细？'],
       [auditSources.workflow.label, '谁发起了流程或转交了任务？'],
       ['业务单据', '谁取消了订单？取消原因是什么？'],
     ],

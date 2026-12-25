@@ -9,8 +9,8 @@ const OVERVIEW_GROUPS = [
   ['order', '订单准备', ['sales_order', 'customer_advance']],
   ['purchase', '采购入库', ['purchasing', 'supplier_advance', 'purchase_count', 'incoming_quality']],
   ['production', '生产加工', ['cutting_issue', 'cutting_return', 'cutting_quality', 'sewing_execute', 'shell_quality', 'handwork_execute']],
-  ['inbound', '成品入库', ['finished_inbound']],
-  ['packing', '检验与包装', ['finished_quality', 'packaging']],
+  ['inbound', '质检与入库', ['finished_quality', 'finished_inbound']],
+  ['packing', '查货与包装', ['packaging']],
   ['shipping', '放行与发货', ['shipment']],
   ['settlement', '对账结清', ['financial_settlement']],
 ]

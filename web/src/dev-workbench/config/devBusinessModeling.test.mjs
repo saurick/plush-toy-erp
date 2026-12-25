@@ -4,12 +4,11 @@ import { checkBusinessPath } from './devBusinessComposition.mjs'
 import { buildBusinessChainDesignLibrary } from './devBusinessChainDesign.mjs'
 import { buildBusinessScenes } from './devBusinessScenes.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
-import { DEV_FLOW_MODEL_DEFAULT_CHAIN, devFlowModelURL } from './devRoutes.mjs'
-import { compareModelPaths, modelSubprocesses, registeredModelReference } from './devBusinessModeling.mjs'
-import { resolveDevFlowExplorerEntry } from '../pages/devFlowExplorerNavigation.mjs'
+import { PURCHASE_CHAIN_KEY } from './devPurchaseChainContracts.mjs'
+import { compareModelPaths, modelConfigurationURL, modelSubprocesses, registeredModelReference } from './devBusinessModeling.mjs'
 
 const library = buildBusinessChainDesignLibrary(catalog)
-const chain = library.chainDefinitions.get(DEV_FLOW_MODEL_DEFAULT_CHAIN)
+const chain = library.chainDefinitions.get(PURCHASE_CHAIN_KEY)
 const scenes = buildBusinessScenes(catalog, library)
 const reference = (key) => registeredModelReference(library.chainDefinitions.get(key), library, scenes.find((scene) => scene.key === key))
 const { path } = reference(chain.key)
@@ -30,27 +29,10 @@ test('采购组合沿登记的正常验收路径，审批继续使用正式子�
 test('生产参考取收仓环节的草稿与过账，质检及返工仍沿原登记分支查阅', () => {
   const production = reference('production_to_inventory')
   assert.equal(production.source.key, 'receive')
-  assert.deepEqual(production.path, production.source.rows.slice(0, 2).map(({ nodeID }) => nodeID))
+  assert.deepEqual(production.path, production.source.rows.filter(({ label }) => ['登记成品入库草稿', '过账成品入库'].includes(label)).map(({ nodeID }) => nodeID))
   assert.match(production.scope, /包装移交须核对收仓与质量放行/u)
   assert.equal(checkBusinessPath(library, production.path).matched, true)
   assert.equal(reference('purchase_quality_disposition'), null)
-})
-
-test('从界面带入具体定义，错误场景、分组与混合实例参数拒绝打开', () => {
-  const params = new URL(devFlowModelURL(chain.key, path[2]), 'https://workbench.invalid').searchParams
-  const result = resolveDevFlowExplorerEntry(params, catalog, library)
-  assert.equal(result.modeling.chain, chain)
-  assert.equal(result.modeling.ref, path[2])
-  for (const [key, value] of [
-    ['model', 'invalid'],
-    ['ref', 'step:purchase_order:starts_process:purchase_approval'],
-    ['ref', 'node:purchase_order'],
-    ['task_id', '1'],
-  ]) {
-    const invalid = new URLSearchParams(params)
-    invalid.set(key, value)
-    assert.match(resolveDevFlowExplorerEntry(invalid, catalog, library).error, /组合入口已失效/u)
-  }
 })
 
 test('只读对照得出具体动作与位置，拒绝无登记的候选或基线', () => {
@@ -67,4 +49,12 @@ test('候选跳过入库或复用同一节点时保留未匹配结果', () => {
   const repeated = compareModelPaths(library, path, [path[2], path[3], path[2]])
   assert.equal(repeated.check.matched, false)
   assert.match(repeated.check.issue, /重复节点/u)
+})
+
+test('版本依据只给已登记配置核对的链路附加范围', () => {
+  const base = '/__dev/customer-config?view=preflight&section=flow'
+  assert.equal(modelConfigurationURL('production_exception'), `${base}&reviewChain=production_exception`)
+  assert.equal(modelConfigurationURL('purchase_to_inventory'), base)
+  assert.equal(modelConfigurationURL('all'), base)
+  assert.equal(modelConfigurationURL(), base)
 })

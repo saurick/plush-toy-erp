@@ -2316,7 +2316,6 @@ async function readProductionWIP(
     ["SHELL"],
     [
       "FINISHED_GOODS",
-      "NEEDLE",
       "SAMPLING",
       ...(source.route.customerInspectionRequired
         ? ["CUSTOMER_ACCEPTANCE"]

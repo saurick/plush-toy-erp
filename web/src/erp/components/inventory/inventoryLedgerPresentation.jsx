@@ -9,8 +9,8 @@ import {
   formatUnixDateTime,
 } from '../../utils/masterDataOrderView.mjs'
 import { businessSourceRouteFor } from '../../utils/businessSourceNavigation.mjs'
-import { INVENTORY_VIEWS } from '../../utils/warehouseViews.mjs'
-import { businessSubjectLabel } from '../../utils/referenceSelectOptions.mjs'
+import { INVENTORY_VIEWS } from '../../../common/consts/inventoryViews.mjs'
+import { businessSubjectLabel, PRODUCT_SKU_LABEL } from '../../utils/referenceSelectOptions.mjs'
 
 export const VIEW_BALANCES = 'balances'
 
@@ -18,7 +18,9 @@ export const VIEW_LOTS = 'lots'
 
 export const VIEW_TXNS = 'txns'
 
-export const VIEW_LABELS = Object.freeze(Object.fromEntries(INVENTORY_VIEWS.map(({ key, label }) => [key, label])))
+export const VIEW_LABELS = Object.freeze(
+  Object.fromEntries(INVENTORY_VIEWS.map(({ key, label, shortLabel = label }) => [key, shortLabel]))
+)
 
 export const SUBJECT_TYPE_OPTIONS = [
   { label: '全部存货类型', value: '' },
@@ -291,10 +293,10 @@ export function createInventoryLedgerColumns({
       {
         align: 'left',
         defaultPriority: 40,
-        title: '产品规格',
+        title: PRODUCT_SKU_LABEL,
         dataIndex: 'product_sku_id',
         copyable: {
-          label: '产品规格',
+          label: PRODUCT_SKU_LABEL,
           resolveValue: (_value, record) =>
             renderProductSKUReference(record?.product_sku_id, record),
         },
@@ -419,10 +421,10 @@ export function createInventoryLedgerColumns({
       {
         align: 'left',
         defaultPriority: 30,
-        title: '产品规格',
+        title: PRODUCT_SKU_LABEL,
         dataIndex: 'product_sku_id',
         copyable: {
-          label: '产品规格',
+          label: PRODUCT_SKU_LABEL,
           resolveValue: (_value, record) =>
             renderProductSKUReference(record?.product_sku_id, record),
         },
@@ -585,10 +587,10 @@ export function createInventoryLedgerColumns({
     {
       align: 'left',
       defaultPriority: 20,
-      title: '产品规格',
+      title: PRODUCT_SKU_LABEL,
       dataIndex: 'product_sku_id',
       copyable: {
-        label: '产品规格',
+        label: PRODUCT_SKU_LABEL,
         resolveValue: (_value, record) =>
           renderProductSKUReference(record?.product_sku_id, record),
       },

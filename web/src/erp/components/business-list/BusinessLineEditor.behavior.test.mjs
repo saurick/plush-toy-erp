@@ -170,3 +170,70 @@ test('弹层的独立表单拥有自己的选择和操作区，不复用外层�
   assert.equal(innerActions, 1)
   assert.equal(outerActions, 0)
 })
+
+test('明细输入和选行只刷新关联字段，插入前行后仍能跟随新下标', async (t) => {
+  const ui = await businessFormHarness(t)
+  const [{ Form, Input }, { default: Groups }, { BusinessLineItemRow: Row }, { default: Fields }] = await Promise.all([
+    import('antd'), import('./BusinessGroupedLineItems.jsx'), import('./BusinessLineItemsTable.jsx'), import('./BusinessLineFields.jsx'),
+  ])
+  const draws = [0, 0, 0]
+  let insert
+  function Example() {
+    const [form] = Form.useForm()
+    return h(Form, { form, initialValues: { items: [{ name: '耳朵' }, { name: '身体' }] } }, h(Form.List, { name: 'items' }, (fields, { add }) => {
+        insert = () => add({ name: '头部' }, 0)
+        return h(Groups, {
+          fields,
+          form,
+          getGroup: (item) => ({ key: item.name, label: item.name }),
+          tableProps: { columns: [{ label: '名称' }, { label: '数量' }] },
+        }, (field, index) => {
+          draws[index] += 1
+          return h(Row, {
+            index,
+            actions: h('button', { type: 'button' }, '操作'),
+            cells: [
+              h(Form.Item, { key: 'name', name: [field.name, 'name'] }, h(Input)),
+              h(Form.Item, { key: 'quantity', name: [field.name, 'quantity'] }, h(Input)),
+            ],
+          }, h(Fields, { index, fields: ['name'] }, (item) => h('output', null, item.name)))
+        })
+      }))
+  }
+  await ui.render(h(Example))
+  const row = (index) => document.querySelector(`[data-line-item-index="${index}"]`)
+  const stable = row(1).querySelector('input')
+  const before = draws.slice()
+  await act(() => stable.focus())
+  await ui.fill(row(0).querySelector('input[id$="_quantity"]'), '12')
+  assert.deepEqual(draws, before)
+  await ui.fill(row(0).querySelector('input'), '耳片')
+  assert.equal(draws[1], before[1])
+  await act(() => insert())
+  assert.equal(row(2).querySelector('input') === stable, true)
+  await ui.fill(stable, '右手')
+  assert.deepEqual([...document.querySelectorAll('output')].map((node) => node.textContent), ['头部', '耳片', '右手'])
+})
+
+test('连续录入保留组合输入和多行换行，普通回车只移到同表可编辑字段', async (t) => {
+  const { row } = await example(t)
+  const start = row(0).querySelector('input[id$="_quantity"]')
+  const next = row(1).querySelector('input[id$="_quantity"]')
+  next.getClientRects = () => [{ width: 80, height: 32 }]
+  const press = async (options = {}) => {
+    const event = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options })
+    await act(async () => { start.dispatchEvent(event) })
+    return event.defaultPrevented
+  }
+  await act(async () => start.focus())
+  assert.equal(await press({ isComposing: true }), false)
+  assert.equal(await press({ keyCode: 229 }), false)
+  assert.equal(await press({ shiftKey: true }), false)
+  assert.equal(document.activeElement === start, true)
+  next.readOnly = true
+  assert.equal(await press(), true)
+  assert.equal(document.activeElement === start, true)
+  next.readOnly = false
+  assert.equal(await press(), true)
+  assert.equal(document.activeElement === next, true)
+})

@@ -318,7 +318,7 @@ export function createBusinessPageContractScenarios({
           '供应商与加工厂',
           '材料档案',
           '产品档案',
-          '产品规格',
+          '产品规格（SKU）',
           '加工环节',
           '销售订单',
           '采购订单',
@@ -526,7 +526,7 @@ export function createBusinessPageContractScenarios({
         await assignmentDropdown.waitFor({ state: 'hidden', timeout: 10_000 })
         await transfer.getByRole('button', { name: '关闭', exact: true }).last().click()
         await transfer.waitFor({ state: 'hidden', timeout: 10_000 })
-        await assignmentDrawer.locator('.ant-drawer-close').click()
+        await assignmentDrawer.locator('.app-panel-close').click()
         await assignmentDrawer.waitFor({ state: 'hidden', timeout: 10_000 })
       },
     },
@@ -568,7 +568,7 @@ export function createBusinessPageContractScenarios({
           await expectAdminMenuText(page, group)
         }
         for (const entry of [
-          '工作台',
+          '工作概览',
           '任务管理',
           '进度看板',
           '客户档案',
@@ -608,7 +608,7 @@ export function createBusinessPageContractScenarios({
         assert.equal(
           await menu.getByText('异常处理', { exact: true }).count(),
           0,
-          '侧栏不应再显示已并入工作台和任务管理的“异常处理”入口'
+          '侧栏不应再显示已并入工作概览和任务管理的“异常处理”入口'
         )
         assert.equal(
           await menu.getByText('客户/供应商', { exact: true }).count(),

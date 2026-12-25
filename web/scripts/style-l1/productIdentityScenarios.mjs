@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { selectWarehouseView } from './warehouseNavigationActions.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -170,26 +171,7 @@ function createBOMProductListScenarios({ customerRuntimeEffectiveSession, output
 }
 
 export async function installImages(page) {
-  const image = await page.evaluate(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 400
-    canvas.height = 480
-    const ctx = canvas.getContext('2d')
-    ctx.fillStyle = '#e7f0eb'
-    ctx.fillRect(0, 0, 400, 480)
-    ctx.fillStyle = '#829e8c'
-    for (const [x, y, r] of [
-      [120, 110, 65],
-      [280, 110, 65],
-      [200, 230, 130],
-      [200, 370, 90],
-    ]) {
-      ctx.beginPath()
-      ctx.arc(x, y, r, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    return canvas.toDataURL('image/png').split(',')[1]
-  })
+  const image = await readFile(new URL('../../../scripts/qa/fixtures/plush-products/moon_rabbit.jpg', import.meta.url), 'base64')
   page.productImageProbe = { requests: [], fail: true, cleared: false }
   await page.route('**/rpc/attachment', async (route) => {
     const body = route.request().postDataJSON()
@@ -204,7 +186,7 @@ export async function installImages(page) {
     if (method === 'list_attachments') {
       if (params.owner_type !== 'product') return route.fallback()
       const productID = Number(params.owner_id)
-      const attachments = productID === 2 || (productID === 1 && probe.cleared) ? [] : [{ id: 900000 + productID, owner_type: 'product', owner_id: productID, attachment_type: 'product_image', slot_key: 'primary', mime_type: 'image/png', file_name: '模拟主图.png' }]
+      const attachments = productID === 2 || (productID === 1 && probe.cleared) ? [] : [{ id: 900000 + productID, owner_type: 'product', owner_id: productID, attachment_type: 'product_image', slot_key: 'primary', mime_type: 'image/jpeg', file_name: '模拟主图.jpg' }]
       return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, message: '', data: { attachments } } } })
     }
     if (method === 'list_product_image_references') {
@@ -251,7 +233,7 @@ export async function installImages(page) {
                   id: params.id,
                   owner_type: 'product',
                   owner_id: params.id - 900000,
-                  mime_type: 'image/png',
+                  mime_type: 'image/jpeg',
                   content_base64: image,
                 },
               },
@@ -571,7 +553,7 @@ export function createProductIdentityScenarios({
         })
       },
       verify: async (page) => {
-        for (const tab of [null, '库存批次', '库存变动记录']) {
+        for (const tab of [null, '库存批次', '库存变动记录（库存流水）']) {
           if (tab) {
             await selectWarehouseView(page, tab)
           }
@@ -729,7 +711,7 @@ export function createProductIdentityScenarios({
         const editor = page.getByRole('region', { name: '新建出货单', exact: true })
         const line = editor.locator('.erp-line-item-table__main-row').first()
         const product = line.getByRole('combobox', { name: '第 1 行产品', exact: true })
-        const sku = line.getByRole('combobox', { name: 'SKU', exact: true })
+        const sku = line.getByRole('combobox', { name: '产品规格（SKU）', exact: true })
         const thumbnail = line.locator('.erp-business-image-thumbnail')
         const region = editor.locator('.erp-sales-order-lines-form__list')
         const peerFields = ['product_sku_id', 'warehouse_id', 'lot_id', 'quantity', 'unit_id'].map((name) => `input[id$="_${name}"]`)
@@ -771,6 +753,10 @@ export function createProductIdentityScenarios({
         await assertFieldAlignment(true)
 
         await page.setViewportSize({ width: 1024, height: 900 })
+        await page.waitForFunction(() => {
+          const node = document.querySelector('.erp-sales-order-lines-form__list')
+          return node && node.clientWidth < 1024 && node.scrollWidth > node.clientWidth
+        }, null, { timeout: 4000 })
         const scroll = await region.evaluate((node) => {
           node.scrollLeft = node.scrollWidth
           return { left: node.scrollLeft, remaining: node.scrollWidth - node.clientWidth - node.scrollLeft, pageOverflow: document.documentElement.scrollWidth - innerWidth }
@@ -797,7 +783,7 @@ export function createProductIdentityScenarios({
         await installImages(page)
         await page.route('**/rpc/quality', async (route) => {
           const body = route.request().postDataJSON()
-          if (body.method !== 'list_quality_inspections') {
+          if (body.method !== 'list_quality_worklist') {
             return route.fallback()
           }
           const quality_inspections = [
@@ -902,7 +888,7 @@ export function createProductIdentityScenarios({
           const preview = identity.getByRole('button', { name: /^查看.+大图$/ })
           page.productImageProbe.failReferences = false
           await preview.press('Enter')
-          await page.waitForFunction(() => document.querySelector('.erp-business-image-preview__stage img')?.naturalWidth === 400)
+          await page.waitForFunction(() => document.querySelector('.erp-business-image-preview__stage img')?.naturalWidth === 1280)
           await closeImage(page)
           await identity.locator('.erp-business-image-thumbnail img').waitFor()
           assert.equal(

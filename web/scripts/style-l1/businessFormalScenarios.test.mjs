@@ -43,7 +43,7 @@ test('formal empty-state overrides keep requested paging metadata', () => {
     ],
     [
       'let forceEmptyQualityInspections',
-      'list_quality_inspections',
+      'list_quality_worklist',
       'quality_inspections',
     ],
     ['let emptiedShipmentsOnce', 'list_shipments', 'shipments'],
@@ -95,7 +95,7 @@ test('inventory header keeps navigation compact without duplicate counts', () =>
   assert.match(interaction, /assertBusinessHeaderCompact/u)
   assert.doesNotMatch(interaction, /expectedLabels/u)
   assert.match(interaction, /selectWarehouseView\(page, '库存批次'\)/u)
-  assert.match(interaction, /selectWarehouseView\(page, '库存变动记录'\)/u)
+  assert.match(interaction, /selectWarehouseView\(page, '库存变动记录（库存流水）'\)/u)
   assert.match(interaction, /assertTextAbsent\(page, '查看内容'\)/u)
   assert.doesNotMatch(interaction, /expectText\(page, '查看内容'\)/u)
   assert.match(source, /name: 'inventory-compact-header-dark-mobile'/u)
@@ -195,7 +195,7 @@ test('shipment table assertions lock the concise visible headers', () => {
     source,
     /unsortableHeaders:\s*\[\s*'总净重（克）',\s*'包装信息',\s*'实际运费',\s*'唛头',\s*'备注',?\s*\]/u
   )
-  assert.match(readScenarioSource('businessCoreMasterDataChecks'), /unsortableHeaders: \['SKU 单重（净重）'\]/u)
+  assert.match(readScenarioSource('businessCoreMasterDataChecks'), /unsortableHeaders: \['规格单重（净重）'\]/u)
   assert.doesNotMatch(source, /实际 \/ 最终总净重（克）|计划出货日期 \/ 实际出货日期/u)
 })
 
@@ -268,7 +268,7 @@ test('quality table assertion includes defect-rate and WIP lineage columns', () 
   const source = readScenarioSource('businessCoreQualityChecks')
 
   assert.match(source, /'估算不良比例'/u)
-  assert.match(source, /'产品 \/ 材料 \/ 在制品'/u)
+  assert.match(source, /'产品 \/ 材料 \/ 在制品（WIP）'/u)
   assert.match(source, /unsortableHeaders: \['估算不良比例', '判定备注'\]/u)
   assert.doesNotMatch(source, /'检验对象 \/ 批次'/u)
 })
@@ -277,7 +277,7 @@ test('production material issue scenario follows release and reference paging co
   const source = readScenarioSource('productionMaterialIssueScenarios')
 
   const scenario = source.slice(source.indexOf("name: 'production-order-source-material-issue-desktop'"))
-  assert.match(scenario, /生产订单已发布，排产确认已进入 PMC 待办/u)
+  assert.match(scenario, /生产订单已发布，排产确认已交给计划人员（PMC）/u)
   assert.doesNotMatch(scenario, /生产订单发布成功/u)
   assert.match(
     scenario,

@@ -83,8 +83,8 @@ export function createBusinessSplitRecoveryScenarios({ assert, customerRuntimeEf
             await page.mouse.up()
           }
           await trigger.click()
-          const drawer = page.locator('.erp-task-action-drawer-root.ant-drawer-open')
-          await expect(drawer).toHaveClass(/ant-drawer-open/u)
+          const drawer = page.locator('.erp-task-action-drawer-root.app-panel-open')
+          await expect(drawer).toHaveClass(/app-panel-open/u)
           const drawerNode = await drawer.elementHandle()
           await waitForFiniteAnimations(page)
           if (index === 0) {
@@ -117,7 +117,7 @@ export function createBusinessSplitRecoveryScenarios({ assert, customerRuntimeEf
               await expect(primary).toHaveCSS('margin-left', '6px')
               await expect(panels.locator(':scope > .ant-splitter-bar')).toHaveCSS('z-index', 'auto')
               await expect(panels.locator(':scope > .ant-splitter-mask')).toHaveCount(0)
-              await expect(drawer).toHaveClass(/ant-drawer-open/u)
+              await expect(drawer).toHaveClass(/app-panel-open/u)
               await expect(detail).toBeVisible()
             }
           }
@@ -141,7 +141,7 @@ export function createBusinessSplitRecoveryScenarios({ assert, customerRuntimeEf
           })
           evidence.cycles.push({ index, hit, retained })
           await drawerNode.dispose()
-          assert.equal(hit.targetHit, true, `关闭任务抽屉后必须能点击原页面：${JSON.stringify(hit)}`)
+          assert.equal(hit.targetHit, true, `关闭任务面板后必须能点击原页面：${JSON.stringify(hit)}`)
           assert.equal(hit.inert, false)
           assert.equal(retained.connected, true)
           assert.equal(retained.pointerEvents, 'none')
@@ -152,7 +152,7 @@ export function createBusinessSplitRecoveryScenarios({ assert, customerRuntimeEf
           if (index === 2) evidence.warm = await snapshot('three-cycles')
         }
         evidence.end = await snapshot('twelve-cycles')
-        if (session) assert.ok(evidence.end.jsEventListeners - evidence.warm.jsEventListeners < 120, '反复拖动和开关抽屉不能持续累积监听')
+        if (session) assert.ok(evidence.end.jsEventListeners - evidence.warm.jsEventListeners < 120, '反复拖动和开关面板不能持续累积监听')
         await detail.getByRole('button', { name: '关闭', exact: true }).click()
         await detail.waitFor({ state: 'hidden' })
         await primary.getByRole('button', { name: '刷新当前页', exact: true }).click()

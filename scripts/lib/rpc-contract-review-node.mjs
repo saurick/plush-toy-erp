@@ -298,7 +298,7 @@ export async function createRPCContractReview(root = ROOT, { range = 'worktree',
     return {
       kind: 'plush.rpc-contract-review', range, base: baseCommit, repository, current: repositoryIdentitiesEqual(repository, repositoryAfter), readAt: new Date().toISOString(),
       changes, methodCount: Object.keys(current).length,
-      checks: [{ key: 'catalog', status: problems.length ? 'failed' : 'passed', message: problems.length ? `${problems.length} 项目录或样例问题` : '后端、正式方法表、样例与工作台目录一致', issues: problems }, contractCheck, stagedCheck],
+      checks: [{ key: 'catalog', status: problems.length ? 'failed' : 'passed', message: problems.length ? `${problems.length} 项目录或样例问题` : '后端、正式方法表、样例与控制台目录一致', issues: problems }, contractCheck, stagedCheck],
       files: relevantFiles.map((file) => ({ path: file, worktreeChanged: changed.includes(file) || untracked.includes(file), staged: staged.includes(file) })),
       execution,
     }

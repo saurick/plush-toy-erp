@@ -98,6 +98,8 @@ function focusBusinessFormModalAfterTransition(delay = 0, scope = null) {
 }
 
 export function scheduleBusinessFormModalTriggerFocus(triggerElementRef, openRef, scope) {
+  // 弹窗已归还焦点时，延迟再聚焦会打断用户紧接着打开的下拉框。
+  if (document.activeElement === triggerElementRef.current) return
   window.setTimeout(() => {
     // Closing can finish after this form reopened or another dialog took focus.
     if (openRef.current || !canRestoreOverlayFocus(scope)) return

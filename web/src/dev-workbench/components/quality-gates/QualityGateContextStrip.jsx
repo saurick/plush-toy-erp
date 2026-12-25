@@ -47,7 +47,7 @@ export function ContextStrip({
       details={evidence}
     />
   )
-  if (view === 'governance') {
+  if (view === 'checks') {
     const strict = selectDisplayedQualityGateOperation(summary, { profile: 'strict' })
     const failed = strict && strict.displayContext !== 'history' && strict.status === 'failed'
     const offline = summary?.environment && !summary.environment.disposableDatabaseReady

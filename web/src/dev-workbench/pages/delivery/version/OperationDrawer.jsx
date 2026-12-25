@@ -1,6 +1,6 @@
 import { Alert, Card, List, Space, Tag, Typography } from 'antd'
 import { useId, useMemo, useRef } from 'react'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import {
   StatusTag,
@@ -32,7 +32,7 @@ export function OperationDrawer({
   ...contentProps
 }) {
   return (
-    <Drawer
+    <AppPanel
       title={operationDetailView.title}
       open={Boolean(operationDetail)}
       width={640}
@@ -58,7 +58,7 @@ export function OperationDrawer({
           operationDetailView={operationDetailView}
         />
       ) : null}
-    </Drawer>
+    </AppPanel>
   )
 }
 
@@ -99,9 +99,8 @@ function OperationDetailContent({
 
   const openSection = (id) => {
     const section = document.getElementById(id)
-    if (section instanceof HTMLDetailsElement) section.open = true
     jumpTo(id)
-    const focusTarget = section?.querySelector(':scope > summary') || section
+    const focusTarget = section?.querySelector(':scope > h3[tabindex]') || section
     focusTarget?.focus({ preventScroll: true })
   }
 

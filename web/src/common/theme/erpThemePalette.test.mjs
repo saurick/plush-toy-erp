@@ -43,7 +43,7 @@ function assertVariable(source, variable, expected, label) {
 
 test('visual status colors stay readable and match CSS and isolated previews', () => {
   const lightCSS = readFileSync(new URL('../../erp/styles/app/design-tokens.css', import.meta.url), 'utf8')
-  const variables = { success: 'erp-visual-success-text', info: 'erp-visual-info-text', warning: 'erp-warning-text', danger: 'erp-visual-danger-text' }
+  const variables = { success: 'erp-visual-success-text', info: 'erp-visual-info-text', relation: 'erp-visual-closed-text', warning: 'erp-warning-text', danger: 'erp-visual-danger-text' }
   for (const isDark of [false, true]) {
     const palette = isDark ? ERP_DARK_PALETTE : ERP_LIGHT_PALETTE
     const preview = getERPThemeScopeStyle(isDark, ERP_ACCENTS.pink)

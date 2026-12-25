@@ -1,5 +1,6 @@
 import React, { useId } from 'react'
 import { ConfigProvider, Form, Input, Radio, Space } from 'antd'
+import BusinessLineFields from '../business-list/BusinessLineFields.jsx'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import BusinessLineTable, { useBusinessLineTable } from '../business-list/BusinessLineTable.jsx'
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
@@ -71,7 +72,7 @@ function ContactRow({
       <BusinessLineItemActionButton action="remove" aria-label={`移除联系人条目 ${index + 1}`} disabled={disabled || !multiple} onClick={onRemove} />
     </Space>
   )
-  const selection = useBusinessLineEditorRow({ actions, rowRef: registerRow })
+  const selection = useBusinessLineEditorRow({ index, actions, rowRef: registerRow })
 
   return (
     <tbody
@@ -140,7 +141,6 @@ function ContactRow({
 
 export default function ContactFormList({ form, entityLabel }) {
   const { componentDisabled } = ConfigProvider.useConfig()
-  const rows = Form.useWatch('contacts', form) || []
   const primaryGroup = useId()
   const { registerLineItemRow, requestLineItemScroll } =
     useLineItemAppendScroll()
@@ -168,16 +168,16 @@ export default function ContactFormList({ form, entityLabel }) {
         <BusinessLineEditor className="erp-master-contact-list erp-contact-editor" compactThreshold={820} data-table-scroll-scope>
           <ContactTable headerActions={<BusinessLineItemsAddButton addLabel="添加联系人" addDisabled={componentDisabled} onAdd={() => appendContact(add, fields.length)} />} multiple={fields.length > 1} label={`${entityLabel}联系人`}>
             {fields.map((field, index) => (
-              <ContactRow
-                key={field.key}
-                field={field}
-                index={index}
-                row={rows[field.name]}
-                multiple={fields.length > 1}
-                disabled={componentDisabled}
-                primaryGroup={primaryGroup}
-                registerRow={(node) => registerLineItemRow(index, node)}
-                onPrimary={() =>
+              <BusinessLineFields key={field.key} name="contacts" index={field.name} fields={['name', 'is_primary']}>
+                {(row) => <ContactRow
+                  field={field}
+                  index={index}
+                  row={row}
+                  multiple={fields.length > 1}
+                  disabled={componentDisabled}
+                  primaryGroup={primaryGroup}
+                  registerRow={(node) => registerLineItemRow(index, node)}
+                  onPrimary={() =>
                     form.setFieldsValue({
                       contacts: withPrimaryContact(
                         form.getFieldValue('contacts') || [],
@@ -185,7 +185,7 @@ export default function ContactFormList({ form, entityLabel }) {
                       ),
                     })
                   }
-                onCopy={() => {
+                  onCopy={() => {
                     const currentRow =
                       form.getFieldValue(['contacts', field.name]) || {}
                     add(
@@ -194,14 +194,15 @@ export default function ContactFormList({ form, entityLabel }) {
                     )
                     requestLineItemScroll(index + 1)
                   }}
-                onRemove={() => {
+                  onRemove={() => {
                     const next = (form.getFieldValue('contacts') || []).filter(
                       (_, i) => i !== field.name
                     )
                     remove(field.name)
                     form.setFieldsValue({ contacts: withPrimaryContact(next) })
                   }}
-              />
+                />}
+              </BusinessLineFields>
               ))}
           </ContactTable>
           <BusinessLineItemsFooter

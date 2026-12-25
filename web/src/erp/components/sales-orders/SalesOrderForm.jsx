@@ -562,23 +562,14 @@ export function SalesOrderItemsFormSection({
 }) {
   const orderDate = Form.useWatch('order_date', form)
   const plannedDeliveryDate = Form.useWatch('planned_delivery_date', form)
-  const watchedItems = Form.useWatch('items', form)
   const taxMode = Form.useWatch('tax_mode', form)
   const taxRate = Form.useWatch('tax_rate', form)
   const freightTerms = Form.useWatch('freight_terms', form)
   const quotedFreightAmount = Form.useWatch('quoted_freight_amount', form)
   const currency = Form.useWatch('currency', form)
-  const commercialAmounts = useMemo(
-    () =>
-      calculateSalesOrderAmounts({
-        items: watchedItems || [],
-        taxMode,
-        taxRate,
-        freightTerms,
-        quotedFreightAmount,
-      }),
-    [watchedItems, taxMode, taxRate, freightTerms, quotedFreightAmount]
-  )
+  const amounts = (items) => calculateSalesOrderAmounts({
+    items, taxMode, taxRate, freightTerms, quotedFreightAmount,
+  })
   const { registerLineItemRow, requestLineItemScroll } =
     useLineItemAppendScroll()
   const skuByID = useMemo(
@@ -626,45 +617,52 @@ export function SalesOrderItemsFormSection({
 
   const lineActions = (add) => (
     <>
-      <BusinessLineAmountDetails
-        stats={[
-          {
-            key: 'goods-amount',
-            label: '货款金额',
-            value:
-              numeric20Scale6Units(commercialAmounts.goodsAmount) !== null
-                ? `${currency || ''} ${formatNumeric20Scale6Summary(
-                    commercialAmounts.goodsAmount,
-                    2
-                  )}`.trim()
-                : '待补齐',
-          },
-          {
-            key: 'quoted-freight-amount',
-            label: '报价运费',
-            value:
-              freightTerms === 'INCLUDED'
-                ? '已含在单价'
-                : freightTerms === 'EXCLUDED' &&
-                    numeric20Scale6Units(quotedFreightAmount) !== null
+      <Form.Item noStyle shouldUpdate={(before, after) => before.items !== after.items}>
+        {({ getFieldValue }) => {
+          const commercialAmounts = amounts(getFieldValue('items') || [])
+          return (
+            <BusinessLineAmountDetails
+              stats={[
+              {
+                key: 'goods-amount',
+                label: '货款金额',
+                value:
+                  numeric20Scale6Units(commercialAmounts.goodsAmount) !== null
+                    ? `${currency || ''} ${formatNumeric20Scale6Summary(
+                        commercialAmounts.goodsAmount,
+                        2
+                      )}`.trim()
+                    : '待补齐',
+              },
+              {
+                key: 'quoted-freight-amount',
+                label: '报价运费',
+                value:
+                  freightTerms === 'INCLUDED'
+                    ? '已含在单价'
+                    : freightTerms === 'EXCLUDED' &&
+                        numeric20Scale6Units(quotedFreightAmount) !== null
+                      ? `${currency || ''} ${formatNumeric20Scale6Summary(
+                          quotedFreightAmount,
+                          2
+                        )}`.trim()
+                      : '待补齐',
+              },
+              {
+                key: 'tax-amount',
+                label: '税额',
+                value: commercialAmounts.complete
                   ? `${currency || ''} ${formatNumeric20Scale6Summary(
-                      quotedFreightAmount,
+                      commercialAmounts.taxAmount,
                       2
                     )}`.trim()
                   : '待补齐',
-          },
-          {
-            key: 'tax-amount',
-            label: '税额',
-            value: commercialAmounts.complete
-              ? `${currency || ''} ${formatNumeric20Scale6Summary(
-                  commercialAmounts.taxAmount,
-                  2
-                )}`.trim()
-              : '待补齐',
-          },
-        ]}
-      />
+              },
+            ]}
+            />
+          )
+        }}
+      </Form.Item>
       <BusinessLineItemsAddButton addLabel="添加订货明细" addDisabled={!canCreateItem} onAdd={() => appendSalesOrderLine(add)} />
     </>
   )
@@ -691,7 +689,8 @@ export function SalesOrderItemsFormSection({
                 tableProps={{ columns: SALES_ORDER_COLUMNS, label: '订货明细' }}
               >
                 {(field, index) => {
-                  const lineId = form.getFieldValue(['items', field.name, 'id'])
+                  const line = form.getFieldValue(['items', field.name])
+                  const lineId = line?.id
                   const isExistingLine = Boolean(lineId)
                   const canEditLine = isExistingLine
                     ? canUpdateItem
@@ -815,11 +814,8 @@ export function SalesOrderItemsFormSection({
                               disabled={!canEditLine}
                               maxLength={255}
                               placeholder={
-                                watchedItems?.[field.name]
-                                  ?.product_name_snapshot
-                                  ? salesOrderRequirementName(
-                                      watchedItems[field.name]
-                                    )
+                                line?.product_name_snapshot
+                                  ? salesOrderRequirementName(line)
                                   : '填写订货产品'
                               }
                             />
@@ -1047,7 +1043,7 @@ export function SalesOrderItemsFormSection({
                       ) : null}
                       <Form.Item
                         className="erp-line-item-field erp-line-item-field--source"
-                        label={<BusinessHelpLabel label="已有规格（选填）" description="没有现成规格时，可由工程后续关联。" />}
+                        label={<BusinessHelpLabel label="已有规格（SKU，选填）" description="没有现成规格时，可由工程后续关联。" />}
                         name={[field.name, 'product_sku_id']}
                       >
                         <RemoteReferenceSelect
@@ -1176,12 +1172,14 @@ export function SalesOrderItemsFormSection({
                   key: 'order-total',
                   emphasis: true,
                   label: '订单总额',
-                  value: commercialAmounts.complete
-                    ? `${currency || ''} ${formatNumeric20Scale6Summary(
-                        commercialAmounts.orderTotal,
-                        2
-                      )}`.trim()
-                    : '待补齐',
+                  value: (
+                    <BusinessLineItemsSummaryValue
+                      summarize={amounts}
+                      select={(summary) => summary.complete
+                        ? `${currency || ''} ${formatNumeric20Scale6Summary(summary.orderTotal, 2)}`.trim()
+                        : '待补齐'}
+                    />
+                  ),
                 },
               ]}
             />

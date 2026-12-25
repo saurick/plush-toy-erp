@@ -13,6 +13,7 @@ import { createStandaloneWorkbenchServer } from '../dev-server/standaloneWorkben
 import { hashWorkbenchPassword } from '../dev-server/workbenchSession.mjs'
 import { createQualityGateStyleSummary } from './style-l1/devQualityGateScenarios.mjs'
 import { buildQualityGateGovernance } from '../../scripts/qa/quality-gate-catalog.mjs'
+import { measureTableSpacing } from './style-l1/pageLayoutTables.mjs'
 import { assertButtonSpacing } from './style-l1/buttonSpacingAssertions.mjs'
 import { assertControlPreviewThemeIsolation } from './style-l1/controlThemeAssertions.mjs'
 import { openERPAppearance } from './style-l1/themeAssertions.mjs'
@@ -200,9 +201,9 @@ try {
   page.setDefaultTimeout(20_000)
   page.on('pageerror', (error) => { errors.push(error.message); console.error('[workbench:pageerror]', error.stack || error.message) })
   const login = async (username = 'operator', secret = password) => {
-    await page.getByLabel('工作台账号', { exact: true }).fill(username)
+    await page.getByLabel('控制台账号', { exact: true }).fill(username)
     await page.getByLabel('密码', { exact: true }).fill(secret)
-    await page.getByRole('button', { name: '登录工作台', exact: true }).click()
+    await page.getByRole('button', { name: '登录控制台', exact: true }).click()
   }
   const previewRedirect = page.waitForResponse((response) =>
     new URL(response.url()).pathname === '/erp-design-preview.html' && response.status() === 303
@@ -212,14 +213,19 @@ try {
   assert.equal(new URL(page.url()).pathname, '/__dev/login')
   await page.goto(`${origin}/__dev/quality-gates?view=run`)
   await page
-    .getByRole('heading', { name: '研发效能工作台', exact: true })
+    .getByRole('heading', { name: '研发控制台', exact: true })
     .waitFor()
   await login()
-  await page.getByRole('heading', { name: '质量门禁', exact: true }).waitFor()
+  await page.getByRole('heading', { name: '执行与证据', exact: true }).waitFor()
   assert.equal(new URL(page.url()).searchParams.get('view'), 'run')
-  await page.getByRole('tab', { name: '服务端检查', exact: true }).waitFor()
-  await page.getByRole('tab', { name: '本机诊断', selected: true, exact: true }).waitFor()
+  await page.getByRole('tab', { name: '诊断记录', exact: true }).waitFor()
+  const records = page.locator('[data-workbench-area="title"]').getByRole('link', { name: '查记录', exact: true })
+  assert.equal(await records.count(), 0, '诊断记录不重复显示页头查记录入口')
   assert.equal(await page.getByRole('button', { name: /运行本机/u }).count(), 0)
+  await page.getByRole('tab', { name: '查记录', exact: true }).click()
+  await page.getByRole('heading', { name: '执行记录', exact: true }).waitFor()
+  assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, '/__dev/testing?view=archive&section=batches')
+  assert.equal(await records.count(), 0)
   checks.push(
     'login restores deep link and the built standalone diagnostic branch'
   )
@@ -242,7 +248,7 @@ try {
   await assertNoHorizontalOverflow(page, 'built quality gate rules')
   checks.push('built quality rules preserve Hook-to-node navigation, provide project rule links, and recover the retired deep link')
   await page.goto(`${origin}/__dev/quality-gates?view=run`)
-  await page.getByRole('tab', { name: '服务端检查', selected: true, exact: true }).waitFor()
+  await page.getByRole('tab', { name: '诊断记录', selected: true, exact: true }).waitFor()
 
   await openERPAppearance(page)
   const appearance = page.getByRole('dialog', { name: '外观与密度' })
@@ -296,46 +302,12 @@ try {
   await page.setViewportSize(desktopViewport)
   checks.push('built component catalog retains guidance, directory search restores keyboard navigation, and sample outlines retain visible edges')
 
-  await page.goto(
-    `${origin}/__dev/flow-explorer?chain=purchase_to_inventory&step=purchase_quality%3Aposts_fact%3Apurchase_accepted`
-  )
-  const verificationDrawer = page.getByRole('dialog', { name: '规则与验证', exact: true })
-  const purchaseStep = verificationDrawer.getByRole('region', {
-    name: '交接规则与验证',
-    exact: true,
-  })
-  await purchaseStep.waitFor()
-  await purchaseStep.getByRole('tab', { name: '办理规则', exact: true }).click()
-  await purchaseStep.getByText(/库存由仓库另行入账/u).waitFor()
-  assert.match(await purchaseStep.innerText(), /库存由仓库另行入账/u)
-  assert.equal(
-    await purchaseStep.getByRole('button', { name: /运行/u }).count(),
-    0
-  )
-  const purchaseRules = purchaseStep.getByRole('link', { name: '查看本链业务流程与岗位规则', exact: true })
-  const purchaseRulesURL = new URL(await purchaseRules.getAttribute('href'), page.url())
-  assert.equal(purchaseRulesURL.searchParams.get('path'), 'docs/business/workflow/业务与协同流程地图.md')
-  assert.equal(decodeURIComponent(purchaseRulesURL.hash), '#采购到货质检与入库')
-  assert.equal(await purchaseRules.getAttribute('target'), '_blank')
-  assert.equal(await purchaseStep.getAttribute('data-chain-step-verification'), 'purchase_quality:posts_fact:purchase_accepted')
-  await verificationDrawer.getByRole('button', { name: '关闭', exact: true }).click()
-  await verificationDrawer.waitFor({ state: 'hidden' })
-  await page.locator('[data-design-node="step:purchase_accepted:posts_fact:purchase_lot"]').click()
-  await page
-    .getByRole('button', {
-      name: '查看仓库确认本次合格行入库的规则与验证',
-      exact: true,
-    })
-    .click()
-  await purchaseStep.getByRole('tab', { name: '办理规则', exact: true }).click()
-  await purchaseStep.getByText(/待检与不合格行保留后续处理/u).waitFor()
-  assert.match(await purchaseStep.innerText(), /待检与不合格行保留后续处理/u)
-  await purchaseStep.getByRole('tab', { name: '验证证据', exact: true }).click()
-  await purchaseStep.getByText('具名检查项与执行结果', { exact: true }).click()
-  await purchaseStep.getByText('合格行入库与异常收尾', { exact: true }).waitFor()
-  checks.push(
-    'built procurement graph separates quality from inbound and links exact-step evidence without writes'
-  )
+  await page.goto(`${origin}/__dev/flow-explorer?library=all&node=step%3Apurchase_quality%3Aposts_fact%3Apurchase_accepted`)
+  const purchaseStep = page.getByRole('dialog', { name: 'IQC 确认本行检验通过', exact: true })
+  const purchasePath = purchaseStep.getByRole('region', { name: '输入、办理与结果', exact: true })
+  await purchasePath.getByRole('button', { name: '仓库确认本次合格行入库', exact: true }).waitFor()
+  assert.equal(await purchaseStep.getByRole('tab').count(), 0)
+  checks.push('built procurement graph separates quality from inbound')
 
   await page.goto(`${origin}/__dev/business-rules?view=states&flow=fact.finance_credit_note`)
   await page.getByRole('heading', { name: '规则与事实', exact: true }).waitFor()
@@ -345,10 +317,11 @@ try {
   assert.equal(await creditNote.locator('[data-graph-wire]').count(), 1)
   assert.equal(await creditNote.locator('[data-rule-disclosure="规则来源"], [data-source-reference], .ant-typography-copy').count(), 0)
   assert.doesNotMatch(await creditNote.textContent(), /finance_credit_note(?:_repo)?\.go/u)
-  const meanings = creditNote.locator('[data-rule-disclosure="状态对照"]')
-  await meanings.locator('summary').click()
+  const meanings = creditNote.getByRole('table', { name: '状态对照', exact: true })
+  await meanings.waitFor()
+  assert.equal(await meanings.locator('tbody [data-state-meaning]').count(), 2)
   assert.match(await meanings.innerText(), /POSTED/u)
-  await meanings.locator('summary').click()
+  assert.match(await meanings.innerText(), /REVERSED/u)
   assert.equal(await creditNote.locator('[data-graph-wire]').getAttribute('data-from'), 'REVERSED')
   assert.equal(await creditNote.locator('[data-graph-wire]').getAttribute('data-to'), 'POSTED')
   assert.match(await creditNote.innerText(), /不修改原行状态/u)
@@ -364,9 +337,12 @@ try {
   await page.getByRole('heading', { name: '改动核对', exact: true }).waitFor()
   const testingTabs = page.getByRole('tablist', { name: '改动核对视图', exact: true })
   await testingTabs.getByRole('tab', { name: '本次验证', exact: true, selected: true }).waitFor()
-  assert.deepEqual(await testingTabs.getByRole('tab').allTextContents(), ['本次验证', '风险与缺口', '测试指引'])
+  assert.deepEqual(await testingTabs.getByRole('tab').allTextContents(), ['本次验证', '风险与缺口', '接口变更', '门禁证据', '测试指引'])
   const results = page.getByRole('region', { name: '最近验证结果', exact: true })
-  await results.getByRole('group', { name: '验证路径', exact: true }).waitFor()
+  const verificationPath = results.getByRole('group', { name: '验证路径', exact: true })
+  await verificationPath.getByText('服务端诊断', { exact: true }).waitFor()
+  assert.equal(await verificationPath.getByText('本机诊断', { exact: true }).count(), 0)
+  assert.equal(requests.some(({ path }) => path === '/__dev/api/qa/testing/plan'), false)
   await results.getByText('明细表', { exact: true }).click()
   await page.getByRole('table', { name: '最近验证结果', exact: true }).waitFor()
   assert.equal(new URL(page.url()).pathname, '/__dev/quality')
@@ -375,8 +351,8 @@ try {
   const gitlab = page.getByRole('link', { name: 'GitLab 流水线', exact: true })
   assert.equal(await gitlab.getAttribute('href'), 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines?ref=main')
   await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: '质量门禁', exact: true }).click()
-  await page.getByRole('tab', { name: '本机诊断', selected: true }).waitFor()
-  await page.getByRole('tab', { name: '服务端检查', selected: true }).waitFor()
+  await page.getByRole('tab', { name: '门禁目录', selected: true }).waitFor()
+  assert.equal(await page.getByRole('tab', { name: '诊断记录' }).count(), 0)
   assert.equal(await page.getByRole('tab', { name: '流水线' }).count(), 0)
   const qualityReadCount = requests.filter(({ path }) => path === '/__dev/api/qa/quality-gates').length
   assert.equal(requests.filter(({ path }) => path === '/__dev/api/delivery/summary').length, deliveryReadCount)
@@ -406,11 +382,16 @@ try {
     3
   )
   assert.equal(await targetResults.getByRole('rowheader', { name: 'GitLab CI', exact: true }).count(), 0)
+  const spacing = await page.locator('.erp-dev-workspace-page').evaluate(measureTableSpacing)
+  assert.deepEqual(spacing.errors, [])
+  assert(spacing.tables.some(({ owner, headerCells, bodyCells }) =>
+    owner === '目标服务器验证结果' && headerCells === 4 && bodyCells === 4), '独立制品须测到目标表头和数据行')
+  checks.push('目标服务器验证表沿用共享表格间距')
   assert.equal(requests.filter(({ path }) => path === '/__dev/api/qa/quality-gates').length, afterPreparation)
   await page.goBack()
   await preparation.waitFor()
   await page.goBack()
-  await page.getByRole('tab', { name: '本机诊断', exact: true, selected: true }).waitFor()
+  await page.getByRole('tab', { name: '门禁目录', exact: true, selected: true }).waitFor()
   await page.goForward()
   await preparation.waitFor()
   await page.goForward()
@@ -462,19 +443,19 @@ try {
   )
 
   await page.goto(`${origin}/__dev/quality-gates?view=run`)
-  await page.getByRole('tab', { name: '服务端检查', selected: true, exact: true }).waitFor()
+  await page.getByRole('tab', { name: '诊断记录', selected: true, exact: true }).waitFor()
   time += 2 * 60 * 60 * 1000
   await page.getByRole('button', { name: /刷新门禁状态/u }).click()
-  await page.getByRole('button', { name: '登录工作台', exact: true }).waitFor()
+  await page.getByRole('button', { name: '登录控制台', exact: true }).waitFor()
   assert.match(
     new URL(page.url()).searchParams.get('returnTo'),
     /quality-gates\?view=run/u
   )
   await login()
-  await page.getByRole('tab', { name: '服务端检查', selected: true, exact: true }).waitFor()
+  await page.getByRole('tab', { name: '诊断记录', selected: true, exact: true }).waitFor()
   assert.equal(await page.getByRole('button', { name: '页面工具', exact: true }).count(), 0)
   await page.getByRole('button', { name: '退出登录', exact: true }).click()
-  await page.getByRole('button', { name: '登录工作台', exact: true }).waitFor()
+  await page.getByRole('button', { name: '登录控制台', exact: true }).waitFor()
   checks.push(
     'expired API sessions return to login, restore the view, and logout clears access'
   )
@@ -482,13 +463,13 @@ try {
 
   await page.route('**/__dev/auth/session', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }))
   await page.goto(`${origin}/__dev/quality-gates?view=run`)
-  await page.getByText('暂时无法确认工作台登录状态', { exact: true }).waitFor()
+  await page.getByText('暂时无法确认控制台登录状态', { exact: true }).waitFor()
   assert.equal(await page.locator('.erp-dev-workspace-nav').count(), 0)
   await page.unroute('**/__dev/auth/session')
   await page.getByRole('button', { name: '重新读取', exact: true }).click()
-  await page.getByRole('heading', { name: '质量门禁', exact: true }).waitFor()
+  await page.getByRole('heading', { name: '执行与证据', exact: true }).waitFor()
   await page.getByRole('button', { name: '退出登录', exact: true }).click()
-  await page.getByRole('button', { name: '登录工作台', exact: true }).waitFor()
+  await page.getByRole('button', { name: '登录控制台', exact: true }).waitFor()
   checks.push('failed identity reads keep workbench tools unmounted and explicit retry restores the operator session')
   assert.deepEqual(errors, [])
   assert(

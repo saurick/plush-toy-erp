@@ -1,6 +1,6 @@
 import { getNavigationSections } from './seedData.mjs'
 import { mobileRoleDefinitions } from './appRegistry.mjs'
-import { normalizeRoleKey } from '../utils/roleKeys.mjs'
+import { getRoleDisplayName, normalizeRoleKey } from '../utils/roleKeys.mjs'
 
 export const PERMISSION_CENTER_PATH = '/erp/system/permissions'
 export const SYSTEM_AUDIT_LOGS_PATH = '/erp/system/audit-logs'
@@ -91,7 +91,7 @@ export const ERP_PERMISSION_PRESETS = Object.freeze([
     key: 'boss',
     label: '老板 / 管理层',
     description:
-      '看工作台、任务管理、进度看板、正式业务入口和打印中心，不含权限管理。',
+      '看工作概览、任务管理、进度看板、正式业务入口和打印中心，不含权限管理。',
     mobileRolePermissions: buildMobileRolePreset(['boss']),
     permissions: buildPreset([
       '/erp/dashboard',
@@ -121,9 +121,9 @@ export const ERP_PERMISSION_PRESETS = Object.freeze([
   },
   {
     key: 'pmc',
-    label: 'PMC',
+    label: getRoleDisplayName('pmc'),
     description:
-      '可使用工作台、任务管理、进度看板、基础资料、产品工程、采购、库存、生产、委外和出货。',
+      '可使用工作概览、任务管理、进度看板、基础资料、产品工程、采购、库存、生产、委外和出货。',
     mobileRolePermissions: buildMobileRolePreset(['pmc']),
     permissions: buildPreset([
       '/erp/dashboard',
@@ -142,7 +142,7 @@ export const ERP_PERMISSION_PRESETS = Object.freeze([
     key: 'production',
     label: '生产经理',
     description:
-      '可使用工作台、任务管理、基础资料、产品工程、委外、生产和质检。',
+      '可使用工作概览、任务管理、基础资料、产品工程、委外、生产和质检。',
     mobileRolePermissions: buildMobileRolePreset(['production']),
     permissions: buildPreset([
       '/erp/dashboard',
@@ -189,7 +189,7 @@ export const ERP_PERMISSION_PRESETS = Object.freeze([
     key: 'warehouse',
     label: '仓库',
     description:
-      '可使用工作台、任务管理、基础资料、入库、库存、出货、出库和来料质检。',
+      '可使用工作概览、任务管理、基础资料、入库、库存、出货、出库和来料质检。',
     mobileRolePermissions: buildMobileRolePreset(['warehouse']),
     permissions: buildPreset([
       '/erp/dashboard',
@@ -204,7 +204,7 @@ export const ERP_PERMISSION_PRESETS = Object.freeze([
     key: 'quality',
     label: '品质',
     description:
-      '可使用工作台、任务管理、基础资料、入库、来料质检、生产记录内的异常处理和出货放行。',
+      '可使用工作概览、任务管理、基础资料、入库、来料质检、生产记录内的异常处理和出货放行。',
     mobileRolePermissions: buildMobileRolePreset(['quality']),
     permissions: buildPreset([
       '/erp/dashboard',
@@ -219,7 +219,7 @@ export const ERP_PERMISSION_PRESETS = Object.freeze([
     key: 'finance',
     label: '财务',
     description:
-      '可使用工作台、任务管理、基础资料、采购订单核对、委外、出货、财务管理和打印中心。',
+      '可使用工作概览、任务管理、基础资料、采购订单核对、委外、出货、财务管理和打印中心。',
     mobileRolePermissions: buildMobileRolePreset(['finance']),
     permissions: buildPreset([
       '/erp/dashboard',

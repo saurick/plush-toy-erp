@@ -347,7 +347,7 @@ test('desktop material processing stays inside the task tab and confirms the ver
   assert.equal(document.querySelector('[aria-label="采购金额合计"]'), null)
   assert.ok(
     document.querySelector(
-      '.ant-drawer-footer .erp-material-task-action__footer'
+      '.app-panel-footer .erp-material-task-action__footer'
     )
   )
   let resolveMutation

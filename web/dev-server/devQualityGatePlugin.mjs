@@ -4,6 +4,7 @@ import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { readBrowserEnvironment } from './devBrowserEnvironment.mjs'
 import { processIsAlive } from './processIsAlive.mjs'
 import { readIntegrationRunEvidence } from './devIntegrationEvidence.mjs'
 import { INTEGRATION_EVIDENCE_API } from '../src/dev-workbench/config/devIntegration.mjs'
@@ -1335,7 +1336,13 @@ export function createDevQualityGateService({
   }
 
   return {
-    summary: commonSummary,
+    async summary() {
+      const [summary, browserEnvironment] = await Promise.all([
+        commonSummary(),
+        readBrowserEnvironment(root),
+      ])
+      return { ...summary, browserEnvironment }
+    },
     readOperation(operationId) {
       recoverInterruptedOperation()
       return publicOperation(readDevQualityGateOperation(store, operationId))

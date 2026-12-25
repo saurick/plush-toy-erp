@@ -1,9 +1,10 @@
 import { expect as expectLocator } from 'playwright/test'
 import { readFile, writeFile } from 'node:fs/promises'
 import { isBOMVersionReadOnly, readBOMVersion } from './bomEditorDensityAssertions.mjs'
+import { MAX_BOM_IMPORT_ROWS, parseBOMXlsx } from '../../src/erp/utils/bomXlsxImport.mjs'
 import { createBOMImportWorkbookFixture } from './bomImportWorkbookFixture.mjs'
 import { installBOMMaterialMatchingMocks } from './bomMaterialMatchingScenarios.mjs'
-import { stylePaginatedRpcData } from './rpcMockResult.mjs'
+import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { BOM_IMPORT_EXAMPLE_CONTEXT, BOM_IMPORT_EXAMPLE_FILENAME, BOM_IMPORT_EXAMPLE_MATERIALS, BOM_IMPORT_EXAMPLE_ROWS } from '../../src/erp/data/bomImportFormat.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertImportUndoPlacement } from './importUndoAssertions.mjs'
@@ -255,6 +256,109 @@ export function createMasterDataFieldScenarios(deps) {
         await closeBusinessFormModal(page, modal)
       },
     },
+    {
+      name: 'bom-analysis-export-no-material-access',
+      path: '/erp/purchase/material-bom',
+      auth: 'admin',
+      viewport: { width: 1440, height: 900 },
+      adminProfile: {
+        is_super_admin: false,
+        roles: [{ role_key: 'engineering', name: '工程' }],
+        permissions: ['bom.read', 'product.read'],
+      },
+      effectiveSession: { ...customerRuntimeEffectiveSession, actions: ['bom.read', 'product.read'] },
+      verify: async (page) => {
+        await page.locator('tr[data-row-key="1"] input[type="checkbox"]').check()
+        await page.locator('button[data-business-action-key="view"]:visible').waitFor()
+        const more = page.getByRole('button', { name: /^更多操作，共/u })
+        if (await more.isVisible()) await more.click()
+        assert.equal(await page.getByText('导出材料分析明细表', { exact: true }).count(), 0)
+      },
+    },
+    ...[2, MAX_BOM_IMPORT_ROWS].map((count) => ({
+      name: count === 2 ? 'bom-analysis-export-reimport' : 'bom-analysis-export-large',
+      path: '/erp/purchase/material-bom',
+      auth: 'admin',
+      effectiveSession: customerRuntimeEffectiveSession,
+      viewport: { width: 1440, height: 900 },
+      beforeNavigate: async (page) => {
+        await installBOMMaterialMatchingMocks(page)
+        // 静态部署禁止临时脚本 Worker，大表压缩也要遵守这个边界。
+        await page.route('**/erp/purchase/material-bom', async (route) => {
+          const response = await route.fetch()
+          await route.fulfill({
+            response,
+            headers: { ...response.headers(), 'Content-Security-Policy': "worker-src 'self'" },
+          })
+        })
+        const version = {
+          id: 1,
+          product_id: 1,
+          version: 'V7',
+          status: 'ACTIVE',
+          edit_version: 7,
+          item_count: count,
+          quantity_text: '100',
+        }
+        const items = Array.from({ length: count }, (_, index) => ({
+          id: index + 1,
+          bom_header_id: 1,
+          material_id: 1,
+          unit_id: 1,
+          quantity: '0.42',
+          loss_rate: '0.05',
+          position: ['前片', '后片'][index] || `部位${index + 1}`,
+        }))
+        await page.route('**/rpc/bom', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (!['list_bom_versions', 'get_bom_version'].includes(method)) return route.fallback()
+          const data = method === 'list_bom_versions'
+            ? stylePaginatedRpcData([version], 'bom_versions', params)
+            : { bom_version: { ...version, items } }
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
+        })
+      },
+      verify: async (page) => {
+        const writes = []
+        page.on('request', (request) => {
+          if (request.url().endsWith('/rpc/bom') && request.method() === 'POST') {
+            const { method } = request.postDataJSON()
+            if (!['list_bom_versions', 'get_bom_version'].includes(method)) writes.push(method)
+          }
+        })
+        await page.locator('tr[data-row-key="1"] input[type="checkbox"]').check()
+        await waitForFiniteAnimations(page)
+        const action = page.getByRole('button', { name: '导出材料分析明细表', exact: true })
+        if (!(await action.isVisible())) await page.getByRole('button', { name: /^更多操作，共/u }).click()
+        const [file] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), action.click()])
+        assert.match(file.suggestedFilename(), /材料分析明细表-.*-V7\.xlsx$/u)
+        if (count === MAX_BOM_IMPORT_ROWS) {
+          const parsed = await parseBOMXlsx(await readFile(await file.path()), { fileName: file.suggestedFilename() })
+          assert.equal(parsed.rows.length, count)
+          assert.equal(parsed.rows.at(-1).position, `部位${count}`)
+          assert.deepEqual(writes, [])
+          return
+        }
+        await page.getByRole('button', { name: '更多新建方式', exact: true }).click()
+        const [chooser] = await Promise.all([
+          page.waitForEvent('filechooser'),
+          page.getByRole('menuitem', { name: /从 Excel 新建/u }).click(),
+        ])
+        await chooser.setFiles({
+          name: file.suggestedFilename(),
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          buffer: await readFile(await file.path()),
+        })
+        const preview = page.getByRole('dialog', { name: '从 Excel 新建 BOM', exact: true })
+        await expectLocator(preview).toContainText('前片')
+        await expectLocator(preview).toContainText('后片')
+        await expectLocator(preview).toContainText('44.1')
+        await preview.getByRole('button', { name: '带入编辑', exact: true }).click()
+        await expectText(page, '已读取 2 条 BOM 明细')
+        assert.deepEqual(writes, [])
+        await assertNoHorizontalOverflow(page)
+      },
+    })),
     {
       name: 'bom-xlsx-import-draft-desktop',
       path: '/erp/purchase/material-bom',
@@ -838,10 +942,13 @@ export function createMasterDataFieldScenarios(deps) {
         await preview.getByRole('button', { name: '带入编辑', exact: true }).click()
         await editor.getByLabel('订单数量', { exact: true }).fill('')
         await editor.getByText('请填写订单数量（原表 100），以计算总用量。', { exact: true }).waitFor()
-        assert.equal(await editor.getByRole('button', { name: '撤销本次导入', exact: true }).count(), 0)
+        const invalidatedUndo = editor.getByRole('button', { name: '撤销本次导入', exact: true })
+        await expectLocator(invalidatedUndo).toBeVisible()
+        await expectLocator(invalidatedUndo).toBeDisabled()
         await editor.locator('tr[data-bom-part-index="0"] .erp-bom-number-cell').getByText('—', { exact: true }).waitFor()
         await editor.getByLabel('订单数量', { exact: true }).fill('100')
         await editor.locator('tr[data-bom-part-index="0"] .erp-bom-number-cell').getByText('44.10', { exact: true }).waitFor()
+        await expectLocator(invalidatedUndo).toBeDisabled()
         assert.equal(await editor.getByText('请填写订单数量（原表 100），以计算总用量。', { exact: true }).count(), 0)
         assert.equal(await editor.locator('tr[data-bom-part-index]').count(), 3)
         assert.equal(await editor.locator('.erp-bom-material-group').count(), 2, '原表合并的材料应保留为两个分组、三个部位')
@@ -1031,6 +1138,13 @@ export function createSupplierProcessingScenarios(deps) {
           )
           .last()
         await modal.waitFor({ state: 'visible', timeout: 10_000 })
+        const roles = modal.locator('.ant-select').filter({ has: page.locator('input[id$="supplier_type"]') })
+        await roles.locator('.ant-select-selector').click()
+        for (const label of ['原辅料供应商', '委外加工厂']) {
+          await page.locator('.ant-select-dropdown:visible .ant-select-item-option').getByText(label, { exact: true }).click()
+        }
+        await page.keyboard.press('Escape')
+        await expectLocator(roles.locator('.ant-select-selection-item')).toHaveCount(2)
         const invoiceRequired = modal.locator('.ant-select').filter({ has: page.locator('input[id$="default_invoice_required"]') })
         const invoiceCategory = modal.locator('.ant-select').filter({ has: page.locator('input[id$="default_invoice_category"]') })
         assert.equal(await invoiceCategory.locator('.ant-select-selection-placeholder').innerText(), '请先选择需要发票')

@@ -17,6 +17,7 @@ test('bomApi: uses dedicated BOM JSON-RPC domain and admin auth', () => {
 test('bomApi: exposes BOM version lifecycle methods only', () => {
   for (const methodName of [
     'list_bom_versions',
+    'export_bom_usage',
     'get_bom_version',
     'save_bom_with_items',
     'copy_bom_version',

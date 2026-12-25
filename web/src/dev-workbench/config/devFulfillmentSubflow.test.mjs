@@ -22,6 +22,8 @@ test('complex stages have bounded subflows and simple counting keeps direct inst
     }
     const graph = buildBusinessFlowMermaid(flow)
     assert.equal(new Set(graph.nodes.map((node) => node.id)).size, flow.nodes.length)
+    assert.equal(Object.hasOwn(graph.connections, 'compactExamples'), false)
+    assert.equal(graph.connections.edges.length, flow.edges.length)
   }
 })
 
@@ -43,12 +45,12 @@ test('approval, parallel preparation, internal work and outsourced work keep the
   assert(shipping.edges.some((edge) => edge.from === 'actual' && edge.to === 'fact'))
   const quality = buildFulfillmentSubflow(step('finished_quality'))
   assert.deepEqual(quality.edges.filter((edge) => edge.to !== 'exception').map(({ from, to }) => [from, to]), [
-    ['route', 'quality'], ['quality', 'needle'], ['needle', 'sampling'],
+    ['route', 'quality'], ['quality', 'sampling'],
     ['sampling', 'customer'], ['sampling', 'passed'], ['customer', 'passed'],
   ])
   assert(quality.edges.some((edge) => edge.from === 'sampling' && edge.to === 'customer' && edge.label === '订单要求时'))
   assert(quality.edges.some((edge) => edge.from === 'sampling' && edge.to === 'passed' && edge.label === '不要求客户验货'))
-  assert.deepEqual(quality.edges.filter((edge) => edge.to === 'exception').map((edge) => edge.from), ['quality', 'needle', 'sampling', 'customer'])
+  assert.deepEqual(quality.edges.filter((edge) => edge.to === 'exception').map((edge) => edge.from), ['quality', 'sampling', 'customer'])
   assert.doesNotMatch(quality.summary, /不固定.*先后顺序/u)
 })
 

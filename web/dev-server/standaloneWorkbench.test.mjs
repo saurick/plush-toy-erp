@@ -248,7 +248,7 @@ test('external top-level links reach only the public login form while cross-site
   const login = await request('/__dev/login', { headers })
   assert.equal(login.status, 200)
   assert.match(login.headers.get('content-security-policy'), /(?:^|; )img-src 'self'(?:;|$)/u)
-  assert.match(await login.text(), /登录工作台/u)
+  assert.match(await login.text(), /登录控制台/u)
   const sameSiteHeaders = { ...headers, 'sec-fetch-site': 'same-site', referer: 'https://tools.example.test/' }
   assert.equal((await request('/__dev/login', { headers: sameSiteHeaders })).status, 200)
   assert.equal((await request('/__dev/api/test', { headers: sameSiteHeaders })).status, 403)

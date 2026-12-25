@@ -525,6 +525,10 @@ test('routed and closed-order completion payloads require an eligible lineage ba
     new_lot_no: 'REWORK-REPLACEMENT-LOT',
     quantity: '4',
   }
+  for (const status of ['WAITING_QUALITY', 'REJECTED']) {
+    const blocked = { ...routedItem, receivable_batches: [{ ...routedItem.receivable_batches[0], status }] }
+    assert.throws(() => buildProductionCompletionPayload(values, { id: 5, status: 'RELEASED' }, blocked), /来源批次/u)
+  }
   assert.equal(
     buildProductionCompletionPayload(
       values,

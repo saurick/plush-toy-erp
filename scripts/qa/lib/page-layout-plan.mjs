@@ -63,7 +63,7 @@ export function selectLayoutPlan(files) {
       if (/DevProductCore|product-changes/u.test(file)) routes.add(records);
       else if (/BusinessScenarioMap|DevFlowExplorer|flow-explorer/u.test(file)) routes.add(flow);
       else workbenchSamples.forEach((route) => routes.add(route));
-    } else if (/^web\/src\/|^web\/scripts\/style-l1\/(globalSurfaceScenarios|pageLayout)|^scripts\/qa\/(lib\/page-layout-plan|ci-quality-stage-lane|ci-quality-shard)\.mjs$/u.test(file)) {
+    } else if (/^web\/src\/|^web\/scripts\/style-l1\/(globalSurfaceScenarios|pageLayout|buttonSpacingAssertions)|^scripts\/qa\/(lib\/page-layout-plan|ci-quality-stage-lane|ci-quality-shard)\.mjs$/u.test(file)) {
       LAYOUT_SAMPLES.forEach((route) => routes.add(route));
     }
   }
@@ -100,7 +100,7 @@ export function validDensityEvidence(evidence) {
       Number.isFinite(part.overlap) && part.overlap <= 1) &&
     Array.isArray(modal.panel) && modal.panel.length === 4 && modal.panel.every(positive) &&
     same(modal.header, modal.panel) && same(modal.footer, modal.panel) && same(modal.body, [0, 0, 0, 0]) &&
-    same(drawer.header, [16, 24, 16, 24]) && same(drawer.body, [24, 24, 24, 24]) &&
+    same(drawer.header, [10, 16, 10, 16]) && same(drawer.body, [16, 16, 16, 16]) &&
     positive(split.inset) && split.inset === split.expected &&
     positive(split.grip) && Number.isFinite(split.gap) && Math.abs(split.gap - split.grip) <= 1 &&
     Number.isFinite(split.offset) && split.offset >= 0 && split.offset <= 1;

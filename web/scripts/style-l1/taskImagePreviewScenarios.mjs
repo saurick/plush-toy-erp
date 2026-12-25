@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { buildWorkflowTaskBoardMock } from '../../src/mocks/workflowTaskBoardMock.mjs'
 import { createMobileTouchSession } from './mobileGestureAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -49,6 +50,8 @@ const fixture = {
   },
 }
 
+const galleryButtonName = `查看${fixture.source_no}的 2 款产品图片`
+
 async function installPreviewImage(page, { includeSecondary = false } = {}) {
   await page.route('**/rpc/workflow', async (route) => {
     const body = route.request().postDataJSON()
@@ -71,22 +74,11 @@ async function installPreviewImage(page, { includeSecondary = false } = {}) {
       },
     })
   })
-  // A large raster makes fit, zoom and drag observable without depending on customer media.
-  const image = await page.evaluate(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 1000
-    canvas.height = 900
-    const ctx = canvas.getContext('2d')
-    ctx.fillStyle = '#d5e5d9'
-    ctx.fillRect(0, 0, 1000, 900)
-    ctx.fillStyle = '#748f80'
-    for (let y = 0; y < 900; y += 100) {
-      for (let x = 0; x < 1000; x += 100) {
-        ctx.fillRect(x + 20, y + 20, 60, 60)
-      }
-    }
-    return canvas.toDataURL('image/png').split(',')[1]
-  })
+  const photos = new Map([
+    [8801, 'moon_rabbit.jpg'],
+    [8802, 'views/bell_deer-side.jpg'],
+    [8803, 'views/moon_rabbit-side.jpg'],
+  ])
   page.__previewProbe = {
     reads: [],
     albumReads: [],
@@ -109,7 +101,7 @@ async function installPreviewImage(page, { includeSecondary = false } = {}) {
       return route.fulfill({
         json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: {
           attachments: attachments.filter((item) => item.owner_id === ownerID).map((item) => ({
-            ...item, owner_type: 'product', attachment_type: 'product_image', mime_type: 'image/png',
+            ...item, owner_type: 'product', attachment_type: 'product_image', mime_type: 'image/jpeg',
           })),
         } } },
       })
@@ -120,7 +112,8 @@ async function installPreviewImage(page, { includeSecondary = false } = {}) {
     probe.reads.push(body.params.variant || 'original')
     const original = !body.params.variant
     const failed = original && probe.fail
-    const content = original && probe.corrupt ? 'bm90LWFuLWltYWdl' : image
+    const content = original && probe.corrupt ? 'bm90LWFuLWltYWdl'
+      : await readFile(new URL('../../../scripts/qa/fixtures/plush-products/' + photos.get(attachment.id), import.meta.url), 'base64')
     if (original && probe.hold) {
       await new Promise((resolve) => {
         probe.release = resolve
@@ -140,7 +133,7 @@ async function installPreviewImage(page, { includeSecondary = false } = {}) {
                   id: attachment.id,
                   owner_type: 'product',
                   owner_id: attachment.owner_id,
-                  mime_type: 'image/png',
+                  mime_type: 'image/jpeg',
                   content_base64: content,
                 },
               },
@@ -150,11 +143,13 @@ async function installPreviewImage(page, { includeSecondary = false } = {}) {
   })
 }
 
-async function waitImage(page) {
+async function waitImage(page, size = 1280) {
   await page.waitForFunction(
-    (selector) =>
-      document.querySelector(`${selector} img`)?.naturalWidth === 1000,
-    stageSelector
+    ([selector, expected]) => {
+      const image = document.querySelector(`${selector} img`)
+      return image?.naturalWidth === expected && image.naturalHeight === expected
+    },
+    [stageSelector, size]
   )
 }
 
@@ -199,7 +194,7 @@ async function assertAuxiliaryOnlyPreview(page, association) {
   assert.equal(await trigger.locator('img').count(), 0, '辅图不替代主图缩略图')
   assert.equal(page.__previewProbe.albumReads.includes(8), false, '相册仅在打开时读取')
   await trigger.click()
-  await waitImage(page)
+  await waitImage(page, 627)
   await page.getByText('辅图 · 1 / 1 张', { exact: true }).waitFor()
   await closePreview(page, trigger)
   assert.equal(await association.isVisible(), true, '关闭相册保留关联产品列表')
@@ -266,10 +261,12 @@ async function assertPreview(
   assert.equal(await help.getAttribute('aria-expanded'), 'false')
   assert.equal(await dialog.isVisible(), true, 'Escape 先关闭帮助，保留图片预览')
   await page.screenshot({ path: path.join(outputDir, `${name}-open.png`) })
+  const products = dialog.getByRole('group', { name: '切换产品', exact: true })
+  assert.equal(await products.getByRole('button').count(), 2)
   assert.equal(
     await dialog.locator('button, summary').count(),
-    5,
-    '预览保留关闭、缩放和按需帮助'
+    7,
+    '两款参考图的切换按钮与关闭、缩放及帮助同时可用'
   )
   const geometry = await page.evaluate((selector) => {
     const rect = document.querySelector(selector).getBoundingClientRect()
@@ -285,12 +282,17 @@ async function assertPreview(
     const buttons = Array.from(
       document.querySelectorAll('.erp-business-image-preview button, .erp-business-image-preview summary')
     ).filter((el) => el.getBoundingClientRect().width > 0)
+    const photoLabel = document.querySelector('.erp-product-gallery-preview__photos').getBoundingClientRect()
+    const actions = document.querySelector('.erp-business-image-preview__actions').getBoundingClientRect()
     return {
       stageTop: rect.top,
+      labelRow: photoLabel.bottom <= actions.top ? actions.top - photoLabel.top : 0,
+      actionsHeight: actions.height,
       stageBottom: rect.bottom,
       headerBottom: header.bottom,
       footerTop: footer.top,
       footerHeight: footer.height,
+      productStripHeight: document.querySelector('.erp-product-gallery-preview__products').getBoundingClientRect().height,
       imageWidth: image.width,
       stageWidth: rect.width,
       buttons: buttons.map((el) => ({
@@ -305,7 +307,10 @@ async function assertPreview(
     JSON.stringify(geometry)
   )
   assert.ok(geometry.imageWidth <= geometry.stageWidth)
-  assert.ok(geometry.footerHeight <= 72, JSON.stringify(geometry))
+  assert.ok(geometry.productStripHeight <= 72, JSON.stringify(geometry))
+  // 多款图集单独占一行。窄屏的图位说明换行后，缩放和帮助仍须在一行内。
+  assert.ok(geometry.labelRow <= 32 && geometry.actionsHeight === 44, JSON.stringify(geometry))
+  assert.ok(geometry.footerHeight - geometry.productStripHeight - geometry.labelRow <= 72, JSON.stringify(geometry))
   assert.ok(
     geometry.buttons.every((box) => box.w >= 44 && box.h >= 44),
     JSON.stringify(geometry)
@@ -450,7 +455,7 @@ export function createTaskImagePreviewScenarios({
         await page.getByRole('button', { name: '分栏', exact: true }).first().click()
         const left = page.locator('.erp-split-pane--left')
         const right = page.locator('.erp-split-pane--right')
-        const button = left.getByRole('button', { name: `查看${fixture.source_no}的 2 款产品图片`, exact: true })
+        const button = left.getByRole('button', { name: galleryButtonName, exact: true })
         await button.click()
         const dialog = page.getByRole('dialog', { name: `${productName}图片预览`, exact: true })
         await dialog.waitFor()
@@ -489,7 +494,7 @@ export function createTaskImagePreviewScenarios({
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
         const button = page
-          .getByRole('button', { name: previewButtonName, exact: true })
+          .getByRole('button', { name: galleryButtonName, exact: true })
           .first()
         await button.waitFor()
         assert.equal(
@@ -513,12 +518,12 @@ export function createTaskImagePreviewScenarios({
         await drawer.waitFor()
         await assertPreview(
           page,
-          drawer.getByRole('button', { name: previewButtonName, exact: true }),
+          drawer.getByRole('button', { name: galleryButtonName, exact: true }),
           outputDir,
           'task-image-preview-detail'
         )
         assert.equal(await drawer.isVisible(), true, '关闭图片保留任务详情')
-        await drawer.locator('.ant-drawer-close').click()
+        await drawer.locator('.app-panel-close').click()
         for (const [url, name] of [
           [
             '/erp/task-board?q=图片预览&lane=exception',
@@ -558,7 +563,7 @@ export function createTaskImagePreviewScenarios({
       },
       verify: async (page) => {
         const button = page
-          .getByRole('button', { name: previewButtonName, exact: true })
+          .getByRole('button', { name: galleryButtonName, exact: true })
           .first()
         await button.waitFor()
         await assertPreview(

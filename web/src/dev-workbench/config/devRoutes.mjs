@@ -18,7 +18,6 @@ export const DEV_VISUALIZATION_ROUTE = '/__dev/visualization'
 export const DEV_STATUS_FLOWS_ROUTE = '/__dev/status-flows'
 export const DEV_FLOW_EXPLORER_ROUTE = '/__dev/flow-explorer'
 export const DEV_FLOW_DEFAULT_SCENE = 'production_to_inventory'
-export const DEV_FLOW_MODEL_DEFAULT_CHAIN = 'purchase_to_inventory'
 export const DEV_BUSINESS_RULES_ROUTE = '/__dev/business-rules'
 export const DEV_TASK_HANDLING_ROUTE = '/__dev/task-handling'
 export const DEV_UI_DESIGN_ROUTE = '/__dev/ui-design'
@@ -32,6 +31,18 @@ export const DEV_VERSION_GUIDE_ROUTE = '/__dev/version-center/guide'
 export const DEV_DRILL_RECOVERY_ROUTE = '/__dev/drill-recovery'
 
 export const DEV_ERP_PERMISSION_ROUTE = '/erp/system/permissions'
+
+// 只有具备独立正文的资料可并排查阅。完整工具和报告使用主区。
+export function isDevReadingDetail({ pathname, search }) {
+  const params = new URLSearchParams(search)
+  const hasOne = (key) => params.getAll(key).length === 1 && Boolean(params.get(key)?.trim())
+  if (pathname === DEV_DOCS_ROUTE) return hasOne('path')
+  if (!hasOne('view')) return false
+  const view = params.get('view')
+  if (pathname === DEV_QUALITY_GATES_ROUTE) return view === 'run' && hasOne('operation')
+  if (pathname !== DEV_TESTING_ROUTE) return false
+  return (view === 'data-records' && hasOne('dataReceipt')) || (view === 'full-acceptance' && hasOne('receiptRun'))
+}
 
 export function devERPFrontendURL(requestURL, port) {
   const url = new URL(requestURL)
@@ -59,12 +70,6 @@ export function devFlowExplorerFocusURL(nodeId) {
   return `${DEV_FLOW_EXPLORER_ROUTE}?${new URLSearchParams({ focus: nodeId })}`
 }
 
-export function devFlowModelURL(chain, ref) {
-  const params = new URLSearchParams({ model: chain })
-  if (ref) params.set('ref', ref)
-  return `${DEV_FLOW_EXPLORER_ROUTE}?${params}`
-}
-
 export const DEV_WORKBENCH_AREA_KEYS = Object.freeze({
   productEngineering: 'product-engineering',
   developmentResources: 'development-resources',
@@ -78,6 +83,7 @@ function testingReport(key, label, view = key, query = {}) {
 
 export const DEV_TESTING_NAV_ITEMS = Object.freeze([
   { key: 'overview', label: '验证概览', route: DEV_QUALITY_ROUTE },
+  { key: 'consistency', label: '规则一致性', route: DEV_QUALITY_ROUTE, search: '?view=consistency' },
   { key: 'business-chain-audit', label: '链路实测', route: DEV_BUSINESS_CHAIN_AUDIT_ROUTE },
   testingReport('coverage', '本地覆盖报告'),
   testingReport('full-acceptance', '完整回归'),
@@ -242,7 +248,7 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
 ])
 
 export const DEV_PAGE_TITLE_BY_ROUTE = Object.freeze({
-  [DEV_HUB_ROUTE]: '研发效能工作台',
+  [DEV_HUB_ROUTE]: '研发控制台',
   [DEV_VERSION_GUIDE_ROUTE]: '发布指引',
   ...Object.fromEntries(
     DEV_WORKSPACE_NAV_ITEMS.map(

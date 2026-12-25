@@ -1,5 +1,5 @@
 import React from 'react'
-import { CheckOutlined, DownOutlined, ForkOutlined, UpOutlined } from '@ant-design/icons'
+import { CheckOutlined, ForkOutlined } from '@ant-design/icons'
 import { MaterialRequestStatus, ProcessStatus, SalesOrderStatus } from '../../../common/consts/statuses.generated.mjs'
 import MaterialCheck from '../sales-orders/MaterialCheck.jsx'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
@@ -139,11 +139,6 @@ export default function WorkflowTaskHandlingChain({
   const [result, setResult] = React.useState(null)
   const [reload, setReload] = React.useState(0)
   const detailID = React.useId()
-  const [expandedKey, setExpandedKey] = React.useState(null)
-  const expanded = expandedKey === sourceKey
-  React.useEffect(() => {
-    setExpandedKey(null)
-  }, [sourceKey])
   const orderSupported = supportsWorkflowBusinessChain(task)
   React.useEffect(() => {
     if (!canReadSourceProcess) return undefined
@@ -216,7 +211,6 @@ export default function WorkflowTaskHandlingChain({
     : summary?.processLabel
   const approvedAt = sourceData?.material_review?.finance_reviewed_at || current?.request?.finance_reviewed_at
   const status = sourceData ? trackingStatus(sourceData.summary) : approvedAt ? summary.summaryLabel : summary?.statusLabel
-  const open = Boolean(expanded && canTrack)
   const noFlowNotice = processLinked ? '暂无可查看的流程详情' : standaloneTask ? '独立任务，无跨岗位流程' : '未关联正式流程'
   let subtitle = progressSubtitle(title, status, instance, approvedAt)
   if (state === 'loading' || state === 'idle') {
@@ -240,10 +234,6 @@ export default function WorkflowTaskHandlingChain({
       detail.summary.resolution_kind === (instance.resolution_kind ?? null) &&
       nodes.length === summary.items.length &&
       nodes.every((node, index) => node.id === summary.items[index].id && node.status === summary.items[index].status)
-  }
-  const toggle = () => {
-    setExpandedKey(expanded ? null : sourceKey)
-    if (!expanded && sourceProcess) setReload((value) => value + 1)
   }
   return (
     <section
@@ -275,29 +265,11 @@ export default function WorkflowTaskHandlingChain({
           </div>
         </header>
         <section className="workflow-task-progress__group" aria-label="本次流程">
-          {canTrack ? (
-            <TaskProgressRow
-              subtitle={subtitle}
-              aria-controls={open ? detailID : undefined}
-              aria-label={open ? '收起流程详情' : '查看流程详情'}
-              aria-expanded={open}
-              onClick={toggle}
-              onKeyDown={(event) => {
-                if (event.key !== 'Escape' || !open) return
-                event.preventDefault()
-                event.stopPropagation()
-                toggle()
-              }}
-            >
-              {open ? <>收起流程详情<UpOutlined aria-hidden="true" /></> : <>查看流程详情<DownOutlined aria-hidden="true" /></>}
-            </TaskProgressRow>
-          ) : (
-            <TaskProgressRow subtitle={subtitle} onClick={state === 'error' ? retry : undefined}>
-              {state === 'error' && retry ? '重新读取' : null}
-            </TaskProgressRow>
-          )}
+          <TaskProgressRow subtitle={subtitle} onClick={retry}>
+            {state === 'error' && retry ? '重新读取' : canTrack && retry ? '刷新流程' : null}
+          </TaskProgressRow>
           {canTrack ? <StageSummary model={summary} material={current?.request} task={task} instance={instance} /> : null}
-          {open && (
+          {canTrack && (
             <WorkflowTrackingDetailPane
               key={sourceKey}
               embedded

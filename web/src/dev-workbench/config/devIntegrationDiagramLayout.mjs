@@ -1,6 +1,7 @@
 import { Graph } from 'dagre-d3-es/src/graphlib/index.js'
 import { layout } from 'dagre-d3-es/src/dagre/index.js'
 import { businessChainRoutePoints } from './devBusinessChainDesignView.mjs'
+import { routeAroundCards } from '../../common/components/diagram/diagramRouting.mjs'
 import { preferredDiagramDirection } from '../../common/components/diagram/mermaidViewport.mjs'
 
 export const integrationLabelWidth = (value) => [...value].reduce((sum, character) => sum + (/\p{Script=Han}/u.test(character) ? 14 : 7), 0)
@@ -28,16 +29,21 @@ function layoutDiagram({ nodes, relations }, direction, ranksep) {
       height: box.height,
     }
   }
+  const positioned = nodes.map(position)
+  const cards = positioned.map(({ x, y, width, height }) => ({
+    left: x + 0.1, top: y + 0.1, right: x + width - 0.1, bottom: y + height - 0.1,
+  }))
   return {
     width: Math.ceil(width),
     height: Math.ceil(height),
-    nodes: nodes.map(position),
+    nodes: positioned,
     relations: relations.map((relation) => {
       const { points, x, y } = graph.edge(relation.from, relation.to, relation.key)
       const middle = points[Math.floor(points.length / 2)]
+      const route = routeAroundCards(points[0], points.at(-1), points.slice(1).map((end, i) => ({ start: points[i], end })), cards) ?? points
       return {
         ...relation,
-        route: [...points.map((point) => [round(point.x), round(point.y)]), [round(x ?? middle.x), round(y ?? middle.y)]],
+        route: [...route.map((point) => [round(point.x), round(point.y)]), [round(x ?? middle.x), round(y ?? middle.y)]],
       }
     }),
   }
@@ -104,8 +110,19 @@ function layoutLineage({ nodes, relations }, stages, vertical) {
     ])
   }
   const routes = businessChainRoutePoints({ nodes: cards, edges: relations, nodeSize: lineageCard, routePoints })
+  const used = new Set()
   const wires = relations.map((edge) => {
     const points = routes.get(edge.key).map(({ x, y }) => [x, y])
+    // 多条引用落到同一侧时，错开卡片接点和对应的转角。
+    for (const [port, bend] of [[points[0], points[1]], [points.at(-1), points.at(-2)]]) {
+      if (used.has(String(port)) && points.length > 2) {
+        const axis = port[0] === bend[0] ? 0 : 1
+        const shift = bend[axis] > points[Math.floor(points.length / 2)][axis] ? -10 : 10
+        port[axis] += shift
+        bend[axis] += shift
+      }
+      used.add(String(port))
+    }
     const [x1, y1] = points[0]
     const [x2, y2] = points.at(-1)
     return { ...edge, route: [...points, [(x1 + x2) / 2, (y1 + y2) / 2]] }

@@ -60,6 +60,7 @@ import (
 	"server/internal/data/model/ent/productionwipevent"
 	"server/internal/data/model/ent/productionwipoutsourcingallocation"
 	"server/internal/data/model/ent/productsku"
+	"server/internal/data/model/ent/purchaseinvoicecheck"
 	"server/internal/data/model/ent/purchaseorder"
 	"server/internal/data/model/ent/purchaseorderitem"
 	"server/internal/data/model/ent/purchasereceipt"
@@ -204,6 +205,8 @@ type Client struct {
 	ProductionWIPEvent *ProductionWIPEventClient
 	// ProductionWIPOutsourcingAllocation is the client for interacting with the ProductionWIPOutsourcingAllocation builders.
 	ProductionWIPOutsourcingAllocation *ProductionWIPOutsourcingAllocationClient
+	// PurchaseInvoiceCheck is the client for interacting with the PurchaseInvoiceCheck builders.
+	PurchaseInvoiceCheck *PurchaseInvoiceCheckClient
 	// PurchaseOrder is the client for interacting with the PurchaseOrder builders.
 	PurchaseOrder *PurchaseOrderClient
 	// PurchaseOrderItem is the client for interacting with the PurchaseOrderItem builders.
@@ -328,6 +331,7 @@ func (c *Client) init() {
 	c.ProductionWIPBatch = NewProductionWIPBatchClient(c.config)
 	c.ProductionWIPEvent = NewProductionWIPEventClient(c.config)
 	c.ProductionWIPOutsourcingAllocation = NewProductionWIPOutsourcingAllocationClient(c.config)
+	c.PurchaseInvoiceCheck = NewPurchaseInvoiceCheckClient(c.config)
 	c.PurchaseOrder = NewPurchaseOrderClient(c.config)
 	c.PurchaseOrderItem = NewPurchaseOrderItemClient(c.config)
 	c.PurchaseReceipt = NewPurchaseReceiptClient(c.config)
@@ -501,6 +505,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		ProductionWIPBatch:                 NewProductionWIPBatchClient(cfg),
 		ProductionWIPEvent:                 NewProductionWIPEventClient(cfg),
 		ProductionWIPOutsourcingAllocation: NewProductionWIPOutsourcingAllocationClient(cfg),
+		PurchaseInvoiceCheck:               NewPurchaseInvoiceCheckClient(cfg),
 		PurchaseOrder:                      NewPurchaseOrderClient(cfg),
 		PurchaseOrderItem:                  NewPurchaseOrderItemClient(cfg),
 		PurchaseReceipt:                    NewPurchaseReceiptClient(cfg),
@@ -601,6 +606,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		ProductionWIPBatch:                 NewProductionWIPBatchClient(cfg),
 		ProductionWIPEvent:                 NewProductionWIPEventClient(cfg),
 		ProductionWIPOutsourcingAllocation: NewProductionWIPOutsourcingAllocationClient(cfg),
+		PurchaseInvoiceCheck:               NewPurchaseInvoiceCheckClient(cfg),
 		PurchaseOrder:                      NewPurchaseOrderClient(cfg),
 		PurchaseOrderItem:                  NewPurchaseOrderItemClient(cfg),
 		PurchaseReceipt:                    NewPurchaseReceiptClient(cfg),
@@ -677,8 +683,8 @@ func (c *Client) Use(hooks ...Hook) {
 		c.ProductionOrderItem, c.ProductionOrderMaterialRequirement,
 		c.ProductionOrderOperation, c.ProductionPackagingConfirmation,
 		c.ProductionWIPBatch, c.ProductionWIPEvent,
-		c.ProductionWIPOutsourcingAllocation, c.PurchaseOrder, c.PurchaseOrderItem,
-		c.PurchaseReceipt, c.PurchaseReceiptAdjustment,
+		c.ProductionWIPOutsourcingAllocation, c.PurchaseInvoiceCheck, c.PurchaseOrder,
+		c.PurchaseOrderItem, c.PurchaseReceipt, c.PurchaseReceiptAdjustment,
 		c.PurchaseReceiptAdjustmentItem, c.PurchaseReceiptItem,
 		c.PurchaseRejectionDisposition, c.PurchaseReturn, c.PurchaseReturnItem,
 		c.QualityInspection, c.Role, c.RoleDataScope, c.RolePermission, c.RoleProfile,
@@ -711,8 +717,8 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.ProductionOrderItem, c.ProductionOrderMaterialRequirement,
 		c.ProductionOrderOperation, c.ProductionPackagingConfirmation,
 		c.ProductionWIPBatch, c.ProductionWIPEvent,
-		c.ProductionWIPOutsourcingAllocation, c.PurchaseOrder, c.PurchaseOrderItem,
-		c.PurchaseReceipt, c.PurchaseReceiptAdjustment,
+		c.ProductionWIPOutsourcingAllocation, c.PurchaseInvoiceCheck, c.PurchaseOrder,
+		c.PurchaseOrderItem, c.PurchaseReceipt, c.PurchaseReceiptAdjustment,
 		c.PurchaseReceiptAdjustmentItem, c.PurchaseReceiptItem,
 		c.PurchaseRejectionDisposition, c.PurchaseReturn, c.PurchaseReturnItem,
 		c.QualityInspection, c.Role, c.RoleDataScope, c.RolePermission, c.RoleProfile,
@@ -827,6 +833,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.ProductionWIPEvent.mutate(ctx, m)
 	case *ProductionWIPOutsourcingAllocationMutation:
 		return c.ProductionWIPOutsourcingAllocation.mutate(ctx, m)
+	case *PurchaseInvoiceCheckMutation:
+		return c.PurchaseInvoiceCheck.mutate(ctx, m)
 	case *PurchaseOrderMutation:
 		return c.PurchaseOrder.mutate(ctx, m)
 	case *PurchaseOrderItemMutation:
@@ -10218,6 +10226,171 @@ func (c *ProductionWIPOutsourcingAllocationClient) mutate(ctx context.Context, m
 	}
 }
 
+// PurchaseInvoiceCheckClient is a client for the PurchaseInvoiceCheck schema.
+type PurchaseInvoiceCheckClient struct {
+	config
+}
+
+// NewPurchaseInvoiceCheckClient returns a client for the PurchaseInvoiceCheck from the given config.
+func NewPurchaseInvoiceCheckClient(c config) *PurchaseInvoiceCheckClient {
+	return &PurchaseInvoiceCheckClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `purchaseinvoicecheck.Hooks(f(g(h())))`.
+func (c *PurchaseInvoiceCheckClient) Use(hooks ...Hook) {
+	c.hooks.PurchaseInvoiceCheck = append(c.hooks.PurchaseInvoiceCheck, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `purchaseinvoicecheck.Intercept(f(g(h())))`.
+func (c *PurchaseInvoiceCheckClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PurchaseInvoiceCheck = append(c.inters.PurchaseInvoiceCheck, interceptors...)
+}
+
+// Create returns a builder for creating a PurchaseInvoiceCheck entity.
+func (c *PurchaseInvoiceCheckClient) Create() *PurchaseInvoiceCheckCreate {
+	mutation := newPurchaseInvoiceCheckMutation(c.config, OpCreate)
+	return &PurchaseInvoiceCheckCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PurchaseInvoiceCheck entities.
+func (c *PurchaseInvoiceCheckClient) CreateBulk(builders ...*PurchaseInvoiceCheckCreate) *PurchaseInvoiceCheckCreateBulk {
+	return &PurchaseInvoiceCheckCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PurchaseInvoiceCheckClient) MapCreateBulk(slice any, setFunc func(*PurchaseInvoiceCheckCreate, int)) *PurchaseInvoiceCheckCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PurchaseInvoiceCheckCreateBulk{err: fmt.Errorf("calling to PurchaseInvoiceCheckClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PurchaseInvoiceCheckCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PurchaseInvoiceCheckCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PurchaseInvoiceCheck.
+func (c *PurchaseInvoiceCheckClient) Update() *PurchaseInvoiceCheckUpdate {
+	mutation := newPurchaseInvoiceCheckMutation(c.config, OpUpdate)
+	return &PurchaseInvoiceCheckUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PurchaseInvoiceCheckClient) UpdateOne(_m *PurchaseInvoiceCheck) *PurchaseInvoiceCheckUpdateOne {
+	mutation := newPurchaseInvoiceCheckMutation(c.config, OpUpdateOne, withPurchaseInvoiceCheck(_m))
+	return &PurchaseInvoiceCheckUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PurchaseInvoiceCheckClient) UpdateOneID(id int) *PurchaseInvoiceCheckUpdateOne {
+	mutation := newPurchaseInvoiceCheckMutation(c.config, OpUpdateOne, withPurchaseInvoiceCheckID(id))
+	return &PurchaseInvoiceCheckUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PurchaseInvoiceCheck.
+func (c *PurchaseInvoiceCheckClient) Delete() *PurchaseInvoiceCheckDelete {
+	mutation := newPurchaseInvoiceCheckMutation(c.config, OpDelete)
+	return &PurchaseInvoiceCheckDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PurchaseInvoiceCheckClient) DeleteOne(_m *PurchaseInvoiceCheck) *PurchaseInvoiceCheckDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PurchaseInvoiceCheckClient) DeleteOneID(id int) *PurchaseInvoiceCheckDeleteOne {
+	builder := c.Delete().Where(purchaseinvoicecheck.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PurchaseInvoiceCheckDeleteOne{builder}
+}
+
+// Query returns a query builder for PurchaseInvoiceCheck.
+func (c *PurchaseInvoiceCheckClient) Query() *PurchaseInvoiceCheckQuery {
+	return &PurchaseInvoiceCheckQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePurchaseInvoiceCheck},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PurchaseInvoiceCheck entity by its id.
+func (c *PurchaseInvoiceCheckClient) Get(ctx context.Context, id int) (*PurchaseInvoiceCheck, error) {
+	return c.Query().Where(purchaseinvoicecheck.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PurchaseInvoiceCheckClient) GetX(ctx context.Context, id int) *PurchaseInvoiceCheck {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryReceipt queries the receipt edge of a PurchaseInvoiceCheck.
+func (c *PurchaseInvoiceCheckClient) QueryReceipt(_m *PurchaseInvoiceCheck) *PurchaseReceiptQuery {
+	query := (&PurchaseReceiptClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(purchaseinvoicecheck.Table, purchaseinvoicecheck.FieldID, id),
+			sqlgraph.To(purchasereceipt.Table, purchasereceipt.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, purchaseinvoicecheck.ReceiptTable, purchaseinvoicecheck.ReceiptColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryOperator queries the operator edge of a PurchaseInvoiceCheck.
+func (c *PurchaseInvoiceCheckClient) QueryOperator(_m *PurchaseInvoiceCheck) *AdminUserQuery {
+	query := (&AdminUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(purchaseinvoicecheck.Table, purchaseinvoicecheck.FieldID, id),
+			sqlgraph.To(adminuser.Table, adminuser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, purchaseinvoicecheck.OperatorTable, purchaseinvoicecheck.OperatorColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *PurchaseInvoiceCheckClient) Hooks() []Hook {
+	return c.hooks.PurchaseInvoiceCheck
+}
+
+// Interceptors returns the client interceptors.
+func (c *PurchaseInvoiceCheckClient) Interceptors() []Interceptor {
+	return c.inters.PurchaseInvoiceCheck
+}
+
+func (c *PurchaseInvoiceCheckClient) mutate(ctx context.Context, m *PurchaseInvoiceCheckMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PurchaseInvoiceCheckCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PurchaseInvoiceCheckUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PurchaseInvoiceCheckUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PurchaseInvoiceCheckDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PurchaseInvoiceCheck mutation op: %q", m.Op())
+	}
+}
+
 // PurchaseOrderClient is a client for the PurchaseOrder schema.
 type PurchaseOrderClient struct {
 	config
@@ -16313,8 +16486,8 @@ type (
 		ProductionExceptionDecision, ProductionFact, ProductionOrder,
 		ProductionOrderEvent, ProductionOrderItem, ProductionOrderMaterialRequirement,
 		ProductionOrderOperation, ProductionPackagingConfirmation, ProductionWIPBatch,
-		ProductionWIPEvent, ProductionWIPOutsourcingAllocation, PurchaseOrder,
-		PurchaseOrderItem, PurchaseReceipt, PurchaseReceiptAdjustment,
+		ProductionWIPEvent, ProductionWIPOutsourcingAllocation, PurchaseInvoiceCheck,
+		PurchaseOrder, PurchaseOrderItem, PurchaseReceipt, PurchaseReceiptAdjustment,
 		PurchaseReceiptAdjustmentItem, PurchaseReceiptItem,
 		PurchaseRejectionDisposition, PurchaseReturn, PurchaseReturnItem,
 		QualityInspection, Role, RoleDataScope, RolePermission, RoleProfile,
@@ -16338,8 +16511,8 @@ type (
 		ProductionExceptionDecision, ProductionFact, ProductionOrder,
 		ProductionOrderEvent, ProductionOrderItem, ProductionOrderMaterialRequirement,
 		ProductionOrderOperation, ProductionPackagingConfirmation, ProductionWIPBatch,
-		ProductionWIPEvent, ProductionWIPOutsourcingAllocation, PurchaseOrder,
-		PurchaseOrderItem, PurchaseReceipt, PurchaseReceiptAdjustment,
+		ProductionWIPEvent, ProductionWIPOutsourcingAllocation, PurchaseInvoiceCheck,
+		PurchaseOrder, PurchaseOrderItem, PurchaseReceipt, PurchaseReceiptAdjustment,
 		PurchaseReceiptAdjustmentItem, PurchaseReceiptItem,
 		PurchaseRejectionDisposition, PurchaseReturn, PurchaseReturnItem,
 		QualityInspection, Role, RoleDataScope, RolePermission, RoleProfile,

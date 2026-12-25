@@ -7,19 +7,23 @@ import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mj
 import { registerMermaidTestRenderer } from '../../../../scripts/test/mermaidRuntime.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../../config/devFlowStateCatalog.mjs'
 import { buildBusinessChainDesignLibrary } from '../../config/devBusinessChainDesign.mjs'
-import { buildBusinessComposition } from '../../config/devBusinessComposition.mjs'
+import { buildBusinessComposition, nodePortLabels } from '../../config/devBusinessComposition.mjs'
+import { businessChainNodeContext } from '../../config/devBusinessChainDesignView.mjs'
+import { nodePathDiagram, nodeRelationDiagram } from '../../config/devBusinessNodeDiagrams.mjs'
+import { buildBusinessFlowMermaid } from '../../../common/components/diagram/mermaidGraph.mjs'
 import { buildBusinessScenes } from '../../config/devBusinessScenes.mjs'
 import { CHAIN_EXPLORER_READING_KEY as readingKey } from './useBusinessChainReading.mjs'
 
 registerMermaidTestRenderer()
 const designLibrary = buildBusinessChainDesignLibrary(catalog)
+const composition = buildBusinessComposition(catalog, designLibrary, buildBusinessScenes(catalog, designLibrary))
 
 async function renderDesigner(harness, { Designer, ...props }) {
   const { DevWorkspaceNavigation } = await import('../DevPageNav.jsx')
   return harness.render(h(
     MemoryRouter,
     { initialEntries: ['/__dev/flow-explorer?chain=all'] },
-    h(DevWorkspaceNavigation, null, h(Designer, { ...props, library: designLibrary }))
+    h(DevWorkspaceNavigation, null, h(Designer, { ...props, library: designLibrary, composition }))
   ))
 }
 
@@ -27,7 +31,9 @@ test('节点首屏显示本节点的对象关系、核对项和拆分后的正�
   const harness = await createReactTestHarness(t)
   const { default: Details } = await import('./BusinessChainDesignDetails.jsx')
   const library = designLibrary
-  const entries = buildBusinessComposition(catalog, library, buildBusinessScenes(catalog, library))
+  const entries = composition
+  const submission = entries.get('action:effective_bom:calls_domain_command:material_request:prepare')
+  assert.deepEqual(nodePortLabels(submission), ['销售订单为“已生效”、BOM 版本为“生效”', '工程用料审批为“待老板审核”'])
   const cases = [
     ['node:purchase_payable_draft', {
       形成此对象: '生成采购应付草稿',
@@ -57,87 +63,104 @@ test('节点首屏显示本节点的对象关系、核对项和拆分后的正�
   for (const [key, expected] of cases) {
     const node = library.byId.get(key)
     if (key.startsWith('node:')) {
-      await harness.render(h(MemoryRouter, null, h(Details, { catalog, library, node, onCanvas: true })))
+      await harness.render(h(MemoryRouter, null, h(Details, { catalog, library, entry: entries.get(key) })))
       const check = harness.container.querySelector('a[href*="view=tracking"]')
-      assert.equal(check?.getAttribute('href'), `/__dev/status-flows?view=tracking&chain=${node.chainKey}&node=${node.source.key}`)
+      assert.equal(check, null)
     }
     await harness.render(h(MemoryRouter, null, h(Details, { key, catalog, library, entry: entries.get(key) })))
+    assert.equal(harness.container.querySelectorAll('a, [role="link"]').length, 0, key)
     const region = harness.container.querySelector('[aria-label="输入与输出"]')
     const facts = Object.fromEntries([...region.querySelectorAll('dl > div')].map((row) => [
       row.querySelector('dt').textContent, row.querySelector('dd').textContent,
     ]))
     const map = region.querySelector('[aria-label="输入、办理与结果"]')
-    assert.equal(map.querySelector('[aria-current="true"] strong').textContent, node.label)
-    assert.equal(harness.container.querySelector('[role="tab"][aria-selected="true"]').textContent, '办理路径')
-    for (const button of map.querySelectorAll('button')) {
-      const value = button.querySelector('strong').textContent.trim()
-      for (const label of Object.keys(expected)) {
-        if (button.getAttribute('aria-label').includes(` ${label} `)) {
-          assert.equal(facts[label], undefined, `${key} 重复展示${label}`)
-          facts[label] = value
-        }
-      }
+    assert.equal(harness.container.querySelector('[role="tab"]'), null)
+    await harness.flush()
+    assert.equal([...map.querySelectorAll('[data-graph-node]')].find((item) =>
+      item.dataset.graphNode === key)?.getAttribute('aria-label'), node.label)
+    for (const edge of map.querySelectorAll('.edgeLabel[data-graph-edge]')) {
+      const label = edge.getAttribute('aria-label').replace('查看条件：', '')
+      if (!Object.hasOwn(expected, label)) continue
+      assert.equal(facts[label], undefined, `${key} 重复展示${label}`)
+      facts[label] = library.byId.get(edge.dataset.from === key ? edge.dataset.to : edge.dataset.from).label
     }
     for (const [label, value] of Object.entries(expected)) assert.equal(facts[label], value, key)
     if (expected.交接对象 || expected.原事实引用) assert.doesNotMatch(region.textContent, /业务产出/u)
   }
 })
 
-test('节点库接入规则按动作画图，审批独立预览及切换画布高亮', async (t) => {
+test('全库路径、任务与单据沿用登记端点，分组和别名不生成伪交接', () => {
+  for (const entry of composition.values()) {
+    const { node, incoming, outgoing } = entry
+    const context = businessChainNodeContext(designLibrary, node.id)
+    const { flow } = nodePathDiagram(designLibrary, entry)
+    const tasks = nodeRelationDiagram(designLibrary, node, context)
+    for (const graph of [flow, tasks]) {
+      const rendered = buildBusinessFlowMermaid(graph, { detailed: true })
+      assert.equal(rendered.nodes.length, graph.nodes.length, node.id)
+      assert.equal(rendered.edges.length, graph.edges.length, node.id)
+      assert(rendered.ids.has(node.id), node.id)
+    }
+    for (const { from, to } of [...incoming, ...outgoing]) {
+      assert(flow.edges.some((edge) => edge.from === from && edge.to === to), node.id)
+    }
+    for (const { from, to } of tasks.edges) {
+      assert(designLibrary.explorationRelations.some((edge) => edge.from === from && edge.to === to), node.id)
+    }
+  }
+})
+
+test('补换来料资料完整显示两个对象，点选图形保留同一节点及全部转换', async (t) => {
   const ui = await createReactTestHarness(t)
   const { default: Details } = await import('./BusinessChainDesignDetails.jsx')
-  const library = designLibrary
-  const entries = buildBusinessComposition(catalog, library, buildBusinessScenes(catalog, library))
+  const entry = composition.get('step:replacement_receipt:creates_fact_draft:replacement_quality')
+  await ui.render(h(MemoryRouter, null, h(Details, { catalog, library: designLibrary, entry })))
+  await ui.flush()
   const root = ui.container
-  const entry = entries.get('step:purchase_receipt:creates_fact_draft:purchase_quality')
-  const render = async (props) => {
-    await ui.render(h(MemoryRouter, null, h(Details, { catalog, library, ...props })))
-    await ui.flush()
+  const graphs = () => [...root.querySelectorAll('[data-business-flow]')].map((item) => [
+    item.getAttribute('aria-label'), Number(item.dataset.flowNodeCount), Number(item.dataset.flowEdgeCount),
+  ])
+  const expected = [['输入、办理与结果', 4, 3], ['质量检验状态图', 5, 5], ['采购入库状态图', 3, 4], ['任务与单据关系图', 5, 3]]
+  assert.deepEqual(graphs(), expected)
+  assert.doesNotMatch(root.textContent, /链路交接|查看该节点资料|切换对象|查看本链的一条交接/u)
+  assert.equal(root.querySelector('[role=tab], [role=combobox], [data-related-node]'), null)
+  for (const section of ['输入、办理与结果', '质量检验状态图', '任务与单据关系图']) {
+    const graph = root.querySelector(`[aria-label="${section}"]`)
+    const button = graph.querySelector('[data-graph-node][role="button"]')
+    assert.ok(button, section)
+    await ui.act(() => button.dispatchEvent(new window.MouseEvent('click', { bubbles: true })))
+    assert.deepEqual(graphs(), expected)
   }
-  const click = async (selector, label) => {
-    const target = [...root.querySelectorAll(selector)].find((item) => item.textContent.includes(label))
-    assert.ok(target, label)
-    await ui.act(() => target.click())
-    await ui.flush()
-  }
-  const selectOutcome = async (label) => {
-    const paths = root.querySelector('[role="tablist"][aria-label="审批结果路径"]')
-    assert.ok(paths)
-    const target = [...paths.querySelectorAll('[role="tab"]')].find((item) => item.textContent.trim() === label)
-    assert.ok(target, label)
-    await ui.act(() => target.click())
-    await ui.flush()
-    assert.equal(target.getAttribute('aria-selected'), 'true')
-  }
-  await render({ entry, initialTab: 'rules' })
-  const map = root.querySelector('[aria-label="接入规则图"]')
-  assert.match(map.querySelector('[aria-label="触发条件"]').textContent, /仓库保存收货实点.*采购入库.*草稿/u)
-  assert.match(map.querySelector('[aria-label="办理结果"]').textContent, /质量检验.*已提交.*待检记录.*品质待办/u)
-  assert.match(map.querySelector('[aria-label="拦截与恢复"]').textContent, /失败.*不保留部分待检记录/u)
-  await click('button', '1 条规则')
-  assert.match(root.textContent, /逐行检验与待入库交接/u)
-  assert.doesNotMatch(root.textContent, /节点编号、规则与实现|\.go\b|\.md\b|server\//u)
-  await click('button', '交接条件')
-  assert.ok(root.querySelector('[aria-label="已登记上游"]'))
-  assert.equal(Boolean(root.querySelector('[aria-label="办理依据"]')), false)
-  await click('[role=tab]', '审批')
-  await selectOutcome('驳回')
-  await click('[role=tab]', '办理路径')
+})
 
+test('全部审批变体同时展示，选中驳回只高亮对应路径，保留通过出口', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: Details } = await import('./BusinessChainDesignDetails.jsx')
   const highlights = []
-  await render({ key: 'canvas', node: entry.node, onCanvas: true, onHighlight: (ids) => highlights.push(ids) })
-  await click('[role=tab]', '审批')
-  const highlighted = (key) => highlights.at(-1).some((id) => id.endsWith(`:${key}`))
-  assert.equal(highlighted('approve_purchase_order'), true)
-  assert.equal(highlighted('reject_purchase_order'), true)
-  await selectOutcome('驳回')
-  assert.equal(highlighted('reject_purchase_order'), true)
-  assert.equal(highlighted('approve_purchase_order'), false)
-  await selectOutcome('通过')
-  assert.equal(highlighted('approve_purchase_order'), true)
-  assert.equal(highlighted('reject_purchase_order'), false)
-  await click('[role=tab]', '上下游')
+  const show = async (id) => {
+    await ui.render(h(MemoryRouter, null, h(Details, {
+      key: id,
+      catalog,
+      library: designLibrary,
+      entry: composition.get(id),
+      onHighlight: (ids) => highlights.push(ids),
+    })))
+    await ui.flush()
+  }
+  await show('node:sales_acceptance')
+  const root = ui.container
+  assert.equal(root.querySelectorAll('[aria-label="审批"] [data-business-flow]').length, 2)
+  await show('step:purchase_receipt:creates_fact_draft:purchase_quality')
+  const approvals = root.querySelector('[aria-label="审批"]')
+  const reject = approvals.querySelector('[data-graph-node="reject_purchase_order"]')
+  assert.ok(reject)
+  await ui.act(() => reject.dispatchEvent(new window.MouseEvent('click', { bubbles: true })))
+  assert(highlights.at(-1).some((id) => id.endsWith(':reject_purchase_order')))
+  assert(!highlights.at(-1).some((id) => id.endsWith(':approve_purchase_order')))
+  assert.ok(approvals.querySelector('[data-graph-node="approve_purchase_order"]'))
+  await show('node:finance_payment_process')
   assert.equal(highlights.at(-1), null)
+  assert.equal(root.querySelectorAll('[aria-label="状态"] [data-business-flow]').length, 8)
 })
 
 test('分支高亮只标记可见关系和两端节点，关闭后恢复原有画布与草稿', async (t) => {
@@ -146,13 +169,22 @@ test('分支高亮只标记可见关系和两端节点，关闭后恢复原有�
   const { showBusinessChainWhole } = await import('../../config/devBusinessChainMap.mjs')
   const { emptyBusinessChainDraft } = await import('../../config/devBusinessChainDesign.mjs')
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), designLibrary, 'all')
-  draft.presentation = { mode: 'all', layout: 'lanes', highlightedRoles: [], layers: ['mainline', 'exception', 'correction'] }
+  draft.presentation = { mode: 'all', layout: 'lanes', layers: ['mainline', 'exception', 'correction'] }
   window.sessionStorage.setItem(readingKey, JSON.stringify(draft))
   await renderDesigner(harness, { Designer, catalog })
   const root = harness.container
-  const toggle = [...root.querySelectorAll('button')].find((item) => item.textContent === '突出分支与回接')
+  assert.doesNotMatch(root.textContent, /突出分支与回接|显示全部关系/u)
+  const legend = root.querySelector('[aria-label="画布图例"]')
+  const toggles = [...legend.querySelectorAll('.erp-connections__key[data-line-kind]')].filter((item) =>
+    ['exception', 'return', 'correction'].includes(item.dataset.lineKind))
+  assert(toggles.length >= 2, '分支和纠正可以独立多选')
+  assert.equal(root.querySelector('.erp-chain-design__canvas-bar [role="checkbox"]'), null)
+  assert.equal(root.querySelector('button[data-picker="relations"]'), null)
+  assert.equal(legend.querySelectorAll('[role="checkbox"], [data-visibility], [data-icon="eye"], [data-icon="eye-invisible"]').length, 0)
+  assert.doesNotMatch(legend.textContent, /业务关系|图层|全部显示|附加标记|连线条件|同号圆标/u)
+  assert.doesNotMatch(legend.textContent, /本图未使用|点选查看示例/u)
   const links = [...root.querySelectorAll('[data-design-edge]')]
-  const branches = links.filter((element) => ['exception', 'correction'].includes(element.dataset.designEdge))
+  const branches = links.filter((element) => ['exception', 'return', 'correction'].includes(element.dataset.wireKind))
   const endpoints = new Set(branches.flatMap(({ dataset }) => [dataset.edgeFrom, dataset.edgeTo]))
   const nodes = [...root.querySelectorAll('[data-design-node]')]
   assert(branches.length && branches.length < links.length)
@@ -163,9 +195,14 @@ test('分支高亮只标记可见关系和两端节点，关闭后恢复原有�
   })
   const initial = snapshot()
   for (const enabled of [true, false]) {
-    await harness.act(() => toggle.click())
+    if (enabled) {
+      for (const toggle of toggles) await harness.act(() => toggle.click())
+    } else {
+      const clear = [...legend.querySelectorAll('button')].find((item) => item.textContent === '清除')
+      await harness.act(() => clear.click())
+    }
     await harness.flush()
-    assert.equal(toggle.getAttribute('aria-pressed'), String(enabled))
+    for (const toggle of toggles) assert.equal(toggle.getAttribute('aria-pressed'), String(enabled))
     assert.deepEqual(snapshot(), initial)
     for (const link of links) {
       assert.equal(link.hasAttribute('data-branch-emphasis'), enabled && branches.includes(link))
@@ -178,6 +215,45 @@ test('分支高亮只标记可见关系和两端节点，关闭后恢复原有�
   }
 })
 
+test('链路图和公共查看器只显示本图的线型与计数', async (t) => {
+  const harness = await createReactTestHarness(t)
+  const { default: Designer } = await import('./BusinessChainDesigner.jsx')
+  const { ConnectionProvider, ConnectionSurface } = await import('../../../common/components/diagram/DiagramConnections.jsx')
+  const { showBusinessChainWhole } = await import('../../config/devBusinessChainMap.mjs')
+  const { emptyBusinessChainDraft } = await import('../../config/devBusinessChainDesign.mjs')
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), designLibrary, 'production_to_inventory')
+  draft.presentation = { mode: 'all', layers: ['mainline', 'exception', 'correction', 'supply', 'impact'] }
+  window.sessionStorage.setItem(readingKey, JSON.stringify(draft))
+  await renderDesigner(harness, { Designer, catalog })
+  const root = harness.container
+  const edges = [...root.querySelectorAll('[data-design-edge]')].map(({ dataset }) => ({
+    key: dataset.designEdgeKey,
+    from: dataset.edgeFrom,
+    to: dataset.edgeTo,
+    kind: dataset.wireKind,
+  }))
+  const nodes = [...root.querySelectorAll('[data-design-node]')].map(({ dataset }) => ({
+    key: dataset.designNode, label: dataset.designNode,
+  }))
+  assert(edges.length > 0)
+  const capture = async (panel) => {
+    const markup = () => [...panel.children].filter((item) => !item.classList.contains('erp-chain-design__legend'))
+      .map((item) => item.outerHTML)
+    const initial = markup()
+    const keys = [...panel.querySelectorAll('[data-line-kind]')]
+    assert(keys.length >= 2)
+    for (const key of keys.slice(0, 2)) await harness.act(() => key.click())
+    assert.equal(panel.querySelectorAll('[data-line-kind][aria-pressed="true"]').length, 2)
+    const selected = markup()
+    assert.equal(panel.querySelector('.erp-connections__other'), null)
+    return { initial, selected }
+  }
+  const chain = await capture(root.querySelector('[data-current-legend]'))
+  await harness.render(h(ConnectionProvider, { legend: { nodes, edges, scope: 'compare' } }, h(ConnectionSurface, null, h('svg'))))
+  const common = await capture(root.querySelector('[aria-label="画布图例"]'))
+  assert.deepEqual(chain, common)
+})
+
 for (const savedLayout of [undefined, 'lanes', 'flow']) {
   test(`概览卡片直接进入业务步骤并遵循布局 ${savedLayout ?? '默认泳道'}，往返保留节点位置`, async (t) => {
     const harness = await createReactTestHarness(t)
@@ -188,7 +264,7 @@ for (const savedLayout of [undefined, 'lanes', 'flow']) {
     const chain = library.chains.find((item) => item.label === '销售受理到生产准备')
     const layout = savedLayout ?? 'lanes'
     const draft = arrangeBusinessChainMap(showBusinessChainWhole(emptyBusinessChainDraft(), library, chain.value), library, 'mainline', layout)
-    draft.presentation = { mode: 'overview', highlightedRoles: [], layout: savedLayout }
+    draft.presentation = { mode: 'overview', layout: savedLayout }
     window.sessionStorage.setItem(readingKey, JSON.stringify(draft))
     await renderDesigner(harness, { Designer, catalog })
     const root = harness.container
@@ -211,9 +287,8 @@ for (const savedLayout of [undefined, 'lanes', 'flow']) {
     const scope = root.querySelector('[aria-label="当前探索范围"]')
     assert.match(scope.textContent, new RegExp(`${steps.length} 个节点`, 'u'))
     assert.equal(root.querySelector('[data-design-node^="map:"]') !== null, false)
-    await click('用途与交接')
-    assert.match(root.querySelector('.erp-chain-design__card').textContent, /从什么开始/)
-    await click('关闭画布说明')
+    const controls = root.querySelector('[aria-label="图形显示"]')
+    assert.equal([...controls.querySelectorAll('button')].some((button) => button.textContent.trim() === '上下游'), false)
     await harness.act(() => root.querySelector('input[value="overview"]').click())
     await harness.flush()
     assert.deepEqual(lanes(), [])
@@ -225,10 +300,10 @@ for (const savedLayout of [undefined, 'lanes', 'flow']) {
   })
 }
 
-test('节点库分组筛选即时生效，来源链路联动全库，清空保留关键词和阅读视角', async (t) => {
+test('链内搜索限定当前链，清空筛选保留关键词和阅读视角', async (t) => {
   const harness = await createReactTestHarness(t)
   const { default: Designer } = await import('./BusinessChainDesigner.jsx')
-  await renderDesigner(harness, { Designer, catalog, initialRange: 'purchase_to_inventory' })
+  await renderDesigner(harness, { Designer, catalog, initialRange: 'sales_to_production' })
   const root = harness.container
   const findButton = (scope, label) =>
     [...scope.querySelectorAll('button')].find(
@@ -243,7 +318,8 @@ test('节点库分组筛选即时生效，来源链路联动全库，清空保�
     await harness.act(() => button.click())
     await harness.flush()
   }
-  await click(root, '节点目录')
+  assert.equal(findButton(root, '节点目录'), undefined)
+  await click(root.querySelector('[aria-label="查找节点"]'), '搜索')
   const before = window.sessionStorage.getItem(readingKey)
   await click(root, '筛选业务节点 · 全部')
   const dialog = document.querySelector(
@@ -251,16 +327,9 @@ test('节点库分组筛选即时生效，来源链路联动全库，清空保�
   )
   assert(dialog)
   const perspectives = dialog.querySelector('[aria-label="常用视角"]')
-  const scope = dialog.querySelector('[aria-label="节点库范围"]')
+  assert.equal(dialog.querySelector('[aria-label="节点库范围"]'), null)
+  assert.equal(dialog.querySelector('[aria-label="来源链路"]'), null)
   const resultSummary = root.querySelector('.erp-chain-design__library-summary')
-  await click(scope, '当前链')
-  assert.equal(findButton(scope, '当前链').getAttribute('aria-pressed'), 'true')
-  await click(dialog, '委外发料到回货应付')
-  assert.equal(findButton(scope, '全库').getAttribute('aria-pressed'), 'true')
-  assert.match(resultSummary.textContent, /全库.*来源链路：委外发料到回货应付/u)
-  await click(dialog, '清空来源链路')
-  assert.equal(findButton(scope, '全库').getAttribute('aria-pressed'), 'true')
-  assert.doesNotMatch(resultSummary.textContent, /来源链路/u)
   await click(perspectives, '岗位任务')
   const domainFilter = dialog.querySelector('[aria-label="按业务领域筛选"]')
   await click(domainFilter, '工程')
@@ -268,7 +337,7 @@ test('节点库分组筛选即时生效，来源链路联动全库，清空保�
   assert.doesNotMatch(dialog.textContent, /业务领域：工程/u)
   await click(domainFilter, '全部')
   assert.equal(findButton(domainFilter, '全部').getAttribute('aria-pressed'), 'true')
-  assert.match(resultSummary.textContent, /^全库 · 岗位任务$/u)
+  assert.match(resultSummary.textContent, /^当前链 · 岗位任务$/u)
   await click(domainFilter, '工程')
   assert(
     root
@@ -282,7 +351,7 @@ test('节点库分组筛选即时生效，来源链路联动全库，清空保�
   )
   const filterTrigger = findButton(root, '筛选业务节点 · 岗位任务 · 业务领域：工程')
   assert.equal(filterTrigger.getAttribute('aria-expanded'), 'true')
-  assert.equal(filterTrigger.querySelector('.erp-control-count').textContent, '3')
+  assert.equal(filterTrigger.querySelector('.erp-control-count').textContent, '2')
   assert.equal(filterTrigger.querySelector('.anticon-filter + span').textContent, '筛选')
   await click(dialog, '收起')
   assert.equal(
@@ -333,8 +402,6 @@ test('没有匹配节点时查看全部会清掉尚未提交的搜索草稿', as
     library: { entries: [], nodes: [], chains: [], chainOptionGroups: [], roles: [] },
     filters: { view: 'steps', search: '', domain: '', type: '', role: '', chain: '' },
     chainKey: 'all',
-    nodeScope: 'all',
-    setNodeScope() {},
     setFilters() {},
     onShowResults() {},
   }, (search, results) => h('div', null, search, results)))
@@ -345,7 +412,7 @@ test('没有匹配节点时查看全部会清掉尚未提交的搜索草稿', as
     Simulate.change(search)
   })
   assert.equal(search.value, '尚未提交')
-  const reset = [...root.querySelectorAll('button')].find((button) => button.textContent === '查看全部节点')
+  const reset = [...root.querySelectorAll('button')].find((button) => button.textContent === '清空查找条件')
   await harness.act(() => reset.click())
   assert.equal(search.value, '')
 })

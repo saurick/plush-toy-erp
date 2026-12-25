@@ -108,9 +108,10 @@ test('dev navigation clears settled intent before browser history revisits its s
     devPageNavSource,
     /const EMPTY_NAVIGATION_INTENT = Object\.freeze\(\{[\s\S]*sourcePathname: '',[\s\S]*targetPathname: '',[\s\S]*\}\)/u
   )
+  assert.match(devPageNavSource, /if \(reading \|\| source\) return undefined/u)
   assert.match(
     devPageNavSource,
-    /useEffect\(\(\) => \{[\s\S]*setNavigationIntent\(\(currentIntent\) => \{[\s\S]*const stillPending =[\s\S]*currentIntent\.sourcePathname === routedPathname[\s\S]*currentIntent\.targetPathname !== routedPathname[\s\S]*return stillPending \? currentIntent : EMPTY_NAVIGATION_INTENT[\s\S]*\}\)[\s\S]*\}, \[routedPathname\]\)/u
+    /useEffect\(\(\) => \{[\s\S]*setNavigationIntent\(\(currentIntent\) => \{[\s\S]*const stillPending =[\s\S]*currentIntent\.sourcePathname === routedPathname[\s\S]*currentIntent\.targetPathname !== routedPathname[\s\S]*return stillPending \? currentIntent : EMPTY_NAVIGATION_INTENT[\s\S]*\}\)[\s\S]*\}, \[routedPathname, reading, source\]\)/u
   )
 })
 

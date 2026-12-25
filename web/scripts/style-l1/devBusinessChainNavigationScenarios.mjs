@@ -1,100 +1,58 @@
 import { expect } from 'playwright/test'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 
-async function verifyFulfillmentPorts(page, { assert, assertNoHorizontalOverflow }) {
-  const target = '/__dev/status-flows'
-  const purchaseNode = 'node:generated_purchase_order'
-  const purchaseLabel = '按厂商生成的已批准采购单'
+async function verifyNodeLookup(page, { assert, assertNoHorizontalOverflow }) {
+  const target = '/__dev/status-flows?view=chain&chain=all&flow_tab=ports'
+  const visit = (suffix) => page.goto(new URL(`${target}${suffix}`, page.url()).href)
   const flowViews = page.getByRole('tablist', { name: '流程视图', exact: true })
-  const portsTab = flowViews.getByRole('tab', { name: '输入输出端口', exact: true })
-  const ports = page.getByRole('region', { name: '输入输出端口', exact: true })
-  const picker = ports.getByRole('combobox', { name: '业务节点', exact: true })
-  const dropdown = page.locator('.ant-select-dropdown:visible')
-  const visit = (query) => page.goto(new URL(`${target}?${query}`, page.url()).href)
-  const urlNode = (id) => `flow_tab=ports&flow_port_node=${encodeURIComponent(id)}`
+  await visit('&flow_role=engineering')
+  await expect(page).toHaveURL(({ searchParams }) => !searchParams.has('flow_tab') && searchParams.get('flow_role') === 'engineering')
+  await expect(flowViews.getByRole('tab', { name: '订单全流程' })).toHaveAttribute('aria-selected', 'true')
+  const selector = '#task-fulfillment-guide [role="tablist"][aria-label="流程视图"]'
+  await verifyMobileNavigationMotion(page, assert, selector, 2)
+  await expect(page.locator('[data-finance-overview]')).toBeVisible()
+  await verifyMobileNavigationMotion(page, assert, selector, 0, true)
+  await flowViews.getByRole('tab', { name: '订单全流程' }).press('End')
+  const finance = flowViews.getByRole('tab', { name: '财务关联概览' })
+  await expect(finance).toBeFocused()
+  await expect(finance).toHaveAttribute('aria-selected', 'true')
+  await expect(page).toHaveURL(({ searchParams }) => searchParams.get('flow_role') === 'engineering')
 
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await visit('flow_role=engineering')
-  await verifyMobileNavigationMotion(page, assert, '#task-fulfillment-guide [role="tablist"]', 3)
-  await expect(ports.getByText('选择业务节点后查看输入与输出')).toBeVisible()
-  await verifyMobileNavigationMotion(page, assert, '#task-fulfillment-guide [role="tablist"]', 0, true)
-  await flowViews.getByRole('tab', { name: '订单全流程', exact: true }).press('End')
-  await expect(portsTab).toBeFocused()
-  await expect(portsTab).toHaveAttribute('aria-selected', 'true')
-  await expect(page).toHaveURL((url) => url.searchParams.get('flow_role') === 'engineering')
+  const purchase = '按厂商生成的已批准采购单'
+  const dialog = (name) => page.getByRole('dialog', { name, exact: true })
+  await visit('&flow_port_node=node%3Agenerated_purchase_order')
+  await expect(page).toHaveURL(new URL('/__dev/flow-explorer?library=all&node=node%3Agenerated_purchase_order', page.url()).href)
+  await expect(dialog(purchase)).toBeVisible()
+  await page.reload()
+  await expect(dialog(purchase).getByRole('region', { name: '输入、办理与结果', exact: true })).toBeVisible()
+  await expect(dialog(purchase).locator('a, [role="link"]')).toHaveCount(0)
+  await page.goto(new URL('/__dev/flow-explorer?focus=node%3Agenerated_purchase_order', page.url()).href)
+  const inspect = async (name, label) => {
+    const path = dialog(name).getByRole('region', { name: '输入、办理与结果', exact: true })
+    await expect(path).toHaveAttribute('data-graph-status', 'rendered')
+    const url = page.url()
+    await path.getByRole('button', { name: label, exact: true }).click()
+    await expect(dialog(name)).toBeVisible()
+    await expect(dialog(name).getByRole('tab')).toHaveCount(0)
+    await expect(page).toHaveURL(url)
+  }
+  await inspect(purchase, '生成厂商采购单')
+  await expect(dialog(purchase).getByRole('button', { name: '返回上一项' })).toHaveCount(0)
+  await assertNoHorizontalOverflow(page)
 
   await page.setViewportSize({ width: 1024, height: 900 })
-  await picker.click()
-  const list = dropdown.locator('.rc-virtual-list-holder')
-  await expect(list).toBeVisible()
-  for (let index = 0; index < 12; index += 1) await picker.press('ArrowDown')
-  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
-  const popup = await dropdown.boundingBox()
-  assert(popup && popup.x >= 0 && popup.y >= 0 && popup.x + popup.width <= 1025 && popup.y + popup.height <= 901)
-  await picker.fill('按厂商生成 已批准采购单')
-  const match = dropdown.getByRole('option')
-  await expect(match).toHaveText([`销售受理到生产准备 / ${purchaseLabel}`])
-  await expect(picker).toHaveAttribute('aria-activedescendant', await match.getAttribute('id'))
-  await picker.press('Enter')
-  await expect(ports.getByRole('heading', { name: purchaseLabel, exact: true })).toBeVisible()
-  await expect(ports.getByRole('region', { name: '输入', exact: true }).getByRole('heading')).toHaveText('1 个输入')
-  await expect(ports.getByRole('region', { name: '输出', exact: true }).getByRole('heading')).toHaveText('0 个输出')
-  const graph = ports.getByRole('region', { name: `${purchaseLabel}直接端口关系图`, exact: true })
-  await expect(graph).toHaveAttribute('data-graph-status', 'rendered')
-  await expect(graph).toHaveAttribute('data-flow-edge-count', '1')
-  await expect(page).toHaveURL((url) => url.searchParams.get('flow_port_node') === purchaseNode)
-
-  await page.reload()
-  await expect(ports.getByRole('heading', { name: purchaseLabel, exact: true })).toBeVisible()
-  const details = ports.getByRole('link', { name: '查看完整链路', exact: true })
-  await expect(details).toHaveAttribute('href', '/__dev/flow-explorer?chain=sales_to_production&node=generated_purchase_order')
-  await details.click()
-  await page.goBack()
-  await expect(page).toHaveURL((url) => url.searchParams.get('flow_port_node') === purchaseNode)
-  await expect(details).toBeFocused()
-
-  await ports.getByRole('region', { name: '输入', exact: true }).getByRole('button', { name: '生成厂商采购单', exact: true }).click()
-  await expect(ports.getByRole('heading', { name: '生成厂商采购单', exact: true })).toBeVisible()
-  await expect(picker).toBeFocused()
-  await expect(ports.getByRole('region', { name: '输出', exact: true }).getByRole('button', { name: purchaseLabel, exact: true })).toBeVisible()
-
-  await picker.fill('找不到的业务节点')
-  await expect(dropdown).toContainText('没有匹配的选项')
-  await picker.press('Escape')
-  await expect(dropdown).toHaveCount(0)
-  await ports.locator('.ant-select-clear').click()
-  await expect(page).toHaveURL((url) => !url.searchParams.has('flow_port_node'))
-  await expect(ports.getByText('选择业务节点后查看输入与输出')).toBeVisible()
-
-  await visit(`${urlNode('retired-node')}&flow_role=engineering`)
-  await expect(ports.getByText('所选业务节点已失效')).toBeVisible()
-  await picker.fill('销售受理 已批准采购单')
-  await dropdown.getByRole('option', { name: `销售受理到生产准备 / ${purchaseLabel}`, exact: true }).click()
-  await expect(ports.getByText('所选业务节点已失效')).toHaveCount(0)
-  await flowViews.getByRole('tab', { name: '异常处理', exact: true }).click()
-  await expect(page).toHaveURL((url) => url.searchParams.get('flow_tab') === 'exceptions' && !url.searchParams.has('flow_port_node') && url.searchParams.get('flow_role') === 'engineering')
-  await expect(page.getByRole('combobox', { name: '异常类型', exact: true })).toBeVisible()
-  await flowViews.getByRole('tab', { name: '财务关联概览', exact: true }).click()
-  await expect(page.locator('[data-finance-overview]')).toBeVisible()
-  await portsTab.click()
-  await expect(ports.getByText('选择业务节点后查看输入与输出')).toBeVisible()
-
-  await visit(urlNode('node:effective_bom'))
-  await expect(ports.getByRole('region', { name: '输入', exact: true }).getByRole('heading')).toHaveText('0 个输入')
-  await expect(ports.getByRole('region', { name: '输出', exact: true }).getByRole('button', { name: '完成订单工程资料', exact: true })).toBeVisible()
-
-  await visit(urlNode('node:sales_acceptance'))
-  const branches = ports.getByRole('region', { name: '分组中的独立节点', exact: true }).getByRole('button', { name: '提交销售订单', exact: true })
-  await expect(branches).toHaveCount(2)
-  await branches.first().click()
-  await expect(ports.getByText('启动时登记的来源单据', { exact: true })).toBeVisible()
-  await expect(page).toHaveURL((url) => url.searchParams.get('flow_port_node') === 'process:sales_to_production:sales_order_acceptance/approval_pmc:submit_sales_order')
-
-  await visit('view=chain&chain=sales_to_production')
-  await expect(portsTab).toHaveCount(0)
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await visit(urlNode(purchaseNode))
-  await expect(graph).toHaveAttribute('data-graph-status', 'rendered')
+  await visit('&flow_port_node=retired-node')
+  await expect(page.getByText('未读到这个标准节点', { exact: true })).toBeVisible()
+  await dialog('标准节点').getByRole('button', { name: '关闭', exact: true }).click()
+  const search = page.getByRole('textbox', { name: '搜索标准节点' })
+  await search.fill('生成厂商采购单')
+  await search.press('Enter')
+  await page.getByRole('button', { name: /^查看 生成厂商采购单/u }).click()
+  await inspect('生成厂商采购单', '按厂商生成的已批准采购单')
+  await inspect('生成厂商采购单', '财务批准采购')
+  await expect(dialog('生成厂商采购单')).toContainText('批准数量冻结')
+  await expect(dialog('生成厂商采购单').locator('a, [role="link"]')).toHaveCount(0)
+  await expect(page).toHaveURL(({ searchParams }) => searchParams.get('library') === 'all' && searchParams.get('q') === '生成厂商采购单')
   await assertNoHorizontalOverflow(page)
 }
 
@@ -106,14 +64,15 @@ export function createDevBusinessChainNavigationScenarios({ assert, assertNoHori
     deviceScaleFactor: 2,
     verify: async (page) => {
       const flowViews = page.getByRole('tablist', { name: '流程视图', exact: true })
-      await expect(flowViews.getByRole('tab')).toHaveText(['订单全流程', '异常处理', '财务关联概览', '输入输出端口'])
+      await expect(flowViews.getByRole('tab')).toHaveText(['订单全流程', '异常处理', '财务关联概览'])
       const originalTabs = await flowViews.elementHandle()
       const financeTab = flowViews.getByRole('tab', { name: '财务关联概览', exact: true })
-      const roleSelect = page.getByRole('combobox', { name: '参与岗位', exact: true })
-      const exceptionSelect = page.getByRole('combobox', { name: '异常类型', exact: true })
+      const roleSelect = page.getByRole('button', { name: /^参与岗位：/u })
+      const exceptionSelect = page.getByRole('button', { name: /^异常类型：/u })
       await roleSelect.click()
-      await expect(roleSelect).not.toBeEditable()
-      await page.getByRole('option', { name: '工程', exact: true }).click()
+      await expect(roleSelect).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.getByRole('dialog', { name: '选择参与岗位' }).getByRole('combobox')).toHaveCount(0)
+      await page.getByRole('dialog', { name: '选择参与岗位' }).getByRole('button', { name: '工程', exact: true }).click()
       await expect(page).toHaveURL((url) => url.searchParams.get('flow_role') === 'engineering')
       await expect(page.locator('[data-chain-stage]')).toHaveCount(17)
       await financeTab.click()
@@ -127,19 +86,23 @@ export function createDevBusinessChainNavigationScenarios({ assert, assertNoHori
       await expect(roleSelect).toHaveCount(0)
       await expect(page.getByRole('button', { name: '关联筛选', exact: true })).toHaveCount(0)
       await exceptionSelect.click()
-      await expect(exceptionSelect).not.toBeEditable()
-      await expect(page.getByRole('option', { name: '首次来料不合格', exact: true })).toBeVisible()
-      await exceptionSelect.press('Escape')
+      await expect(exceptionSelect).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.getByRole('dialog', { name: '选择异常类型' }).getByRole('combobox')).toHaveCount(0)
+      await expect(page.getByRole('dialog', { name: '选择异常类型' }).getByRole('button', { name: '首次来料不合格', exact: true })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(exceptionSelect).toBeFocused()
       await flowViews.getByRole('tab', { name: '订单全流程', exact: true }).click()
       await expect(page).toHaveURL((url) => url.searchParams.get('flow_role') === 'engineering')
-      await page.locator('.erp-dev-fulfillment-guide__role-select .ant-select-clear').click()
+      await roleSelect.click()
+      await page.getByRole('dialog', { name: '选择参与岗位' }).getByRole('button', { name: '全部岗位', exact: true }).click()
       await expect(page).toHaveURL((url) => !url.searchParams.has('flow_role'))
 
       await page.goto(new URL('/__dev/status-flows?flow_tab=exceptions&flow_exception=purchase_rejection&flow_role=engineering&flow_exception_origin=incoming_quality&flow_decision=return_to_vendor', page.url()).href)
       const exceptionDetail = page.getByRole('region', { name: '流程详情', exact: true })
-      await expect(page.getByRole('button', { name: '按单核对', exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: '按单核对', exact: true })).toHaveCount(0)
       await expect(exceptionDetail.getByRole('heading', { name: '退厂', exact: true })).toBeVisible()
-      await expect(page.getByRole('combobox')).toHaveCount(1)
+      await expect(page.getByRole('combobox')).toHaveCount(0)
+      await expect(exceptionSelect).toHaveCount(1)
       await expect(exceptionDetail.getByText(/^(关联动作与规则|关联产品能力|数据与验证)$/u)).toHaveCount(0)
       await exceptionDetail.getByRole('button', { name: '采购登记退厂范围', exact: true }).click()
       const rules = exceptionDetail.locator('.erp-dev-fulfillment-guide__instructions').filter({
@@ -190,10 +153,10 @@ export function createDevBusinessChainNavigationScenarios({ assert, assertNoHori
       await assertNoHorizontalOverflow(page)
     },
   }, {
-    name: 'dev-fulfillment-ports-desktop',
+    name: 'dev-business-node-lookup-desktop',
     path: '/__dev/status-flows',
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 2,
-    verify: (page) => verifyFulfillmentPorts(page, { assert, assertNoHorizontalOverflow }),
+    verify: (page) => verifyNodeLookup(page, { assert, assertNoHorizontalOverflow }),
   }]
 }

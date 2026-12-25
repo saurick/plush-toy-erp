@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Alert, Button, Space, Tag, Typography } from 'antd'
+import { Alert, Space, Tag, Typography } from 'antd'
+import { useWorkbenchPagination } from '@/dev-workbench/config/devPagination.mjs'
 import WorkbenchRecordList from '../../../components/WorkbenchRecordList.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
@@ -11,10 +12,10 @@ import {
 } from '../../../config/devRetention.mjs'
 
 const { Text } = Typography
-export default function BackupRetentionPanel({ retention, stale, onOpenBackup }) {
+export default function BackupRetentionPanel({ retention, stale, selectedKey, onOpenBackup }) {
   const [environment, setEnvironment] = useState('demo')
-  const [page, setPage] = useState(1)
   const rows = retainedBackupRows(retention, environment)
+  const pagination = useWorkbenchPagination(rows.length, environment)
   const retentionUnverified = stale || retention?.status !== 'passed' ||
     Date.now() - Date.parse(retention.generatedAt) > 3 * 3600_000
   return (
@@ -43,26 +44,17 @@ export default function BackupRetentionPanel({ retention, stale, onOpenBackup })
                   { label: 'GitLab', value: 'gitlab' },
                 ]}
                 value={environment}
-                onChange={(value) => {
-                  setEnvironment(value)
-                  setPage(1)
-                }}
+                onChange={setEnvironment}
               />
             </WorkbenchToolbar>
           </>
         )}
-        scope={environment}
+        selectedKey={selectedKey}
         onOpen={onOpenBackup}
         actionLabel="核对恢复演练"
-        recordLabel={(row) => row.name}
         rowKey="id"
         dataSource={rows}
-        pagination={{
-            current: page,
-            pageSize: 7,
-            hideOnSinglePage: true,
-            onChange: setPage,
-          }}
+        pagination={pagination}
         scroll={{ x: 760 }}
         columns={[
             {
@@ -71,18 +63,9 @@ export default function BackupRetentionPanel({ retention, stale, onOpenBackup })
               render: (_, row) => (
                 <div>
                   <Space wrap size={6}>
-                    <Button type="link" onClick={(event) => onOpenBackup(row, event.currentTarget)}>{row.name}</Button><Text>{row.location}</Text>
+                    <span>{row.name}</span><Text>{row.location}</Text>
                   </Space>
-                  <details className="erp-dev-delivery-inline-details">
-                    <summary>备份详情</summary>
-                    <Text>{formatDeliveryBytes(row.sizeBytes)}</Text>
-                    {row.reasons.map((reason) => (
-                      <Text key={reason}>{reason}</Text>
-                    ))}
-                    {row.cleanedAt ? (
-                      <DevTimestamp value={row.cleanedAt} action="清理于" />
-                    ) : null}
-                  </details>
+                  <Text type="secondary">{formatDeliveryBytes(row.sizeBytes)}</Text>
                 </div>
               ),
             },
@@ -99,9 +82,10 @@ export default function BackupRetentionPanel({ retention, stale, onOpenBackup })
                   <Tag color={retentionUnverified ? 'default' : RETENTION_STATES[value]?.color}>
                     {RETENTION_STATES[value]?.label ?? '待核对'}
                   </Tag>
-                  {row.state === 'protected' ? (
+                  {row.reasons.length ? (
                     <Text type="secondary">{row.reasons.join('；')}</Text>
                   ) : null}
+                  {row.cleanedAt ? <DevTimestamp value={row.cleanedAt} action="清理于" /> : null}
                   {row.state === 'cleaned' ? (
                     <Text type="secondary">文件已清理，记录保留</Text>
                   ) : null}

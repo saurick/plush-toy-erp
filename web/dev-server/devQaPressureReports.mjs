@@ -510,6 +510,7 @@ export function readDevPressureReports(
     reports: valid.map(
       ({
         id: reportId,
+        candidate,
         profile,
         startedAt,
         completedAt,
@@ -520,6 +521,7 @@ export function readDevPressureReports(
         engineering,
       }) => ({
         id: reportId,
+        commit: candidate.commit,
         profile,
         startedAt,
         completedAt,

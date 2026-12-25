@@ -1,4 +1,4 @@
-import { Button } from 'antd'
+import { DevPageRefresh } from '../../components/DevPageHeader.jsx'
 import { WorkbenchFacts, WorkbenchSection, WorkbenchSurface, WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
 import CustomerConfigImpact from './CustomerConfigImpact.jsx'
 import { DryRunSummary } from './DryRunSummary.jsx'
@@ -15,7 +15,7 @@ export function ValidationPanel({
 
   return (
     <div className="erp-dev-customer-task">
-      <WorkbenchToolbar surface tools={<Button loading={dryRunState.status === 'loading'} onClick={onReload}>重读报告</Button>}>
+      <WorkbenchToolbar surface tools={<DevPageRefresh label="重读报告" loading={dryRunState.status === 'loading'} onClick={onReload} />}>
         <span role="heading" aria-level={2}><strong>配置预检与本地验证</strong></span>
         <WorkbenchFacts items={[
           { label: '工作区结构检查', value: `${checks.length} 项 · 阻塞 ${blocked} 项` },
@@ -25,10 +25,10 @@ export function ValidationPanel({
       </WorkbenchToolbar>
       <WorkbenchSurface className="erp-workbench-stack">
         <WorkbenchSection flat aria-label="配置预检与本地验证" data-dev-customer-view="本地验证">
-          <details open={blocked > 0 || undefined}>
-            <summary>配置校验明细 · 阻塞 {blocked} 项</summary>
+          <section>
+            <h3>配置校验明细 · 阻塞 {blocked} 项</h3>
             <PackageValidationChecks consoleSummary={packageConsoleSummary} />
-          </details>
+          </section>
           <section aria-label="样本试跑" className="erp-dev-customer-validation-item">
             <div className="erp-dev-customer-validation-row">
               <div>

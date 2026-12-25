@@ -52,7 +52,6 @@ test('only each exact implementation can import its own protected primitive', as
     ['Table', 'src/common/components/table/AppTable.jsx'],
     ['Pagination', 'src/common/components/pagination/AppPagination.jsx'],
     ['Modal', 'src/common/components/modal/AppModal.jsx'],
-    ['Drawer', 'src/common/components/drawer/AppDrawer.jsx'],
     ['Empty', 'src/common/components/empty/AppEmpty.jsx'],
     ['DatePicker', 'src/erp/components/business-list/BusinessDateInputs.jsx'],
     ['Tabs', 'src/common/components/navigation/SlidingTabs.jsx'],
@@ -65,6 +64,14 @@ test('only each exact implementation can import its own protected primitive', as
   }
 })
 
+test('no component including the shared panel may render an Ant Design drawer', async () => {
+  for (const file of ['src/common/components/layout/AppPanel.jsx', 'src/common/components/drawer/AppDrawer.jsx']) {
+    for (const source of ["import { Drawer as Panel } from 'antd'", "import Panel from 'antd/es/drawer'"]) {
+      assert((await boundaryMessages(source, file)).length > 0, file)
+    }
+  }
+})
+
 test('approved entries and unwrapped basic Ant Design controls remain available', async () => {
   assert.deepEqual(await boundaryMessages(`
     import Table from '@/common/components/table/AppTable'
@@ -72,7 +79,7 @@ test('approved entries and unwrapped basic Ant Design controls remain available'
     import Modal from '@/common/components/modal/AppModal'
     import Tabs from '@/common/components/navigation/SlidingTabs'
     import Select from '@/common/components/select/AppSelect'
-    import Drawer from '@/common/components/drawer/AppDrawer'
+    import AppPanel from '@/common/components/layout/AppPanel'
     import Empty from '@/common/components/empty/AppEmpty'
     import { DateInput, DateRangeFilter, DateTimeInput } from '@/erp/components/business-list/BusinessDateInputs.jsx'
     import { Button, Calendar, Input, Popover } from 'antd'
@@ -147,6 +154,57 @@ test('diagram entry owns its toolbar and the initial fit mode', async () => {
     'src/common/components/diagram/DiagramViewControls.jsx'), [])
 })
 
+test('custom diagram renderers declare their connection source or specialist purpose', async () => {
+  const viewer = "import { DiagramViewer as Graph } from '@/common/components/diagram/DiagramViewer.jsx'; "
+  for (const code of [
+    '<Graph renderer={Canvas} />',
+    'const props = {renderer: Canvas}; <Graph {...props} />',
+    'React.createElement(Graph, { renderer: Canvas })',
+    '<Graph renderer={Canvas} printSize={false} />',
+    '<Graph renderer={Canvas} diagramKind="flow" />',
+    '<Graph renderer={Canvas} connectionLegend={null} />',
+    '<Graph renderer={Canvas} connectionLegend={{nodes, edges: null}} />',
+    '<Graph renderer={Canvas} diagram={{ legend: " " }} />',
+    '<Graph renderer={Canvas} connectionLegend={{ edges, mode: "readonly" }} />',
+    'const props = {renderer: Canvas, graph: model}; <Graph {...props} graph={undefined} />',
+    'const Alias = Graph; React.createElement(Alias, { renderer: Canvas, connectionLegend: {} })',
+    '<Graph chart={chart} interactiveEdges={edges} />',
+  ]) assert((await boundaryMessages(viewer + code)).some(({ messageId }) => messageId === 'diagramLegend'), code)
+  for (const code of [
+    '<Graph renderer={Canvas} graph={model} />',
+    'const props = {renderer: Canvas}; <Graph {...props} connectionLegend={connections} />',
+    'React.createElement(Graph, { renderer: Canvas, diagramKind: "editor" })',
+    '<Graph renderer={Canvas} diagram={sequence} />',
+    '<Graph renderer={Canvas} printSize />',
+    '<Graph chart={chart} connectionLegend={{nodes, edges}} interactiveEdges={edges} />',
+    '<Unrelated renderer={Canvas} />',
+  ]) assert.deepEqual(await boundaryMessages(viewer + code), [], code)
+})
+
+test('选线绑定由共享组件维护，禁止直接渲染 Mermaid 或另建可点击 SVG 线段', async () => {
+  for (const code of [
+    'import diagram from "mermaid"',
+    'const source = "mermaid"; import(source)',
+    'import { ConnectionProvider as Bypass } from "@/common/components/diagram/DiagramConnections"; <Bypass />',
+    '<path d={route} onClick={select} />',
+    '<g role="button" onKeyDown={select}><path d={route} /></g>',
+    'const props = {onPointerDown: select}; <polyline {...props} />',
+    'const binding = {"data-graph-edge": key}; <g {...binding} />',
+    'React.createElement("line", {onClick: select})',
+    'import { createElement as h } from "react"; h("polyline", {onClick: select})',
+    'import { StaticConnectionPath as Line } from "@/common/components/diagram/DiagramConnections"; <Line onClick={select} />',
+    'const k = "data-graph-edge"; const props = { [k]: id }; <button {...props} />',
+    '<button data-connection-focus="lit" />',
+    '<g data-connection-action />',
+  ]) assert((await boundaryMessages(code)).some(({ messageId }) => ['diagramWire', 'diagram'].includes(messageId)), code)
+  for (const code of [
+    '<svg><path d={icon} /><line x1={0} x2={10} /></svg>',
+    '<g onClick={select}><rect /></g>',
+    '<ConnectionTarget edgeKey={key}><rect /><text>通过</text></ConnectionTarget>',
+    '<ConnectionPath edge={edge} d={route} />',
+  ]) assert.deepEqual(await boundaryMessages(code), [], code)
+})
+
 test('independent controls can share labels and prop names with the diagram viewer', async () => {
   for (const code of [
     '<button aria-label="适应全图" />',
@@ -174,4 +232,65 @@ test('native controls cannot bypass shared selection and overlay behavior', asyn
   assert.deepEqual(await boundaryMessages('const control = <dialog />', 'src/erp/components/SessionRecoveryDialog.jsx'), [])
   assert((await boundaryMessages('const control = <select />', 'src/erp/components/SessionRecoveryDialog.jsx')).length > 0)
   assert.deepEqual(await boundaryMessages("const fixture = document.createElement('dialog')", 'src/erp/components/ERPLayout.test.mjs'), [])
+})
+
+test('控制台的操作按钮不能伪装为链接，文档原文和章节地址仍可使用', async () => {
+  const workbench = 'src/dev-workbench/components/ReadingFixture.jsx'
+  for (const source of [
+    '<Button type="link">查看</Button>',
+    '<ToolbarButton variant="link" />',
+    '<DevReferenceLink buttonType={inline ? "link" : "default"} />',
+    'const mode = "link"; const props = { type: mode }; <Action {...props} />',
+    'createElement(Button, { type: "link" })',
+    '<a onClick={reset}>重置</a>',
+    '<a href="#" onClick={open}>查看</a>',
+  ]) {
+    const messages = await boundaryMessages(source, workbench)
+    assert(messages.some(({ messageId }) => messageId === 'linkAction'), source)
+  }
+  for (const source of [
+    '<ToolbarButton onClick={open}>查看</ToolbarButton>',
+    '<a href="#chapter" onClick={read}>下一节</a>',
+    '<Link to="/__dev/docs">文档首页</Link>',
+    '<EvidenceField type="link" />',
+  ]) assert.equal((await boundaryMessages(source, workbench)).length, 0, source)
+  assert.equal((await boundaryMessages('<Button type="link" />')).length, 0)
+})
+
+test('控制台独立操作沿用样例按钮，复合组件自管内嵌控件', async () => {
+  const workbench = 'src/dev-workbench/components/ToolbarFixture.jsx'
+  for (const source of [
+    '<WorkbenchToolbar tools={<Button>刷新</Button>} />',
+    '<WorkbenchToolbar><Space><ToolbarButton size="small" /></Space></WorkbenchToolbar>',
+    '<WorkbenchToolbar><ToolbarButton type="text" /></WorkbenchToolbar>',
+    'import { Button as Raw } from "antd"; <WorkbenchToolbar><Raw /></WorkbenchToolbar>',
+    'const props = { shape: "circle" }; <WorkbenchToolbar><ToolbarButton {...props} /></WorkbenchToolbar>',
+  ]) {
+    const messages = await boundaryMessages(source, workbench)
+    assert(messages.some(({ messageId }) => messageId === 'toolbarAction'), source)
+  }
+  for (const source of [
+    '<WorkbenchToolbar><ToolbarButton type="primary" loading /><ToolbarButton disabled /></WorkbenchToolbar>',
+    '<WorkbenchToolbar><Directory actions={<Button size="small" />} /></WorkbenchToolbar>',
+    '<WorkbenchToolbar><SearchInput /><Segmented /></WorkbenchToolbar>',
+  ]) assert.equal((await boundaryMessages(source, workbench)).length, 0, source)
+})
+
+test('控制台表格的表头、单元格和列渲染都不放工具栏按钮', async () => {
+  const file = 'src/dev-workbench/components/RecordFixture.jsx'
+  for (const source of [
+    '<tr><th><ToolbarButton>门禁</ToolbarButton></th></tr>',
+    '<td><Button onClick={open}>查看详情</Button></td>',
+    'const fields = [{ dataIndex: "name", render: () => <Button>详情</Button> }]',
+    'import { ToolbarButton as Action } from "@/common/components/ToolbarButton.jsx"; <td><Action /></td>',
+    '<Table columns={[{ render: () => <ToolbarButton /> }]} />',
+    'const cols = [{ title: "记录", render: () => <ToolbarButton /> }]',
+  ]) assert((await boundaryMessages(source, file)).some(({ messageId }) => messageId === 'tableAction'), source)
+  for (const source of [
+    '<Table onRow={onRow} columns={[{ dataIndex: "name" }]} />',
+    '<tr><td><a href="#source">原文</a></td></tr>',
+    '<td><Button aria-expanded={open} onClick={toggle} /></td>',
+    'fields.push({ title: "操作", render: (_, line) => <Button onClick={() => remove(line)}>移除</Button> })',
+    '<AppPanel extra={<ToolbarButton />}>说明</AppPanel>',
+  ]) assert.equal((await boundaryMessages(source, file)).length, 0, source)
 })

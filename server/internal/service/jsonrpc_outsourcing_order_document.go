@@ -77,6 +77,7 @@ func (d *jsonrpcDispatcher) handleOutsourcingOrderDocument(
 			return id, invalidParamResult(), nil
 		}
 		filter := biz.OutsourcingOrderFilter{
+			ContractKind:    getString(pm, "contract_kind"),
 			Keyword:         getString(pm, "keyword"),
 			SupplierID:      getInt(pm, "supplier_id", 0),
 			LifecycleStatus: getString(pm, "lifecycle_status"),

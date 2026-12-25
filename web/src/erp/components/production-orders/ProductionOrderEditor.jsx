@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react'
 import { Alert, Button, Form, Input, Space, Switch, Tag } from 'antd'
+import { PRODUCT_SKU_LABEL } from '../../utils/referenceSelectOptions.mjs'
 import DocumentStatusHistoryButton from '../business-list/DocumentStatusHistoryButton.jsx'
 import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
@@ -10,6 +11,7 @@ import useQuantityUnits from '../../hooks/useQuantityUnits.mjs'
 import Table from '@/common/components/table/AppTable'
 import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
 import BusinessCopyButton from '../business-list/BusinessCopyButton.jsx'
+import BusinessLineFields from '../business-list/BusinessLineFields.jsx'
 import BusinessGroupedLineItems from '../business-list/BusinessGroupedLineItems.jsx'
 import BusinessCompactFieldTable, {
   BusinessCompactFieldRow,
@@ -61,18 +63,18 @@ function ProductionMaterialRequirementsPanel({
     state === PRODUCTION_MATERIAL_REQUIREMENTS_STATE.READY
       ? {
           type: 'success',
-          message: '此处显示当前计划需求、领料额度及已过账数量。',
+          message: '物料需求按发布时的物料清单（BOM）生成。调整后请核对当前计划需求、领料额度及已过账数量。',
         }
       : state === PRODUCTION_MATERIAL_REQUIREMENTS_STATE.NOT_REQUIRED
         ? {
             type: 'info',
-            message: '该生产订单未关联 BOM，本单没有冻结的物料需求。',
+            message: '该生产订单未关联物料清单（BOM），本单没有冻结的物料需求。',
           }
         : {
             type: 'warning',
             message: '物料需求需要复核，暂不能领料。',
             description:
-              '请由计划人员核对订单明细的 BOM 版本与发布记录，确认需求完整后再办理领料。',
+              '请由计划人员核对订单明细的物料清单（BOM）版本与发布记录，确认需求完整后再办理领料。',
           }
 
   const columns = [
@@ -202,7 +204,16 @@ function ProductionMaterialRequirementsPanel({
   )
 }
 
-function RowReference({
+function RowReference({ field, ...props }) {
+  return (
+    <BusinessLineFields index={field.name} fields={['product_id', 'product_sku_id', 'unit_id', 'route_code']}>
+      {(line) => <ProductionLine {...props} field={field} watchedRow={line} />}
+    </BusinessLineFields>
+  )
+}
+
+function ProductionLine({
+  watchedRow,
   field,
   form,
   optionsByType,
@@ -215,7 +226,6 @@ function RowReference({
   onRemove,
 }) {
   const index = field.name
-  const watchedRow = Form.useWatch('items', form)?.[index] || {}
   const productID = watchedRow.product_id
   const skuID = watchedRow.product_sku_id
   const unitID = watchedRow.unit_id
@@ -294,7 +304,7 @@ function RowReference({
             }}
           />
         </Form.Item>,
-        <Form.Item name={[field.name, 'product_sku_id']} label="规格（可选）">
+        <Form.Item name={[field.name, 'product_sku_id']} label={`${PRODUCT_SKU_LABEL} · 选填`}>
           <ProductionOrderReferenceSelect
             referenceType="product_sku"
             disabled={
@@ -350,7 +360,7 @@ function RowReference({
         </div>,
         <Form.Item
           name={[field.name, 'bom_header_id']}
-          label="BOM 版本（可选）"
+          label="物料清单（BOM）版本（可选）"
         >
           <ProductionOrderReferenceSelect
             referenceType="active_bom"
@@ -359,7 +369,7 @@ function RowReference({
             }
             initialOptions={optionsByType.active_bom}
             filters={productID ? { product_id: productID } : {}}
-            placeholder={productID ? '选择生效 BOM' : '请先选择产品'}
+            placeholder={productID ? '选择生效的物料清单（BOM）' : '请先选择产品'}
           />
         </Form.Item>
 ]}
@@ -394,7 +404,7 @@ function RowReference({
           </Form.Item>
           <Form.Item
             name={[field.name, 'customer_inspection_required']}
-            label="客户验货"
+            label="入库前客户验货"
             valuePropName="checked"
           >
             <Switch
@@ -528,7 +538,7 @@ export default function ProductionOrderEditor({
                 <BusinessGroupedLineItems
                   title="生产明细"
                   headerActions={!readOnly && <BusinessLineItemsAddButton addLabel="添加生产明细" onAdd={() => appendProductionLine(add, fields.length)} />}
-                  description="发布后固定生产路线；客户验货仅在订单明确要求时开启，不能替代系统验收。"
+                  description="发布后固定生产路线。仅客户要求在入库前验货时开启此项。仅出货时验货的，在出货单按需发起。"
                   fields={fields}
                   form={form}
                   table={BusinessCompactFieldTable}
@@ -542,9 +552,9 @@ export default function ProductionOrderEditor({
                     columns: [
 { label: '销售订单行' },
 { label: '产品', required: true, width: '28%' },
-{ label: '规格' },
+{ label: PRODUCT_SKU_LABEL },
 { label: '计划数量 / 单位', required: true, width: 200 },
-{ label: 'BOM 版本' },
+{ label: '物料清单（BOM）版本' },
 { actions: true, label: '操作', width: 52 }
 ] }}
                 >

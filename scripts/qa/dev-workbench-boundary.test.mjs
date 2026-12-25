@@ -22,7 +22,7 @@ function listFiles(relativeDir) {
   });
 }
 
-test("效能工作台不提供来源文件清单或复制文件路径的操作", () => {
+test("研发控制台不提供来源文件清单或复制文件路径的操作", () => {
   for (const file of listFiles("web/src/dev-workbench")) {
     if (!/\.[jt]sx?$/u.test(file) || /\.test\./u.test(file)) continue;
     const source = read(file);
@@ -311,6 +311,7 @@ const businessSampleFormStateDependencies = [
   "components/business-list/BusinessEditorGroup.jsx",
   "hooks/useConfirmBlockedNavigation.js",
   "components/business-list/businessFormReadOnly.mjs",
+  "components/business-list/BusinessLineFields.jsx",
   "components/business-list/BusinessLineItemGroupContext.js",
   "components/business-list/useBusinessLineItemGroups.js",
   "components/business-list/BusinessLineItemGroupControls.jsx",
@@ -402,7 +403,11 @@ const allowedERPImportsByFile = new Map([
     "utils/referencePagination.mjs",
     "utils/unitQuantity.mjs",
   ])],
-  ["web/src/dev-workbench/pages/DevIntegrationPage.jsx", new Set(["utils/csvExport.mjs"])],
+  ["web/src/dev-workbench/pages/DevIntegrationPage.jsx", new Set([
+    "utils/csvExport.mjs",
+    "components/business-list/BusinessListLayout.jsx",
+    "components/business-list/RecordDetailLayout.jsx",
+  ])],
   ["web/src/dev-workbench/pages/DevPermissionRelationshipsPage.jsx", new Set(["utils/roleKeys.mjs"])],
   ["web/src/dev-workbench/components/DevUIDesignTaskFilterDemo.jsx", new Set([
     "utils/workflowTaskCalendar.mjs",
@@ -411,6 +416,10 @@ const allowedERPImportsByFile = new Map([
     "components/help/BusinessContextHelp",
     "components/production-orders/ProductionRouteHelp.jsx",
     "components/business-list/BusinessTextArea.jsx",
+  ])],
+  ["web/src/dev-workbench/components/DevAttachmentUploadExample.jsx", new Set([
+    "components/business-list/BusinessAttachmentPanelView.jsx",
+    "data/bom-example-images/materials.jpg?inline",
   ])],
   ["web/src/dev-workbench/components/DevProductImagePreviewExample.jsx", new Set([
     "components/media/BusinessImagePlaceholder.jsx",
@@ -425,6 +434,12 @@ const allowedERPImportsByFile = new Map([
     "components/ERPPageActions.jsx", "hooks/useBusinessPageContext.js",
   ])],
   ["web/src/dev-workbench/components/DevUIBusinessToolbarExample.jsx", toolbarSamplePresentationImports],
+  ["web/src/dev-workbench/components/DevUIStateExamples.jsx", new Set([
+    "components/business-list/BusinessDateInputs.jsx",
+    "components/business-list/BusinessTextArea.jsx",
+    "components/workflow/WorkflowTaskStepNavigation.jsx",
+    "utils/workflowTaskActionFlow.mjs",
+  ])],
   ["web/src/dev-workbench/components/DevUISingleControlExamples.jsx", new Set([
     "components/business-list/BusinessCopyButton.jsx",
     "utils/sourcePartySnapshots.mjs",
@@ -463,7 +478,6 @@ const allowedERPImportsByFile = new Map([
   ["web/src/dev-workbench/components/flow-state/TaskHandlingMatrix.jsx", new Set(["utils/roleKeys.mjs", "utils/workflowTaskActionFlow.mjs", "utils/workflowTaskActionContract.mjs"])],
   ["web/src/dev-workbench/components/flow-state/TaskHandlingFilters.jsx", new Set(["components/business-list/BusinessFilterPopoverContent.jsx"])],
   ["web/src/dev-workbench/components/flow-state/BusinessRelationFilters.jsx", new Set([
-    "components/business-list/BusinessFilterPopoverContent.jsx",
     "utils/workflowFulfillment.mjs",
   ])],
   ["web/src/dev-workbench/config/devFlowActionRules.mjs", new Set(["utils/workflowTaskActionFlow.mjs"])],
@@ -481,7 +495,6 @@ const allowedERPImportsByFile = new Map([
     "web/src/dev-workbench/components/DevUIPageStateExamples.jsx",
     new Set([
       "mobile/components/MobileTaskListContent.jsx",
-      "components/workflow/WorkflowTaskCard.jsx",
       "components/workflow/WorkflowTaskIdentity.jsx",
       "mobile/mobileRoleTasks.css",
     ]),
@@ -535,14 +548,6 @@ const allowedERPImportsByFile = new Map([
       "mobile/components/MobileFilterChoices.jsx",
       "mobile/components/MobileSubPage.jsx",
     ]),
-  ],
-  [
-    "web/src/dev-workbench/components/flow-state/BusinessChainInstanceView.jsx",
-    new Set(["utils/workflowBusinessChain.mjs", "utils/dashboardTaskDisplay.mjs"]),
-  ],
-  [
-    "web/src/dev-workbench/pages/devFlowViewContext.mjs",
-    new Set(["utils/workflowBusinessChain.mjs", "utils/workflowFulfillment.mjs"]),
   ],
   [
     "web/src/dev-workbench/components/flow-state/TaskFulfillmentGuide.jsx",
@@ -605,19 +610,30 @@ const allowedERPImportsByFile = new Map([
   ],
   ["web/src/dev-workbench/components/WorkbenchRecordList.jsx", new Set([
     "components/business-list/BusinessListLayout.jsx",
-    "components/business-list/BusinessDetailsModal.jsx",
   ])],
   ["web/src/dev-workbench/components/WorkbenchObject.jsx", new Set(["components/business-list/BusinessDetailsModal.jsx"])],
+  ["web/src/dev-workbench/components/DevChangeFiles.jsx", new Set(["components/business-list/BusinessDetailsModal.jsx"])],
+  ["web/src/dev-workbench/components/DevIntegrationDomainFilter.jsx", new Set(["components/business-list/BusinessFilterPopoverContent.jsx"])],
+  ["web/src/dev-workbench/components/flow-state/TaskFlowView.jsx", new Set(["utils/roleKeys.mjs"])],
+  ["web/src/dev-workbench/components/flow-state/TaskHandlingMatrix.test.mjs", new Set(["utils/roleKeys.mjs"])],
+  ["web/src/dev-workbench/config/devBpmn.mjs", new Set(["utils/roleKeys.mjs"])],
+  ["web/src/dev-workbench/config/devIntegrationOperations.mjs", new Set(["config/businessPageLineage.mjs", "config/businessModules.mjs"])],
+  ["web/src/dev-workbench/config/devTaskSwimlanes.mjs", new Set(["utils/roleKeys.mjs"])],
+  ["web/src/dev-workbench/pages/DevTaskHandlingPage.test.mjs", new Set(["utils/roleKeys.mjs"])],
+  ["web/src/dev-workbench/pages/customer-config/CustomerConfigRecord.jsx", new Set(["components/business-list/RecordDetailLayout.jsx"])],
+  ["web/src/dev-workbench/pages/delivery/migration/MigrationHistoryPanel.jsx", new Set(["components/business-list/BusinessListLayout.jsx"])],
   [
     "web/src/dev-workbench/pages/DevProductCoreChanges.jsx",
     new Set([
       "components/business-list/BusinessDateInputs.jsx",
       "components/business-list/BusinessListLayout.jsx",
       "components/business-list/BusinessListToolbarActions.jsx",
+      "components/business-list/BusinessTextArea.jsx",
       "components/business-list/ColumnOrderModal.jsx",
       "components/business-list/BusinessFormPage.jsx",
       "components/business-list/BusinessFormSection.jsx",
       "components/business-list/BusinessDetailsModal.jsx",
+      "components/business-list/RecordDetailLayout.jsx",
       "utils/moduleTableColumns.mjs",
     ]),
   ],
@@ -638,6 +654,7 @@ const allowedERPImportsByFile = new Map([
     "web/src/dev-workbench/pages/customer-config/AssetsPanel.jsx",
     new Set(["config/businessModules.mjs", "config/seedData.mjs"]),
   ],
+  ["web/src/dev-workbench/config/devPermissionReview.mjs", new Set(["utils/permissionMatrix.mjs"])],
   [
     "web/src/dev-workbench/config/devPermissionNavigation.test.mjs",
     new Set(["config/seedData.mjs", "utils/mobileRolePermissions.mjs"]),
@@ -652,22 +669,6 @@ const allowedERPImportsByFile = new Map([
       "utils/historyRecordCatalog.mjs",
       "utils/mobileRolePermissions.mjs",
     ]),
-  ],
-  [
-    "web/src/dev-workbench/components/flow-state/WorkflowView.jsx",
-    new Set([
-      "components/workflow/WorkflowTaskEventEntries.jsx",
-      "utils/workflowTaskEventPresentation.mjs",
-      "utils/workflowTaskBoard.mjs",
-    ]),
-  ],
-  [
-    "web/src/dev-workbench/components/flow-state/FlowTaskContext.jsx",
-    new Set(["utils/workflowTaskBoard.mjs"]),
-  ],
-  [
-    "web/src/dev-workbench/components/flow-state/RuntimeView.jsx",
-    new Set(["utils/workflowTaskBoard.mjs"]),
   ],
 ]);
 
@@ -712,6 +713,13 @@ test("finance role labels reuse a pure display helper with an explicit consumer 
   const source = read("web/src/erp/utils/roleKeys.mjs");
   assert.doesNotMatch(source, /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
   assert.equal([...source.matchAll(/(?:from\s+|import\s*(?:\(\s*)?)["']([^"']+)["']/gu)].length, 0);
+});
+
+test("permission review shares the formal sensitivity classifier without ERP operations", () => {
+  const adapter = "../../erp/utils/permissionMatrix.mjs";
+  assert.equal(isAllowedERPImport("web/src/dev-workbench/config/devPermissionReview.mjs", adapter), true);
+  assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", adapter), false);
+  assert.doesNotMatch(read("web/src/erp/utils/permissionMatrix.mjs"), /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
 });
 
 test("history navigation reuses source projection only in the permission navigation model", () => {
@@ -790,6 +798,42 @@ test("task handling projections keep pure classification helpers consumer scoped
   }
 });
 
+test("四类业务状态模拟只复用展示控件，场景数据不出当前样例", () => {
+  const file = "web/src/dev-workbench/components/DevUIStateExamples.jsx";
+  const source = read(file);
+  assert.deepEqual(listERPImports(source).sort(), [
+    "@/erp/components/business-list/BusinessDateInputs.jsx",
+    "@/erp/components/business-list/BusinessTextArea.jsx",
+    "@/erp/components/workflow/WorkflowTaskStepNavigation.jsx",
+    "@/erp/utils/workflowTaskActionFlow.mjs",
+  ]);
+  const model = read("web/src/dev-workbench/config/devControlSimulation.mjs");
+  assert.doesNotMatch(model, /^import\s/mu);
+  assert.doesNotMatch(source + model, /fetch\(|XMLHttpRequest|localStorage|sessionStorage|indexedDB|\/api\//u);
+  assert.equal(isAllowedERPImport(file, "@/erp/api/attachmentApi.mjs"), false);
+});
+
+test("附件演示只绑定本地数据源，不能调用正式附件接口", () => {
+  const file = "web/src/dev-workbench/components/DevAttachmentUploadExample.jsx";
+  const source = read(file);
+  assert.deepEqual(listERPImports(source), [
+    "@/erp/components/business-list/BusinessAttachmentPanelView.jsx",
+    "@/erp/data/bom-example-images/materials.jpg?inline",
+  ]);
+  assert.equal(isAllowedERPImport(file, "@/erp/data/bom-example-images/product.jpg"), false);
+  assert.doesNotMatch(source, /manual-acceptance-image|toDataURL|fillText/u);
+  assert.match(source, /import \{\s*BusinessAttachmentPanelView,\s*createUploadIssueItems,\s*UploadCancelledBeforeSend,?\s*\} from/u);
+  assert.match(source, /transport=\{transport\}/u);
+  assert.doesNotMatch(source, /fetch\(|XMLHttpRequest|localStorage|sessionStorage|\/api\//u);
+  assert.equal(isAllowedERPImport(file, "@/erp/api/attachmentApi.mjs"), false);
+  const panel = read("web/src/erp/components/business-list/BusinessAttachmentPanel.jsx");
+  assert.match(panel, /<BusinessAttachmentPanelView .*transport=\{attachmentApi\}/u);
+  const view = read("web/src/erp/components/business-list/BusinessAttachmentPanelView.jsx");
+  assert.doesNotMatch(view, /attachmentApi|\/api\//u);
+  assert.match(view, /<BusinessAttachmentThumbnail .*download=\{downloadBusinessAttachment\}/u);
+  assert.doesNotMatch(read("web/src/erp/components/business-list/BusinessAttachmentThumbnail.jsx"), /attachmentApi/u);
+});
+
 test("select value samples use only pure option builders, line renderers and image placeholders", () => {
   const sample = "web/src/dev-workbench/components/DevSelectValueExample.jsx";
   for (const module of selectValueSamplePresentationImports) {
@@ -817,7 +861,7 @@ test("flow explorer canvas stays independent of ERP internals", () => {
   assert.equal(isAllowedERPImport(canvas, "@/erp/components/business-list/BusinessTextArea.jsx"), false);
 });
 
-test("需求变更复用展示组件，列偏好和写入仍归工作台", () => {
+test("需求变更复用展示组件，列偏好和写入仍归控制台", () => {
   const file = "web/src/dev-workbench/pages/DevProductCoreChanges.jsx";
   const source = read(file);
   for (const specifier of listERPImports(source)) {
@@ -984,6 +1028,7 @@ function assertBusinessSamplePresentationGraph(readSource = read) {
     "web/src/common/components/navigation/useSlidingIndicator",
   ]);
   const samples = [
+    "web/src/dev-workbench/components/DevLineEntryPressure.jsx",
     "web/src/dev-workbench/components/DevUIBusinessExamples.jsx",
     "web/src/dev-workbench/components/DevUIEmptyExamples.jsx",
     "web/src/dev-workbench/components/DevUIInputExamples.jsx",
@@ -1192,13 +1237,13 @@ test("feedback sample modal dependencies remain presentation-only", () => {
 test("page state and pagination samples reuse the presentation task list without business I/O", () => {
   const allowed = new Set([
     "react", "antd", "@ant-design/icons", "./MobileTaskListSkeleton.jsx",
-    "./workflowTaskCopy.css", "../../components/workflow/workflowTaskCopy.css",
+    "./businessCard.css", "@/common/components/layout/BusinessCard.jsx",
     "../../components/workflow/workflowTaskIdentity.css",
   ]);
   for (const file of [
     "web/src/erp/mobile/components/MobileTaskListContent.jsx",
     "web/src/erp/mobile/components/MobileTaskListSkeleton.jsx",
-    "web/src/erp/components/workflow/WorkflowTaskCard.jsx",
+    "web/src/common/components/layout/BusinessCard.jsx",
   ]) {
     const source = read(file);
     for (const match of source.matchAll(/(?:from\s+|import\s*(?:\(\s*)?)["']([^"']+)["']/gu)) {
@@ -1330,7 +1375,7 @@ test("business chain reading context retains a closed presentation adapter", () 
   }
   for (const prefix of ["@/erp/", "../../erp/"]) {
     for (const module of ["utils/workflowBusinessChain.mjs", "utils/workflowFulfillment.mjs"]) {
-      assert.equal(isAllowedERPImport(file, `${prefix}${module}`), true);
+      assert.equal(isAllowedERPImport(file, `${prefix}${module}`), false);
       assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", `${prefix}${module}`), false);
     }
     for (const module of ["pages/PurchaseOrdersPage.jsx", "api/masterDataOrderApi.mjs", "config/businessModules.mjs", "config/commandCenter.mjs"]) {
@@ -1342,9 +1387,6 @@ test("business chain reading context retains a closed presentation adapter", () 
   const imports = [...source.matchAll(/(?:from\s+|import\s*(?:\(\s*)?)["']([^"']+)["']/gu)].map((match) => match[1]);
   assert.deepEqual(new Set(imports), new Set([
     "../../common/consts/workflowTaskDiscovery.generated.mjs",
-    "../../erp/utils/workflowBusinessChain.mjs",
-    "../../erp/utils/workflowFulfillment.mjs",
-    "../config/devFulfillmentPresentation.mjs",
     "./devFlowStateQuery.mjs",
   ]));
 });
@@ -1382,34 +1424,33 @@ test("dev workbench boundary: resolved imports preserve module and file scope", 
     ),
     false,
   );
-  const workflowFile =
-    "web/src/dev-workbench/components/flow-state/WorkflowView.jsx";
+  const definitionFile =
+    "web/src/dev-workbench/components/flow-state/RuntimeView.jsx";
   const entries = "components/workflow/WorkflowTaskEventEntries.jsx";
-  assert.equal(isAllowedERPImport(workflowFile, `@/erp/${entries}`), true);
-  assert.equal(isAllowedERPImport(workflowFile, "@/erp/components/workflow/WorkflowTaskEventTrail.jsx"), false);
-  assert.doesNotMatch(read(`web/src/erp/${entries}`), /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|JsonRpc)\b|\/api\//u);
+  assert.equal(isAllowedERPImport(definitionFile, `@/erp/${entries}`), false);
+  assert.equal(isAllowedERPImport(definitionFile, "@/erp/components/workflow/WorkflowTaskEventTrail.jsx"), false);
   for (const prefix of ["@/erp/", "../../../erp/"]) {
     assert.equal(
       isAllowedERPImport(
-        workflowFile,
+        definitionFile,
         `${prefix}utils/permissionCenterAccess.mjs`,
       ),
       true,
     );
     assert.equal(
-      isAllowedERPImport(workflowFile, `${prefix}utils/workflowTaskBoard.mjs`),
-      true,
+      isAllowedERPImport(definitionFile, `${prefix}utils/workflowTaskBoard.mjs`),
+      false,
     );
     assert.equal(
       isAllowedERPImport(
-        workflowFile,
+        definitionFile,
         `${prefix}utils/workflowTaskMutation.mjs`,
       ),
       false,
     );
     assert.equal(
       isAllowedERPImport(
-        workflowFile,
+        definitionFile,
         `${prefix}pages/PermissionCenterPage.jsx`,
       ),
       false,
@@ -1423,12 +1464,12 @@ test("dev workbench boundary: resolved imports preserve module and file scope", 
     false,
   );
   assert.equal(
-    isAllowedERPImport(workflowFile, "@/erp/config/seedData.mjs"),
+    isAllowedERPImport(definitionFile, "@/erp/config/seedData.mjs"),
     false,
   );
   assert.equal(
     isAllowedERPImport(
-      workflowFile,
+      definitionFile,
       "@/erp/../dev-workbench/utils/workflowTaskBoard.mjs",
     ),
     false,

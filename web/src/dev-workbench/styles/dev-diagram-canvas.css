@@ -27,6 +27,8 @@
   inline-size: var(--erp-figure-width, 0);
   block-size: var(--erp-figure-height, 0);
   overflow: clip;
+  /* 缩放图形按设备像素取整，裁切框仍保留小数位置，留出边缘笔画。 */
+  overflow-clip-margin: 1px;
 }
 
 .erp-dev-visualization__figure-sheet {
@@ -35,6 +37,11 @@
   inline-size: 52rem;
   transform: scale(var(--erp-figure-zoom, 1));
   transform-origin: top left;
+}
+
+/* 泳道图和决策需求图有自己的原始尺寸，横纵切换后以整图重新测量和导出。 */
+.erp-dev-visualization__figure:is([data-layout="swimlanes"], [data-layout="inline-swimlanes"], [data-layout="decision"]) .erp-dev-visualization__figure-sheet {
+  inline-size: max-content;
 }
 
 .erp-dev-visualization__figure-sheet > .erp-doc-diagram {
@@ -65,26 +72,26 @@
   inline-size: min(62.5rem, calc(100cqi - 18px));
 }
 
-.erp-dev-visualization__figure:fullscreen .erp-doc-diagram__exchange-footer > button {
-  display: none;
-}
-
 .erp-dev-visualization__figure[data-layout="inline"]:not(:fullscreen) {
   margin-block: 16px 24px;
 }
 
-.erp-dev-visualization__figure:is([data-layout="inline"], [data-layout="fluid"]):where(:not(:fullscreen)) .erp-dev-visualization__figure-viewport {
+.erp-dev-visualization__figure:is([data-layout="inline"], [data-layout="inline-swimlanes"], [data-layout="decision"], [data-layout="fluid"]):where(:not(:fullscreen)) .erp-dev-visualization__figure-viewport {
   --erp-figure-fit-height: none;
 
   block-size: auto;
+}
+
+.erp-dev-visualization__figure[data-layout="fluid"] .erp-connections__plot {
+  container-type: inline-size;
 }
 
 .erp-dev-visualization__figure[data-layout="fluid"] .erp-dev-visualization__figure-sheet {
   inline-size: calc(100cqi - 18px);
 }
 
-.erp-dev-visualization__figure[data-layout="example"] .erp-dev-visualization__figure-viewport {
-  block-size: 128px;
+.erp-dev-visualization__figure[data-layout="example"]:where(:not(:fullscreen)) .erp-dev-visualization__figure-viewport {
+  block-size: clamp(160px, 42cqi, 48dvh);
 }
 
 .erp-dev-visualization__figure[data-layout="example"] .erp-dev-visualization__figure-sheet {

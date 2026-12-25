@@ -4,11 +4,10 @@ import { expect } from 'playwright/test'
 import { DEV_DOCS_ROUTE, DEV_SECONDARY_NAV_ITEMS, DEV_WORKSPACE_NAV_ITEMS, DEV_VERSION_GUIDE_ROUTE } from '../../src/dev-workbench/config/devRoutes.mjs'
 import { RPC_CONTRACT_REVIEW_API } from '../../src/dev-workbench/config/devRPCContractReview.mjs'
 import { isWorkbenchImplementationLink } from '../../src/dev-workbench/pages/devDocsNavigation.mjs'
-import { erpPreviewExpectedConsoleErrors } from './devERPDesignPreviewScenarios.mjs'
+import { expectDefaultDesignSamples } from './devUIDesignNavigation.mjs'
 import { installMissingCoverage } from './devTestingOverviewAssertions.mjs'
 import { installPermissionRelationshipMock } from './permissionRelationshipScenarios.mjs'
 import { installDatabaseMigrationFixture } from './devDeliveryWorkspaceScenarios.mjs'
-import { styleRpcResult } from './rpcMockResult.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertDevDocsDirectorySpace, verifyDevDocsScopeHelp, verifyDevDocsSidebarResize } from './devDocsLayoutAssertions.mjs'
 import { verifyIntegrationArchitectureRoundTrip } from './devIntegrationArchitectureAssertions.mjs'
@@ -178,13 +177,58 @@ async function verifyFullscreenDirectoryDrilldown(page) {
 }
 
 async function showDocumentSearch(page, localSearch) {
-  // 正文就绪后才能判断当前章节是否已收起左栏。
   await page.locator('article.erp-dev-docs-markdown').waitFor()
   const searchPanel = page.getByRole('button', { name: '目录与搜索', exact: true })
-  if (await searchPanel.isVisible() && await searchPanel.getAttribute('aria-expanded') === 'false') {
-    await searchPanel.click()
-  }
+  await expect(searchPanel).toHaveCount(0)
   await localSearch.waitFor()
+}
+
+async function verifyChapterDirectory(page, assertNoHorizontalOverflow, capturePath) {
+  const original = page.url()
+  const viewport = page.viewportSize()
+  const skill = '.agents/skills/plush-chat-collaboration/SKILL.md'
+  const anchor = 'chat-preauthorization'
+  const link = new URL(DEV_DOCS_ROUTE, page.url())
+  link.searchParams.set('path', skill)
+  link.hash = anchor
+  await page.goto(link.href)
+  const currentDoc = page.locator('.erp-dev-docs-tree').locator(`[data-dev-doc-key="doc:${skill}"] [aria-current="true"]`)
+  const readerTools = page.locator('.erp-dev-docs-reader__toolbar--document')
+  const search = page.getByRole('textbox', { name: '搜索项目文档' })
+  // 原文链接使用英文别名，目录按实际标题标出当前章节。
+  const currentChapter = page.getByRole('navigation', { name: '文档章节' })
+    .getByRole('button', { name: '项目预授权', exact: true }).and(page.locator('[aria-current="location"]'))
+  const toggle = page.getByRole('button', { name: '目录与搜索', exact: true })
+  const divider = page.getByRole('slider', { name: '调整文档列表宽度' })
+  const checkDirectory = async () => {
+    await expect(toggle).toBeHidden()
+    await expect(search).toBeVisible()
+    await expect(divider).toBeVisible()
+    await expect(currentDoc).toBeInViewport()
+    await expect(currentChapter).toBeInViewport()
+    await expect(page.getByRole('heading', { name: /^项目预授权/u })).toBeInViewport()
+  }
+  const scope = readerTools.getByRole('radiogroup', { name: '阅读范围' })
+  await expect(scope.getByRole('radio', { name: '本节' })).toBeChecked()
+  await expect(readerTools.locator('.ant-btn-link')).toHaveCount(0)
+  await expect(page).toHaveURL(link.href)
+  await checkDirectory()
+  await page.screenshot({ path: capturePath })
+  await scope.getByText('全文', { exact: true }).click()
+  await expect(scope.getByRole('radio', { name: '全文' })).toBeChecked()
+  await checkDirectory()
+  await scope.getByText('本节', { exact: true }).click()
+  await expect(scope.getByRole('radio', { name: '本节' })).toBeChecked()
+  await checkDirectory()
+  await page.setViewportSize({ width: 1023, height: 900 })
+  await expect(toggle).toHaveCount(0)
+  await expect(divider).toBeHidden()
+  await expect(search).toBeVisible()
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await checkDirectory()
+  await assertNoHorizontalOverflow(page, '章节链接从窄屏回到宽屏')
+  await page.setViewportSize(viewport)
+  await page.goto(original)
 }
 
 async function verifyDocumentWorkspaceViews(page, assert, assertNoHorizontalOverflow) {
@@ -202,7 +246,7 @@ async function verifyDocumentWorkspaceViews(page, assert, assertNoHorizontalOver
   const localSearch = page.getByRole('textbox', { name: '搜索项目文档', exact: true })
   const globalSearch = header.getByRole('button', { name: '打开全局搜索', exact: true })
   const globalDialog = page.getByRole('dialog', { name: '全局搜索', exact: true })
-  const globalField = globalDialog.getByRole('searchbox', { name: '搜索工作台', exact: true })
+  const globalField = globalDialog.getByRole('searchbox', { name: '搜索控制台', exact: true })
   const selected = (tab) => tab.and(page.locator('[aria-selected=true]')).waitFor()
   const verifyHeader = () => header.evaluate((element) => {
     const measure = (node) => {
@@ -235,7 +279,7 @@ async function verifyDocumentWorkspaceViews(page, assert, assertNoHorizontalOver
     await globalField.fill('规则与事实')
     await globalDialog.getByRole('link', { name: '规则与事实', exact: true }).waitFor()
     // 单栏时来源被隐藏，仍应保留原来的检索词，收起后再次检查可见输入框。
-    await expect(page.locator('.erp-dev-docs-sidebar input[aria-label="搜索项目文档"]')).toHaveValue('可视化表达规范')
+    await expect(page.locator('.erp-dev-document-workspace__subnav input[aria-label="搜索项目文档"]')).toHaveValue('可视化表达规范')
     await page.keyboard.press('Escape')
     await globalDialog.waitFor({ state: 'hidden' })
     await expect(globalSearch).toBeFocused()
@@ -269,6 +313,10 @@ async function verifyDocumentWorkspaceViews(page, assert, assertNoHorizontalOver
   await selected(roles)
   await page.getByRole('heading', { name: '协作分工', exact: true }).waitFor()
   await roles.press('ArrowRight')
+  const rules = engineeringViews.getByRole('tab', { name: '项目规则', exact: true })
+  await selected(rules)
+  await page.getByRole('table', { name: '项目规则对照' }).waitFor()
+  await rules.press('ArrowRight')
   await selected(skills)
   assert.equal(new URL(page.url()).search, '')
   await project.click()
@@ -289,23 +337,28 @@ async function verifyDocumentWorkspaceViews(page, assert, assertNoHorizontalOver
   assert(await verifyHeader(), '进入可视化时同一页头、主导航与全局搜索按钮保持原位')
   const visualViews = page.getByRole('tablist', { name: '可视化内容' })
   const visualDirectory = visualViews.getByRole('tab', { name: '图形目录', exact: true })
-  const semantics = visualViews.getByRole('tab', { name: '语义与样式', exact: true })
-  const interactions = visualViews.getByRole('tab', { name: '交互示例', exact: true })
+  const semantics = visualViews.getByRole('tab', { name: '图例与交互', exact: true })
+  await expect(visualViews.getByRole('tab')).toHaveCount(3)
   await selected(visualDirectory)
   const formalSearch = page.getByRole('searchbox', { name: '搜索正式图形', exact: true })
   await formalSearch.fill('实体')
   await page.waitForURL((url) => url.searchParams.get('q') === '实体')
   await semantics.click()
   await page.waitForURL((url) => url.pathname === '/__dev/visualization' && url.searchParams.get('view') === 'semantics')
-  await expect(page.getByRole('region', { name: '连线规则', exact: true }).getByRole('img')).toHaveCount(9)
-  await interactions.click()
-  await page.waitForURL((url) => url.pathname === '/__dev/visualization' && url.searchParams.get('view') === 'interactions')
-  await page.getByRole('region', { name: '交互示例', exact: true }).waitFor()
+  const examples = page.getByRole('region', { name: '连线规则', exact: true }).locator('svg.erp-rule-example')
+  await expect(examples).toHaveCount(6)
+  await page.getByRole('radio', { name: '血缘与关联', exact: true }).locator('..').click()
+  await expect(examples).toHaveCount(3)
+  await expect(page.getByRole('button', { name: /^在查看器中打开/u })).toHaveCount(3)
   await selected(visualization)
-  await selected(interactions)
+  await selected(semantics)
   await expect(page.locator('.erp-dev-docs-sidebar')).toHaveCount(0)
   await page.goBack()
+  await selected(visualDirectory)
+  await expect(formalSearch).toHaveValue('实体')
+  await page.goForward()
   await selected(semantics)
+  await expect(examples).toHaveCount(3)
   await visualDirectory.click()
   await expect(formalSearch).toHaveValue('实体')
   await project.click()
@@ -375,7 +428,7 @@ async function verifyDevDocsDirectoryMap(page, assert, assertNoHorizontalOverflo
     await input.fill(keyword)
     await input.press('Enter')
   }
-  const ready = () => viewer.locator(':scope > .erp-markdown-mermaid__viewport').waitFor()
+  const ready = () => viewport.waitFor()
   const viewportLayout = () => viewport.evaluate((element) => {
     const box = element.getBoundingClientRect()
     const parent = element.closest('.erp-markdown-mermaid').getBoundingClientRect()
@@ -456,14 +509,11 @@ async function verifyDevDocsDirectoryMap(page, assert, assertNoHorizontalOverflo
   await expect(architectureHeading.locator('span')).toBeFocused()
   await expect(map.locator('header')).toContainText('“节点” · 1 篇')
   await expect(rows).toHaveCount(1)
-  const relationToggle = mapButton('节点与关系')
   const graphUrl = page.url()
-  await relationToggle.press('Enter')
   const relations = map.getByRole('table', { name: '目录图节点与关系' })
   await expect(relations.getByRole('row', { name: '架构 业务节点驱动规范', exact: true })).toBeVisible()
   await expect(relations).not.toContainText(selectedPath)
-  assert.equal(page.url(), graphUrl, '展开关系清单时保留目录图地址')
-  await relationToggle.press('Enter')
+  assert.equal(page.url(), graphUrl, '核对关系清单时保留目录图地址')
   await expect(inspection).toHaveText('')
   const documentNode = map.getByRole('button', { name: /^打开文档 业务节点驱动规范/u })
   await expect(documentNode).toHaveAttribute('aria-pressed', 'true')
@@ -602,7 +652,7 @@ export async function assertPlainDirectory(page, selector, assert, { minimumHeig
     return {
       text: node.textContent.trim(),
       current: node.matches('[aria-current]:not([aria-current="false"]), [aria-pressed="true"]'),
-      category: node.hasAttribute('aria-expanded'),
+      category: node.classList.contains('erp-directory-group__link'),
       border: ['Top', 'Right', 'Bottom', 'Left'].some((side) => parseFloat(style[`border${side}Width`]) > 0),
       shadow: style.boxShadow,
       decoration,
@@ -624,7 +674,7 @@ export async function assertPlainDirectory(page, selector, assert, { minimumHeig
   return rows
 }
 
-export async function assertDirectoryBranches(page, groupSelector, assert) {
+export async function assertDirectoryBranches(page, groupSelector, assert, collapsible = true) {
   const groups = page.locator(groupSelector)
   await groups.first().waitFor()
   const geometry = await groups.evaluateAll((nodes) => nodes.map((group) => {
@@ -635,13 +685,14 @@ export async function assertDirectoryBranches(page, groupSelector, assert) {
     return {
       title: heading.textContent.trim(),
       staticTitle: heading.matches('.erp-directory-group__label') && !heading.hasAttribute('aria-expanded'),
+      expanded: heading.matches('button[aria-expanded="true"]') && heading.getAttribute('aria-controls') === branch?.id,
       directBranch: Boolean(branch && branch.checkVisibility()),
       guideWidth: branch ? parseFloat(getComputedStyle(branch).borderInlineStartWidth) : 0,
       indent: row ? textStart(row) - textStart(heading) : 0,
     }
   }))
   for (const group of geometry) {
-    assert(group.staticTitle && group.directBranch, `${group.title}及子项直接可见`)
+    assert((collapsible ? group.expanded : group.staticTitle) && group.directBranch, `${group.title}及子项直接可见`)
     assert.equal(group.guideWidth, 1, `${group.title}下的层级线应为 1px`)
     assert(group.indent >= 12, `${group.title}的子项在标题右侧，实测 ${group.indent}px`)
   }
@@ -651,7 +702,8 @@ async function assertDevDocsTreeHierarchy(tree, assert) {
   const layout = await tree.evaluate((element) => {
     const titleStart = (node) => node.querySelector('.erp-dev-docs-tree__name, .erp-dev-docs-tree__doc-title').getBoundingClientRect().left
     const branches = [...element.querySelectorAll('.erp-directory-branch')].filter((group) => group.checkVisibility()).map((group) => {
-      const folder = group.previousElementSibling
+      const header = group.previousElementSibling
+      const folder = header.querySelector('[data-dev-doc-dir]') || header
       const childStarts = [...group.children].map(titleStart)
       return {
         path: folder.dataset.devDocDir,
@@ -696,6 +748,95 @@ execution: { status: 'missing', current: false, methods: [], registered: [] },
 export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizontalOverflow, outputDir, path }) {
   return [
     {
+      name: 'dev-document-wire-selection',
+      path: `${DEV_DOCS_ROUTE}?path=${encodeURIComponent('docs/architecture/产品款号物料清单边界评审.md')}`,
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+      verify: async (page) => {
+        const diagram = page.locator('article.erp-dev-docs-markdown .erp-markdown-mermaid')
+        await expect(diagram).toHaveAttribute('data-mermaid-status', 'rendered')
+        await waitForFiniteAnimations(page)
+        const legend = diagram.getByRole('complementary', { name: '画布图例' })
+        const wires = diagram.locator('path[data-graph-wire]')
+        const lit = diagram.locator('path[data-graph-wire][data-connection-focus="lit"]')
+        await page.screenshot({ path: path.join(outputDir, 'document-bom.png') })
+        await expect(legend).toBeVisible()
+        await expect(wires).toHaveCount(3)
+        await expect(diagram.locator('.erp-connections__hit')).toHaveCount(3)
+        const group = legend.getByRole('button', { name: '有向连接 3' })
+        await group.click()
+        await expect(lit).toHaveCount(3)
+        await group.press('ArrowRight')
+        await expect(legend).toContainText('产品共用资料 → 产品 SKU')
+        await expect(legend).toContainText('显式规格')
+        await group.press('Escape')
+        await expect(lit).toHaveCount(3)
+        await wires.first().press('ArrowRight')
+        await expect(lit).toBeFocused()
+        await expect(lit).toHaveCSS('outline-style', 'none')
+        await expect(lit).toHaveCSS('stroke-width', '3px')
+        await expect(legend).toContainText('按产品和版本管理')
+        await expect(diagram.locator('g.node[data-connection-focus="lit"]')).toHaveCount(2)
+        await diagram.screenshot({ path: path.join(outputDir, 'document-selected.png') })
+        await wires.nth(1).press('ArrowRight')
+        await expect(lit).toBeFocused()
+        await expect(legend).toContainText('BOM 工程版本 → 用料与损耗明细')
+        await legend.getByRole('button', { name: '清除', exact: true }).click()
+        await expect(lit).toHaveCount(0)
+        await assertNoHorizontalOverflow(page, '文档正文选线')
+        await diagram.getByText('显式规格', { exact: true }).click()
+        await expect(lit).toHaveCount(1)
+        await expect(legend).toContainText('产品共用资料 → 产品 SKU')
+        await diagram.locator('[data-diagram-layout-action="toggle"]').click()
+        await expect(diagram).toHaveAttribute('data-mermaid-direction', 'LR')
+        await expect(diagram).toHaveAttribute('data-mermaid-status', 'rendered')
+        await expect(lit).toHaveCount(1)
+        await diagram.locator('[data-diagram-fullscreen-action="open"]').click()
+        await expect(diagram).toHaveAttribute('data-mermaid-fullscreen', 'true')
+        await expect(diagram.getByRole('slider', { name: '调整图例宽度' })).toBeVisible()
+        const guide = diagram.getByRole('button', { name: '查看图形规范' })
+        await guide.click()
+        await expect(diagram.locator('.erp-diagram-notation:visible')).toBeInViewport({ ratio: 0.98 })
+        await guide.press('Escape')
+        await expect(guide).toHaveAttribute('aria-expanded', 'false')
+        await expect(diagram).toHaveAttribute('data-mermaid-fullscreen', 'true')
+        await group.press('ArrowRight')
+        await expect(legend).toContainText('按产品和版本管理')
+        await group.press('Escape')
+        await expect(diagram).toHaveAttribute('data-mermaid-fullscreen', 'true')
+        await group.press('Escape')
+        await expect(diagram).toHaveAttribute('data-mermaid-fullscreen', 'false')
+        const stateURL = new URL(DEV_DOCS_ROUTE, page.url())
+        stateURL.searchParams.set('path', 'docs/business/状态字典与生命周期索引.md')
+        await page.goto(stateURL.href)
+        await expect(diagram).toHaveAttribute('data-mermaid-status', 'rendered')
+        await expect(wires).toHaveCount(3)
+        const transition = legend.getByRole('button', { name: '状态转换 3' })
+        await transition.press('ArrowLeft')
+        await expect(legend).toContainText('已结清 → 已过账')
+        await expect(lit).toHaveCount(1)
+        const states = await diagram.locator('g.node').evaluateAll((groups) => groups.map((g) => g.dataset.graphNode))
+        assert.deepEqual(states.sort(), ['draft', 'posted', 'settled'])
+        await expect(diagram.locator('g.node[data-connection-focus="lit"]')).toHaveCount(2)
+        await diagram.screenshot({ path: path.join(outputDir, 'document-state.png') })
+        stateURL.searchParams.set('path', 'docs/architecture/状态工作流事实边界.md')
+        await page.goto(stateURL.href)
+        await expect(diagram).toHaveCount(2)
+        for (const figure of await diagram.all()) {
+          await expect(figure).toHaveAttribute('data-mermaid-status', 'rendered')
+          await expect(figure.locator('path[data-graph-wire]')).toHaveCount(await figure.locator('g.edgePaths path[data-edge]').count())
+        }
+        await diagram.first().locator('[data-line-kind="main"]').press('ArrowRight')
+        await expect(diagram.first().locator('path[data-graph-wire][data-connection-focus="lit"]')).toHaveCount(1)
+        await expect(diagram.last().locator('[data-connection-focus]')).toHaveCount(0)
+        await diagram.last().locator('[data-line-kind="main"]').press('ArrowLeft')
+        await expect(diagram.last().locator('path[data-graph-wire][data-connection-focus="lit"]')).toHaveCount(1)
+        await expect(diagram.first().locator('path[data-graph-wire][data-connection-focus="lit"]')).toHaveCount(1)
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await assertNoHorizontalOverflow(page, '同一文档多张图独立选线')
+      },
+    },
+    {
       name: 'dev-project-handbooks',
       path: DEV_DOCS_ROUTE,
       viewport: { width: 1440, height: 900 },
@@ -722,7 +863,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           await expect(reader.getByRole('heading', { level: 1, name: new RegExp(`^${title}`, 'u') })).toBeVisible()
 
           if (title === '管理员与实施手册') {
-            const fullText = page.getByRole('button', { name: '查看全文', exact: true })
+            const fullText = page.getByRole('radiogroup', { name: '阅读范围' }).getByText('全文', { exact: true })
             if (await fullText.isVisible()) await fullText.click()
             await expect(reader).toContainText('生成、重新生成和填入都不会改密')
           }
@@ -740,6 +881,8 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           await page.reload()
           await expect(page).toHaveURL(bookmark.href)
           await expect(reader.getByRole('heading', { name: section, exact: true })).toBeInViewport()
+          await expect(search).toBeVisible()
+          await expect(tree.locator(`${document} [aria-current="true"]`)).toBeInViewport()
           await expect(page.locator(`.erp-dev-docs-toc [data-dev-doc-heading-id="${headingId}"][aria-current="location"]`)).toBeVisible()
         }
       },
@@ -771,13 +914,14 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           zoom: node.firstElementChild.dataset.mermaidZoom,
         }))
         const captureDirectory = () => tree.evaluate((node) => ({
-          expanded: Array.from(node.querySelectorAll('[data-dev-doc-dir][aria-expanded="true"]'), (folder) => folder.dataset.devDocDir),
+          folders: Array.from(node.querySelectorAll('[data-dev-doc-dir]'), (folder) => folder.dataset.devDocDir),
           top: node.scrollTop,
         }))
 
         await expect(page.getByRole('button', { name: '核心文档', exact: true })).toHaveAttribute('aria-pressed', 'true')
         await page.getByRole('tab', { name: '目录图', exact: true }).click()
         await expect(graph).toHaveAttribute('data-mermaid-detailed', 'true')
+        await expect(page.locator('.erp-dev-document-workspace__subnav').getByRole('textbox', { name: '搜索项目文档' })).toBeVisible()
         await expect(viewport).toHaveCSS('background-image', /radial-gradient/u)
         await expect(page.getByRole('button', { name: '全部资料', exact: true })).toHaveAttribute('aria-pressed', 'true')
         await expect(folderNode('server')).toBeVisible()
@@ -788,23 +932,25 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await tree.evaluate((node) => { node.dataset.testDirectoryInstance = 'original' })
         await page.screenshot({ path: path.join(outputDir, 'directory-overview.png') })
 
+        const docsArrow = tree.getByRole('button', { name: '收起docs', exact: true })
+        const mapURL = page.url()
+        await docsArrow.click()
+        await expect(treeFolder(folder)).toBeHidden()
+        assert.equal(page.url(), mapURL, '文件夹箭头不切换目录图')
         await folderNode(folder).press('Enter')
         await expect(page).toHaveURL((url) => url.searchParams.get('folder') === folder)
         await expect(folderNode(folder)).toBeFocused()
         await expect(treeFolder(folder)).toHaveAttribute('aria-current', 'location')
-        await expect(treeFolder(folder)).toHaveAttribute('aria-expanded', 'true')
+        await expect(treeFolder(folder)).toBeVisible()
         await expect(folderNode('server')).toBeVisible()
         await expect(folderNode('docs/architecture')).toBeVisible()
         await expect(documentNode).toBeVisible()
         await expectDrawingFits(map, viewport, '.erp-markdown-mermaid__canvas > svg')
-        await map.getByRole('button', { name: '节点与关系', exact: true }).click()
         const relations = map.getByRole('table', { name: '目录图节点与关系', exact: true })
         const documentRelation = relations.getByRole('rowheader', { name: '文档阅读与维护规范', exact: true }).locator('..')
         await expect(documentRelation).toContainText(`${folder}/`)
         await expect(documentRelation).not.toContainText(documentPath)
-        await map.getByRole('button', { name: '节点与关系', exact: true }).click()
-        await sidebar.getByRole('button', { name: '目录操作', exact: true }).click()
-        await page.getByRole('menuitem', { name: '展开全部', exact: true }).click()
+        await expect(sidebar.getByRole('button', { name: '目录操作' })).toHaveCount(0)
         await page.getByRole('button', { name: '仅标题', exact: true }).click()
         await query.fill('文档阅读与维护规范')
         await query.press('Enter')
@@ -857,16 +1003,14 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           address.searchParams.set('path', width === 390 ? documentPath : 'server/README.md')
           await page.goto(address.href)
           const directoryToggle = page.getByRole('button', { name: '目录与搜索', exact: true })
-          await directoryToggle.waitFor()
-          await expect(directoryToggle).toHaveAttribute('aria-expanded', 'false')
-          await directoryToggle.click()
-          await expect(treeFolder(folder)).toHaveAttribute('aria-expanded', 'true')
+          await expect(directoryToggle).toHaveCount(0)
+          await expect(treeFolder(folder)).toBeVisible()
           await treeDocument.press('Enter')
           await expect(readingTitle).toBeVisible()
-          await expect(directoryToggle).toHaveAttribute('aria-expanded', 'false')
+          await expect(directoryToggle).toHaveCount(0)
           await page.goBack()
           await expect(treeDocument).toBeFocused()
-          await expect(directoryToggle).toHaveAttribute('aria-expanded', 'true')
+          await expect(directoryToggle).toHaveCount(0)
           await expect(page).toHaveURL((url) => url.searchParams.get('folder') === folder && url.searchParams.get('directory') === 'graph')
           await assertNoHorizontalOverflow(page, `${width}px 全局目录与原位返回`)
         }
@@ -905,8 +1049,8 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           await route.fulfill({ response, body: retained.join('\n') })
         })
         await page.reload()
-        await expect(page.getByText('当前工作台未收录此文档', { exact: true })).toBeVisible()
-        assert(removedFromCatalog, '从已打开的工作台清单中移除一个浏览器夹具条目')
+        await expect(page.getByText('当前控制台未收录此文档', { exact: true })).toBeVisible()
+        assert(removedFromCatalog, '从已打开的控制台清单中移除一个浏览器夹具条目')
         await page.goBack()
         await expect(page).toHaveURL((url) => url.searchParams.get('group') === '工程' && url.searchParams.get('directory') === 'graph')
         await expect(directory.getByText('原目录节点已不可用', { exact: true })).toBeVisible()
@@ -935,12 +1079,12 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await expect(page).toHaveURL((url) => url.pathname === '/__dev/visualization' && !url.searchParams.has('figure'))
         assert(removedFigureSource, '打开原文章节后仅在隔离浏览器中让原专题图源锚点失效')
         await expect(page.getByText('原专题图已不可用', { exact: true })).toBeVisible()
-        await expect(page.getByRole('table', { name: '正式工作台图形目录', exact: true })).toBeVisible()
+        await expect(page.getByRole('table', { name: '正式控制台图形目录', exact: true })).toBeVisible()
         await page.screenshot({ path: path.join(outputDir, '07-stale-figure-catalog.png') })
         await page.unroute(originalFigure)
 
         await page.goto(new URL('/__dev/docs?path=docs%2Farchitecture%2Fold-note.md', page.url()).href)
-        await expect(page.getByText('当前工作台未收录此文档', { exact: true })).toBeVisible()
+        await expect(page.getByText('当前控制台未收录此文档', { exact: true })).toBeVisible()
         await page.getByRole('link', { name: '文档首页', exact: true }).click()
         await expect(page).toHaveURL((url) => url.searchParams.get('path') === 'docs/README.md')
 
@@ -1103,9 +1247,12 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await verifyArchitectureExchange(fullArchitecture, { interactive: true, layout: 'narrow' })
         await assertNoHorizontalOverflow(page, '320px 六层职责专题图')
         await page.setViewportSize({ width: 390, height: 640 })
-        await integration.getByRole('button', { name: '场景说明', exact: true }).click()
+        await expect(integration.getByRole('button', { name: '场景说明', exact: true })).toHaveCount(0)
+        await expect(scenario).toBeVisible()
         const qmsSource = scenario.getByRole('link', { name: '来源 · 接入任务与责任', exact: true })
+        await qmsSource.scrollIntoViewIfNeeded()
         await expect(qmsSource).toBeInViewport()
+        await expect(page.locator('.erp-dev-reference')).toHaveCount(0)
         const qmsSourceTop = await page.evaluate(() => window.scrollY)
         assert(qmsSourceTop > 0, '从窄屏下方场景的源链接发起回程')
         await qmsSource.press('Enter')
@@ -1117,7 +1264,10 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await expect(adapter).toHaveAttribute('aria-pressed', 'true')
         await expect(bPassed).toBeChecked()
         await expect(layer).toHaveAttribute('aria-pressed', 'true')
-        await page.getByRole('button', { name: '打开工作台导航', exact: true }).click()
+        await page.goBack()
+        await expect(page.getByRole('link', { name: 'ERP 六层职责图', exact: true })).toBeFocused()
+        await expect(page.getByRole('searchbox', { name: '搜索正式图形' })).toHaveValue('系统各层负责什么')
+        await page.getByRole('button', { name: '打开控制台导航', exact: true }).click()
         const navigation = page.getByRole('dialog', { name: '开发页面导航', exact: true })
         const navItem = navigation.getByRole('link', { name: '文档与规范', exact: true })
         await expect(navItem).toHaveAttribute('aria-current', 'page')
@@ -1194,7 +1344,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         const readContract = async () => {
           await method.click()
           await expect(page).toHaveURL((url) => url.searchParams.get('rpc') === 'operational_fact.create_payable_from_purchase_receipt')
-          await expect(contract.getByText('operational_fact / create_payable_from_purchase_receipt', { exact: true })).toBeVisible()
+          await expect(contract.getByText('operational_fact.create_payable_from_purchase_receipt', { exact: true })).toBeVisible()
         }
         const enlarge = graph.getByRole('button', { name: /^放大/u })
         for (let step = 0; step < 6; step += 1) {
@@ -1221,6 +1371,8 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
 
         const readSource = async (source, documentPath, headingId, returnLabel) => {
           await source.click()
+          await expect(page.locator('.erp-dev-reference')).toBeVisible()
+          await expect(page.locator('.erp-dev-reference .erp-dev-docs-sidebar, .erp-dev-reference .erp-dev-page-header')).toHaveCount(0)
           await expect(page).toHaveURL((url) => url.searchParams.get('path') === documentPath && decodeURIComponent(url.hash) === `#${headingId}`)
           await expect(page.locator(`[data-markdown-anchor][id=${JSON.stringify(headingId)}]`).first()).toBeAttached()
           const back = page.getByRole('button', { name: returnLabel, exact: true })
@@ -1228,17 +1380,23 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           await page.goBack()
           await expect(source).toBeFocused()
         }
-        await visit('/__dev/quality-gates?view=governance&guide=review')
+        await visit('/__dev/quality-gates?view=governance&filter=all&guide=review')
+        await expect(page).toHaveURL(/filter=all&guide=flows/u)
         await expect(page.getByRole('heading', { name: '质量门禁', exact: true })).toBeFocused()
-        await readSource(page.getByRole('link', { name: '自动化测试策略', exact: true }), 'docs/engineering/testing/自动化测试策略.md', '验证层级-t0-t8', '返回 证据与结论')
-        await expect(page).toHaveURL(/guide=review/u)
-
+        const references = page.getByRole('navigation', { name: '执行流程参考文档' })
+        for (const [name, path, anchor] of [
+          ['自动化测试策略', 'docs/engineering/testing/自动化测试策略.md', '验证层级-t0-t8'],
+          ['门禁选择与完整检查', 'scripts/qa/README.md', '门禁选择与完整检查'],
+          ['发布门禁', 'docs/engineering/发布门禁.md', '分层门禁'],
+        ]) {
+          await readSource(references.getByRole('link', { name, exact: true }), path, anchor, '返回 执行流程')
+          await expect(page).toHaveURL(/filter=all&guide=flows/u)
+        }
       },
     },
     {
       name: 'dev-workbench-all-page-menus',
       path: '/__dev',
-      expectedConsoleErrorPatterns: erpPreviewExpectedConsoleErrors,
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       beforeNavigate: async (page) => {
@@ -1258,7 +1416,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
             await directory.getByRole('navigation', { name: 'Skill 条目', exact: true }).getByRole('button').first().waitFor()
           }
           if (route === '/__dev/docs') await page.locator('.erp-dev-docs-tree__doc').first().waitFor()
-          if (route === '/__dev/ui-design') await page.frameLocator('iframe.erp-dev-erp-design-frame').locator('#root[data-erp-path]').waitFor({ state: 'attached' })
+          if (route === '/__dev/ui-design') await expectDefaultDesignSamples(page)
           const links = await page.locator('a[href]:visible').evaluateAll((nodes) => nodes.map((link) => link.getAttribute('href')))
           assert.deepEqual(links.filter(isWorkbenchImplementationLink), [], `${label}不提供仓库文件或补丁查阅入口`)
           assert.equal(await page.locator('.erp-markdown-mermaid__source, .erp-doc-diagram--invalid pre').count(), 0, `${label}图形失败不回显定义`)
@@ -1318,7 +1476,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await searchResult(spec).click()
         await waitForDocument(spec)
         await clearSearch.click()
-        await directory.locator(`[data-dev-doc-dir="${designDirectory}"][aria-expanded="true"]`).waitFor()
+        await directory.locator(`[data-dev-doc-dir="${designDirectory}"]`).waitFor()
         await directory.locator(`[data-dev-doc-key="doc:${rationale}"] .erp-dev-docs-tree__doc`).click()
         await waitForDocument(rationale)
         await page.goBack()
@@ -1341,13 +1499,13 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await expect.poll(() => page.locator('.erp-dev-docs-markdown').evaluate((body) => body.scrollTop)).toBeLessThanOrEqual(1)
 
         await page.setViewportSize({ width: 390, height: 844 })
-        await page.getByRole('button', { name: '目录与搜索', exact: true, expanded: false }).click()
+        await directory.waitFor()
         const controlGap = await controls.evaluate((element) => {
           const inputBottom = element.querySelector('.erp-dev-docs-search').getBoundingClientRect().bottom
           const filtersTop = element.querySelector('[aria-label="项目文档搜索方式"]').closest('fieldset').getBoundingClientRect().top
           return filtersTop - inputBottom
         })
-        assert(controlGap >= 0 && controlGap <= 12, `窄屏搜索范围紧接搜索框，实测间距 ${controlGap}px`)
+        assert(controlGap >= 0 && controlGap <= 12, `窄屏搜索方式紧接搜索框，实测间距 ${controlGap}px`)
         await assertNoHorizontalOverflow(page, '统一文档目录窄屏查阅')
         await expect(page.getByRole('button', { name: /更多文档操作|复制路径/u })).toHaveCount(0)
         await expect(page.getByRole('dialog', { name: '请手动复制文档路径' })).toHaveCount(0)
@@ -1356,11 +1514,11 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
     },
     {
       name: 'dev-workbench-document-and-guide-menus',
-      // 全文模式同时显示文档树和正文，章节专注模式会主动收起文档树。
       path: '/__dev/docs?path=server%2FREADME.md&focus=full',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       verify: async (page) => {
+        await verifyChapterDirectory(page, assertNoHorizontalOverflow, path.join(outputDir, 'skill-chapter-directory.png'))
         const toc = page.getByRole('navigation', { name: '文档章节', exact: true })
         const directory = page.locator('.erp-dev-docs-tree')
         const directoryRegion = page.getByRole('region', { name: '文档目录', exact: true })
@@ -1368,72 +1526,66 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         const serverBranch = directory.locator('[data-dev-doc-dir="server"]')
         const docsBranch = directory.locator('[data-dev-doc-dir="docs"]')
         await directory.locator('[aria-current="true"]').waitFor()
-        assert.equal(await serverBranch.getAttribute('aria-expanded'), 'true')
-        await expect(docsBranch).toHaveAttribute('aria-expanded', 'true')
+        await expect(serverBranch).toBeVisible()
+        await expect(docsBranch).toBeVisible()
         await expect(docsBranch.locator('.erp-dev-docs-tree__name')).toHaveText('docs/ · 项目文档')
         const architectureBranch = directory.locator('[data-dev-doc-dir="docs/architecture"]')
         await expect(architectureBranch.locator('.erp-dev-docs-tree__name')).toHaveText('architecture/ · 架构与领域边界')
-        await expect(architectureBranch).toHaveAttribute('aria-expanded', 'false')
+        await expect(architectureBranch).toBeVisible()
         const chapter = toc.getByRole('button', { name: '快速开始', exact: true })
         const startup = toc.getByRole('button', { name: '如何判断启动成功', exact: true })
         await chapter.waitFor()
-        if (await chapter.getAttribute('aria-expanded') === 'false') await chapter.click()
         await startup.waitFor()
-        await toc.getByRole('button', { name: '本章开头 · 快速开始', exact: true }).click()
+        await chapter.click()
         await page.waitForURL((url) => decodeURIComponent(url.hash) === '#快速开始')
         await startup.click()
         await page.waitForURL((url) => decodeURIComponent(url.hash) === '#如何判断启动成功')
         await startup.and(toc.locator('[aria-current="location"]')).waitFor()
         const body = page.locator('.erp-dev-docs-markdown')
-        const top = await body.evaluate((element) => element.scrollTop)
+        assert((await body.evaluate((element) => element.scrollTop)) > 0)
         const urlAtSection = page.url()
-        await chapter.press('Enter')
-        await startup.waitFor({ state: 'hidden' })
-        assert.equal(await chapter.getAttribute('aria-expanded'), 'false')
-        assert.equal(await chapter.getAttribute('aria-current'), 'location')
+        await expect(directoryActions).toHaveCount(0)
+        const collapse = directoryRegion.getByRole('button', { name: '全部收起', exact: true })
+        const expand = directoryRegion.getByRole('button', { name: '全部展开', exact: true })
+        const beforeFold = await body.evaluate((node) => node.scrollTop)
+        await collapse.press('Enter')
+        await expect(expand).toBeFocused()
+        await expect(architectureBranch).toBeHidden()
+        await expect(serverBranch).toHaveAttribute('aria-current', 'location')
+        await expect(directory.locator('[aria-expanded="true"]')).toHaveCount(0)
+        await docsBranch.press('Space')
+        await expect(architectureBranch).toBeVisible()
+        await expect(architectureBranch).toHaveAttribute('aria-expanded', 'false')
+        await expect(serverBranch).toHaveAttribute('aria-expanded', 'false')
+        await expand.click()
+        await expect(directory.locator('.erp-dev-docs-tree__doc[aria-current="true"]')).toBeInViewport()
+        await toc.getByRole('button', { name: '全部收起', exact: true }).click()
+        await expect(startup).toBeHidden()
+        await expect(chapter).toBeVisible()
         assert.equal(page.url(), urlAtSection)
-        assert(Math.abs(await body.evaluate((element) => element.scrollTop) - top) <= 1, '收起章节不移动正文')
-        await chapter.press('Space')
+        assert.equal(await body.evaluate((node) => node.scrollTop), beforeFold, '目录开合不改变正文位置')
+        await toc.getByRole('button', { name: '展开快速开始', exact: true }).click()
+        await expect(startup).toBeVisible()
+        await expect(startup).toHaveAttribute('aria-current', 'location')
+        await page.reload()
         await startup.and(toc.locator('[aria-current="location"]')).waitFor()
-        await directoryActions.press('Enter')
-        await page.getByRole('menuitem', { name: '收起全部', exact: true }).click()
-        assert.equal(await serverBranch.getAttribute('aria-expanded'), 'false')
-        assert.equal(await serverBranch.getAttribute('aria-current'), 'location')
+        await expect(serverBranch).toBeVisible()
+        await expect(docsBranch).toBeVisible()
         assert.equal(page.url(), urlAtSection)
-        await page.reload()
-        await startup.and(toc.locator('[aria-current="location"]')).waitFor()
-        await expect(docsBranch).toHaveAttribute('aria-expanded', 'false')
-        await docsBranch.press('Enter')
-        assert.equal(await docsBranch.getAttribute('aria-expanded'), 'true')
-        await page.reload()
-        await startup.and(toc.locator('[aria-current="location"]')).waitFor()
-        assert.equal(await serverBranch.getAttribute('aria-expanded'), 'true', '深链接打开当前文档的祖先')
-        assert.equal(await docsBranch.getAttribute('aria-expanded'), 'true', '刷新保留主动展开偏好')
-        await page.goto(new URL('/__dev/docs?path=docs%2FREADME.md', page.url()).href)
-        await toc.locator('.erp-directory-header').getByText('章节目录', { exact: true }).filter({ visible: true }).waitFor()
-        assert.equal(await toc.getByRole('button', { name: /^(收起|展开)全部$/u }).count(), 0, '一级目录显示共用标题栏和章节链接')
-        await docsBranch.press('Enter')
-        await expect(docsBranch).toHaveAttribute('aria-expanded', 'false')
-        await page.reload()
-        await expect(docsBranch).toHaveAttribute('aria-expanded', 'false')
-
+        await expect(toc.getByRole('button', { name: '全部收起', exact: true })).toBeVisible()
         await assertPlainDirectory(page, '.erp-dev-docs-tree .erp-directory-item', assert)
         await directoryRegion.locator('.erp-directory-header').getByText('文档目录', { exact: true }).waitFor()
-        await directoryActions.click()
-        await page.getByRole('menuitem', { name: '展开全部', exact: true }).click()
         assert.equal(await directory.locator('[aria-expanded="false"]').count(), 0)
         const viewport = page.viewportSize()
         await assertDevDocsTreeHierarchy(directory, assert)
         await page.setViewportSize({ width: 390, height: 844 })
-        await page.getByRole('button', { name: '目录与搜索', exact: true, expanded: false }).click()
+        await directory.waitFor()
         await assertDevDocsTreeHierarchy(directory, assert)
-        await assertNoHorizontalOverflow(page, '文档树窄屏展开')
+        await assertNoHorizontalOverflow(page, '文档树窄屏常显')
         await page.setViewportSize(viewport)
         await assertDevDocsTreeHierarchy(directory, assert)
-        await directoryActions.click()
-        await page.getByRole('menuitem', { name: '收起全部', exact: true }).click()
         const search = page.getByRole('textbox', { name: '搜索项目文档' })
-        await search.fill('工作台')
+        await search.fill('控制台')
         await search.press('Enter')
         const result = page.locator('.erp-dev-docs-list__open').first()
         await result.waitFor()
@@ -1505,7 +1657,12 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         })
         await guide.locator('[aria-current="location"]').filter({ hasText: 'Job 并行、汇总与等待' }).waitFor()
         assert(await guideTitle.isVisible(), '正文和同章目录持续可见')
-        assert.equal(await guide.locator('[aria-expanded]').count(), 0)
+        await guide.getByRole('button', { name: '全部收起', exact: true }).click()
+        await expect(guideSection).toBeHidden()
+        await expect(guide.locator('button[aria-expanded="false"][aria-current="location"]')).toHaveCount(1)
+        await guide.getByRole('button', { name: '全部展开', exact: true }).click()
+        await expect(guideSection).toBeInViewport()
+        await expect(guideSection).toHaveAttribute('aria-current', 'location')
         await page.reload()
         await guideSection.waitFor()
         assert.equal(new URL(page.url()).hash, '#dev-version-guide-ci-parallel')
@@ -1547,7 +1704,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           ['/__dev/permission-relationships?tab=access', '业务能力'],
         ]
         await page.goto(new URL('/__dev/visualization', origin).href)
-        const figures = page.getByRole('table', { name: '正式工作台图形目录', exact: true })
+        const figures = page.getByRole('table', { name: '正式控制台图形目录', exact: true })
         await expect(figures.getByRole('rowheader', { name: '系统各层负责什么', exact: true })).toBeVisible()
         await assertNoHorizontalOverflow(page, '正式图形目录')
         for (const [route, label] of [...grouped, ...flat]) {
@@ -1572,13 +1729,16 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           if (grouped.some(([, name]) => name === label)) {
             const groups = `${selector} .erp-directory-group`
             await assertDirectoryBranches(page, groups, assert)
+            await directory.getByRole('button', { name: '全部收起', exact: true }).click()
+            await expect(directory.locator('.erp-directory-branch:visible')).toHaveCount(0)
+            await directory.getByRole('button', { name: '全部展开', exact: true }).click()
             await page.setViewportSize({ width: 390, height: 844 })
             if (projectRelationships) await page.getByRole('button', { name: '目录', exact: true }).click()
             await assertDirectoryBranches(page, groups, assert)
             await assertNoHorizontalOverflow(page, label)
             await page.setViewportSize({ width: 1440, height: 900 })
           } else {
-            assert.equal(await directory.getByRole('button', { name: /^(展开|收起)全部$/u }).count(), 0)
+            assert.equal(await directory.getByRole('button', { name: /^全部(展开|收起)$/u }).count(), 0)
             const gap = await directory.locator('.erp-directory-list').evaluate((list) => getComputedStyle(list).rowGap)
             assert.equal(gap, '2px', `${label}使用统一条目间距`)
           }
@@ -1601,43 +1761,20 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
       beforeNavigate: async (page) => {
         await installPermissionRelationshipMock(page)
         await page.route(`**${RPC_CONTRACT_REVIEW_API}?*`, (route) => route.fulfill({ json: reviewFixture() }))
-        await page.route('**/rpc/workflow', (route) => {
-          const body = route.request().postDataJSON()
-          if (body.method !== 'list_tasks') return route.fallback()
-          const tasks = ['样例任务甲', '样例任务乙与较长的来源说明'].map((task_name, index) => ({
-            id: 901 + index,
-            task_name,
-            task_code: `DEMO-MENU-${index}`,
-            source_no: `DEMO-SOURCE-${index}`,
-            task_status_key: 'ready',
-            owner_role_key: 'sales',
-          }))
-          return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: styleRpcResult({ tasks, total: tasks.length, limit: body.params.limit, offset: body.params.offset }) } })
-        })
       },
       verify: async (page) => {
-        await page.getByRole('button', { name: '搜索定义', exact: true }).click()
-        const searchPanel = page.getByRole('dialog', { name: '搜索定义' })
-        const search = searchPanel.getByRole('textbox')
-        await search.fill('销售')
-        await search.press('Enter')
-        await assertPlainDirectory(page, '.erp-dev-flow-search-groups button', assert)
-        await assertDirectoryBranches(page, '.erp-dev-flow-search-groups .erp-directory-group', assert)
-        await page.locator('.erp-dev-flow-search-groups .erp-directory-branch .erp-directory-item').first().click()
-        await searchPanel.waitFor({ state: 'hidden' })
+        await page.locator('#dev-flow-state-select').click()
+        const objects = page.getByRole('dialog', { name: '选择状态对象', exact: true })
+        await objects.getByRole('searchbox', { name: '搜索对象名称或技术键' }).fill('source.sales_order')
+        await objects.getByRole('button', { name: '销售订单', exact: true }).click()
+        await expect(objects).toBeHidden()
+        await expect(page.locator('[data-selected-flow="source.sales_order"]')).toBeVisible()
 
         await page.setViewportSize({ width: 1280, height: 800 })
-        await page.goto(new URL('/__dev/status-flows', page.url()).href)
-        await page.getByRole('button', { name: '按单核对', exact: true }).click()
-        await page.locator('#dev-flow-task-search').fill('样例任务')
-        await page.locator('.erp-dev-flow-task-finder').getByRole('button', { name: '搜索', exact: true }).click()
-        await assertPlainDirectory(page, '.erp-dev-flow-task-results li button', assert)
-        assert.equal(await page.locator('.erp-dev-flow-task-results li button').count(), 2)
-
-        await page.goto(new URL('/__dev/integration', page.url()).href)
-        await page.getByRole('button', { name: '查看本轮变更', exact: true }).click()
+        await page.goto(new URL('/__dev/quality', page.url()).href)
+        await page.getByRole('tab', { name: '接口变更', exact: true }).click()
         const method = page.getByRole('row', { name: /查询采购收货/ })
-        await method.getByRole('button', { name: '查看差异', exact: true }).click()
+        await method.press('Enter')
         const detail = page.getByRole('dialog', { name: '查询采购收货及关联来源的完整明细 · 合同差异', exact: true })
         await detail.waitFor()
         const url = page.url()

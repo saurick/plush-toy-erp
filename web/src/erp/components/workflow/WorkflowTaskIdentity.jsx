@@ -2,6 +2,7 @@ import React from 'react'
 import { Button } from 'antd'
 import { FileTextOutlined, FileUnknownOutlined, RightOutlined } from '@ant-design/icons'
 import { PermissionCode } from '@/common/consts/permissions.generated.mjs'
+import BusinessCard from '@/common/components/layout/BusinessCard.jsx'
 import SearchMatch, { matchesSearchText } from '@/common/components/SearchMatch'
 import BusinessModal from '../business-list/BusinessModal.jsx'
 import BusinessProductGallery from '../media/BusinessProductGallery.jsx'
@@ -145,15 +146,15 @@ export function WorkflowTaskAssociation({ task, keyword = '', copyable = false, 
     const Icon = identity.available ? FileTextOutlined : FileUnknownOutlined
     const label = identity.available ? emptyLabel : '关联单据已不可用'
     return (
-      <span className="erp-task-identity__card-body erp-task-identity__card-body--empty" aria-label="任务关联内容">
+      <BusinessCard.Body as="span" className="erp-task-identity__card-body erp-task-identity__card-body--empty" aria-label="任务关联内容">
         <span className="erp-business-image-thumbnail erp-business-image-thumbnail--placeholder" aria-hidden="true"><Icon /></span>
         {renderContent(<span className="erp-task-identity__item"><span className="erp-task-identity__unavailable">{label}</span>{source ? <span className="erp-task-identity__metadata"><span className="erp-task-identity__source">{source}</span></span> : null}</span>)}
-      </span>
+      </BusinessCard.Body>
     )
   }
   return (
     <>
-      <span className="erp-task-identity__card-body" aria-label="任务关联内容">
+      <BusinessCard.Body as="span" className="erp-task-identity__card-body" aria-label="任务关联内容">
         <TaskAssociationImage key={sourceKey} identity={identity} title={identity.sourceNo || getWorkflowTaskDisplayName(task)} />
         {renderContent(
           <span className="erp-task-identity__item">
@@ -181,7 +182,7 @@ export function WorkflowTaskAssociation({ task, keyword = '', copyable = false, 
             <CompactIdentityCodes item={first} sourceNo={identity.sourceNo} source={source} copyable={copyable} showStyleNo={showStyleNo || matchesSearchText(first.styleNo, keyword)} />
           </span>
         )}
-      </span>
+      </BusinessCard.Body>
       <BusinessModal key={sourceKey} title={identity.associationTitle} open={open} onCancel={() => setOpenedSourceKey(null)} footer={null} size="recordDetails" destroyOnHidden className="erp-task-linked-items-modal">
         <div className="erp-task-linked-items">
           {identity.sourceLineCount !== null && ['purchase_order', 'purchase-order', 'accessories-purchase'].includes(task?.source_type) ? <p className="erp-task-identity__code">采购明细共 {identity.sourceLineCount} 条 · {identity.associationCountLabel}</p> : null}
@@ -224,12 +225,12 @@ export default function WorkflowTaskIdentity({
   if (compact && (layout === 'card' || layout === 'table')) {
     const title = getWorkflowTaskDisplayName(task)
     const heading = (
-      <span className="erp-task-identity__card-heading">
+      <BusinessCard.Heading as="span" className="erp-task-identity__card-heading">
         <span className="erp-task-identity__heading">
           {renderCompactTitle ? renderCompactTitle(title) : <strong><SearchMatch>{title}</SearchMatch></strong>}
         </span>
         {status ? <span className="erp-task-identity__status">{status}</span> : null}
-      </span>
+      </BusinessCard.Heading>
     )
     return (
       <span className={`erp-task-identity erp-task-identity--compact erp-task-identity--card${layout === 'table' ? ' erp-task-identity--table' : ''}`}>

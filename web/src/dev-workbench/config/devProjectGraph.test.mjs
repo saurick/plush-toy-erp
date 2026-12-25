@@ -90,6 +90,22 @@ test('project graph switches clear node/reference residue and preserve peer view
   assert.equal(resolveProjectGraphSelection(restored).exampleKey, 'tree')
 })
 
+test('项目关系图由图源声明记法，切换高亮不能改变状态箭头', () => {
+  for (const key of Object.keys(DEV_PROJECT_GRAPH_EXAMPLES)) {
+    const graph = buildProjectGraph(key)
+    assert.ok(graph.notation, key)
+    assert.equal(graph.connections.notation, graph.notation, key)
+  }
+  for (const highlightReturns of [true, false]) {
+    const graph = buildProjectGraph('workflow', { highlightReturns })
+    assert.equal(graph.connections.notation, 'state')
+    assert.doesNotMatch(graph.chart, /-\.->/u)
+  }
+  assert.equal(buildProjectGraph('ci').notation, 'dependency')
+  assert.equal(buildProjectGraph('association').notation, 'association')
+  assert.equal(buildProjectGraph('forest').notation, 'structure')
+})
+
 test('project graph return highlighting changes presentation without removing edges or outcomes', () => {
   const highlighted = buildProjectGraph('workflow')
   const plain = buildProjectGraph('workflow', { highlightReturns: false })

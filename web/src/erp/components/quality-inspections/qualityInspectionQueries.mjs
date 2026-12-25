@@ -1,5 +1,7 @@
 import {
   getQualityInspection,
+  listQualityWorklist,
+  listAllQualityWorklist,
   listAllFinishedGoodsQualityInspections,
   listAllOutsourcingReturnQualityInspections,
   listAllProductionStageQualityInspections,
@@ -13,6 +15,7 @@ import {
   compactParams,
   trimOptional,
 } from '../../utils/sourceDocumentValues.mjs'
+import { inspectionGroupUsesStock } from './qualityInspectionGroups.mjs'
 import { getBusinessPaginationParams } from '../../utils/businessPagination.mjs'
 import { linkedDocumentRequestKeyword } from '../../utils/relatedDocumentNavigation.mjs'
 import { qualityInspectionRouteSourceParams } from '../../utils/qualityInspectionSourceAction.mjs'
@@ -79,6 +82,18 @@ export function loadQualityInspectionList({
     warehouse_id: warehouseFilter || undefined,
     inventory_lot_id: lotFilter || undefined,
   })
+  if (filters.inspectionGroup) {
+    const group = filters.inspectionGroup
+    const list = all ? listAllQualityWorklist : listQualityWorklist
+    return list(compactParams({
+      ...(inspectionGroupUsesStock(group) ? inventoryFilterParams : baseParams),
+      inspection_group: group,
+      supplier_id: ['INCOMING', 'OUTSOURCING_RETURN'].includes(group) ? filters.supplierFilter || undefined : undefined,
+      gate_code: ['PROCESS', 'FINAL'].includes(group) ? filters.gateFilter || undefined : undefined,
+      purchase_receipt_id: group === 'INCOMING' ? purchaseReceiptFilter || undefined : undefined,
+      material_id: group === 'INCOMING' ? materialFilter || undefined : undefined,
+    }), { signal })
+  }
   const routeSourceParams = qualityInspectionRouteSourceParams({
     inspectionType: inspectionTypeFilter,
     sourceType: routeSourceType,

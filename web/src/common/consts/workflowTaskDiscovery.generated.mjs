@@ -1272,12 +1272,12 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
       action: '生产按本工序独立安排本厂或委外，相关岗位跟进合同与收发；数量不符先核实，不通过结束待办补造成品。',
       guides: Object.freeze([]),
       issues: '排期或交接受阻、委外准备不齐、回货不足或工序未完成。',
-      resume: '实际完成或整批回货符合要求，按规定交仓库登记收仓；需要的质量关口继续办理。',
+      resume: '实际完成或整批回货符合要求，交品质按批检验，质量放行后再登记收仓。',
       task_stages: Object.freeze(['handwork_return', 'handwork_exception', 'handwork_decision']),
     }),
-    handoffs: Object.freeze(['生产经理独立选择本厂或委外手工，不直接沿用车缝选择。', '委外按已确认合同收发，本厂按工序办理。', '手工完成后交仓库收仓，生成规定质量关口的待检记录。']),
+    handoffs: Object.freeze(['生产经理独立选择本厂或委外手工，不直接沿用车缝选择。', '委外按已确认合同收发，本厂按工序办理。', '手工完成后按批送检，质量放行后交仓库收仓。']),
     label: '安排手工 · 本厂 / 委外',
-    result: '生产经理安排本厂或委外手工；完成后交仓库收仓。',
+    result: '生产经理安排本厂或委外手工；完成后交品质检验。',
     role: '生产经理 / 仓库 / 财务兼采购（委外时）',
     role_keys: Object.freeze(['production', 'warehouse', 'purchase', 'finance']),
     stage: 'handwork_execute',
@@ -1335,9 +1335,91 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
       }), Object.freeze({
         detail_refs: Object.freeze(['handoff:2']),
         key: 'next',
-        label: '交仓库正式收仓',
+        label: '交品质办理成品检验',
       })]),
       summary: '本厂与委外是二选一的办理路径；手工按本次安排独立选择。',
+    }),
+  }), Object.freeze({
+    business_chain: 'production_to_inventory',
+    exception: '成品不合格进入正式处置，涉及已入库数量由仓库执行获批方案；保留原质检和库存轨迹。',
+    handling: Object.freeze({
+      action: '按冻结路线和订单要求逐关办理；不合格走正式质量处置，涉及已入库库存时交仓库执行获批方案。无要求的关口不补造通过记录。',
+      guides: Object.freeze(['production_quality']),
+      issues: '成品、抽检或适用的客户验货未通过。',
+      resume: '适用关口全部通过或获批处置后达到规定条件；报废部分终止，原质量和库存轨迹保留。',
+      task_stages: Object.freeze(['handwork_exception', 'handwork_decision']),
+    }),
+    handoffs: Object.freeze(['IQC 按冻结路线依次完成成品检验和抽检；上一关通过后才生成下一关。', '订单要求客户验货时由业务协调、品质记录结果；不要求时不补造通过记录。']),
+    label: '成品检验及规定质量关口',
+    result: '按冻结路线依次完成成品检验和抽检；订单要求时再完成客户验货。',
+    role: 'IQC / 业务',
+    role_keys: Object.freeze(['quality', 'sales']),
+    stage: 'finished_quality',
+    stages: Object.freeze(['finished_quality', 'finished_goods_qc', 'sampling_quality', 'customer_quality']),
+    subflow: Object.freeze({
+      edges: Object.freeze([Object.freeze({
+        from: 'route',
+        label: '按冻结路线',
+        to: 'quality',
+      }), Object.freeze({
+        from: 'quality',
+        label: '合格',
+        to: 'sampling',
+      }), Object.freeze({
+        from: 'sampling',
+        label: '订单要求时',
+        to: 'customer',
+      }), Object.freeze({
+        from: 'sampling',
+        label: '不要求客户验货',
+        to: 'passed',
+      }), Object.freeze({
+        from: 'customer',
+        label: '验货通过',
+        to: 'passed',
+      }), Object.freeze({
+        from: 'quality',
+        label: '不合格',
+        to: 'exception',
+      }), Object.freeze({
+        from: 'sampling',
+        label: '不合格',
+        to: 'exception',
+      }), Object.freeze({
+        from: 'customer',
+        label: '不合格',
+        to: 'exception',
+      })]),
+      nodes: Object.freeze([Object.freeze({
+        detail_refs: Object.freeze(['handoff:0']),
+        key: 'route',
+        label: '核对冻结工艺路线',
+      }), Object.freeze({
+        detail_refs: Object.freeze(['handoff:0', 'result']),
+        key: 'quality',
+        label: '成品检验',
+        role_keys: Object.freeze(['quality']),
+      }), Object.freeze({
+        detail_refs: Object.freeze(['handoff:0']),
+        key: 'sampling',
+        label: '抽检',
+        role_keys: Object.freeze(['quality']),
+      }), Object.freeze({
+        detail_refs: Object.freeze(['handoff:1']),
+        key: 'customer',
+        label: '客户验货',
+        role_keys: Object.freeze(['sales', 'quality']),
+      }), Object.freeze({
+        detail_refs: Object.freeze(['result']),
+        key: 'passed',
+        label: '适用质量关口全部通过',
+      }), Object.freeze({
+        detail_refs: Object.freeze(['exception']),
+        exception_guide: 'production_quality',
+        key: 'exception',
+        label: '正式质量异常处置',
+      })]),
+      summary: '依次办理成品检验、抽检；订单要求时再客户验货。全部适用关口放行后才能登记成品入库。',
     }),
   }), Object.freeze({
     business_chain: 'production_to_inventory',
@@ -1345,12 +1427,12 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
       action: '仓库核对手工产出与未入库量；草稿错误按单据规则修改，已生效收仓通过正式取消或冲正恢复，存在下游依赖时先处理依赖。',
       guides: Object.freeze([]),
       issues: '收仓数量、来源或批次不符，重复登记，或已入库后需要纠错。',
-      resume: '收仓来源及数量一致并正式入库后继续；待检、待包装的库存仍不能发货。',
+      resume: '收仓来源及数量一致并正式入库后继续；待包装库存仍不能发货。',
       task_stages: Object.freeze(['production_fact']),
     }),
-    handoffs: Object.freeze(['仓库清点手工产出并正式入成品仓，记录库存。', '入库后仍可待检、待包装；条件未满足时禁止发货。']),
+    handoffs: Object.freeze(['仓库按质量已放行的手工批次清点并登记入库，确认时再次核对质量状态。', '入库后按收仓单查货包装，包装未完成不得发货。']),
     label: '正式成品入库',
-    result: '仓库正式入成品仓、记录库存，待检或待包装库存禁止发货。',
+    result: '质量放行后仓库确认成品入库，待包装数量禁止发货。',
     role: '仓库',
     role_keys: Object.freeze(['warehouse']),
     stage: 'finished_inbound',
@@ -1377,104 +1459,9 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
       }), Object.freeze({
         detail_refs: Object.freeze(['handoff:1']),
         key: 'gate',
-        label: '继续核对质量与包装',
+        label: '交仓库查货包装',
       })]),
-      summary: '手工完成后正式入库；待检或待包装仍是不可发货库存。',
-    }),
-  }), Object.freeze({
-    business_chain: 'production_to_inventory',
-    exception: '成品不合格进入正式处置，涉及已入库数量由仓库执行获批方案；保留原质检和库存轨迹。',
-    handling: Object.freeze({
-      action: '按冻结路线和订单要求逐关办理；不合格走正式质量处置，涉及已入库库存时交仓库执行获批方案。无要求的关口不补造通过记录。',
-      guides: Object.freeze(['production_quality']),
-      issues: '成品、针检、抽检或适用的客户验货未通过。',
-      resume: '适用关口全部通过或获批处置后达到规定条件；报废部分终止，原质量和库存轨迹保留。',
-      task_stages: Object.freeze(['handwork_exception', 'handwork_decision']),
-    }),
-    handoffs: Object.freeze(['IQC 按冻结路线依次完成成品检验、针检和抽检；上一关通过后才生成下一关。', '订单要求客户验货时由业务协调、品质记录结果；不要求时不补造通过记录。']),
-    label: '成品检验及规定质量关口',
-    result: '按冻结路线依次完成成品检验、针检和抽检；订单要求时再完成客户验货。',
-    role: 'IQC / 业务',
-    role_keys: Object.freeze(['quality', 'sales']),
-    stage: 'finished_quality',
-    stages: Object.freeze(['finished_quality', 'finished_goods_qc', 'needle_quality', 'sampling_quality', 'customer_quality']),
-    subflow: Object.freeze({
-      edges: Object.freeze([Object.freeze({
-        from: 'route',
-        label: '按冻结路线',
-        to: 'quality',
-      }), Object.freeze({
-        from: 'quality',
-        label: '合格',
-        to: 'needle',
-      }), Object.freeze({
-        from: 'needle',
-        label: '合格',
-        to: 'sampling',
-      }), Object.freeze({
-        from: 'sampling',
-        label: '订单要求时',
-        to: 'customer',
-      }), Object.freeze({
-        from: 'sampling',
-        label: '不要求客户验货',
-        to: 'passed',
-      }), Object.freeze({
-        from: 'customer',
-        label: '验货通过',
-        to: 'passed',
-      }), Object.freeze({
-        from: 'quality',
-        label: '不合格',
-        to: 'exception',
-      }), Object.freeze({
-        from: 'needle',
-        label: '不合格',
-        to: 'exception',
-      }), Object.freeze({
-        from: 'sampling',
-        label: '不合格',
-        to: 'exception',
-      }), Object.freeze({
-        from: 'customer',
-        label: '不合格',
-        to: 'exception',
-      })]),
-      nodes: Object.freeze([Object.freeze({
-        detail_refs: Object.freeze(['handoff:0']),
-        key: 'route',
-        label: '核对冻结工艺路线',
-      }), Object.freeze({
-        detail_refs: Object.freeze(['handoff:0', 'result']),
-        key: 'quality',
-        label: '成品检验',
-        role_keys: Object.freeze(['quality']),
-      }), Object.freeze({
-        detail_refs: Object.freeze(['handoff:0']),
-        key: 'needle',
-        label: '针检',
-        role_keys: Object.freeze(['quality']),
-      }), Object.freeze({
-        detail_refs: Object.freeze(['handoff:0']),
-        key: 'sampling',
-        label: '抽检',
-        role_keys: Object.freeze(['quality']),
-      }), Object.freeze({
-        detail_refs: Object.freeze(['handoff:1']),
-        key: 'customer',
-        label: '客户验货',
-        role_keys: Object.freeze(['sales', 'quality']),
-      }), Object.freeze({
-        detail_refs: Object.freeze(['result']),
-        key: 'passed',
-        label: '适用质量关口全部通过',
-      }), Object.freeze({
-        detail_refs: Object.freeze(['exception']),
-        exception_guide: 'production_quality',
-        key: 'exception',
-        label: '正式质量异常处置',
-      })]),
-      summary: '依次办理成品检验、针检、抽检；订单要求时再客户验货。适用关口全部通过后才能继续。',
+      summary: '手工批质量放行后才能登记和确认入库，待包装库存不可发货。',
     }),
   }), Object.freeze({
     business_chain: 'production_to_inventory',
@@ -1548,7 +1535,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
       resume: '取得有效放行且可发货数量、质量和包装均符合条件，再显式确认实际发货；放行或任务完成不代表已发货。',
       task_stages: Object.freeze(['shipment_quality']),
     }),
-    handoffs: Object.freeze(['业务核对订单、可发货数量和客户要求，准备出货单。', '财务审批放行后，业务显式确认实际发货。', '实际发货后减少库存，形成应收、对账等后续业务来源。', '按需发起出货前检验，品质从待办打开本次检验单。未判定或不合格时出货受阻，录入合格或让步接收后再核对财务放行。']),
+    handoffs: Object.freeze(['业务核对订单、可发货数量和客户要求，准备出货单。', '财务审批放行后，业务显式确认实际发货。', '实际发货后减少库存，形成应收、对账等后续业务来源。', '出货不重复厂内质检。客户要求出货验货时，由业务协调、品质登记结果；已发起但未放行时不得发货。']),
     label: '放行与实际发货',
     result: '业务准备、财务放行、业务实际发货完成后，才表示真实发货。',
     role: '业务 / 品质 / 财务',
@@ -1558,11 +1545,11 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     subflow: Object.freeze({
       edges: Object.freeze([Object.freeze({
         from: 'prepare',
-        label: '未发起检验',
+        label: '无需客户验货',
         to: 'approval',
       }), Object.freeze({
         from: 'prepare',
-        label: '已发起检验',
+        label: '客户要求验货',
         to: 'quality',
       }), Object.freeze({
         from: 'quality',
@@ -1593,7 +1580,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
       }), Object.freeze({
         detail_refs: Object.freeze(['handoff:3']),
         key: 'quality',
-        label: '品质办理出货前检验',
+        label: '记录客户出货验货',
         role_keys: Object.freeze(['quality']),
       }), Object.freeze({
         detail_refs: Object.freeze(['approval:0']),
@@ -1900,14 +1887,6 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     sources: Object.freeze(['quality_inspection']),
   }), Object.freeze({
     chain: 'fulfillment',
-    gates: Object.freeze(['NEEDLE']),
-    group: '成品检验',
-    key: 'needle_quality',
-    label: '针检',
-    module: 'quality',
-    sources: Object.freeze(['quality_inspection']),
-  }), Object.freeze({
-    chain: 'fulfillment',
     gates: Object.freeze(['SAMPLING']),
     group: '成品检验',
     key: 'sampling_quality',
@@ -2069,7 +2048,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     group: '发货',
     groups: Object.freeze(['handoff_shipment_quality']),
     key: 'shipment_quality',
-    label: '出货前检验',
+    label: '客户出货验货',
     module: 'quality',
   }), Object.freeze({
     chain: 'fulfillment',

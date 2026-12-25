@@ -189,7 +189,7 @@ const mockPermissions = [
   },
   {
     permission_key: PermissionCode.ERP_WORKBENCH_READ,
-    name: '查看岗位工作台',
+    name: '查看工作概览',
     module: 'erp',
   },
   {
@@ -1568,7 +1568,7 @@ export function setupJsonRpcMockServer() {
             !Number.isSafeInteger(offset) ||
             offset < 0
           ) {
-            responseBody = makeJsonRpcBizError(id, RpcErrorCode.INVALID_PARAM, '工作台查询条件有误')
+            responseBody = makeJsonRpcBizError(id, RpcErrorCode.INVALID_PARAM, '工作概览查询条件有误')
           } else {
             const snapshotAt = nowUnix()
             const visibleTasks = mockWorkflowTasks.filter((item) =>

@@ -11,14 +11,16 @@ export function createDevRoleFlowScenarios({ assert, outputDir, path }) {
     deviceScaleFactor: 2,
     verify: async (page) => {
       const guide = page.locator('#task-fulfillment-guide')
-      const panel = guide.locator('[aria-label="流程详情"]')
+      const panel = page.getByRole('region', { name: '流程详情', exact: true })
+      await guide.locator('[data-stage-card]').first().waitFor()
       assert.equal(await guide.locator('[data-stage-exception]').count(), catalog.fulfillment_flow.reduce((count, step) => count + step.handling.guides.length, 0))
       for (const step of catalog.fulfillment_flow) {
         await guide.locator(`[data-chain-stage="${step.stage}"] [data-stage-card]`).click()
-        const normal = guide.locator('[data-stage-normal]')
+        const normal = panel.locator('[data-stage-normal]')
         if (step.subflow) {
           const diagram = normal.getByRole('region', { name: `${step.label}流程图`, exact: true })
-          await diagram.locator('[data-mermaid-status="rendered"]').waitFor()
+          await diagram.locator('svg.erp-task-pool').waitFor()
+          assert.equal(await diagram.getAttribute('data-notation'), 'bpmn')
           for (const node of step.subflow.nodes.filter((item) => !item.exception_guide)) {
             await diagram.locator(`[data-graph-node="${node.key}"]`).click()
             await normal.locator(`[data-selected-substep="${node.key}"]`).waitFor()
@@ -28,8 +30,8 @@ export function createDevRoleFlowScenarios({ assert, outputDir, path }) {
       }
       for (const source of catalog.exception_guides) {
         await openFulfillmentExceptionDirectory(guide)
-        await guide.getByRole('combobox', { name: '异常类型', exact: true }).press('ArrowDown')
-        await page.getByRole('option', { name: source.label, exact: true }).click()
+        await guide.getByRole('button', { name: /^异常类型：/u }).press('ArrowDown')
+        await page.getByRole('dialog', { name: '选择异常类型' }).getByRole('button', { name: source.label, exact: true }).click()
         const exception = panel.locator(`[data-exception-guide="${source.key}"]`)
         await exception.waitFor({ state: 'visible' })
         assert.equal(new URL(page.url()).searchParams.has('flow_exception_origin'), false)
@@ -40,7 +42,8 @@ export function createDevRoleFlowScenarios({ assert, outputDir, path }) {
             await exception.getByRole('button', { name: plan.label, exact: true }).click()
           }
           const diagram = exception.locator(`[data-exception-plan="${plan.key}"] [data-business-flow]`)
-          await diagram.locator('[data-mermaid-status="rendered"]').waitFor()
+          await diagram.locator('svg.erp-task-pool').waitFor()
+          assert.equal(await diagram.getAttribute('data-notation'), 'bpmn')
           for (const step of fulfillmentExceptionPath(source, plan.key).steps) {
             await diagram.locator(`[data-graph-node="${step.key}"]`).click()
             await panel.locator(`[data-selected-exception-node="${step.key}"]`).waitFor()
@@ -62,9 +65,9 @@ export function createDevRoleFlowScenarios({ assert, outputDir, path }) {
     verify: async (page) => {
       const guide = page.locator('#task-fulfillment-guide')
       const directorySelect = guide.locator('.erp-dev-fulfillment-guide__heading .erp-dev-fulfillment-guide__exception-select')
-      const typeSelect = guide.getByRole('combobox', { name: '异常类型', exact: true })
+      const typeSelect = guide.getByRole('button', { name: /^异常类型：/u })
       const panel = guide.getByRole('region', { name: '流程详情', exact: true })
-      const popup = page.locator('.ant-select-dropdown:visible')
+      const popup = page.getByRole('dialog', { name: '选择异常类型' })
       const assertCompact = async (control, state) => {
         await control.waitFor({ state: 'visible' })
         await waitForFiniteAnimations(page)
@@ -80,23 +83,27 @@ export function createDevRoleFlowScenarios({ assert, outputDir, path }) {
         for (const source of sources) {
           const emptyWidth = await assertCompact(directorySelect, `${width}: empty`)
           await typeSelect.click()
-          await page.getByRole('option', { name: source.label, exact: true }).waitFor({ state: 'visible' })
-          const popupWidth = await assertCompact(popup, `${width}: options`)
-          assert(Math.abs(popupWidth - emptyWidth) <= 2, 'Options must follow the bounded trigger width')
-          assert.deepEqual(await popup.getByRole('option').allTextContents(), catalog.exception_guides.map((item) => item.label))
-          assert.equal(await popup.locator('.ant-select-item-option-content').evaluateAll((items) => items.some((item) => item.scrollWidth > item.clientWidth + 1)), false, 'Exception labels must remain readable')
+          await page.getByRole('dialog', { name: '选择异常类型' }).getByRole('button', { name: source.label, exact: true }).waitFor({ state: 'visible' })
+          const bounds = await popup.boundingBox()
+          assert(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.width <= 566, '分组浮层应在视窗内完整显示')
+          const choices = popup.getByRole('group', { name: '异常类型' }).getByRole('button')
+          assert.deepEqual(await choices.allTextContents(), ['未指定类型', ...catalog.exception_guides.map((item) => item.label)])
+          assert.equal(await choices.evaluateAll((items) => items.some((item) => item.scrollWidth > item.clientWidth + 1)), false, 'Exception labels must remain readable')
           if (width === 3840 && source === sources[0]) {
             await page.screenshot({ path: path.join(outputDir, 'exception-selector-open-4k.png'), scale: 'css' })
           }
-          await page.getByRole('option', { name: source.label, exact: true }).click()
+          await page.getByRole('dialog', { name: '选择异常类型' }).getByRole('button', { name: source.label, exact: true }).click()
           await popup.waitFor({ state: 'hidden' })
           await guide.locator(`[data-exception-guide="${source.key}"]`).waitFor({ state: 'visible' })
           assert.equal(new URL(page.url()).searchParams.get('flow_exception'), source.key)
           assert(Math.abs(await assertCompact(directorySelect, `${width}: selected`) - emptyWidth) <= 2, 'Empty and selected types must keep the same width')
           assert.equal(await panel.getByRole('combobox', { name: '处理方案', exact: true }).count(), 0)
-          assert.equal(await panel.getByRole('combobox', { name: '发生环节', exact: true }).count(), 0)
-          const close = directorySelect.locator('.ant-select-clear')
-          await close.click()
+          assert.equal(await panel.getByRole('button', { name: /^发生环节：/u }).count(), 0)
+          const clearType = async () => {
+            await typeSelect.click()
+            await popup.getByRole('button', { name: '未指定类型' }).click()
+          }
+          await clearType()
           await assertCompact(directorySelect, `${width}: cleared`)
           assert.equal(new URL(page.url()).searchParams.has('flow_exception'), false)
           if (width === 1920 && source === sources[0]) {
@@ -109,7 +116,7 @@ export function createDevRoleFlowScenarios({ assert, outputDir, path }) {
             await panel.getByRole('heading', { name: '退厂', exact: true }).waitFor()
             await panel.locator('[data-exception-plan="return_to_vendor"] [data-graph-status="rendered"]').waitFor()
             await page.screenshot({ path: path.join(outputDir, 'exception-purchase-return-4k.png'), scale: 'device' })
-            await close.click()
+            await clearType()
             await assertCompact(directorySelect, 'cleared after restore')
           }
         }

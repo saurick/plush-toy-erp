@@ -67,7 +67,7 @@ make run
 | `make dev_status` | 只读查看进程、版本、启动来源、源码 / 构建输入一致性、数据库预检和当前操作 |
 | `make dev_build` | 只构建稳定路径的开发二进制，不切换常驻服务 |
 
-在 `server/` 执行 `make workbench`，启动 `15202` 上单独运行的研发工作台和需求变更专用库。当前终端显示 Vite 和 PostgreSQL 日志。按 `Ctrl+C` 停止工作台前端并退出日志，专用库继续运行。[工作台启动与专用数据库](deploy/workbench/README.md#workbench-change-database)
+在 `server/` 执行 `make workbench`，启动 `15202` 上单独运行的研发控制台和需求变更专用库。当前终端显示 Vite 和 PostgreSQL 日志。按 `Ctrl+C` 停止控制台前端并退出日志，专用库继续运行。[控制台启动与专用数据库](deploy/workbench/README.md#workbench-change-database)
 
 ### 如何判断启动成功
 
@@ -139,11 +139,11 @@ make dev_restart ARGS='--log-match="request_id=req-42"'
 
 SQL DEBUG 保留语句但移除绑定参数，无法解析的 SQL 诊断不透传原文。数据库等待只在首次失败、错误变化或每 10 秒记录重试，最终超时仍报告失败。
 
-可使用[集中日志工作台](../docs/engineering/observability/集中日志接入与运维.md)按 `local-dev` 环境查询同一批原始日志，并关联请求和已采样 Trace；后端仍使用现有日志路径，工作台不自动重启服务。Vite 启动入口同时在 `output/dev-workbench/web-logs/` 保存有上限的终端日志副本。
+可使用[集中日志工作台](../docs/engineering/observability/集中日志接入与运维.md)按 `local-dev` 环境查询同一批原始日志，并关联请求和已采样 Trace；后端仍使用现有日志路径，控制台不自动重启服务。Vite 启动入口同时在 `output/dev-workbench/web-logs/` 保存有上限的终端日志副本。
 
 ### 首次配置与终端跟随
 
-首次使用先执行 `make dev_database_roles`；有待执行迁移时通过迁移页或 `make migrate` 完成检查、恢复演练及确认，启动入口不自动 apply。
+首次使用先执行 `make dev_database_roles`；有待执行迁移时通过迁移页或 `make migrate` 完成检查、恢复演练及升级，启动入口不自动 apply。
 
 人工终端的启动、重启成功后在当前 tab 持续显示后端日志，并显示 PID、启动时间、启动来源、运行版本和日志文件；已有同工作区日志查看进程时，先核对命令和启动时间，再请求其正常退出，原 tab 返回命令行。后端仍独立常驻，日志接管不停止服务；日志查看器无法退出时当前 tab 仍显示日志并提示原因。
 
@@ -159,9 +159,9 @@ CI、SSH 和非 macOS 的非交互入口只输出查看指引；需要明确返�
 
 构建阶段取消保留原后端；已经开始的服务切换先完成运行核验，再退出，避免取消时留下未验证的进程。若进程被强制结束并留下锁，下一次重启立即报告中断，不再空等 120 秒；通过迁移恢复页刷新状态、核对中断结果后恢复，不直接删除仍被占用的锁或跳过迁移检查。
 
-前端开发页直接使用当前工作区和 Vite 热更新。后端固定代码、配置与 migration 快照用于运行身份核对和迁移恢复证据；输入不变时日常重启复用已验证快照，不覆盖开发页面。数据库迁移的准备阶段保留现有服务，在临时恢复库验证存量升级、附件恢复、PDF 就绪、登录与业务读取；确认后进入维护窗口，重新备份与演练，再迁移、读回和切换。无待执行迁移的代码变更直接使用日常重启入口。
+前端开发页直接使用当前工作区和 Vite 热更新。后端固定代码、配置与 migration 快照用于运行身份核对和迁移恢复证据；输入不变时日常重启复用已验证快照，不覆盖开发页面。数据库迁移的准备阶段保留现有服务，在临时恢复库验证存量升级、附件恢复、PDF 就绪、登录与业务读取；常规变更自动进入维护窗口，超出自动范围先确认，重新备份与演练，再迁移、读回和切换。无待执行迁移的代码变更直接使用日常重启入口。
 
-详情见[共享开发库升级](docs/ent.md#shared-dev-upgrade)及[工作台恢复入口](/__dev/database-migration?view=runtime)。
+详情见[共享开发库升级](docs/ent.md#shared-dev-upgrade)及[控制台恢复入口](/__dev/database-migration?view=runtime)。
 
 ### 数据库角色与凭据修复
 
@@ -202,7 +202,7 @@ CI、SSH 和非 macOS 的非交互入口只输出查看指引；需要明确返�
 
 历史恢复副本若在 `20260927100348` 单位归一化中报 `production_order_material_requirements.planned_quantity`，先保存原备份，把恢复副本停在 `20260927095806`。在 `server/` 下将 `POSTGRES_DSN` 指向本机独立、无其他连接的 `plush_erp_ci_*` 恢复库，运行 `go run ./cmd/repair-legacy-production-materials --database <库名>` 查看修正明细。核对冻结用量后加 `--apply`，再继续原 Atlas 迁移并验证余量及库存事实。修复仅接受可与历史回填规则相互印证、且无领料、委外分配或生产异常引用的快照。存在这些引用的记录须人工核对来源与下游事实。
 
-工作台的权限关系只读入口复用上述审计账号，通过 `cmd/dev-permission-relationships` 调用正式 repository 和权限解释，并额外开启数据库只读模式；不执行 `NewData` 的账号 / RBAC 初始化。它仅接受开发服务注入的登记数据库和本地客户配置，不开 HTTP 端口，不调用 ERP 登录，也不提供写命令。入口、访问模式和验证边界见 [开发服务 Bridge](../web/dev-server/README.md)。
+控制台的权限关系只读入口复用上述审计账号，通过 `cmd/dev-permission-relationships` 调用正式 repository 和权限解释，并额外开启数据库只读模式；不执行 `NewData` 的账号 / RBAC 初始化。它仅接受开发服务注入的登记数据库和本地客户配置，不开 HTTP 端口，不调用 ERP 登录，也不提供写命令。入口、访问模式和验证边界见 [开发服务 Bridge](../web/dev-server/README.md)。
 
 主端口不自动顺延。`make dev_stop` / `make dev_restart` 虽按登记端口查找 listener，但停止前会逐个校验进程 cwd 位于本仓库；端口被其他项目占用时会报告 PID、cwd 和命令并拒绝 kill。前后端共用有超时的进程检查；macOS 通过系统端口表定位 PID，再逐个读取 cwd，避免全机 `lsof` 扫描阻塞启动。检查失败或超时时保留服务并退出。
 
@@ -249,7 +249,7 @@ make dev_restart_yoyoosun
 | 协议 / 配置生成 | `make api` / `make config`，构造注入见 `go generate ./cmd/server` |
 | 跨层公共契约 | 仓库根运行 `node scripts/gen-public-contracts.mjs`；`--check` 只读核对，真源与消费者见[公共契约规范](../docs/engineering/跨层公共契约与生成规范.md) |
 | 模型、Ent 和版本化迁移 | `make data`，随后核对生成差异与零漂移 |
-| 共享开发库迁移 | 交互 `make migrate`；非交互按同一次 `make migrate_prepare` 回执执行 `make migrate_execute` |
+| 共享开发库迁移 | `make migrate` 自动办理常规升级，见[风险与恢复](docs/ent.md#shared-dev-upgrade) |
 | 普通测试 / 构建 | `go test ./...` / `make build`；普通测试不代替真实 PostgreSQL 事务验证 |
 | 本地管理员恢复 | `make reset_local_admin_password`，撤销旧会话，范围仅登记开发库 |
 

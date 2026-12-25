@@ -214,7 +214,7 @@ export const PermissionLabel = Object.freeze({
   'erp.business_chain_debug.read': '查看业务链路调试能力',
   'erp.business_dashboard.read': '查看进度看板',
   'erp.print_template.read': '查看打印模板',
-  'erp.workbench.read': '查看岗位工作台',
+  'erp.workbench.read': '查看工作概览',
   'field.finance_settlement.read': '查看财务结算字段',
   'field.party_private.read': '查看往来单位隐私字段',
   'field.procurement_commercial.read': '查看采购商业字段',

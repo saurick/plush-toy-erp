@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { assertNoHorizontalOverflow } from './pageAssertions.mjs'
 import { assertTaskCopy } from './taskCopyAssertions.mjs'
 
@@ -114,7 +115,7 @@ export function createTaskItemSemanticsScenarios({ assert }) {
       if (mobile) assert.equal((await row(97303).innerText()).match(/关联单据已不可用/gu).length, 1)
       assert.doesNotMatch(await row(97303).innerText(), /不应显示的旧产品|STALE-SOURCE|STALE-CODE/u)
       if (mobile) {
-        assert.equal(await color.locator('.mobile-task-list-row__business').innerText(), '所属业务：业务阻塞')
+        assert.equal(await color.locator('.erp-task-identity__status .mobile-task-list-business-value').innerText(), '业务阻塞')
       }
       if (theme === 'dark') {
         const timing = await color.locator('[data-task-time="due"]').evaluate((node) => ({
@@ -146,7 +147,7 @@ export function createTaskItemSemanticsScenarios({ assert }) {
         assert.equal(await color.evaluate((node) => node.tagName), mobile ? 'DIV' : 'TR')
         assert.match(await color.innerText(), /客户尚未确认产品颜色/u)
         if (mobile) {
-          const footer = await color.locator('.erp-task-card__footer').evaluate((node) => {
+          const footer = await color.locator('.erp-business-card__footer').evaluate((node) => {
             const box = (element) => element.getBoundingClientRect().toJSON()
             const style = getComputedStyle(node)
             return {
@@ -223,13 +224,8 @@ function createTaskItemLayoutScenarios({ assert }) {
       workflowTaskFixtures: risk ? entries.map((entry) => ({ ...entry, urge_count: 1 })) : entries,
       beforeNavigate: async (page) => {
         downloads.clear()
-        const content = await page.evaluate(() => {
-          const canvas = document.createElement('canvas')
-          canvas.width = 96; canvas.height = 96
-          const context = canvas.getContext('2d')
-          context.fillStyle = '#729885'; context.fillRect(0, 0, 96, 96)
-          return canvas.toDataURL('image/png').split(',')[1]
-        })
+        const content = await readFile(new URL('../../../scripts/qa/fixtures/plush-products/orange_fox.jpg', import.meta.url), 'base64')
+        const bearPhoto = await readFile(new URL('../../../scripts/qa/fixtures/plush-products/cloud_bear.jpg', import.meta.url), 'base64')
         await page.route('**/rpc/attachment', async (route) => {
           const { id, method, params = {} } = route.request().postDataJSON()
           if (method === 'list_attachments' && params.owner_type === 'product' && params.owner_id === product.product_id) {
@@ -237,7 +233,7 @@ function createTaskItemLayoutScenarios({ assert }) {
               json: { jsonrpc: '2.0', id, result: { code: 0, data: {
                 attachments: [{
                   id: product.image_attachment_id, owner_type: 'product', owner_id: product.product_id,
-                  attachment_type: 'product_image', slot_key: 'primary', mime_type: 'image/png',
+                  attachment_type: 'product_image', slot_key: 'primary', mime_type: 'image/jpeg',
                 }],
               } } },
             })
@@ -247,7 +243,7 @@ function createTaskItemLayoutScenarios({ assert }) {
           downloads.set(attachmentID, (downloads.get(attachmentID) || 0) + 1)
           const result = attachmentID === 880008 && downloads.get(attachmentID) === 1
             ? { code: 50000, message: '暂不可用' }
-            : { code: 0, message: '', data: { attachment: { id: attachmentID, owner_type: 'product', owner_id: attachmentID - 880000, mime_type: 'image/png', content_base64: content } } }
+            : { code: 0, message: '', data: { attachment: { id: attachmentID, owner_type: 'product', owner_id: attachmentID - 880000, mime_type: 'image/jpeg', content_base64: attachmentID === bear.image_attachment_id ? bearPhoto : content } } }
           await route.fulfill({ json: { jsonrpc: '2.0', id, result } })
         })
       },
@@ -263,7 +259,7 @@ function createTaskItemLayoutScenarios({ assert }) {
         for (const id of [97401, 97402, 97403, 97404, 97405]) {
           boxes.push(await row(id).evaluate((node) => {
             const rect = node.getBoundingClientRect()
-            const footer = node.querySelector('.erp-task-card__footer')
+            const footer = node.querySelector('.erp-business-card__footer')
             const textBounds = (element) => {
               const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
               const bounds = []
@@ -277,7 +273,8 @@ function createTaskItemLayoutScenarios({ assert }) {
             }
             const image = node.querySelector('.erp-business-image-thumbnail').getBoundingClientRect()
             const body = node.querySelector('.erp-task-identity__card-body')
-            const item = body.querySelector('.erp-task-identity__item').getBoundingClientRect()
+            // 手机列表的图右摘要包含标题行和关联资料，整体与缩略图居中。
+            const item = body.querySelector('.erp-task-identity__content').getBoundingClientRect()
             const spacing = footer ? {
               bodyToDivider: footer.getBoundingClientRect().top - body.getBoundingClientRect().bottom,
               dividerToText: textBounds(footer).top - footer.getBoundingClientRect().top,

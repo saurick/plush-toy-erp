@@ -1,7 +1,9 @@
 import { expect } from 'playwright/test'
 import assert from 'node:assert/strict'
-import { applyProductChange, PRODUCT_CHANGE_API } from '../../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
+import { prepareChangeFiles } from '../../dev-server/productChangeFiles.mjs'
+import { applyProductChange, PRODUCT_CHANGE_API, PRODUCT_CHANGE_UPLOAD_API } from '../../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
 import { applyDateFilter, assertDateFilterPanelFits, dateFilterButton, manualDateInputs, openDateFilter } from './dateFilterActions.mjs'
+import { assertVisibleBusinessFormControlHeight } from './inputControlAssertions.mjs'
 
 const updatedAt = '2026-11-24T07:00:00.000Z'
 
@@ -32,6 +34,13 @@ export function createProductChangeDraftScenario() {
         }, '2026-11-19T07:00:00.000Z'),
         id: 2,
       }
+      const staged = []
+      await page.route(`**${PRODUCT_CHANGE_UPLOAD_API}`, async (route) => {
+        assert.equal(route.request().headers()['content-type'], 'application/octet-stream')
+        assert.equal(route.request().headers()['x-change-batch'], staged.length ? 'test-batch' : undefined)
+        staged.push(new Blob([route.request().postDataBuffer()]))
+        await route.fulfill({ json: { batch: 'test-batch' } })
+      })
       const requests = []
       const receipts = new Map()
       let reads = 0
@@ -39,7 +48,7 @@ export function createProductChangeDraftScenario() {
       await page.route(`**${PRODUCT_CHANGE_API}`, async (route) => {
         if (route.request().method() === 'GET') {
           reads += 1
-          await route.fulfill({ json: { records: [record, older] } })
+          await route.fulfill({ json: { records: [record, older], supportsFiles: true } })
           return
         }
         const command = route.request().postDataJSON()
@@ -49,7 +58,8 @@ export function createProductChangeDraftScenario() {
           await route.fulfill(matches ? { json: { record } } : { status: 409, json: { code: 'requestConflict' } })
           return
         }
-        record = applyProductChange(record, command, updatedAt)
+        const files = await prepareChangeFiles(command.uploads?.map((item, i) => ({ ...item, file: staged[i] })))
+        record = applyProductChange(record, command, updatedAt, files.map(({ info }) => info))
         receipts.set(command.requestId, command)
         if (dropResponse) {
           dropResponse = false
@@ -66,6 +76,18 @@ export function createProductChangeDraftScenario() {
       const showFilters = async () => { if (!(await dateTrigger.isVisible())) await filters.click() }
       const resume = page.getByRole('button', { name: /^继续修正记录/u })
       const summary = dialog.getByLabel('需求说明', { exact: true })
+      const attachments = dialog.getByLabel('附件引用', { exact: true })
+      const countFor = (input) => input.locator('..').locator('.ant-input-data-count')
+      const checkCounts = async (expected) => {
+        const inputs = dialog.locator('textarea')
+        await expect(inputs).toHaveCount(expected)
+        await expect(dialog.locator('.erp-business-textarea .ant-input-data-count:visible')).toHaveCount(expected)
+        for (const input of await inputs.all()) {
+          const limit = await input.getAttribute('id') === 'attachments' ? 4800 : 1200
+          await expect(countFor(input)).toHaveText(`${[...await input.inputValue()].length} / ${limit}`)
+        }
+        await assertVisibleBusinessFormControlHeight(page, '需求变更多行字数')
+      }
       const boundary = dialog.getByLabel('范围边界', { exact: true })
       const feature = dialog.getByLabel('功能点', { exact: true })
       const receivedOn = dialog.getByLabel('收到日期', { exact: true })
@@ -84,10 +106,31 @@ export function createProductChangeDraftScenario() {
 
       const dateTrigger = page.getByRole('button', { name: /^更新日期：/u })
       const oldRecord = page.getByRole('button', { name: older.title, exact: true })
-      await oldRecord.click()
-      await expect(page.getByRole('region', { name: '变更详情' })).toBeVisible()
+      const detail = page.getByRole('region', { name: '变更详情' })
+      await oldRecord.locator('xpath=ancestor::tr').getByRole('cell').nth(1).click()
+      await expect(detail).toContainText(older.summary)
+      await page.setViewportSize({ width: 1440, height: 630 })
+      await expect(modify).toBeInViewport({ ratio: 1 })
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await target.click()
+      await expect(detail).toContainText(record.summary)
+      await expect(detail).not.toContainText(older.summary)
+      await page.getByRole('button', { name: '下一条', exact: true }).click()
+      await expect(detail).toContainText(older.summary)
+      await page.getByRole('button', { name: '上一条', exact: true }).click()
+      await expect(detail).toContainText(record.summary)
+      await expect(modify).toBeEnabled()
       await page.keyboard.press('Escape')
       await expect(page.getByRole('region', { name: '变更详情' })).toHaveCount(0)
+      await page.getByRole('columnheader', { name: '最近更新' }).click()
+      await oldRecord.locator('xpath=ancestor::tr').press('Enter')
+      await expect(page.getByRole('button', { name: '上一条', exact: true })).toBeDisabled()
+      await page.getByRole('button', { name: '下一条', exact: true }).click()
+      await expect(detail).toContainText(record.summary)
+      await page.goBack()
+      await expect(detail).toContainText(older.summary)
+      await page.keyboard.press('Escape')
+      await expect(oldRecord).toBeFocused()
       await showFilters()
       await expect(dateTrigger).toHaveAccessibleName('更新日期：不限')
       const dates = await openDateFilter(page, page)
@@ -131,11 +174,35 @@ export function createProductChangeDraftScenario() {
       await changesSearch.press('Enter')
       await expect(target).toBeVisible()
       await expect(changesSearch).toHaveValue('需求草稿回归')
-      await expect(modify).toBeDisabled()
-      await target.locator('xpath=ancestor::tr').getByRole('checkbox').check()
+      await expect(modify).toHaveCount(0)
+      await page.getByRole('button', { name: '新增变更', exact: true }).click()
+      await checkCounts(5)
+      await dialog.getByRole('button', { name: '返回列表', exact: true }).click()
+      await target.click()
+      await expect(detail).toBeVisible()
+      await page.getByRole('button', { name: '追加决定', exact: true }).click()
+      await checkCounts(8)
+      await dialog.getByRole('button', { name: '返回列表', exact: true }).click()
       await expect(modify).toBeEnabled()
       await modify.click()
       await expect(dialog).toHaveAttribute('aria-busy', 'false')
+      await checkCounts(5)
+      const height = () => attachments.evaluate((node) => node.clientHeight)
+      const initialHeight = await height()
+      await attachments.fill('链接🧸\n'.repeat(6))
+      await expect(countFor(attachments)).toHaveText('24 / 4800')
+      await expect.poll(height).toBeGreaterThan(initialHeight)
+      await attachments.clear()
+      await expect(countFor(attachments)).toHaveText('0 / 4800')
+      await expect.poll(height).toBe(initialHeight)
+      if (process.env.STYLE_L1_OUTPUT_DIR) {
+        await dialog.locator('.ant-form-item').filter({ has: page.locator('textarea#attachments') })
+          .screenshot({ path: `${process.env.STYLE_L1_OUTPUT_DIR}/change-attachment-count.png` })
+      }
+      const fullSummary = `${'需'.repeat(1199)}🧸`
+      await summary.fill(`${fullSummary}多`)
+      await expect(summary).toHaveValue(fullSummary)
+      await expect(countFor(summary)).toHaveText('1200 / 1200')
       await summary.fill('暂存草稿的说明。')
       await boundary.fill('只有草稿调整的边界。')
       await expect(summary).toHaveValue('暂存草稿的说明。')
@@ -162,6 +229,7 @@ export function createProductChangeDraftScenario() {
       await expect(save).toBeDisabled()
       await dialog.getByRole('button', { name: '采用最新版：需求说明', exact: true }).click()
       await expect(summary).toHaveValue('其他会话的说明。')
+      await checkCounts(5)
       await expect(feature).toHaveValue('其他会话的功能点')
       await expect(boundary).toHaveValue('只有草稿调整的边界。')
       await expect(receivedOn).toHaveValue(localDay.replaceAll('-', '/'))
@@ -179,6 +247,7 @@ export function createProductChangeDraftScenario() {
       await save.click()
       await expect(dialog.getByText('上次保存结果待核对，请重试保存。', { exact: true })).toBeVisible()
       await expect(summary).toBeDisabled()
+      await expect(dialog.locator('.ant-input-data-count')).toHaveCount(0)
       await park.click()
       await page.reload()
       await resume.click()
@@ -191,6 +260,30 @@ export function createProductChangeDraftScenario() {
 
       await modify.click()
       await expect(dialog).toHaveAttribute('aria-busy', 'false')
+      const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='
+      await page.route(`**${PRODUCT_CHANGE_API}/file?*`, (route) => route.fulfill({ contentType: 'image/png', body: Buffer.from(png, 'base64') }))
+      await expect(dialog.getByText(/单个文件不超过 200MB/u)).toBeVisible()
+      const pickerEvent = page.waitForEvent('filechooser')
+      await dialog.getByRole('button', { name: '选择文件', exact: true }).click()
+      await (await pickerEvent).setFiles({ name: '示意图.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+      await summary.evaluate((target, data) => {
+        const transfer = new DataTransfer()
+        transfer.items.add(new File([Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0))], '截图.png', { type: 'image/png' }))
+        target.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: transfer }))
+      }, png)
+      await dialog.locator('.erp-dev-change-drop').evaluate((target, data) => {
+        const transfer = new DataTransfer()
+        for (let i = 0; i < 7; i++) {
+          transfer.items.add(new File([Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0))], `拖入${i}.png`, { type: 'image/png' }))
+        }
+        target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
+      }, png)
+      await expect(dialog.getByLabel('附件说明')).toHaveCount(9)
+      await dialog.getByLabel('附件说明').last().fill('截图说明')
+      await park.click()
+      assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes('截图说明')), false)
+      await resume.click()
+      await expect(dialog.getByLabel('附件说明').last()).toHaveValue('截图说明')
       await summary.fill('重试读回后的新修正。')
       await save.click()
       await expect(page.getByText('记录已保存。', { exact: true })).toBeVisible()
@@ -198,20 +291,42 @@ export function createProductChangeDraftScenario() {
       assert.equal(requests[3].revision, 4)
       assert.equal(record.events.length, 5)
 
-      const ledger = page.locator('.erp-dev-product-changes-layout')
-      for (const [width, mode] of [[1024, 'inline'], [390, 'compact'], [320, 'compact']]) {
-        await page.setViewportSize({ width, height: 900 })
-        await expect(ledger).toHaveAttribute('data-layout', mode)
-        await expect(ledger.getByRole('columnheader', { name: '操作', exact: true })).toHaveCount(0)
-        await expect(ledger.getByRole('checkbox', { checked: true }).last()).toBeVisible()
-        await expect(page.getByRole('group', { name: '当前记录操作' })).toBeVisible()
-        assert(await ledger.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${width}px 页面不应横向溢出`)
+      assert.equal(record.basisFiles.length, 9)
+      await expect(detail).toContainText('截图说明')
+      await detail.getByRole('button', { name: '预览', exact: true }).first().click()
+      await expect(page.getByRole('dialog', { name: '示意图.png' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog', { name: '示意图.png' })).toHaveCount(0)
+      await expect(detail).toContainText('重试读回后的新修正。')
+      await page.getByRole('button', { name: '关闭详情' }).click()
+      const ledger = page.getByRole('region', { name: '变更记录列表' })
+      const modal = page.getByRole('dialog', { name: '需求变更详情' })
+      const closeModal = async () => {
+        await expect.poll(() => modal.evaluate((node) => node.contains(document.activeElement))).toBe(true)
+        await page.keyboard.press('Escape')
+        await expect(modal).toBeHidden()
       }
-      await page.getByRole('button', { name: /更多操作/u }).click()
+      for (const width of [1024, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect(ledger.getByRole('columnheader', { name: '操作', exact: true })).toHaveCount(0)
+        await expect(ledger.getByRole('checkbox')).toHaveCount(0)
+        await expect(page.getByRole('group', { name: '当前记录操作' })).toHaveCount(0)
+        await expect(target).toBeVisible()
+        assert(await ledger.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${width}px 页面不应横向溢出`)
+        await target.click()
+        await expect(modal).toBeVisible()
+        await expect(modify).toBeEnabled()
+        await expect(detail).toContainText(record.summary)
+        assert(await modal.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), `${width}px 详情不应横向溢出`)
+        if (width !== 320) await closeModal()
+      }
       await modify.click()
       await expect(dialog).toHaveAttribute('aria-busy', 'false')
+      await checkCounts(5)
       await expect(dialog.getByRole('button', { name: '返回列表', exact: true })).toBeVisible()
       await dialog.getByRole('button', { name: '返回列表', exact: true }).click()
+      await expect(modal).toBeVisible()
+      await closeModal()
       await showFilters()
       await openDateFilter(page, page)
       await assertDateFilterPanelFits(page, dates)

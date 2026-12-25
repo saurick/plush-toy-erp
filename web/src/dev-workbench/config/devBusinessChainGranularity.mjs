@@ -40,9 +40,10 @@ const SPLITS = {
       results: [state('fact.production', 'DRAFT')],
       command: 'OperationalFactUsecase.CreateProductionCompletionFromOrder',
       condition:
-        '来源生产订单与明细有效；关联在制批次按正常生产完成条件核对，登记草稿不增加库存。',
+        '来源生产订单与明细有效；手工批质量放行后才能登记，草稿不增加库存。',
     }),
     part('post', '过账成品入库', ['warehouse'], {
+      condition: '再次核对同一手工批次已放行、实收数量与仓库批次。',
       transitions: [transition('fact.production', 'DRAFT->POSTED')],
       command: 'OperationalFactUsecase.PostProductionFact',
     }),

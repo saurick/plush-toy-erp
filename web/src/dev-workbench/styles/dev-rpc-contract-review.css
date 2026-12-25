@@ -1,9 +1,8 @@
 .erp-dev-rpc-review {
   display: grid;
-  gap: 12px;
+  gap: var(--erp-page-gap);
   min-width: 0;
 }
-.erp-dev-rpc-review__toolbar,
 .erp-dev-rpc-review__section-head,
 .erp-dev-rpc-review__summary,
 .erp-dev-rpc-review__identity {
@@ -21,10 +20,7 @@
   color: var(--erp-text-muted);
   font-size: 12px;
 }
-.erp-dev-rpc-review__toolbar {
-  justify-content: flex-start;
-}
-.erp-dev-rpc-review__heading h2 {
+.erp-dev-rpc-review__toolbar h2 {
   margin: 0;
   font-size: 16px;
 }
@@ -71,11 +67,11 @@
 .erp-dev-rpc-review .ant-table-cell {
   overflow-wrap: anywhere;
 }
-.erp-dev-rpc-review details {
+.erp-dev-rpc-review [data-reading-group] {
   margin-top: 12px;
 }
-.erp-dev-rpc-review details > code,
-.erp-dev-rpc-review details > span {
+.erp-dev-rpc-review [data-reading-group] > code,
+.erp-dev-rpc-review [data-reading-group] > span {
   display: block;
   margin-top: 8px;
 }
@@ -128,7 +124,7 @@
 .erp-dev-rpc-review__examples .erp-dev-rpc-review__section-head {
   padding: 0;
 }
-.erp-dev-rpc-review__examples details {
+.erp-dev-rpc-review__examples [data-reading-group] {
   margin: 0;
 }
 .erp-dev-rpc-review__case-list {

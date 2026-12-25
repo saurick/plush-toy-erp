@@ -1081,7 +1081,7 @@ function validateFullAcceptanceReceipts(report, repository, operations) {
   }
 }
 
-export function validateDevDataPreparationSummary(summary) {
+export function validateDevDataPreparationSummary(summary, { recordsOnly = false } = {}) {
   assertExactKeys(
     summary,
     [
@@ -1102,11 +1102,14 @@ export function validateDevDataPreparationSummary(summary) {
     ],
     'data preparation summary'
   )
-  assertExactKeys(
-    summary.target,
-    SUMMARY_TARGET_KEYS,
-    'data preparation target'
-  )
+  if (recordsOnly) {
+    if (summary.target !== null) throw new Error('history must not include preflight targets')
+  } else {
+    assertExactKeys(summary.target, SUMMARY_TARGET_KEYS, 'data preparation target')
+    SUMMARY_TARGET_KEYS.forEach((key) => {
+      validateTargetIdentity(summary.target[key], `${key} target identity`)
+    })
+  }
   validateAcceptancePlan(summary.acceptancePlan)
   validateDatasetEnvironmentContract(summary.datasetContract)
   assertExactKeys(
@@ -1122,7 +1125,7 @@ export function validateDevDataPreparationSummary(summary) {
     'data preparation boundaries'
   )
   if (
-    summary.kind !== 'plush.dev-data-preparation-summary' ||
+    summary.kind !== (recordsOnly ? 'plush.dev-data-preparation-records' : 'plush.dev-data-preparation-summary') ||
     !SUMMARY_STATUSES.has(summary.status) ||
     !Array.isArray(summary.profiles) ||
     !Array.isArray(summary.currentOperations) ||
@@ -1148,9 +1151,6 @@ export function validateDevDataPreparationSummary(summary) {
     }
   }
 
-  SUMMARY_TARGET_KEYS.forEach((key) => {
-    validateTargetIdentity(summary.target[key], `${key} target identity`)
-  })
   summary.profiles.forEach(validateProfile)
   const profileKeys = summary.profiles.map((profile) => profile.key)
   if (
@@ -1242,13 +1242,12 @@ export function createDevDataPreparationClient({
     throw new Error('fetch is unavailable')
   }
   return {
-    async summary({ force = false, signal } = {}) {
+    async summary({ force = false, recordsOnly = false, signal } = {}) {
+      const query = recordsOnly ? '?scope=records' : force ? '?refresh=authoritative' : ''
       return validateDevDataPreparationSummary(
         await readJson(
           await fetchImpl(
-            force
-              ? `${DEV_DATA_PREPARATION_SUMMARY_API_PATH}?refresh=authoritative`
-              : DEV_DATA_PREPARATION_SUMMARY_API_PATH,
+            DEV_DATA_PREPARATION_SUMMARY_API_PATH + query,
             {
               method: 'GET',
               signal,
@@ -1257,8 +1256,9 @@ export function createDevDataPreparationClient({
               headers: { accept: 'application/json' },
             }
           ),
-          '数据准备预检读取失败'
-        )
+          recordsOnly ? '执行记录读取失败' : '数据准备预检读取失败'
+        ),
+        { recordsOnly }
       )
     },
   }

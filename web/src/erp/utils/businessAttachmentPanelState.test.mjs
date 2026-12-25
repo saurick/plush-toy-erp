@@ -71,6 +71,7 @@ test('attachment queue: only queued and explicitly failed items may be submitted
     { uid: 'new' },
     { uid: 'pending', upload_status: 'pending' },
     { uid: 'failed', upload_status: 'failed' },
+    { uid: 'cancelled', upload_status: 'failed', cancelled: true },
     { uid: 'uncertain', upload_status: 'unconfirmed' },
     { uid: 'busy', upload_status: 'uploading' },
     { uid: 'done', upload_status: 'done' },
@@ -83,7 +84,7 @@ test('attachment queue: only queued and explicitly failed items may be submitted
     selectBusinessAttachmentUploadItems(items, { retryOnly: true }).map(
       (item) => item.uid
     ),
-    ['failed']
+    ['failed', 'cancelled']
   )
   assert.equal(isBusinessAttachmentImage({ mime_type: 'image/heic' }), true)
   assert.equal(

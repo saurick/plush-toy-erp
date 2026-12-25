@@ -617,7 +617,7 @@ function buildProcesses(prefix, count) {
     "本体车缝",
     "充棉",
     "手工收口",
-    "检针",
+    "缝口检查",
     "成品抽检",
     "包装",
     "装箱",
@@ -633,7 +633,7 @@ function buildProcesses(prefix, count) {
     "外观检查",
     "针距检查",
     "拉力检查",
-    "金属检针",
+    "填充检查",
     "包装复核",
     "外箱贴标",
     "成品装袋",
@@ -664,7 +664,7 @@ function buildProcesses(prefix, count) {
           }
         : {}),
       outsourcing_enabled: ![
-        "检针",
+        "缝口检查",
         "成品抽检",
         "重量检查",
         "尺寸检查",

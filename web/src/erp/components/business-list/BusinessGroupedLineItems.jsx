@@ -9,12 +9,37 @@ import { BusinessLineItemsHeader } from './BusinessLineItemsFooter.jsx'
 import BusinessLineEditor from './BusinessLineEditor.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 
-function GroupedRow({ index, identity, form, lineErrors, children }) {
-  const value = useMemo(() => ({ index, identity, form, lineErrors }), [index, identity, form, lineErrors])
-  return <BusinessLineItemGroupContext.Provider value={value}>{children}</BusinessLineItemGroupContext.Provider>
+function GroupedLine({ index, identity, form, lineErrors, field, renderRow }) {
+  const value = useMemo(() => ({ index: field.name, identity, form, lineErrors }), [field.name, identity, form, lineErrors])
+  return <BusinessLineItemGroupContext.Provider value={value}>{renderRow(field, index)}</BusinessLineItemGroupContext.Provider>
 }
 
-export default function BusinessGroupedLineItems({
+const GroupedRow = React.memo(GroupedLine)
+
+// 用当前表单比较分组信息，普通数量、单价或备注变化交给本行及合计字段。
+export default function BusinessGroupedLineItems(props) {
+  const { name = 'items', fields, getGroup } = props
+  const changed = (previous, current) => {
+    const before = previous[name]
+    const after = current[name]
+    if (before === after) return false
+    return fields.some((field, index) => {
+      const left = before?.[field.name]
+      const right = after?.[field.name]
+      if (left === right) return false
+      const a = getGroup(left || {}, field, index)
+      const b = getGroup(right || {}, field, index)
+      return a.key !== b.key || a.label !== b.label || a.title !== b.title
+    })
+  }
+  return (
+    <Form.Item noStyle shouldUpdate={changed}>
+      {() => <GroupedTable {...props} />}
+    </Form.Item>
+  )
+}
+
+function GroupedTable({
   fields,
   form,
   name = 'items',
@@ -32,8 +57,7 @@ export default function BusinessGroupedLineItems({
   const { taskBusiness } = useBusinessPageContext() || {}
   const mobile = taskBusiness?.device === 'mobile'
   const [groupView, setGroupView] = useState(false)
-  const watched = Form.useWatch(name, form)
-  const items = watched || form.getFieldValue(name) || []
+  const items = form.getFieldValue(name) || []
   const descriptors = new Map(fields.map((field, index) => [field.name, getGroup(items[field.name] || {}, field, index)]))
   const groups = adjacentLineItemRuns(fields, (field) => descriptors.get(field.name)?.key).map((run) => ({
     ...run,
@@ -88,9 +112,7 @@ export default function BusinessGroupedLineItems({
                   {group.descriptor?.title || group.descriptor?.label || `第 ${index + 1} 条明细`}
                 </BusinessLineItemGroupHeading>
               ) : null}
-              <GroupedRow key="row" index={field.name} identity={group.descriptor?.label} form={form} lineErrors={controller.lineErrors}>
-                {children(field, index)}
-              </GroupedRow>
+              <GroupedRow key="row" index={index} field={field} renderRow={children} identity={group.descriptor?.label} form={form} lineErrors={controller.lineErrors} />
             </React.Fragment>
           )
         })}

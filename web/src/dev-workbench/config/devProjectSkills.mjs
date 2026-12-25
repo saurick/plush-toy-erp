@@ -1,5 +1,6 @@
 import { Remarkable } from 'remarkable'
 import { extractMarkdownAnchorIds } from '../../common/components/markdown/anchors.mjs'
+import { MERMAID_WIRE_CLASSES } from '../../common/components/diagram/diagramConnections.mjs'
 import { formatBusinessGraphLabel } from '../../common/components/diagram/mermaidGraph.mjs'
 
 export const DEV_PROJECT_SKILLS_API = '/__dev/api/project-skills'
@@ -155,26 +156,58 @@ function readExecutionGraph(chart, nodes, issue) {
   }
 }
 
-export function buildProjectSkillReadingChart({ chart, entry, edges, stopIds }) {
+export function buildProjectSkillReadingChart(topic) {
+  return buildProjectSkillDiagram(topic).chart
+}
+
+export function buildProjectSkillDiagram({ chart, entry, edges, stopIds, nodes }) {
   const original = chart.split(/\r?\n/u)
   const mainline = original.map((line) => MAINLINE.exec(line.trim())).find(Boolean)?.[1].split(/\s+/u) || []
   const mainlinePairs = new Set(mainline.slice(1).map((to, index) => `${mainline[index]}:${to}`))
-  const edgeById = new Map(edges.map((edge) => [edge.id, edge]))
   const outgoing = new Map()
   for (const { from, to } of edges) {
     if (!outgoing.has(from)) outgoing.set(from, [])
     outgoing.get(from).push(to)
   }
-  const lines = original
-    .filter((line) => !/^\s*class \S+ (?:diagramConditionWire|diagramReturnWire|diagramBranchTerminal)\s*$/u.test(line))
-    .map((line) => {
-      const edge = edgeById.get(line.match(/\b(SkillEdge\d+)@-->/u)?.[1])
-      if (!edge) return line
-      const caption = edge.condition ? `|"${formatBusinessGraphLabel(edge.condition, 22)}"|` : ''
-      return `  ${edge.from} ${edge.id}@-->${caption} ${edge.to}`
-    })
+  // 正文提供步骤与可选出口。额外的事件和分流网关只参与制图，不能写入步骤书签。
+  const lines = original.filter((line) => DIRECTION.test(line.trim()) || INIT.test(line.trim()))
+  const captions = new Map(original.flatMap((line) => {
+    const declaration = DECLARATION.exec(line.trim())
+    if (!declaration) return []
+    const text = line.split('"')[1].replace(/<br\s*\/?>/giu, '')
+    return [[declaration[1], text]]
+  }))
+  const tasks = nodes.map((node) => ({ ...node, key: node.id, symbol: 'task', terminal: stopIds.includes(node.id) }))
+  const symbols = []
+  const extra = []
+  const fork = new Map()
+  const attach = (id, symbol, label, from, to) => {
+    symbols.push({ id, key: id, label, symbol })
+    const wire = { id: `SkillFlow${extra.length}`, key: `${from}>${to}`, from, to, kind: 'main', tone: 'main', label: '' }
+    extra.push(wire)
+    lines.push(`  ${from} ${wire.id}@--> ${to}`)
+  }
+  for (const { id, label } of tasks) {
+    lines.push(`  ${id}("${formatBusinessGraphLabel(captions.get(id) || label, 10)}")`)
+  }
+  // Mermaid 按标签宽度确定圆的半径，以零宽空格隔开留白，避免文本归一化后事件缩成小点。
+  const eventShape = '(("\u200b \u200b \u200b \u200b"))'
+  lines.push(`  SK_start_${eventShape}`)
+  attach('SK_start_', 'start', '开始', 'SK_start_', entry)
+  for (const { id, label } of tasks) {
+    if (!outgoing.has(id)) {
+      const end = `SK_end_${id}`
+      lines.push(`  ${end}${eventShape}`, `  class ${end} bpmnEnd`)
+      attach(end, 'end', `${label}结束`, id, end)
+    } else if (outgoing.get(id).length > 1) {
+      const gateway = `SK_choice_${id}`
+      fork.set(id, gateway)
+      lines.push(`  ${gateway}{"×"}`)
+      attach(gateway, 'exclusive', `${label} · 出口`, id, gateway)
+    }
+  }
   const bypassByDestination = new Map()
-  for (const edge of edges) {
+  const connections = edges.map((edge) => {
     if (!bypassByDestination.has(edge.to)) {
       // A mandatory earlier step is a return destination on every path to this step.
       const bypass = new Set(edge.to === entry ? [] : [entry])
@@ -186,11 +219,28 @@ export function buildProjectSkillReadingChart({ chart, entry, edges, stopIds }) 
       bypassByDestination.set(edge.to, bypass)
     }
     const isReturn = !bypassByDestination.get(edge.to).has(edge.from) && !stopIds.includes(edge.to)
-    if (isReturn) lines.push(`  class ${edge.id} diagramReturnWire`)
-    else if (edge.condition && !mainlinePairs.has(`${edge.from}:${edge.to}`)) lines.push(`  class ${edge.id} diagramConditionWire`)
-  }
+    const branch = edge.condition && !mainlinePairs.has(`${edge.from}:${edge.to}`)
+    const from = fork.get(edge.from) || edge.from
+    const caption = edge.condition ? `|"${formatBusinessGraphLabel(edge.condition, 12)}"|` : ''
+    lines.push(`  ${from} ${edge.id}@-->${caption} ${edge.to}`)
+    const wire = MERMAID_WIRE_CLASSES[isReturn ? 'return' : branch ? 'condition' : 'main']
+    if (wire) lines.push(`  class ${edge.id} ${wire}`)
+    return {
+      ...edge,
+      sourceStep: edge.from,
+      from,
+      kind: 'main',
+      label: edge.condition,
+      tone: isReturn ? 'recovery' : branch ? 'branch' : 'main',
+    }
+  })
   if (stopIds.length) lines.push(`  class ${stopIds.join(',')} diagramBranchTerminal`)
-  return lines.join('\n')
+  return {
+    chart: lines.join('\n'),
+    notation: 'bpmn',
+    nodes: [...tasks, ...symbols],
+    edges: [...extra, ...connections],
+  }
 }
 
 // 服务端解析原文与浏览器推演的生命周期不同。双方用同一份连线判断可选路线，

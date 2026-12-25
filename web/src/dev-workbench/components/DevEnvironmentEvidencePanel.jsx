@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ReloadOutlined } from '@ant-design/icons'
-import { Button, Skeleton, Tag, theme, Typography } from 'antd'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Skeleton, Tag, theme, Typography } from 'antd'
+import { DevPageRefresh } from './DevPageHeader.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
 import { createDevDataPreparationClient } from '../config/devDataPreparation.mjs'
 import {
@@ -51,90 +50,83 @@ function shortIdentity(value, length = 12) {
   return value.length > length ? value.slice(0, length) : value
 }
 
-function EnvironmentRow({ card, loading, expanded, onToggle }) {
-  const detailId = `dev-environment-detail-${card.key}`
+function EnvironmentRow({ card, loading }) {
   return (
-    <>
-      <tr data-environment={card.key}>
-        <th scope="row">
-          <strong>{card.label}</strong>
-        </th>
-        {['runtime', 'candidate', 'dataset', 'acceptance'].map((key) => {
-          const dimension = card.evidenceDimensions.find(
-            (item) => item.key === key
-          )
-          const dimensionStatus = devEnvironmentEvidenceStatusPresentation(
-            dimension?.status || 'not_proven'
-          )
-          return (
-            <td key={key}>
-              <Tag color={loading ? 'processing' : dimensionStatus.color}>
-                {loading ? '读取中' : dimensionStatus.label}
-              </Tag>
-              {!loading && ['blocked', 'failed'].includes(dimension?.status) ? (
-                <small>{dimension.detail}</small>
-              ) : null}
-            </td>
-          )
-        })}
-        <td>
-          <p>{card.nextAction}</p>
-          <Button
-            size="small"
-            type="link"
-            aria-expanded={expanded}
-            aria-controls={detailId}
-            onClick={onToggle}
-          >
-            {expanded ? '收起' : '查看'}{card.label}证据
-          </Button>
-        </td>
-      </tr>
-      <tr id={detailId} hidden={!expanded}>
-        <td colSpan={6}>
-          <section className="erp-dev-environment-detail" aria-label={`${card.label}证据详情`}>
-            <Text>{card.scope}</Text>
-            <dl className="erp-dev-environment-detail__dimensions">
-              {[
-                ['runtime', '运行目标'], ['candidate', '代码候选'],
-                ['dataset', '数据合同'], ['acceptance', '人工验收'],
-              ].map(([key, label]) => (
-                <div key={key}>
-                  <dt>{label}</dt>
-                  <dd>{card.evidenceDimensions.find((item) => item.key === key)?.detail || '该维度尚无证据'}</dd>
-                </div>
-              ))}
-            </dl>
-            <dl className="erp-dev-environment-detail__identity">
-              {[
-                ['Release / SHA', card.releaseSha],
-                ['数据库', card.databaseName],
-                ['Migration', card.migrationVersion],
-                ['客户配置 revision', card.customerConfigRevision],
-                [
-                  '数据版本 / run',
-                  `${card.datasetVersion} / ${card.datasetRunId}`,
-                ],
-                ['Semantic digest', card.semanticDigest],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd title={value}>{shortIdentity(value, 40)}</dd>
-                </div>
-              ))}
-            </dl>
-            <p>{card.datasetEvidence}</p>
-            <p>{card.health}</p>
-            <p>{card.rollbackBoundary}</p>
-            <DevTimestamp
-              value={card.readbackAt}
-              action="权威读回于"
-              missing="权威读回时间未证明"
-            />
-          </section>
-        </td>
-      </tr>
-    </>
+    <tr data-environment={card.key}>
+      <th scope="row">
+        <strong>{card.label}</strong>
+      </th>
+      {['runtime', 'candidate', 'dataset', 'acceptance'].map((key) => {
+        const dimension = card.evidenceDimensions.find(
+          (item) => item.key === key
+        )
+        const dimensionStatus = devEnvironmentEvidenceStatusPresentation(
+          dimension?.status || 'not_proven'
+        )
+        return (
+          <td key={key}>
+            <Tag color={loading ? 'processing' : dimensionStatus.color}>
+              {loading ? '读取中' : dimensionStatus.label}
+            </Tag>
+            {!loading && ['blocked', 'failed'].includes(dimension?.status) ? (
+              <small>{dimension.detail}</small>
+            ) : null}
+          </td>
+        )
+      })}
+      <td>
+        <p>{card.nextAction}</p>
+      </td>
+    </tr>
+  )
+}
+
+function EnvironmentDetails({ card }) {
+  return (
+    <tr>
+      <td colSpan={6}>
+        <section className="erp-dev-environment-detail" aria-label={`${card.label}证据详情`}>
+          <Text strong>{card.label}</Text> · <Text>{card.scope}</Text>
+          <dl className="erp-dev-environment-detail__dimensions">
+            {[
+              ['runtime', '运行目标'], ['candidate', '代码候选'],
+              ['dataset', '数据合同'], ['acceptance', '人工验收'],
+            ].map(([key, label]) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>{card.evidenceDimensions.find((item) => item.key === key)?.detail || '该维度尚无证据'}</dd>
+              </div>
+            ))}
+          </dl>
+          <dl className="erp-dev-environment-detail__identity">
+            {[
+              ['Release / SHA', card.releaseSha],
+              ['数据库', card.databaseName],
+              ['Migration', card.migrationVersion],
+              ['客户配置 revision', card.customerConfigRevision],
+              [
+                '数据版本 / run',
+                `${card.datasetVersion} / ${card.datasetRunId}`,
+              ],
+              ['Semantic digest', card.semanticDigest],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd title={value}>{shortIdentity(value, 40)}</dd>
+              </div>
+            ))}
+          </dl>
+          <p>{card.datasetEvidence}</p>
+          <p>{card.health}</p>
+          <p>{card.rollbackBoundary}</p>
+          <DevTimestamp
+            value={card.readbackAt}
+            action="权威读回于"
+            missing="权威读回时间未证明"
+          />
+        </section>
+      </td>
+    </tr>
   )
 }
 
@@ -163,7 +155,7 @@ function DeliveryOperationOverview({ summary, error, loading }) {
       <header>
         <div>
           <strong id="dev-delivery-operation-overview-title">
-            最近工作台操作
+            最近控制台操作
           </strong>
         </div>
         <Tag color={presentation.color}>{presentation.label}</Tag>
@@ -200,7 +192,7 @@ function DeliveryOperationOverview({ summary, error, loading }) {
       <section className="erp-dev-reading-section erp-dev-delivery-inline-details">
         <h3>记录范围</h3>
         <Text type="secondary">
-          仅记录工作台发起的制品发布、部署、数据重建与回滚。
+          仅记录控制台发起的制品发布、部署、数据重建与回滚。
           GitLab Pipeline、Package 与 Release
           从顶栏 GitLab 查看。
         </Text>
@@ -211,9 +203,6 @@ function DeliveryOperationOverview({ summary, error, loading }) {
 
 export default function DevEnvironmentEvidencePanel() {
   const { token } = theme.useToken()
-  const location = useLocation()
-  const navigate = useNavigate()
-  const selected = new URLSearchParams(location.search).get('evidenceTarget')
   const requestVersionRef = useRef(0)
   const [state, setState] = useState({
     dataSummary: sharedSummaryResources.data.value,
@@ -298,17 +287,6 @@ export default function DevEnvironmentEvidencePanel() {
     ]
   )
 
-  const toggle = (key) => {
-    const search = new URLSearchParams(location.search)
-    if (selected === key) search.delete('evidenceTarget')
-    else search.set('evidenceTarget', key)
-    navigate({
-      pathname: location.pathname,
-      search: search.toString(),
-      hash: location.hash,
-    }, { replace: true, state: location.state, preventScrollReset: true })
-  }
-
   return (
     <section
       className="erp-dev-environment-evidence"
@@ -326,14 +304,7 @@ export default function DevEnvironmentEvidencePanel() {
           <strong id="dev-environment-evidence-title">环境与验收事实</strong>
           <span>控制端：{evidence.controller}</span>
         </div>
-        <Button
-          size="small"
-          icon={<ReloadOutlined />}
-          loading={state.dataLoading || state.deliveryLoading}
-          onClick={() => refresh(true)}
-        >
-          权威读回
-        </Button>
+        <DevPageRefresh label="权威读回" loading={state.dataLoading || state.deliveryLoading} onClick={() => refresh(true)} />
       </header>
       <div className="erp-dev-environment-evidence__table-wrap">
         <table
@@ -367,8 +338,6 @@ export default function DevEnvironmentEvidencePanel() {
               <EnvironmentRow
                 key={card.key}
                 card={card}
-                expanded={selected === card.key}
-                onToggle={() => toggle(card.key)}
                 loading={
                   ['demo-133', 'customer-test-133'].includes(card.key)
                     ? state.dataLoading || state.deliveryLoading
@@ -376,6 +345,9 @@ export default function DevEnvironmentEvidencePanel() {
                 }
               />
             ))}
+          </tbody>
+          <tbody>
+            {evidence.cards.map((card) => <EnvironmentDetails key={card.key} card={card} />)}
           </tbody>
         </table>
       </div>

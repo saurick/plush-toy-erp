@@ -4,11 +4,10 @@ import {
   DEV_SYSTEM_ARCHITECTURE_FULL,
   DEV_SYSTEM_ARCHITECTURE_SECTIONS,
 } from '../config/devSystemArchitecture.mjs'
+import { projectGraphConnections } from '../config/devProjectGraph.mjs'
 import DevRelationshipCanvas from './DevRelationshipCanvas.jsx'
 import {
-  RelationshipCard,
   RelationshipInspector,
-  RelationshipLegend,
 } from './DevRelationshipReading.jsx'
 
 const sections = DEV_SYSTEM_ARCHITECTURE_SECTIONS.map((section) => ({
@@ -35,13 +34,10 @@ export default function DevSystemArchitecture({
           className="erp-dev-relations__architecture-section"
           data-architecture-section={section.id}
         >
-          <RelationshipCard
-            title={section.name}
-            graph={section}
-            headingProps={{ tabIndex: -1 }}
-          >
+          <section className="erp-dev-relations__card" aria-label={section.name}>
             <DiagramViewer
               renderer={DevRelationshipCanvas}
+              notation={section.notation}
               graph={section}
               selectedId={selectedId}
               onSelect={onSelect}
@@ -50,13 +46,8 @@ export default function DevSystemArchitecture({
               visible={visible}
               presentation={getCanvasPresentation(`architecture:${section.id}`)}
               onHiddenFullscreen={onHiddenFullscreen}
-              inlineLegend={
-                <RelationshipLegend
-                  graph={section}
-                  reading={reading}
-                  highlightReturns
-                />
-              }
+              connectionScope={`architecture:${section.id}`}
+              connectionLegend={projectGraphConnections(section, reading)}
             />
             {section.id === nodeSection.get(selectedId) ? (
               <RelationshipInspector
@@ -70,7 +61,7 @@ export default function DevSystemArchitecture({
                 ↓ {section.connection}
               </p>
             ) : null}
-          </RelationshipCard>
+          </section>
         </div>
       ))}
     </div>

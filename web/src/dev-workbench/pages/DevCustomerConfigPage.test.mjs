@@ -66,6 +66,10 @@ test('validation drops obsolete actions while release keeps its deep link', () =
   const validation = resolveCustomerConfigLocation('view=import&action=test-apply')
   assert.equal(validation.activeTask, 'validation')
   assert.equal(new URLSearchParams(validation.canonicalSearch).has('action'), false)
+  const relation = resolveCustomerConfigLocation('view=preflight&section=flow&detail=relations&field=sample')
+  assert.equal(relation.activeDetail, 'relations')
+  assert.equal(relation.selectedField, 'sample')
+  assert.equal(resolveCustomerConfigLocation('section=extensions&detail=relations').activeDetail, '')
   const normal = customerConfigTaskSearch('view=preflight&section=flow&detail=strategy', 'validation', 'flow')
   assert.deepEqual(Object.fromEntries(new URLSearchParams(normal)), { customer: 'yoyoosun', view: 'import' })
   assert.equal(resolveCustomerConfigLocation(normal).activeTask, 'validation')
@@ -88,14 +92,14 @@ test('preflight keeps strategy and extension states visible with different packa
     },
   })
 
-  await render(h(CustomerStrategyReview, { summary: customerPackageSummary }))
+  await render(h(MemoryRouter, null, h(CustomerStrategyReview, { summary: customerPackageSummary })))
   assert.match(container.textContent, /暂无流程策略草案/u)
-  assert.match(container.textContent, /发布候选 · 未核验目标/u)
+  assert.match(container.textContent, /发布候选流程1 项 · 未核验目标/u)
   assert.match(container.textContent, /此流程选择未匹配登记定义/u)
 
-  await render(h(CustomerStrategyReview, {
+  await render(h(MemoryRouter, null, h(CustomerStrategyReview, {
     summary: { ...customerPackageSummary, runtimeProcessSelections: [] },
-  }))
+  })))
   assert.match(container.textContent, /暂无流程策略草案/u)
   assert.match(container.textContent, /暂无发布候选流程/u)
   assert.equal(Boolean(container.querySelector('[role="combobox"], [aria-label="当前流程或策略"]')), false)
@@ -104,6 +108,15 @@ test('preflight keeps strategy and extension states visible with different packa
   assert.match(container.textContent, /样本扩展/u)
   assert.match(container.textContent, /仅记录待评审扩展候选，当前没有运行时实现/u)
   assert.doesNotMatch(container.textContent, /暂无扩展登记/u)
+  const extension = container.querySelector('table[aria-label="客户包扩展登记"] tbody tr')
+  assert.equal(extension.getAttribute('aria-expanded'), 'false')
+  await act(() => extension.click())
+  assert.equal(extension.getAttribute('aria-expanded'), 'true')
+  const detail = document.querySelector('[role="dialog"]')
+  assert.match(detail.textContent, /样本扩展/u)
+  assert.match(detail.textContent, /编译去向/u)
+  await act(() => detail.querySelector('button[aria-label="关闭详情"]').click())
+  assert.equal(extension.getAttribute('aria-expanded'), 'false')
 })
 
 test('release history is bound to the explicitly selected evidence batch', () => {

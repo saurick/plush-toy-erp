@@ -77,8 +77,11 @@ export function createTaskBusinessFactsScenarios(deps) {
           return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
         })
         if (hasProductGallery || shipment) {
-          const png = (await readFile(new URL('../../../scripts/qa/fixtures/manual-acceptance-image.png', import.meta.url))).toString('base64')
-          const attachments = shipmentProducts.map((entry) => ({ id: entry.image_attachment_id, owner_type: 'product', owner_id: entry.product_id, attachment_type: 'product_image', slot_key: 'primary', mime_type: 'image/png' }))
+          const photos = new Map([
+            [product.image_attachment_id, new URL('../../../scripts/qa/fixtures/plush-products/cloud_bear.jpg', import.meta.url)],
+            [extraProduct.image_attachment_id, new URL('../../../scripts/qa/fixtures/plush-products/bell_deer.jpg', import.meta.url)],
+          ])
+          const attachments = shipmentProducts.map((entry) => ({ id: entry.image_attachment_id, owner_type: 'product', owner_id: entry.product_id, attachment_type: 'product_image', slot_key: 'primary', mime_type: 'image/jpeg' }))
           await page.route('**/rpc/attachment', async (route) => {
             const { id, method, params } = route.request().postDataJSON()
             let data
@@ -88,7 +91,7 @@ export function createTaskBusinessFactsScenarios(deps) {
             } else if (method === 'list_attachments' && params.owner_type === 'product' && attachments.some((attachment) => attachment.owner_id === params.owner_id)) {
               data = { attachments: attachments.filter((attachment) => attachment.owner_id === params.owner_id) }
             } else if (method === 'download_attachment' && attachments.some((attachment) => attachment.id === params.id)) {
-              data = { attachment: { ...attachments.find((attachment) => attachment.id === params.id), content_base64: png } }
+              data = { attachment: { ...attachments.find((attachment) => attachment.id === params.id), content_base64: (await readFile(photos.get(params.id))).toString('base64') } }
             } else return route.fallback()
             return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
           })
@@ -365,14 +368,14 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
     verify: async (page) => {
       if (mobile) {
         await page.getByTestId('mobile-role-nav-workbench').click()
-        const home = page.getByRole('region', { name: '岗位工作台', exact: true })
+        const home = page.getByRole('region', { name: '工作概览', exact: true })
         await home.getByRole('button', { name: '查看安排生产订单详情', exact: true }).waitFor()
         if (!base.effectiveSession.pages?.includes('global-dashboard')) {
-          assert.equal(await home.getByRole('region', { name: '工作台汇总' }).count(), 0)
+          assert.equal(await home.getByRole('region', { name: '工作概览汇总' }).count(), 0)
         }
         await waitForFiniteAnimations(page)
         await assertSeparateCards(home.locator('.mobile-task-list-row'), assert)
-        const summary = home.getByRole('region', { name: '工作台汇总' })
+        const summary = home.getByRole('region', { name: '工作概览汇总' })
         if (await summary.count()) {
           await summary.getByText('森林朋友系列', { exact: true }).waitFor({ timeout: 5000 })
           await assertSeparateCards(summary.locator('.mobile-task-workbench__card'), assert)
@@ -399,13 +402,10 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
       await page.getByRole('button', { name: '查看安排生产订单详情', exact: true }).click()
       const info = page.locator('.workflow-task-information:visible')
       const progress = info.getByRole('region', { name: '相关工作', exact: true })
-      const expand = progress.getByRole('button', { name: '展开相关工作', exact: true })
-      await expand.waitFor()
-      assert.equal(await expand.getAttribute('aria-expanded'), 'false')
-      assert.equal(await progress.locator('[data-task-row]').count(), 0)
+      await progress.getByRole('tab', { name: '待办 3', exact: true }).waitFor()
+      assert.equal(await progress.locator('[data-task-row]').count(), 3)
       assert.match(await progress.innerText(), /待办\s*3[\s\S]*已处理\s*11/u)
       await page.screenshot({ path: path.join(outputDir, `${name}-compact.png`), animations: 'disabled' })
-      await expand.click()
       const pendingTab = progress.getByRole('tab', { name: '待办 3', exact: true })
       const historyTab = progress.getByRole('tab', { name: '已处理 11', exact: true })
       await pendingTab.waitFor()
@@ -435,9 +435,9 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
         })
         assert.ok(bounds.bottom <= bounds.limit + 1, JSON.stringify(bounds))
       }
-      if (!mobile) await page.locator('.ant-drawer-content-wrapper:visible').screenshot({ path: path.join(outputDir, name + '-drawer.png') })
+      if (!mobile) await page.locator('.app-panel-frame:visible').screenshot({ path: path.join(outputDir, name + '-drawer.png') })
       const trail = info.getByTestId('workflow-task-event-trail')
-      await trail.getByRole('button', { name: '展开记录', exact: true }).click()
+      await trail.locator('.workflow-task-event-trail__body').first().waitFor()
       const rows = trail.locator('.workflow-task-event-trail__item')
       await rows.nth(4).waitFor()
       await assertTaskEventTrailMarkers(trail, name)
@@ -471,7 +471,7 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
       if (mobile) {
         await verifyLastAction()
         await capture('-events')
-      } else await page.locator('.ant-drawer-content-wrapper:visible').screenshot({ path: path.join(outputDir, name + '-events.png') })
+      } else await page.locator('.app-panel-frame:visible').screenshot({ path: path.join(outputDir, name + '-events.png') })
       const detail = rows.first().getByRole('button', { name: /记录详情/u })
       await detail.press('Enter')
       const audit = page.locator('.workflow-task-event-trail__audit:visible')
@@ -512,19 +512,19 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
       await historyRows.last().scrollIntoViewIfNeeded()
       await showProgress('-history')
       await pendingTab.click()
-      const peer = progress.locator('[data-task-row="91000"] button')
+      const peer = progress.locator('[data-task-row="91000"]')
       const url = page.url()
       const depth = await page.evaluate(() => window.history.length)
       await peer.click()
       await waitForFiniteAnimations(page)
-      assert.equal(await peer.getAttribute('aria-expanded'), 'true')
+      assert.equal(await peer.locator('.workflow-task-progress-tree__detail').isVisible(), true)
       assert.match(await peer.innerText(), /直接关联 · 同属所选单据/u)
       assert.equal(page.url(), url)
       assert.equal(await page.evaluate(() => window.history.length), depth)
       assert.equal(await progress.locator('[data-related="true"][data-in-order="true"]').count(), 1)
       await showProgress('-relation')
       await peer.click()
-      assert.equal(await peer.getAttribute('aria-expanded'), 'false')
+      assert.equal(await peer.locator('.workflow-task-progress-tree__detail').isVisible(), true)
       assert.equal(await pendingTab.getAttribute('aria-selected'), 'true')
       if (mobile) {
         await page.setViewportSize({ width: 320, height: 680 })

@@ -57,7 +57,7 @@ test('only project operation timing remains in the workbench', () => {
 test('version rows keep retention decisions without scattered GitLab links', () => {
   assert.match(versionPage, /保留与可用性说明/u)
   assert.doesNotMatch(versionPage, /href=\{record.url\} target="_blank"/u)
-  assert.match(versionPage, /shortGitSha\(record.gitSha\)/u)
+  assert.match(versionPage, /dataIndex: 'gitSha'[\s\S]*shortGitSha\(value\)[\s\S]*detailValue: \(record\) => record.gitSha/u)
 })
 
 test('version center exposes source-backed decision timestamps at every operation level', () => {
@@ -99,7 +99,7 @@ test('version decisions and target evidence remain source-backed', () => {
     versionPage,
     /erp-dev-version-target-selector__boundaries/u
   )
-  assert.match(versionPage, /RETENTION_STATES\[record\.retention\.state\]\.label/u)
+  assert.match(versionPage, /RETENTION_STATES\[record\.retention\?\.state\] \?\? RETENTION_STATES\.unverified/u)
   assert.match(versionPage, /制品文件已清理，版本和部署记录保留/u)
   assert.doesNotMatch(versionPage, /deliveryVersionActionKind|candidateAction/u)
   assert.match(versionPage, /检查结果与追溯/u)
@@ -116,7 +116,7 @@ test('version decisions and target evidence remain source-backed', () => {
 test('release guide uses a standalone page without the former modal limits', () => {
   assert.match(versionPage, /发布指引/u)
   assert.match(versionPage, /<ReleaseGuide \/>/u)
-  assert.match(versionPage, /<main className="erp-dev-version-guide-content" ref=\{contentRef\}>/u)
+  assert.match(versionPage, /<main data-workbench-area="content" data-workbench-reading="" className="erp-dev-version-guide-content" ref=\{contentRef\}>/u)
   assert.doesNotMatch(css, /erp-dev-version-guide-modal/u)
 })
 
@@ -135,9 +135,8 @@ test('operation history filters expose high-value dimensions', () => {
   assert.match(versionPage, /role="search"/u)
   assert.match(versionPage, /筛选发布与部署记录/u)
   assert.match(versionPage, />结果</u)
-  assert.match(versionPage, /<FilterSelect\s+label="动作"\s+aria-label="筛选动作"/u)
-  assert.match(versionPage, /<FilterSelect\s+label="记录归属"\s+allowClear=\{\s*false/u)
-  assert.match(versionPage, /aria-label="记录归属"/u)
+  assert.match(versionPage, /<FixedFilterPicker\s+label="动作"\s+emptyValue=\{DEV_VERSION_CENTER_HISTORY_FILTER_ALL\}\s+emptyLabel="全部动作"/u)
+  assert.match(versionPage, /<FixedFilterPicker\s+label="记录归属"\s+value=/u)
   assert.match(versionPage, /value=\{operationHistoryFilters\.target\}/u)
   assert.match(versionPage, /版本 \/ SHA \/ 操作 ID/u)
   assert.match(versionPage, /清空筛选/u)

@@ -57,6 +57,7 @@ export async function assertMermaidDefaultView(page, diagram, assert) {
   const controls = await diagram
     .locator('.erp-markdown-mermaid__toolbar button')
     .evaluateAll((buttons) => buttons.map((button) =>
+      (button.closest('[data-diagram-notation]') && button.ariaLabel === '查看图形规范' && 'notation') ||
       button.dataset.diagramLayoutAction ||
       button.dataset.diagramZoomAction ||
       button.dataset.diagramExportAction ||
@@ -65,9 +66,10 @@ export async function assertMermaidDefaultView(page, diagram, assert) {
     ))
   const hasLayout = Boolean(await diagram.getAttribute('data-mermaid-direction'))
   assert.deepEqual(controls, [
-    'toggle',
-    'fit-all', 'fit', 'zoom-out', 'zoom-in', 'reset', 'svg', 'open',
-    ...(await diagram.locator('.erp-connections__frame').count() ? ['legend'] : []),
+    'notation', 'toggle',
+    'fit-all', 'fit', 'zoom-out', 'zoom-in', 'reset',
+    ...(await diagram.locator('.erp-connections__legend, .erp-diagram-type-legend').count() ? ['legend'] : []),
+    'svg', 'open',
   ], '所有页面直接显示相同的图表工具及顺序')
   assert.equal(await diagram.locator('[data-diagram-layout-action]').isEnabled(), hasLayout)
   assert.equal(await diagram.getAttribute('data-mermaid-zoom-mode'), 'fit-all')
@@ -571,21 +573,26 @@ export async function verifyMermaidViewer(page, diagram, assert) {
   }
   const zoomBeforeDrag = await canvas.getAttribute('data-mermaid-zoom')
   await viewport.scrollIntoViewIfNeeded()
-  const bounds = await viewport.boundingBox()
-  const before = await viewport.evaluate((node) => ({
-    x: node.scrollLeft,
-    y: node.scrollTop,
-  }))
-  await page.mouse.move(
-    bounds.x + bounds.width / 2,
-    bounds.y + Math.min(bounds.height / 2, 120)
-  )
+  // A node or connector can occupy the center after zooming. Those targets
+  // select a relationship, so exercise panning from an actual background point.
+  const before = await viewport.evaluate((node) => {
+    const bounds = node.getBoundingClientRect()
+    for (const dy of [Math.min(bounds.height / 2, 120), 88, bounds.height - 16, 16]) {
+      for (const ratio of [0.5, 0.75, 0.25, 0.9]) {
+        const left = bounds.x + bounds.width * ratio
+        const top = bounds.y + dy
+        const hit = document.elementFromPoint(left, top)
+        if (hit && node.contains(hit) && !hit.closest('a, button, input, select, textarea, [role="button"], .erp-connections__hit')) {
+          return { x: node.scrollLeft, y: node.scrollTop, left, top }
+        }
+      }
+    }
+    return null
+  })
+  assert(before, '放大后画布应保留可拖动的背景')
+  await page.mouse.move(before.left, before.top)
   await page.mouse.down()
-  await page.mouse.move(
-    bounds.x + bounds.width / 2 - 90,
-    bounds.y + Math.min(bounds.height / 2, 120) - 70,
-    { steps: 5 }
-  )
+  await page.mouse.move(before.left - 90, before.top - 70, { steps: 5 })
   await page.mouse.up()
   const after = await viewport.evaluate((node) => ({
     x: node.scrollLeft,

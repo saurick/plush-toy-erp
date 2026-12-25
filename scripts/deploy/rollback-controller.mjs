@@ -15,6 +15,7 @@ import {
   writeRollbackManifest,
 } from "./rollback-manifest.mjs";
 import { validateReleaseManifest } from "./release-catalog.mjs";
+import { capacityBlockerMessage } from "./target-readonly-execution.mjs";
 import { runTargetPreflight } from "./target-preflight.mjs";
 import { classifyGitAncestryRelation } from "./git-ancestry-relation.mjs";
 import { getDeploymentTarget } from "./deployment-targets.mjs";
@@ -52,8 +53,6 @@ function rollbackPlanFile(store, operationId) {
 
 function issueForBlocker(code) {
   const messages = {
-    target_system_disk_capacity_low: "系统根盘可用空间低于登记安全线",
-    target_disk_capacity_low: "目标部署盘可用空间低于固定安全线",
     rollback_current_release_mismatch: "133 当前 SHA 与来源版本不一致",
     rollback_runtime_migration_mismatch: "目标数据库迁移版本与当前发布清单不一致，不能回滚",
     rollback_migration_incompatible:
@@ -66,7 +65,7 @@ function issueForBlocker(code) {
   return {
     code,
     level: "error",
-    message: messages[code] || `回滚资格阻断：${code}`,
+    message: capacityBlockerMessage(code) || messages[code] || `回滚资格阻断：${code}`,
   };
 }
 

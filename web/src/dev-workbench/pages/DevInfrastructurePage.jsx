@@ -1,4 +1,5 @@
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import {
   ApiOutlined,
   CheckCircleOutlined,
@@ -18,15 +19,17 @@ import {
   UserOutlined,
   WifiOutlined,
 } from '@ant-design/icons'
-import { Button, Grid, Tag, Typography } from 'antd'
+import { Grid, Tag, Typography } from 'antd'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import WorkbenchTopology from '../components/WorkbenchTopology.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
-import AppSelect from '@/common/components/select/AppSelect.jsx'
+import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import WorkbenchObject from '../components/WorkbenchObject.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
-import { WorkbenchSection, WorkbenchSectionHeading } from '../components/WorkbenchPattern.jsx'
-import { DEV_DRILL_RECOVERY_ROUTE, DEV_TESTING_ROUTE } from '../config/devRoutes.mjs'
+import { WorkbenchSection, WorkbenchSectionHeading, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import {
   impactLabels,
   infrastructureCases,
@@ -68,7 +71,7 @@ function Status({ text }) {
   )
 }
 
-function Matrix({ headings, rows }) {
+function Matrix({ headings, rows, onRow }) {
   return (
     <table className="erp-infra-table" data-table-lines="appearance">
       <thead>
@@ -82,7 +85,7 @@ function Matrix({ headings, rows }) {
       </thead>
       <tbody>
         {rows.map(({ key, cells }) => (
-          <tr key={key}>
+          <tr key={key} {...onRow?.(key)}>
             {cells.map((cell, i) => (
               <td key={headings[i]} data-label={headings[i]}>
                 {cell}
@@ -97,103 +100,73 @@ function Matrix({ headings, rows }) {
 
 function TopologyPanel({ model, update, params }) {
   const { view, graph, selected, edges, scenario, affected } = model
+  const [pathKey, setPathKey] = useState('')
+  const path = edges.find(({ from, to }) => pathKey === `${from}:${to}`)
   const { md } = Grid.useBreakpoint()
   const table = !md || params.get('format') === 'paths'
   const nodeLink = (id) => (
-    <Button type="link" key={id} onClick={() => update({ node: id })}>
+    <ToolbarButton key={id} onClick={() => { setPathKey(''); update({ node: id }) }}>
       {infrastructureNodes[id].label}
-    </Button>
+    </ToolbarButton>
   )
   const item = infrastructureNodes[selected]
-  const storage = ['data', 'postgres', 'attachments', 'application'].includes(selected)
-  const recovery = view === 'storage' || ['dump', 'files', 'backup', 'restore'].includes(selected)
-  const target = recovery ? 'recovery' : storage ? 'storage' : view === 'overview' ? 'network' : 'security'
+  const selectScenario = (value) => update({ case: value, node: null })
   return (
     <WorkbenchSection flat aria-label={graph.title}>
       <WorkbenchObject
         controls={(
-          <>
-            <WorkbenchSectionHeading
-              title={graph.title}
-              description="设计推演 · 假设其他依赖正常，厂内解析与登录服务独立可用。"
-              tools={
-                md && (
-                  <Segmented
-                    aria-label="阅读方式"
-                    options={[
-                      { value: 'graph', label: '拓扑图' },
-                      { value: 'paths', label: '路径表' },
-                    ]}
-                    value={table ? 'paths' : 'graph'}
-                    onChange={(value) => update({ format: value })}
-                  />
-                )
-              }
+          <WorkbenchToolbar
+            tools={
+              md && (
+                <Segmented
+                  aria-label="阅读方式"
+                  options={[
+                    { value: 'graph', label: '拓扑图' },
+                    { value: 'paths', label: '路径表' },
+                  ]}
+                  value={table ? 'paths' : 'graph'}
+                  onChange={(value) => update({ format: value })}
+                />
+              )
+            }
+          >
+            <FilterChipGroup
+              aria-label="模拟场景"
+              value={scenario.value}
+              options={infrastructureCases}
+              onChange={selectScenario}
             />
-            <WorkbenchSectionHeading
-              title="故障影响推演"
-              tools={
-                <>
-                  <AppSelect
-                    allowClear={false /* 不可清空：必须选择一种推演场景。 */}
-                    label="模拟场景"
-                    aria-label="模拟场景"
-                    value={scenario.value}
-                    options={infrastructureCases.map(({ value, label }) => ({ value, label }))}
-                    onChange={(value) => update({ case: value, node: null })}
-                  />
-                  <Button
-                    aria-expanded={params.has('compare')}
-                    onClick={() => update({ compare: params.has('compare') ? null : 'all' })}
-                  >
-                    {params.has('compare') ? '收起对照' : '故障影响表'}
-                  </Button>
-                </>
-              }
-            />
-          </>
+          </WorkbenchToolbar>
         )}
         footer={(
           <section aria-label="故障影响推演">
             <div className="erp-infra-body" aria-live="polite">
               <span>{scenario.summary}</span>
-              {params.has('compare') ? (
-                <Matrix
-                  headings={['场景', ...impactLabels]}
-                  rows={infrastructureCases.map(({ label, value, effects }) => ({
-                    key: value,
-                    cells: [
-                      <Button
-                        key={value}
-                        type="link"
-                        aria-pressed={value === scenario.value}
-                        onClick={() => update({ case: value, node: null })}
-                      >
-                        {label}
-                      </Button>,
-                      ...effects.map((text, i) => <Status key={impactLabels[i]} text={text} />),
-                    ],
-                  }))}
-                />
-              ) : (
-                <Matrix
-                  headings={impactLabels}
-                  rows={[{
-                    key: scenario.value,
-                    cells: scenario.effects.map((text, i) => <Status key={impactLabels[i]} text={text} />),
-                  }]}
-                />
-              )}
+              <WorkbenchSectionHeading
+                headingLevel={3}
+                title="故障影响表"
+                description="假设其他依赖正常，厂内解析与登录服务独立可用。"
+              />
+              <Matrix
+                headings={['场景', ...impactLabels]}
+                onRow={(value) => ({
+                  ...recordRowAction(() => selectScenario(value), { title: '查看故障影响', popup: false }),
+                  'aria-current': value === scenario.value || undefined,
+                })}
+                rows={infrastructureCases.map(({ label, value, effects }) => ({
+                  key: value,
+                  cells: [
+                    label,
+                    ...effects.map((text, i) => <Status key={impactLabels[i]} text={text} />),
+                  ],
+                }))}
+              />
             </div>
           </section>
         )}
+        heading={table ? graph.title : '当前节点'}
         label={item.label}
         summary={<span className="erp-infra-detail">{item.description}</span>}
-        actions={(
-          <Button type="link" onClick={() => update({ view: target, node: null })}>
-            {{ network: '网络架构', security: '安全边界', storage: '存储架构', recovery: '备份与容灾' }[target]}
-          </Button>
-        )}
         detail={(
           <>
             <h3>{item.label}</h3>
@@ -207,13 +180,26 @@ function TopologyPanel({ model, update, params }) {
         )}
       >
         {table ? (
-          <Matrix
-            headings={['来源', '条件或动作', '去向']}
-            rows={edges.map(({ from, to, label }) => ({
-              key: from + to,
-              cells: [nodeLink(from), label, nodeLink(to)],
-            }))}
-          />
+          <>
+            <Matrix
+              headings={['来源', '条件或动作', '去向']}
+              onRow={(key) => recordRowAction(() => setPathKey(key))}
+              rows={edges.map(({ from, to, label }) => ({
+                key: `${from}:${to}`,
+                cells: [infrastructureNodes[from].label, label, infrastructureNodes[to].label],
+              }))}
+            />
+            <AppPanel title="路径详情" open={Boolean(path)} onClose={() => setPathKey('')} destroyOnHidden>
+              {path && (
+                <>
+                  <p>{infrastructureNodes[path.from].description}</p>
+                  <p>{path.label}</p>
+                  <p>{infrastructureNodes[path.to].description}</p>
+                  <div>{nodeLink(path.from)} → {nodeLink(path.to)}</div>
+                </>
+              )}
+            </AppPanel>
+          </>
         ) : (
           <WorkbenchTopology
             key={view}
@@ -331,11 +317,7 @@ function RecoveryPanel({ params, update }) {
           },
         ]}
       />
-      <WorkbenchSection
-        flat
-        title="成套恢复顺序"
-        tools={<Link to={`${DEV_DRILL_RECOVERY_ROUTE}?view=backups`}>查看备份记录</Link>}
-      >
+      <WorkbenchSection flat title="成套恢复顺序">
         <div className="erp-infra-body" aria-live="polite">
           <ol>
             <li>核对目标、时间、备份编号和配套附件清单。</li>
@@ -358,7 +340,7 @@ export default function DevInfrastructurePage() {
   const update = (values) => {
     const next = new URLSearchParams(params)
     for (const [key, value] of Object.entries(values)) {
-      if (value === null || (key === 'view' && value === 'network')) next.delete(key)
+      if (value === null) next.delete(key)
       else next.set(key, value)
     }
     if (next.toString() !== params.toString()) {
@@ -374,13 +356,9 @@ export default function DevInfrastructurePage() {
             网络与存储
           </Typography.Title>
         }
-        tools={
-          <>
-            <Tag color="gold">设计推演</Tag>
-            <Link to={`${DEV_TESTING_ROUTE}?view=server&section=targets`}>环境核验</Link>
-          </>
-        }
-      />
+      >
+        <Tag color="gold">设计推演</Tag>
+      </DevPageHeader>
       <main className="erp-infra">
         {model.view === 'security' ? (
           <SecurityPanel params={params} update={update} />

@@ -137,9 +137,9 @@ test('assignment-only mode is scoped to the trusted rework batch and one mutatio
 })
 
 test('confirmed flow keeps warehouse receipt before packing and separates production assignment', () => {
-  assert.match(source, /裁片 → 车缝 → 手工 → 成品入库 → 查货与包装/u)
+  assert.match(source, /裁片 → 车缝 → 手工 → 成品质检 → 成品入库 → 查货与包装/u)
   assert.match(source, /车缝、手工可本厂或委外/u)
-  assert.match(source, /检验与包装完成后才可发货/u)
+  assert.match(source, /质检放行后才能收仓，由仓库登记并确认，包装完成后才可发货/u)
   assert.match(modelSource, /currentOperation\?\.operation_code === 'PACKAGING'[\s\S]*return canWarehousePackaging/u)
   assert.match(modelSource, /currentOperation\?\.operation_code === 'FABRIC_PROCESSING'[\s\S]*return canIssueCutting/u)
 })

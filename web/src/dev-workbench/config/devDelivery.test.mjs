@@ -10,13 +10,12 @@ import {
   DEV_DELIVERY_TARGETS,
   DEV_VERSION_CENTER_HISTORY_FILTER_ALL,
   DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS,
-  DEV_VERSION_CENTER_HISTORY_PAGE_SIZE,
   DEV_VERSION_CENTER_HISTORY_RESULT_ATTENTION,
   DEV_VERSION_CENTER_HISTORY_RESULT_PASSED,
   DEV_VERSION_CENTER_ROUTE,
-  DEV_VERSION_CENTER_VERSION_PAGE_SIZE,
   DEV_VERSION_CENTER_VIEW_HISTORY,
   DEV_VERSION_CENTER_VIEW_OVERVIEW,
+  DEV_VERSION_CENTER_VIEW_TOPOLOGY,
   DEV_VERSION_CENTER_VIEW_VERSIONS,
   createDevDeliveryClient,
   deliveryOperationMessagePresentation,
@@ -705,7 +704,7 @@ test('delivery presentation helpers are deterministic and bounded', () => {
   )
   assert.deepEqual(deliveryOperationDetailPresentation({ action: 'release' }), {
     title: '制品发布详情',
-    timingLabel: '工作台发布操作历时',
+    timingLabel: '控制台发布操作历时',
     metricsKind: 'release',
     metricsTitle: '构建与制品',
     scopeNote: '本次仅发布不可变制品，未向 demo 或 test 执行部署。',
@@ -728,7 +727,7 @@ test('delivery presentation helpers are deterministic and bounded', () => {
   assert.equal(
     deliveryOperationDetailPresentation({ action: 'rebuild-database' })
       .timingLabel,
-    '工作台数据重建操作历时'
+    '控制台数据重建操作历时'
   )
 })
 
@@ -922,8 +921,7 @@ test('version center keeps critical state visible and uses stable tab pagination
   )
   assert.match(versionCenterPageSource, /requestedViewCount !== 1/u)
   assert.match(versionCenterPageSource, /requestedCount !== 1/u)
-  assert.equal(DEV_VERSION_CENTER_VERSION_PAGE_SIZE, 7)
-  assert.equal(DEV_VERSION_CENTER_HISTORY_PAGE_SIZE, 10)
+  assert.match(versionCenterPageSource, /useState\(DEFAULT_BUSINESS_PAGE_SIZE\)/u)
   assert.equal(
     resolveDevOperationHistoryState({ initialLoading: true }),
     'loading'
@@ -959,7 +957,10 @@ test('version center keeps critical state visible and uses stable tab pagination
   )
 
   assert.match(versionCenterPageSource, /useSearchParams/u)
+  assert.equal(resolveDevVersionCenterView('topology'), DEV_VERSION_CENTER_VIEW_TOPOLOGY)
   assert.match(versionCenterPageSource, /label: '版本与部署'/u)
+  assert.match(versionCenterPageSource, /label: '部署拓扑'/u)
+  assert.match(versionCenterPageSource, /dataSource=\{filteredVersions\}/u)
   assert.doesNotMatch(versionCenterPageSource, /label: '发布与部署耗时'/u)
   assert.match(versionCenterPageSource, /label: '操作记录'/u)
   assert.match(versionCenterPageSource, /筛选发布与部署记录/u)
@@ -970,7 +971,8 @@ test('version center keeps critical state visible and uses stable tab pagination
   )
   assert.match(versionCenterPageSource, /没有符合筛选条件的记录/u)
   assert.match(versionCenterPageSource, /执行与重试/u)
-  assert.match(versionCenterPageSource, /OperationIdempotencyText/u)
+  assert.match(versionCenterPageSource, /deliveryIdempotencyPresentation\(operationDetail\.idempotency\)/u)
+  assert.match(versionCenterPageSource, /<Text strong>\{operationDetailIdempotency\.label\}<\/Text>/u)
   assert.doesNotMatch(versionCenterPageSource, /retry-operation|再次尝试/u)
   assert.doesNotMatch(versionCenterPageSource, /label: '幂等/u)
   assert.match(
@@ -1003,11 +1005,11 @@ test('version center keeps critical state visible and uses stable tab pagination
   assert.match(versionCenterPageSource, /value=\{event[.]at\}/u)
   assert.match(
     versionCenterPageSource,
-    /\.\.\.DEV_PAGINATION,[\s\S]*pageSize: DEV_VERSION_CENTER_VERSION_PAGE_SIZE/u
+    /versionPagination: createBusinessTablePagination\(\{[\s\S]*?pageSize: versionSize/u
   )
   assert.match(
     versionCenterPageSource,
-    /\.\.\.DEV_PAGINATION,[\s\S]*pageSize: DEV_VERSION_CENTER_HISTORY_PAGE_SIZE/u
+    /historyPagination: createBusinessTablePagination\(\{[\s\S]*?pageSize: historySize/u
   )
   assert.match(
     versionCenterPageSource,
@@ -1097,11 +1099,11 @@ test('history client validates bounded server pages and statistics without loadi
     target: operation.target,
     integrity: { unreadableOperations: 0, unreadableRequests: 0 },
     generatedAt: '2026-10-22T14:00:00Z',
-    page: 21,
-    pageSize: 10,
+    page: 5,
+    pageSize: 50,
     total: 231,
     matched: 231,
-    operations: Array.from({ length: 10 }, () => operation),
+    operations: Array.from({ length: 31 }, () => operation),
     statistics: {
       counts: {
         passed: 231,
@@ -1125,7 +1127,7 @@ test('history client validates bounded server pages and statistics without loadi
   assert.equal(
     (
       await client.history({
-        page: 21,
+        page: 5,
         keyword: '2026',
         target: operation.target,
       })
@@ -1133,7 +1135,8 @@ test('history client validates bounded server pages and statistics without loadi
     231
   )
   assert.equal(requested.pathname, '/__dev/api/delivery/operations')
-  assert.equal(requested.searchParams.get('page'), '21')
+  assert.equal(requested.searchParams.get('page'), '5')
+  assert.equal(requested.searchParams.get('pageSize'), '50')
   assert.equal(requested.searchParams.get('keyword'), '2026')
   data.statistics.counts.passed = 230
   await assert.rejects(client.history(), /发布历史响应无效/u)
@@ -1236,7 +1239,7 @@ test('record reads reject cross-environment responses and do not retry contract 
     target: wrongTarget,
     integrity: { unreadableOperations: 0, unreadableRequests: 0 },
     page: 1,
-    pageSize: 10,
+    pageSize: 50,
     total: 1,
     matched: 1,
     operations: [operation],

@@ -22,14 +22,14 @@ export function ReleaseApplySummary({ releaseState, releaseBatch }) {
       ]}
       />
       {result?.missing?.length ? <ul>{result.missing.map((item) => <li key={item}>{item}</li>)}</ul> : null}
-      <details>
-        <summary>历史配置范围</summary>
+      <section>
+        <h3>历史配置范围</h3>
         <WorkbenchFacts items={[
           { label: '页面投影', value: result?.summary?.pageCount ?? '未证明' },
           { label: '模块状态', value: result?.summary?.moduleStateCount ?? '未证明' },
         ]}
         />
-      </details>
+      </section>
     </div>
   )
 }

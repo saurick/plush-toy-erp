@@ -4,6 +4,7 @@ import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
 import Select from '@/common/components/select/AppSelect'
 
 import { FinancePaymentKind } from '../../../common/consts/statuses.generated.mjs'
+import { paymentKindLabel } from './financePaymentPresentation.jsx'
 import FinancePaymentEvidenceFields from './FinancePaymentEvidenceFields.jsx'
 import { hasActionPermission, BUSINESS_CURRENCY_OPTIONS } from '../../utils/masterDataOrderView.mjs'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
@@ -80,15 +81,15 @@ export function FinancePaymentEditor({
               disabled={Boolean(refundSource || sourceContext)}
               options={
                 refundSource
-                  ? [{ value: FinancePaymentKind.REFUND, label: '实际退款' }]
+                  ? [{ value: FinancePaymentKind.REFUND, label: paymentKindLabel(FinancePaymentKind.REFUND) }]
                   : [
                       {
                         value: FinancePaymentKind.SETTLEMENT,
-                        label: '应收应付结算',
+                        label: paymentKindLabel(FinancePaymentKind.SETTLEMENT),
                       },
                       {
                         value: FinancePaymentKind.ADVANCE,
-                        label: '订单预收 / 预付（首款、分期款、发货前尾款）',
+                        label: `${paymentKindLabel(FinancePaymentKind.ADVANCE)}（首款、分期款、发货前尾款）`,
                       },
                     ]
               }

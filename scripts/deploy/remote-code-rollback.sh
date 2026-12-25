@@ -984,10 +984,7 @@ migration_required=$required_version
 live_version="$(read_release_migration "$project" "$database")" || fail "cannot identify live migration"
 migration_before=$live_version
 [[ "$migration_before" == "$migration_required" ]] || fail "migration changed after rollback qualification"
-available_bytes="$(df -B1 --output=avail "$root" | awk 'NR==2 {print $1}')"
-[[ "$available_bytes" =~ ^[0-9]+$ &&
-  "$available_bytes" -ge "$minimum_available_bytes" ]] ||
-  fail "target disk capacity is below the fixed minimum"
+verify_release_capacity "$root" "$minimum_available_bytes" || fail "target disk capacity check failed"
 runtime_server_sha="$(docker inspect "$server_container" --format '{{range .Config.Env}}{{println .}}{{end}}' |
   sed -n 's/^GIT_SHA=//p' | head -n1)"
 runtime_web_sha="$(docker inspect "$web_container" --format '{{range .Config.Env}}{{println .}}{{end}}' |

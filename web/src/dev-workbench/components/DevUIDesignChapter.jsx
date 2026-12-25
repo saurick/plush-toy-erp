@@ -1,7 +1,7 @@
 import React from 'react'
 import { RightOutlined } from '@ant-design/icons'
-import { Button } from 'antd'
-import { Link } from 'react-router-dom'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { DevReferenceLink, DevRouteAction } from './DevReadingNavigation.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented.jsx'
 import { getUIDesignRuleKey, TASK_FILTER_QUESTIONS } from '../config/devUIDesignReading.mjs'
@@ -28,7 +28,7 @@ export default function DevUIDesignChapter({
     <section aria-label={chapter.title} className="erp-design-chapter">
       <header className="erp-design-chapter-header">
         <h2>{chapter.title}</h2>
-        {counterpart && <Link to={counterpart.to}>{counterpart.label}</Link>}
+        {counterpart && <DevRouteAction to={counterpart.to}>{counterpart.label}</DevRouteAction>}
       </header>
       {showExample && (
         <>
@@ -45,25 +45,24 @@ export default function DevUIDesignChapter({
       )}
       {questionRule && (
         <div className="erp-design-chapter-actions">
-          <Button
-            type="link"
+          <ToolbarButton
             data-reading-focus="question-rule"
             onClick={() => onRead(questionRule, 'question-rule')}
           >
             阅读规则 · {questionRule.title}
-          </Button>
-          <Link to={sourceLocation(questionRule)} target="_blank" rel="noreferrer" aria-label={`${questionRule.title}的正式原文`}>正式原文</Link>
+          </ToolbarButton>
+          <DevReferenceLink buttonType="default" to={sourceLocation(questionRule)} aria-label={`${questionRule.title}的正式原文`}>正式原文</DevReferenceLink>
         </div>
       )}
       {showExample ? (
-        <details className="erp-design-chapter-details">
-          <summary>本章全部入口</summary>
+        <section data-reading-group className="erp-design-chapter-details">
+          <h3>本章全部入口</h3>
           {index}
-        </details>
+        </section>
       ) : index}
       <div className="erp-design-chapter-actions">
-        <Button type="link" data-reading-focus="full-chapter" onClick={onFull}>查看整章正文</Button>
-        <Link to={sourceLocation(chapter)} target="_blank" rel="noreferrer" aria-label={`${chapter.title}的正式原文`}>正式原文</Link>
+        <ToolbarButton data-reading-focus="full-chapter" onClick={onFull}>查看整章正文</ToolbarButton>
+        <DevReferenceLink buttonType="default" to={sourceLocation(chapter)} aria-label={`${chapter.title}的正式原文`}>正式原文</DevReferenceLink>
       </div>
     </section>
   )

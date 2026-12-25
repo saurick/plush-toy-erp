@@ -1,10 +1,11 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { Button } from 'antd'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { INTEGRATION_GUIDE_DOCUMENT } from '../config/devIntegration.mjs'
 import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 import { DevReadingLink } from './DevReadingNavigation.jsx'
-import { WorkbenchFacts, WorkbenchSection, useWorkbenchDrawerFocus } from './WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchSection, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
 
 const steps = [
   { key: 'contract', title: '定位生成合同', summary: '确认业务域、方法、请求与返回结构。', scope: '实际分发与生成接口目录', materials: '逐方法请求、响应、示例及正式方法说明', done: '标明实际调用方法和所属领域。', heading: '接口目录与字段提取' },
@@ -27,7 +28,7 @@ const isGuideDestination = (href) => guideLinks.has(href)
 export default function DevIntegrationGuide({ stepKey, onStepChange, onReview }) {
   const step = steps.find(({ key }) => key === stepKey)
   const activeTrigger = useRef(null)
-  const { remember, close, afterOpenChange } = useWorkbenchDrawerFocus()
+  const { remember, close, afterOpenChange } = useWorkbenchPanelFocus()
   useLayoutEffect(() => {
     if (step && activeTrigger.current) remember(activeTrigger.current)
   }, [remember, step])
@@ -35,7 +36,7 @@ export default function DevIntegrationGuide({ stepKey, onStepChange, onReview })
     <WorkbenchSection
       className="erp-dev-integration__surface"
       title="从领域合同到页面接入"
-      actions={<DevReadingLink to={guideHome} fromLabel="接入指引" directoryDestination={isGuideDestination}>查看项目文档</DevReadingLink>}
+      actions={<DevReadingLink buttonType="default" to={guideHome} fromLabel="接入指引" directoryDestination={isGuideDestination}>查看项目文档</DevReadingLink>}
     >
       <ol className="erp-dev-integration__guide-steps">
         {steps.map((item) => (
@@ -53,7 +54,7 @@ export default function DevIntegrationGuide({ stepKey, onStepChange, onReview })
           </li>
         ))}
       </ol>
-      <AppDrawer
+      <AppPanel
         title={step?.title || '接线细节'}
         closable={{ placement: 'end', 'aria-label': '关闭接线细节' }}
         width="min(490px, 100vw)"
@@ -70,11 +71,11 @@ export default function DevIntegrationGuide({ stepKey, onStepChange, onReview })
               { label: '完成标准', value: step.done },
             ]}
             />
-            <DevReadingLink to={guideDocument(step.heading)} fromLabel="接入指引" directoryDestination={isGuideDestination}>查看正式资料</DevReadingLink>
-            <Button type="primary" onClick={onReview}>进入接入验证</Button>
+            <DevReadingLink buttonType="default" to={guideDocument(step.heading)} fromLabel="接入指引" directoryDestination={isGuideDestination}>查看正式资料</DevReadingLink>
+            <ToolbarButton type="primary" onClick={onReview}>进入接入验证</ToolbarButton>
           </div>
         ) : null}
-      </AppDrawer>
+      </AppPanel>
     </WorkbenchSection>
   )
 }

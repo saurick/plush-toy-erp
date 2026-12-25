@@ -1,5 +1,3 @@
-import { createQualityGateStyleSummary } from './devQualityGateScenarios.mjs'
-import { buildQualityGateGovernance } from '../../../scripts/qa/quality-gate-catalog.mjs'
 import { QUALITY_GATE_FLOWS } from '../../src/dev-workbench/config/devQualityGateGuide.mjs'
 
 export function createDevQualityGateRulesScenarios({
@@ -13,32 +11,11 @@ export function createDevQualityGateRulesScenarios({
       path: '/__dev/quality-gates?view=governance&guide=hooks',
       viewport: { width: 1280, height: 800 },
       beforeNavigate: async (page) => {
-        const state = { writes: 0, retiredRequests: 0 }
+        const state = { requests: [] }
         states.set(page, state)
-        await page.route('**/__dev/api/qa/quality-gates**', async (route) => {
-          const request = route.request()
-          if (request.method() !== 'GET') {
-            state.writes += 1
-            return route.fulfill({ status: 405, body: '{}' })
-          }
-          const url = new URL(request.url())
-          if (url.pathname.endsWith('/test-directory')) state.retiredRequests += 1
-          const summary = createQualityGateStyleSummary('failed')
-          const payload = url.pathname.endsWith('/governance')
-            ? buildQualityGateGovernance({
-                changedFiles: [],
-                operations: [],
-                receipts: {},
-                repository: summary.repository,
-                filter: 'all',
-                q: '',
-              })
-            : summary
-          return route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify(payload),
-          })
+        page.on('request', (request) => {
+          const path = new URL(request.url()).pathname
+          if (path.startsWith('/__dev/api/qa/')) state.requests.push(path)
         })
       },
       verify: async (page) => {
@@ -57,20 +34,12 @@ export function createDevQualityGateRulesScenarios({
             '[aria-label="门禁规则内容"]'
           )
         })
-        await rules
-          .getByRole('button', {
-            name: '提交标题校验',
-            exact: true,
-          })
-          .click()
-        await rules
-          .getByText('中文摘要是项目约定，当前正则并不检查摘要语言。', {
-            exact: false,
-          })
-          .waitFor()
-        await rules
-          .getByRole('button', { name: '进入对应流程', exact: true })
-          .click()
+        const selectedHook = rules.locator('[data-quality-hook-file="scripts/git-hooks/commit-msg.sh"]')
+        assert.equal(await rules.locator('tbody button').count(), 0)
+        await selectedHook.getByRole('cell').last().click()
+        const detail = page.getByRole('dialog', { name: '提交标题校验', exact: true })
+        await detail.getByText('中文摘要是项目约定，当前正则并不检查摘要语言。', { exact: false }).waitFor()
+        await detail.getByRole('button', { name: '进入对应流程', exact: true }).click()
         await rules.locator('[data-mermaid-node-id="MSG"]').first().waitFor()
         assert.equal(new URL(page.url()).searchParams.get('guide'), 'flows')
         await rules
@@ -87,20 +56,22 @@ export function createDevQualityGateRulesScenarios({
         await rules
           .getByRole('tab', { name: 'Hook 入口', exact: true })
           .click()
-        assert.equal(
-          await rules
-            .locator(
-              '[data-quality-hook-file="scripts/git-hooks/commit-msg.sh"]'
-            )
-            .getAttribute('aria-pressed'),
-          'true'
-        )
-        const selectedHook = rules.locator('[data-quality-hook-file="scripts/git-hooks/commit-msg.sh"]')
         await page.waitForFunction(() => document.activeElement?.getAttribute('data-quality-hook-file') === 'scripts/git-hooks/commit-msg.sh')
-        assert.equal(await selectedHook.getAttribute('aria-pressed'), 'true')
-        const hookRules = rules.getByRole('link', { name: '查看 Git Hook 规则', exact: true })
+        await selectedHook.press('Enter')
+        await detail.waitFor()
+        assert.equal(await selectedHook.getAttribute('aria-expanded'), 'true')
+        const hookRules = detail.getByRole('link', { name: '查看 Git Hook 规则', exact: true })
         assert.equal(new URL(await hookRules.getAttribute('href'), page.url()).searchParams.get('path'), 'scripts/README.md')
-        assert.equal(await hookRules.getAttribute('target'), '_blank')
+        assert.equal(await hookRules.getAttribute('target'), null)
+        const sourceURL = page.url()
+        await hookRules.click()
+        await page.locator('.app-side-target .erp-dev-docs-markdown article, .app-side-target article.erp-dev-docs-markdown').first().waitFor()
+        assert.equal(await selectedHook.getAttribute('aria-expanded'), 'true')
+        await page.keyboard.press('Escape')
+        await page.waitForURL(sourceURL)
+        await page.waitForFunction(() => document.activeElement?.textContent.trim() === '查看 Git Hook 规则')
+        await detail.locator('.app-panel-close').click()
+        await detail.waitFor({ state: 'hidden' })
         assert.equal(await rules.getByRole('tab', { name: '测试结构', exact: true }).count(), 0)
         assert.equal(
           await page.evaluate(
@@ -137,7 +108,7 @@ export function createDevQualityGateRulesScenarios({
           assert.equal(decodeURIComponent(docsURL.hash), `#${flow.document.headingId}`)
           if (flow === QUALITY_GATE_FLOWS.affected) {
             await rules.locator('[data-mermaid-node-id="TARGET"]').first().click()
-            await rules.getByRole('region', { name: '门禁节点说明' }).getByText(/项目 SKILL\.md 另测工作台路线/u).waitFor()
+            await rules.getByRole('region', { name: '门禁节点说明' }).getByText(/项目 SKILL\.md 另测控制台路线/u).waitFor()
           }
           assert.equal(await rules.getByRole('heading', { name: '代码依据' }).count(), 0)
           const textSizes = await rules
@@ -162,8 +133,12 @@ export function createDevQualityGateRulesScenarios({
           )
           await assertNoHorizontalOverflow(page, title)
         }
-        assert.equal(state.writes, 0)
-        assert.equal(state.retiredRequests, 0)
+        assert.equal(await rules.locator('tbody button').count(), 0)
+        const tabs = rules.getByRole('tablist', { name: '门禁规则内容', exact: true })
+        assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['门禁目录', 'Hook 入口', '执行流程'])
+        const references = rules.getByRole('navigation', { name: '执行流程参考文档' })
+        assert.deepEqual(await references.getByRole('link').allTextContents(), ['自动化测试策略', '门禁选择与完整检查', '发布门禁'])
+        assert.deepEqual(state.requests, [], '通用规则及流程不依赖工作区或测试服务')
       },
     },
   ]

@@ -28,6 +28,24 @@
 
 运行与初始化的只读预检共用 `target-readonly-execution.mjs`。只有 Linux 平台、短主机名、运行用户和本机 IPv4 地址同时匹配 target registry，才在登记宿主机直接执行同一份固定 stdin 脚本；其它入口使用 `BatchMode`、固定地址/端口和 `StrictHostKeyChecking` 的 SSH。SSH 失败不切换本地执行。此选择不改变部署、迁移、重建或恢复写操作的执行合同。
 
+<a id="target-disk-capacity"></a>
+
+### 目标磁盘容量 / Target Disk Capacity
+
+[固定目标登记](deployment-targets.json)对演示、客户测试与生产使用相同的容量规则。预检逐盘判断，按可用字节比较，1 GiB 等于 1,073,741,824 字节。
+
+| 检查对象 | 可用空间要求 | 读取依据 |
+| --- | --- | --- |
+| Ubuntu 系统盘 | 低于 10 GiB 阻断。达到 10 GiB 且不足 15 GiB 时提醒清理，仍允许继续 | 根目录 `/` |
+| 部署盘 | 至少 30 GiB | 部署目录所在文件系统。首次部署目录未创建时，取最近已存在的父目录 |
+| Docker 数据盘 | 至少 30 GiB | 按 Docker 实际数据目录读取，并核对其与 `/srv/nvme-data` 已挂载的 NVMe 属于同一文件系统 |
+
+任一项无法核实或低于最低值都阻断。先检查挂载与 Docker 服务，再按[制品与备份自动轮换](#制品与备份自动轮换)核实可回收范围，修复后重新预检。容量检查不会清理文件、扩容或切换服务。
+
+运行 `node scripts/deploy/target-preflight.mjs --target demo-133 --json` 查看 `remote.capacity`。原有 `availableBytes` 和 `minimumAvailableBytes` 对应部署盘，`deploymentStatus` 标明读数是否有效。系统盘和 Docker 盘分别查 `system` 与 `docker`。系统盘提醒使用 `system.status=warning`，不计入阻断项。控制台在目标运行状态旁展示提醒，详情列出各盘的可用空间和最低要求。
+
+运行与首次初始化预检使用同一套容量探测。新版升级、首次初始化、回滚与数据库重建脚本会在加载镜像或切换数据前再次核实。既有不可变制品的远端脚本仍按各自版本执行。
+
 ## 常用入口
 
 | 入口 | 职责 | 写入边界 |
@@ -38,15 +56,15 @@
 | `production-preflight.sh` | 校验 runtime env、固定镜像、Compose、migration、健康与目标身份；验收档追加 SMS、PDF、Chromium | 默认只读；`--runtime` 仍只核对 |
 | `release-artifact-bundle.mjs` | 从 clean committed archive 构建一次 `linux/amd64` Server/Web 制品、SBOM 与 manifest | `--execute` 才构建本机制品 |
 | `release-artifact-verify.mjs` | 校验 manifest、SBOM、image tar 与内置 release identity | 默认只读；`--load` 会加载本地镜像 |
-| `workbench-release.mjs` / `workbench-artifact.mjs` | 独立研发工作台的制品封装校验、传输、状态保全、切换与回滚 | 默认只读；`seal --execute` 仅写本机制品清单，`deploy/rollback --execute` 才操作固定工作台目标；HTTPS 读回分别验证私网网关与公网入口，并校验正式域名证书；见[独立工作台发布](../../server/deploy/workbench/README.md#workbench-release) |
+| `workbench-release.mjs` / `workbench-artifact.mjs` | 独立控制台的制品封装校验、传输、状态保全、切换与回滚 | 默认只读；`seal --execute` 仅写本机制品清单，`deploy/rollback --execute` 才操作固定控制台目标；HTTPS 读回分别验证私网网关与公网入口，并校验正式域名证书；见[独立控制台发布](../../server/deploy/workbench/README.md#workbench-release) |
 | `local-release-rehearsal.mjs` | 用同一不可变 bytes 在一次性环境完成 migration、health/ready、登录、PDF、备份恢复与零残留 | `--execute` 才启动隔离环境 |
-| `promotion-controller.mjs` | 校验 GitLab 的七项制品、rehearsal、即时 target preflight；工作台在最终传输资格核对后才创建 ready operation | 不写目标 |
+| `promotion-controller.mjs` | 校验 GitLab 的七项制品、rehearsal、即时 target preflight；控制台在最终传输资格核对后才创建 ready operation | 不写目标 |
 | `promotion-executor.mjs` | 执行已确认的固定 target promotion 并读回公网 exact SHA | 写单一目标；失败按 operation 回滚 |
 | `release-runtime-identity.sh` | 核对正式入口的数据库、应用提交和实际迁移版本 | 只读，仅供固定目标预检与执行器调用 |
 | `rollback-controller.mjs` | 校验实库、两份 manifest、migration 与客户配置兼容性 | 不写目标 |
 | `rollback-executor.mjs` | 回滚 Compose / 公网入口到兼容旧版本 | 不 down migration，不自动恢复数据库 |
 | `gitlab-deployment-records-cli.mjs` | 计划、补录与核验 GitLab 部署登记和项目回执 | `plan` / `verify` 只读；`sync --execute` / `reconcile --execute` 只登记 GitLab，不操作目标 |
-| `gitlab-deployment-evidence.mjs` | 工作台按固定目标读取已提交的 GitLab 操作归档，核对哈希、回执和原生部署状态 | 只读，不导入可执行 store，不发起或重试部署 |
+| `gitlab-deployment-evidence.mjs` | 控制台按固定目标读取已提交的 GitLab 操作归档，核对哈希、回执和原生部署状态 | 只读，不导入可执行 store，不发起或重试部署 |
 | `gitlab-image-publisher.mjs` | 将通过演练的同一候选镜像推送到[内网 GitLab 仓库](../../server/deploy/gitlab/README.md#internal-image-registry)并保存摘要 | 仅由正式发布作业调用，不接受凭据参数 |
 | `gitlab-release-credentials.mjs` | CLI 与登记执行器共用发布凭据读取、项目权限和有效期核对 | 不发起发布；只读归档继续使用独立只读凭据 |
 | `database-rebuild-controller.mjs` | 仅为 demo/test 生成备份、物理数据代和空基线资格计划 | 不停服务、不备份、不迁移 |
@@ -65,7 +83,7 @@
 | --- | --- | --- |
 | `run-smoke.sh`、`run-smoke-support.mjs` | 按固定 target 和 profile 检查运行身份、health / ready、页面及验收能力，输出脱敏 JSON | `base-release` 不读取验收凭据；`customer-trial-acceptance` 才增加合同账号、SMS、PDF 和客户配置读回；不创建业务事实 |
 | `collect-evidence.sh`、`collect-evidence.mjs` | 生成绑定 target、profile 和 release 的 evidence 草稿及必要占位 | 只写显式输出目录，不采集 secret，不把占位写成真实演练结果 |
-| `run-backup-restore-rehearsal.sh` | 在开发机或 CI 执行 dump、隔离 PostgreSQL restore、升级审计、migration 和恢复检查 | 使用明确的只读备份源与隔离恢复目标；默认输出到 `output/`，仅向 evidence 复制脱敏 artifact |
+| `run-backup-restore-rehearsal.sh` | 在开发机或 CI 执行 dump、隔离 PostgreSQL restore、升级审计、migration 和恢复检查 | 使用只读备份源与隔离恢复目标。默认清除本次容器和匿名卷，读回通过后才写成功回执。`--keep-container` 保留恢复库及其卷。备份留在 `output/`，仅向 evidence 复制脱敏 artifact |
 | `backup-set/cli.mjs` | 在同一停写窗口成套备份 PG 与全部登记附件，封装加密；从配套制品恢复到新建隔离 PG / S3 | `create` 要求精确 project / database 确认并恢复原应用；`restore-check` 验证后精确清理，`restore --keep` 仅保留新隔离资源，不覆盖生产或切流 |
 | `verify-backup-restore.sh` | 检查备份恢复 evidence 的必要字段和脱敏边界 | 不读取、复制或恢复真实备份文件，不证明恢复成功 |
 | `backup-replica/cli.mjs` | 将 ERP / GitLab 加密备份拉取到按 UUID 核对的 Mac 外盘，独立保留历史、检查健康并隔离恢复 | 私有配置选择来源与介质；不写生产库、不传播来源删除；定时安装固定内容快照并记录真实来源 |
@@ -132,7 +150,7 @@ Mac 从当前用户的 Keychain 项 `plush-toy-erp.gitlab-release-api` 读取。
 
 #### 换发和回收旧令牌
 
-需要换发时，先核对 GitLab 实例和所属组对本项目生效的有效期上限，再通过 GitLab 按允许的最长有效期签发同项目、同角色、同权限范围的令牌。同步 Mac 钥匙串和服务器工作台的受控凭据来源，重新运行 `check-credentials`，并读回工作台实际加载的凭据。
+需要换发时，先核对 GitLab 实例和所属组对本项目生效的有效期上限，再通过 GitLab 按允许的最长有效期签发同项目、同角色、同权限范围的令牌。同步 Mac 钥匙串和服务器控制台的受控凭据来源，重新运行 `check-credentials`，并读回控制台实际加载的凭据。
 
 日常只保留一枚有效的项目发布令牌。换发期间可短暂保留旧令牌。各执行端验证新令牌且使用旧令牌的在途操作结束后，通过 GitLab 撤销同用途的旧令牌和已确认无引用的冗余令牌，保留审计记录。CI 制品发布、CI 和版本只读查询、目标机取件分别使用各自的专用凭据。只读查询沿用 `PLUSH_GITLAB_READ_TOKEN`、Mac 的 `plush-toy-erp.gitlab-read-api` 或既有受控只读文件。
 
@@ -162,13 +180,13 @@ node scripts/deploy/gitlab-deployment-records-cli.mjs reconcile --execute --oper
 
 登记复用 `gitlab-release-cli.mjs` 的项目级 API 写凭据解析与权限核验，不使用只读 token；凭据仅留在登记进程，不进入浏览器、operation、Package 或目标 SSH 环境。`sync` 只处理终态，保留未结束操作。清理原始记录前必须独立完成备份恢复验证；GitLab 归档不授权删除本地证据。该包纳入 GitLab 原有应用备份，不能称为已完成异地恢复验证。
 
-三个现役目标的历史读取通过 `gitlab-deployment-evidence.mjs` 合并本机操作与已完成 GitLab 归档。`link.json` 是归档提交标记，读取时核对 operation UUID、target、SHA、终态、原始时间及 operation / receipt SHA-256；详情另核对原生 Deployment 的目标与结果。迁移要求读取原回执，不从工作台源码版本推算。同 UUID 的本地副本优先，内容冲突显示完整性缺口；归档记录只读，不导入可执行 store，不创建重试或补录动作。读取失败保留本地历史并明确标注不完整，服务器验证不显示通过。
+三个现役目标的历史读取通过 `gitlab-deployment-evidence.mjs` 合并本机操作与已完成 GitLab 归档。`link.json` 是归档提交标记，读取时核对 operation UUID、target、SHA、终态、原始时间及 operation / receipt SHA-256；详情另核对原生 Deployment 的目标与结果。迁移要求读取原回执，不从控制台源码版本推算。同 UUID 的本地副本优先，内容冲突显示完整性缺口；归档记录只读，不导入可执行 store，不创建重试或补录动作。读取失败保留本地历史并明确标注不完整，服务器验证不显示通过。
 
 目录并发共用在途请求，成功后缓存 15 秒，失败立即失效。不可变归档头按需保留最多 1000 项；每次目录读取最多 20 页、每页 100 项，每目标最多 4 路读取，响应沿用 2 MiB / 15 秒边界。超限明确失败，不静默截断列表或统计；持续增长到此边界前，应扩展现有 GitLab 归档的可查询索引或分页合同。没有后台轮询或磁盘状态复制。
 
 ## Operation 真源
 
-`delivery-operation-store.mjs` 在 ignored `output/dev-workbench/delivery-operations/` 使用 `0600` 原子文件保存工作台 operation。工作台只读核对已有记录。通过正式执行入口调用 Delivery Service 发起的 release、promotion、database rebuild 和 rollback 才是“工作台操作记录”。
+`delivery-operation-store.mjs` 在 ignored `output/dev-workbench/delivery-operations/` 使用 `0600` 原子文件保存控制台 operation。控制台只读核对已有记录。通过正式执行入口调用 Delivery Service 发起的 release、promotion、database rebuild 和 rollback 才是“控制台操作记录”。
 
 GitLab Pipeline、Generic Package 与 Release 属于“远端 CI/CD 活动”，由 GitLab Provider 单独读取；它们不会被伪造成 operation。Codex 聊天、普通 SSH、手工排障和没有正式回执的动作也不会进入 operation store。
 
@@ -197,7 +215,7 @@ flowchart LR
 | 回执缺失或响应中断 | 晋级或重建按同一 operation、target、Exact-SHA、版本及完整合同核对终态回执。晋级 SSH 响应缺失时从固定目标与路径读回。缺失、损坏或仍未证明时保持冻结，目标当前版本仅作线索。 |
 | 远端锁内已有操作 | 晋级、回滚、重建发现有状态文件而无终态回执时停止并核对原操作。晋级与重建演练结束后只清理本次专属库，并在原 PostgreSQL 容器确认已删除。清理失败保留 `not_proven`，停止后续目标变更。 |
 
-一个 operation store 的执行编排使用同一常驻工作台服务实例，或在临时 CLI 中完整串行执行准备、执行和终态读回。目标写入未结束时，不启动另一个会执行中断恢复的服务实例；只读现场诊断直接使用固定目标预检。远端在清理临时取件资料后写入成功回执，响应通道失败不会覆盖已经验证的终态。
+一个 operation store 的执行编排使用同一常驻控制台服务实例，或在临时 CLI 中完整串行执行准备、执行和终态读回。目标写入未结束时，不启动另一个会执行中断恢复的服务实例；只读现场诊断直接使用固定目标预检。远端在清理临时取件资料后写入成功回执，响应通道失败不会覆盖已经验证的终态。
 
 `/__dev/delivery` 首屏显示最近 operation、最严重阻断、最后核对时间和完整记录入口；`/__dev/version-center?view=history` 读取同一持久化 store，并明确显示加载、正常、空、失败和过期状态。
 
@@ -233,7 +251,7 @@ flowchart LR
 
 `retention-files.mjs` 供生成任务调用，ERP PG、成套 PG＋附件、GitLab 原生备份与异机副本各自按完整恢复输入保留最近 7 份。`retention-protection.json` 使用 `plush.retention-protection/v1` 与 `protected: {"精确备份标识": ["保护原因"]}` 显式保护升级恢复点，修改须沿对应目标的操作锁核对。部署恢复点自动绑定当前 / 回滚版本及最近成功升级；未闭环引用、历史不完整或归属未确认的输入保留核对。GitLab 服务器加密交接在 GitLab 备份锁下轮换：PD-SSD 核验回执须在 36 小时内，且包内四个密文文件的名称、大小和 SHA-256 与服务器清单一致，才允许淘汰超过最近 3 套的已同步包。缺少有效回执、未同步和显式保护的包保留；离线跨过外盘的七套窗口后，未同步的旧包也需要人工核对。
 
-原始回执不删除；各来源 `retention-ledger.json` 长期保存已清理文件的标识、大小、SHA-256、原因和时间。私有汇总位于 `/var/lib/plush-retention/summary.json`，工作台仅展示脱敏状态。轮换账本和摘要随下一次 GitLab 配置加密备份进入 PD-SSD；`runs/` 保留每次轮换结果。失败不能宣称文件仍可恢复，已清理版本只保留记录入口。
+原始回执不删除；各来源 `retention-ledger.json` 长期保存已清理文件的标识、大小、SHA-256、原因和时间。私有汇总位于 `/var/lib/plush-retention/summary.json`，控制台仅展示脱敏状态。轮换账本和摘要随下一次 GitLab 配置加密备份进入 PD-SSD；`runs/` 保留每次轮换结果。失败不能宣称文件仍可恢复，已清理版本只保留记录入口。
 
 安装时先在 `/opt/plush-retention/releases/<内容摘要>/` 核对固定源码快照及 `artifact.json`，运行预览和专项回归，再切换 `current` 与安装 [service](../../server/deploy/gitlab/systemd/plush-retention.service) / [timer](../../server/deploy/gitlab/systemd/plush-retention.timer)。保留上一运行目录和 systemd / 配置前态；回滚工具只停止后续轮换，不能恢复已清理的字节，需使用受保护的备份或可重建源。更新已安装 PG 或 GitLab 备份入口时同步迁移 `retentionDays / *_RETENTION_DAYS` 到 `retentionCount / *_RETENTION_COUNT=7`；不自动切换 PG 与成套备份类型。
 
@@ -243,7 +261,7 @@ flowchart LR
 
 Mac 可以下载并校验有大小上限的 `checksums.sha256`、artifact/release/rehearsal JSON 与 fetch descriptor 控制证据，但 SBOM、两个 image tar 与 `source.tar` 大型 payload 不经过 Mac；目标宿主固定把 `gitlab.saurick.me` 解析到同机内网地址，经系统信任 TLS 直接从 `plush-release` 与 `plush-release-source` Package 取得，并在物化前逐项核对名称、大小、SHA-256、发布清单、演练回执、source binding 和 image content ID。
 
-专用 `read_package_registry` deploy token 只保存在工作台进程内存，并且只注入确实可能冷取件的唯一 executor 子进程；子进程在任何预检前立即从环境移除，再仅通过唯一 SSH 标准输入进入已加锁的远端执行器。它不进入其他子进程、参数、控制包或目标 secret 文件；下载期间只允许存在 `0600` curl 配置，结束或失败清理后必须证明不存在。
+专用 `read_package_registry` deploy token 只保存在控制台进程内存，并且只注入确实可能冷取件的唯一 executor 子进程；子进程在任何预检前立即从环境移除，再仅通过唯一 SSH 标准输入进入已加锁的远端执行器。它不进入其他子进程、参数、控制包或目标 secret 文件；下载期间只允许存在 `0600` curl 配置，结束或失败清理后必须证明不存在。
 
 不存在静默回退到 Mac 大文件中转的路径。
 
@@ -259,7 +277,7 @@ Mac 可以下载并校验有大小上限的 `checksums.sha256`、artifact/releas
 
 允许按 manifest SHA、checksum、registry digest、Docker content ID 和镜像内完整 `GIT_SHA` 命中 package/image cache；正式 cache 不完整、存在额外项或符号链接，或任一 payload 身份不一致时失败关闭。
 
-工作台首次升级还要在 target write 前证明当前运行 SHA 的 direct-fetch 或同目标 legacy 回滚输入可用；这一核对完成前 operation 保持 `running`，只能从 `running` 直接进入最终 `ready / blocked`，避免新版本成功后才发现旧版本不可回取，也不暴露可误确认的中间 ready。
+控制台首次升级还要在 target write 前证明当前运行 SHA 的 direct-fetch 或同目标 legacy 回滚输入可用；这一核对完成前 operation 保持 `running`，只能从 `running` 直接进入最终 `ready / blocked`，避免新版本成功后才发现旧版本不可回取，也不暴露可误确认的中间 ready。
 
 即使命中缓存，migration、Compose、health、ready、业务 smoke 与对应公网 exact-SHA 仍完整执行。promotion 在已创建权限为 `0600` 的 env 备份后，同时推进 release 固定的 PostgreSQL、Jaeger、Jaeger 内存预算和受管 SeaweedFS 版本；外部附件存储不在该动作中变更。
 
@@ -267,7 +285,7 @@ Mac 可以下载并校验有大小上限的 `checksums.sha256`、artifact/releas
 
 普通升级确认前，`promotion-service-scope.mjs` 从候选提交的固定执行器读取预期配置，与登记目标实际运行的 PostgreSQL、Jaeger、受管 SeaweedFS 镜像及本机预置镜像内容身份比较。计划列出 Jaeger 内存上限 / 预留，以及候选与当前提交间共用和目标 Compose、PostgreSQL 初始化脚本、Jaeger 配置文件的变化。差异随计划指纹封存；无法核实或执行前出现漂移时，停止并重新准备。旧待确认计划可放弃后重做，历史回执原样可读。固定项一致不代表 Compose 不会重建容器；首次部署无运行基线，按首次部署计划创建基础服务。
 
-新晋级使用 `plush.remote-promotion-receipt/v6`，在 Atlas 状态检查后通过固定只读查询记录当次实际 migration 版本，与不可变制品要求比较；缺失或不一致不得形成成功回执。工作台将当次版本与当前运行态再次核对，备份恢复另以当次恢复核验、备份摘要和实际步骤证明。已留存的旧格式回执原文保持不变，缺少实际版本的历史记录继续显示未记录，不以当前运行版本补写旧执行结果。
+新晋级使用 `plush.remote-promotion-receipt/v6`，在 Atlas 状态检查后通过固定只读查询记录当次实际 migration 版本，与不可变制品要求比较；缺失或不一致不得形成成功回执。控制台将当次版本与当前运行态再次核对，备份恢复另以当次恢复核验、备份摘要和实际步骤证明。已留存的旧格式回执原文保持不变，缺少实际版本的历史记录继续显示未记录，不以当前运行版本补写旧执行结果。
 
 固定的基础服务镜像须在执行前预置到目标，执行器使用 `--pull never`，并在创建新备份和进入维护窗口前核对所需镜像与 `linux/amd64` 平台，缺失时失败关闭。operation 分别记录 Mac 控制包字节/耗时、目标宿主内部取件期望与实际字节/耗时、校验与缓存命中，不把控制面等待伪装成制品传输。
 
@@ -328,7 +346,7 @@ steady env 必须保持 `BOOTSTRAP_ADMIN_ONCE=false` 且不包含 `APP_ADMIN_PAS
 
 首次初始化的短信配置来自目标宿主 root 持有的 `/etc/plush-toy-erp/sms-provider.env`（`0600`）。`initialization-sms-provider.sh` 是资格检查与初始化共用的数据读取器，只读取四个固定字段，不执行 env 内容，也不从历史容器复制配置。准备与轮换边界见[首次部署](../../deployments/yoyoosun/runbooks/01-first-deploy.md)。
 
-首次初始化的失败回执使用独立 SSH 输出通道，不受迁移命令组的日志重定向影响。已加锁且归属明确的操作失败时，在清理新建目标前，将诊断日志保留到宿主 `/root/ops-backups/plush-target-initialization/<target>/<operation-id>/operation.log`；目录为 `0700`、文件为 `0600`，拒绝符号链接或覆盖已有日志。原始日志只供受控终端排障，不进入工作台回执或浏览器。
+首次初始化的失败回执使用独立 SSH 输出通道，不受迁移命令组的日志重定向影响。已加锁且归属明确的操作失败时，在清理新建目标前，将诊断日志保留到宿主 `/root/ops-backups/plush-target-initialization/<target>/<operation-id>/operation.log`；目录为 `0700`、文件为 `0600`，拒绝符号链接或覆盖已有日志。原始日志只供受控终端排障，不进入控制台回执或浏览器。
 
 ## Release Evidence
 

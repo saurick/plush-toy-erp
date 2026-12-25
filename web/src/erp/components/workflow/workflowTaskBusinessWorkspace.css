@@ -13,4 +13,4 @@
 .workflow-task-business-workspace[data-business-form-editing='true'] .mobile-task-business-context-actions,
 .workflow-task-business-workspace[data-business-form-editing='true'] .mobile-task-business-primary { display: none; }
 
-.erp-task-action-drawer .ant-drawer-body { scroll-padding-block-start: 72px; }
+.erp-task-action-drawer .app-panel-body { scroll-padding-block-start: 72px; }

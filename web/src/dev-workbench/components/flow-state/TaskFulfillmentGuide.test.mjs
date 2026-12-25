@@ -12,16 +12,15 @@ registerMermaidTestRenderer()
 async function mount(t, url = '/__dev/status-flows?view=chain&chain=all', props = {}) {
   const harness = await createReactTestHarness(t)
   const { default: Guide } = await import('./TaskFulfillmentGuide.jsx')
+  const { default: SidePanelLayout } = await import('../../../common/components/layout/SidePanelLayout.jsx')
   const navigation = {}
   function Probe() { Object.assign(navigation, { location: useLocation(), navigate: useNavigate() }); return h(Guide, { businessCatalog, ...props }) }
-  await harness.render(h(MemoryRouter, { initialEntries: [url], future: { v7_startTransition: true, v7_relativeSplatPath: true } }, h(Probe)))
+  await harness.render(h(MemoryRouter, { initialEntries: [url], future: { v7_startTransition: true, v7_relativeSplatPath: true } }, h(SidePanelLayout, { documentFlow: true }, h(Probe))))
   const root = harness.container
   const click = async (selector) => { const el = typeof selector === 'string' ? root.querySelector(selector) : selector; assert(el, selector); await harness.act(() => { el.focus(); el.dispatchEvent(new harness.runtimeWindow.MouseEvent('click', { bubbles: true })) }); await harness.flush() }
   const choose = async (name, label) => {
-    const control = root.querySelector(`[aria-label="${name}"][role="combobox"]`).closest('.ant-select')
-    await harness.act(() => control.querySelector('.ant-select-selector').dispatchEvent(new harness.runtimeWindow.MouseEvent('mousedown', { bubbles: true })))
-    await harness.flush()
-    const option = [...harness.runtimeWindow.document.querySelectorAll('.ant-select-item-option')].find((item) => item.textContent === label)
+    await click(`button[aria-label^="${name}："]`)
+    const option = [...harness.runtimeWindow.document.querySelectorAll(`[role="group"][aria-label="${name}"] button`)].find((item) => item.textContent === label)
     assert(option, label)
     await harness.act(() => option.click())
     await harness.flush()
@@ -96,13 +95,17 @@ test('直达异常链接可选择主环节，改选主环节清理旧异常与�
   assert.equal(params().has('flow_exception_origin'), false)
 })
 
-test('未选主环节的独立异常关闭详情，不补造返回位置', async (t) => {
+test('未指定主环节只显示总图，独立异常不补造业务来源', async (t) => {
   const { root, click, params } = await mount(t)
+  assert(!root.querySelector('[aria-label="流程详情"]'))
+  assert(root.querySelector('[aria-label="订单履约总图画布"]'))
   await click([...root.querySelectorAll('.erp-dev-chain__independent button')].find((button) => button.textContent === '生产超领材料'))
   assert.equal(params().has('flow_stage'), false)
   assert(!root.querySelector('button[aria-label^="返回 "]'))
-  await click('[aria-label="收起详情"]')
+  await click('.app-panel-close')
   assert(!root.querySelector('[aria-label="流程详情"]'))
+  assert.equal(params().has('flow_stage'), false)
+  assert.equal(params().has('flow_exception'), false)
 })
 
 test('专题内异常保留原环节与返回，同页不附加跨页操作', async (t) => {
@@ -125,15 +128,15 @@ test('固定导航保持挂载，异常目录只保留正式类型且不猜测�
   await click(tab('异常处理'))
   assert.equal(tabs.querySelector('[aria-selected="true"]').textContent, '异常处理')
   assert(root.querySelector('[aria-label="流程视图"]') === tabs)
-  const typePicker = root.querySelector('[role="combobox"][aria-label="异常类型"]')
+  const typePicker = root.querySelector('button[aria-label^="异常类型："]')
   assert(typePicker)
   assert.equal(root.querySelectorAll('[data-handling-entry]').length, 0)
   await choose('异常类型', '裁片、皮套与成品不合格')
-  assert(root.querySelector('[role="combobox"][aria-label="异常类型"]') === typePicker)
+  assert(root.querySelector('button[aria-label^="异常类型："]') === typePicker)
   assert.equal(params().has('flow_exception_origin'), false)
   assert.equal(params().has('flow_stage'), false)
   await choose('异常类型', '生产超领材料')
-  assert(!root.querySelector('[aria-label="发生环节"]'), '独立业务不显示空的发生环节选择器')
+  assert(!root.querySelector('button[aria-label^="发生环节："]'), '独立业务不显示空的发生环节选择器')
   assert(root.querySelector('[data-exception-guide="over_issue"] [data-business-flow]'))
   await click(tab('订单全流程'))
   assert.equal(tabs.querySelector('[aria-selected="true"]').textContent, '订单全流程')
@@ -150,4 +153,21 @@ test('方案及选中节点随链接恢复，非法来源显式失败', async (t
   await harness.act(() => navigation.navigate('/__dev/status-flows?flow_exception=production_quality&flow_exception_origin=sales_order'))
   assert(root.querySelector('[role="alert"]').textContent.includes('不适用'))
   assert(!root.querySelector('[data-exception-handling]'))
+})
+
+test('分栏复用总图，异常返回保留子步骤，关闭仅移除详情选择', async (t) => {
+  const { root, params, click } = await mount(t, '/__dev/status-flows?flow_role=warehouse&flow_stage=incoming_quality&flow_substep=inbound')
+  const canvas = root.querySelector('[aria-label="订单履约总图画布"]')
+  assert(root.querySelector('.app-side-target [data-stage-normal="incoming_quality"]'))
+  await click('[data-stage-exception="incoming_quality"]')
+  await click('.app-panel-title button')
+  assert.equal(root.querySelector('[data-selected-substep]').dataset.selectedSubstep, 'inbound')
+  await click('[data-chain-stage="purchasing"] [data-stage-card]')
+  assert.equal(root.querySelectorAll('.app-side-target [aria-label="流程详情"]').length, 1)
+  assert(root.querySelector('.app-side-target [data-stage-normal="purchasing"]'))
+  assert(root.querySelector('[aria-label="订单履约总图画布"]') === canvas)
+  await click('.app-panel-close')
+  assert.equal(params().get('flow_role'), 'warehouse')
+  for (const key of ['flow_stage', 'flow_substep', 'flow_exception', 'flow_exception_origin']) assert(!params().has(key))
+  assert(!root.querySelector('[aria-label="流程详情"]'))
 })

@@ -26,6 +26,8 @@ func (d *jsonrpcDispatcher) handleBOM(
 	}
 
 	switch method {
+	case "export_bom_usage":
+		return id, d.exportBOMUsage(ctx, pm), nil
 	case "list_bom_versions",
 		"get_bom_version",
 		"save_bom_with_items",

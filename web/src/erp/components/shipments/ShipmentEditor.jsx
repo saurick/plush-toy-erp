@@ -56,7 +56,7 @@ import {
   filterShipmentProductSKUOptions,
 } from '../../utils/businessLineItems.mjs'
 import { numeric20Scale6Units } from '../../utils/numeric20Scale6.mjs'
-import { inventoryLotOption, productReferenceLabel, referenceLabel, uniqueReferenceOptions } from '../../utils/referenceSelectOptions.mjs'
+import { PRODUCT_SKU_LABEL, inventoryLotOption, productReferenceLabel, referenceLabel, uniqueReferenceOptions } from '../../utils/referenceSelectOptions.mjs'
 import {
   calculateShipmentLineNetWeightG,
   hasFinalShipmentWeight,
@@ -79,7 +79,7 @@ import BusinessForm from '../business-list/BusinessForm.jsx'
 
 const SHIPMENT_ITEM_COLUMNS = [
   { label: '产品', width: 240, flexible: true, required: true },
-  { label: 'SKU', width: 150 },
+  { label: PRODUCT_SKU_LABEL, width: 150 },
   { label: '仓库', width: 140, required: true },
   { label: '批次', width: 160 },
   { label: '数量 / 单位', width: 200, required: true },
@@ -134,7 +134,7 @@ export function sourceLineProductText(
       productText ||
       productReferenceLabel(productOptions, item.product_id, { overviewNumbers }),
     item.product_sku_id
-      ? skuText || referenceLabel(skuOptions, item.product_sku_id, 'SKU')
+      ? skuText || referenceLabel(skuOptions, item.product_sku_id, '产品规格')
       : '',
   ]
     .filter(Boolean)
@@ -516,15 +516,27 @@ const ShipmentNetWeightInput = React.forwardRef((
   </div>
 ))
 
+const WeightEstimateContext = React.createContext(null)
+
+function ShipmentEstimate() {
+  return React.useContext(WeightEstimateContext)
+}
+
 function selectShipmentWeightDraft(values) {
   return {
-    items: values.items,
+    items: values.items?.map((line) => ({
+      product_id: line?.product_id,
+      product_sku_id: line?.product_sku_id,
+      sales_order_item_id: line?.sales_order_item_id,
+      unit_id: line?.unit_id,
+      quantity: line?.quantity,
+    })),
     manualWeight: values.total_net_weight_g,
     manualItemsSignature: values.total_net_weight_items_signature,
   }
 }
 
-function ShipmentWeightEditor({ form, products, productSKUs, unitOptions, baselineKey, renderLines }) {
+function ShipmentWeightEditor({ form, products, productSKUs, unitOptions, baselineKey, children }) {
   const [weightEntryUnit, setWeightEntryUnit] = useState('kg')
   const [clearedBaselineKey, setClearedBaselineKey] = useState(null)
   const previousDraftRef = useRef(null)
@@ -594,7 +606,7 @@ function ShipmentWeightEditor({ form, products, productSKUs, unitOptions, baseli
     : hasValidManualWeight && manualWeightMatchesItems
       ? '修改出货明细会清空已填净重。'
       : undefined
-  const estimate = (
+  const estimate = useMemo(() => (
     <div
       className="erp-shipment-weight-summary erp-business-inline-note"
       role={hasWeightInput ? 'status' : undefined}
@@ -612,14 +624,14 @@ function ShipmentWeightEditor({ form, products, productSKUs, unitOptions, baseli
         </>
       )}
     </div>
-  )
+  ), [hasWeightInput, needsLineCorrection, preview, referenceIssue])
 
   return (
     <>
       <Form.Item name="total_net_weight_items_signature" hidden>
         <Input />
       </Form.Item>
-      {renderLines(estimate)}
+      <WeightEstimateContext.Provider value={estimate}>{children}</WeightEstimateContext.Provider>
       {canEnterManualWeight ? (
         <div className="erp-shipment-weight-entry">
           <Form.Item
@@ -930,7 +942,7 @@ function ShipmentItemFormContent({
         productField,
         <Form.Item
           className="erp-business-action-form__field"
-          label="SKU"
+          label={PRODUCT_SKU_LABEL}
           name={fieldName('product_sku_id')}
         >
           <RemoteReferenceSelect
@@ -1164,10 +1176,10 @@ function ShipmentItemsTable({
           ),
         },
         {
-          title: 'SKU',
+          title: PRODUCT_SKU_LABEL,
           dataIndex: 'product_sku_id',
           width: 130,
-          render: (value) => referenceLabel(productSKUOptions, value, 'SKU'),
+          render: (value) => referenceLabel(productSKUOptions, value, '产品规格'),
         },
         {
           align: 'left',
@@ -1398,35 +1410,35 @@ export default function ShipmentEditor({
                   products={products}
                   productSKUs={productSKUs}
                   unitOptions={unitOptions}
-                  renderLines={(estimate) => (
-                    <Form.List name="items">
-                      {(fields, { add, remove }) => (
-                        <section className="erp-sales-order-lines-form erp-shipment-modal-items">
-                          <SourceImportPickerModal
-                            open={salesOrderImportOpen}
-                            title={<BusinessHelpLabel label="从销售订单导入出货明细" description="产品、SKU、单位和订单行追溯沿用来源。" />}
-                            description="请选择同一张销售订单的明细，导入后回到编辑页核对仓库和批次。"
-                            rows={salesOrderSources}
-                            columns={salesOrderImportColumns}
-                            multiple
-                            loading={sourceLoading}
-                            importDisabled={salesOrderSourceImportDisabled}
-                            importDisabledReason="销售订单加载失败，请重新加载"
-                            serverPagination
-                            total={salesOrderSourceTotal}
-                            current={salesOrderSourceCurrent}
-                            pageSize={salesOrderSourcePageSize}
-                            onPageChange={onSalesOrderSourcePageChange}
-                            onReload={onSalesOrderSourceReload}
-                            onSearchChange={onSalesOrderSourceSearchChange}
-                            onSelectAllFiltered={onSalesOrderSourceSelectAll}
-                            getSelectionGroup={(item) => item.sales_order_id}
-                            selectionGroup={selectedSalesOrder?.id || salesOrderSourceFilters.salesOrderID}
-                            selectAllDisabledReason={salesOrderSourceFilters.selectable === false ? '先返回可导入明细，再全选' : undefined}
-                            filterResetKey={JSON.stringify([selectedSalesOrder?.id, salesOrderSourceFilters, canImportSalesOrderSource])}
-                            hasActiveFilters={Boolean(salesOrderSourceFilters.customerID || salesOrderSourceFilters.salesOrderID || salesOrderSourceFilters.selectable === false)}
-                            onClearFilters={() => onSalesOrderSourceFiltersChange?.({ selectable: true }, { keyword: '' })}
-                            renderFilters={({ selectedRows, confirmSelectionReset }) => {
+                >
+                  <Form.List name="items">
+                    {(fields, { add, remove }) => (
+                      <section className="erp-sales-order-lines-form erp-shipment-modal-items">
+                        <SourceImportPickerModal
+                          open={salesOrderImportOpen}
+                          title={<BusinessHelpLabel label="从销售订单导入出货明细" description="产品、产品规格（SKU）、单位和订单行沿用销售订单。" />}
+                          description="请选择同一张销售订单的明细，导入后回到编辑页核对仓库和批次。"
+                          rows={salesOrderSources}
+                          columns={salesOrderImportColumns}
+                          multiple
+                          loading={sourceLoading}
+                          importDisabled={salesOrderSourceImportDisabled}
+                          importDisabledReason="销售订单加载失败，请重新加载"
+                          serverPagination
+                          total={salesOrderSourceTotal}
+                          current={salesOrderSourceCurrent}
+                          pageSize={salesOrderSourcePageSize}
+                          onPageChange={onSalesOrderSourcePageChange}
+                          onReload={onSalesOrderSourceReload}
+                          onSearchChange={onSalesOrderSourceSearchChange}
+                          onSelectAllFiltered={onSalesOrderSourceSelectAll}
+                          getSelectionGroup={(item) => item.sales_order_id}
+                          selectionGroup={selectedSalesOrder?.id || salesOrderSourceFilters.salesOrderID}
+                          selectAllDisabledReason={salesOrderSourceFilters.selectable === false ? '先返回可导入明细，再全选' : undefined}
+                          filterResetKey={JSON.stringify([selectedSalesOrder?.id, salesOrderSourceFilters, canImportSalesOrderSource])}
+                          hasActiveFilters={Boolean(salesOrderSourceFilters.customerID || salesOrderSourceFilters.salesOrderID || salesOrderSourceFilters.selectable === false)}
+                          onClearFilters={() => onSalesOrderSourceFiltersChange?.({ selectable: true }, { keyword: '' })}
+                          renderFilters={({ selectedRows, confirmSelectionReset }) => {
                               const changeSource = (next) => {
                                 const apply = () => onSalesOrderSourceFiltersChange?.(next)
                                 const selected = selectedRows[0]
@@ -1468,67 +1480,67 @@ export default function ShipmentEditor({
                                 </Button>,
                               ]
                             }}
-                            getSelectedLabel={(item) =>
+                          getSelectedLabel={(item) =>
                               `${item.order_no} · 第 ${item?.line_no || '-'} 行 · ${item.product_name_snapshot || item.product_name || '产品'}`
                             }
-                            getRowDisabledReason={(item) => item.disabledReason}
-                            isRowDisabled={(item) => Boolean(item.disabledReason)}
-                            searchPlaceholder="搜索订单"
-                            searchMaxLength={128}
-                            searchHint="可搜索：销售订单号、客户订单号、客户、产品"
-                            emptyDescription={salesOrderSourceEmptyDescription}
-                            filteredEmptyDescription={salesOrderSourceFilters.selectable === false ? '当前范围没有不可导入明细' : '没有符合条件的可导入明细'}
-                            loadError={salesOrderSourceLoadError}
-                            onCancel={() => setSalesOrderImportOpen(false)}
-                            onImport={importSalesOrderToShipment}
-                          />
-                          <ShipmentEditableLines
-                            headerActions={!taskFocused ? (
-                              <>
-                                {!canImportSalesOrderSource ? (
-                                  <Text type="secondary" role="status">当前账号无权导入销售订单</Text>
+                          getRowDisabledReason={(item) => item.disabledReason}
+                          isRowDisabled={(item) => Boolean(item.disabledReason)}
+                          searchPlaceholder="搜索订单"
+                          searchMaxLength={128}
+                          searchHint="可搜索：销售订单号、客户订单号、客户、产品"
+                          emptyDescription={salesOrderSourceEmptyDescription}
+                          filteredEmptyDescription={salesOrderSourceFilters.selectable === false ? '当前范围没有不可导入明细' : '没有符合条件的可导入明细'}
+                          loadError={salesOrderSourceLoadError}
+                          onCancel={() => setSalesOrderImportOpen(false)}
+                          onImport={importSalesOrderToShipment}
+                        />
+                        <ShipmentEditableLines
+                          headerActions={!taskFocused ? (
+                            <>
+                              {!canImportSalesOrderSource ? (
+                                <Text type="secondary" role="status">当前账号无权导入销售订单</Text>
                                 ) : null}
-                                <BusinessImportActions
-                                  undoState={sourceImportUndoState}
-                                  disabled={saving || sourceLoading || !canSave || !canImportSalesOrderSource}
-                                  onUndo={() => {
+                              <BusinessImportActions
+                                undoState={sourceImportUndoState}
+                                disabled={saving || sourceLoading || !canSave || !canImportSalesOrderSource}
+                                onUndo={() => {
                                     if (onUndoSourceImport?.()) sourceImportButtonRef.current?.focus()
                                   }}
+                              >
+                                <Button
+                                  ref={sourceImportButtonRef}
+                                  icon={<FolderOpenOutlined aria-hidden="true" />}
+                                  className="erp-line-items-form__import-button erp-action-button"
+                                  disabled={!canImportSalesOrderSource}
+                                  onClick={onOpenSalesOrderImport}
                                 >
-                                  <Button
-                                    ref={sourceImportButtonRef}
-                                    icon={<FolderOpenOutlined aria-hidden="true" />}
-                                    className="erp-line-items-form__import-button erp-action-button"
-                                    disabled={!canImportSalesOrderSource}
-                                    onClick={onOpenSalesOrderImport}
-                                  >
-                                    从销售订单导入
-                                  </Button>
-                                </BusinessImportActions>
-                                <BusinessLineItemsAddButton addDisabled={Boolean(selectedSalesOrder)} addLabel="添加出货明细" onAdd={() => appendShipmentItem(add, fields.length)} />
-                              </>
+                                  从销售订单导入
+                                </Button>
+                              </BusinessImportActions>
+                              <BusinessLineItemsAddButton addDisabled={Boolean(selectedSalesOrder)} addLabel="添加出货明细" onAdd={() => appendShipmentItem(add, fields.length)} />
+                            </>
                             ) : null}
-                            fields={fields}
-                            form={form}
-                            remove={remove}
-                            registerLineItemRow={registerLineItemRow}
-                            requestLineItemScroll={requestLineItemScroll}
-                            selectedSalesOrder={selectedSalesOrder}
-                            shipmentSourceRows={shipmentSourceRows}
-                            canViewInventory={canViewInventory}
-                            inventoryLotOptions={inventoryLotOptions}
-                            products={products}
-                            productOptions={productOptions}
-                            productSKUs={productSKUs}
-                            productSKUOptions={productSKUOptions}
-                            salesOrderItems={salesOrderItems}
-                            salesOrderItemOptions={salesOrderItemOptions}
-                            unitOptions={unitOptions}
-                            warehouseOptions={warehouseOptions}
-                          />
-                          <BusinessLineItemsFooter
-                            summary={estimate}
-                            stats={[
+                          fields={fields}
+                          form={form}
+                          remove={remove}
+                          registerLineItemRow={registerLineItemRow}
+                          requestLineItemScroll={requestLineItemScroll}
+                          selectedSalesOrder={selectedSalesOrder}
+                          shipmentSourceRows={shipmentSourceRows}
+                          canViewInventory={canViewInventory}
+                          inventoryLotOptions={inventoryLotOptions}
+                          products={products}
+                          productOptions={productOptions}
+                          productSKUs={productSKUs}
+                          productSKUOptions={productSKUOptions}
+                          salesOrderItems={salesOrderItems}
+                          salesOrderItemOptions={salesOrderItemOptions}
+                          unitOptions={unitOptions}
+                          warehouseOptions={warehouseOptions}
+                        />
+                        <BusinessLineItemsFooter
+                          summary={<ShipmentEstimate />}
+                          stats={[
                               {
                                 key: 'count',
                                 label: '已录入',
@@ -1536,12 +1548,11 @@ export default function ShipmentEditor({
                                 suffix: '条',
                               },
                             ]}
-                          />
-                        </section>
+                        />
+                      </section>
                       )}
-                    </Form.List>
-                  )}
-                />
+                  </Form.List>
+                </ShipmentWeightEditor>
               ) : null}
             </BusinessFormSection>
           }

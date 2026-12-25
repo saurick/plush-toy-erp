@@ -12,9 +12,10 @@ const scenario = source.slice(
   source.indexOf("name: 'quality-defect-rate-decision-dark-narrow'")
 )
 
-test('production-stage quality browser scenario uses the dedicated joined WIP read model', () => {
+test('production-stage quality browser scenario requests the process group with WIP business fields', () => {
   assert.notEqual(scenario.length, 0)
-  assert.match(scenario, /list_production_stage_quality_inspections/u)
+  assert.match(scenario, /list_quality_worklist/u)
+  assert.match(scenario, /params\.inspection_group !== 'PROCESS'/u)
   for (const field of [
     'production_order_no',
     'operation_code',
@@ -31,14 +32,14 @@ test('production-stage quality browser scenario uses the dedicated joined WIP re
   assert.match(scenario, /warehouse_id: null/u)
 })
 
-test('production-stage quality browser scenario proves business copy, disabled inventory filters, and hidden IDs', () => {
+test('production-stage quality browser scenario proves business copy, absent inventory filters, and hidden IDs', () => {
   assert.match(scenario, /生产分段质检/u)
   assert.match(scenario, /gate_code: 'SHELL'/u)
   assert.match(scenario, /质量关口：皮套检验/u)
   assert.match(scenario, /生产订单：MO-WIP-STYLE-L1-001/u)
   assert.match(scenario, /在制批次：WIP-SEWING-STYLE-L1-001/u)
   assert.match(scenario, /\['仓库', '批次'\]/u)
-  assert.match(scenario, /await filter\.isDisabled\(\)/u)
+  assert.match(scenario, /assert\.equal\(await filter\.count\(\), 0/u)
   assert.match(scenario, /page\.getByText\(technicalCopy, \{/u)
   assert.match(scenario, /await candidate\.isVisible\(\)/u)
   assert.match(scenario, /生产分段质检页面不应显示原始 ID 或技术字段/u)

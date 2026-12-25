@@ -97,6 +97,10 @@ func documentedRPCFixture(t *testing.T, key string) (*jsonrpcDispatcher, context
 		d, _ := documentHistoryFixture(t)
 		return d, workflowJSONRPCAdminContext()
 	}
+	if key == "bom.export_bom_usage" {
+		d, _ := bomUsageFixture(t)
+		return d, workflowJSONRPCAdminContext()
+	}
 	if key == "sales_order.export_sales_orders" {
 		d, repo := salesOrderExportRPCFixture(t, biz.PermissionSalesOrderRead, biz.PermissionSalesOrderItemRead, biz.PermissionShipmentRead)
 		one := 1
@@ -146,7 +150,7 @@ func documentedRPCCall(t *testing.T, dispatcher *jsonrpcDispatcher, ctx context.
 		_, result, err = dispatcher.handleInventory(ctx, method, "documented-example", input)
 	} else if domain == "attachment" {
 		_, result, err = dispatcher.handleBusinessAttachment(ctx, method, "documented-example", input)
-	} else if domain == "sales_order" {
+	} else if domain == "sales_order" || domain == "bom" {
 		_, result, err = dispatcher.Handle(ctx, domain, "2.0", method, "documented-example", input)
 	} else {
 		_, result, err = dispatcher.handleAdmin(ctx, method, "documented-example", input)
@@ -166,7 +170,7 @@ func TestRPCDocumentedExamples(t *testing.T) {
 	if err := json.Unmarshal(raw, &examples); err != nil {
 		t.Fatal(err)
 	}
-	registered := []string{"admin.audit_logs", "admin.list_document_history", "admin.me", "admin.set_role_settings", "attachment.clear_material_image", "attachment.list_material_image_references", "inventory.get_inventory_distribution", "inventory.list_inventory_balances", "inventory.list_inventory_lots", "inventory.list_inventory_txns", "sales_order.export_sales_orders"}
+	registered := []string{"admin.audit_logs", "admin.list_document_history", "admin.me", "admin.set_role_settings", "attachment.clear_material_image", "attachment.list_material_image_references", "bom.export_bom_usage", "inventory.get_inventory_distribution", "inventory.list_inventory_balances", "inventory.list_inventory_lots", "inventory.list_inventory_txns", "sales_order.export_sales_orders"}
 	for _, key := range registered {
 		t.Run(key, func(t *testing.T) {
 			example, present := examples[key]

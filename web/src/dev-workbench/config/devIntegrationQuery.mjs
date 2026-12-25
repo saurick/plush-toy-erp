@@ -1,5 +1,14 @@
 const views = ['inventory', 'architecture', 'changes', 'guide', 'evidence']
 
+export const sequenceLabels = { all: '全部', business: '业务时序', call: '调用时序', missing: '暂无时序' }
+
+export const integrationDetailViews = [
+  ['request', '请求参数'],
+  ['response', '返回结果'],
+  ['governance', '调用与权限'],
+  ['sequence', '操作时序'],
+]
+
 function queryValue(params, key) {
   return params.getAll(key).length === 1 ? params.get(key) : ''
 }
@@ -12,7 +21,6 @@ function resolveIntegrationView(params) {
 
 export function resolveIntegrationWorkspaceView(params) {
   const view = resolveIntegrationView(params)
-  if (view === 'changes') return 'inventory'
   return view === 'evidence' ? 'guide' : view
 }
 
@@ -34,17 +42,18 @@ export function parseIntegrationSearch(search) {
   const params = new URLSearchParams(search)
   const value = (key) => queryValue(params, key)
   const rawPage = value('page')
-  const detail = value('detail')
+  // 旧目录和文档分享的调用关系地址仍指向合并后的资料。
+  const detail = value('detail') === 'relations' ? 'governance' : value('detail')
   const section = value('section')
   return {
     view: resolveIntegrationView(params),
     domain: value('domain'),
+    timing: Object.hasOwn(sequenceLabels, value('timing')) ? value('timing') : 'all',
     q: value('q'),
     rpc: value('rpc'),
-    detail: ['request', 'response', 'governance'].includes(detail) ? detail : 'request',
-    section: ['access', 'permissions', 'contract', 'evidence'].includes(section) ? section : '',
+    detail: integrationDetailViews.some(([key]) => key === detail) ? detail : 'request',
+    section: ['access', 'permissions', 'contract', 'evidence', 'example'].includes(section) ? section : '',
     format: value('format') === 'curl' ? 'curl' : 'json',
-    example: value('example'),
     page: /^[1-9]\d{0,5}$/u.test(rawPage) ? Number(rawPage) : 1,
     node: value('node'),
   }

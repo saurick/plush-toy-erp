@@ -1,39 +1,22 @@
 import { useMemo } from 'react'
-import { Button, Space, Tag } from 'antd'
+import { Tag } from 'antd'
 import {
   ApartmentOutlined, CloudServerOutlined, DatabaseOutlined, FileDoneOutlined,
-  InboxOutlined, ReloadOutlined, SettingOutlined, CodeOutlined,
+  InboxOutlined, SettingOutlined, CodeOutlined,
 } from '@ant-design/icons'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
+import { TargetReceiptDetails } from '../../components/DevVerificationEvidence.jsx'
+import { DevPageRefresh } from '../../components/DevPageHeader.jsx'
 import DevCheckOverview from '../../components/DevCheckOverview.jsx'
-import AppSelect from '@/common/components/select/AppSelect.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { EvidenceBreakdown } from '../../components/DevEvidenceRing.jsx'
 import { workbenchTarget } from '../../config/devWorkspaceTools.mjs'
 import { targetVerificationState } from '../../config/devVerificationEvidence.mjs'
-import { buildDevCustomerScopedRoute } from '../../config/devCustomerScope.mjs'
 import { buildCustomerConfigDevOverviewFromSearch } from '../../config/devCustomerConfig.mjs'
 import { DEV_DELIVERY_TARGETS, deliveryReleaseEvidenceDescription, shortGitSha } from '../../config/devDelivery.mjs'
-import {
-  DEV_CUSTOMER_CONFIG_ROUTE,
-  DEV_DRILL_RECOVERY_ROUTE,
-  DEV_INFRASTRUCTURE_ROUTE,
-  DEV_VERSION_GUIDE_ROUTE,
-  DEV_TESTING_ROUTE,
-  DEV_VERSION_CENTER_ROUTE,
-} from '../../config/devRoutes.mjs'
+import { DEV_DELIVERY_ROUTE } from '../../config/devRoutes.mjs'
 import { useDevVerificationEvidence } from '../../hooks/useDevVerificationEvidence.mjs'
 import { WorkbenchFacts, WorkbenchNotice } from '../../components/WorkbenchPattern.jsx'
-
-const deliveryEdges = [
-  ['workspace', 'candidate', '比对', 'external'],
-  ['candidate', 'deployment', '查阅', 'external'],
-  ['candidate', 'tests', '比对', 'external'],
-  ['config', 'migration', '核对', 'app'],
-  ['tests', 'migration', '查阅', 'app'],
-  ['tests', 'recovery', '查阅', 'app'],
-]
-
-const targetEvidenceRoute = `${DEV_TESTING_ROUTE}?view=server&section=targets`
 
 function evidenceStatus(passed, pending, failed, hasPrevious = false) {
   if (pending) return { group: 'pending', status: hasPrevious ? '上次读取 · 核对中' : '读取中' }
@@ -50,21 +33,14 @@ function EvidenceTable({ label, items }) {
             <th scope="col">核对项</th>
             <th scope="col">状态</th>
             <th scope="col">现有证据</th>
-            <th scope="col">详情</th>
           </tr>
         </thead>
         <tbody>
-          {items.map(({ title, group, status, detail, to, link, related }) => (
+          {items.map(({ title, group, status, detail }) => (
             <tr key={title}>
               <th scope="row">{title}</th>
               <td><Tag color={group === 'failed' ? 'error' : group === 'verified' ? 'success' : group === 'missing' ? 'warning' : undefined}>{status}</Tag></td>
               <td className="erp-dev-delivery-checklist__evidence">{detail || '尚未取得证据'}</td>
-              <td>
-                <Space wrap>
-                  <Link className="erp-dev-reading-link" to={to}>{link}</Link>
-                  {related ? <Link className="erp-dev-reading-link" to={related.to}>{related.label}</Link> : null}
-                </Space>
-              </td>
             </tr>
           ))}
         </tbody>
@@ -76,8 +52,8 @@ function EvidenceTable({ label, items }) {
 export function DeliveryWorkspace({ scope }) {
   const { state: evidence, loading, failed, refresh } = useDevVerificationEvidence()
   const [params, setParams] = useSearchParams()
-  const selected = params.has('target') ? workbenchTarget(params) : DEV_DELIVERY_TARGETS[0]
-  const scoped = (route) => scope.status === 'ready' ? buildDevCustomerScopedRoute(route, scope.customerKey) : route
+  const { state } = useLocation()
+  const selected = workbenchTarget(params)
   const customer = useMemo(() => scope.status === 'ready'
     ? buildCustomerConfigDevOverviewFromSearch(new URLSearchParams({ customer: scope.customerKey }))
     : null, [scope.customerKey, scope.status])
@@ -89,44 +65,42 @@ export function DeliveryWorkspace({ scope }) {
     const next = new URLSearchParams(params)
     next.set('target', key)
     next.delete('node')
+    next.delete('testingDetail')
     setParams(next, { preventScrollReset: true })
   }
   const targetChoice = (
-    <AppSelect
-      aria-label="核对目标环境"
+    <FixedFilterPicker
       label="核对目标环境"
       placeholder="请选择登记目标"
-      allowClear={false /* 不可清空：交付核验需要唯一的登记目标。 */}
       value={selected?.key}
       options={DEV_DELIVERY_TARGETS.map(({ key, shortLabel }) => ({ value: key, label: shortLabel }))}
       onChange={selectTarget}
     />
   )
+  // 把默认目标写入地址，让页签、侧栏和回执使用同一个目标。显式错误值仍要求重选。
+  if (scope.status === 'ready' && !scope.defaulted && !params.has('target')) {
+    const next = new URLSearchParams(params)
+    next.set('target', DEV_DELIVERY_TARGETS[0].key)
+    return <Navigate replace to={{ search: next.toString() }} state={state} />
+  }
   if (!selected || scope.status !== 'ready') {
     return <WorkbenchNotice tone="warning" title="请核对登记客户和唯一的目标环境" action={targetChoice} />
   }
   const targetState = targetVerificationState(evidence, selected.key, loading, failed)
   const { target, pending: targetPending, failed: targetFailed } = targetState
-  const onTarget = (url) => scoped(`${url + (url.includes('?') ? '&' : '?')}target=${selected.key}`)
-  const receiptURL = `${onTarget(targetEvidenceRoute)}&testingDetail=verification-receipt-${selected.key}`
   const customerPackage = customer?.customerPackageSummary
   const candidatePending = loading && !evidence?.deliveryRead
-  const targetRow = ({ title, key, to, link, related, describe }) => {
+  const targetRow = ({ title, key, describe }) => {
     const value = target?.verification[key] ? describe(target) : null
     const stale = targetPending || targetFailed
     return {
       key,
       title,
-      to,
-      link,
-      related,
       ...evidenceStatus(targetState.verified(key), targetPending, targetFailed, Boolean(target?.runtimeSha)),
       detail: value ? (
         <>
           {stale ? '上次 ' : null}
-          {to === receiptURL ? value : (
-            <Link className="erp-dev-reading-link" to={receiptURL} title={key === 'tests' ? target.runtimeSha : undefined}>{value}</Link>
-          )}
+          {value}
           {!stale && !target.current ? '（版本待核对）' : null}
         </>
       ) : target?.unavailable ? '未取得回执' : target?.current ? '待证明' : '版本待核对',
@@ -136,8 +110,6 @@ export function DeliveryWorkspace({ scope }) {
     {
       key: 'config',
       title: '客户配置',
-      to: onTarget(DEV_CUSTOMER_CONFIG_ROUTE),
-      link: '配置与差异',
       group: customerPackage ? 'candidate' : 'missing',
       status: customerPackage ? customerPackage.status === 'draft' ? '工作区草案' : '工作区候选' : '未读取',
       detail: customerPackage ? (
@@ -147,8 +119,6 @@ export function DeliveryWorkspace({ scope }) {
     {
       key: 'candidate',
       title: '固定版本与制品',
-      to: onTarget(`${DEV_VERSION_CENTER_ROUTE}?view=overview`),
-      link: '制品核验',
       ...evidenceStatus(candidate?.promotionEligible, candidatePending, failed || !loading && !evidence?.deliveryRead, Boolean(candidate)),
       detail: (
         <>
@@ -161,32 +131,21 @@ export function DeliveryWorkspace({ scope }) {
     targetRow({
       title: '数据结构与迁移',
       key: 'migration',
-      to: receiptURL,
-      link: '目标库回执',
       describe: ({ operation }) => `结构 ${operation.evidence.migration.readback}`,
     }),
     targetRow({
       title: '目标环境',
       key: 'tests',
-      to: onTarget(targetEvidenceRoute),
-      link: '环境核验',
-      related: { to: DEV_INFRASTRUCTURE_ROUTE, label: '网络架构' },
       describe: ({ runtimeSha }) => `运行 ${shortGitSha(runtimeSha)}`,
     }),
     targetRow({
       title: '备份与恢复',
       key: 'recovery',
-      to: onTarget(`${DEV_DRILL_RECOVERY_ROUTE}?view=drills&drill=backup-restore-isolated`),
-      link: '恢复演练',
-      related: { to: `${DEV_INFRASTRUCTURE_ROUTE}?view=recovery`, label: '恢复核验示例' },
       describe: ({ operation }) => `备份 ${operation.evidence.backup.alias}`,
     }),
     targetRow({
       title: '发布回执',
       key: 'deployment',
-      to: onTarget(`${DEV_VERSION_CENTER_ROUTE}?view=history`),
-      link: '操作记录',
-      related: { to: `${onTarget(DEV_VERSION_GUIDE_ROUTE)}#dev-version-guide-conditions-title`, label: '发布判断' },
       describe: ({ operation }) => `登记 ${operation.version}`,
     }),
   ]
@@ -215,8 +174,6 @@ export function DeliveryWorkspace({ scope }) {
       detail: failed ? '读取失败' : loading ? '读取中' : repository?.dirty ? '有未提交改动' : repository?.commit ? '无未提交改动' : '未读回',
       group: failed ? 'unavailable' : loading ? 'pending' : repository?.dirty ? 'candidate' : 'unknown',
       explanation: '工作区与固定制品分开核对，独立签收需另行确认。',
-      link: '版本与部署',
-      to: onTarget(DEV_VERSION_CENTER_ROUTE),
     },
     candidate: check('candidate', InboxOutlined, '版本与制品'),
     deployment: check('deployment', FileDoneOutlined),
@@ -227,6 +184,7 @@ export function DeliveryWorkspace({ scope }) {
   }
   return (
     <DevCheckOverview
+      pending={loading}
       title="交付状态"
       label="交付状态"
       aria-busy={loading}
@@ -234,11 +192,14 @@ export function DeliveryWorkspace({ scope }) {
       tools={(
         <>
           {targetChoice}
-          <Button aria-label="重新核对证据" icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={refresh} />
+          {target && !loading && (
+            <TargetReceiptDetails key={target.key} target={target} failed={targetFailed} />
+          )}
+          <DevPageRefresh label="重新核对证据" loading={loading} onClick={refresh} />
         </>
       )}
       nodes={nodes}
-      columns={4}
+      topology={DEV_DELIVERY_ROUTE}
       facts={{
         label: '版本对照',
         items: [
@@ -248,7 +209,6 @@ export function DeliveryWorkspace({ scope }) {
           { label: '独立签收', value: '另行确认' },
         ],
       }}
-      edges={deliveryEdges}
       initial={firstIssue?.key || 'tests'}
     >
       {!loading && firstIssue ? (
@@ -256,7 +216,6 @@ export function DeliveryWorkspace({ scope }) {
           tone={firstIssue.group === 'failed' ? 'error' : 'warning'}
           title={`${selected.shortLabel} · ${issues.length} 项需要核对`}
           description={issues.map(({ title }) => title).join('、')}
-          action={<Link className="erp-dev-reading-link" to={firstIssue.to}>查看{firstIssue.title}</Link>}
         />
       ) : null}
       <WorkbenchFacts
@@ -289,7 +248,6 @@ export function DeliveryWorkspace({ scope }) {
       >
         {(visible) => <EvidenceTable label="交付状态" items={visible} />}
       </EvidenceBreakdown>
-      <Link className="erp-dev-reading-link" to={onTarget(DEV_DRILL_RECOVERY_ROUTE)}>安全与恢复</Link>
     </DevCheckOverview>
   )
 }

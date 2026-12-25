@@ -67,7 +67,7 @@ export const customerPackageCatalog = Object.freeze({
   pages: Object.freeze([
     {
       key: "global-dashboard",
-      label: "岗位工作台",
+      label: "工作概览",
       requiredCapabilityKeys: ["erp.workbench.read", "workflow.task.read"],
     },
     {

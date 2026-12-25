@@ -4,8 +4,8 @@ export const commandCenterGroups = Object.freeze([
     items: [
       {
         key: 'workbench',
-        label: '工作台',
-        shortLabel: '工作台',
+        label: '工作概览',
+        shortLabel: '工作概览',
         path: '/erp/dashboard',
         description: '查看获准的销售订单、材料和收付款汇总。',
       },

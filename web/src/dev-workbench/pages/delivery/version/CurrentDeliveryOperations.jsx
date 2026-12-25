@@ -1,4 +1,5 @@
-import { Button, Space, Typography } from 'antd'
+import { Space, Typography } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { StatusTag, operationActionLabel } from './shared.jsx'
 
 const { Text } = Typography
@@ -13,7 +14,7 @@ export function CurrentDeliveryOperations({ operations, openOperationDetail }) {
         <Text>{operation.version}</Text>
       </Space>
       <div className="erp-dev-version-current-operation__actions">
-        <Button onClick={(event) => openOperationDetail(operation, event.currentTarget)}>查看详情</Button>
+        <ToolbarButton onClick={(event) => openOperationDetail(operation, event.currentTarget)}>查看详情</ToolbarButton>
       </div>
     </article>
   ))

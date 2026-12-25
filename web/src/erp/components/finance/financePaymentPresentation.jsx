@@ -9,6 +9,21 @@ import { PAYMENT_STATUS_META } from './financePaymentStatus.mjs'
 
 export { PAYMENT_STATUS_META }
 
+const PAYMENT_KIND_LABELS = Object.freeze({
+  [FinancePaymentKind.SETTLEMENT]: '应收应付结算',
+  [FinancePaymentKind.ADVANCE]: '订单预收 / 预付',
+  [FinancePaymentKind.REFUND]: '实际退款',
+})
+
+export function paymentKindLabel(kind, empty = '用途待核对') {
+  return PAYMENT_KIND_LABELS[kind] || (kind ? '用途待核对' : empty)
+}
+
+export const PAYMENT_KIND_FILTERS = [
+  { value: '', label: '全部用途' },
+  ...Object.entries(PAYMENT_KIND_LABELS).map(([value, label]) => ({ value, label })),
+]
+
 export const PAYMENT_STORAGE_PREFIX = 'plush-erp:finance-payment:last:v1:'
 
 export const FINANCE_PAYMENT_COLUMN_ORDER_KEY = 'finance-payments-records'

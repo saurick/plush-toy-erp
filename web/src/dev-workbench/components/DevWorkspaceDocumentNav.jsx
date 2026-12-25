@@ -10,19 +10,26 @@ const PROJECT_DOCUMENT_VIEWS = [
   { value: 'map', label: '目录图' },
 ]
 
-function DocumentViewTabs({ ariaLabel, views, value, onChange, onReselect, prefix, toolsRef }) {
+function DocumentViewTabs({ ariaLabel, views, value, onChange, onReselect, prefix, toolsRef, children }) {
   return (
     <WorkbenchSurface kind="operations" className="erp-dev-document-workspace__subnav">
-      <WorkbenchToolbar className={prefix ? 'erp-dev-visualization__view-bar' : ''}>
-        {prefix ? <span>{prefix}</span> : null}
-        <SlidingTabList
-          boxed={Boolean(prefix)}
-          aria-label={ariaLabel}
-          options={views}
-          value={value}
-          onChange={onChange}
-          onReselect={onReselect}
-        />
+      <WorkbenchToolbar
+        className={prefix ? 'erp-dev-visualization__view-bar' : ''}
+        view={(
+          <>
+            {prefix ? <span>{prefix}</span> : null}
+            <SlidingTabList
+              boxed={Boolean(prefix)}
+              aria-label={ariaLabel}
+              options={views}
+              value={value}
+              onChange={onChange}
+              onReselect={onReselect}
+            />
+          </>
+        )}
+      >
+        {children}
         {!prefix && toolsRef ? <div ref={toolsRef} className="erp-dev-skills-roles__tools" /> : null}
       </WorkbenchToolbar>
       {prefix && toolsRef ? <div ref={toolsRef} /> : null}
@@ -30,14 +37,17 @@ function DocumentViewTabs({ ariaLabel, views, value, onChange, onReselect, prefi
   )
 }
 
-export function DevProjectDocumentNav({ mapOpen, onMapChange }) {
+export function DevProjectDocumentNav({ hidden, mapOpen, onMapChange, children }) {
+  if (hidden) return null
   return (
     <DocumentViewTabs
       ariaLabel="项目文档内容"
       views={PROJECT_DOCUMENT_VIEWS}
       value={mapOpen ? 'map' : 'read'}
       onChange={(value) => onMapChange(value === 'map')}
-    />
+    >
+      {children}
+    </DocumentViewTabs>
   )
 }
 

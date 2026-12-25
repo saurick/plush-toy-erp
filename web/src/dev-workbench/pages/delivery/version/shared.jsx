@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Alert, Space, Tag, Typography } from 'antd'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
+import { DevRouteAction } from '../../../components/DevReadingNavigation.jsx'
+import DiagramNotationHelp from '@/common/components/diagram/DiagramNotationHelp.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { buildDevCustomerScopedRoute, resolveDevCustomerScope } from '../../../config/devCustomerScope.mjs'
 import { workbenchTarget } from '../../../config/devWorkspaceTools.mjs'
@@ -10,7 +12,6 @@ import {
   DEV_VERSION_CENTER_HISTORY_FILTER_ALL,
   DEV_VERSION_CENTER_HISTORY_RESULT_ATTENTION,
   DEV_VERSION_CENTER_HISTORY_RESULT_PASSED,
-  deliveryIdempotencyPresentation,
   deliveryStatusPresentation,
 } from '../../../config/devDelivery.mjs'
 
@@ -103,11 +104,6 @@ export function StatusTag({ status }) {
   return <Tag color={presentation.color}>{presentation.label}</Tag>
 }
 
-export function OperationIdempotencyText({ operation }) {
-  const presentation = deliveryIdempotencyPresentation(operation.idempotency)
-  return <Text type="secondary">{presentation.label}</Text>
-}
-
 export function OperationMetricItem({ label, value }) {
   return (
     <div>
@@ -181,8 +177,8 @@ function ReleaseDecision() {
   const [selected, setSelected] = useState(null)
   const branch = releaseBranches[selected]
   return (
-    <div className="erp-dev-release-tree">
-      <div className="erp-dev-release-tree__root">发布条件核对结果 · 只读推演</div>
+    <div className="erp-dev-release-tree" role="figure" aria-label="发布条件判断图">
+      <div className="erp-dev-release-tree__root">发布条件核对结果 · 只读推演 <DiagramNotationHelp notation="tree" /></div>
       <div className="erp-dev-version-guide-conditions" role="group" aria-label="发布判断分支">
         {releaseBranches.map(({ label, action, color }, index) => (
           <button
@@ -305,11 +301,11 @@ export function ReleaseGuide() {
           交付核验入口
         </Title>
         <Space wrap role="navigation" aria-label="发布顺序相关入口">
-          <Link to={scoped(DEV_VERSION_CENTER_ROUTE)}>版本与部署</Link>
-          <Link to={scoped(`${DEV_VERSION_CENTER_ROUTE}?view=overview`)}>候选资格</Link>
-          <Link to={DEV_DATABASE_MIGRATION_ROUTE}>数据库迁移</Link>
-          <Link to={scoped(`${DEV_TESTING_ROUTE}?view=server&section=targets`)}>环境核验</Link>
-          <Link to={scoped(DEV_DRILL_RECOVERY_ROUTE)}>安全与恢复</Link>
+          <DevRouteAction to={scoped(DEV_VERSION_CENTER_ROUTE)}>版本与部署</DevRouteAction>
+          <DevRouteAction to={scoped(`${DEV_VERSION_CENTER_ROUTE}?view=overview`)}>候选资格</DevRouteAction>
+          <DevRouteAction to={DEV_DATABASE_MIGRATION_ROUTE}>数据库迁移</DevRouteAction>
+          <DevRouteAction to={scoped(`${DEV_TESTING_ROUTE}?view=server&section=targets`)}>环境核验</DevRouteAction>
+          <DevRouteAction to={scoped(DEV_DRILL_RECOVERY_ROUTE)}>安全与恢复</DevRouteAction>
         </Space>
       </section>
 

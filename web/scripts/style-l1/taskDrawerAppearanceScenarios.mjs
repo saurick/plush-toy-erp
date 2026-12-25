@@ -1,5 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
+import { waitForMermaidFit } from './mermaidViewerAssertions.mjs'
+import { expectSourceReflow } from './splitDividerAssertions.mjs'
 import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { openERPAppearance } from './themeAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -7,6 +9,71 @@ import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { ERP_ACCENTS } from '../../src/common/theme/erpAppearance.mjs'
+
+async function verifyRuleGraphReflow(page, outputDir, path) {
+  await page.goto(new URL('/__dev/business-rules?view=states&flow=source.engineering_material_request', page.url()).href)
+  const open = page.getByRole('button', { name: '打开全局搜索', exact: true })
+  const graph = page.locator('[data-selected-flow="source.engineering_material_request"] [data-business-flow]')
+  const diagram = graph.locator('.erp-markdown-mermaid')
+  await waitForMermaidFit(page, diagram)
+  await expect(graph.locator('[data-graph-node]')).toHaveCount(4)
+  const width = async () => (await graph.boundingBox()).width
+  const full = await width()
+  await open.click()
+  const panel = page.getByRole('dialog', { name: '全局搜索', exact: true })
+  const grip = page.getByRole('slider', { name: '调整右侧面板宽度' })
+  const input = panel.getByRole('searchbox', { name: '搜索控制台' })
+  await input.fill('工程用料')
+  const check = async () => {
+    await expectSourceReflow(panel)
+    await waitForMermaidFit(page, diagram)
+    await expect.poll(() => graph.evaluate((node) => {
+      const source = node.closest('.app-side-source')
+      const edge = source.getBoundingClientRect().right
+      const graphBox = node.getBoundingClientRect()
+      const tables = source.querySelectorAll('.ant-table-content')
+      const controls = source.querySelectorAll('.erp-dev-flow-definition-selector button, .erp-dev-flow-header')
+      const nodes = node.querySelectorAll('[data-graph-node]')
+      return graphBox.width > 0 && graphBox.right <= edge && nodes.length === 4 && tables.length > 0 &&
+        [...tables].every((table) => table.getBoundingClientRect().right <= edge + 1 &&
+          (table.scrollWidth <= table.clientWidth || ['auto', 'scroll'].includes(getComputedStyle(table).overflowX))) &&
+        [...nodes].every((item) => {
+          const box = item.getBoundingClientRect()
+          return box.width > 0 && box.left >= graphBox.left - 1 && box.right <= graphBox.right + 1
+        }) && [...controls].every((item) => item.getBoundingClientRect().right <= edge + 1)
+    })).toBe(true)
+    await expect(open).toBeInViewport()
+    await expect(input).toHaveValue('工程用料')
+  }
+  await check()
+  const initial = await width()
+  expect(initial).toBeLessThan(full)
+  const bar = await grip.boundingBox()
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + 60)
+  await page.mouse.down()
+  try {
+    await page.mouse.move(bar.x + bar.width / 2 - 80, bar.y + 60, { steps: 5 })
+    await expect.poll(width).toBeCloseTo(initial - 80, 0)
+    await check()
+    await page.keyboard.press('Escape')
+  } finally {
+    await page.mouse.up()
+  }
+  await expect.poll(width).toBeCloseTo(initial, 0)
+  await page.screenshot({ path: path.join(outputDir, 'rule-graph-reflow.png') })
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await check()
+  await page.setViewportSize({ width: 900, height: 900 })
+  await expect(grip).toHaveCount(0)
+  await expect(open).toBeHidden()
+  await expect(input).toBeVisible()
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await check()
+  await input.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(open).toBeFocused()
+  await expect.poll(width).toBeCloseTo(full, 0)
+}
 
 export function createTaskDrawerAppearanceScenarios({
   assert,
@@ -134,21 +201,21 @@ export function createTaskDrawerAppearanceScenarios({
             ),
           ]
           const marker = '.erp-task-action-drawer__step--active > span'
-          const primary = '.ant-drawer-footer .ant-btn-primary'
-          const body = root.querySelector('.ant-drawer-body')
+          const primary = '.app-panel-footer .ant-btn-primary'
+          const body = root.querySelector('.app-panel-body')
           return {
             drawerLeft: root.getBoundingClientRect().left,
             drawerRight: root.getBoundingClientRect().right,
             panelRight: root.closest('.app-side-content').getBoundingClientRect().right,
             viewportWidth: innerWidth,
-            headerHeight: rect('.ant-drawer-header').height,
+            headerHeight: rect('.app-panel-header').height,
             stepHeight: rect('.erp-task-action-drawer__guide-steps').height,
             cardRadius: style(overview).borderRadius,
             recordRadius: style('.workflow-task-event-trail').borderRadius,
             titleSize: style('.erp-task-action-drawer__task-title').fontSize,
-            closeRight: rect('.ant-drawer-close').right,
-            closeWidth: rect('.ant-drawer-close').width,
-            titleLeft: rect('.ant-drawer-header .erp-task-action-drawer__navigation').left,
+            closeRight: rect('.app-panel-close').right,
+            closeWidth: rect('.app-panel-close').width,
+            titleLeft: rect('.app-panel-header .erp-task-action-drawer__navigation').left,
             responsibility: meta.map((field) => field.textContent),
             responsibilityGap: meta[1].getBoundingClientRect().left - meta[0].getBoundingClientRect().right,
             markerBackground: style(marker).backgroundColor,
@@ -213,7 +280,7 @@ export function createTaskDrawerAppearanceScenarios({
             '[role="radio"][aria-checked="true"]'
           )
           const primary = root.querySelector(
-            '.ant-drawer-footer .ant-btn-primary'
+            '.app-panel-footer .ant-btn-primary'
           )
           return {
             columns: getComputedStyle(
@@ -252,7 +319,7 @@ export function createTaskDrawerAppearanceScenarios({
         }
         await verifyMobileNavigationMotion(page, assert, tabs, 0)
         await verifyMobileNavigationMotion(page, assert, tabs, 1, true)
-        await drawer.locator('.ant-drawer-close').click()
+        await drawer.locator('.app-panel-close').click()
         await drawer.waitFor({ state: 'hidden' })
         await page.waitForFunction(
           (name) => document.activeElement?.getAttribute('aria-label') === name,
@@ -306,9 +373,9 @@ export function createTaskDrawerAppearanceScenarios({
         const choices = root.querySelector(
           '.erp-task-action-drawer__action-options'
         )
-        const body = root.querySelector('.ant-drawer-body')
+        const body = root.querySelector('.app-panel-body')
         const footer = root
-          .querySelector('.ant-drawer-footer')
+          .querySelector('.app-panel-footer')
           .getBoundingClientRect()
         return {
           columns:
@@ -449,7 +516,7 @@ export function createTaskDrawerAppearanceScenarios({
         await open.click()
         const panel = page.getByRole('dialog', { name: '全局搜索', exact: true })
         const grip = page.getByRole('slider', { name: '调整右侧面板宽度' })
-        const input = panel.getByRole('searchbox', { name: '搜索工作台' })
+        const input = panel.getByRole('searchbox', { name: '搜索控制台' })
         await expect(input).toBeFocused()
         await input.fill('组件')
         await expect(panel).toHaveAttribute('aria-modal', 'false')
@@ -466,6 +533,10 @@ export function createTaskDrawerAppearanceScenarios({
         await expect.poll(async () => (await panel.boundingBox()).width).toBeCloseTo(width + 20, 0)
         await grip.press('Enter')
         await expect.poll(async () => (await panel.boundingBox()).width).toBeCloseTo(width, 0)
+        await expectSourceReflow(panel)
+        await input.press('Escape')
+        await expect(open).toBeFocused()
+        await verifyRuleGraphReflow(page, outputDir, path)
       },
     },
     ...desktopScenarios,

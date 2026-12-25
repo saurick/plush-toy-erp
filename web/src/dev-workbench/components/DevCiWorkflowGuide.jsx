@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Typography } from 'antd'
-import { Link } from 'react-router-dom'
+import { DevReferenceLink } from './DevReadingNavigation.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 
@@ -81,7 +81,7 @@ function CiWorkflowSectionContent({ section }) {
         </div>
       ) : null}
 
-      <p><Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation(section.document)}>{section.document.label}</Link></p>
+      <p><DevReferenceLink to={buildDevDocsLocation(section.document)}>{section.document.label}</DevReferenceLink></p>
     </div>
   )
 }

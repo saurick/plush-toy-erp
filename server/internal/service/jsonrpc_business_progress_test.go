@@ -77,7 +77,7 @@ func TestBusinessProgressTaskPageRPC(t *testing.T) {
 			}
 			d, _, _, _ := newProductionOrderJSONRPCTestData(t, keys...)
 			repo := &progressAPIRepo{tasks: []biz.BusinessProgressRecord{{
-				ID: 7, Kind: "task", Number: "TASK-0007", Label: "办理出货前检验",
+				ID: 7, Kind: "task", Number: "TASK-0007", Label: "记录客户出货验货",
 				Status: "ready", Role: "quality", ParentID: 3, TaskGroup: "handoff_shipment_quality",
 			}}}
 			d.businessProgressUC = biz.NewBusinessProgressUsecase(repo)

@@ -231,7 +231,7 @@ export function createBusinessModuleNavigationScenarios({
         await drawer.locator('.erp-admin-menu').waitFor({ state: 'visible' })
         await verifyBoundary(drawer)
         await page.keyboard.press('Escape')
-        await drawer.locator('.ant-drawer-content').waitFor({ state: 'hidden' })
+        await drawer.locator('.app-panel-content').waitFor({ state: 'hidden' })
         await assertNoHorizontalOverflow(page)
       },
     })),
@@ -333,11 +333,11 @@ export function createBusinessModuleNavigationScenarios({
           })
 
         const expanded = await readMetrics()
-        assert.equal(expanded.collapsed, 'false')
+        assert.equal(expanded.collapsed, undefined)
         assert.equal(expanded.menuCollapsed, false)
         assert.equal(expanded.brandCopyVisible, true)
         assert(expanded.visibleGroupTitleCount > 0, JSON.stringify(expanded))
-        assert.equal(expanded.collapseLabel, '收起侧边菜单')
+        assert.equal(expanded.collapseLabel, '')
         assert.match(expanded.accountLabel, /^账号菜单：/u)
         assert(
           Math.abs(expanded.siderWidth - 206) < 1,
@@ -345,126 +345,21 @@ export function createBusinessModuleNavigationScenarios({
         )
         assert(Math.abs(expanded.mainLeft - 206) < 1, JSON.stringify(expanded))
 
-        const collapseButton = page.getByRole('button', {
-          name: '收起侧边菜单',
-          exact: true,
-        })
-        await collapseButton.focus()
-        await page.keyboard.press('Enter')
-        await page.waitForFunction(() => {
-          const sider = document.querySelector('.erp-admin-sider')
-          const selected = sider?.querySelector('.ant-menu-item-selected')
-          const icon = selected?.querySelector('.anticon')
-          const title = selected?.querySelector('.ant-menu-title-content')
-          const selectedBox = selected?.getBoundingClientRect()
-          const iconBox = icon?.getBoundingClientRect()
-          const iconCentered =
-            selectedBox && iconBox
-              ? Math.abs(
-                  selectedBox.left + selectedBox.width / 2 -
-                    (iconBox.left + iconBox.width / 2)
-                ) < 1.5
-              : false
-          return (
-            sider?.dataset.sidebarCollapsed === 'true' &&
-            Math.abs(sider.getBoundingClientRect().width - 64) < 0.1 &&
-            getComputedStyle(title).display === 'none' &&
-            iconCentered
-          )
-        })
-
-        const collapsed = await readMetrics()
-        assert.equal(collapsed.collapsed, 'true')
-        assert.equal(collapsed.menuCollapsed, true)
-        assert.equal(collapsed.brandCopyVisible, false)
-        assert.equal(collapsed.visibleGroupTitleCount, 0)
-        assert.equal(collapsed.selectedText, expanded.selectedText)
-        assert.equal(collapsed.collapseLabel, '展开侧边菜单')
-        assert.equal(collapsed.collapseFocused, true)
-        assert.equal(collapsed.accountLabel, expanded.accountLabel)
-        assert(
-          collapsed.selectedIconCenterDelta < 1.5,
-          JSON.stringify(collapsed)
-        )
-        assert(
-          Math.abs(collapsed.siderWidth - 64) < 1,
-          JSON.stringify(collapsed)
-        )
-        assert(Math.abs(collapsed.mainLeft - 64) < 1, JSON.stringify(collapsed))
-        assert(
-          collapsed.mainWidth - expanded.mainWidth > 130,
-          JSON.stringify({ expanded, collapsed })
-        )
-        assert(
-          Math.abs(collapsed.headerWidth - collapsed.outletWidth) < 1,
-          JSON.stringify(collapsed)
-        )
-        assert(
-          collapsed.outletWidth > collapsed.mainWidth - 30,
-          JSON.stringify(collapsed)
-        )
-        assert(collapsed.documentOverflow <= 1, JSON.stringify(collapsed))
-
-        await page.screenshot({
-          path: path.join(outputDir, 'desktop-sidebar-collapse-collapsed.png'),
-        })
-
-        const selectedItem = page.locator(
-          '.erp-admin-sider .ant-menu-item-selected'
-        )
-        await selectedItem.hover()
-        const tooltip = page.locator('.ant-tooltip:visible')
-        await tooltip.waitFor({ state: 'visible' })
-        assert.match(await tooltip.textContent(), /工作台/u)
-
-        await page.setViewportSize({ width: 390, height: 844 })
-        await page.getByRole('button', { name: '打开导航菜单' }).click()
-        const drawer = page.locator('.erp-admin-drawer')
-        await drawer.locator('.erp-admin-menu').waitFor({ state: 'visible' })
-        const drawerMetrics = await drawer.evaluate((node) => ({
-          menuCollapsed:
-            node
-              .querySelector('.erp-admin-menu')
-              ?.classList.contains('ant-menu-inline-collapsed') === true,
-          brandCopyVisible: Boolean(
-            node.querySelector('.erp-admin-brand__logo-copy')
-          ),
-          accountLabel:
-            node.querySelector('.erp-admin-account')?.getAttribute('aria-label') || '',
-        }))
-        assert.equal(drawerMetrics.menuCollapsed, false)
-        assert.equal(drawerMetrics.brandCopyVisible, true)
-        assert.match(drawerMetrics.accountLabel, /^账号菜单：/u)
-        await page.keyboard.press('Escape')
-        await drawer.locator('.ant-drawer-content').waitFor({ state: 'hidden' })
-
-        await page.setViewportSize({ width: 1440, height: 900 })
-        const expandButton = page.getByRole('button', {
-          name: '展开侧边菜单',
-          exact: true,
-        })
-        await expandButton.focus()
-        await page.keyboard.press('Enter')
-        await page.waitForFunction(() => {
-          const sider = document.querySelector('.erp-admin-sider')
-          const title = sider?.querySelector(
-            '.ant-menu-item-selected .ant-menu-title-content'
-          )
-          return (
-            sider?.dataset.sidebarCollapsed === 'false' &&
-            Math.abs(sider.getBoundingClientRect().width - 206) < 0.1 &&
-            title &&
-            getComputedStyle(title).display !== 'none' &&
-            Number(getComputedStyle(title).opacity) > 0.99
-          )
-        })
-        const restored = await readMetrics()
-        assert.equal(restored.menuCollapsed, false)
-        assert.equal(restored.brandCopyVisible, true)
-        assert.equal(restored.selectedText, expanded.selectedText)
-        assert.equal(restored.collapseLabel, '收起侧边菜单')
-        assert.equal(restored.collapseFocused, true)
-        assert(Math.abs(restored.mainWidth - expanded.mainWidth) < 1)
+        assert.equal(await page.locator('.erp-admin-brand__collapse').count(), 0)
+        for (const width of [1280, 1920, 1440]) {
+          await page.setViewportSize({ width, height: 900 })
+          await page.locator('.erp-admin-sider .ant-menu-item-selected').waitFor()
+          const current = await readMetrics()
+          assert.equal(current.menuCollapsed, false)
+          assert.equal(current.brandCopyVisible, true)
+          assert.equal(current.selectedText, expanded.selectedText)
+          assert.equal(current.accountLabel, expanded.accountLabel)
+          assert.equal(current.visibleGroupTitleCount, expanded.visibleGroupTitleCount)
+          assert(Math.abs(current.siderWidth - 206) < 1)
+          assert(Math.abs(current.mainLeft - current.siderWidth) < 1)
+          assert(Math.abs(current.mainWidth + current.siderWidth - width) < 1)
+          await assertNoHorizontalOverflow(page)
+        }
         await assertNoHorizontalOverflow(page)
       },
     },

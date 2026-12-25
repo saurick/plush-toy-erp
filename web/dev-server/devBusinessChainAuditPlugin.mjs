@@ -7,6 +7,7 @@ import { readRepositoryIdentity } from '../../scripts/qa/lib/repository-identity
 import {
   CHAIN_AUDIT_BATCH_PATTERN,
   DEV_CHAIN_AUDIT_API,
+  aggregateChainAuditStatus,
   chainAuditStepKeysWithEvidence,
   chainAuditFreshness,
   listPurchaseInboundEvidence,
@@ -200,6 +201,7 @@ async function readBatchExecution({ directory, report, files }) {
     const bytes = await readVerifiedFile(directory, entry)
     const lifecycle = JSON.parse(bytes.toString('utf8'))
     const handoff = lifecycle.scope === 'incoming-quality-handoff'
+    let observations
     if (handoff) {
       const raw = files.find((file) => file.path === 'handoff.json')
       if (!raw || lifecycle.cleanup !== true || lifecycle.handoffDigest !== raw.sha256 ||
@@ -211,6 +213,15 @@ async function readBatchExecution({ directory, report, files }) {
           receipt.sourceIdentity?.commit !== lifecycle.source.commit ||
           receipt.receipt.no !== report.scope.data) return { status: 'unverified' }
       verifyIncomingHandoff(receipt)
+      // 数量与流水笔数只来自同批核验后的行明细，报告原文中的流水编号不能用作笔数。
+      const { lines: [accepted, rejected], txns, dispositions } = receipt.stages.at(-1)
+      const count = (line) => txns.filter((txn) => txn.source_line_id === line.id).length
+      observations = {
+        'purchase_quality:posts_fact:purchase_accepted': { line: accepted.id, summary: '判定合格，仓库任务可办' },
+        'purchase_accepted:posts_fact:purchase_lot': { line: accepted.id, summary: `入库 +${txns[0].quantity} ${accepted.unit} · 流水 ${count(accepted)} 笔` },
+        'rejected_purchase_quality:creates_fact_draft:purchase_disposition': { line: rejected.id, summary: '质检拒收，采购任务可办' },
+        'purchase_disposition:returns:vendor_return_result': { line: rejected.id, summary: `退厂 ${dispositions[0].quantity} ${rejected.unit} · 库存流水 ${count(rejected)} 笔` },
+      }
     }
     if (
       lifecycle.simulatedOnly === true &&
@@ -225,6 +236,7 @@ async function readBatchExecution({ directory, report, files }) {
         finishedAt: lifecycle.finishedAt,
         command: `node scripts/qa/transaction-browser-isolated.mjs --run --${handoff ? 'quality-handoff' : lifecycle.scope}`,
         outcome: lifecycle.status,
+        ...(observations ? { observations } : {}),
       }
     }
   } catch (error) {
@@ -267,6 +279,9 @@ export function createDevBusinessChainAuditService({
             id: entry.name,
             status: 'ready',
             title: report.title,
+            stepStatus: aggregateChainAuditStatus(report.chains),
+            stepCount: report.scope.stepCount,
+            passedSteps: report.metrics.stepStates.passed || 0,
             generatedAt: report.generatedAt,
             sourceCommit: report.scope.sourceCommit,
             chainKeys: report.chains.map((chain) => chain.key),
@@ -358,7 +373,7 @@ export function createDevBusinessChainAuditMiddleware(options) {
         !['same-origin', 'none'].includes(request.headers['sec-fetch-site']))
     ) {
       return sendJson(response, 403, {
-        message: '请通过开发工作台的受控连接访问',
+        message: '请通过研发控制台的受控连接访问',
       })
     }
     if (request.method !== 'GET') {

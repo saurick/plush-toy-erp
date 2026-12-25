@@ -19,7 +19,7 @@ function flow(key, offset = 0) {
   const names = ['salesOrderID', 'salesItemID', 'materialRequestID', 'purchaseOrderID', 'receiptID', 'materialLotID', 'productionOrderID', 'productionItemID', 'finishedLotID', 'completionID', 'shipmentID', 'contractID', 'materialRequirementID', 'issueID', 'handworkBatchID'];
   const ids = Object.fromEntries(names.map((name, i) => [name, offset + i + 1]));
   const result = { key, passed: true, ids, orderNo: `SIM-E2E-${key}`,
-    quality: Array.from({ length: 7 }, (_, i) => ({ id: offset + 100 + i, status: 'PASSED' })),
+    quality: Array.from({ length: 6 }, (_, i) => ({ id: offset + 100 + i, status: 'PASSED' })),
     readback: { orderQuantity: 2, shippedQuantity: 2, completedQuantity: 2, shipmentStatus: 'SHIPPED', receiptStatus: 'POSTED', completionStatus: 'POSTED', packagingStatus: 'ACCEPTED',
       materialBalance: 0, finishedBalance: 0, materialTransactions: 2, finishedTransactions: 2,
       shipmentOrderID: ids.salesOrderID, productionSalesItemID: ids.salesItemID, shipmentSalesItemID: ids.salesItemID, materialRequestOrderID: ids.salesOrderID,

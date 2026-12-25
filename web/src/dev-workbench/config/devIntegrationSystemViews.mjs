@@ -69,7 +69,7 @@ const views = {
     label: '系统总览',
 scope: '入口与数据',
 title: summary.name,
-    description: '电脑和手机共用 Web 入口。效能工作台从独立入口查工程依据。',
+    description: '电脑和手机共用 Web 入口。研发控制台从独立入口查工程依据。',
     legend: '实线表示请求或数据访问，圆柱表示数据库和附件存储。',
     graph: overview,
     groups: [{ label: '单客户部署 · 应用与数据', nodeKeys: ['web', 'application', 'postgres', 'attachments'] }],

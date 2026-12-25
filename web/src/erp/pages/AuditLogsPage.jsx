@@ -4,7 +4,7 @@ import { ArrowRightOutlined } from '@ant-design/icons'
 import { Alert, Button, Grid, Typography } from 'antd'
 import { BusinessStateText, BusinessStatusTag } from '../components/business-list/BusinessEventMark.jsx'
 import RecordDetailLayout, { recordDetailRow, useRecordDetailLayout } from '../components/business-list/RecordDetailLayout.jsx'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import AppPagination from '@/common/components/pagination/AppPagination'
 import FilterField from '@/common/components/navigation/FilterField.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
@@ -655,7 +655,7 @@ export default function AuditLogsPage() {
       window.requestAnimationFrame(restoreEventTriggerFocus)
       return
     }
-    // Drawer 销毁路径若未交付动画回调，仍在关闭截止后恢复触发点。
+    // 面板卸载时若未触发关闭回调，仍在关闭截止后恢复触发点。
     focusRestoreTimerRef.current = window.setTimeout(() => {
       focusRestoreTimerRef.current = null
       restoreEventTriggerFocus()
@@ -1078,7 +1078,7 @@ export default function AuditLogsPage() {
         )}
       </RecordDetailLayout>
       {columnOrderModal}
-      <Drawer
+      <AppPanel
         sidePanel={{ purpose: 'audit-record' }}
         rootClassName="erp-audit-detail-drawer"
         title={detailTitle}
@@ -1099,7 +1099,7 @@ export default function AuditLogsPage() {
         }}
       >
         {detail}
-      </Drawer>
+      </AppPanel>
     </BusinessPageLayout>
   )
 }

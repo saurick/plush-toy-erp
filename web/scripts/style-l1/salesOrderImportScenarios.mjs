@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
+import { revealLineItemDetails } from './lineEditorActions.mjs'
 import { createSalesOrderWorkbook } from './salesOrderImportWorkbookFixture.mjs'
 import { parseSalesOrderXlsx } from '../../src/erp/utils/salesOrderXlsxImport.mjs'
 import { salesOrderSourcePayment } from '../../src/erp/utils/salesOrderSourcePayment.mjs'
@@ -235,7 +236,7 @@ export function createSalesOrderImportScenarios(deps) {
         await picker.waitFor()
         await picker
           .getByText(
-            `已识别 ${parsed.orders.length} 张订单、${parsed.lineCount} 条明细。可多选或全选，展开订单核对明细，再批量保存草稿。`,
+            `已识别 ${parsed.orders.length} 张订单、${parsed.lineCount} 条明细。可多选或全选，进入所选订单核对明细，再批量保存草稿。`,
             { exact: true }
           )
           .waitFor()
@@ -249,20 +250,24 @@ export function createSalesOrderImportScenarios(deps) {
         assert.equal(mutations.length, 0)
         await input.setInputFiles(file)
         await picker.waitFor()
-        await picker.locator('.ant-table-row-expand-icon').first().click()
-        await picker
+        const sourceOrder = parsed.orders[0].order_no
+        await picker.getByRole('button', { name: `查看订单 ${sourceOrder} 的明细` }).click()
+        const detail = page.getByRole('dialog', { name: `订单 ${sourceOrder} · 原表明细` })
+        await detail
           .getByText(parsed.orders[0].lines[0].item.requested_product_name, {
             exact: true,
           })
           .first()
           .waitFor()
-        const previewRecords = picker.getByRole('region', { name: '原表收款记录', exact: true })
+        const previewRecords = detail.getByRole('region', { name: '原表收款记录', exact: true })
         if (salesOrderSourcePayment(parsed.orders[0].lines.map((line) => line.item)).rows.length) {
           await previewRecords.waitFor()
         } else {
           assert.equal(await previewRecords.count(), 0)
         }
-        await picker.locator('img').first().waitFor()
+        await detail.locator('img').first().waitFor()
+        await detail.locator('.ant-modal-close').click()
+        await detail.waitFor({ state: 'hidden' })
         const customerSelect = picker.locator('.ant-select').filter({
           has: page.getByRole('combobox', { name: `订单 ${parsed.orders[0].order_no} 的客户`, exact: true }),
         })
@@ -270,7 +275,7 @@ export function createSalesOrderImportScenarios(deps) {
         await customerSelect.getByText('请选择对应客户', { exact: true }).waitFor()
         assert.equal(await customerSelect.locator('.ant-select-selection-item').count(), 0, '清空匹配客户后不得自动选回')
         await customerSelect.getByRole('combobox').click()
-        await page.locator('.ant-select-dropdown:visible').getByText(`${customers[0].code} - ${customers[0].name}`, { exact: true }).click()
+        await page.locator('.ant-select-dropdown:visible').getByText(`${customers[0].code} ${customers[0].name}`, { exact: true }).click()
         await page.locator('.ant-select-dropdown:visible').waitFor({ state: 'hidden' })
         await picker
           .getByRole('combobox', { name: '原表缺少单位时使用' })
@@ -288,9 +293,10 @@ export function createSalesOrderImportScenarios(deps) {
           .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
           .getByText(/人民币/u)
           .click()
-        await picker
-          .getByRole('button', { name: '全选筛选结果', exact: true })
-          .click()
+        const all = picker.getByRole('button', { name: `全选筛选结果（${parsed.orders.length} 条）`, exact: true })
+        if (await all.count()) await all.click()
+        else await picker.getByRole('checkbox', { name: '全选本页' }).check()
+        await picker.getByText(`已选 ${parsed.orders.length} 条：`, { exact: true }).waitFor()
         await picker.screenshot({
           path: path.join(outputDir, 'sales-order-batch-preview.png'),
         })
@@ -396,6 +402,7 @@ export function createSalesOrderImportScenarios(deps) {
           await editor.locator('#sales-order-import_contact_email').fill('')
           await editor.locator('#sales-order-import_items_0_note').fill(originalNote)
         }
+        await revealLineItemDetails(editor.locator('.erp-sales-order-lines-form__row').first())
         await editor
           .getByRole('button', {
             name: `核对原表：${parsed.orders[0].lines[0].sheetName} 第 ${parsed.orders[0].lines[0].rowNumber} 行`,
@@ -453,6 +460,7 @@ export function createSalesOrderImportScenarios(deps) {
           .waitFor()
         assert.equal(savedOrders.length, parsed.orders.length)
         assert.equal(savedItems.length, parsed.lineCount)
+        assert.equal(await editor.getAttribute('data-unsaved'), 'false', '全部订单和图片完成后可直接返回列表')
         assert.equal(
           attachments.length,
           parsed.orders.reduce(
@@ -504,14 +512,17 @@ export function createSalesOrderImportScenarios(deps) {
         await editor.getByRole('heading', { name: '编辑销售订单', exact: true }).waitFor()
         await checkPaymentRecords(parsed.orders[0])
         assert.equal(await editor.locator('.erp-sales-order-lines-form__row').count(), parsed.orders[0].lines.length)
-        assert.ok(await editor.locator('.erp-line-item-details').first().getByLabel('备注', { exact: true }).isVisible())
+        assert.ok(await editor.locator('.erp-line-item-table__main-row').first().getByLabel('备注', { exact: true }).isVisible())
         const sourceButton = editor.getByRole('button', { name: `核对原表：${parsed.orders[0].lines[0].sheetName} 第 ${parsed.orders[0].lines[0].rowNumber} 行`, exact: true })
         await page.setViewportSize({ width: 390, height: 844 })
+        await editor.locator('.erp-task-line-card').first().waitFor()
         await sourceButton.scrollIntoViewIfNeeded()
         const sourceBounds = await editor.locator('.erp-sales-order-source-evidence').first().evaluate((node) => ({ width: node.clientWidth, scrollWidth: node.scrollWidth }))
         assert.ok(sourceBounds.scrollWidth <= sourceBounds.width + 1, JSON.stringify(sourceBounds))
         await assertNoHorizontalOverflow(page, 'sales-order-import-source-narrow')
         await page.setViewportSize({ width: 1440, height: 900 })
+        await editor.locator('.erp-sales-order-lines-form__row').first().waitFor()
+        await revealLineItemDetails(editor.locator('.erp-sales-order-lines-form__row').first())
         await sourceButton.click()
         await page.locator('.ant-popover:not(.ant-popover-hidden) img[alt="订单产品原表图片"]').first().waitFor()
         await page.getByText('首次导入的原表内容', { exact: true }).waitFor()

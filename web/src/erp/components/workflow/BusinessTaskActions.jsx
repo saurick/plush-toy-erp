@@ -4,7 +4,7 @@ import { Alert, Button, Form, Grid, Input, Space, Spin, Tag, Typography } from '
 import { useLocation, } from 'react-router-dom'
 import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import BusinessActionTooltip from '../business-list/BusinessActionTooltip.jsx'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import Select from '@/common/components/select/AppSelect'
@@ -363,7 +363,7 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
   const createAction = canCreate ? (
     <Button size="small" icon={<CalendarOutlined />} data-business-action-key="create-followup" disabled={disabled || sourceLoading || !matchingSource || (!pending && !canCreateFollowupFromRecord(sourceType, record))} title={!source ? '请先选择一张单据' : !canCreateFollowupFromRecord(sourceType, record) ? '当前单据已结束，可查看已有任务' : undefined} onClick={() => openView('create')}>{pending ? '确认创建结果' : '新建跟进任务'}</Button>
   ) : null
-  const Panel = compact ? Drawer : BusinessFormModal
+  const Panel = compact ? AppPanel : BusinessFormModal
   const panelProps = compact ? {
     onClose: closeModal,
     width: '100%',
@@ -426,7 +426,7 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
           {view === 'related' ? (
             <Space wrap size={8} className="business-task-panel__toolbar" aria-label="当前单据任务操作">
               {createAction}
-              {/* 任务窗口统一保留操作栏，避免子抽屉关闭时提前解锁。 */}
+              {/* 任务窗口统一保留操作栏，避免子面板关闭时提前解锁。 */}
               <SelectionActionOverlayContext.Provider value={null}>
                 <WorkflowSourceProgressButton showInMobileTask sourceType={contextType} sourceID={sourceID} sourceNo={context?.source_no} profile={adminProfile} disabled={disabled || sourceLoading || !matchingSource} closeLabel="返回相关任务" onOpenChange={setProgressOpen} />
               </SelectionActionOverlayContext.Provider>

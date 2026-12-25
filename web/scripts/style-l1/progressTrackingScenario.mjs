@@ -120,14 +120,14 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
       await open('SO-0001')
       const trackingTab = page.getByRole('tab', { name: '流程跟踪', exact: true })
       const openTracking = () => mobile
-        ? panel.getByRole('button', { name: '查看流程详情' }).click()
+        ? panel.waitFor()
         : trackingTab.click()
       if (!mobile) {
         assert.equal(await panel.count(), 0)
         assert.equal(await page.getByRole('tab', { name: '阶段进度', selected: true }).count(), 1)
       }
       await capture('overview')
-      assert.equal(reads, 0)
+      assert.equal(reads, mobile ? 1 : 0)
       const url = page.url()
       await openTracking()
       await panel
@@ -153,7 +153,7 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
         assert.equal(await panel.locator('.erp-workflow-tracking-open-task').count(), 0)
         const geometry = await panel.evaluate((node) => {
           const box = (selector) => node.querySelector(selector).getBoundingClientRect()
-          const history = node.querySelector('summary.erp-workflow-tracking-history-heading')
+          const history = node.querySelector('.erp-workflow-tracking-history-heading')
           const title = box('.erp-order-process__choice > strong')
           const steps = box('.erp-task-flow-detail__group > h4')
           const role = box('[aria-current="step"] .erp-workflow-responsibilities')
@@ -178,9 +178,9 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
       })
       await capture('process')
       const history = panel
-        .locator('summary')
+        .locator('.erp-workflow-tracking-history-heading')
         .filter({ hasText: '全部节点处理记录' })
-      await history.click()
+      await history.waitFor()
       await panel
         .getByRole('heading', { name: '异常跟踪', level: 4, exact: true })
         .evaluate((element) => {
@@ -217,7 +217,7 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
         await trackingTab.click()
         await panel.getByRole('combobox', { name: '本单流程' }).waitFor()
         await history.waitFor()
-        assert.equal(await history.evaluate((node) => node.closest('details').open), true)
+        assert.equal(await history.isVisible(), true)
         assert.equal(reads, 3, '重新进入流程跟踪时同步更新本单流程列表')
         assert.equal(detailReads, 2, '重新进入时读取最新的流程明细')
         assert.equal(page.url(), url)

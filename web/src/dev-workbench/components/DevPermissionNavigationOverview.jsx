@@ -1,158 +1,201 @@
 import React from 'react'
-import { Alert, Skeleton, Space, Tag, Typography } from 'antd'
-import { PERMISSION_NAVIGATION_STATE } from '../config/devPermissionNavigation.mjs'
-import { WorkbenchEmpty, WorkbenchSection } from './WorkbenchPattern.jsx'
+import { Tag, Typography } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { roleTasks } from '../config/devPermissionReview.mjs'
+import { WorkbenchEmpty } from './WorkbenchPattern.jsx'
 
-const { Text, Title } = Typography
+const { Text } = Typography
 
-function MenuItems({ items = [], emptyText = '当前没有可显示入口' }) {
-  if (items.length === 0) {
-    return <Text type="secondary">{emptyText}</Text>
-  }
+export function DevPermissionMobileOverview({ entries, rows }) {
+  if (!entries.length)
+    { return <WorkbenchEmpty title="暂无可核对的岗位手机入口" /> }
   return (
-    <ol className="erp-permission-navigation__items">
-      {items.map((item) => (
-        <li key={item.path || item.key}>
-          <span className="erp-permission-navigation__order" aria-hidden="true">
-            {item.order}
-          </span>
-          <span>{item.label}</span>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-export function DevPermissionMobileOverview({ entries, projectionOnly }) {
-  return (
-    <WorkbenchSection
-      flat
-      title="手机任务入口"
-      description={projectionOnly
-        ? '以下是岗位入口的合并参考，员工实际入口以本人登录会话为准。'
-        : '查看手机任务入口的岗位授权。能否办理某项任务还要核对分派、状态及办理规则。'}
-    >
-      {entries.length ? (
-        <div className="erp-dev-tool-table-wrap">
-          <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="手机入口授权">
-            <thead><tr><th scope="col">岗位</th><th scope="col">入口权限</th><th scope="col">结果</th></tr></thead>
-            <tbody>
-              {entries.map(({ key, label, permissionKey, status }) => (
-                <tr key={key}>
-                  <th scope="row">{label}</th>
-                  <td>{permissionKey ? <code>{permissionKey}</code> : '未登记手机任务入口'}</td>
-                  <td><Tag color={status === '已生效' ? 'green' : status === '待核对' ? undefined : 'orange'}>{status}</Tag></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : <WorkbenchEmpty title="暂无可核对的岗位手机入口" />}
-    </WorkbenchSection>
+    <div className="erp-permission-relationship__tab-panel">
+      <Text type="secondary">
+        手机仅办理已分派且状态允许的任务。入口授权与各事项办理条件分别核对。
+      </Text>
+      <div className="erp-dev-tool-table-wrap">
+        <table
+          className="erp-dev-tool-table"
+          data-table-lines="appearance"
+          aria-label="手机入口授权"
+        >
+          <thead>
+            <tr>
+              <th scope="col">岗位与入口</th>
+              <th scope="col">入口授权</th>
+              <th scope="col">标准事项</th>
+              <th scope="col">手机范围</th>
+              <th scope="col">办理权限核对</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map(({ key, label, permissionKey, status }) => {
+              const tasks = roleTasks(key, rows)
+              const count = tasks.length || 1
+              return (tasks.length ? tasks : [null]).map((task, index) => {
+                const issues = task?.checks.filter(
+                  (check) => check.status !== '已生效'
+                )
+                return (
+                  <tr key={`${key}/${task?.key || 'empty'}`}>
+                    {!index && (
+                      <>
+                        <th scope="rowgroup" rowSpan={count}>
+                          {label}
+                          <br />
+                          <Text type="secondary">
+                            {permissionKey || '未登记手机任务入口'}
+                          </Text>
+                        </th>
+                        <td rowSpan={count}>
+                          <Tag
+                            color={status === '已生效' ? 'green' : 'default'}
+                          >
+                            {status}
+                          </Tag>
+                        </td>
+                      </>
+                    )}
+                    <td>
+                      {task
+                        ? [task.group, task.label].join(' · ')
+                        : '暂无职责依据'}
+                    </td>
+                    <td>{task?.mobile || '待核对'}</td>
+                    <td>
+                      {!task?.checks.length
+                        ? '待核对'
+                        : issues.length
+                          ? issues
+                              .map(
+                                (check) => `${check.target} · ${check.status}`
+                              )
+                              .join('、')
+                          : '所需功能已授权'}
+                    </td>
+                  </tr>
+                )
+              })
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }
 
 export default function DevPermissionNavigationOverview({
   model,
-  loading = false,
+  menu,
+  hidden,
+  onPage,
+  available,
 }) {
-  const unavailable = model?.state === PERMISSION_NAVIGATION_STATE.UNAVAILABLE
-  const blocked = model?.state === PERMISSION_NAVIGATION_STATE.BLOCKED
-  const groups = model?.sections || []
-
+  const closed = menu.pages.filter((page) => !page.visible)
+  const other = menu.pages.filter((page) => page.visible && !page.inMenu)
+  const groups = hidden
+    ? [
+        {
+          key: 'closed',
+          title: '未开放页面',
+          items: closed.map((page) => ({ ...page, pages: [page] })),
+        },
+      ]
+    : [
+        ...menu.sections,
+        ...(other.length
+          ? [
+              {
+                key: 'other',
+                title: '无独立侧栏入口',
+                items: [{ key: 'other', label: '关联页面', pages: other }],
+              },
+            ]
+          : []),
+      ]
   return (
     <section
       className="erp-permission-navigation"
-      aria-labelledby="permission-navigation-title"
-      aria-busy={loading}
+      aria-label="实际侧栏 / 可用菜单"
     >
       <div className="erp-permission-relationship__section-head">
-        <div>
-          <Title id="permission-navigation-title" level={5}>
-            实际侧栏 / 可用菜单
-          </Title>
+        <Text strong>
+          {model.contextLabel} · {hidden ? '未开放原因' : '菜单与关联页面'}
+        </Text>
+        {!hidden && (
           <Text type="secondary">
-            {blocked
-              ? '账号或岗位当前不可使用；已保存的分配关系可在权限依据中核对。'
-              : model?.projectionOnly
-                ? '按各岗位生成菜单合并参考，实际菜单以账号登录结果为准。'
-                : '显示当前对象的完整侧栏入口。'}
+            每页统计跨模块可用功能，同一功能可关联多个页面。
           </Text>
-        </div>
-        <Space wrap size={[6, 6]}>
-          <Tag color={unavailable || blocked ? 'warning' : undefined} className={unavailable || blocked ? undefined : 'erp-dev-accent-tag'}>
-            {unavailable
-              ? '待核对'
-              : blocked
-                ? '访问受限'
-                : model?.projectionOnly
-                  ? '岗位参考'
-                  : '完整导航'}
-          </Tag>
-          {model?.modeLabel ? (
-            <Tag
-              color={unavailable || blocked ? 'warning' : undefined}
-              className={unavailable || blocked ? undefined : 'erp-dev-accent-tag'}
-            >
-              {model.modeLabel}
-            </Tag>
-          ) : null}
-        </Space>
+        )}
+        {model.modeLabel &&
+          !['按业务模块', '系统推荐'].includes(model.modeLabel) && (
+            <Tag>{model.modeLabel}</Tag>
+          )}
       </div>
-
-      {loading ? (
-        <Skeleton active paragraph={{ rows: 3 }} title={false} />
-      ) : unavailable ? (
-        <Alert
-          type="warning"
-          showIcon
-          message="暂不能生成可用菜单"
-          description={model?.message}
-        />
-      ) : (
-        <>
-          <div className="erp-permission-navigation__context">
-            <div>
-              <Text strong>{model?.contextLabel}</Text>
-              <Text type="secondary">
-                {model?.effectivePageCount || 0} 个
-                {model?.projectionOnly ? '岗位合并参考页面' : '获准页面'}
-                {' · '}
-                {model?.totalItemCount || 0} 个侧栏入口
-              </Text>
-            </div>
-            <Text type="secondary">
-              同一业务模块合并为一个入口。历史记录按账号可读的业务来源显示。
-            </Text>
+      {hidden && !closed.length ? (
+        <WorkbenchEmpty title="当前没有未开放页面" />
+      ) : null}
+      {!hidden && !groups.length ? (
+        <WorkbenchEmpty title="当前没有可显示入口" />
+      ) : null}
+      {groups.map((group) => (
+        <article key={group.key} className="erp-permission-navigation__group">
+          <div className="erp-permission-navigation__group-head">
+            <strong>{group.title}</strong>
+            <Text type="secondary">{group.items.length}</Text>
           </div>
-
-          {model?.notice ? (
-            <Alert
-              type="warning"
-              showIcon
-              message={blocked ? '当前不可实际使用' : '岗位合并参考'}
-              description={model?.notice}
-            />
-          ) : null}
-
-          <div className="erp-permission-navigation__grid">
-            {groups.map((group) => (
-              <article
-                key={group.key}
-                className="erp-permission-navigation__group"
-              >
-                <div className="erp-permission-navigation__group-head">
-                  <Text strong>{group.title}</Text>
-                  <Tag className={group.key === 'primary' ? 'erp-dev-accent-tag' : undefined}>
-                    {group.items.length}
-                  </Tag>
+          <ul className="erp-permission-navigation__items">
+            {group.items.map((entry) => (
+              <li key={entry.path || entry.key}>
+                <Text strong>{entry.label}</Text>
+                <div className="erp-dev-permission-lookups">
+                  {entry.pages.length ? (
+                    entry.pages.map((page) => {
+                      const matches = [...page.keys].filter((key) =>
+                        available.has(key)
+                      )
+                      const title = hidden
+                        ? '核对所需权限'
+                        : page.history
+                          ? page.label
+                          : page.label === entry.label
+                            ? '查看授权'
+                            : page.label
+                      return (
+                        <React.Fragment key={page.key + page.label}>
+                          {hidden && (
+                            <Text type="secondary">
+                              {page.reasons.join('、')}
+                            </Text>
+                          )}
+                          {page.keys.size ? (
+                            <ToolbarButton
+                              size="small"
+                              onClick={() => onPage(page.key)}
+                            >
+                              {title}
+                              {!hidden && !page.history
+                                ? ` · ${matches.length} 项可用`
+                                : ''}
+                            </ToolbarButton>
+                          ) : (
+                            <Text type="secondary">
+                              {title} · 未登记关联功能
+                            </Text>
+                          )}
+                        </React.Fragment>
+                      )
+                    })
+                  ) : (
+                    <Text type="secondary">尚未读取页面依据</Text>
+                  )}
                 </div>
-                <MenuItems items={group.items} />
-              </article>
+              </li>
             ))}
-          </div>
-        </>
-      )}
+          </ul>
+        </article>
+      ))}
     </section>
   )
 }

@@ -440,7 +440,7 @@ test("local runtime preflight: pending migration 指向高层迁移入口，不�
       assert.equal(isRecoverableWebRuntimePreflightError(error), true);
       assert.match(
         error.message,
-        /make migrate.*migrate_prepare \/ migrate_execute.*plan 与备份恢复验证.*不会自动 apply/u,
+        /make migrate.*备份恢复验证后自动执行.*超出自动范围.*不会自动 apply/u,
       );
       return true;
     },

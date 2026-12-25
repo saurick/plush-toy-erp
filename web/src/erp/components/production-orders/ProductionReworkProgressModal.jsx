@@ -98,12 +98,12 @@ function progressMeta({
       pending: true,
     }
   }
-  if (activeOperation?.operation_code === 'HANDWORK' && ['WAITING_QUALITY', ProductionWIPStatus.ACCEPTED, 'REJECTED'].includes(activeBatch?.status)) {
+  if (activeOperation?.operation_code === 'HANDWORK' && activeBatch?.status === ProductionWIPStatus.ACCEPTED) {
     return {
       key: 'ready-for-completion',
-      label: '手工完成，待成品入库',
+      label: '质检已放行，待成品入库',
       color: 'purple',
-      description: '仓库可按手工完成批次清点入库；待检和待包装数量暂不可发货。',
+      description: '仓库按已放行批次清点入库，待包装数量暂不可发货。',
       pending: true,
     }
   }

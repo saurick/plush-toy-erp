@@ -205,7 +205,7 @@ var builtinPermissionModuleNames = map[string]string{
 	"system":          "系统管理",
 	"customer_config": "客户配置",
 	"process_runtime": "异常流程恢复",
-	"erp":             "工作台与通用工具",
+	"erp":             "工作概览与通用工具",
 	"field":           "敏感字段",
 	"masterdata":      "基础资料",
 	"bom":             "物料清单（BOM）",
@@ -312,7 +312,7 @@ var builtinPermissions = withBuiltinPermissionMetadata([]PermissionDefinition{
 	{Key: PermissionCustomerConfigActivate, Name: "激活客户配置版本", Module: "customer_config", Action: "activate", Resource: "revision", Builtin: true},
 	{Key: PermissionCustomerConfigRollback, Name: "回滚客户配置版本", Module: "customer_config", Action: "rollback", Resource: "revision", Builtin: true},
 	{Key: PermissionProcessRuntimeRecover, Name: "恢复异常流程运行实例", Module: "process_runtime", Action: "recover", Resource: "domain_command", Builtin: true},
-	{Key: PermissionERPWorkbenchRead, Name: "查看岗位工作台", Description: "进入工作台查看已获准的业务汇总，配合任务读取权限查看风险任务。", Module: "erp", Action: "read", Resource: "workbench", Builtin: true},
+	{Key: PermissionERPWorkbenchRead, Name: "查看工作概览", Description: "进入工作概览查看已获准的业务汇总，配合任务读取权限查看风险任务。", Module: "erp", Action: "read", Resource: "workbench", Builtin: true},
 	{Key: PermissionERPBusinessDashboardRead, Name: "查看进度看板", Description: "查看业务进度；明细仍受来源读取权限控制，不授予编辑权。", Module: "erp", Action: "read", Resource: "business_dashboard", Builtin: true},
 	{Key: PermissionERPPrintTemplateRead, Name: "查看打印模板", Module: "erp", Action: "read", Resource: "print_template", Builtin: true},
 	{Key: PermissionERPBusinessChainDebugRead, Name: "查看业务链路调试能力", Module: "erp", Action: "read", Resource: "business_chain_debug", Builtin: true},
@@ -881,7 +881,7 @@ func AdminCanAccessMobileRole(admin *AdminUser, roleKey string) bool {
 }
 
 var builtinAdminMenus = []AdminMenu{
-	{Key: "global-dashboard", Label: "工作台", Path: "/erp/dashboard", RequiredAny: []string{PermissionERPWorkbenchRead}},
+	{Key: "global-dashboard", Label: "工作概览", Path: "/erp/dashboard", RequiredAny: []string{PermissionERPWorkbenchRead}},
 	{Key: "task-board", Label: "任务管理", Path: "/erp/task-board", RequiredAny: []string{PermissionWorkflowTaskRead}},
 	{Key: "business-dashboard", Label: "进度看板", Path: "/erp/business-dashboard", RequiredAny: []string{PermissionSalesOrderRead, PermissionERPBusinessDashboardRead}},
 	{Key: "customers", Label: "客户档案", Path: "/erp/master/partners/customers", RequiredAny: []string{PermissionCustomerRead}},

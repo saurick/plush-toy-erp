@@ -1,32 +1,32 @@
-import React, { useMemo, useState } from 'react'
-import { Button, Grid, Space, Tag, Typography } from 'antd'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Checkbox, Grid, Space, Tag, Typography } from 'antd'
 import { FileSearchOutlined } from '@ant-design/icons'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import SearchInput from '@/common/components/SearchInput'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import Table from '@/common/components/table/AppTable'
 import { BUSINESS_RULE_GATE_LABELS, BUSINESS_RULES } from '../config/devBusinessRules.mjs'
-import { groupBusinessChainOptions } from '../config/devBusinessChainCatalog.mjs'
-import { chainStepAuditURL } from '../config/devBusinessChainVerification.mjs'
-import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
+import { chainScenarioStepAuditLink } from '../config/devBusinessChainVerification.mjs'
+import { BUSINESS_CHAIN_GROUPS, BUSINESS_CHAIN_CHOICES, DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 import { buildTestingScenarioCoverage, scenarioCaseGraph } from '../config/devTestingOverview.mjs'
 import { describeDevBusinessChainStep } from '../config/devBusinessChainProjection.mjs'
-import { DEV_PAGINATION } from '../config/devPagination.mjs'
+import { useWorkbenchPagination } from '@/dev-workbench/config/devPagination.mjs'
 import { DEV_TESTING_ROUTE } from '../config/devRoutes.mjs'
 import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import { DevReadingLink } from './DevReadingNavigation.jsx'
-import { WorkbenchReading, WorkbenchSection, useWorkbenchDrawerFocus } from './WorkbenchPattern.jsx'
+import { WorkbenchReading, WorkbenchSection, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
 import { useMostRecentChainAudit } from './DevTestingOverview.jsx'
 import BusinessChainDesignPicker from './flow-state/BusinessChainDesignPicker.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
 import '../styles/dev-business-rules.css'
+import '../styles/dev-testing-simplicity.css'
 
 const rulesById = new Map(BUSINESS_RULES.map((rule) => [rule.id, rule]))
 const chains = DEV_FLOW_STATE_CATALOG.businessChains
-const chainChoices = chains.map(({ key, label }) => ({ value: key, label }))
-const chainOptionGroups = groupBusinessChainOptions(DEV_FLOW_STATE_CATALOG.businessChainOverview, chainChoices)
 
 function RuleReference({ rule, label = rule.label }) {
   const query = new URLSearchParams({ view: 'coverage', coverage: 'rules', rule: rule.id })
@@ -51,8 +51,8 @@ function NamedCases({ query, onSearch }) {
       />
       {!count ? <Typography.Text type="secondary">未找到符合条件的具名用例</Typography.Text> : null}
       {groups.map(({ rule, tests }) => (
-        <details className="erp-dev-case-group" key={rule.id + term} open={Boolean(term)}>
-          <summary>{rule.label} · {tests.length} 条</summary>
+        <section className="erp-dev-case-group" key={rule.id + term}>
+          <h3>{rule.label} · {tests.length} 条</h3>
           <ul>
             {tests.map(({ name, gate, file }) => (
               <li key={`${file}:${name}`}>
@@ -62,7 +62,7 @@ function NamedCases({ query, onSearch }) {
             ))}
           </ul>
           <RuleReference rule={rule} label="查看规则与执行结果" />
-        </details>
+        </section>
       ))}
     </WorkbenchSection>
   )
@@ -75,70 +75,151 @@ const ruleColumns = [
 
 const caseTones = { failed: 'error', partial: 'warning', unavailable: 'error' }
 
-function ScenarioPath({ chain, scenario, audit, step, onStep }) {
+function StepResult({ scenario, step, historical }) {
+  if (!scenario.stepKeys.includes(step.key)) return <Typography.Text type="secondary">场景外</Typography.Text>
+  const outcome = scenario.stepResults[step.key]
+  if (outcome !== 'passed' && outcome !== 'failed') {
+    return <Typography.Text type="secondary">{scenario.status === 'loading' ? '核对中' : '未证明'}</Typography.Text>
+  }
+  return (
+    <Tag color={outcome === 'failed' ? 'error' : undefined}>
+      {historical ? '历史' : '本批'}{outcome === 'failed' ? '失败' : '通过'}
+    </Tag>
+  )
+}
+
+function StepTable({ steps, current, scenario, historical, onStep }) {
+  return (
+    <div className="erp-dev-tool-table-wrap">
+      <table className="erp-dev-testing-simple-table" data-table-lines="appearance" aria-label="验收环节明细">
+        <colgroup><col /><col width="98" /><col /></colgroup>
+        <thead>
+          <tr><th scope="col">验收环节</th><th scope="col">当前场景</th><th scope="col">关联规则</th></tr>
+        </thead>
+        <tbody>
+          {steps.map((item) => (
+            <tr
+              key={item.key}
+              aria-selected={item.key === current.key}
+              {...recordRowAction(() => onStep(item.key), { popup: false, title: '查看环节条件、预期和验收依据' })}
+            >
+              <th scope="row">{item.label}</th>
+              <td><StepResult scenario={scenario} step={item} historical={historical} /></td>
+              <td>{item.verificationRuleIds.map((id) => rulesById.get(id).label).join('、') || '未登记'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function ScenarioPath({ chain, scenario, audit, step, view, update }) {
   const graph = useMemo(() => scenarioCaseGraph(chain, scenario), [chain, scenario])
-  const current = graph.steps.find((item) => item.key === step) || graph.steps[0]
-  if (!current) return <Typography.Text type="secondary">此场景还没有登记环节。</Typography.Text>
-  const outcome = scenario.stepResults[current.key]
-  const chosen = graph.edges.find((edge) => edge.key === current.key)
+  const all = view === 'all'
+  const table = all || view === 'steps'
+  const steps = all ? chain.steps : graph.steps
+  const current = steps.find((item) => item.key === step) || graph.steps[0] || steps[0]
+  const historical = audit?.freshness === 'historical'
+  const onStep = (value) => update({ sourceStep: value }, true)
+  const changeView = (value) => update({
+    sourceView: value,
+    sourceStep: scenario.stepKeys.includes(step) ? step : '',
+  })
+  const chosen = graph.edges.find((edge) => edge.key === current?.key)
   const inspect = (id) => {
     const node = graph.nodes.find((item) => item.id === id)
     const edge = graph.edges.find((item) => item.id === id) ||
       graph.edges.find((item) => item.to === node?.key) || graph.edges.find((item) => item.from === node?.key)
     if (edge) onStep(edge.key)
   }
-  const details = describeDevBusinessChainStep(DEV_FLOW_STATE_CATALOG, current)
-  const batch = audit?.report.chains.some((item) => item.key === chain.key && item.steps.some((row) => row.key === current.key)) ? audit.batch : ''
   return (
-    <>
-      <DiagramViewer
-        responsive
-        graph={graph}
-        label={`${chain.label} · ${scenario.label}`}
-        interactiveNodes={graph.nodes}
-        interactiveEdges={graph.edges.map((edge) => ({ ...edge, selectId: edge.id }))}
-        selectedNodeId={chosen?.id}
-        onNodeSelect={inspect}
-      />
-      <section className="erp-dev-case-inspector" aria-label="当前验收环节">
-        <div className="erp-dev-case-inspector__title">
-          <Space wrap>
-            <strong>{current.label}</strong>
-            {outcome === 'passed' || outcome === 'failed' ? (
-              <Tag color={outcome === 'failed' ? 'error' : undefined}>
-                {audit.freshness === 'historical' ? '历史' : '本批'}{outcome === 'failed' ? '失败' : '通过'}
-              </Tag>
-            ) : <Typography.Text type="secondary">此环节{scenario.status === 'loading' ? '核对中' : '未证明'}</Typography.Text>}
-          </Space>
-          <DevReadingLink to={chainStepAuditURL(chain.key, current.key, batch)} fromLabel="链路用例">
-            {batch ? '查本批实测' : '查验收记录'}
-          </DevReadingLink>
-        </div>
-        {details.condition ? <p>{details.condition}</p> : null}
-        {details.results.length ? <p>预期 · {details.results.join('、')}</p> : null}
+    <div className="erp-dev-case-path">
+      <div className="erp-dev-case-bar">
         <Space wrap>
-          <Typography.Text type="secondary">关联规则</Typography.Text>
-          {current.verificationRuleIds.map((id) => <RuleReference key={id} rule={rulesById.get(id)} />)}
-          {!current.verificationRuleIds.length ? '未登记' : null}
+          <Segmented
+            aria-label="链路用例视图"
+            hierarchy="secondary"
+            value={table ? 'steps' : 'graph'}
+            options={[{ value: 'graph', label: '流程图' }, { value: 'steps', label: '环节明细' }]}
+            onChange={(value) => changeView(value === 'graph' ? '' : value)}
+          />
+          {table && (
+            <Checkbox checked={all} onChange={(event) => changeView(event.target.checked ? 'all' : 'steps')}>
+              显示全链路（{chain.steps.length}）
+            </Checkbox>
+          )}
         </Space>
-      </section>
-      <details className="erp-dev-case-group">
-        <summary>全部登记环节 · {chain.steps.length}</summary>
-        {chain.steps.map((item) => (
-          <div className="erp-dev-case-inspector__title" key={item.key}>
-            <DevReadingLink to={chainStepAuditURL(chain.key, item.key)} fromLabel="链路用例">{item.label}</DevReadingLink>
-            <Space wrap>{item.verificationRuleIds.map((id) => <RuleReference key={id} rule={rulesById.get(id)} />)}</Space>
-          </div>
-        ))}
-      </details>
-    </>
+        <Space wrap aria-live="polite">
+          <Tag color={caseTones[scenario.status]}>
+            {scenario.status === 'covered' && historical ? '历史覆盖' : scenario.statusLabel}
+          </Tag>
+          <Typography.Text type="secondary">
+            当前场景 {scenario.total} 个环节{scenario.passed + scenario.failed ? ` · 通过 ${scenario.passed} · 失败 ${scenario.failed}` : ''}
+          </Typography.Text>
+        </Space>
+      </div>
+      {!current ? <Typography.Text type="secondary">此场景还没有登记环节。</Typography.Text> : (
+        <>
+          {!table && (
+            <DiagramViewer
+              notation="dependency"
+              responsive
+              graph={graph}
+              label={`${chain.label} · ${scenario.label}`}
+              interactiveNodes={graph.nodes}
+              interactiveEdges={graph.edges.map((edge) => ({ ...edge, selectId: edge.id }))}
+              selectedNodeId={chosen?.id}
+              onNodeSelect={inspect}
+            />
+          )}
+          <StepInspector chain={chain} current={current} scenario={scenario} audit={audit} />
+          {table && <StepTable steps={steps} current={current} scenario={scenario} historical={historical} onStep={onStep} />}
+        </>
+      )}
+    </div>
   )
 }
 
-export default function DevTestingSourceCases() {
+function StepInspector({ chain, current, scenario, audit }) {
+  const panel = useRef(null)
+  const previous = useRef(current.key)
+  // 只在换环节时带出详情，初次打开与查证返回沿用原阅读位置。
+  useLayoutEffect(() => {
+    if (previous.current !== current.key) panel.current?.scrollIntoView({ block: 'nearest' })
+    previous.current = current.key
+  }, [current.key])
+  const details = describeDevBusinessChainStep(DEV_FLOW_STATE_CATALOG, current)
+  const condition = details.condition || details.preconditions.join('、')
+  const kind = scenario.stepKeys.includes(current.key) ? scenario.kind : ''
+  const { record, to } = chainScenarioStepAuditLink(audit, chain.key, current.key, kind)
+  return (
+    <section ref={panel} className="erp-dev-case-inspector" aria-label="当前验收环节">
+      <div className="erp-dev-case-bar">
+        <Space wrap>
+          <strong>{current.label}</strong>
+          <StepResult scenario={scenario} step={current} historical={audit?.freshness === 'historical'} />
+        </Space>
+        <DevReadingLink buttonType="default" to={to} fromLabel="链路用例">
+          {record ? '查本批实测' : '查验收记录'}
+        </DevReadingLink>
+      </div>
+      {condition ? <p>条件 · {condition}</p> : null}
+      {details.results.length ? <p>预期 · {details.results.join('、')}</p> : null}
+      <Space wrap>
+        <Typography.Text type="secondary">关联规则</Typography.Text>
+        {current.verificationRuleIds.map((id) => <RuleReference key={id} rule={rulesById.get(id)} />)}
+        {!current.verificationRuleIds.length ? '未登记' : null}
+      </Space>
+    </section>
+  )
+}
+
+export default function DevTestingSourceCases({ navigation }) {
+  const rulePagination = useWorkbenchPagination(BUSINESS_RULES.length)
   const [params, setParams] = useDevTestingReportSearch()
   const narrow = Grid.useBreakpoint().xs
-  const focus = useWorkbenchDrawerFocus()
+  const focus = useWorkbenchPanelFocus()
   const [index, setIndex] = useState(() => params.get('section') === 'rules' ? 'rules' : 'cases')
   const chain = chains.find(({ key }) => key === params.get('sourceChain')) || chains[0]
   const batch = useMostRecentChainAudit(true, chain.key)
@@ -160,41 +241,35 @@ export default function DevTestingSourceCases() {
     }
     setParams(next, { replace, preventScrollReset: true })
   }
-  const selectChain = (value) => update({ sourceChain: value, sourceStep: '', sourceScenario: '' })
+  const view = params.get('sourceView')
+  const changeScope = (changes) => update({
+    sourceView: view === 'all' ? 'steps' : view,
+    sourceStep: '',
+    ...changes,
+  })
+  const selectChain = (value) => {
+    if (value !== chain.key) changeScope({ sourceChain: value, sourceScenario: '' })
+  }
   return (
-    <WorkbenchReading
-      label="业务链路"
-      catalog={narrow ? (
-        <BusinessChainDesignPicker
-          kind="chain"
-          value={chain.key}
-          groups={chainOptionGroups}
-          onChange={selectChain}
-        />
-      ) : null}
-      detailLabel="业务链验收步骤"
-      items={chainChoices}
-      value={chain.key}
-      onChange={selectChain}
-    >
-      <WorkbenchSection
-        title={chain.label}
-        actions={audit ? (
-          <Space wrap>
-            <Tag>{historical ? '历史批次' : '批次与当前改动未绑定'}</Tag>
-            <DevTimestamp value={audit.report.generatedAt} />
-          </Space>
-        ) : <Typography.Text type="secondary">{batch?.message || '正在匹配实测记录'}</Typography.Text>}
-        tools={(
-          <Button
-            type="text"
-            icon={<FileSearchOutlined aria-hidden="true" />}
-            onClick={(event) => { focus.remember(event.currentTarget); update({ section: index }) }}
-          >
-            规则与用例
-          </Button>
-        )}
-        controls={(
+    <WorkbenchSection
+      title={chain.label}
+      actions={audit ? (
+        <Space wrap>
+          <Tag>{historical ? '历史批次' : '批次与当前改动未绑定'}</Tag>
+          <DevTimestamp value={audit.report.generatedAt} />
+        </Space>
+      ) : <Typography.Text type="secondary">{batch?.message || '正在匹配实测记录'}</Typography.Text>}
+      tools={(
+        <ToolbarButton
+          icon={<FileSearchOutlined aria-hidden="true" />}
+          onClick={(event) => { focus.remember(event.currentTarget); update({ section: index }) }}
+        >
+          规则与用例
+        </ToolbarButton>
+      )}
+      controls={(
+        <>
+          {navigation}
           <FilterChipGroup
             aria-label="验收场景"
             value={scenario.kind}
@@ -203,28 +278,37 @@ export default function DevTestingSourceCases() {
               label,
               count: failed ? <Typography.Text type="danger">{failed} 失败</Typography.Text> : passed ? `${passed}/${total}` : total,
             }))}
-            onChange={(kind) => update({ sourceScenario: kind, sourceStep: '' })}
+            onChange={(kind) => changeScope({ sourceScenario: kind })}
           />
-        )}
+        </>
+      )}
+    >
+      <WorkbenchReading
+        label="业务链路"
+        catalog={narrow ? (
+          <BusinessChainDesignPicker
+            kind="chain"
+            value={chain.key}
+            groups={BUSINESS_CHAIN_GROUPS}
+            onChange={selectChain}
+          />
+        ) : null}
+        detailLabel="业务链验收步骤"
+        items={BUSINESS_CHAIN_CHOICES}
+        value={chain.key}
+        onChange={selectChain}
       >
-        <Space wrap aria-live="polite">
-          <Tag color={caseTones[scenario.status]}>
-            {scenario.status === 'covered' && historical ? '历史覆盖' : scenario.statusLabel}
-          </Tag>
-          <Typography.Text type="secondary">
-            {scenario.total} 个关联环节{scenario.passed + scenario.failed ? ` · 通过 ${scenario.passed} · 失败 ${scenario.failed}` : ' · 路径图展示验收要求'}
-          </Typography.Text>
-        </Space>
         <ScenarioPath
           key={chain.key + scenario.kind}
           chain={chain}
           scenario={scenario}
           audit={audit}
           step={params.get('sourceStep')}
-          onStep={(value) => update({ sourceStep: value }, true)}
+          view={view}
+          update={update}
         />
-      </WorkbenchSection>
-      <Drawer
+      </WorkbenchReading>
+      <AppPanel
         title="规则与用例"
         width={820}
         open={technical}
@@ -240,10 +324,10 @@ export default function DevTestingSourceCases() {
         />
         {section === 'rules' ? (
           <WorkbenchSection flat title="业务规则与预期要求">
-            <Table rowKey="id" size="small" dataSource={BUSINESS_RULES} columns={ruleColumns} scroll={{ x: 720 }} pagination={DEV_PAGINATION} />
+            <Table rowKey="id" size="small" dataSource={BUSINESS_RULES} columns={ruleColumns} scroll={{ x: 720 }} pagination={rulePagination} />
           </WorkbenchSection>
         ) : <NamedCases query={query} onSearch={(value) => update({ caseQuery: value.slice(0, 120) }, true)} />}
-      </Drawer>
-    </WorkbenchReading>
+      </AppPanel>
+    </WorkbenchSection>
   )
 }

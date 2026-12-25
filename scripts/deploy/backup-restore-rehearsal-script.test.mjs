@@ -185,7 +185,10 @@ test("backup restore rehearsal report shape stays compatible with release eviden
     "customer config cutover audit must run before atlas apply",
   );
   assert.match(source, /information_schema\.tables/);
-  assert.match(source, /docker rm -f "\$container_name"/);
+  assert.match(source, /restore_id="\$\(docker create --name "\$container_name"/u);
+  assert.match(source, /docker start "\$restore_id"/u);
+  assert.match(source, /\ncleanup\nverified_at=/u);
+  assert.doesNotMatch(source, /docker rm .*\$container_name/u);
 });
 
 test("backup restore rehearsal keeps credentials private and uses the full migration contract", () => {
@@ -430,4 +433,57 @@ test("backup restore rehearsal waits for the final postgres process before resto
   );
   assert.match(source, /docker logs --tail 80 "\$container_name"/);
   assert.match(source, /gsub\(secret, "\[REDACTED\]"\)/);
+});
+
+test("rehearsal releases only owned containers and fails on leftover volumes", () => {
+  const source = fs.readFileSync(scriptPath, "utf8");
+  const start = source.indexOf("cleanup() {");
+  const end = source.indexOf("trap cleanup EXIT", start);
+  assert.ok(start >= 0 && end > start);
+  const restore = "a".repeat(64);
+  const attachment = "b".repeat(64);
+  for (const [mode, expected, removed] of [
+    ["normal", 0, [attachment, restore]],
+    ["keep", 0, [attachment]],
+    ["create-failed", 0, []],
+    ["volume-left", 1, [attachment, restore]],
+    ["list-failed", 1, [attachment, restore]],
+    ["invalid-id", 1, [attachment]],
+  ]) {
+    const script = `
+      set -eu
+      source scripts/lib/disposable-container.sh
+      ${source.slice(start, end)}
+      attachment_binary="" attachment_secret_file="" role_secret_file=""
+      restore_id="${restore}" attachment_id="${attachment}" keep_container=0
+      case "$mode" in
+        keep) keep_container=1 ;;
+        create-failed) restore_id="" attachment_id="" ;;
+        invalid-id) restore_id="unrelated-name" ;;
+      esac
+      docker() {
+        case "$1 $2" in
+          "container inspect") echo temporary-volume ;;
+          "rm --force") [[ "$3" == --volumes ]] || return 1; echo "$4" >&3 ;;
+          "ps -aq") return 0 ;;
+          "volume ls")
+            case "$mode" in
+              volume-left) echo temporary-volume ;;
+              list-failed) return 1 ;;
+              *) echo unrelated ;;
+            esac ;;
+          *) return 1 ;;
+        esac
+      }
+      exec 3>&1
+      cleanup
+    `;
+    const result = spawnSync("bash", ["-c", script], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      env: { ...process.env, mode },
+    });
+    assert.equal(result.status, expected, mode + result.stderr);
+    assert.equal(result.stdout.trim(), removed.join("\n"), mode);
+  }
 });

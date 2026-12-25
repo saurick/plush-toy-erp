@@ -1,12 +1,22 @@
-import { verifyReadingDivider } from './splitDividerAssertions.mjs'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
+import { verifyReadingDivider } from './splitDividerAssertions.mjs'
+import { operationsForChain, operationDiagram } from '../../src/dev-workbench/config/devIntegrationOperations.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
-import { chooseSelectOption } from './selectControlActions.mjs'
+
+async function chooseChain(page, label) {
+  const trigger = page.getByRole('button', { name: /^业务链路：/u })
+  await trigger.click()
+  const panel = page.getByRole('dialog', { name: '选择业务链路' })
+  await panel.getByRole('button', { name: label, exact: true }).click()
+  await expect(panel).toBeHidden()
+  await expect(trigger).toHaveAccessibleName(`业务链路：${label}`)
+  await expect(trigger).toBeFocused()
+}
 
 const views = [
-  { key: 'sequence', tab: '请求时序', marks: 8, dimensions: [1080, 590] },
+  { key: 'sequence', tab: '关键操作时序', marks: 8, dimensions: [1080, 590] },
   { key: 'entities', tab: 'ERD 实体关系', marks: 74, dimensions: [1330, 1019] },
   { key: 'lineage', tab: '数据血缘', marks: 19 },
 ]
@@ -37,12 +47,15 @@ export async function verifyIntegrationSystemArchitecture(page) {
   await page.goto(start.href)
   await expect(business).toHaveAttribute('aria-selected', 'true')
   await expect(scope).toHaveAttribute('data-integration-chain', 'sales_to_production')
-  await expect(plot(page, 'entities').getByRole('heading', { name: '销售受理到生产准备 · ERD 实体关系' })).toBeVisible()
+  await expect(plot(page, 'entities').getByRole('heading', { name: '销售受理到生产准备', exact: true })).toBeVisible()
+  await expect(plot(page, 'entities').locator('[data-diagram-notation="entities"]')).toHaveText('ERD 实体关系图')
   await expect(chartTabs.getByRole('tab', { name: 'ERD 实体关系', exact: true })).toHaveAttribute('aria-selected', 'true')
 
   await system.click()
   const systemDiagram = plot(page, 'system')
   await expect(systemDiagram.locator('svg [data-architecture-item="postgres"]')).toBeVisible()
+  await expect(systemDiagram.getByLabel('读图方式', { exact: true })).toHaveCount(0)
+  await expect(systemDiagram.locator('.erp-integration-diagram__legend')).toContainText(/个节点 · \d+ 条关系/u)
   await expect(systemDiagram.locator('[data-diagram-layout-action]')).toBeDisabled()
   await systemDiagram.getByRole('button', { name: '图源说明', exact: true }).click()
   const systemSources = page.getByRole('dialog', { name: '图源说明', exact: true })
@@ -62,6 +75,7 @@ export async function verifyIntegrationSystemArchitecture(page) {
     })
   })
   assert.equal(await layersTabBounds(), true, '架构入口卡片全部在组织区内')
+  await expect(organization.getByRole('link', { name: /^(网络与存储|版本与发布|执行与证据)$/u })).toHaveCount(0)
   const fullArchitecture = page.getByRole('link', { name: '完整分区图' })
   await expect(fullArchitecture).toHaveAttribute('href', /example=architecture&architecture=full/u)
   const go = systemDiagram.getByRole('button', { name: 'Go 业务服务，查看详情', exact: true })
@@ -145,19 +159,19 @@ export async function verifyIntegrationSystemArchitecture(page) {
     await expect(link).toBeFocused()
   }
   await page.setViewportSize({ width: 390, height: 740 })
-  await expect(boundary.getByRole('radio', { name: '卡片阅读' })).toBeChecked()
-  await expect(boundaryCanvas).toBeHidden()
-  await expect(boundary.getByRole('button', { name: '库存事实', exact: true })).toBeVisible()
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
-  await boundary.getByText('画布', { exact: true }).click()
+  await expect(boundary.getByRole('radio', { name: '卡片阅读' })).toHaveCount(0)
   await expect(boundaryCanvas).toBeVisible()
+  await expect(boundaryCanvas.getByRole('button', { name: '库存事实，查看详情', exact: true })).toBeVisible()
+  await expect(workflow).toBeVisible()
+  await expect(control(boundary, 'fit-all')).toBeEnabled()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   await organization.getByText('按架构层级', { exact: true }).click()
   assert.equal(await layersTabBounds(), true, '窄窗口架构入口换行且保持在组织区内')
   await page.setViewportSize({ width: 1040, height: 850 })
-  await organization.getByRole('tab', { name: /部署拓扑/u }).click()
+  await organization.getByRole('tab', { name: '部署拓扑 应用与存储', exact: true }).click()
   await expect(plot(page, 'system-deployment').getByText('单客户部署设计。实际入口、版本、健康与恢复点按登记目标核对。', { exact: true })).toBeVisible()
   await expect(plot(page, 'system-deployment').getByRole('link', { name: '安全与恢复', exact: true })).toHaveAttribute('href', '/__dev/drill-recovery')
-  await organization.getByRole('tab', { name: /工程交付/u }).click()
+  await organization.getByRole('tab', { name: '工程交付 制品与回执', exact: true }).click()
   const deliveryDiagram = plot(page, 'system-delivery')
   await expect(deliveryDiagram.getByRole('heading', { name: '工程交付与回读', exact: true })).toBeVisible()
   await business.click()
@@ -172,7 +186,6 @@ export async function verifyIntegrationArchitectureRoundTrip(page) {
   const system = tabs.getByRole('tab', { name: '系统架构', exact: true })
   const business = tabs.getByRole('tab', { name: '业务链路', exact: true })
   const chartTabs = page.getByRole('tablist', { name: '链路图形', exact: true })
-  const picker = page.getByRole('combobox', { name: '业务链路', exact: true })
   const scope = page.locator('[data-integration-scope]')
   const deliveryDiagram = plot(page, 'system-delivery')
   const restore = async (key, view, mark, before, title) => {
@@ -187,9 +200,10 @@ export async function verifyIntegrationArchitectureRoundTrip(page) {
   const chainViews = views.filter(({ key }) => key !== 'sequence')
 
   const visited = []
+  const operationsRead = new Set()
   const saved = new Map()
   for (const { key, label, nodes, edges } of DEV_FLOW_STATE_CATALOG.businessChains) {
-    await chooseSelectOption(picker, { label })
+    await chooseChain(page, label)
     for (const view of chainViews) {
       const tab = chartTabs.getByRole('tab', { name: view.tab, exact: true })
       await tab.click()
@@ -203,7 +217,7 @@ export async function verifyIntegrationArchitectureRoundTrip(page) {
       await expect(tab).toHaveAttribute('aria-selected', 'true')
       if (view.key === 'lineage') {
         const stages = svg.locator('[data-architecture-group]')
-        assert(await stages.count() >= 2, key + ' 按业务阶段分区')
+        assert(await stages.count() >= 2, `${key} 按业务阶段分区`)
       }
       if (key === 'purchase_to_inventory') {
         await expect(svg.locator('[data-architecture-item]')).toHaveCount(view.marks)
@@ -212,7 +226,7 @@ export async function verifyIntegrationArchitectureRoundTrip(page) {
         await expect(marks).toHaveCount(nodes.length)
         await expect(svg.locator('[data-architecture-relation]')).toHaveCount(edges.length)
       } else {
-        assert(await marks.count() > 2, key + ' 实体关系由真实表组成')
+        assert(await marks.count() > 2, `${key} 实体关系由真实表组成`)
       }
 
       const sourceButton = diagram.getByRole('button', { name: '图源说明', exact: true })
@@ -260,33 +274,84 @@ export async function verifyIntegrationArchitectureRoundTrip(page) {
       }
       await viewport.evaluate((element) => element.scrollTo(89, 113))
       const before = await snapshot(viewport)
-      assert((before.x > 0 || before.y > 0) && Number(before.zoom) > 1, key + ' ' + view.key + ' 画布可移动')
+      assert((before.x > 0 || before.y > 0) && Number(before.zoom) > 1, `${key} ${view.key} 画布可移动`)
       const graphState = { mark, before, title }
-      saved.set(key + '/' + view.key, graphState)
+      saved.set(`${key}/${view.key}`, graphState)
 
       await system.click()
       await expect(deliveryDiagram).toBeVisible()
       await business.click()
       await restore(key, view.key, mark, before, title)
-      visited.push(key + '/' + view.key)
+      visited.push(`${key}/${view.key}`)
     }
 
-    const savedEntity = saved.get(key + '/entities')
+    const operations = operationsForChain(key)
+    const sequenceTab = chartTabs.getByRole('tab', { name: '关键操作时序', exact: true })
+    await expect(sequenceTab).toHaveCount(operations.length ? 1 : 0)
+    if (operations.length) {
+      await sequenceTab.click()
+      const sequence = plot(page, 'sequence')
+      const operationPicker = page.getByRole('group', { name: '关键操作', exact: true })
+      await expect(operationPicker).toHaveCount(operations.length > 1 ? 1 : 0)
+      for (const [index, operation] of operations.entries()) {
+        if (index) await operationPicker.getByRole('button', { name: operation.label, exact: true }).click()
+        if (operations.length > 1) await expect(operationPicker.getByRole('button', { name: operation.label, exact: true })).toHaveAttribute('aria-pressed', 'true')
+        const diagram = operationDiagram(operation)
+        await expect(sequence.getByRole('heading', { name: diagram.title, exact: true })).toBeVisible()
+        await expect(page).toHaveURL((url) => url.searchParams.get('operation') === operation.rpc && url.searchParams.get('chain') === key)
+        await expect(sequence.locator('[data-architecture-item]')).toHaveCount(8)
+        for (const outcome of diagram.outcomes) await expect(sequence.getByText(outcome.copy, { exact: true })).toBeVisible()
+        await expect.poll(async () => (await readGeometry(sequence)).fits).toBe(true)
+        const geometry = await readGeometry(sequence)
+        assert.equal(geometry.documentOverflow, 0, operation.rpc)
+        assert.equal(geometry.outcomes, 2, operation.rpc)
+        await sequence.locator('[data-architecture-item="message-1"]').click()
+        const detail = page.getByRole('dialog', { name: diagram.messages[0].label, exact: true })
+        const href = await detail.getByRole('link', { name: '查看方法合同' }).getAttribute('href')
+        assert.equal(new URL(href, start).searchParams.get('rpc'), operation.rpc)
+        await detail.getByRole('button', { name: '关闭图中详情' }).click()
+        await expect(detail).toBeHidden()
+        await readSVGExport(page, sequence, views.find((item) => item.key === 'sequence'), 8)
+        operationsRead.add(operation.rpc)
+      }
+    }
+    const savedEntity = saved.get(`${key}/entities`)
     await chartTabs.getByRole('tab', { name: 'ERD 实体关系', exact: true }).click()
     await restore(key, 'entities', savedEntity.mark, savedEntity.before, savedEntity.title)
   }
   assert.equal(visited.length, 22)
+  assert.equal(operationsRead.size, 10)
+  console.log('[integration-architecture] 10 项操作的消息、结果、合同和 SVG 导出通过')
   const purchase = DEV_FLOW_STATE_CATALOG.businessChains.find(({ key }) => key === 'purchase_to_inventory')
-  await chooseSelectOption(picker, { label: purchase.label })
+  await chooseChain(page, purchase.label)
   for (const view of chainViews) {
     await chartTabs.getByRole('tab', { name: view.tab, exact: true }).click()
-    const state = saved.get(purchase.key + '/' + view.key)
+    const state = saved.get(`${purchase.key}/${view.key}`)
     await restore(purchase.key, view.key, state.mark, state.before, state.title)
   }
-  await page.goto(new URL('?view=architecture&chain=production_to_inventory&architecture=sequence', start).href)
+  await page.goto(new URL('?view=architecture&chain=purchase_posting_corrections&architecture=sequence', start).href)
+  await expect(plot(page, 'sequence')).toContainText('采购退货过账请求时序')
+  await page.getByRole('group', { name: '关键操作' }).getByRole('button', { name: '已过账入库调整冲正' }).click()
+  await page.reload()
+  await expect(plot(page, 'sequence')).toContainText('引用原流水追加冲正')
+  await expect(page).toHaveURL(/operation=purchase.cancel_purchase_receipt_adjustment/u)
+  await chartTabs.getByRole('tab', { name: '数据血缘' }).click()
+  await chartTabs.getByRole('tab', { name: '关键操作时序' }).click()
+  await chooseChain(page, '成品出货到应收建立')
+  await expect(plot(page, 'sequence')).toContainText('确认实际出货请求时序')
+  await chooseChain(page, purchase.label)
+  await expect(plot(page, 'sequence')).toContainText('采购入库请求时序')
+  await expect(page).toHaveURL((url) => url.searchParams.get('operation') === 'purchase.post_purchase_receipt')
+  await chooseChain(page, '生产异常决策与执行')
+  await expect(page.getByText('该链路暂无关键操作时序，已显示数据血缘。', { exact: true })).toBeVisible()
+  await expect(plot(page, 'lineage')).toBeVisible()
+  await expect(page).toHaveURL((url) => !url.searchParams.has('operation') && !url.searchParams.has('sequenceFrom'))
+  await page.goBack()
+  await expect(plot(page, 'sequence')).toContainText('采购入库请求时序')
+  await page.goto(new URL('?view=architecture&chain=production_to_inventory&architecture=sequence&operation=purchase.post_purchase_receipt', start).href)
   await expect(scope).toHaveAttribute('data-integration-chain', 'production_to_inventory')
   await expect(plot(page, 'entities')).toBeVisible()
-  await chooseSelectOption(picker, { label: purchase.label })
+  await chooseChain(page, purchase.label)
   await expect(scope).toHaveAttribute('data-integration-chain', purchase.key)
   await expect(plot(page, 'entities')).toBeVisible()
   await expect(page).toHaveURL((url) => url.searchParams.get('architecture') === 'entities')
@@ -399,16 +464,10 @@ async function verifyDrawer(page, trigger, text, { keyboard = false } = {}) {
 export async function verifyIntegrationArchitecture(page, { diagramKeys = views.map(({ key }) => key), onCapture, onCheck } = {}) {
   const primary = page.getByRole('tablist', { name: '接口与数据视图', exact: true })
   await primary.getByRole('tab', { name: '架构与数据', exact: true }).click()
-  const picker = page.getByRole('combobox', { name: '业务链路', exact: true })
-  await chooseSelectOption(picker, { label: '采购下单到入库应付' })
+  await chooseChain(page, '采购下单到入库应付')
   const tabs = page.getByRole('tablist', { name: '链路图形', exact: true })
   for (const view of views.filter(({ key }) => diagramKeys.includes(key))) {
-    if (view.key === 'sequence') {
-      await page.getByRole('button', { name: '采购入库请求时序', exact: true }).click()
-    } else {
-      if (new URL(page.url()).searchParams.get('architecture') === 'sequence') await page.goBack()
-      await tabs.getByRole('tab', { name: view.tab, exact: true }).click()
-    }
+    await tabs.getByRole('tab', { name: view.tab, exact: true }).click()
     const diagram = plot(page, view.key)
     const viewport = diagram.locator('.erp-integration-diagram__viewport')
     await expect(diagram.locator('svg.ia-svg')).toBeVisible()
@@ -419,6 +478,10 @@ export async function verifyIntegrationArchitecture(page, { diagramKeys = views.
     if (view.dimensions) assert.deepEqual(initial.viewBox, view.dimensions)
     assert.equal(initial.documentOverflow, 0)
     assert.equal(initial.marks, view.marks)
+    const wire = diagram.locator('g[data-architecture-item]').filter({ has: page.locator('path.ia-line') }).first()
+    await wire.hover()
+    await expect(wire.locator('path.ia-line')).toHaveCSS('stroke-width', '3px')
+    await page.mouse.move(2, 2)
     if (view.key === 'entities') assert.equal(initial.entities, 8)
     if (view.key === 'lineage') assert.equal(initial.groups, 3)
     if (view.key === 'sequence') assert.equal(initial.outcomes, 2)
@@ -492,7 +555,8 @@ export async function verifyIntegrationArchitecture(page, { diagramKeys = views.
       await control(diagram, 'reset').click()
       await viewport.evaluate((element) => { element.scrollTop = element.scrollHeight })
       const loop = diagram.locator('svg [data-architecture-relation="inventory_txns.reversal_of_txn_id"]')
-      await expect(loop.locator('path.ia-line')).toHaveAttribute('d', /M 1245 754.+L 1245 918/u)
+      const wire = await loop.locator('path.ia-line').getAttribute('d')
+      assert.deepEqual(wire.match(/[ML]|-?[\d.]+/gu), ['M', '1245', '754', 'L', '1310', '754', 'L', '1310', '918', 'L', '1245', '918'])
       await onCapture?.('entities-reversal-native')
       await loop.getByText('0..1 : 0..1', { exact: true }).click()
       const reversal = page.getByRole('dialog', { name: /库存流水 → 库存流水/u })

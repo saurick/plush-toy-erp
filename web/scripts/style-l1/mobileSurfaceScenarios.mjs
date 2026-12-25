@@ -106,10 +106,10 @@ export function createMobileSurfaceScenarios({
                 passive: divider.pointerEvents === 'none',
               },
               navWidth: tabs.width,
-              heights: [...nav.querySelectorAll('.erp-sliding-segmented'), ...actions.querySelectorAll('.erp-filter-chip, .mobile-filter-control, .mobile-task-layout-toggle, .erp-sliding-segmented, .mobile-task-workbench__shortcuts button')].map((el) =>
+              heights: [...nav.querySelectorAll('.erp-sliding-segmented'), ...actions.querySelectorAll('.erp-filter-chip, .mobile-filter-control, .mobile-list-view-trigger, .erp-sliding-segmented, .mobile-task-workbench__shortcuts button')].map((el) =>
                 el.matches('.erp-filter-chip') ? parseFloat(getComputedStyle(el, '::before').height) : el.getBoundingClientRect().height
               ),
-              touch: [...actions.querySelectorAll('.mobile-filter-trigger, .mobile-task-layout-toggle, .ant-segmented-item-label')].map((el) => {
+              touch: [...actions.querySelectorAll('.mobile-filter-trigger, .mobile-list-view-trigger, .ant-segmented-item-label')].map((el) => {
                 const rect = el.getBoundingClientRect()
                 const x = rect.left + rect.width / 2
                 const y = rect.top + rect.height / 2
@@ -155,8 +155,9 @@ export function createMobileSurfaceScenarios({
           const inline = await page.getByTestId('mobile-role-task-filters').evaluate((row) => {
             const fields = [...row.querySelectorAll('.erp-filter-chip__label, .erp-filter-chip__count')]
             const start = row.scrollLeft
-            const pinned = [...row.parentElement.querySelectorAll('.mobile-filter-control, .mobile-task-layout-toggle')]
+            const pinned = [...row.parentElement.querySelectorAll('.mobile-filter-control, .mobile-list-view-trigger')]
             const positions = pinned.map((button) => button.getBoundingClientRect().left)
+            if (!pinned[0]?.matches('.mobile-list-view-trigger') || !pinned[1]?.matches('.mobile-filter-control')) return false
             const original = fields.map((field) => field.textContent)
             if (fields.length !== 6) return false
             try {

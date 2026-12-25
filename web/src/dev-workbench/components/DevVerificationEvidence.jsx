@@ -1,12 +1,11 @@
-import { Button, Tag } from 'antd'
-import { ReloadOutlined } from '@ant-design/icons'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import AppSelect from '@/common/components/select/AppSelect.jsx'
+import { Tag } from 'antd'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import { DevPageRefresh } from './DevPageHeader.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 
 import DevTestingDetails from './DevTestingDetails.jsx'
 import { WorkbenchNotice, WorkbenchSection } from './WorkbenchPattern.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
-import { DEV_INFRASTRUCTURE_ROUTE } from '../config/devRoutes.mjs'
 import DevDeploymentTopology from './DevDeploymentTopology.jsx'
 import { useDevVerificationEvidence } from '../hooks/useDevVerificationEvidence.mjs'
 import {
@@ -111,6 +110,30 @@ function TargetStatus({ target, loading, failed }) {
   return <Tag color={loading ? undefined : failed ? 'error' : target.passed ? 'success' : 'warning'}>{loading ? '核对中' : failed ? '读取失败' : target.passed ? '通过' : '未证明'}</Tag>
 }
 
+export function TargetReceiptDetails({ target, loading, failed }) {
+  return (
+    <DevTestingDetails
+      id={`verification-receipt-${target.key}`}
+      label={target.operation ? '查看回执' : '查看缺口'}
+      title={`${target.shortLabel} · ${target.operation ? '执行回执' : '证据缺口'}`}
+    >
+      {loading || failed ? <p role="status">本次状态待核对，旧回执仅供追溯。</p> : null}
+      <dl className="erp-dev-verification-evidence__checks">
+        {Object.entries(CHECK_LABELS).map(([key, label]) => {
+          const passed = !loading && !failed && target.verification?.[key]
+          return (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd><Tag color={passed ? 'success' : 'warning'}>{passed ? '通过' : '未证明'}</Tag></dd>
+            </div>
+          )
+        })}
+      </dl>
+      <ReceiptDetails target={target} />
+    </DevTestingDetails>
+  )
+}
+
 function TargetRow({ target, loading, failed }) {
   const initial = !target.runtimeSha && loading
   const verified = Object.keys(CHECK_LABELS).filter((key) => target.verification?.[key]).length
@@ -141,32 +164,14 @@ function TargetRow({ target, loading, failed }) {
       </td>
       <td>
         {initial ? '—' : (
-          <DevTestingDetails
-            id={`verification-receipt-${target.key}`}
-            label={target.operation ? '查看回执' : '查看缺口'}
-            title={`${target.shortLabel} · ${target.operation ? '执行回执' : '证据缺口'}`}
-          >
-            {loading || failed ? <p role="status">本次状态待核对，旧回执仅供追溯。</p> : null}
-            <dl className="erp-dev-verification-evidence__checks">
-              {Object.entries(CHECK_LABELS).map(([key, label]) => {
-                const passed = !loading && !failed && target.verification?.[key]
-                return (
-                  <div key={key}>
-                    <dt>{label}</dt>
-                    <dd><Tag color={passed ? 'success' : 'warning'}>{passed ? '通过' : '未证明'}</Tag></dd>
-                  </div>
-                )
-              })}
-            </dl>
-            <ReceiptDetails target={target} />
-          </DevTestingDetails>
+          <TargetReceiptDetails target={target} loading={loading} failed={failed} />
         )}
       </td>
     </tr>
   )
 }
 
-export default function DevVerificationEvidence({ targetsOnly = false, navigation }) {
+export default function DevVerificationEvidence({ targetsOnly = false, navigation, local = false }) {
   const [params, setParams] = useSearchParams()
   const location = useLocation()
   const { state, loading, failed, refresh: reload } = useDevVerificationEvidence()
@@ -182,7 +187,7 @@ export default function DevVerificationEvidence({ targetsOnly = false, navigatio
     else next.delete('target')
     setParams(next, { state: location.state, preventScrollReset: true })
   }
-  const refresh = <Button icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={reload}>重新核对服务器</Button>
+  const refresh = <DevPageRefresh local={local} label="重新核对服务器" loading={loading} onClick={reload} />
   const readTime = <DevTimestamp value={state?.readAt} action="读取于" missing="尚未取得读取时间" />
   const details = (
     <WorkbenchSection flat title={targetsOnly ? '目标环境证据' : undefined}>
@@ -207,7 +212,6 @@ export default function DevVerificationEvidence({ targetsOnly = false, navigatio
       tools={targetsOnly ? (
         <>
           {navigation}
-          <Link className="erp-dev-reading-link" to={DEV_INFRASTRUCTURE_ROUTE}>查看网络架构与故障推演</Link>
           {refresh}
         </>
       ) : refresh}
@@ -245,9 +249,8 @@ export default function DevVerificationEvidence({ targetsOnly = false, navigatio
           operation={topology.target.operation}
           stale={Boolean(topology.target.runtimeSha && (topology.loading || topology.failed))}
           tools={(
-            <AppSelect
+            <FixedFilterPicker
               label="查看目标环境"
-              aria-label="查看目标环境"
               value={topology.target.key}
               options={targets.map(({ target }) => ({ value: target.key, label: target.shortLabel }))}
               onChange={selectTopology}

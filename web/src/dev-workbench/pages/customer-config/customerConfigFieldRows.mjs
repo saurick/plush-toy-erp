@@ -11,8 +11,8 @@ const brandDefaults = getActiveERPBrand({})
 const menuDefaults = { presentation: 'sectioned', hiddenItemKeys: [], routeOnlyItemKeys: [] }
 
 function fieldRow(key, path, properties) {
-  const { label, description } = definitions.get(path)
-  return { key, path, label, description, ...properties }
+  const { label, description, trace } = definitions.get(path)
+  return { key, path, label, description, trace, ...properties }
 }
 
 function displayRows(menuSummary) {

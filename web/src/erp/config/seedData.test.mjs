@@ -211,7 +211,7 @@ test('seedData: 未连接客户环境时只显示功能预览和系统设置', (
     '/erp/system/audit-logs',
   ])
   assert(productCoreLabels.includes('系统功能总览'))
-  assert(!productCoreLabels.includes('工作台'))
+  assert(!productCoreLabels.includes('工作概览'))
   assert(productCoreLabels.includes('模板打印中心'))
   assert(productCoreLabels.includes('权限管理'))
   assert(productCoreLabels.includes('系统操作记录'))

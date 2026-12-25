@@ -60,6 +60,7 @@ function apiMethodActions(relativePaths) {
 const NON_LINEAGE_READ_ACTIONS = Object.freeze([
   // These methods only read the owning page or a raw fact list. Candidate
   // queries that choose the source of a downstream record belong to lineage.
+  'export_bom_usage',
   'export_sales_orders',
   'get_bom_version',
   'get_customer',
@@ -120,6 +121,7 @@ const NON_LINEAGE_READ_ACTIONS = Object.freeze([
   'list_purchase_receipts',
   'list_purchase_rejection_dispositions',
   'list_purchase_returns',
+  'list_quality_worklist',
   'list_delivery_changes',
   'list_sales_order_items',
   'list_sales_order_summary',
@@ -1304,7 +1306,7 @@ test('business page lineage: outsourcing material fill and finished-goods qualit
   )
   assert.match(
     finishedGoodsQualityLink?.availabilityNote || '',
-    /不启动 Workflow/u
+    /客户要求出货验货时.*品质登记客户验货结果/u
   )
 })
 

@@ -13,6 +13,7 @@ export default function BusinessFlowDiagram({
   flow,
   label,
   title,
+  notation,
   selectedKey,
   onSelect,
   selectedEdgeKey,
@@ -23,7 +24,6 @@ export default function BusinessFlowDiagram({
   readingViewportRef,
   role = 'all',
   matchingKeys,
-  runtimeKey,
   relationships = false,
   detailed = false,
   legend,
@@ -37,11 +37,11 @@ export default function BusinessFlowDiagram({
     () =>
       printing
         ? splitBusinessFlowForPrint(flow).map((part) => {
-            const graph = buildBusinessFlowMermaid(part, { role, matchingKeys, runtimeKey })
+            const graph = buildBusinessFlowMermaid(part, { role, matchingKeys })
             return { ...graph, printKey: JSON.stringify([graph.chart, part.nodes.map((node) => node.key), part.edges.map((edge) => edge.key)]) }
           })
         : [],
-    [printing, flow, role, matchingKeys, runtimeKey]
+    [printing, flow, role, matchingKeys]
   )
   const graph = useMemo(
     () =>
@@ -53,15 +53,12 @@ export default function BusinessFlowDiagram({
             label: getFulfillmentSubstepCopy(node),
           })),
         },
-        { role, matchingKeys, runtimeKey, detailed }
+        { role, matchingKeys, detailed }
       ),
-    [flow, role, matchingKeys, runtimeKey, detailed]
+    [flow, role, matchingKeys, detailed]
   )
-  const connectionLegend = useMemo(() => connectionScope ? {
-    scope: connectionScope,
-    nodes: graph.nodes,
-    edges: graph.edges.map((edge) => ({ ...edge, kind: edge.connectionKind, label: edge.action })),
-  } : undefined, [graph, connectionScope])
+  const nodeLegend = <DiagramTypeLegend types={graph.types} domains={graph.domains} />
+  const hasNodeLegend = graph.types.length > 0 || graph.domains.length > 0
   const selected = selectedKey === undefined ? localKey : selectedKey
   const selectEdges = Boolean(onSelectEdge)
   const interactiveEdges = useMemo(
@@ -102,6 +99,7 @@ export default function BusinessFlowDiagram({
             </p>
             <DiagramViewer
               graph={part}
+              notation={flow.notation ?? notation}
               label={`${label}打印图 ${index + 1}`}
               printSize
               themeMode="light"
@@ -123,15 +121,17 @@ export default function BusinessFlowDiagram({
       ) : (
         <DiagramViewer
           graph={graph}
-          connectionLegend={connectionLegend}
+          notation={flow.notation ?? notation}
+          nodeLegend={hasNodeLegend ? nodeLegend : null}
+          connectionScope={connectionScope ?? flow.key}
           label={label}
           detailed={detailed}
-          heading={title ? (
-            <>
-              <strong>{title}</strong>
-              <small>{graph.nodes.length} 个节点 · {graph.edges.length} 条关系</small>
-            </>
-          ) : null}
+          heading={{
+            title: title || label,
+            counts: flow.notation === 'state'
+              ? `${graph.nodes.length} 个状态 · ${graph.edges.length} 条转换`
+              : `${graph.nodes.length} 个节点 · ${graph.edges.length} 条关系`,
+          }}
           showSourceOnError={false}
           preserveReadingZoom={preserveReadingZoom}
           initialReadingViewport={initialReadingViewport}
@@ -162,15 +162,8 @@ export default function BusinessFlowDiagram({
           }}
         />
       )}
-      <DiagramTypeLegend types={graph.types} domains={graph.domains} />
-      {!connectionScope && (
-        <p className="erp-dev-business-flow__legend">
-          {legend ??
-            (relationships
-              ? '实线：依赖 · 虚线：分支或纠正 · 点选对象查看条件。'
-              : '实线：办理路径 · 虚线：分支或回接。')}
-        </p>
-      )}
+      {printing && nodeLegend}
+      {legend && <p className="erp-dev-business-flow__legend">{legend}</p>}
       {printConditions.length ? (
         <dl className="erp-dev-business-flow__print-conditions">
           {printConditions.map((edge) => (

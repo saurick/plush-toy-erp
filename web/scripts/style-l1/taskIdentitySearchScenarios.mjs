@@ -114,7 +114,7 @@ export function createTaskIdentitySearchScenarios({ assert }) {
             bodyTop: body?.getBoundingClientRect().top,
             statusRight: status?.getBoundingClientRect().right,
             rowRight: node.getBoundingClientRect().right,
-            footer: Boolean(node.querySelector('.erp-task-card__footer [aria-label^="办理人"]')),
+            footer: Boolean(node.querySelector('.erp-business-card__footer [aria-label^="办理人"]')),
           }
         })
         assert.equal(metrics.tagName, mobile ? 'DIV' : 'TR', `工作入口与视口宽度分开：${width}px`)
@@ -199,7 +199,7 @@ export function createTaskIdentitySearchScenarios({ assert }) {
       await assertNoHorizontalOverflow(page)
       await returnFromTaskData(page)
       if (mobile) await page.getByRole('button', { name: '返回搜索结果', exact: true }).click()
-      else await page.locator('.ant-drawer-close').click()
+      else await page.locator('.app-panel-close').click()
       await row.waitFor()
       assert.equal(await search.inputValue(), task.task_no.toLowerCase(), '返回保留编号搜索条件')
       if (mobile) {

@@ -3169,9 +3169,53 @@ var (
 			},
 		},
 	}
+	// PurchaseInvoiceChecksColumns holds the columns for the "purchase_invoice_checks" table.
+	PurchaseInvoiceChecksColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "revision", Type: field.TypeInt},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "idempotency_key", Type: field.TypeString, Size: 128},
+		{Name: "payload_hash", Type: field.TypeString, Size: 64},
+		{Name: "snapshot", Type: field.TypeJSON},
+		{Name: "receipt_id", Type: field.TypeInt},
+		{Name: "created_by", Type: field.TypeInt},
+	}
+	// PurchaseInvoiceChecksTable holds the schema information for the "purchase_invoice_checks" table.
+	PurchaseInvoiceChecksTable = &schema.Table{
+		Name:       "purchase_invoice_checks",
+		Columns:    PurchaseInvoiceChecksColumns,
+		PrimaryKey: []*schema.Column{PurchaseInvoiceChecksColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "purchase_invoice_checks_purchase_receipts_receipt",
+				Columns:    []*schema.Column{PurchaseInvoiceChecksColumns[6]},
+				RefColumns: []*schema.Column{PurchaseReceiptsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "purchase_invoice_checks_admin_users_operator",
+				Columns:    []*schema.Column{PurchaseInvoiceChecksColumns[7]},
+				RefColumns: []*schema.Column{AdminUsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "purchaseinvoicecheck_receipt_id_revision",
+				Unique:  true,
+				Columns: []*schema.Column{PurchaseInvoiceChecksColumns[6], PurchaseInvoiceChecksColumns[1]},
+			},
+			{
+				Name:    "purchaseinvoicecheck_created_by_idempotency_key",
+				Unique:  true,
+				Columns: []*schema.Column{PurchaseInvoiceChecksColumns[7], PurchaseInvoiceChecksColumns[3]},
+			},
+		},
+	}
 	// PurchaseOrdersColumns holds the columns for the "purchase_orders" table.
 	PurchaseOrdersColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "purchase_purpose", Type: field.TypeString, Nullable: true, Size: 16},
 		{Name: "purchase_order_no", Type: field.TypeString, Size: 64},
 		{Name: "currency", Type: field.TypeString, Size: 16, Default: "CNY"},
 		{Name: "payment_term_days", Type: field.TypeInt, Nullable: true},
@@ -3206,13 +3250,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "purchase_orders_engineering_material_requests_engineering_material_request",
-				Columns:    []*schema.Column{PurchaseOrdersColumns[24]},
+				Columns:    []*schema.Column{PurchaseOrdersColumns[25]},
 				RefColumns: []*schema.Column{EngineeringMaterialRequestsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "purchase_orders_suppliers_purchase_orders",
-				Columns:    []*schema.Column{PurchaseOrdersColumns[25]},
+				Columns:    []*schema.Column{PurchaseOrdersColumns[26]},
 				RefColumns: []*schema.Column{SuppliersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -3221,37 +3265,37 @@ var (
 			{
 				Name:    "purchaseorder_engineering_material_request_id_supplier_id",
 				Unique:  true,
-				Columns: []*schema.Column{PurchaseOrdersColumns[24], PurchaseOrdersColumns[25]},
+				Columns: []*schema.Column{PurchaseOrdersColumns[25], PurchaseOrdersColumns[26]},
 			},
 			{
 				Name:    "purchaseorder_purchase_order_no",
 				Unique:  true,
-				Columns: []*schema.Column{PurchaseOrdersColumns[1]},
+				Columns: []*schema.Column{PurchaseOrdersColumns[2]},
 			},
 			{
 				Name:    "purchaseorder_supplier_id",
 				Unique:  false,
-				Columns: []*schema.Column{PurchaseOrdersColumns[25]},
+				Columns: []*schema.Column{PurchaseOrdersColumns[26]},
 			},
 			{
 				Name:    "purchaseorder_supplier_purchase_order_no",
 				Unique:  false,
-				Columns: []*schema.Column{PurchaseOrdersColumns[7]},
+				Columns: []*schema.Column{PurchaseOrdersColumns[8]},
 			},
 			{
 				Name:    "purchaseorder_lifecycle_status",
 				Unique:  false,
-				Columns: []*schema.Column{PurchaseOrdersColumns[14]},
+				Columns: []*schema.Column{PurchaseOrdersColumns[15]},
 			},
 			{
 				Name:    "purchaseorder_purchase_date",
 				Unique:  false,
-				Columns: []*schema.Column{PurchaseOrdersColumns[10]},
+				Columns: []*schema.Column{PurchaseOrdersColumns[11]},
 			},
 			{
 				Name:    "purchaseorder_expected_arrival_date",
 				Unique:  false,
-				Columns: []*schema.Column{PurchaseOrdersColumns[11]},
+				Columns: []*schema.Column{PurchaseOrdersColumns[12]},
 			},
 		},
 	}
@@ -5292,6 +5336,7 @@ var (
 		ProductionWipBatchesTable,
 		ProductionWipEventsTable,
 		ProductionWipOutsourcingAllocationsTable,
+		PurchaseInvoiceChecksTable,
 		PurchaseOrdersTable,
 		PurchaseOrderItemsTable,
 		PurchaseReceiptsTable,
@@ -5772,6 +5817,8 @@ func init() {
 		"production_wip_outsourcing_allocations_subject_allowed":   "subject_type IN ('PRODUCT', 'MATERIAL')",
 		"production_wip_outsourcing_allocations_subject_bundle":    "\n(\n  (subject_type = 'PRODUCT' AND production_order_material_requirement_id IS NULL)\n  OR\n  (subject_type = 'MATERIAL' AND production_order_material_requirement_id IS NOT NULL)\n)",
 	}
+	PurchaseInvoiceChecksTable.ForeignKeys[0].RefTable = PurchaseReceiptsTable
+	PurchaseInvoiceChecksTable.ForeignKeys[1].RefTable = AdminUsersTable
 	PurchaseOrdersTable.ForeignKeys[0].RefTable = EngineeringMaterialRequestsTable
 	PurchaseOrdersTable.ForeignKeys[1].RefTable = SuppliersTable
 	PurchaseOrdersTable.Annotation = &entsql.Annotation{}
@@ -5781,6 +5828,7 @@ func init() {
 		"purchase_orders_invoice_pair_valid":            "((invoice_required IS NULL AND invoice_category IS NULL) OR (invoice_required = false AND invoice_category IS NULL) OR (invoice_required = true AND invoice_category IS NOT NULL))",
 		"purchase_orders_lifecycle_status_allowed":      "lifecycle_status IN ('draft', 'submitted', 'approved', 'closed', 'canceled')",
 		"purchase_orders_payment_term_days_nonnegative": "payment_term_days IS NULL OR payment_term_days >= 0",
+		"purchase_orders_purpose_allowed":               "purchase_purpose IS NULL OR purchase_purpose IN ('regular', 'supplement', 'stock')",
 		"purchase_orders_version_positive":              "version > 0",
 	}
 	PurchaseOrderItemsTable.ForeignKeys[0].RefTable = MaterialsTable
@@ -5874,7 +5922,7 @@ func init() {
 		"quality_inspections_defect_rate_operator_valid":  "defect_rate_operator IS NULL OR defect_rate_operator IN ('APPROX', 'GT')",
 		"quality_inspections_defect_rate_percent_range":   "defect_rate_percent IS NULL OR (defect_rate_percent >= 0 AND defect_rate_percent <= 100)",
 		"quality_inspections_lifecycle_shape":             "\n(\n  (\n    status IN ('DRAFT', 'SUBMITTED', 'CANCELLED')\n    AND result IS NULL\n    AND inspected_at IS NULL\n  )\n  OR\n  (\n    status = 'PASSED'\n    AND result IS NOT NULL\n    AND result IN ('PASS', 'CONCESSION')\n    AND inspected_at IS NOT NULL\n  )\n  OR\n  (\n    status = 'REJECTED'\n    AND result IS NOT NULL\n    AND result = 'REJECT'\n    AND inspected_at IS NOT NULL\n  )\n)",
-		"quality_inspections_production_gate_allowed":     "gate_code IS NULL OR gate_code IN ('CUT_PIECE', 'SHELL', 'FINISHED_GOODS', 'NEEDLE', 'SAMPLING', 'CUSTOMER_ACCEPTANCE')",
+		"quality_inspections_production_gate_allowed":     "gate_code IS NULL OR gate_code IN ('CUT_PIECE', 'SHELL', 'FINISHED_GOODS', 'SAMPLING', 'CUSTOMER_ACCEPTANCE') OR (gate_code = 'NEEDLE' AND status IN ('PASSED', 'REJECTED', 'CANCELLED'))",
 		"quality_inspections_result_allowed":              "result IS NULL OR result IN ('PASS', 'REJECT', 'CONCESSION')",
 		"quality_inspections_source_shape":                "\n(\n  (\n    production_wip_batch_id IS NULL\n    AND gate_code IS NULL\n    AND inventory_lot_id IS NOT NULL\n    AND warehouse_id IS NOT NULL\n  )\n  OR\n  (\n    production_wip_batch_id IS NOT NULL\n    AND gate_code IS NOT NULL\n    AND source_type IS NOT NULL\n    AND source_type = 'PRODUCTION_WIP'\n    AND source_id IS NOT NULL\n    AND source_id = production_wip_batch_id\n    AND inspection_type IS NOT NULL\n    AND inspection_type = 'PRODUCTION_STAGE'\n    AND subject_type IS NOT NULL\n    AND subject_type = 'WIP'\n    AND subject_id IS NOT NULL\n    AND subject_id = production_wip_batch_id\n    AND inventory_lot_id IS NULL\n    AND warehouse_id IS NULL\n    AND purchase_receipt_id IS NULL\n    AND purchase_receipt_item_id IS NULL\n    AND material_id IS NULL\n  )\n)",
 		"quality_inspections_status_allowed":              "status IN ('DRAFT', 'SUBMITTED', 'PASSED', 'REJECTED', 'CANCELLED')",

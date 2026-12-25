@@ -13,7 +13,7 @@
   "kind": "architecture",
   "title": "ERP 的六层职责",
   "layers": [
-    { "title": "交互", "summary": "电脑与手机提供办理入口，工作台供查规则和证据", "group": "interaction", "boundary": "后端授权、规则和正式写入归对应业务入口与所属领域。" },
+    { "title": "交互", "summary": "电脑与手机提供办理入口，控制台供查规则和证据", "group": "interaction", "boundary": "后端授权、规则和正式写入归对应业务入口与所属领域。" },
     { "title": "岗位", "summary": "按职责和权限办理或审批", "group": "interaction", "boundary": "当前授权与岗位责任决定可办理范围。合作方按自身合同获得对应权限。" },
     { "title": "业务协同", "summary": "按已登记节点和结果交接，记录分支、阻塞和恢复", "group": "operation", "boundary": "流程依据 ERP 确认的正式结果交接。领域事实仍由所属用例记录。" },
     {
@@ -73,14 +73,14 @@
 
 系统接入边界从侧面连接外部系统和 ERP 的受控业务入口。调用方遵守正式接口合同并获得授权后可直接调用。存在协议、字段、编号或业务含义差异时，由接入边界转换。这部分转换也称为翻译层或防腐层，作用是让 ERP 的业务规则独立于外部系统。授权、结果确认和正式记录仍由 ERP 后端及所属领域负责。
 
-当前可核对员工业务接口、受限的合作方订单只读入口及模拟消费者。具体方向、适用条件与证据见[系统接入合同](../engineering/跨层公共契约与生成规范.md#系统接入边界--integration-boundary)与[工作台接入核对](/__dev/integration?view=guide)。
+当前可核对员工业务接口、受限的合作方订单只读入口及模拟消费者。具体方向、适用条件与证据见[系统接入合同](../engineering/跨层公共契约与生成规范.md#系统接入边界--integration-boundary)与[控制台接入核对](/__dev/integration?view=guide)。
 
 <a id="responsibilities-across-business-chains"></a>
 <a id="四条业务链怎样分工--responsibilities-across-business-chains"></a>
 
 ### 业务链怎样分工 / Responsibilities Across Business Chains
 
-左列打开工作台的正式链路图。右列从每条链的实际记录查结果，可以直接打开对应规则章节。
+左列打开控制台的正式链路图。右列从每条链的实际记录查结果，可以直接打开对应规则章节。
 
 | 业务链 | 岗位与交接 | 领域记录及读回 |
 | --- | --- | --- |
@@ -115,7 +115,7 @@
 
 核对单次入库时，用收货单号和行号查收货明细及对应入库流水。核对当前结存时，按仓库、物料、单位和批次查库存余额。整单处理见[登记命令的办理条件与回执](业务节点驱动规范.md#node-input-execution-output)。
 
-在正式链路对照两次办理。[IQC 确认本行检验通过](/__dev/flow-explorer?chain=purchase_to_inventory&step=purchase_quality%3Aposts_fact%3Apurchase_accepted) · [仓库确认本次合格行入库](/__dev/flow-explorer?chain=purchase_to_inventory&step=purchase_accepted%3Aposts_fact%3Apurchase_lot)
+在正式链路对照两次办理。[IQC 确认本行检验通过](/__dev/flow-explorer?library=all&node=step%3Apurchase_quality%3Aposts_fact%3Apurchase_accepted) · [仓库确认本次合格行入库](/__dev/flow-explorer?library=all&node=step%3Apurchase_accepted%3Aposts_fact%3Apurchase_lot)
 
 ## 按任务阅读
 

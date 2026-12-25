@@ -1142,16 +1142,16 @@ test("yoyoosun production WIP fixture covers route decisions, quality blocks, pa
     shellRework.rework.newExecutionNo,
   );
 
-  const needleRejected = byType.get("needle_inspection_rejected");
+  const finishedRejected = byType.get("finished_goods_inspection_rejected");
   assert.deepEqual(
     {
-      gateCode: needleRejected.qualityGate.gateCode,
-      result: needleRejected.qualityGate.result,
-      blockedStepCode: needleRejected.qualityGate.blockedStepCode,
-      finalPackagingAllowed: needleRejected.qualityGate.finalPackagingAllowed,
+      gateCode: finishedRejected.qualityGate.gateCode,
+      result: finishedRejected.qualityGate.result,
+      blockedStepCode: finishedRejected.qualityGate.blockedStepCode,
+      finalPackagingAllowed: finishedRejected.qualityGate.finalPackagingAllowed,
     },
     {
-      gateCode: "needle_inspection",
+      gateCode: "finished_goods_inspection",
       result: "rejected",
       blockedStepCode: "sampling_inspection",
       finalPackagingAllowed: false,
@@ -1215,7 +1215,6 @@ test("yoyoosun production WIP fixture covers route decisions, quality blocks, pa
     "shell_inspection",
     "handwork",
     "finished_goods_inspection",
-    "needle_inspection",
     "sampling_inspection",
     "customer_inspection",
     "final_packaging",
@@ -1995,10 +1994,10 @@ test("yoyoosun engineering print source pages expose every business-owned print 
       'name="maker"',
       'name="auditor"',
       'name="hair_direction"',
-      'name="piece_count"',
-      'name="total_usage_snapshot"',
-      'name="process_base"',
-      'name="process_method"',
+      'piece_count:',
+      'total_usage_snapshot:',
+      'process_base:',
+      'process_method:',
     ],
     "bom version form",
   );

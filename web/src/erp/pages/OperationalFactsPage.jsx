@@ -133,6 +133,8 @@ import {
   financeSettlementActionFor,
   getOperationalFactAttachmentOwnerType,
   operationalFactProductID,
+  productionRecordTypes,
+  payableSourceTypes,
   sourceTypeLabel,
 } from '../components/operational-facts/operationalFactPageConfig.mjs'
 
@@ -176,6 +178,9 @@ export function OperationalFactWorkspace({
     setActiveKey,
     keyword,
     setKeyword,
+    classification,
+    recordKind: recordFilter,
+    setRecordKind,
     statusFilter,
     setStatusFilter,
     setDateFieldByKey,
@@ -895,6 +900,7 @@ export function OperationalFactWorkspace({
   }
 
   const activeFilterCount = [
+    classification && recordFilter,
     (showingFinanceDue || !['finance', 'production', 'reservations'].includes(currentActiveKey)) && statusFilter,
     hasAdditionalDueFilter,
     routeSalesOrderID,
@@ -1148,6 +1154,17 @@ export function OperationalFactWorkspace({
                 value={dueFilter}
                 disabled={dueCountsUnavailable}
                 onChange={changeDueFilter}
+              />
+            )}
+            {classification && !outletContext?.taskBusiness && (
+              <SelectFilter
+                aria-label={classification === 'fact_type' ? '生产记录类型' : '应付来源'}
+                value={recordFilter}
+                options={classification === 'fact_type' ? productionRecordTypes : payableSourceTypes}
+                onChange={(value) => {
+                  setRecordKind(value || '')
+                  resetPaginationForKey()
+                }}
               />
             )}
             <DateRangeFilter
@@ -2104,8 +2121,4 @@ export function OperationalFactWorkspace({
       </BusinessModal>
     </LayoutRoot>
   )
-}
-
-export default function OperationalFactsPage() {
-  return <OperationalFactWorkspace />
 }

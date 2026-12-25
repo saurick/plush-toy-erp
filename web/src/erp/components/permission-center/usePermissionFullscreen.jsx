@@ -65,7 +65,7 @@ export function usePermissionFullscreen({ enabled, dismissPopup }) {
       if (event.defaultPrevented || event.isComposing) return
       if (overlay?.enabled && !workspace.contains(event.target) && !overlay.host.contains(event.target)) return
       // Nested Ant Design dialogs own their keyboard handling and focus trap.
-      if (event.target.closest?.('.ant-modal-wrap, .ant-drawer')) return
+      if (event.target.closest?.('.ant-modal-wrap, .app-panel')) return
       // Help clears its hover and pinned state when it handles Escape itself.
       if (event.key === 'Escape' && workspace.querySelector('.erp-supplemental-help-trigger[aria-expanded="true"]')) return
       if (event.key === 'Escape') {

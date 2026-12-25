@@ -14,40 +14,61 @@ export function buildFulfillmentChain() {
   }
 }
 
-export const fulfillmentChainColumns = (width) => width >= 650 ? 6 : width >= 440 ? 3 : 2
+export const fulfillmentWideWidth = 900
+export const fulfillmentChainColumns = (width) => width >= fulfillmentWideWidth ? 6 : width >= 440 ? 3 : 2
+
+export function fulfillmentConnections(model) {
+  const labels = { main: '阅读顺序', condition: '按约定办理' }
+  const names = new Map(flow.map((step) => [step.stage, step.label]))
+  const edge = ({ from, to }, kind) => ({
+    from,
+    to,
+    kind,
+    key: kind === 'main' ? `${from}:${to}` : `conditional:${to}`,
+    label: labels[kind],
+    accessibleLabel: `${names.get(from)} → ${names.get(to)} · ${labels[kind]}`,
+  })
+  return {
+    scope: 'fulfillment',
+    // Reserve room for the role and action line before placing the legend alongside.
+    minPlotWidth: 990,
+    labels,
+    nodes: flow.map((step) => ({ key: step.stage, label: step.label })),
+    edges: [
+      ...model.readingEdges.map((item) => edge(item, 'main')),
+      ...model.conditionalEdges.map((item) => edge(item, 'condition')),
+    ],
+  }
+}
 
 const point = (rect) => ({ ...rect, cx: rect.x + rect.width / 2, right: rect.x + rect.width, bottom: rect.y + rect.height })
 
 // Rectangles are measured from the rendered grid; paths never infer execution progress.
-export function buildFulfillmentChainWires(model, geometry) {
+export function buildFulfillmentChainWires(connections, geometry) {
   const { width = 0, height = 0, stages = {} } = geometry
   const paths = []
   if (!width || !height) return { paths }
   const boxes = new Map(Object.entries(stages).filter(([, rect]) => rect.width && rect.height).map(([key, rect]) => [key, point(rect)]))
-  const add = (key, d, kind = 'main', extra = {}) => paths.push({ key, d, kind, ...extra })
-  for (const edge of model.readingEdges) {
+  for (const edge of connections.edges) {
     const a = boxes.get(edge.from)
     const b = boxes.get(edge.to)
     if (!a || !b) continue
-    const sameRow = Math.abs(a.y - b.y) < 8 && b.x > a.x
-    const endX = sameRow ? b.x : width - 5
-    const centerY = a.y + Math.min(31, a.height / 2)
-    const crossed = [...boxes.values()].filter((box) => box.x >= a.right && box.right <= endX && box.y < centerY && box.bottom > a.y)
-    const y = Math.min(centerY, ...crossed.map((box) => box.y - 8))
-    const d = sameRow ? `M ${a.right} ${y} H ${b.x - 3}`
-      : `M ${a.right} ${y} H ${width - 5} V ${b.y - 8} H ${b.cx} V ${b.y - 3}`
-    add(`${edge.from}:${edge.to}`, d, 'main', { from: edge.from, to: edge.to })
-  }
-  for (const edge of model.conditionalEdges) {
-    const a = boxes.get(edge.from)
-    const b = boxes.get(edge.to)
-    if (a && b) {
+    if (edge.kind === 'condition') {
       const startY = a.y + Math.min(29, a.height / 2)
       const endY = b.y + Math.min(29, b.height / 2)
       const d = b.x > a.right ? `M ${a.right} ${startY} H ${b.x - 8} V ${endY} H ${b.x - 3}`
-        : `M ${a.cx} ${a.y} V ${a.y - 8} H 3 V ${endY} H ${b.x - 3}`
-      add(`conditional:${edge.to}`, d, 'main', { conditional: true, from: edge.from, to: edge.to })
+        : `M ${a.cx} ${a.y} V ${a.y - 8} H 5 V ${endY} H ${b.x - 3}`
+      paths.push({ ...edge, d })
+      continue
     }
+    const sameRow = Math.abs(a.y - b.y) < 8 && b.x > a.x
+    const endX = sameRow ? b.x : width - 5
+    const centerY = a.y + Math.min(31, a.height / 2)
+    const crossed = [...boxes.values()].filter((box) => box.x >= a.right && box.right <= endX && box.y < centerY + 6 && box.bottom > a.y)
+    const y = Math.min(centerY, ...crossed.map((box) => box.y - 8))
+    const d = sameRow ? `M ${a.right} ${y} H ${b.x - 3}`
+      : `M ${a.right} ${y} H ${width - 5} V ${b.y - 8} H ${b.cx} V ${b.y - 3}`
+    paths.push({ ...edge, d })
   }
   return { paths }
 }

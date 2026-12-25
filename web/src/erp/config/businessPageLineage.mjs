@@ -156,7 +156,7 @@ export const businessPageFlowDefinitions = Object.freeze(
           'shipments',
           'quality-inspections',
           BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
-          '草稿出货单可按产品 / SKU、仓库和批次送检粒度发起出货前成品检验；该来源关联不启动 Workflow。',
+          '客户要求出货验货时，从出货草稿按产品、规格、仓库和批次发起，品质登记客户验货结果。',
         ],
         ['outbound', 'inventory'],
         ['outbound', 'shipments'],
@@ -203,6 +203,7 @@ export const businessPageFlowDefinitions = Object.freeze(
         ['receivables', 'finance-payments', 'get_finance_statement'],
         ['payables', 'finance-payments', 'get_finance_statement'],
         ['inbound', 'finance-payments', 'list_finance_source_adjustments'],
+        ['inbound', 'reconciliation', 'get_purchase_invoice_check'],
         ['inbound', 'quality-inspections', 'get_quality_inspection'],
         ['inbound', 'quality-inspections', 'list_quality_inspections'],
         [
@@ -420,7 +421,7 @@ export const businessPageFlowDefinitions = Object.freeze(
         action: 'create_finished_goods_quality_inspection_draft',
         availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
         availabilityNote:
-          '从草稿出货单按产品 / SKU、仓库和批次生成质检草稿；同一送检粒度原子防重，取消后可重建。',
+          '从草稿出货单按产品规格（SKU）、仓库和批次生成质检草稿；同一送检粒度原子防重，取消后可重建。',
       }),
     ])
     .concat(
@@ -607,6 +608,7 @@ export const businessPageFlowDefinitions = Object.freeze(
         ['invoices', 'invoices', 'cancel_finance_fact'],
         ['reconciliation', 'reconciliation', 'settle_finance_fact'],
         ['reconciliation', 'reconciliation', 'cancel_finance_fact'],
+        ['inbound', 'reconciliation', 'save_purchase_invoice_check'],
         ['finance-payments', 'finance-payments', 'cancel_finance_payment'],
         ['inventory', 'inventory', 'execute_inventory_adjustment_submit'],
         ['inventory', 'inventory', 'cancel_inventory_operation'],
@@ -1064,7 +1066,7 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
     taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.NOT_APPLICABLE,
     availabilityNote:
-      '采购来料由入库准备生成，委外回货从委外页面发起；生产 WIP 完工/回仓在工序需要质量关口时原子生成检验草稿；出货前成品检验从草稿出货单按送检批次发起。它们都生成独立质检 Fact，不由 Workflow 任务完成代写。',
+      '采购来料由入库准备生成，委外回货从委外页面发起；生产 WIP 完工/回仓在工序需要质量关口时原子生成检验草稿；客户出货验货从草稿出货单按送检批次发起。它们都生成独立质检 Fact，不由 Workflow 任务完成代写。',
   },
   inventory: {
     pageRole: BUSINESS_PAGE_ROLES.FACT_OWNER,
@@ -1141,7 +1143,7 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
     taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.IMPLEMENTED,
     availabilityNote:
-      '生产订单从草稿发布时原子生成 PMC 排程待办；任务完成只结束排程协同，不生成领料、完工或库存事实。',
+      '生产订单从草稿发布时原子向计划人员（PMC）发送排程待办；任务完成只结束排程协同，不生成领料、完工或库存事实。',
   },
   'production-progress': {
     pageRole: BUSINESS_PAGE_ROLES.FACT_PROCESSING,

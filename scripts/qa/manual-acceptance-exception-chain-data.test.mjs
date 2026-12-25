@@ -35,13 +35,13 @@ test("concession readback preserves remaining frozen gates and resumes from the 
   const next = {
     id: 4,
     production_wip_batch_id: 1,
-    gate_code: "NEEDLE",
+    gate_code: "SAMPLING",
     status: "DRAFT",
   };
   const state = {
     production_wip_batches: [batch],
     production_order_operations: [
-      { id: 2, required_quality_gates: ["FINISHED_GOODS", "NEEDLE"] },
+      { id: 2, required_quality_gates: ["FINISHED_GOODS", "SAMPLING"] },
     ],
     quality_inspections: [original, next],
   };

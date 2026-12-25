@@ -10,7 +10,7 @@
 }
 
 .app-pagination.ant-pagination {
-  padding: 8px 10px;
+  padding: var(--erp-layout-pager-block) var(--erp-layout-pager-inline);
   border-top: 1px solid var(--erp-border);
 }
 

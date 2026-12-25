@@ -557,7 +557,6 @@ async function assertVisibleInputFocusRingNotClipped(page, scenarioName) {
     const describeNode = (node, owner) => {
       const ownerRect = owner.getBoundingClientRect()
       const container =
-        (owner.closest('.erp-mobile-search--expanded') && owner.closest('.erp-mobile-search-row')) ||
         owner.closest(
           '.ant-form-item-control-input-content, .ant-form-item-control, .ant-form-item'
         ) || owner.parentElement
@@ -800,7 +799,7 @@ async function assertVisibleInputTextVerticalRhythm(page, scenarioName) {
       '.erp-search-input',
       '.erp-business-form',
       '.erp-business-action-form',
-      '.erp-business-filter-panel',
+      '.erp-filter-popover-panel',
       '.erp-login-card',
     ].join(',')
     const controlSelector = [

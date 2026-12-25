@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Button, Tag, Typography } from 'antd'
+import { Tag, Typography } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { DevReadingLink } from './DevReadingNavigation.jsx'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import { PRODUCT_CHANGE_TRACE_API } from '../config/devProductCoreChangeRecords.mjs'
@@ -119,8 +120,7 @@ function DecisionTrace({ record, decision, sha, onSelect, versions, captureSourc
           }))}
           onChange={(value) => onSelect({ version: value })}
         />
-        <Button
-          size="small"
+        <ToolbarButton
           loading={!state}
           onClick={() => {
             setState(null)
@@ -128,11 +128,11 @@ function DecisionTrace({ record, decision, sha, onSelect, versions, captureSourc
           }}
         >
           刷新交付证据
-        </Button>
+        </ToolbarButton>
         {sha && (
-          <Button type="link" size="small" onClick={() => onSelect({ version })}>
+          <ToolbarButton onClick={() => onSelect({ version })}>
             回到最近提交
-          </Button>
+          </ToolbarButton>
         )}
       </div>
       {record.status !== 'confirmed' && <Text type="secondary">以下为历史决定，当前事项尚未确认或已关闭。</Text>}
@@ -179,6 +179,7 @@ function DecisionTrace({ record, decision, sha, onSelect, versions, captureSourc
       </ol>
       {current && (
         <DevReadingLink
+          buttonType="default"
           to={historyUrl}
           fromLabel="交付追踪"
           directoryDestination={(url) => url === historyUrl}

@@ -4,7 +4,8 @@ import { assertBusinessListSurfaceSpacing } from './businessTableAssertions.mjs'
 import { assertStickyToolbarSurfaces } from './businessListStickyScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { getBusinessDocumentTitle } from '../../src/erp/config/businessModules.mjs'
-import { INVENTORY_VIEWS, WAREHOUSE_HANDLING_VIEWS } from '../../src/erp/utils/warehouseViews.mjs'
+import { INVENTORY_VIEWS } from '../../src/common/consts/inventoryViews.mjs'
+import { WAREHOUSE_HANDLING_VIEWS } from '../../src/erp/utils/warehouseViews.mjs'
 import { createOutsourcingSummaryScenarios } from './outsourcingSummaryScenarios.mjs'
 
 export function createBusinessToolbarCompositionScenarios({ assert, assertNoHorizontalOverflow, customerRuntimeEffectiveSession, gotoScenarioPath, outputDir, path }) {

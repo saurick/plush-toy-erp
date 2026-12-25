@@ -3,6 +3,8 @@ import {
   DownOutlined,
 } from '@ant-design/icons'
 import { Button, Dropdown, Popconfirm, Tag } from 'antd'
+import PurchaseInvoiceCheckModal from '../components/purchase-receipts/PurchaseInvoiceCheckModal.jsx'
+import { purchaseInvoiceAccess } from '../utils/purchaseInvoiceAccess.mjs'
 import { receiptExport } from '../components/business-list/recordWorkbookActions.mjs'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { BusinessStatusTag } from '../components/business-list/BusinessEventMark.jsx'
@@ -234,6 +236,7 @@ export default function PurchaseReceiptsPage() {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   useWorkflowTaskBusinessBusy(saving)
+  const [invoiceReceipt, setInvoiceReceipt] = useState(null)
   const [selectedRow, setSelectedRow] = useState(null)
   const [detailReceipt, setDetailReceipt] = useState(null)
   const [receiptExceptionMode, setReceiptExceptionMode] = useState(null)
@@ -329,6 +332,8 @@ export default function PurchaseReceiptsPage() {
   )
   const receiptSourceAccess = sourceActionAccess(adminProfile, PurchaseSourceActions.receipt)
   const payableSourceAccess = sourceActionAccess(adminProfile, PurchaseSourceActions.payable)
+  const { read: invoiceRead, save: canSaveInvoiceCheck } = purchaseInvoiceAccess(adminProfile)
+  const canReadInvoiceCheck = invoiceRead && !outletContext?.taskBusiness
   const canCreatePayable = payableSourceAccess.allowed
   const canViewPayable =
     (canCreatePayable ||
@@ -1462,6 +1467,22 @@ export default function PurchaseReceiptsPage() {
               </Button>
             </BusinessActionTooltip>
           ) : null}
+          {canReadInvoiceCheck && (
+            <BusinessActionTooltip
+              disabled={selectedRow?.status !== PurchaseReceiptStatus.POSTED}
+              disabledReason={selectedRow ? '确认采购入库后可核对供应商发票' : '请先选择一张采购入库单'}
+            >
+              <Button
+                data-business-action-key="invoice-check"
+                data-business-action-role="secondary"
+                size="small"
+                disabled={selectedRow?.status !== PurchaseReceiptStatus.POSTED}
+                onClick={() => setInvoiceReceipt(selectedRow)}
+              >
+                三单核对
+              </Button>
+            </BusinessActionTooltip>
+          )}
           {canCreatePayable ? (
             <BusinessActionTooltip
               disabled={
@@ -1585,6 +1606,14 @@ export default function PurchaseReceiptsPage() {
         </SelectionActionBar>
       </BusinessOperationPanel>
 
+      {canReadInvoiceCheck && invoiceReceipt && (
+        <PurchaseInvoiceCheckModal
+          key={invoiceReceipt.id}
+          receiptID={invoiceReceipt.id}
+          canSave={canSaveInvoiceCheck}
+          onClose={() => setInvoiceReceipt(null)}
+        />
+      )}
       <BusinessDataTable
         rowKey="id"
         loading={loading}

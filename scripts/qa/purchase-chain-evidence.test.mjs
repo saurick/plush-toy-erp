@@ -163,7 +163,7 @@ test("采购主链及四条关联导入证据逐步发布，后续未执行动�
   );
 });
 
-test("发布的全部采购链证据可经正式工作台下载且字节摘要保持一致", async (t) => {
+test("发布的全部采购链证据可经正式控制台下载且字节摘要保持一致", async (t) => {
   const root = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "purchase-evidence-")),
   );

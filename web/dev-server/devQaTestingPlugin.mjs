@@ -985,7 +985,7 @@ export function createDevQaTestingMiddleware({
           maxBytes: MAX_QA_TESTING_REQUEST_BYTES, label: 'testing request',
         }))
         if (intent.action === CYCLE_ACTION && !localFlowRequest(request, localWorkbench)) {
-          sendJson(response, 403, { status: 'failed', message: '此验收仅支持本机独立工作台' })
+          sendJson(response, 403, { status: 'failed', message: '此验收仅支持本机独立控制台' })
           return
         }
         sendJson(response, 202, intent.action === CYCLE_ACTION ? await testingService.startCycle(intent) : await testingService.act(intent))

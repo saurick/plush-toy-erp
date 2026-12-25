@@ -571,7 +571,7 @@ export function createDashboardTaskScenarios({
           await assertTextAbsent(page, '系统不会根据任务文案猜测流程节点')
           await page.waitForFunction(() => {
             const wrapper = document.querySelector(
-              '.ant-drawer-content-wrapper'
+              '.app-panel-frame'
             )
             const rect = wrapper?.getBoundingClientRect()
             return Boolean(
@@ -594,7 +594,7 @@ export function createDashboardTaskScenarios({
           await page.unroute('**/rpc/workflow', transientProcessContextFailure)
         }
         await expectText(page, '本任务处理记录')
-        await page.getByRole('button', { name: '展开记录', exact: true }).click()
+        await page.locator('.workflow-task-event-trail__body').first().waitFor()
         await expectText(page, '等待审批人核对来源单据与放行条件')
         await page.getByRole('region', { name: '当前任务', exact: true }).getByText('负责岗位', { exact: true }).waitFor()
         await expectText(page, '出货财务放行')
@@ -659,7 +659,7 @@ export function createDashboardTaskScenarios({
         })
         assert.deepEqual(metrics, { steps: 2, prior: 'completed', linked: 'true', current: 'step', aligned: true, fits: true })
         await page.waitForFunction(() => {
-          const wrapper = document.querySelector('.ant-drawer-content-wrapper')
+          const wrapper = document.querySelector('.app-panel-frame')
           const rect = wrapper?.getBoundingClientRect()
           return Boolean(
             rect &&
@@ -882,7 +882,7 @@ export function createDashboardTaskScenarios({
               'erp-task-board-approval-result-end.png'
             ),
           })
-          await approvalDrawer.locator('.ant-drawer-footer')
+          await approvalDrawer.locator('.app-panel-footer')
             .getByRole('button', { name: '返回列表', exact: true })
             .click()
           await approvalDrawer.waitFor({ state: 'hidden', timeout: 10_000 })
@@ -2137,7 +2137,7 @@ export function createDashboardTaskScenarios({
         await page.screenshot({
           path: path.resolve(outputDir, 'erp-task-board-card-single-click.png'),
         })
-        await taskDrawer.locator('.ant-drawer-close').click()
+        await taskDrawer.locator('.app-panel-close').click()
         await taskDrawer.waitFor({ state: 'hidden', timeout: 10_000 })
         await expectNoButton(page, '看板跳转测试任务')
       },
@@ -2533,7 +2533,7 @@ payload: {},
       verify: async (page) => {
         await assertNarrowScreenAccountAccess(page)
         await page
-          .getByRole('region', { name: '工作台', exact: true })
+          .getByRole('region', { name: '工作概览', exact: true })
           .waitFor({ state: 'visible' })
         await expectText(page, '系统功能总览')
         await expectText(page, '业务功能')
@@ -2702,7 +2702,7 @@ payload: {},
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
         await page
-          .getByRole('region', { name: '工作台', exact: true })
+          .getByRole('region', { name: '工作概览', exact: true })
           .waitFor({ state: 'visible' })
         await expectText(page, '系统功能总览')
         await expectText(page, '业务功能')
@@ -2912,7 +2912,7 @@ payload: {},
             'erp-task-board-dark-wide-action-drawer.png'
           ),
         })
-        await page.locator('.erp-task-action-drawer .ant-drawer-close').click()
+        await page.locator('.erp-task-action-drawer .app-panel-close').click()
         await page
           .locator('.erp-task-action-drawer')
           .waitFor({ state: 'hidden', timeout: 10_000 })

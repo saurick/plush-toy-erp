@@ -79,7 +79,7 @@ export async function createStandaloneWorkbenchServer({
   middlewares.push((request, response, next) => {
     if (request.method === 'POST' && new URL(request.url, origin).pathname.startsWith('/__dev/api/') && existsSync(maintenanceFile)) {
       response.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-      response.end(JSON.stringify({ message: '工作台正在升级，请稍后重新核对状态；本次操作未开始' }))
+      response.end(JSON.stringify({ message: '控制台正在升级，请稍后重新核对状态；本次操作未开始' }))
       return
     }
     return next()
@@ -134,7 +134,7 @@ export async function createStandaloneWorkbenchServer({
     }
     if (pathname.startsWith('/__dev/api/') || pathname.startsWith('/__dev/auth/')) {
       response.writeHead(404, { 'content-type': 'application/json; charset=utf-8' })
-      response.end(JSON.stringify({ message: '工作台入口不存在' })); return
+      response.end(JSON.stringify({ message: '控制台入口不存在' })); return
     }
     if (pathname === '/') {
       response.writeHead(302, { location: '/__dev' }); response.end(); return
@@ -180,7 +180,7 @@ export async function createStandaloneWorkbenchServer({
       if (response.headersSent) response.destroy()
       else {
         response.writeHead(500, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        response.end(JSON.stringify({ message: '工作台暂时不可用，请稍后重试', requestId }))
+        response.end(JSON.stringify({ message: '控制台暂时不可用，请稍后重试', requestId }))
       }
     }
     if (!request.url?.startsWith('/') || request.url.startsWith('//')) {

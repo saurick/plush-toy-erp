@@ -307,7 +307,7 @@ export function createSalesOrderDemandEntryVerifier(deps) {
         const linkedRow = modal
           .locator('.erp-sales-order-lines-form__row')
           .first()
-        const skuSelect = linkedRow.getByLabel('已有规格（选填）', {
+        const skuSelect = linkedRow.getByLabel('已有规格（SKU，选填）', {
           exact: true,
         })
         await skuSelect.click()
@@ -466,9 +466,9 @@ export function createSalesOrderDemandEntryVerifier(deps) {
           .first()
         await editedRow.getByText('已保存', { exact: true }).waitFor()
         await editedRow
-          .getByLabel('已有规格（选填）', { exact: true })
+          .getByLabel('已有规格（SKU，选填）', { exact: true })
           .scrollIntoViewIfNeeded()
-        await expectText(page, '已有规格（选填）')
+        await expectText(page, '已有规格（SKU，选填）')
         await editedRow
           .getByText('已关联产品', { exact: true })
           .scrollIntoViewIfNeeded()

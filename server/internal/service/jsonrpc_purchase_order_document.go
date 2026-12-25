@@ -92,6 +92,7 @@ func (d *jsonrpcDispatcher) handlePurchaseOrderDocument(
 			return id, invalidParamResult(), nil
 		}
 		filter := biz.PurchaseOrderFilter{
+			Purpose:         getString(pm, "purchase_purpose"),
 			ID:              orderID,
 			Keyword:         getString(pm, "keyword"),
 			SupplierID:      getInt(pm, "supplier_id", 0),

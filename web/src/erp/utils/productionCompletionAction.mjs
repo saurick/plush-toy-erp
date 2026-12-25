@@ -1,6 +1,6 @@
 import { optionalOccurredAt } from './factOccurredAt.mjs'
 import { BusinessTextPolicy } from '../../common/consts/policies.generated.mjs'
-import { InventoryLotStatus, OperationalFactStatus } from '../../common/consts/statuses.generated.mjs'
+import { InventoryLotStatus, OperationalFactStatus, ProductionWIPStatus } from '../../common/consts/statuses.generated.mjs'
 import {
   numeric20Scale6QuantityUnits,
   numeric20Scale6TextFromUnits,
@@ -134,7 +134,7 @@ export function buildProductionCompletionChoices(
         !Number.isSafeInteger(batchID) ||
         batchID <= 0 ||
         Number(batch?.production_order_item_id || 0) !== lineID ||
-        !['WAITING_QUALITY', 'ACCEPTED', 'REJECTED'].includes(String(batch?.status || '').toUpperCase()) ||
+        batch?.status !== ProductionWIPStatus.ACCEPTED ||
         batchIDs.has(batchID)
       ) {
         throw invalidContract('完工来源批次无法确认，请刷新后重试')
@@ -368,8 +368,7 @@ export function buildProductionCompletionPayload(
   if (
     routed &&
     Array.isArray(item?.receivable_batches) &&
-    item.receivable_batches.length > 0 &&
-    !selectedBatch
+    selectedBatch?.status !== ProductionWIPStatus.ACCEPTED
   ) {
     throw new Error('所选完工来源批次已变化，请重新选择')
   }

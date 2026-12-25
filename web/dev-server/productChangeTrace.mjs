@@ -20,7 +20,7 @@ export function decisionIdentity(record, version, current = false) {
   if (!event || (current && (record.status !== 'confirmed' || decisions[0] !== event))) {
     throw new ProductChangeError('conflict')
   }
-  // 独立工作台可能有相同的自增 ID。固定决定和确认时间，不把后续编辑、验收或正文写入 Git。
+  // 独立控制台可能有相同的自增 ID。固定决定和确认时间，不把后续编辑、验收或正文写入 Git。
   return stableSha256({ id: record.id, version, at: event.at, decision: event.decision })
 }
 

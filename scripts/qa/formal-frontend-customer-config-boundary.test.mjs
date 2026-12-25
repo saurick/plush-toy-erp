@@ -357,7 +357,7 @@ test("formal frontend customer config boundary: page, action, and field projecti
 
 test("formal customer frontend copy uses the current account and business perspective", () => {
   const layoutSource = readRelative("web/src/erp/components/ERPLayout.jsx");
-  assert(layoutSource.includes("正在进入工作台"));
+  assert(layoutSource.includes("正在进入工作概览"));
   assert(layoutSource.includes("正在准备您的工作内容"));
   assert(layoutSource.includes("<SessionRecoveryDialog"));
   const recoverySource = readRelative(

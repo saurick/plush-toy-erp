@@ -345,10 +345,10 @@ export function createAuditLogScenarios({
       const theme = await page.locator('html').getAttribute('data-erp-theme')
       await page.screenshot({ path: path.join(outputDir, `audit-preview-${theme}.png`), animations: 'disabled' })
     } else {
-      const panel = drawer.locator('.ant-drawer-content-wrapper')
+      const panel = drawer.locator('.app-panel-frame')
       assert(Math.abs((await panel.boundingBox()).width - width) < 2)
     }
-    const body = drawer.locator('.ant-drawer-body, .erp-record-preview__body')
+    const body = drawer.locator('.app-panel-body, .erp-record-preview__body')
     assert(await body.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
     await assertNoHorizontalOverflow(page, 'audit-detail')
     await page.keyboard.press('Escape')

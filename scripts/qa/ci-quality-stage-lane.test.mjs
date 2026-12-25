@@ -223,6 +223,7 @@ test("Web, Server and Browser internal lane catalogs partition canonical work on
     "task-calendar-desktop-light",
     "task-calendar-desktop-dark",
     "dev-diagram-geometry",
+    "dev-page-business-chain-audit-desktop-light",
   ]) {
     assert(CI_BROWSER_QUALITY_SCENARIOS.includes(scenario), scenario);
   }
@@ -616,6 +617,9 @@ test("布局按 CI 变更清单选测，保留全部固定场景", () => {
     assert.ok(selectLayoutRoutes([`web/src/dev-workbench/${owner}`]).includes("/__dev/quality-gates?view=run"), owner);
   }
   assert.deepEqual(selectLayoutRoutes(["web/src/common/theme/erpAppearance.mjs"]), LAYOUT_SAMPLES);
+  assert.deepEqual(selectLayoutRoutes(["web/scripts/style-l1/buttonSpacingAssertions.mjs"]), LAYOUT_SAMPLES);
+  assert(selectLayoutRoutes(["web/src/dev-workbench/components/flow-state/businessRelations.css"])
+    .some((route) => route.startsWith("/__dev/")));
   const scenarios = browserScenarioPlan(lane, roles);
   assert.deepEqual(scenarios, [...lane.browserScenarios, LAYOUT_SCENARIO]);
   const fixed = lane.browserScenarios.map((id) =>
@@ -655,7 +659,7 @@ test("布局回执缺宽度、错页面、间距归零或共用底色时不能�
   const density = {
     durationMs: 200, erp: rows, workbench: rows,
     modal: { width: 900, overflow: 0, overlap: 0, panel, header: panel, body: [0, 0, 0, 0], footer: panel },
-    drawer: { width: 640, overflow: 0, overlap: 0, header: [16, 24, 16, 24], body: [24, 24, 24, 24] },
+    drawer: { width: 640, overflow: 0, overlap: 0, header: [10, 16, 10, 16], body: [16, 16, 16, 16] },
     split: { width: 340, inset: 12, expected: 12, grip: 12, gap: 12, offset: 0 },
   };
   browser.browser.layout.density = density;
@@ -673,7 +677,7 @@ test("布局回执缺宽度、错页面、间距归零或共用底色时不能�
 
 test("单页只量现有布局，共享尺寸、控件和布局检查变更才追加密度与弹层", () => {
   for (const file of [
-    "web/src/common/components/drawer/AppDrawer.jsx",
+    "web/src/common/components/layout/AppPanel.jsx",
     "web/src/common/components/modal/AppModal.jsx",
     "web/src/common/components/layout/SplitLayout.jsx",
     "web/src/common/components/table/Table.jsx",

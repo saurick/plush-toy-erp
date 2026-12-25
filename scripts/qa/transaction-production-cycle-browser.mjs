@@ -760,7 +760,7 @@ async function run(input) {
     return saved.gate_code
   }
   async function finalGates(batch, step) {
-    for (const code of ['FINISHED_GOODS', 'NEEDLE', 'SAMPLING']) assert.equal(await gate(batch, step), code)
+    for (const code of ['FINISHED_GOODS', 'SAMPLING']) assert.equal(await gate(batch, step), code)
   }
   async function completeTask(role, task, sourceNo, note, confirmation = false) {
     const before = balances()

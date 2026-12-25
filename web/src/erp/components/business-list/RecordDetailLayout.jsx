@@ -1,6 +1,7 @@
 import React, { useCallback, useId, useLayoutEffect, useState } from 'react'
 import { CloseOutlined, DownOutlined, UpOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import SplitDivider, { useSplitWidth } from '@/common/components/layout/SplitDivider.jsx'
 import './recordDetailLayout.css'
 
@@ -35,7 +36,12 @@ export function useRecordDetailLayout(storageKey, minListWidth = 680) {
     for (const element of [root, toolbar, scroller]) {
       if (element) observer.observe(element)
     }
-    return () => observer.disconnect()
+    // 使用整页滚动时，只改变视口高度不会改变长列表的尺寸。
+    if (!scroller) window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      if (!scroller) window.removeEventListener('resize', measure)
+    }
   }, [root])
   const wide = width >= minListWidth + DETAIL_MIN + DIVIDER_WIDTH
   const size = useSplitWidth({
@@ -51,21 +57,9 @@ export function useRecordDetailLayout(storageKey, minListWidth = 680) {
 // 记录本身是查阅入口。复制、单选和链接仍由各自控件处理。
 export function recordDetailRow(layout, expanded, open) {
   return {
-    tabIndex: 0,
-    title: '单击或按 Enter 查看详情',
+    ...recordRowAction((row) => open(row), { popup: !layout.wide }),
     'aria-expanded': expanded,
     'aria-controls': expanded && layout.wide ? layout.id : undefined,
-    'aria-haspopup': layout.wide ? undefined : 'dialog',
-    onClick: (event) => {
-      if (event.target.closest('button, a, input, label, [role="button"], .ant-table-selection-column') ||
-        window.getSelection()?.toString()) return
-      open(event.currentTarget)
-    },
-    onKeyDown: (event) => {
-      if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return
-      event.preventDefault()
-      open(event.currentTarget)
-    },
   }
 }
 

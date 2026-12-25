@@ -47,7 +47,7 @@ export const TASK_BOARD_ROLE_OPTIONS = Object.freeze([
   { value: 'production', label: '生产' },
   { value: 'warehouse', label: '仓库' },
   { value: 'finance', label: '财务' },
-  { value: 'pmc', label: 'PMC' },
+  { value: 'pmc', label: getRoleDisplayName('pmc') },
   { value: 'quality', label: '品质' },
 ])
 

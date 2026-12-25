@@ -66,14 +66,21 @@ func (r *inventoryRepo) listInventoryBalances(ctx context.Context, filter biz.In
 		return out, 0, nil
 	}
 	predicates := inventoryBalancePredicates(filter, scope)
-	total, err := r.data.postgres.InventoryBalance.Query().Where(predicates...).Count(ctx)
+	var total int
+	var err error
+	if filter.QuantityFilter == "" {
+		total, err = r.data.postgres.InventoryBalance.Query().Where(predicates...).Count(ctx)
+	} else {
+		countSQL, countArgs := inventoryBalanceListPageSQL(ctx, r.data.sqlDialect, filter, predicates, true)
+		err = r.data.sqldb.QueryRowContext(ctx, countSQL, countArgs...).Scan(&total)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
 	if total <= filter.Offset {
 		return out, total, nil
 	}
-	query, args := inventoryBalanceListPageSQL(ctx, r.data.sqlDialect, filter, predicates)
+	query, args := inventoryBalanceListPageSQL(ctx, r.data.sqlDialect, filter, predicates, false)
 	rows, err := r.data.sqldb.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, err
@@ -103,7 +110,7 @@ func materialIssuableQuantitySQL(quantity, lotStatus string) string {
 	return "CASE WHEN " + lotStatus + "='ACTIVE' THEN " + quantity + " ELSE 0 END"
 }
 
-func inventoryBalanceListPageSQL(ctx context.Context, dialectName string, filter biz.InventoryBalanceFilter, predicates []predicate.InventoryBalance) (string, []any) {
+func inventoryBalanceListPageSQL(ctx context.Context, dialectName string, filter biz.InventoryBalanceFilter, predicates []predicate.InventoryBalance, countOnly bool) (string, []any) {
 	if dialectName == "" {
 		dialectName = dialect.Postgres
 	}
@@ -193,14 +200,14 @@ func inventoryBalanceListPageSQL(ctx context.Context, dialectName string, filter
 	orderPage := " ORDER BY " + order + page
 	stockPage, availablePage, finalPage := "", "", ""
 	switch {
-	case needsReadiness:
+	case needsReadiness || filter.QuantityFilter != "":
 		finalPage = page
 	case needsReservations:
 		availablePage = orderPage
 	default:
 		stockPage = orderPage
 	}
-	return `WITH scoped AS (` + candidateSQL + `), stock AS (
+	prefix := `WITH scoped AS (` + candidateSQL + `), stock AS (
  SELECT scoped.*,
  CASE WHEN subject_type='MATERIAL' THEN ` + materialIssuableQuantitySQL("quantity", "lot_status") + ` END AS issuable_quantity,
  CASE WHEN lot_status<>'ACTIVE' THEN quantity ELSE 0 END AS restricted_quantity,
@@ -230,8 +237,34 @@ func inventoryBalanceListPageSQL(ctx context.Context, dialectName string, filter
  CASE WHEN lot_status='ACTIVE' AND available_quantity>pending_inspection_quantity+pending_packaging_quantity
  THEN available_quantity-pending_inspection_quantity-pending_packaging_quantity ELSE 0 END END AS ready_to_ship_quantity
  FROM balance_readiness
- ) SELECT id,subject_type,subject_id,product_sku_id,warehouse_id,lot_id,unit_id,quantity,updated_at,stock_category,lot_status,
+ )`
+	var where string
+	if filter.QuantityFilter != "" {
+		// Filter the computed balance, before slicing the page. The column is an enumerated quantity, never request SQL.
+		var field string
+		switch filter.QuantityFilter {
+		case biz.InventorySortRestricted:
+			field = "restricted_quantity"
+		case biz.InventorySortReadyToShip:
+			field = "ready_to_ship_quantity"
+		case biz.InventorySortIssuable:
+			field = "issuable_quantity"
+		case biz.InventorySortPendingInspection:
+			field = "pending_inspection_quantity"
+		case biz.InventorySortPendingPackaging:
+			field = "pending_packaging_quantity"
+		case biz.InventorySortReserved:
+			field = "active_reserved_quantity"
+		default:
+			return "SELECT 0", nil
+		}
+		where = " WHERE " + field + " > 0 OR invalid_source<>0"
+	}
+	if countOnly {
+		return prefix + " SELECT COUNT(*) FROM ranked" + where, args[:len(args)-2]
+	}
+	return prefix + ` SELECT id,subject_type,subject_id,product_sku_id,warehouse_id,lot_id,unit_id,quantity,updated_at,stock_category,lot_status,
  active_reserved_quantity,available_quantity,COALESCE(issuable_quantity,0),restricted_quantity,
  COALESCE(pending_inspection_quantity,0),COALESCE(pending_packaging_quantity,0),COALESCE(ready_to_ship_quantity,0),invalid_source
- FROM ranked ORDER BY ` + order + finalPage, args
+ FROM ranked` + where + " ORDER BY " + order + finalPage, args
 }

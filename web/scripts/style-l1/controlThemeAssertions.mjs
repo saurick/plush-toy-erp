@@ -31,7 +31,7 @@ async function readAnchoredOverlays(page, stage, directory, label) {
     const css = getComputedStyle(node)
     return { color: css.color, background: css.backgroundColor, border: css.border, shadow: css.boxShadow }
   })
-  await directory.getByRole('button', { name: '分栏内查看附件', exact: true }).click()
+  await directory.getByRole('button', { name: '详情分栏', exact: true }).click()
   await stage.getByRole('button', { name: '打开上下文面板', exact: true }).hover()
   const tooltip = stage.getByRole('tooltip', { name: '单击查看已有摘要，不离开当前页面', exact: true })
   await tooltip.waitFor()
@@ -46,7 +46,7 @@ async function readAnchoredOverlays(page, stage, directory, label) {
   await page.mouse.move(0, 0)
   await tooltip.waitFor({ state: 'hidden' })
 
-  await directory.getByRole('button', { name: /^筛选与搜索/u }).click()
+  await directory.getByRole('button', { name: /^搜索与筛选联动/u }).click()
   const trigger = stage.getByRole('button', { name: /^筛选/u })
   await trigger.focus()
   await trigger.press('Enter')
@@ -108,7 +108,7 @@ async function readPreviewPortals(page, stage, directory, label) {
 
   await choose('详情分栏')
   const drawerTrigger = await open('打开上下文面板')
-  const drawer = page.getByRole('dialog', { name: '采购单上下文摘要', exact: true })
+  const drawer = page.getByRole('dialog', { name: '任务摘要', exact: true })
   await record('drawer', drawer, drawer.locator('p').first())
   await page.keyboard.press('Escape')
   await closed(drawer, drawerTrigger)
@@ -162,7 +162,7 @@ async function readPreviewPortals(page, stage, directory, label) {
 export async function assertControlPreviewThemeIsolation(page) {
   const stage = page.locator('.erp-control-library-stage')
   const directory = page.getByRole('navigation', { name: '组件设计目录' })
-  for (const name of ['弹窗与抽屉', '操作与反馈', '组合样例']) {
+  for (const name of ['弹窗与详情分栏', '操作与反馈', '页面布局与组合']) {
     await directory.getByRole('region', { name, exact: true }).waitFor()
   }
   const snapshots = new Map()
@@ -186,7 +186,9 @@ export async function assertControlPreviewThemeIsolation(page) {
       const hovered = await paint(button)
       assertReadableOnBackground(hovered.color, hovered.background, `样例主按钮 hover ${rootMode}/${localMode}`)
 
-      await directory.getByRole('button', { name: /^基础输入/u }).click()
+      await directory.getByRole('button', { name: '单行输入', exact: true }).click()
+      await stage.getByText('多字段录入', { exact: true }).click()
+      await stage.getByRole('combobox', { name: '产品类别', exact: true }).waitFor()
       const input = stage.getByRole('textbox', { name: '产品名称', exact: true })
       await input.fill('局部主题切换后的长名称')
       const inputPaint = await paint(input)
@@ -213,7 +215,7 @@ export async function assertControlPreviewThemeIsolation(page) {
         assert.deepEqual(result, snapshots.get(localMode), `局部 ${localMode} 主题不应受外层主题或往返切换污染`)
       } else snapshots.set(localMode, result)
       assert.equal(await page.evaluate(() => document.documentElement.dataset.erpTheme), rootMode)
-      assert.equal(await page.evaluate((key) => localStorage.getItem(key), WORKBENCH_APPEARANCE_STORAGE_KEY), rootPreference, '局部预览不写入工作台偏好')
+      assert.equal(await page.evaluate((key) => localStorage.getItem(key), WORKBENCH_APPEARANCE_STORAGE_KEY), rootPreference, '局部预览不写入控制台偏好')
       evidence.push({ rootMode, localMode, ...result })
     }
   }

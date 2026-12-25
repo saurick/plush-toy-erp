@@ -39,6 +39,7 @@ type rpcParameterCondition struct {
 }
 type rpcSourceInspection struct {
 	Entry           rpcSourceRef     `json:"entry"`
+	Sequence        *rpcCallSequence `json:"sequence,omitempty"`
 	Parameters      []rpcSourceField `json:"parameters"`
 	Response        []rpcSourceField `json:"response"`
 	EmptyParameters bool             `json:"emptyParameters"`

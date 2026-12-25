@@ -16,7 +16,7 @@ async function main() {
     projectRoot, apiOrigin, frontendOnly: true, viteArgs: [WORKBENCH_VITE_CONFIG],
   })
   await stopWebInstance(port, webRoot, { workbench: true })
-  process.stdout.write(`工作台 http://127.0.0.1:${port}/__dev\n`)
+  process.stdout.write(`控制台 http://127.0.0.1:${port}/__dev\n`)
   process.exitCode = await runManagedVite(
     [],
     { apiOrigin, frontendOnly: true },

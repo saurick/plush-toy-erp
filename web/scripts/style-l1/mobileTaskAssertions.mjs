@@ -2205,7 +2205,7 @@ export function createMobileTaskAssertions(deps) {
 
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const reducedMotionMetrics = await page.evaluate(() => {
-      const block = document.querySelector('.mobile-role-skeleton__row > .erp-task-card__content')
+      const block = document.querySelector('.mobile-role-skeleton__row > .erp-business-card__content')
       const style =
         block instanceof HTMLElement ? window.getComputedStyle(block) : null
       return {
@@ -2660,7 +2660,7 @@ export function createMobileTaskAssertions(deps) {
     assert.equal(
       metrics.navButtonCount,
       3,
-      `${scenarioName} 无进度权限时底部导航应为工作台、任务管理、我的三项: ${JSON.stringify(metrics)}`
+      `${scenarioName} 无进度权限时底部导航应为工作概览、任务管理、我的三项: ${JSON.stringify(metrics)}`
     )
     assert(
       String(metrics.navClassName).includes('erp-sliding-tab-list') &&

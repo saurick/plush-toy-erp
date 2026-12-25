@@ -1,0 +1,29 @@
+diff --git a/modules/export/writeXlsxFileBrowser.js b/modules/export/writeXlsxFileBrowser.js
+--- a/modules/export/writeXlsxFileBrowser.js
++++ b/modules/export/writeXlsxFileBrowser.js
+@@ -5,3 +5,3 @@
+ // import { generateXlsxFileSync } from './writeXlsxFileUniversal.js'
+-import { generateXlsxFileAsync } from './writeXlsxFileUniversal.js';
++import { generateXlsxFileAsync, generateXlsxFileSync } from './writeXlsxFileUniversal.js';
+ import convertFileContentToUint8Array from './convertFileContentToUint8ArrayBrowser.js';
+@@ -24,2 +24,5 @@
+   return {
++    toBlobWithSyncZip: function toBlobWithSyncZip() {
++      return generateXlsxFileSync(arg1, arg2, arg3, convertFileContentToUint8Array);
++    },
+     toBlob: function toBlob() {
+diff --git a/commonjs/export/writeXlsxFileBrowser.js b/commonjs/export/writeXlsxFileBrowser.js
+--- a/commonjs/export/writeXlsxFileBrowser.js
++++ b/commonjs/export/writeXlsxFileBrowser.js
+@@ -31,2 +31,5 @@
+   return {
++    toBlobWithSyncZip: function toBlobWithSyncZip() {
++      return (0, _writeXlsxFileUniversal.generateXlsxFileSync)(arg1, arg2, arg3, _convertFileContentToUint8ArrayBrowser["default"]);
++    },
+     toBlob: function toBlob() {
+diff --git a/browser/ReturnType.d.ts b/browser/ReturnType.d.ts
+--- a/browser/ReturnType.d.ts
++++ b/browser/ReturnType.d.ts
+@@ -1 +1,2 @@
+ export interface ReturnType {
++	toBlobWithSyncZip: () => Promise<Blob>

@@ -1,5 +1,6 @@
 import React, { forwardRef, useLayoutEffect, useState } from 'react'
 import { ConfigProvider, Grid, Input } from 'antd'
+import { useBusinessLineEditor } from './BusinessLineEditor.jsx'
 
 const countCharacters = (value) => [...value].length
 const clipCharacters = (value, { max }) => [...value].slice(0, max).join('')
@@ -8,12 +9,13 @@ const clipCharacters = (value, { max }) => [...value].slice(0, max).join('')
 // 密集明细可用浏览器原生增高，避免逐键强制整表布局。不支持时沿用 Ant Design 测量。
 const BusinessTextArea = forwardRef(
   (
-    { minRows = 2, nativeAutoSize = false, className = '', style, styles, showCount, disabled, readOnly, maxLength, count, ...props },
+    { minRows = 2, nativeAutoSize, className = '', style, styles, showCount, disabled, readOnly, maxLength, count, ...props },
     ref
   ) => {
     const { componentDisabled } = ConfigProvider.useConfig()
     const screens = Grid.useBreakpoint()
-    const growWithContent = nativeAutoSize && globalThis.CSS?.supports?.('field-sizing', 'content')
+    const editor = useBusinessLineEditor()
+    const growWithContent = (nativeAutoSize ?? Boolean(editor && !showCount && !props.allowClear)) && globalThis.CSS?.supports?.('field-sizing', 'content')
     const effectiveShowCount = showCount && !(disabled ?? componentDisabled) && !readOnly
     const counted = Boolean(effectiveShowCount)
     const [measuredFor, setMeasuredFor] = useState(() => ({ desktop: screens.md, placeholder: props.placeholder, counted }))

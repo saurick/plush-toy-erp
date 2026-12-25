@@ -1058,8 +1058,8 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
           type="warning"
           showIcon
           message="页面暂不可用"
-          description="请返回工作台或联系管理员。"
-          action={<Button onClick={() => navigate('/erp/dashboard')}>返回工作台</Button>}
+          description="请返回工作概览或联系管理员。"
+          action={<Button onClick={() => navigate('/erp/dashboard')}>返回工作概览</Button>}
         />
       </BusinessPageLayout>
     )

@@ -63,7 +63,7 @@ test('devHub: route and dev gate stay dev-only', () => {
   assert.equal(isDevHubEnabled({}), false)
 })
 
-test('工作台根入口直接进入业务梳理，文档默认打开阅读器', () => {
+test('控制台根入口直接进入业务梳理，文档默认打开阅读器', () => {
   const routes = readFileSync(new URL('../DevWorkbenchRoutes.jsx', import.meta.url), 'utf8')
   assert.match(routes, /<Route index element=\{<Navigate to=\{DEV_PRODUCT_ENGINEERING_ROUTE\} replace \/>\}/u)
   assert.equal(resolveDevWorkspaceTool('/__dev'), null)
@@ -71,6 +71,7 @@ test('工作台根入口直接进入业务梳理，文档默认打开阅读器',
 })
 
 test('devHub: every dev route exposes a distinct browser title', () => {
+  assert.equal(resolveDevPageTitle('/__dev', 'Plush Toy ERP'), '研发控制台 · Plush Toy ERP')
   assert.equal(
     resolveDevPageTitle('/__dev/product-core', 'Plush Toy ERP'),
     '需求变更 · Plush Toy ERP'
@@ -198,7 +199,7 @@ test('devHub: shared workspace navigation exposes four responsibility areas and 
   assert.equal(resolveDevWorkbenchAreaKey('/__dev/integration'), 'development-resources')
   assert.deepEqual(
     DEV_TESTING_NAV_ITEMS.map((item) => item.key),
-    ['overview', 'business-chain-audit', 'coverage', 'full-acceptance', 'pressure', 'server', 'archive', 'rules', 'source-cases', 'acceptance-matrix', 'data-coverage', 'data-records', 'guide', 'quality-gates'],
+    ['overview', 'consistency', 'business-chain-audit', 'coverage', 'full-acceptance', 'pressure', 'server', 'archive', 'rules', 'source-cases', 'acceptance-matrix', 'data-coverage', 'data-records', 'guide', 'quality-gates'],
     '测试工作区按原顺序提供独立路由和报告深链'
   )
   assert.equal(resolveDevWorkbenchAreaKey('/__dev/business-chain-audit'), 'quality')
@@ -251,7 +252,8 @@ test('workbench tools expose their primary views and resolve each registered dee
     ['交付核对', '客户配置', '版本与发布', '安全与恢复'],
   ])
   assert.equal(DEV_WORKSPACE_TOOLS.length, 16)
-  assert.equal(DEV_WORKSPACE_TOOLS.filter(({ views }) => views.length > 1).reduce((count, { views }) => count + views.length, 0), 46)
+  assert.equal(DEV_WORKSPACE_TOOLS.filter(({ views }) => views.length > 1).reduce((count, { views }) => count + views.length, 0), 50)
+  assert.equal(resolveDevWorkspaceTool('/__dev/business-rules', '?view=decisions&decision=fact.purchase_receipt').view.label, '决策规则')
   const changeTool = resolveDevWorkspaceTool('/__dev/product-core').tool
   assert.deepEqual(changeTool.views.map(({ label }) => label), ['需求变更'])
   assert.equal(resolveDevWorkspaceTool('/__dev/product-core', '?view=changes').tool, changeTool)
@@ -268,15 +270,19 @@ test('workbench tools expose their primary views and resolve each registered dee
     }
   }
   for (const [path, query, hash, owner, view] of [
+    ['/__dev/ui-design', '', '', '设计与组件', '组件样例'],
+    ['/__dev/ui-design', '?page=controls&control=navigation', '', '设计与组件', '组件样例'],
+    ['/__dev/ui-design', '?view=specification&page=mobile-tasks', '', '设计与组件', '设计规范'],
+    ['/__dev/ui-design', '?page=desktop', '', '设计与组件', '可交互设计'],
+    ['/__dev/ui-design', '?page=mobile-tasks', '', '设计与组件', '可交互设计'],
+    ['/__dev/ui-design', '?page=login', '', '设计与组件', '可交互设计'],
     ['/__dev/testing', '?view=coverage', '#coverage-browser', '用例与覆盖', '代码覆盖'],
     ['/__dev/testing', '?view=server&section=targets', '', '交付核对', '环境核验'],
     ['/__dev/testing', '?view=guide', '', '改动核对', '测试指引'],
     ['/__dev/testing', '?view=archive&batch=sample', '', '执行与证据', '执行记录'],
     ['/__dev/business-chain-audit/', '?batch=sample', '', '执行与证据', '链路实测'],
-    ['/__dev/status-flows', '?view=tracking&task_id=1', '', '建模工作台', '按单核对'],
-    ['/__dev/status-flows', '?view=runtime&task_id=1', '', '建模工作台', '按单核对'],
-    ['/__dev/status-flows', '?view=workflow&task_id=1', '', '建模工作台', '按单核对'],
     ['/__dev/status-flows', '?view=finance_records&finance_fact_id=9', '', '规则与事实', '财务记录'],
+    ['/__dev/task-handling', '?view=flow', '', '岗位与任务', '任务流'],
     ['/__dev/task-handling', '?role=warehouse&view=rules', '', '岗位与任务', '通用办理规则'],
     ['/__dev/docs', '?path=docs/design/可视化表达规范.md', '#visual-interaction', '文档与规范', '项目文档'],
     ['/__dev/visualization', '?figure=erp-layers', '', '文档与规范', '图例与专题图'],
@@ -311,26 +317,29 @@ test('workbench tools expose their primary views and resolve each registered dee
 test('quality navigation keeps each main view distinct and resolves existing evidence bookmarks', () => {
   const qualityTools = DEV_WORKSPACE_TOOLS.filter((item) => item.areaKey === DEV_WORKBENCH_AREA_KEYS.quality)
   assert.deepEqual(qualityTools.map(({ views }) => views.map(({ label }) => label)), [
-    ['本次验证', '风险与缺口', '测试指引'],
+    ['本次验证', '规则一致性', '风险与缺口', '接口变更', '门禁证据', '测试指引'],
     ['链路实测', '完整回归', '性能与对账', '执行记录'],
     ['业务用例', '业务覆盖', '代码覆盖', '验收要求'],
-    ['本机诊断', '门禁规则'],
+    ['门禁规则'],
   ])
   const links = [
     ['/__dev/quality', '?section=ci', '本次验证'],
+    ['/__dev/quality', '?view=consistency', '规则一致性'],
     ['/__dev/testing', '?view=coverage&coverage=gates&reportSource=snapshot', '验收要求'],
     ['/__dev/testing', '?view=source-cases&section=steps', '链路用例'],
     ['/__dev/testing', '?view=acceptance-matrix&coverageChain=purchase_to_inventory', '验收矩阵'],
-    ['/__dev/testing', '?view=closeout', '本机诊断'],
-    ['/__dev/quality-gates', '', '本机诊断'],
-    ['/__dev/quality-gates', '?view=server', '本机诊断'],
+    ['/__dev/testing', '?view=closeout', '门禁证据'],
+    ['/__dev/quality-gates', '', '门禁规则'],
+    ['/__dev/quality-gates', '?view=server', '门禁规则'],
     ['/__dev/quality-gates', '?view=gaps&range=staged', '风险与缺口'],
-    ['/__dev/quality-gates', '?view=governance&guide=review', '门禁规则'],
+    ['/__dev/quality-gates', '?view=governance&guide=flows', '门禁规则'],
   ]
   for (const [route, search, label] of links) {
     assert.equal(resolveDevWorkspaceTool(route, search)?.view.label, label, route + search)
   }
-  assert.equal(qualityTools.find(({ key }) => key === 'quality-gates').views.find(({ label }) => label === '本机诊断').search, '?view=run')
+  assert.equal(resolveDevWorkspaceTool('/__dev/quality-gates', '?view=run').primaryView.label, '执行记录')
+  assert.equal(resolveDevWorkspaceTool('/__dev/quality-gates', '?view=checks').tool.label, '改动核对')
+  assert.equal(qualityTools.find(({ key }) => key === 'quality-gates').search, '?view=governance')
 })
 
 test('交付页签按任务归组，迁移、回执和发布记录各自保留定位', () => {
@@ -338,7 +347,7 @@ test('交付页签按任务归组，迁移、回执和发布记录各自保留�
   assert.deepEqual(delivery.map(({ views }) => views.map(({ label }) => label)), [
     ['交付概览', '环境核验', '数据库迁移'],
     ['配置与差异', '校验与影响', '发布交接'],
-    ['候选资格', '版本与部署', '发布记录'],
+    ['候选资格', '版本与部署', '部署拓扑', '发布记录'],
     ['安全核验', '恢复演练', '备份记录'],
   ])
   for (const [url, owner, tab] of [
@@ -346,6 +355,7 @@ test('交付页签按任务归组，迁移、回执和发布记录各自保留�
     ['/__dev/database-migration?view=history', '交付核对', '数据库迁移'],
     ['/__dev/testing?view=server&section=targets', '交付核对', '环境核验'],
     ['/__dev/testing?view=server&section=browser', '改动核对', '本次验证'],
+    ['/__dev/version-center?view=topology', '版本与发布', '部署拓扑'],
     ['/__dev/version-center?view=history', '版本与发布', '发布记录'],
     ['/__dev/version-center?view=pipeline', '版本与发布', '版本与部署'],
     ['/__dev/testing?view=archive&section=receipts', '执行与证据', '执行记录'],
@@ -406,11 +416,16 @@ test('integration workbench views share the content selection and preserve link 
     ['?node=access', access],
     ['?view=unknown&node=access', access],
     ['?view=evidence&view=guide', inventory],
-    ['?view=changes&domain=purchase&page=2', inventory],
   ]) {
     assert.equal(resolveDevWorkspaceTool(route, search).view, view, search)
     assert.equal(devWorkspaceViewSearch(view, route, search), search, `active link: ${search}`)
   }
+  const changes = '?view=changes&domain=purchase&page=2&contractRange=staged&change=purchase.post_purchase_receipt'
+  const review = resolveDevWorkspaceTool(route, changes)
+  assert.equal(review.tool.key, 'quality')
+  assert.equal(review.primaryView.label, '接口变更')
+  assert.equal(devWorkspaceViewSearch(review.view, route, changes), changes)
+  assert.equal(devWorkspaceViewSearch(review.view, '/__dev/quality', '?format=table'), '?view=changes')
   const evidence = '?view=evidence&node=access&domain=purchase&page=2&rpc=purchase.post_purchase_receipt'
   const inventorySearch = devWorkspaceViewSearch(inventory, route, evidence)
   assert.equal(inventorySearch, '?node=access&domain=purchase&page=2&rpc=purchase.post_purchase_receipt&view=inventory&access=evidence')
@@ -472,12 +487,12 @@ test('devHub: dev pages share the backend-style workspace shell', () => {
   const documents = readFileSync(new URL('../components/DevWorkspaceDocuments.jsx', import.meta.url), 'utf8')
   const report = readFileSync(new URL('../pages/DevBusinessChainAuditPage.jsx', import.meta.url), 'utf8')
   const documentGroup = routes.match(/<Route element=\{<DevWorkspaceDocuments \/>\}>([\s\S]*?)<\/Route>/u)
-  assert(documentGroup, '文档工作台由同一个父路由提供页面框架')
+  assert(documentGroup, '控制台项目文档由同一个父路由提供页面框架')
   const documentRoutes = [...documentGroup[1].matchAll(/path="([\w-]+)"/gu)].map(([, route]) => route)
   assert.deepEqual(documentRoutes.sort(), ['docs', 'project-skills', 'visualization'])
   assert.match(documents, /erp-dev-workspace-page[\s\S]*?<DevPageNav[\s\S]*?<DevPageHeader[\s\S]*?<Outlet/u)
   assert.match(routes, /<Route element=\{<DevTestingPage \/>\}>\s*<Route path="quality" element=\{null\} \/>\s*<Route path="testing" element=\{null\} \/>\s*<Route path="business-chain-audit" element=\{<DevBusinessChainAuditPage \/>\} \/>\s*<\/Route>/u)
-  assert.doesNotMatch(report, /erp-dev-workspace-page|<DevPageNav/u, '链路报告复用测试执行布局，不能嵌套侧栏或工作台根节点')
+  assert.doesNotMatch(report, /erp-dev-workspace-page|<DevPageNav/u, '链路报告复用测试执行布局，不能嵌套侧栏或控制台根节点')
 })
 
 test('devHub: delivery overview owns the local, demo, test, and isolated evidence comparison', () => {
@@ -577,7 +592,7 @@ test('devHub: lists existing dev-only entry routes without backend assumptions',
   )
   assert.equal(productCoreItem?.title, '需求变更 / Requirement Changes')
   assert.equal(productCoreItem?.source, 'web/dev-server/README.md')
-  assert.match(productCoreItem?.truthSource || '', /工作台专用数据库/u)
+  assert.match(productCoreItem?.truthSource || '', /控制台专用数据库/u)
   assert.match(
     productCoreItem?.guardrails?.join(' ') || '',
     /不等于发布或验收/u

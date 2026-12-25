@@ -1,7 +1,8 @@
 import React from 'react'
-import { Button } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { BpmnFlow } from './TaskSwimlanes.jsx'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
-import FilterSelect from '@/common/components/select/FilterSelect'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker'
 import { getFulfillmentStageCopy } from '../../config/devFulfillmentPresentation.mjs'
 
 export default function FulfillmentExceptionDetails({
@@ -48,21 +49,19 @@ export default function FulfillmentExceptionDetails({
       <div className="erp-dev-fulfillment-guide__exception-toolbar">
         <h4 ref={titleRef} tabIndex={-1}>{plan?.label || '处理方案'}</h4>
         {plan && guide.plans.length > 1 ? (
-          <Button onClick={() => showPlan(null)}>查看全部方案</Button>
+          <ToolbarButton onClick={() => showPlan(null)}>查看全部方案</ToolbarButton>
         ) : null}
         {plan && origins.length > 1 ? (
-          <FilterSelect
+          <FixedFilterPicker
             className="erp-dev-fulfillment-guide__exception-select"
             label="发生环节"
-            placeholder="选择发生环节"
+            emptyLabel="未指定环节"
             value={origin?.stage}
             onChange={onSelectOrigin}
             options={origins.map((step) => ({
               value: step.stage,
               label: getFulfillmentStageCopy(step).label,
             }))}
-            showSearch={false}
-            virtual={false}
           />
         ) : null}
       </div>
@@ -71,13 +70,20 @@ export default function FulfillmentExceptionDetails({
         data-exception-handling={plan ? '' : undefined}
         data-exception-plan={plan?.key}
       >
-        <BusinessFlowDiagram
+        {plan ? <BpmnFlow
+          stage={guide.key}
+          flow={flow}
+          label={`${guide.label}流程图`}
+          selectedKey={selected?.key}
+          onSelect={selectNode}
+        /> : <BusinessFlowDiagram
+          notation="flowchart"
           flow={flow}
           label={`${guide.label}流程图`}
           selectedKey={selected?.key ?? 'source'}
           onSelect={selectNode}
-          legend={plan ? '橙色标出异常入口和异常结束，回接按箭头文字办理。' : '点选方案查看办理路径。'}
-        />
+          legend="点选方案查看办理路径。"
+        />}
       </div>
       {selected ? (
         <div
@@ -88,13 +94,12 @@ export default function FulfillmentExceptionDetails({
           <strong>{selected.label}</strong>
           <p>{selected.result || selected.condition}</p>
           {selected.stage ? (
-            <Button
-              type="link"
+            <ToolbarButton
               size="small"
               onClick={() => onSelectStage(selected.stage)}
             >
               查看该环节
-            </Button>
+            </ToolbarButton>
           ) : null}
         </div>
       ) : (

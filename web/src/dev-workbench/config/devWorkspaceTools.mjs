@@ -1,7 +1,6 @@
 import {
   DEV_BUSINESS_RULES_ROUTE,
   DEV_DEVELOPMENT_RESOURCES_ROUTE,
-  DEV_FLOW_MODEL_DEFAULT_CHAIN,
   DEV_INTEGRATION_TITLE,
   DEV_PRODUCT_ENGINEERING_ROUTE,
   DEV_QUALITY_GATES_ROUTE,
@@ -45,10 +44,25 @@ function tool(key, areaKey, label, description, views, subviews = []) {
 }
 
 export const DEV_TASK_HANDLING_PANELS = {
+  flow: { tabId: 'dev-task-handling-tab-flow', panelId: 'dev-task-handling-panel-flow' },
   list: { tabId: 'dev-task-handling-tab-list', panelId: 'dev-task-handling-panel-list' },
 }
 
-export const DEV_PERMISSION_ACCESS_VIEWS = ['menu', 'mobile', 'access', 'graph']
+export const DEV_PERMISSION_ACCESS_VIEWS = ['menu', 'mobile', 'access', 'review', 'graph']
+
+export const DEV_UI_DESIGN_VIEWS = [
+  { value: 'samples', ...view('ui-design', '组件样例') },
+  { value: 'specification', ...view('ui-design', '设计规范', '?view=specification') },
+  { value: 'preview', ...view('ui-design', '可交互设计', '?view=preview') },
+]
+
+export function resolveDevUIDesignView(params) {
+  const requested = params.get('view')
+  if (requested === 'specification' || requested === 'rationale') return requested
+  const page = params.get('page')
+  if (page === 'controls') return 'samples'
+  return page || params.get('erp') || requested === 'preview' ? 'preview' : 'samples'
+}
 
 export const DEV_QUALITY_GAPS_VIEW = { ...view('quality-gates', '风险与缺口', '?view=gaps'), keywords: ['改动缺口'] }
 
@@ -56,17 +70,16 @@ export const DEV_WORKSPACE_TOOLS = [
   tool('product-core', areas.productEngineering, '需求变更', '登记需求、追溯决定版本和影响范围', [
     view('product-core', '需求变更'),
   ]),
-  tool('flow-explorer', areas.productEngineering, '建模工作台', '查找和复用已登记节点，组合路径并核对规则、配置与测试', [
+  tool('flow-explorer', areas.productEngineering, '建模工作台', '查节点定义、链路交接、业务场景与订单履约', [
     { ...view('flow-explorer', '业务地图'), keywords: ['流程探索'] },
   ], [
-    subview('业务地图', 'status-flows', '按单核对', '?view=tracking'),
     subview('业务地图', 'status-flows', '订单履约'),
     subview('业务地图', 'flow-explorer', '标准节点库', '?library=all'),
-    subview('业务地图', 'flow-explorer', '组合与核验', `?model=${DEV_FLOW_MODEL_DEFAULT_CHAIN}`),
   ]),
-  tool('business-rules', areas.productEngineering, '规则与事实', '查正式流程、状态变化、业务事实与财务口径', [
+  tool('business-rules', areas.productEngineering, '规则与事实', '查办理条件、正式流程、状态变化、业务事实与财务口径', [
     view('business-rules', '状态流转'),
     view('business-rules', '审批流程', '?view=processes'),
+    view('business-rules', '决策规则', '?view=decisions'),
     view('business-rules', '业务事实', '?view=facts'),
     view('business-rules', '财务口径', '?view=finance_rules'),
   ], [
@@ -74,6 +87,7 @@ export const DEV_WORKSPACE_TOOLS = [
   ]),
   tool('task-handling', areas.productEngineering, '岗位与任务', '查谁负责、设备能做什么、实际可见菜单与权限', [
     { ...view('task-handling', '任务清单'), ...DEV_TASK_HANDLING_PANELS.list },
+    { ...view('task-handling', '任务流', '?view=flow'), ...DEV_TASK_HANDLING_PANELS.flow },
     view('permission-relationships', '岗位职责'),
     view('permission-relationships', '有效权限', '?tab=menu'),
   ], [
@@ -94,11 +108,7 @@ export const DEV_WORKSPACE_TOOLS = [
     ]),
     search: '',
   },
-  tool('ui-design', areas.developmentResources, '设计与组件', '查看交互稿、组件样例、设计说明和设计依据', [
-    view('ui-design', '可交互设计'),
-    view('ui-design', '组件样例', '?page=controls'),
-    view('ui-design', '设计规范', '?view=specification'),
-  ], [
+  tool('ui-design', areas.developmentResources, '设计与组件', '查看组件样例、设计说明、设计依据和交互稿', DEV_UI_DESIGN_VIEWS, [
     subview('设计规范', 'ui-design', '设计依据', '?view=rationale'),
   ]),
   tool('docs', areas.developmentResources, '文档与规范', '查项目文档、Skill、Agent 分工和图例', [
@@ -108,15 +118,19 @@ export const DEV_WORKSPACE_TOOLS = [
   ]),
   tool('quality', areas.quality, '改动核对', '核对工作区改动、验证结果和缺失证据', [
     { ...view('quality', '本次验证'), keywords: ['验证概览', '最近验证', '质量验证'] },
+    view('consistency', '规则一致性'),
     DEV_QUALITY_GAPS_VIEW,
+    view('integration', '接口变更', '?view=changes'),
+    view('quality-gates', '门禁证据', '?view=checks', ['closeout']),
     view('guide', '测试指引'),
   ]),
   tool('execution', areas.quality, '执行与证据', '按批次核对实测、回归与数据准备记录', [
     view('business-chain-audit', '链路实测'),
     view('full-acceptance', '完整回归'),
     view('pressure', '性能与对账'),
-    view('archive', '执行记录'),
+    { ...view('archive', '执行记录', '?view=archive&section=batches'), headerAction: '查记录', keywords: ['旧版归档', '历史目录', '查记录'] },
   ], [
+    { ...subview('执行记录', 'quality-gates', '诊断记录', '?view=run'), keywords: ['本机诊断', '诊断回执'] },
     { ...subview('执行记录', 'data-records', '数据准备记录'), keywords: ['测试数据', '造数记录'] },
   ]),
   tool('coverage', areas.quality, '用例与覆盖', '按业务规则和链路定位未通过、缺证与验收要求', [
@@ -129,8 +143,7 @@ export const DEV_WORKSPACE_TOOLS = [
     subview('验收要求', 'acceptance-matrix', '验收矩阵'),
     { ...subview('验收要求', 'data-coverage', '样本覆盖'), keywords: ['测试数据', '覆盖范围'] },
   ]),
-  tool('quality-gates', areas.quality, '质量门禁', '查本机诊断、门禁规则和 Git 收口条件', [
-    { ...view('quality-gates', '本机诊断', '?view=run', ['closeout']), keywords: ['门禁检查'] },
+  tool('quality-gates', areas.quality, '质量门禁', '查门禁定义、Hook 触发条件和执行流程', [
     view('quality-gates', '门禁规则', '?view=governance'),
   ]),
   tool('delivery', areas.delivery, '交付核对', '按环境核对配置、运行版本、发布和恢复证据', [
@@ -146,6 +159,7 @@ export const DEV_WORKSPACE_TOOLS = [
   tool('version-center', areas.delivery, '版本与发布', '核对候选资格、部署条件和操作回执', [
     { ...view('version-center', '候选资格', '?view=overview'), keywords: ['候选版本资格', '发布核验'] },
     view('version-center', '版本与部署'),
+    view('version-center', '部署拓扑', '?view=topology'),
     view('version-center', '发布记录', '?view=history'),
   ], [
     subview('候选资格', 'version-guide', '发布指引'),
@@ -183,11 +197,10 @@ export function resolveDevWorkspaceTool(pathname, search = '', hash = '') {
   if (route === DEV_PRODUCT_ENGINEERING_ROUTE && requestedView === 'relationships') route = DEV_DEVELOPMENT_RESOURCES_ROUTE
   if ([DEV_STATUS_FLOWS_ROUTE, DEV_BUSINESS_RULES_ROUTE].includes(route) && Object.hasOwn(DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS, requestedView)) {
     route = resolveDevFlowViewRoute(requestedView)
-    if (['workflow', 'runtime'].includes(requestedView)) params.set('view', 'tracking')
   }
   let sourceKey = routeEntries.get(route)
-  if (route === DEV_QUALITY_GATES_ROUTE && !['governance', 'gaps'].includes(requestedView)) {
-    params.set('view', 'run')
+  if (route === DEV_QUALITY_GATES_ROUTE && !['run', 'checks', 'gaps'].includes(requestedView)) {
+    params.set('view', 'governance')
   }
   if (route === DEV_QUALITY_ROUTE || route === DEV_TESTING_ROUTE) {
     const report = resolveDevTestingNavKey(route, search, hash)
@@ -199,7 +212,7 @@ export function resolveDevWorkspaceTool(pathname, search = '', hash = '') {
       params.set('coverage', 'acceptance')
     }
   }
-  if (sourceKey === 'ui-design' && ['specification', 'rationale'].includes(requestedView)) params.delete('page')
+  if (sourceKey === 'ui-design') params.set('view', resolveDevUIDesignView(params))
   if (sourceKey === 'development-resources' && requestedView === 'relationships') {
     sourceKey = 'integration'
     params.set('view', 'architecture')

@@ -158,7 +158,7 @@ test('trial demo account real browser report separates auth and legal acknowledg
     pagePerformance: [
       {
         username: 'demo_sales',
-        label: '工作台',
+        label: '工作概览',
         path: '/erp/dashboard',
         elapsedMs: 120,
         rpcRequestCount: 1,
@@ -186,7 +186,7 @@ test('page performance summary keeps latency, semantic duplicate, abort, and fai
   const summary = summarizePagePerformance([
     {
       username: 'demo_sales',
-      label: '工作台',
+      label: '工作概览',
       path: '/erp/dashboard',
       elapsedMs: 100,
       rpcRequestCount: 1,
@@ -420,7 +420,7 @@ test('trial demo account browser smoke CLI input template is no-write', () => {
     (account) => account.username === 'demo_admin'
   )
   assert.deepEqual(adminPlan.visibleExpectedMenus, ['权限管理', '系统操作记录'])
-  assert.match(adminPlan.forbiddenMenus.join('\n'), /工作台/u)
+  assert.match(adminPlan.forbiddenMenus.join('\n'), /工作概览/u)
   assert(
     template.desktopAccounts
       .find((account) => account.username === 'demo_boss')
@@ -450,7 +450,7 @@ test('trial demo account browser smoke CLI input template is no-write', () => {
     (account) => account.username === 'demo_engineering'
   )
   assert.deepEqual(engineeringPlan.visibleExpectedMenus, [
-    '工作台',
+    '工作概览',
     '销售订单',
     '产品档案',
     '材料档案',

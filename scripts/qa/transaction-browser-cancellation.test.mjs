@@ -47,6 +47,7 @@ test('purchase source reads require matched active cancellation evidence; relate
     ['purchase', 'list_purchase_returns'],
     ['purchase', 'list_purchase_rejection_dispositions'],
     ['quality', 'list_quality_inspections'],
+    ['quality', 'list_quality_worklist'],
     ['quality', 'get_quality_inspection'],
     ['operational_fact', 'get_shipment'],
   ]) {

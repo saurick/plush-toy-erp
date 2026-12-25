@@ -89,7 +89,7 @@ export function createFinishedGoodsDeliveryScenarios({
         } finally {
           release()
         }
-        await expectText(page, '财务审批已提交；成品质检仍由品质检验单独判定')
+        await expectText(page, '财务审批已提交，放行后请确认实际发货')
         await page.screenshot({
           path: path.resolve(
             outputDir,

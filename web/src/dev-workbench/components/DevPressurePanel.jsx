@@ -2,21 +2,22 @@ import React, { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
   Alert,
-  Button,
   Skeleton,
   Tag,
   Typography,
 } from 'antd'
-import {
-  ReloadOutlined,
-} from '@ant-design/icons'
+import { DiagramHeading } from '@/common/components/diagram/DiagramNotationHelp.jsx'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import Segmented from '@/common/components/navigation/SlidingSegmented'
+import { DevPageRefresh } from './DevPageHeader.jsx'
 import { useDevTestingReading, useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
 import DevTestingDetails from './DevTestingDetails.jsx'
 import DevTestingEnvironment from './DevTestingEnvironment.jsx'
-import { WorkbenchExecutionTrack, WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
+import { WorkbenchExecutionTrack, WorkbenchFacts, WorkbenchSection, WorkbenchSurface, WorkbenchToolbar } from './WorkbenchPattern.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
+import DevLineEntryPressure from './DevLineEntryPressure.jsx'
 import DevPressureDataset from './DevPressureDataset.jsx'
 import {
   DEV_PRESSURE_CHECKS,
@@ -48,7 +49,7 @@ function Metric({ label, value, unit, note }) {
       <strong>
         {value} <small>{unit}</small>
       </strong>
-      <small>{note}</small>
+      {note ? <small>{note}</small> : null}
     </article>
   )
 }
@@ -70,7 +71,7 @@ function StageChart({ levels }) {
   )
   return (
     <section className="erp-dev-pressure-section" aria-label="各阶段有效吞吐">
-      <Title level={3}>各阶段有效吞吐</Title>
+      <DiagramHeading title="各阶段有效吞吐" notation="bars" section />
       <p className="erp-dev-pressure-note">
         蓝色为混合操作，绿色为实际 API；两种计数分别比较，单位为成功次数 / 秒。
       </p>
@@ -122,7 +123,7 @@ function StageChart({ levels }) {
         ))}
       </div>
       {reading ? (
-        <WorkbenchToolbar tools={<Button size="small" onClick={() => setReading(null)}>关闭阶段读数</Button>}>
+        <WorkbenchToolbar tools={<ToolbarButton onClick={() => setReading(null)}>关闭阶段读数</ToolbarButton>}>
           <p role="status">
             {DEV_PRESSURE_LEVELS[reading.level.key]} · {reading.label} · {format(reading.level[reading.key].successfulRps, 2)} 次 / 秒，
             p95 {format(reading.level[reading.key].p95Ms, 1)} ms，p99 {format(reading.level[reading.key].p99Ms, 1)} ms
@@ -180,9 +181,9 @@ function MethodLatency({ level }) {
   )
   return (
     <section className="erp-dev-pressure-section" aria-label="主段方法延迟">
-      <Title level={3}>主段方法延迟</Title>
+      <DiagramHeading title="主段方法延迟" notation="bars" section />
       <p className="erp-dev-pressure-note">
-        单次 API：p95 ≤ {format(level.limits.p95Ms)} ms，p99 ≤{' '}
+        按 p95 从高到低。单次 API：p95 ≤ {format(level.limits.p95Ms)} ms，p99 ≤{' '}
         {format(level.limits.p99Ms)} ms，每方法至少{' '}
         {format(level.limits.minMethodSamples)} 个成功样本。蓝色 p95，绿色 p99。
       </p>
@@ -202,7 +203,7 @@ function MethodLatency({ level }) {
             </tr>
           </thead>
           <tbody>
-            {level.methods.map((method) => (
+            {level.methods.toSorted((a, b) => (b.p95Ms ?? -1) - (a.p95Ms ?? -1)).map((method) => (
               <tr key={method.name}>
                 <th scope="row">
                   <code>{method.name}</code>
@@ -359,32 +360,34 @@ function PressureReportDetails({ report, reports, part }) {
           ) : (
             <Empty description="该次尚无业务负载读数" />
           )}
-          <div className="erp-dev-pressure-metrics">
-            <Metric
-              label="主段混合操作吞吐"
-              value={format(main?.operations.successfulRps, 2)}
-              unit="次 / 秒"
-              note="查询或一次完整办理各算一次操作"
-            />
-            <Metric
-              label="主段实际 API 吞吐"
-              value={format(main?.rpc.successfulRps, 2)}
-              unit="次 / 秒"
-              note="一次完整办理会发出多次 API"
-            />
-            <Metric
-              label="主段完整业务流程"
-              value={format(main?.completedBusinessFlows)}
-              unit="条"
-              note={`流程 p95 ${format(main?.flows.successes ? main.flows.p95Ms : null)} ms / p99 ${format(main?.flows.successes ? main.flows.p99Ms : null)} ms`}
-            />
-            <Metric
-              label="各方法最高 API 延迟"
-              value={format(maxP95)}
-              unit="ms · p95"
-              note={`最高 p99 ${format(maxP99)} ms；门限针对单次 API`}
-            />
-          </div>
+          {main ? (
+            <div className="erp-dev-pressure-metrics">
+              <Metric
+                label="主段混合操作吞吐"
+                value={format(main?.operations.successfulRps, 2)}
+                unit="次 / 秒"
+                note="查询或一次完整办理各算一次操作"
+              />
+              <Metric
+                label="主段实际 API 吞吐"
+                value={format(main?.rpc.successfulRps, 2)}
+                unit="次 / 秒"
+                note="一次完整办理会发出多次 API"
+              />
+              <Metric
+                label="主段完整业务流程"
+                value={format(main?.completedBusinessFlows)}
+                unit="条"
+                note={`流程 p95 ${format(main?.flows.successes ? main.flows.p95Ms : null)} ms / p99 ${format(main?.flows.successes ? main.flows.p99Ms : null)} ms`}
+              />
+              <Metric
+                label="各方法最高 API 延迟"
+                value={format(maxP95)}
+                unit="ms · p95"
+                note={`最高 p99 ${format(maxP99)} ms；门限针对单次 API`}
+              />
+            </div>
+          ) : null}
           <MethodLatency level={main} />
         </>
       ) : null}
@@ -417,6 +420,7 @@ function PressureReportDetails({ report, reports, part }) {
                       <th>核对项</th>
                       <th>负载前</th>
                       <th>负载后</th>
+                      <th>净变化</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -425,6 +429,7 @@ function PressureReportDetails({ report, reports, part }) {
                         <th scope="row">{label}</th>
                         <td>{format(report.database.before[key])}</td>
                         <td>{format(report.database.after[key])}</td>
+                        <td>{Number.isFinite(report.database.before[key]) && Number.isFinite(report.database.after[key]) ? format(report.database.after[key] - report.database.before[key]) : '未采集'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -485,26 +490,32 @@ function PressureRunTrack({ report, flat, requestedPhase, onPhaseChange }) {
     report.failureStage !== 'cleanup' && !work.some(({ key }) => key === report.failureStage)) {
     work.push({ key: report.failureStage, passed: false, durationMs: null })
   }
+  const stoppedAtBuild = work.length === 1 && work[0].key === 'build' && work[0].passed === false && !report.engineering?.levels.length
   const selected = work.find(({ key }) => key === requestedPhase) || work.find(({ passed }) => passed === false) || work.at(-1)
   return (
     <WorkbenchSection
       flat={flat}
       title="执行轨迹"
-      tools={(
-        <WorkbenchFacts items={[{ label: '隔离资源清理', value: <Verdict value={report.checks.cleanup} /> }]} />
-    )}
+      tools={!stoppedAtBuild ? <WorkbenchFacts items={[{ label: '隔离资源清理', value: <Verdict value={report.checks.cleanup} /> }]} /> : null}
     >
       {selected ? (
         <>
-          <WorkbenchExecutionTrack
-            label="本次压力测试已记录的阶段"
-            items={work.map(({ key, passed }) => ({ key, label: DEV_PRESSURE_PHASES[key], evidence: <Verdict value={passed} /> }))}
-            value={selected.key}
-            onChange={onPhaseChange}
-          />
+          {stoppedAtBuild ? (
+            <ol className="erp-dev-pressure-stopped" aria-label="构建失败后的执行范围">
+              {[
+                ['构建候选', false], ['业务负载', null], ['业务对账', null], ['资源清理', report.checks.cleanup],
+              ].map(([name, passed]) => <li key={name}><strong>{name}</strong><Verdict value={passed} /></li>)}
+            </ol>
+          ) : (
+            <WorkbenchExecutionTrack
+              label="本次压力测试已记录的阶段"
+              items={work.map(({ key, passed }) => ({ key, label: DEV_PRESSURE_PHASES[key], evidence: <Verdict value={passed} /> }))}
+              value={selected.key}
+              onChange={onPhaseChange}
+            />
+          )}
           <WorkbenchFacts items={[
-            { label: '当前阶段', value: DEV_PRESSURE_PHASES[selected.key] },
-            { label: '结果', value: <Verdict value={selected.passed} /> },
+            ...(work.length > 1 ? [{ label: '当前阶段', value: DEV_PRESSURE_PHASES[selected.key] }] : []),
             { label: '耗时', value: durationLabel(selected.durationMs) },
             ...(cleanup ? [{ label: '清理耗时', value: durationLabel(cleanup.durationMs) }] : []),
           ]}
@@ -515,37 +526,61 @@ function PressureRunTrack({ report, flat, requestedPhase, onPhaseChange }) {
   )
 }
 
-function PressureReport({ report, reports, section, requestedPhase, onPhaseChange, onOpenPerformance }) {
+function PressureCharts({ report, main }) {
+  const [metric, setMetric] = useState('operations')
+  const [stage, setStage] = useState(main)
+  const methods = main.methods.filter((method) => Number.isFinite(method.p95Ms)).toSorted((a, b) => b.p95Ms - a.p95Ms)
+  const [method, setMethod] = useState(methods[0])
+  const { levels } = report.engineering
+  const throughput = Math.max(1, ...levels.map((level) => level[metric].successfulRps || 0))
+  const latency = Math.max(1, methods[0]?.p95Ms || 0)
+  const bar = (label, value, maximum, selected, choose) => (
+    <button key={label} type="button" className="erp-dev-pressure-reading" aria-pressed={selected} onClick={choose} onFocus={choose} onMouseEnter={choose}>
+      <span>{label}</span>
+      <span className="erp-dev-pressure-track">
+        {Number.isFinite(value) ? <span className="erp-dev-pressure-bar" style={{ width: `${value / maximum * 100}%` }} /> : null}
+      </span>
+      <b>{format(value, 2)}</b>
+    </button>
+  )
+  return (
+    <>
+      <div className="erp-dev-pressure-metrics" aria-label="压力测试关键结果">
+        <Metric label="混合操作吞吐" value={format(main.operations.successfulRps, 2)} unit="次 / 秒" />
+        <Metric label="实际 API 吞吐" value={format(main.rpc.successfulRps, 2)} unit="次 / 秒" />
+        <Metric label="完整业务流程" value={format(main.completedBusinessFlows)} unit="条" />
+        <Metric label="最高 API p95" value={format(methods[0]?.p95Ms)} unit="ms" />
+      </div>
+      <div className="erp-dev-pressure-comparison">
+        <section>
+          <WorkbenchToolbar tools={<Segmented aria-label="吞吐口径" options={[{ value: 'operations', label: '操作' }, { value: 'rpc', label: 'API' }]} value={metric} onChange={setMetric} />}>
+            <DiagramHeading title="阶段吞吐 · 次/秒" notation="bars" section />
+          </WorkbenchToolbar>
+          {levels.map((level) => bar(DEV_PRESSURE_LEVELS[level.key], level[metric].successfulRps, throughput, level === stage, () => setStage(level)))}
+          <p aria-live="polite">{DEV_PRESSURE_LEVELS[stage.key]} · p95 {format(stage[metric].p95Ms)} ms · p99 {format(stage[metric].p99Ms)} ms</p>
+        </section>
+        <section>
+          <DiagramHeading title="接口耗时排名 · p95 毫秒" notation="bars" section />
+          {methods.map((row) => bar(row.name, row.p95Ms, latency, row === method, () => setMethod(row)))}
+          <p aria-live="polite">{method ? `${method.name} · p99 ${format(method.p99Ms)} ms · ${format(method.successes)} 个成功样本` : '未采集接口延迟'}</p>
+        </section>
+      </div>
+    </>
+  )
+}
+
+function PressureReport({ report, requestedPhase, onPhaseChange }) {
   const main = pressureMainLevel(report)
-  const p95 = main?.methods.map((method) => method.p95Ms).filter(Number.isFinite) || []
   return (
     <section className="erp-dev-pressure-report erp-dev-pressure-report--summary" aria-label="压力测试报告">
-      {report.status !== 'passed' ? <Alert type="error" showIcon message="该次压力测试未形成完整通过证据" description={report.failureStage ? `停止于：${DEV_PRESSURE_PHASES[report.failureStage] || '未识别阶段'}。` : undefined} /> : null}
-      {!section || section === 'results' ? (
-        <>
-          <WorkbenchSection
-            flat={Boolean(section)}
-            title="关键读数"
-            description={main ? undefined : '所选报告没有业务负载主段读数。'}
-            tools={section && main ? <Button type="link" onClick={onOpenPerformance}>查看性能读数</Button> : null}
-          >
-            <table data-table-lines="appearance" className="erp-dev-tool-table erp-dev-testing-simple-table" aria-label="压力测试关键结果">
-              <thead><tr><th scope="col">指标</th><th scope="col">结果</th></tr></thead>
-              <tbody>{[
-                ['混合操作吞吐', `${format(main?.operations.successfulRps, 2)} 次 / 秒`],
-                ['实际 API 吞吐', `${format(main?.rpc.successfulRps, 2)} 次 / 秒`],
-                ['完整业务流程', `${format(main?.completedBusinessFlows)} 条`],
-                ['最高 API p95', `${format(p95.length ? Math.max(...p95) : null)} ms`],
-              ].map(([label, value]) => <tr key={label}><th scope="row">{label}</th><td>{value}</td></tr>)}
-              </tbody>
-            </table>
-          </WorkbenchSection>
-          <PressureRunTrack report={report} flat={Boolean(section)} requestedPhase={requestedPhase} onPhaseChange={onPhaseChange} />
-          <DevTestingDetails id="pressure-report" label={section ? '报告环境与数据集' : '报告详情'} title="压力测试报告详情">
-            <PressureReportDetails report={report} reports={reports} part={section ? 'identity' : undefined} />
-          </DevTestingDetails>
-        </>
-      ) : <PressureReportDetails report={report} reports={reports} part={section} />}
+      {report.status !== 'passed' ? <Alert type="error" showIcon message={report.failureStage ? `${DEV_PRESSURE_PHASES[report.failureStage] || '未识别阶段'}未通过` : '该次压力测试未形成完整通过证据'} /> : null}
+      {main ? (
+        <WorkbenchSection flat title="关键读数">
+          <PressureCharts key={report.id} report={report} main={main} />
+        </WorkbenchSection>
+      ) : null}
+      <PressureRunTrack report={report} flat requestedPhase={requestedPhase} onPhaseChange={onPhaseChange} />
+      {!main ? <p className="erp-dev-pressure-note">所选报告没有业务负载主段读数。</p> : null}
     </section>
   )
 }
@@ -571,7 +606,7 @@ export default function DevPressurePanel({ section }) {
     }
     setSearchParams(next, { state: location.state, preventScrollReset: true })
   }
-  const selectReport = (id) => updateSearch({ report: isDevPressureReportID(id) ? id : '', pressurePhase: null })
+  const selectReport = (id) => updateSearch({ report: isDevPressureReportID(id) ? id : '', pressurePhase: null, section: null, testingDetail: null })
   const updateReportView = (field, value) => updateSearch({ [field]: value })
   useEffect(() => {
     const controller = new AbortController()
@@ -597,14 +632,16 @@ export default function DevPressurePanel({ section }) {
   const reportStatus = report && DEV_PRESSURE_STATUS[report.status]
   const freshness = report && DEV_PRESSURE_FRESHNESS[report.freshness]
   const reportListed = options.some(({ value }) => value === report?.id)
+  const Body = inDrawer ? 'div' : WorkbenchSurface
   return (
     <div className="erp-dev-pressure-panel" aria-label="核心业务压力测试" aria-busy={loading}>
       <WorkbenchToolbar
+        surface={!inDrawer}
         className="erp-dev-pressure-report-select"
         tools={(
           <>
             <DevTestingEnvironment view="pressure" compact />
-            <Button icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={() => setRevision((value) => value + 1)}>重新读取报告</Button>
+            <DevPageRefresh local={Boolean(inDrawer)} label="重新读取报告" loading={loading} onClick={() => setRevision((value) => value + 1)} />
           </>
         )}
       >
@@ -632,53 +669,72 @@ export default function DevPressurePanel({ section }) {
             <code title={report.candidate.commit || undefined}>{report.candidate.commit?.slice(0, 12) || '候选版本未记录'}</code>
           </div>
         ) : null}
+        {report ? (
+          <>
+            {pressureMainLevel(report) || section === 'performance' ? (
+              <DevTestingDetails sectionKey id="performance" label="性能明细">
+                <PressureReportDetails report={report} reports={directory} part="performance" />
+              </DevTestingDetails>
+            ) : null}
+            <DevTestingDetails sectionKey id="recovery" label="对账与恢复">
+              <PressureReportDetails report={report} reports={directory} part="recovery" />
+            </DevTestingDetails>
+            <DevTestingDetails id="pressure-report" label={section ? '报告环境与数据集' : '报告详情'} title="压力测试报告详情">
+              <PressureReportDetails report={report} reports={directory} part="identity" />
+            </DevTestingDetails>
+          </>
+        ) : null}
+        <DevTestingDetails id="pressure-guide" label="档位、指标与维护规则" title="压测说明">
+          <Paragraph>用料计算 → 提交 → 老板审批 → 财务审批 → 采购读回。每次新建隔离 PostgreSQL、S3、后端及模拟订单池。</Paragraph>
+          <ol>
+            <li>
+              数据规模与负载档位独立选择。逻辑改动后先跑基础规模短档；比较规模时保持负载不变，候选版本稳定后按需要跑 10 分钟容量档。
+            </li>
+            <li>
+              主段采用等待上次操作完成后再发起的 worker 模型，约 90% 查询 / 10%
+              完整办理；20 路同单竞争独立验证。
+            </li>
+            <li>
+              成功检查 JSON-RPC 业务结果、用量和来源关联。p95 / p99 门限针对单次
+              API；混合操作、API 请求和完整流程分别计数。
+            </li>
+            <li>
+              默认单次 API p95 ≤ 1000 ms、p99 ≤ 2000 ms，每方法至少 5
+              个成功样本，混合成功吞吐 ≥ 1 次 /
+              秒，并要求零操作失败、对账、采样、恢复和清理通过。
+            </li>
+            <li>
+              三档是有界模拟回归数据，不代表客户年业务量。历史背景与当轮订单池分别对账，并核对背景内容未变化。数据、断言、负载和生命周期分别登记依赖摘要。改业务规则时维护对应配方、断言和依赖清单；审批订单池每次新建。
+            </li>
+            <li>
+              当前范围不含库存抵扣、打印、生产硬件容量、固定到达率、数小时稳定性和客户验收。
+            </li>
+          </ol>
+        </DevTestingDetails>
       </WorkbenchToolbar>
-      {current?.invalidCount ? (
-        <p className="erp-dev-pressure-note">{current.invalidCount} 份记录无效，原始文件保留在执行端。</p>
-      ) : null}
-      {loading ? <Skeleton active paragraph={{ rows: 2 }} /> : current.error ? (
-        <Alert showIcon type="error" message="压力报告读取失败" />
-      ) : report ? (
-        <PressureReport
-          report={report}
-          reports={directory}
-          section={section}
-          requestedPhase={requestedPhase}
-          onPhaseChange={(key) => updateReportView('pressurePhase', key)}
-          onOpenPerformance={() => updateReportView('section', 'performance')}
-        />
-      ) : (
-        <p className="erp-dev-pressure-note" role="status">
-          {reportCleared && options.length ? '请选择运行报告' : requested ? '未找到指定的压力报告' : '暂无压力报告'}
-        </p>
-      )}
-      <DevTestingDetails id="pressure-guide" label="档位、指标与维护规则" title="压测说明">
-        <Paragraph>用料计算 → 提交 → 老板审批 → 财务审批 → 采购读回。每次新建隔离 PostgreSQL、S3、后端及模拟订单池。</Paragraph>
-        <ol>
-          <li>
-            数据规模与负载档位独立选择。逻辑改动后先跑基础规模短档；比较规模时保持负载不变，候选版本稳定后按需要跑 10 分钟容量档。
-          </li>
-          <li>
-            主段采用等待上次操作完成后再发起的 worker 模型，约 90% 查询 / 10%
-            完整办理；20 路同单竞争独立验证。
-          </li>
-          <li>
-            成功检查 JSON-RPC 业务结果、用量和来源关联。p95 / p99 门限针对单次
-            API；混合操作、API 请求和完整流程分别计数。
-          </li>
-          <li>
-            默认单次 API p95 ≤ 1000 ms、p99 ≤ 2000 ms，每方法至少 5
-            个成功样本，混合成功吞吐 ≥ 1 次 /
-            秒，并要求零操作失败、对账、采样、恢复和清理通过。
-          </li>
-          <li>
-            三档是有界模拟回归数据，不代表客户年业务量。历史背景与当轮订单池分别对账，并核对背景内容未变化。数据、断言、负载和生命周期分别登记依赖摘要。改业务规则时维护对应配方、断言和依赖清单；审批订单池每次新建。
-          </li>
-          <li>
-            当前范围不含库存抵扣、打印、生产硬件容量、固定到达率、数小时稳定性和客户验收。
-          </li>
-        </ol>
-      </DevTestingDetails>
+      <Body className="erp-workbench-stack">
+        {current?.invalidCount ? (
+          <p className="erp-dev-pressure-note">{current.invalidCount} 份记录无效，原始文件保留在执行端。</p>
+        ) : null}
+        {loading ? <Skeleton active paragraph={{ rows: 2 }} /> : current.error ? (
+          <Alert showIcon type="error" message="压力报告读取失败" />
+        ) : report ? (
+          <PressureReport
+            report={report}
+            requestedPhase={requestedPhase}
+            onPhaseChange={(key) => updateReportView('pressurePhase', key)}
+          />
+        ) : (
+          <p className="erp-dev-pressure-note" role="status">
+            {reportCleared && options.length ? '请选择运行报告' : requested ? '未找到指定的压力报告' : '暂无压力报告'}
+          </p>
+        )}
+        {searchParams.get('testingDetail') === 'line-entry' ? (
+          <DevTestingDetails id="line-entry" label="明细录入压测" title="明细录入压测">
+            <DevLineEntryPressure />
+          </DevTestingDetails>
+        ) : null}
+      </Body>
     </div>
   )
 }

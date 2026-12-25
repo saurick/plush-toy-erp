@@ -126,7 +126,7 @@ export function assertFulfillmentCase(flow) {
   assert.equal(r.issuedRequirementID, ids.materialRequirementID);
   assert.equal(r.issuedQuantity, quantity);
   assert.equal(r.acceptedOutsourcingQuantity, quantity);
-  assert.equal(flow.quality.length, 7, 'incoming, fabric, shell, three finished gates and shipment inspection need real evidence');
+  assert.equal(flow.quality.length, 6, 'incoming, fabric, shell, two finished gates and shipment inspection need real evidence');
   assert.ok(flow.quality.every(row => row.status === 'PASSED' && row.id > 0));
   assert.deepEqual(flow.guards, { earlyReceivableRejected: true, qualityDoesNotPostInventory: true, approvalDoesNotPostPayment: true, paymentReplayExact: true });
   assert.deepEqual(flow.finance.map(row => row.key), ['receivable', 'material_payable', 'processing_payable']);
@@ -525,7 +525,9 @@ async function runCase(browser, options, client, fixture, report, key) {
       completion = (await client.rpc('warehouse', 'operational_fact', 'post_production_fact', { id: completion.id, expected_version: completion.version })).production_fact;
       assert.equal(completion.status, 'POSTED');
       const stockBeforeQuality = inventory(client, completion.lot_id);
-      for (let gate = 0; gate < 3; gate++) await passStage(batch);
+      for (const gate of ['FINISHED_GOODS', 'SAMPLING']) {
+        assert.equal((await passStage(batch)).gate_code, gate);
+      }
       assert.deepEqual(inventory(client, completion.lot_id), stockBeforeQuality);
       flow.ids.handworkBatchID = batch.id;
     } else if (index < 3) await passStage(batch);

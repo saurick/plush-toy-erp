@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
-import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
+import { integrationOperations, integrationPageFlows, operationDiagram, operationSearch } from './devIntegrationOperations.mjs'
+import { RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
+import { buildIntegrationERD } from './devIntegrationArchitecture.mjs'
+import { BUSINESS_CHAIN_GROUPS, DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 import { DEV_DEPLOYMENT_TOPOLOGY, DEV_SYSTEM_ARCHITECTURE_SUMMARY } from './devSystemArchitecture.mjs'
 import { renderIntegrationArchitectureSvg } from './devIntegrationArchitectureSvg.mjs'
 import { integrationLabelWidth, preferredIntegrationDirection } from './devIntegrationDiagramLayout.mjs'
 import {
   buildIntegrationChainDiagram,
-  integrationChainOptions,
+  integrationChainPatch,
   PURCHASE_INTEGRATION_CHAIN,
   resolveIntegrationArchitecture,
 } from './devIntegrationChainDiagrams.mjs'
@@ -25,6 +28,39 @@ const documents = Object.fromEntries(readdirSync(dictionary).filter((file) => fi
   `server/docs/database/${file}`, readFileSync(new URL(file, dictionary), 'utf8'),
 ]))
 
+test('切换链路保留图形，时序只使用目标操作，无时序才回到来源图', () => {
+  for (const from of ['entities', 'lineage']) {
+    for (const graph of [from, 'sequence']) {
+      const params = new URLSearchParams({
+        architecture: graph,
+        chain: 'delivery_to_settlement',
+        sequenceFrom: from,
+        operation: 'operational_fact.create_receivable_from_shipment',
+        table: 'old',
+        locate: 'table',
+        lineage: 'old',
+      })
+      for (const { key } of DEV_FLOW_STATE_CATALOG.businessChains) {
+        if (key === 'delivery_to_settlement') continue
+        const op = graph === 'sequence' && integrationOperations.find((item) => item.chain === key)
+        const patch = integrationChainPatch(params, key)
+        assert.deepEqual(patch, {
+          chain: key,
+          architecture: op ? 'sequence' : from,
+          sequenceFrom: op ? from : '',
+          operation: op ? op.rpc : '',
+          table: '',
+          locate: '',
+          lineage: '',
+        })
+        const resolved = resolveIntegrationArchitecture(new URLSearchParams(patch))
+        assert.equal(resolved.graph, patch.architecture)
+        assert.equal(resolved.operation?.rpc || '', patch.operation)
+      }
+    }
+  }
+})
+
 function checkReferences(references) {
   assert(references.length)
   for (const reference of references) {
@@ -37,7 +73,7 @@ function checkReferences(references) {
 }
 
 test('the architecture route exposes all eleven registered chains and keeps explicit purchase links', () => {
-  const keys = integrationChainOptions.flatMap(({ options }) => options.map(({ value }) => value))
+  const keys = BUSINESS_CHAIN_GROUPS.flatMap(({ options }) => options.map(({ value }) => value))
   assert.deepEqual(new Set(keys), new Set(DEV_FLOW_STATE_CATALOG.businessChains.map(({ key }) => key)))
   assert.equal(keys.length, 11)
   const selection = (search) => resolveIntegrationArchitecture(new URLSearchParams(search))
@@ -51,8 +87,8 @@ test('the architecture route exposes all eleven registered chains and keeps expl
   assert.equal(selection('architecture=lineage&lineage=unknown').chain, keys[0])
   assert.equal(selection('architecture=entities&table=unknown').chain, keys[0])
   assert.equal(selection('architecture=lineage&chain=sales_to_production&lineage=purchase_order').chain, keys[0])
-  assert.deepEqual(selection('architecture=sequence'), { tab: 'chains', chain: PURCHASE_INTEGRATION_CHAIN, graph: 'sequence' })
-  assert.deepEqual(selection('architecture=sequence&chain=production_to_inventory'), {
+  assert.deepEqual(selection('architecture=sequence'), { tab: 'chains', chain: PURCHASE_INTEGRATION_CHAIN, graph: 'sequence', operation: integrationOperations[0] })
+  assert.deepEqual(selection('architecture=sequence&chain=production_to_inventory&operation=purchase.post_purchase_receipt'), {
     tab: 'chains', chain: 'production_to_inventory', graph: 'entities',
   })
   assert.deepEqual(selection('architectureTab=system&architecture=lineage&chain=production_to_inventory'), {
@@ -183,4 +219,39 @@ test('sales lineage fits a wide canvas left to right and can choose a taller lay
     const axis = direction === 'LR' ? 'x' : 'y'
     assert(order[axis] < acceptance[axis])
   }
+})
+
+test('key operations resolve the exact method, diagram, entity and lineage without reusing another chain', () => {
+  assert.equal(integrationOperations.length, 10)
+  assert.equal(new Set(integrationOperations.map(({ rpc }) => rpc)).size, integrationOperations.length)
+  for (const op of integrationOperations) {
+    const route = new URLSearchParams(operationSearch(op))
+    assert.equal(resolveIntegrationArchitecture(route).operation, op)
+    route.append('operation', op.rpc)
+    assert.equal(resolveIntegrationArchitecture(route).graph, 'entities')
+    const lineage = buildIntegrationChainDiagram(op.chain, 'lineage', documents)
+    const erd = op.chain === PURCHASE_INTEGRATION_CHAIN ? buildIntegrationERD(documents) : buildIntegrationChainDiagram(op.chain, 'entities', documents)
+    assert(lineage.nodes.some((node) => node.key === op.node), op.node)
+    for (const name of [...op.read, ...op.write]) assert(erd.nodes.some((node) => node.key === name), name)
+    const diagram = operationDiagram(op)
+    assert.equal(diagram.messages[0].rpc, op.rpc)
+    assert.equal(diagram.messages.length, 8)
+    for (const msg of diagram.messages) {
+      checkReferences(msg.sources)
+      if (msg.rpc) {
+        const [domain, method] = msg.rpc.split('.')
+        assert(Object.values(RpcMethod[domain]).includes(method), msg.rpc)
+      }
+    }
+    const markup = renderIntegrationArchitectureSvg(diagram)
+    assert.doesNotMatch(markup, /NaN|undefined|Infinity/u)
+    for (const outcome of diagram.outcomes) assert(markup.includes(outcome.copy))
+    const flows = integrationPageFlows(op.rpc.split('.')[1])
+    assert(flows.length && flows.every((flow) => flow.from && flow.to), op.rpc)
+  }
+  assert.deepEqual(integrationPageFlows('get_sales_order'), [])
+  for (const query of ['chain=bad', 'chain=inventory_adjustment&chain=delivery_to_settlement', 'architecture=lineage']) {
+    assert.equal(resolveIntegrationArchitecture(new URLSearchParams(`architecture=sequence&${query}`)).graph, 'entities')
+  }
+  assert.equal(resolveIntegrationArchitecture(new URLSearchParams('chain=production_exception&architecture=sequence')).graph, 'entities')
 })

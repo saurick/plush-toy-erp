@@ -87,12 +87,14 @@ export const DEV_DATABASE_MIGRATION_SOURCE_FILES = Object.freeze([
   'scripts/qa/operational-fact-lifecycle-20260726173943.sql',
   'scripts/qa/dev-database-migration-operation-store.mjs',
   'scripts/deploy/run-backup-restore-rehearsal.sh',
+  'scripts/lib/disposable-container.sh',
   'server/Makefile',
   'web/dev-server/devDatabaseMigrationPlugin.mjs',
   'web/dev-server/devDatabaseMigrationRecoveryPlugin.mjs',
   'web/dev-server/devDatabaseMigrationRuntime.mjs',
   'web/dev-server/devServerSecurity.mjs',
   'web/src/dev-workbench/config/devRuntimeRecovery.mjs',
+  'web/src/dev-workbench/config/devDatabaseMigration.mjs',
 ])
 
 const MIGRATION_TOOL_CHECKS = Object.freeze([
@@ -426,6 +428,7 @@ export function parseMigrationPlanOutput(output) {
     throw new Error('migration plan output is incomplete')
   }
   return {
+    automatic: text.split(/\r?\n/u).filter((line) => line.startsWith('[migration] execution=')).join() === '[migration] execution=automatic',
     applyConfirmation: apply[1],
     maintenanceConfirmation: maintenance[1],
     outputHash: createHash('sha256').update(text).digest('hex'),

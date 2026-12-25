@@ -47,6 +47,7 @@ type PurchaseOrder struct {
 	PaymentMethod                *string
 	InvoiceRequired              *bool
 	InvoiceCategory              *string
+	PurchasePurpose              *string
 	SupplierPurchaseOrderNo      *string
 	SupplierSnapshot             map[string]any
 	ContractPartySnapshot        map[string]any
@@ -104,6 +105,7 @@ type PurchaseOrderMutation struct {
 	PaymentMethod                *string
 	InvoiceRequired              *bool
 	InvoiceCategory              *string
+	PurchasePurpose              *string
 	SupplierPurchaseOrderNo      *string
 	SupplierSnapshot             map[string]any
 	ContractPartySnapshot        map[string]any
@@ -192,6 +194,7 @@ type PurchaseOrderReceiptSummaryLine struct {
 }
 
 type PurchaseOrderFilter struct {
+	Purpose                string
 	ID                     int
 	Keyword                string
 	SupplierID             int
@@ -618,7 +621,19 @@ func (uc *PurchaseOrderUsecase) validateMaterialAndUnitActive(ctx context.Contex
 	return nil
 }
 
+func validPurchasePurpose(purpose string) bool {
+	switch purpose {
+	case "regular", "supplement", "stock":
+		return true
+	}
+	return false
+}
+
 func normalizePurchaseOrderMutation(in PurchaseOrderMutation, create bool) (PurchaseOrderMutation, error) {
+	in.PurchasePurpose = normalizeOptionalString(in.PurchasePurpose)
+	if in.PurchasePurpose != nil && !validPurchasePurpose(*in.PurchasePurpose) {
+		return PurchaseOrderMutation{}, ErrBadParam
+	}
 	in.PurchaseOrderNo = strings.TrimSpace(in.PurchaseOrderNo)
 	var currencyOK bool
 	in.Currency, currencyOK = normalizeSourceOrderCurrency(in.Currency, create)
@@ -752,6 +767,9 @@ func normalizePurchaseOrderItemFields(in PurchaseOrderItemMutation) (PurchaseOrd
 }
 
 func normalizePurchaseOrderFilter(in PurchaseOrderFilter) (PurchaseOrderFilter, error) {
+	if in.Purpose != "" && in.Purpose != "unclassified" && !validPurchasePurpose(in.Purpose) {
+		return PurchaseOrderFilter{}, ErrBadParam
+	}
 	in.Keyword = strings.TrimSpace(in.Keyword)
 	in.LifecycleStatus = strings.ToLower(strings.TrimSpace(in.LifecycleStatus))
 	var scopeOK bool

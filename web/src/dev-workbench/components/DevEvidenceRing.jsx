@@ -35,9 +35,13 @@ export default function DevEvidenceRing({ unit, items, note, label, selected, on
 }
 
 // 分母只计算当前列表中的互斥分类。点击同一段恢复全部，不能把报告数量当成验证通过率。
-export function EvidenceBreakdown({ label, unit, rows, groups, children }) {
+export function EvidenceBreakdown({ label, unit, rows, groups, children, onFilterChange }) {
   const prefix = useId()
   const [filter, setFilter] = useState('')
+  const choose = (next) => {
+    setFilter(next)
+    if (filter !== next) onFilterChange?.(next)
+  }
   const counts = new Map()
   for (const { group } of rows) counts.set(group, (counts.get(group) || 0) + 1)
   const segments = Object.entries(groups).flatMap(([key, [name, tone]]) =>
@@ -48,7 +52,7 @@ export function EvidenceBreakdown({ label, unit, rows, groups, children }) {
   return (
     <>
       <div role="group" aria-label={label} className="erp-dev-breakdown">
-        <button className="erp-dev-breakdown__option" type="button" aria-pressed={!selected} onClick={() => setFilter('')}>
+        <button className="erp-dev-breakdown__option" type="button" aria-pressed={!selected} onClick={() => choose('')}>
           全部 <b>{rows.length}</b> {unit}
         </button>
         <div className="erp-dev-breakdown__bar" aria-hidden="true">
@@ -75,7 +79,7 @@ export function EvidenceBreakdown({ label, unit, rows, groups, children }) {
                 className="erp-dev-breakdown__option"
                 data-tone={tone}
                 aria-pressed={selected?.key === key}
-                onClick={() => setFilter(selected?.key === key || segments.length === 1 ? '' : key)}
+                onClick={() => choose(selected?.key === key || segments.length === 1 ? '' : key)}
               >
                 <i aria-hidden="true" />{name} <b>{count}</b>
               </button>

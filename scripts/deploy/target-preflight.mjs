@@ -4,7 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { getDeploymentTarget } from "./deployment-targets.mjs";
-import { resolveTargetReadOnlyExecution } from "./target-readonly-execution.mjs";
+import { resolveTargetReadOnlyExecution, targetCapacityReport } from "./target-readonly-execution.mjs";
 
 export const TARGET_PREFLIGHT_CONTRACT = "plush.target-preflight/v1";
 export const REMOTE_TARGET_PREFLIGHT_CONTRACT =
@@ -24,6 +24,8 @@ const REPORT_KEYS = Object.freeze([
   "TARGET",
   "HOSTNAME",
   "USER",
+  "SYSTEM_AVAILABLE_BYTES",
+  "DOCKER_AVAILABLE_BYTES",
   "ROOT_AVAILABLE_BYTES",
   "MINIMUM_AVAILABLE_BYTES",
   "CAPACITY_STATUS",
@@ -123,6 +125,7 @@ jaeger_9411_port=__JAEGER_9411_PORT__
 jaeger_otlp_grpc_port=__JAEGER_OTLP_GRPC_PORT__
 jaeger_otlp_http_port=__JAEGER_OTLP_HTTP_PORT__
 minimum_available_bytes=__MINIMUM_AVAILABLE_BYTES__
+system_minimum_available_bytes=__SYSTEM_MINIMUM_AVAILABLE_BYTES__
 public_endpoint=__PUBLIC_ENDPOINT__
 public_network=__PUBLIC_NETWORK__
 public_container_prefix=__PUBLIC_CONTAINER_PREFIX__
@@ -136,7 +139,6 @@ trial_atlas_required_version=v1.3.0
 
 status=passed
 blockers=()
-capacity_status=passed
 env_status=passed
 resource_identity_status=passed
 compose_status=passed
@@ -250,25 +252,13 @@ elif ! "$trial_atlas_bin" version 2>&1 |
   block target_atlas_tooling_invalid
 fi
 
-system_available_bytes="$(df -B1 --output=avail / | awk 'NR==2 {print $1}')"
-if [[ ! "$system_available_bytes" =~ ^[0-9]+$ ]] || (( system_available_bytes < minimum_available_bytes )); then
+__RELEASE_RUNTIME_IDENTITY_SCRIPT__
+read_release_capacity "$root" "$system_minimum_available_bytes" "$minimum_available_bytes"
+capacity_status=passed
+for reason in "\${capacity_blockers[@]}"; do
   capacity_status=blocked
-  block target_system_disk_capacity_low
-fi
-
-capacity_path="$root"
-while [[ ! -d "$capacity_path" ]]; do
-  capacity_path="$(dirname "$capacity_path")"
+  block "target_$reason"
 done
-root_available_bytes="$(df -B1 --output=avail "$capacity_path" | awk 'NR==2 {print $1}')"
-[[ "$root_available_bytes" =~ ^[0-9]+$ ]] || {
-  root_available_bytes=0
-  block target_capacity_unknown
-}
-if (( root_available_bytes < minimum_available_bytes )); then
-  capacity_status=blocked
-  block target_disk_capacity_low
-fi
 
 if plain_file "$runtime_env"; then
   env_uid="$(stat -c '%u' "$runtime_env")"
@@ -459,7 +449,6 @@ else
   block target_public_entry_container_invalid
 fi
 
-__RELEASE_RUNTIME_IDENTITY_SCRIPT__
 __TARGET_RELEASE_RETENTION_SCRIPT__
 preflight_stage retention
 preview_target_release_retention
@@ -564,6 +553,8 @@ printf '%s\n' \
   "TARGET=$target_key" \
   "HOSTNAME=$actual_hostname" \
   "USER=$actual_user" \
+  "SYSTEM_AVAILABLE_BYTES=$system_available_bytes" \
+  "DOCKER_AVAILABLE_BYTES=$docker_available_bytes" \
   "ROOT_AVAILABLE_BYTES=$root_available_bytes" \
   "MINIMUM_AVAILABLE_BYTES=$minimum_available_bytes" \
   "CAPACITY_STATUS=$capacity_status" \
@@ -661,6 +652,7 @@ export function buildRemoteTargetPreflightScript(target) {
     __JAEGER_OTLP_GRPC_PORT__: target.runtime.jaeger.ports.otlpGrpc,
     __JAEGER_OTLP_HTTP_PORT__: target.runtime.jaeger.ports.otlpHttp,
     __MINIMUM_AVAILABLE_BYTES__: target.capacity.minimumAvailableBytes,
+    __SYSTEM_MINIMUM_AVAILABLE_BYTES__: target.capacity.systemMinimumAvailableBytes,
     __PUBLIC_ENDPOINT__: target.publicEntry.endpoint,
     __PUBLIC_NETWORK__: target.publicEntry.network,
     __PUBLIC_CONTAINER_PREFIX__: target.publicEntry.containerPrefix,
@@ -891,17 +883,7 @@ export function parseRemoteTargetPreflight(
       hostname: values.HOSTNAME,
       user: values.USER,
     },
-    capacity: {
-      status: checkStatus("CAPACITY_STATUS"),
-      availableBytes: parseSafeInteger(
-        values.ROOT_AVAILABLE_BYTES,
-        "root available bytes",
-      ),
-      minimumAvailableBytes: parseSafeInteger(
-        values.MINIMUM_AVAILABLE_BYTES,
-        "minimum available bytes",
-      ),
-    },
+    capacity: targetCapacityReport(values, target, blockers, "target_"),
     runtime: {
       env: envStatus,
       resourceIdentity: checkStatus("RESOURCE_IDENTITY_STATUS"),
@@ -1050,7 +1032,6 @@ export function parseRemoteTargetPreflight(
           (value) => value === "unknown",
         );
   if (
-    report.capacity.minimumAvailableBytes !== 30 * 1024 ** 3 ||
     !activeCustomerConfigMatchesTarget ||
     (["absent", "invalid"].includes(report.runtime.customerConfigState) &&
       (report.runtime.database !== "blocked" ||
@@ -1322,7 +1303,8 @@ host, path, project, database, endpoint or command parameter.`);
     console.log(
       options.json
         ? JSON.stringify(report, null, 2)
-        : `target preflight ${report.status}: ${report.target} blockers=${report.blockers.join(",") || "none"}`,
+        : `target preflight ${report.status}: ${report.target} blockers=${report.blockers.join(",") || "none"}` +
+          (report.remote.capacity.system.status === "warning" ? " warning=system_disk_below_15_GiB" : ""),
     );
     process.exit(report.status === "passed" ? 0 : 2);
   } catch (error) {

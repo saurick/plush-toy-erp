@@ -27,12 +27,12 @@ Product Core 提供中性正文与最小默认值，不硬编码真实客户名�
 ### 登记配置并生成预览
 
 - 可复用 key 先登记到 `config/catalog/`，结构边界先进入 `config/schemas/`。
-- 本机工作台读取[标准 JSON 模板](customers/reference-customer/customer-draft.template.json)，生成并登记独立的 `config/customers/<customer-key>/customerPackage.json`。[检查和预览](customers/reference-customer/README.md#new-customer-draft)从登记取得这份文件。中性 demo 只用于本地验证。真实客户差异决策同步到对应客户资料与交付矩阵。
+- 本机控制台读取[标准 JSON 模板](customers/reference-customer/customer-draft.template.json)，生成并登记独立的 `config/customers/<customer-key>/customerPackage.json`。[检查和预览](customers/reference-customer/README.md#new-customer-draft)从登记取得这份文件。中性 demo 只用于本地验证。真实客户差异决策同步到对应客户资料与交付矩阵。
 - 客户包流程结构当前只能进入 lint / preview；如需进入后端 `customer_config`，必须先通过 `customer-config-runtime-manifest` 生成受控 manifest，再走后端 validate / publish / activate。raw 客户包不直接 publish、不 activate、不 rollback，也不接 Workflow / Fact runtime。
 
 ### 永绅本地联调
 
-`pnpm start:yoyoosun` 只执行预检并启动 Vite。工作台可核对配置和已有报告，不写库或切换配置版本。本地联调与正式发布的边界见[本地配置核对](../web/scripts/README.md#本地配置核对)。
+`pnpm start:yoyoosun` 只执行预检并启动 Vite。控制台可核对配置和已有报告，不写库或切换配置版本。本地联调与正式发布的边界见[本地配置核对](../web/scripts/README.md#本地配置核对)。
 
 ### 页面和岗位能力
 

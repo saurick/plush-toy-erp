@@ -340,6 +340,19 @@ func loadProductionWIPAggregate(ctx context.Context, client *ent.Client, orderID
 			if row.ProductionWipBatchID == nil || row.GateCode == nil {
 				return nil, biz.ErrProductionWIPInvalidRoute
 			}
+			// The WIP projection describes current gates. The quality ledger
+			// retains terminal inspections, including retired ones.
+			if *row.GateCode == historicalNeedleGate {
+				if row.Status == biz.QualityInspectionStatusDraft || row.Status == biz.QualityInspectionStatusSubmitted {
+					return nil, biz.ErrProductionWIPInvalidTransition
+				}
+				if err := biz.ValidateProductionWIPQualityDecision(biz.ProductionWIPQualityDecision{
+					GateCode: *row.GateCode, Status: row.Status, Result: row.Result,
+				}); err != nil {
+					return nil, err
+				}
+				continue
+			}
 			aggregate.QualityInspections = append(aggregate.QualityInspections, &biz.ProductionWIPQualityInspectionSummary{
 				ID: row.ID, ProductionWIPBatchID: *row.ProductionWipBatchID,
 				GateCode: *row.GateCode, Status: row.Status, Result: row.Result,
@@ -532,7 +545,7 @@ func entProductionOrderOperationToBiz(row *ent.ProductionOrderOperation) *biz.Pr
 		RouteCode: row.RouteCode, RouteVersion: row.RouteVersion, StepNo: row.StepNo, OperationCode: row.OperationCode,
 		ProcessID: row.ProcessID, ProcessCodeSnapshot: row.ProcessCodeSnapshot, ProcessNameSnapshot: row.ProcessNameSnapshot,
 		OutputCode: row.OutputCode, InhouseAllowed: row.InhouseAllowed, OutsourcingAllowed: row.OutsourcingAllowed,
-		PlannedQuantity: row.PlannedQuantity, RequiredQualityGates: append([]string(nil), row.RequiredQualityGates...),
+		PlannedQuantity: row.PlannedQuantity, RequiredQualityGates: append([]string(nil), effectiveProductionGates(row)...),
 		BusinessConfirmationCode: row.BusinessConfirmationCode, CreatedAt: row.CreatedAt,
 	}
 }

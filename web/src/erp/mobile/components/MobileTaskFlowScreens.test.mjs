@@ -100,6 +100,9 @@ test('手机确认回执和历史回执共用任务进度，未确认及失败�
       reads++
       return { data: { process_context: context } }
     }
+    if (method === 'get_tracking') {
+      return { data: { summary: { status: 'completed', resolution_kind: 'succeeded' }, nodes: [linked] } }
+    }
     assert.ok(['list_attachments', 'list_task_events'].includes(method))
     return { data: { items: [], truncated: false } }
   } })
@@ -112,7 +115,7 @@ test('手机确认回执和历史回执共用任务进度，未确认及失败�
     if (['confirmed', 'recorded'].includes(outcome)) {
       assert.equal(progress.querySelector('h3').textContent, '任务进度')
       assert.match(progress.textContent, /收付款审批 · 正常结束.*收付款执行交接/u)
-      assert.equal(progress.querySelector('[aria-label="查看流程详情"]').getAttribute('aria-expanded'), 'false')
+      assert.equal(progress.querySelector('[aria-label="查看流程详情"]'), null)
       assert.match(progress.querySelector('[aria-label="相关工作"]').textContent, /此类任务无相关工作/u)
     } else {
       assert.equal(progress, null)
@@ -432,8 +435,8 @@ test('mobile task detail loads formal process position without QA-only banners',
   assert.doesNotMatch(taskProgressSource, /onOpenTask|getWorkflowTask\(/u)
   assert.match(taskProgressSource, /view: 'task'[\s\S]*view: 'order'/u)
   assert.match(handlingChainSource, /aria-label="本次流程"/u)
-  assert.match(handlingChainSource, /aria-expanded=\{open\}/u)
-  assert.match(handlingChainSource, /收起流程详情.*查看流程详情/u)
+  assert.match(handlingChainSource, /canTrack && \(\s*<WorkflowTrackingDetailPane/u)
+  assert.match(handlingChainSource, /刷新流程/u)
   assert.doesNotMatch(handlingChainSource, /createPortal|trackingHost/u)
   assert.match(informationSource, /WorkflowTaskHandlingChain/u)
   assert.match(handlingChainSource, /workflow-task-steps/u)

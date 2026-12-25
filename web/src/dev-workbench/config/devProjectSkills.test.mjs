@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
+  buildProjectSkillDiagram,
   buildProjectSkillReadingChart,
   checkProjectSkillRoutes,
   filterProjectSkills,
@@ -11,6 +12,8 @@ import {
   resolveProjectSkillRoute,
 } from './devProjectSkills.mjs'
 import { buildDevDocsItems } from './devDocs.mjs'
+import { buildProjectRules, filterProjectRules, projectRuleSkillLocation } from './devProjectSkillsRules.mjs'
+import { PROJECT_RULES_LOCATION, resolveEngineeringDocumentView } from './devWorkspaceDocumentViews.mjs'
 import { readAgentRoles } from './devProjectSkillsRoles.mjs'
 import { resolveDevDocsMarkdownHref } from '../pages/devDocsNavigation.mjs'
 
@@ -159,8 +162,31 @@ test('separate conditions reaching one step bind to distinct graph wires', () =>
   assert.equal(resolveProjectSkillRoute(renamed, [topic.edges[0].key]).outcome, 'condition')
   assert(!renamed.edges[0].key.includes(','))
   for (const { id, condition } of topic.edges) {
-    assert(buildProjectSkillReadingChart(topic).includes(`step0 ${id}@-->|"${condition}"| step1`))
+    assert(buildProjectSkillReadingChart(topic).includes(`SK_choice_step0 ${id}@-->|"${condition}"| step1`))
   }
+})
+
+test('图例与实际连线共用主线、条件和回接分类，停止点与正常出口分开', () => {
+  const source = guideFixture([topicFixture('inspect', 4)])
+    .replace('flowchart LR', 'flowchart LR\n  %% mainline: step0 step1 step2')
+    .replace('step3["核对结果"]', 'step3(["暂缓"])')
+    .replace('step0 --> step1', 'step0 -->|可继续| step1\n  step0 -->|缺少依据| step3')
+    .replace('step1 --> step2', 'step1 -->|通过| step2\n  step1 -->|复核| step0')
+    .replace('step2 --> step3', '')
+  const { topics, errors } = inspectProjectSkillExecutionGuides(source)
+  assert.deepEqual(errors, [])
+  const { nodes, edges, chart } = buildProjectSkillDiagram(topics[0])
+  assert.deepEqual(nodes.filter((node) => node.terminal).map((node) => node.key), ['step3'])
+  assert.ok(edges.every(({ kind }) => kind === 'main'))
+  const original = edges.filter((edge) => edge.sourceStep)
+  assert.equal(nodes.filter(({ symbol }) => symbol === 'exclusive').length, 2)
+  assert.equal(nodes.filter(({ symbol }) => symbol === 'end').length, 2)
+  assert.equal(nodes.filter(({ symbol }) => symbol === 'start').length, 1)
+  assert.deepEqual(original.map(({ tone, label }) => [tone, label]), [
+    ['main', '可继续'], ['branch', '缺少依据'], ['main', '通过'], ['recovery', '复核'],
+  ])
+  assert.equal(chart, buildProjectSkillReadingChart(topics[0]))
+  assert.deepEqual(original.map(({ key }) => key), topics[0].edges.map(({ key }) => key))
 })
 
 test('a stop, an unreachable end or a return alone cannot complete a topic', () => {
@@ -256,19 +282,58 @@ test('every project Skill exposes complete execution topics with reachable nodes
 test('agent roles reflect changes to the collaboration Skill and reject ambiguous rules', () => {
   const source = readFileSync(new URL('../../../../.agents/skills/plush-chat-collaboration/SKILL.md', import.meta.url), 'utf8')
   const roles = readAgentRoles(source)
-  assert.deepEqual(roles.tasks.filter(({ name }) => name.includes('高保真')).map(({ lead }) => lead), ['ChatGPT', 'Codex'])
+  assert.ok(roles.geminiRule.includes('Antigravity'))
+  assert.ok(roles.boundaryRule.includes('Gemini 单向调用本机 Codex'))
+  assert.ok(roles.tasks.every((task) => task.gemini.length > 0))
+  assert.equal(roles.tasks.filter(({ lead }) => lead === 'ChatGPT').length, 3)
+  assert.equal(roles.tasks.filter(({ lead }) => lead === 'Codex').length, 3)
+  assert.equal(roles.tasks.filter(({ lead }) => lead === 'Gemini').length, 5)
+  assert.equal(roles.tasks.filter(({ lead }) => lead === '联合').length, 5)
+  assert.deepEqual(roles.tasks.filter(({ name }) => name.includes('高保真')).map(({ lead }) => lead), ['Gemini'])
   const first = roles.tasks[0]
-  const changed = source.replace(roles.model, '新版基准').replace(first.evidence, '新版交付依据')
-  const updated = readAgentRoles(changed.replaceAll('\n', '\r\n'))
-  assert.equal(updated.model, '新版基准')
+  assert.equal(roles.tasks.filter((task) => task.effort === 'Pro').length, 3)
+  const taskFor = (keyword) => roles.tasks.find(({ name }) => name.includes(keyword))
+  for (const [keyword, lead, category, effort] of [
+    ['需求讨论', 'ChatGPT', '产品', 'High'], ['领域边界方案评审', 'ChatGPT', '工程', 'High'],
+    ['固定版本正式验收', 'ChatGPT', '工程', 'XHigh'], ['页面布局', 'Gemini', '按需', '按需'],
+    ['高保真交互原型', 'Gemini', '按需', '按需'], ['视觉验收', 'Gemini', '按需', '按需'],
+    ['大范围代码梳理', 'Gemini', '按需', '按需'], ['本地独立代码审查', 'Gemini', '按需', '按需'],
+    ['前后端开发', 'Codex', '按需', '按需'], ['浏览器自动化测试', 'Codex', '按需', '按需'],
+    ['Git 收口', 'Codex', '按需', '按需'], ['重大业务决策', '联合', '工程', 'XHigh'],
+    ['核心架构最终评审', '联合', '工程', 'Max'], ['高风险决策', '联合', '工程', 'Pro'],
+    ['重大业务闭环终审', '联合', '工程', 'Pro'], ['多轮未解决', '联合', '工程', 'Pro'],
+  ]) {
+    assert.equal(taskFor(keyword).lead, lead, keyword)
+    assert.equal(taskFor(keyword).category, category, keyword)
+    assert.equal(taskFor(keyword).effort, effort, keyword)
+  }
+  assert.match(roles.model, /Astra$/u)
+  const modelRow = `| 网页模型 | ${roles.model} |`
+  const geminiSettingRow = `| Gemini | ${roles.geminiRule} |`
+  const boundaryRow = `| 调用边界 | ${roles.boundaryRule} |`
+  const changed = source.replace(modelRow, '| 网页模型 | 新版基准 |')
+  const next = readAgentRoles(changed.replaceAll('\n', '\r\n'))
+  assert.equal(next.model, '新版基准')
+  assert.deepEqual(next.tasks, roles.tasks)
+  const updated = readAgentRoles(source.replace(first.evidence, '新版交付依据'))
   assert.equal(updated.tasks[0].evidence, '新版交付依据')
   const row = source.split('\n').find((line) => line.startsWith(`| ${first.name} |`))
+  const geminiTaskRow = source.split('\n').find((line) => line.startsWith('| 本地独立代码审查与跨模块排查 |'))
   for (const broken of [
     source.replace(row, `${row}\n${row}`),
     source.replace(row, row.replace(first.chat, '')),
+    source.replace(row, row.replace(first.gemini, '')),
     source.replace(row, row.replace(first.effort, 'Pro')),
+    source.replace(geminiTaskRow, geminiTaskRow.replace('| 按需 | 按需 |', '| 工程 | Pro |')),
     source.replace('id="agent-roles"', 'id="missing"'),
-    source.replace('| 版本基准 |', '| 其他 |'),
+    source.replace(modelRow, '| 其他 | 未知 |'),
+    source.replace(geminiSettingRow, '| 其他 | 未知 |'),
+    source.replace(boundaryRow, '| 其他 | 未知 |'),
+    source.replace(modelRow, `${modelRow}\n${modelRow}`),
+    source.replace(modelRow, '| 网页模型 | 按需 |'),
+    source.replace(row, row.replace('| 产品 |', '| 未知 |')),
+    source.replace(row, row.replace('| 产品 |', '| 按需 |')),
+    source.replace('| 按需 | 按需 |', '| 工程 | 按需 |'),
   ]) assert.equal(readAgentRoles(broken), null)
 })
 
@@ -447,4 +512,46 @@ test('existing document catalog and relative-link navigation support Skill sourc
       headingId: '',
     }
   )
+})
+
+test('project rules bind each scenario to the current AGENTS paragraph and a valid Skill branch', () => {
+  const source = readFileSync(new URL('../../../../AGENTS.md', import.meta.url), 'utf8')
+  const catalog = readdirSync(new URL('../../../../.agents/skills/', import.meta.url), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory()).map(({ name }) => {
+      const markdown = readFileSync(new URL(`../../../../.agents/skills/${name}/SKILL.md`, import.meta.url), 'utf8')
+      return { name, topics: inspectProjectSkillExecutionGuides(markdown).topics }
+    })
+  const rows = buildProjectRules(source, catalog)
+  assert.equal(resolveEngineeringDocumentView(new URLSearchParams('view=rules')), PROJECT_RULES_LOCATION)
+  assert.equal(new Set(rows.map(({ id }) => id)).size, rows.length)
+  assert.deepEqual(filterProjectRules(rows, 'issues', ''), [])
+  for (const row of rows) {
+    assert.ok(row.sources.length && row.branches.length > 1, row.id)
+    const link = new URL(projectRuleSkillLocation(row), 'http://localhost')
+    assert.equal(link.pathname, '/__dev/project-skills')
+    assert.equal(link.searchParams.get('skill'), row.skill.name)
+    assert.equal(link.searchParams.get('topic'), row.topic.id)
+    assert.equal(link.searchParams.get('step'), row.node.id)
+    assert.equal(projectRuleSkillLocation(row, 'missing-node'), null)
+    assert.ok(row.destination.to.startsWith('/__dev/'))
+    assert.ok(filterProjectRules(rows, '', row.destination.label).includes(row))
+    assert.ok(row.references.every(([, to]) => to !== row.destination.to))
+    assert.ok(row.branches.every(({ condition, target }) => condition && target.id), row.id)
+    for (const item of row.sources) assert.equal(source.split(/\r?\n/u)[item.line - 1], `- ${item.text}`)
+  }
+  assert.deepEqual(filterProjectRules(rows, 'delivery', '开发库 恢复演练').map((item) => item.id), ['migration'])
+  assert.deepEqual(filterProjectRules(rows, '', '数据库迁移').map((item) => item.id), ['migration'])
+  assert.equal(filterProjectRules(rows, 'implementation', 'Git 提交').length, 0)
+  assert.ok(filterProjectRules(rows, 'collaboration', 'worktree').some(({ id }) => id === 'collaboration'))
+  const missing = buildProjectRules(source.replace('通过审计与恢复演练后自动迁移', '另行审查'), catalog)
+  const affected = filterProjectRules(missing, 'issues', '')
+  assert.deepEqual(affected.map((item) => item.id), ['migration'])
+  assert.equal(affected[0].cells[0].label, '原文需核对')
+  const divergent = structuredClone(catalog)
+  divergent.find((skill) => skill.name === 'plush-operations-governance')
+    .topics.find((topic) => topic.id === 'release').nodes.find((node) => node.id === 'ready').operation = '每次等待确认'
+  assert.equal(buildProjectRules(source, divergent).find((row) => row.id === 'migration').mismatch, true)
+  assert.ok(buildProjectRules(source, []).every((row) => row.issue && !row.branches.length && !projectRuleSkillLocation(row)))
+  assert.equal(rows.find(({ id }) => id === 'git').destination.purpose, '查阅')
+  assert.equal(rows.find(({ id }) => id === 'changes').destination.purpose, '登记')
 })

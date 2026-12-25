@@ -82,7 +82,7 @@ export function createProductionMaterialIssueScenarios(deps) {
           )
           await releaseButton.click()
           await page.getByRole('button', { name: '确认发布' }).click()
-          await expectText(page, '生产订单已发布，排产确认已进入 PMC 待办')
+          await expectText(page, '生产订单已发布，排产确认已交给计划人员（PMC）')
 
           await page
             .getByText('MO-STYLE-L1-20260713', { exact: true })
@@ -96,7 +96,7 @@ export function createProductionMaterialIssueScenarios(deps) {
             .getByRole('heading', { name: '物料需求与领料', exact: true })
             .waitFor()
           await detailModal
-            .getByText(/物料需求已按发布时的 BOM 冻结/u)
+            .getByText(/物料需求按发布时的物料清单（BOM）生成。调整后请核对当前计划需求/u)
             .waitFor()
           await detailModal
             .getByRole('navigation', { name: '表单分区' })

@@ -1,3 +1,12 @@
+import { expect } from 'playwright/test'
+
+export async function expectDefaultDesignSamples(page) {
+  await page.getByRole('tab', { name: '组件样例', selected: true, exact: true }).waitFor()
+  const samples = page.getByRole('region', { name: '组件样例', exact: true })
+  await samples.getByRole('textbox', { name: '搜索组件设计', exact: true }).waitFor()
+  await expect(page.locator('iframe.erp-dev-erp-design-frame')).toHaveCount(0)
+}
+
 export async function chooseUIDesignMode(page, label) {
   const modes = page.getByLabel('设计预览界面', { exact: true })
   await modes.getByText(label, { exact: true }).click()

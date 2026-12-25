@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useState } from 'react'
 import { Button } from 'antd'
 import { Link } from 'react-router-dom'
+import DevSimulationControls from './DevSimulationControls.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import AppPagination, { AppAdjacentPagination } from '@/common/components/pagination/AppPagination'
 import AppTable from '@/common/components/table/AppTable'
@@ -16,7 +17,13 @@ const COLUMNS = [
   { title: '分类', dataIndex: 'category', width: 112 },
 ]
 
-export default function DevUIPaginationExample({ usageExample }) {
+const READ_STATES = [
+  { value: 'ready', label: '正常' },
+  { value: 'loading', label: '加载中' },
+  { value: 'error', label: '加载失败' },
+]
+
+export default function DevUIPaginationExample({ usageExample, simulating }) {
   const [placement, setPlacement] = useState('table')
   const [scope, setScope] = useState('all')
   const [state, setState] = useState('ready')
@@ -50,6 +57,7 @@ export default function DevUIPaginationExample({ usageExample }) {
 
   return (
     <div className="erp-control-example-stack">
+      {simulating && <DevSimulationControls value={state} onChange={setState} options={READ_STATES} />}
       <div className="erp-control-example-row">
         <span>呈现方式</span>
         <SlidingSegmented
@@ -81,19 +89,12 @@ export default function DevUIPaginationExample({ usageExample }) {
           ]}
         />
       </div>
-      <div className="erp-control-example-row">
-        <span>读取状态</span>
-        <SlidingSegmented
-          aria-label="分页读取状态"
-          value={state}
-          onChange={setState}
-          options={[
-            { value: 'ready', label: '正常' },
-            { value: 'loading', label: '加载中' },
-            { value: 'error', label: '加载失败' },
-          ]}
-        />
-      </div>
+      {!simulating && (
+        <div className="erp-control-example-row">
+          <span>读取状态</span>
+          <SlidingSegmented aria-label="分页读取状态" value={state} onChange={setState} options={READ_STATES} />
+        </div>
+      )}
       {state === 'error' && (
         <div className="erp-control-example-row erp-control-example-compact" role="alert" data-sample-part="pager-error">
           <span>读取失败，已保留当前页内容。</span>

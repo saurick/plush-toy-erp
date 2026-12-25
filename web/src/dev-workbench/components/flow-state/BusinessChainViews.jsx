@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react'
-import { Alert, Button, Space, Spin, Tag } from 'antd'
+import { Space, Tag } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import AppSelect from '@/common/components/select/AppSelect'
-import FilterField from '@/common/components/navigation/FilterField.jsx'
+import BusinessChainDesignPicker from './BusinessChainDesignPicker.jsx'
 import {
   buildDevBusinessChainProjection,
   buildDevBusinessChainRoleGuide,
@@ -10,14 +9,10 @@ import {
   describeDevBusinessChainResponsibility,
 } from '../../config/devBusinessChainProjection.mjs'
 import TaskFulfillmentGuide from './TaskFulfillmentGuide.jsx'
-import { useRuntimeContext } from './useFlowRuntime.mjs'
-import { DEFINITION_SELECT_CLASS_NAMES, formatQueryTime, Paragraph, Text, Title, cleanText, renderDefinitionSelectOption, asArray, KeyValue } from './FlowStateShared.jsx'
+import { Paragraph, Text, Title, asArray, KeyValue } from './FlowStateShared.jsx'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
 
-import { getProcessLabel } from '@/erp/utils/processRuntimePresentation.mjs'
-import { getDevFlowStateTaskRuntimeAssociation } from '../../pages/devFlowStateTaskLookup.mjs'
 import { buildBusinessChainSelectOptions } from '../../pages/devFlowDefinitionSelectOptions.mjs'
-import { DEV_FLOW_STATE_OVERVIEW_CHAIN_KEY as ALL_BUSINESS_CHAINS_KEY } from '../../pages/devFlowStateQuery.mjs'
 
 const CHAIN_LAYER_PRESENTATION = Object.freeze({
   source_document: {
@@ -48,7 +43,7 @@ const CHAIN_LAYER_PRESENTATION = Object.freeze({
     completion:
       '当前流程步骤按正式结果结束并进入已登记的下一步；流程走完不代表业务事实已经生效。',
     exception:
-      '到“查责任与任务”查看等待、阻塞或退回原因，不在本页强改流程状态。',
+      '在 ERP 任务链中查看等待、阻塞或退回原因，不在本页强改流程状态。',
   },
   workflow_task: {
     label: '岗位协同',
@@ -57,7 +52,7 @@ const CHAIN_LAYER_PRESENTATION = Object.freeze({
     responsibility: '由当前任务的责任人或责任池办理。',
     completion:
       '任务完成、阻塞或退回都会留下协同记录；任务完成不等于库存、出货或财务结果已经生效。',
-    exception: '到“查责任与任务”查看原因、责任人和接棒记录。',
+    exception: '在 ERP 任务链中查看原因、责任人和接棒记录。',
   },
   fact_ledger: {
     label: '已生效业务记录',
@@ -97,158 +92,32 @@ function uniqueStrings(values) {
 }
 
 function BusinessChainSelector({ catalog, value, onChange }) {
-  const label = '切换业务流程'
-  const options = useMemo(
-    () => buildBusinessChainSelectOptions(catalog),
-    [catalog]
-  )
-  return (
-    <FilterField label={label} className="erp-dev-flow-chain-selector">
-      <AppSelect
-        placeholder={label}
-        id="dev-flow-chain-select"
-        aria-label={label}
-        virtual={false}
-        classNames={DEFINITION_SELECT_CLASS_NAMES}
-        value={value}
-        options={options}
-        optionRender={renderDefinitionSelectOption}
-        onChange={(key) => onChange(key ?? ALL_BUSINESS_CHAINS_KEY)}
-      />
-    </FilterField>
-  )
-}
-
-function useBusinessChainRuntime(catalog, taskId, selectedTask) {
-  const association = getDevFlowStateTaskRuntimeAssociation(selectedTask)
-  const runtime = useRuntimeContext(taskId, association)
-  const runtimeProcessKey = cleanText(
-    runtime.context?.process_instance?.process_key
-  )
-  const matchingChain = runtimeProcessKey
-    ? catalog.businessChains.find((item) =>
-        item.nodes.some((candidate) =>
-          candidate.processKeys.includes(runtimeProcessKey)
-        )
-      )
-    : null
-  return { runtime, runtimeProcessKey, matchingChain }
+  const [overview, ...groups] = useMemo(() => buildBusinessChainSelectOptions(catalog), [catalog])
+  return <BusinessChainDesignPicker kind="topic" overview={overview} groups={groups} value={value} onChange={onChange} />
 }
 
 function BusinessChainOverviewView({
+  viewTools,
   catalog,
-  taskId,
-  selectedTask,
-  onOpenView,
 }) {
-  const { runtime, matchingChain } = useBusinessChainRuntime(
-    catalog,
-    taskId,
-    selectedTask
-  )
   return (
     <div className="erp-dev-flow-view-stack" data-business-chain-overview>
       <TaskFulfillmentGuide
+        viewTools={viewTools}
         businessCatalog={catalog}
-        onOpenView={onOpenView}
       />
-      {taskId ? (
-        <section
-          className="erp-dev-flow-chain-runtime"
-          data-runtime-overlay={runtime.status}
-        >
-          <div className="erp-dev-flow-section-heading">
-            <div>
-              <Text strong>查看一笔任务现在走到哪里</Text>
-              <Text type="secondary">
-                按任务名称、任务编号或来源单号查询；总图最多只高亮这笔任务所属的一条业务链。
-              </Text>
-            </div>
-
-          </div>
-          {runtime.status === 'loading' ? (
-            <div className="erp-dev-flow-loading">
-              <Spin />
-              <span>正在定位任务所属业务链…</span>
-            </div>
-          ) : null}
-          {runtime.status === 'error' ? (
-            <Alert
-              showIcon
-              type="error"
-              message="所属业务链定位失败"
-              description={runtime.error}
-            />
-          ) : null}
-          {runtime.status === 'unlinked' ? (
-            <Alert
-              showIcon
-              type="info"
-              message="当前任务没有正式流程运行记录"
-              description="页面不会根据任务标题或相似名称猜测它属于哪条业务链。"
-            />
-          ) : null}
-          {runtime.status === 'ready' ? (
-            <div className="erp-dev-flow-runtime-proof">
-              {matchingChain ? (
-                <Tag color="orange">当前实例所属链：{matchingChain.label}</Tag>
-              ) : (
-                <Tag>当前流程未登记到业务总图</Tag>
-              )}
-              <dl>
-                <div>
-                  <dt>流程</dt>
-                  <dd>{getProcessLabel(runtime.context.process_instance)}</dd>
-                </div>
-                <div>
-                  <dt>来源单号</dt>
-                  <dd>{runtime.context.source?.no || '未声明'}</dd>
-                </div>
-                <div>
-                  <dt>查询时间</dt>
-                  <dd>{formatQueryTime(runtime.queriedAt)}</dd>
-                </div>
-              </dl>
-              <strong>
-                只证明定位到所属链；尚未证明上下游完成或业务事实已落账
-              </strong>
-              <section className="erp-dev-reading-section erp-dev-flow-developer-details">
-                <h3>查询边界与开发者信息</h3>
-                <dl>
-                  <div>
-                    <dt>数据来源</dt>
-                    <dd>
-                      <code>workflow.get_task_process_context</code>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>流程实例 ID</dt>
-                    <dd>
-                      <KeyValue
-                        value={String(runtime.context.process_instance.id)}
-                      />
-                    </dd>
-                  </div>
-                </dl>
-              </section>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
     </div>
   )
 }
 
 function BusinessChainView({
+  viewTools,
   catalog,
   chain,
   node,
   focusNode = false,
-  taskId,
-  selectedTask,
   onSelectChain,
   onSelectNode,
-  onOpenView,
 }) {
   const technicalRef = useRef(null)
   const initialNodeFocus = useRef(focusNode)
@@ -260,14 +129,6 @@ function BusinessChainView({
   const roleSteps = useMemo(
     () => buildDevBusinessChainRoleGuide(catalog, chain.key),
     [catalog, chain.key]
-  )
-  const { runtime, runtimeProcessKey, matchingChain } = useBusinessChainRuntime(
-    catalog,
-    taskId,
-    selectedTask
-  )
-  const currentRuntimeNode = chain?.nodes.find((item) =>
-    item.processKeys.includes(runtimeProcessKey)
   )
   const relations = chain.edges.filter(
     (edge) => edge.from === node.key || edge.to === node.key
@@ -316,97 +177,10 @@ function BusinessChainView({
         </div>
       </section>
 
-      {taskId ? (
-        <section
-          className="erp-dev-flow-chain-runtime erp-dev-flow-chain-runtime--compact"
-          data-runtime-overlay={runtime.status}
-        >
-          <div className="erp-dev-flow-section-heading">
-            <div>
-              <Text strong>当前查询任务</Text>
-            </div>
-
-          </div>
-          {runtime.status === 'loading' ? (
-            <div className="erp-dev-flow-loading">
-              <Spin />
-              <span>正在读取真实流程位置…</span>
-            </div>
-          ) : null}
-          {runtime.status === 'error' ? (
-            <Alert
-              showIcon
-              type="error"
-              message="运行叠加查询失败"
-              description={runtime.error}
-            />
-          ) : null}
-          {runtime.status === 'unlinked' ? (
-            <Alert
-              showIcon
-              type="info"
-              message="当前任务没有正式流程运行记录"
-            />
-          ) : null}
-          {runtime.status === 'ready' ? (
-            <div className="erp-dev-flow-runtime-proof">
-              {currentRuntimeNode ? (
-                <Tag color="orange">
-                  当前实例位于：{currentRuntimeNode.label}
-                </Tag>
-              ) : matchingChain ? (
-                <Button
-                  size="small"
-                  onClick={() => onSelectChain(matchingChain.key)}
-                >
-                  切换到所属业务链：{matchingChain.label}
-                </Button>
-              ) : (
-                <Tag>当前流程未登记到业务链</Tag>
-              )}
-              <dl>
-                <div>
-                  <dt>流程</dt>
-                  <dd>{getProcessLabel(runtime.context.process_instance)}</dd>
-                </div>
-                <div>
-                  <dt>来源单号</dt>
-                  <dd>{runtime.context.source?.no || '未声明'}</dd>
-                </div>
-                <div>
-                  <dt>查询时间</dt>
-                  <dd>{formatQueryTime(runtime.queriedAt)}</dd>
-                </div>
-              </dl>
-              <strong>尚未证明业务事实已落账</strong>
-              <section className="erp-dev-reading-section erp-dev-flow-developer-details">
-                <h3>查询边界与开发者信息</h3>
-                <dl>
-                  <div>
-                    <dt>数据来源</dt>
-                    <dd>
-                      <code>workflow.get_task_process_context</code>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>流程实例 ID</dt>
-                    <dd>
-                      <KeyValue
-                        value={String(runtime.context.process_instance.id)}
-                      />
-                    </dd>
-                  </div>
-                </dl>
-              </section>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
       <TaskFulfillmentGuide
+        viewTools={viewTools}
         scoped
         businessCatalog={catalog}
-        onOpenView={onOpenView}
         steps={roleSteps}
         onExploreNode={(key) => {
           onSelectNode(key)
@@ -441,11 +215,11 @@ function BusinessChainView({
             </div>
             <div className="erp-dev-flow-chain-graph">
               <BusinessFlowDiagram
+                notation="dependency"
                 flow={chain}
                 label={`${chain.label}关系图`}
                 selectedKey={node.key}
                 onSelect={onSelectNode}
-                runtimeKey={currentRuntimeNode?.key}
                 relationships
               />
             </div>
@@ -456,9 +230,6 @@ function BusinessChainView({
           >
             <div className="erp-dev-flow-node-detail__title">
               <Tag color={layer.color}>{layer.label}</Tag>
-              {node.key === currentRuntimeNode?.key ? (
-                <Tag color="orange">真实实例所在区段</Tag>
-              ) : null}
               <Title level={2}>{node.label}</Title>
             </div>
             <div className="erp-dev-flow-node-answers">
@@ -552,4 +323,4 @@ function BusinessChainView({
   )
 }
 
-export { useRuntimeContext, BusinessChainOverviewView, BusinessChainView }
+export { BusinessChainOverviewView, BusinessChainView }

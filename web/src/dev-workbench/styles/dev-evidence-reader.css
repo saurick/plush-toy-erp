@@ -1,0 +1,64 @@
+.erp-evidence-entry {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: var(--erp-primary-strong);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.erp-evidence-entry:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  text-decoration: underline;
+}
+
+.erp-evidence-records {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+
+.erp-evidence-records .erp-dev-tool-table {
+  min-width: 0;
+}
+
+.erp-evidence-records h3 {
+  margin: 0 0 8px;
+  font-size: var(--erp-font-emphasis);
+}
+
+.erp-evidence-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.erp-evidence-pdf {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.erp-evidence-image {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+  height: 100%;
+}
+
+.erp-evidence-image__viewport {
+  overflow: auto;
+  background: var(--erp-page-bg);
+}
+
+.erp-evidence-image__viewport img {
+  display: block;
+  max-width: none;
+}

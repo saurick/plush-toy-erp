@@ -71,7 +71,7 @@ test('采购查询视角与生产办理入口保持各自位置、业务对象�
     await act(async () => productionNavigation.querySelectorAll('[role="tab"]')[index].click())
     await flush()
     assert.match(production.querySelector('tbody').textContent, new RegExp(prefix, 'u'))
-    const action = [...production.querySelectorAll('tbody button')].find((node) => node.getAttribute('aria-label') === actions[index])
+    const action = [...production.querySelectorAll('tbody tr[data-row-action="true"]')].find((node) => node.getAttribute('title') === actions[index])
     assert.match(action.textContent, new RegExp(prefix, 'u'))
     assert.equal(production.querySelectorAll('thead th').length, 2)
     await act(async () => action.click())

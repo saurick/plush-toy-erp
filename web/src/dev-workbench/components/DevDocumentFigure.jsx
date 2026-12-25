@@ -23,7 +23,6 @@ export default function DevDocumentFigure({ figureKey, ViewControls }) {
   const [qmsResult, setQmsResult] = useState(() => restored?.figureQmsResult === 'passed' ? 'passed' : 'pending')
   const root = useRef(null)
   const canvas = useRef(null)
-  const scenarioHeading = useRef(null)
   const [measured, setMeasured] = useState(false)
   const selectedLayer = figure?.diagram.layers?.find(({ title }) => title === selected)
   const integration = figure?.diagram.integration
@@ -33,7 +32,7 @@ export default function DevDocumentFigure({ figureKey, ViewControls }) {
   useLayoutEffect(() => {
     if (!root.current || !figureFocus || !measured) return undefined
     const trigger = [...root.current.querySelectorAll('[data-figure-focus]')].find(({ dataset }) => dataset.figureFocus === figureFocus)
-    const scrollRoot = document.scrollingElement ?? document.documentElement
+    const scrollRoot = document.scrollingElement || document.documentElement
     const inputs = ['wheel', 'pointerdown', 'keydown']
     const deadline = performance.now() + 3000
     // On history return the canvas may still be expanding to its measured height.
@@ -48,7 +47,7 @@ export default function DevDocumentFigure({ figureKey, ViewControls }) {
         frame = window.requestAnimationFrame(restore)
         return
       }
-      window.scrollTo({ top: figureTop, behavior: 'instant' })
+      scrollRoot.scrollTo({ top: figureTop, behavior: 'instant' })
       trigger?.focus({ preventScroll: true })
       stop()
     }
@@ -90,7 +89,7 @@ export default function DevDocumentFigure({ figureKey, ViewControls }) {
   return (
     <main className="erp-dev-visualization" ref={root}>
       <WorkbenchSection
-        title={integration ? <>{figure.diagram.title}<span className="erp-dev-visualization__figure-note" aria-hidden="true"> · {integration.title}</span></> : figure.diagram.title}
+        aria-label={figure.diagram.title}
         className="erp-dev-visualization__detail"
         tools={(integration || !fromDocument) && <>{!fromDocument && sourceLink('source', '查看原文')}{integration && sourceLink('guide', '接入指引', integrationGuide)}</>}
       >
@@ -98,6 +97,7 @@ export default function DevDocumentFigure({ figureKey, ViewControls }) {
         <WorkbenchDiagramCanvas
           ViewControls={ViewControls}
           title={figure.diagram.title}
+          heading={{ counts: integration?.title }}
           layout={integration ? 'integration' : 'fixed'}
           directionBreakpoint={integration ? 720 : 592}
           back={integration && back}
@@ -114,10 +114,6 @@ export default function DevDocumentFigure({ figureKey, ViewControls }) {
             onPathChange={(nextPath) => {
               remember({ figurePath: nextPath })
               setPath(nextPath)
-            }}
-            onShowScenario={() => {
-              scenarioHeading.current?.focus({ preventScroll: true })
-              scenarioHeading.current?.scrollIntoView({ block: 'start' })
             }}
           />
         </WorkbenchDiagramCanvas>
@@ -136,7 +132,6 @@ export default function DevDocumentFigure({ figureKey, ViewControls }) {
               path={path}
               pathDefinition={integration.paths[path]}
               source={path === 'adapter' ? sourceLink('qms', '来源 · 接入任务与责任', qmsContract) : sourceLink('partner', '来源 · 合作方只读合同', partnerContract)}
-              headingRef={scenarioHeading}
               qmsResult={qmsResult}
               onQmsChange={(result) => {
                 remember({ figureQmsResult: result })

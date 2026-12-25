@@ -273,7 +273,7 @@ export function createBOMTaskActionsScenarios({
           .first()
           .waitFor()
         assert(taskReads > readsBeforeLeaving, '返回时重新读取原任务')
-        await drawer.locator('.ant-drawer-close').click()
+        await drawer.locator('.app-panel-close').click()
         await drawer.waitFor({ state: 'hidden' })
         await sources.getByRole('button', { name: /新建跟进任务$/u }).click()
         const create = page.getByRole('dialog', {

@@ -137,6 +137,7 @@ func inventoryBalanceSelectionFromParams(pm map[string]any) biz.InventoryBalance
 func inventoryBalanceFilterFromParams(pm map[string]any) biz.InventoryBalanceFilter {
 	filter := inventoryBalanceSelectionFromParams(pm)
 	filter.SortBy = getString(pm, "sort_by")
+	filter.QuantityFilter = getString(pm, "quantity_filter")
 	filter.SortDirection = getString(pm, "sort_direction")
 	filter.Limit = getInt(pm, "limit", 50)
 	filter.Offset = getInt(pm, "offset", 0)

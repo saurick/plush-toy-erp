@@ -1,3 +1,4 @@
+import { QUALITY_GATE_CATALOG } from '../../../../scripts/qa/lib/quality-gate-definitions.mjs'
 import { QUALITY_GATE_RULE_VIEWS } from './devQualityGateGuide.mjs'
 import { normalizeQaBusy } from './devTestingOperation.mjs'
 import { requestWorkbenchJson } from './devWorkbenchRequest.mjs'
@@ -23,14 +24,19 @@ export const QUERY_KEYS = Object.freeze({
 export const VIEW_ITEMS = Object.freeze([
   Object.freeze({
     value: 'run',
-    label: '本机诊断',
+    label: '诊断记录',
     description:
-      '核对选测范围、本机诊断进度和历史回执。提交结果以对应的 GitLab CI Gate 为准。',
+      '核对诊断进度和历史回执。提交结果以对应的 GitLab CI Gate 为准。',
   }),
   Object.freeze({
     value: 'governance',
     label: '门禁目录',
-    description: '判断门禁是否必要、重复、可靠以及成本是否合理。',
+    description: '查各门禁适用范围、触发时机与失败影响。',
+  }),
+  Object.freeze({
+    value: 'checks',
+    label: '门禁证据',
+    description: '按改动核对门禁回执、耗时和调整建议。',
   }),
   Object.freeze({
     value: 'gaps',
@@ -40,7 +46,7 @@ export const VIEW_ITEMS = Object.freeze([
 ])
 export const VIEW_KEYS = Object.freeze(VIEW_ITEMS.map((item) => item.value))
 export function getQualityGateViewGroup(view) {
-  return view === 'run' ? 'workspace' : view
+  return view === 'checks' ? 'workspace' : view
 }
 
 export function getQualityGateViewGroups(standalone = false) {
@@ -55,13 +61,13 @@ export function getQualityGateEnvironment(view, standalone = false) {
     return {
       kind: 'reference',
       label: '通用门禁规则',
-      detail: `查看项目门禁定义；相关范围按${standalone ? '服务端' : '本地'}工作区改动筛选。`,
+      detail: '通用规则不读取工作区或诊断结果。',
     }
   }
   return {
     kind: standalone ? 'server' : 'local',
     label: standalone ? '服务器工作区' : '本地开发机',
-    detail: view === 'gaps'
+    detail: view === 'checks' ? '按工作区改动核对适用门禁与已有回执。' : view === 'gaps'
       ? `分析${standalone ? '服务端' : '本地'}工作区的当前或已暂存改动，列出待补证据。`
       : standalone
         ? '仅显示本服务保存的诊断历史。本机诊断记录保存在开发机。'
@@ -72,9 +78,23 @@ export function getQualityGateEnvironment(view, standalone = false) {
 export const VIEW_QUERY_KEYS = Object.freeze({
   run: Object.freeze(['view', 'profile', 'operation']),
   governance: Object.freeze(['view', 'q', 'filter', 'guide']),
+  checks: Object.freeze(['view', 'q', 'filter']),
   gaps: Object.freeze(['view', 'range', 'risk']),
 })
-export const DEFAULT_VIEW = 'run'
+export const DEFAULT_VIEW = 'governance'
+export const RULE_FILTERS = [
+  { value: 'all', label: '全部' },
+  { value: 'full', label: '完整门禁' },
+  { value: 'strict', label: '严格门禁' },
+]
+
+export function selectGateRules({ q, filter }) {
+  const keyword = q.trim().toLowerCase()
+  return QUALITY_GATE_CATALOG.filter((gate) =>
+    (filter === 'all' || gate.profiles.includes(filter)) &&
+    [gate.label, gate.key, gate.trigger, gate.prevents, gate.blocks].join(' ').toLowerCase().includes(keyword)
+  )
+}
 export const DEV_QUALITY_GATE_PROFILES = Object.freeze(['full', 'strict'])
 export const DEV_QUALITY_GATE_GOVERNANCE_FILTERS = Object.freeze([
   'relevant',
@@ -420,10 +440,36 @@ function normalizeProfiles(profiles) {
   )
 }
 
+function validateBrowserEnvironment(data) {
+  assertExactKeys(data, [
+    'playwrightVersion', 'chromiumVersion', 'installedPlaywright', 'installedChrome',
+    'chromiumRun', 'chromeRun',
+  ], 'browser environment')
+  const version = (value) => typeof value === 'string' && /^\d{1,5}(?:\.\d{1,6}){2,3}$/u.test(value)
+  if (!version(data.playwrightVersion) || !version(data.chromiumVersion) ||
+    ![data.installedPlaywright, data.installedChrome].every((value) => value === null || version(value))) {
+    throw new Error('browser environment version is invalid')
+  }
+  for (const run of [data.chromiumRun, data.chromeRun]) {
+    if (run === null || run === 'invalid') continue
+    assertExactKeys(run, [
+      'browserVersion', 'playwrightVersion', 'recordedAt', 'selectedCount', 'passed', 'failed',
+    ], 'browser run')
+    const executed = run.passed + run.failed
+    if (!version(run.browserVersion) || !version(run.playwrightVersion) ||
+      !isIsoDate(run.recordedAt) || new Date(run.recordedAt).toISOString() !== run.recordedAt ||
+      ![run.selectedCount, run.passed, run.failed].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+      executed < 1 || executed > run.selectedCount) throw new Error('browser run is invalid')
+  }
+}
+
 export function normalizeDevQualityGateSummary(summary) {
+  // 前端热更新时，已运行的 ERP 开发进程可能仍按旧摘要响应。缺字段时单独提示服务版本。
+  const hasBrowserEnvironment = Object.hasOwn(summary, 'browserEnvironment')
   assertExactKeys(
     summary,
     [
+      ...(hasBrowserEnvironment ? ['browserEnvironment'] : []),
       'busy',
       'currentOperation',
       'environment',
@@ -444,6 +490,7 @@ export function normalizeDevQualityGateSummary(summary) {
   ) {
     throw new Error('quality gate summary is invalid')
   }
+  if (hasBrowserEnvironment) validateBrowserEnvironment(summary.browserEnvironment)
   assertExactKeys(
     summary.environment,
     ['disposableDatabaseReady', 'message'],
@@ -677,21 +724,23 @@ export function parseQualityGateSearch(search, { operationIds = null } = {}) {
     }
     values.profile = profile
     values.operation = operation
-  } else if (view === 'governance') {
+  } else if (view === 'governance' || view === 'checks') {
     const requestedGuide = params.get(QUERY_KEYS.guide)
-    const guide = requestedGuide === 'tests' ? 'catalog' : requestedGuide || 'catalog'
-    if (requestedGuide === 'tests') {
+    let guide = requestedGuide || 'catalog'
+    if (requestedGuide === 'tests' || requestedGuide === 'review') {
+      guide = requestedGuide === 'tests' ? 'catalog' : 'flows'
       params.set(QUERY_KEYS.guide, guide)
       canonicalSearch = `?${params.toString()}`
     }
     if (!QUALITY_GATE_RULE_VIEWS.some((item) => item.value === guide)) issues.push('门禁规则内容不存在或已经过期')
-    values.guide = guide
+    if (view === 'governance') values.guide = guide
     const q = params.get(QUERY_KEYS.q) || ''
-    const filter = params.get(QUERY_KEYS.filter) || 'relevant'
+    const catalog = view === 'governance'
+    const filter = params.get(QUERY_KEYS.filter) || (catalog ? 'all' : 'relevant')
     if (q.length > 80 || hasControlCharacter(q)) {
       issues.push('搜索内容过长或包含无效字符')
     }
-    if (!DEV_QUALITY_GATE_GOVERNANCE_FILTERS.includes(filter)) {
+    if (catalog ? !RULE_FILTERS.some((item) => item.value === filter) : !DEV_QUALITY_GATE_GOVERNANCE_FILTERS.includes(filter)) {
       issues.push('门禁筛选条件无效或已经过期')
     }
     values.q = q

@@ -529,9 +529,9 @@
   background: var(--erp-interactive-bg-active);
 }
 
-.erp-production-process-drawer .ant-drawer-header,
-.erp-production-process-drawer .ant-drawer-body,
-.erp-production-process-drawer .ant-drawer-footer {
+.erp-production-process-drawer .app-panel-header,
+.erp-production-process-drawer .app-panel-body,
+.erp-production-process-drawer .app-panel-footer {
   padding: 12px 16px;
 }
 

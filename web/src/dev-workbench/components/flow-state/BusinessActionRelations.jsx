@@ -1,10 +1,7 @@
 import React from 'react'
-import { Button } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import AppSelect from '@/common/components/select/AppSelect'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { PermissionLabel } from '../../../common/consts/permissions.generated.mjs'
-import { DevReadingLink } from '../DevReadingNavigation.jsx'
-import { devFlowExplorerLibraryURL } from '../../config/devRoutes.mjs'
 import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
 import { describeDevBusinessChainResponsibility } from '../../config/devBusinessChainProjection.mjs'
 import { buildActionRelationGraph } from '../../config/devBusinessRuleGraphs.mjs'
@@ -16,14 +13,33 @@ export default function BusinessActionRelations({
   actions,
   selectedKey,
   onSelect,
-  onOpenRules,
+  allowClear = false,
+  listedRoles,
+  readingViewportRef,
+  initialReadingViewport,
 }) {
-  const action = actions.find((item) => item.key === selectedKey) || actions[0]
-  if (!action) {
+  if (!actions.length) {
     return (
       <Empty description="当前范围没有匹配的关联动作" detail="移除筛选条件可恢复查看。" />
     )
   }
+  const action = allowClear && selectedKey === '' && actions.length > 1
+    ? null
+    : actions.find((item) => item.key === selectedKey) || actions[0]
+  const selector = actions.length > 1 && (
+    <FixedFilterPicker
+      label="关联动作"
+      emptyLabel={allowClear ? '选择关联动作' : undefined}
+      value={action?.key}
+      options={actions.map((item) => ({ value: item.key, label: item.label }))}
+      onChange={(key) => onSelect(key || undefined)}
+    />
+  )
+  if (!action) return selector
+  const responsibility = describeDevBusinessChainResponsibility({
+    mode: action.responsibilityMode,
+    ownerPoolKeys: action.roleKeys,
+  })
   const stateLabel = (flow, key) =>
     flow.states.find((state) => state.key === key)?.label || key
   const conditions = [
@@ -43,33 +59,20 @@ export default function BusinessActionRelations({
       title={actions.length === 1 ? action.label : undefined}
       headingLevel={4}
     >
-      {actions.length > 1 ? (
-        <WorkbenchToolbar>
-          <AppSelect
-            aria-label="关联动作"
-            label="关联动作"
-            allowClear={false /* 不可清空：关系图和办理条件必须对应一个关联动作。 */}
-            value={action.key}
-            virtual={false}
-            options={actions.map((item) => ({
-            value: item.key,
-            label: item.label,
-          }))}
-            onChange={onSelect}
-          />
-        </WorkbenchToolbar>
-      ) : null}
-      <BusinessFlowDiagram key={action.key} relationships flow={buildActionRelationGraph(action)} label={`${action.label}动作上下游关系图`} />
-      <WorkbenchFacts items={[{ label: '上游输入', value: action.input }, { label: '下游结果', value: action.result }]} />
+      {selector && <WorkbenchToolbar>{selector}</WorkbenchToolbar>}
+      <BusinessFlowDiagram
+        notation="lineage"
+        key={action.key}
+        relationships
+        flow={buildActionRelationGraph(action)}
+        readingViewportRef={readingViewportRef}
+        initialReadingViewport={initialReadingViewport}
+        label={`${action.label}动作上下游关系图`}
+      />
       <WorkbenchFacts
+        layout="rows"
         items={[
-          {
-            label: '责任',
-            value: describeDevBusinessChainResponsibility({
-              mode: action.responsibilityMode,
-              ownerPoolKeys: action.roleKeys,
-            }),
-          },
+          ...(responsibility === listedRoles ? [] : [{ label: '责任', value: responsibility }]),
           ...(action.transitions.length
             ? [
                 {
@@ -101,18 +104,6 @@ export default function BusinessActionRelations({
             ))}
           </ul>
         </div>
-      ) : null}
-      {action.step && action.stageKey && (
-        <DevReadingLink
-          fromLabel="订单履约"
-          to={devFlowExplorerLibraryURL({ node: `step:${action.step.key}` })}
-          directoryDestination={(href) => href === devFlowExplorerLibraryURL({ node: `step:${action.step.key}` })}
-        >
-          查看标准节点与连线
-        </DevReadingLink>
-      )}
-      {onOpenRules && action.machineKeys.length > 0 ? (
-        <Button onClick={() => onOpenRules(action)}>查看动作规则</Button>
       ) : null}
     </WorkbenchSection>
   )

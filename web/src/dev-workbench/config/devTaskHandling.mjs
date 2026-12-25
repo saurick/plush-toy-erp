@@ -1,3 +1,4 @@
+import { BUSINESS_PAGE_SIZE_OPTIONS, DEFAULT_BUSINESS_PAGE_SIZE } from '../../common/utils/pagination.mjs'
 import {
   taskHandlingMatrix,
   TASK_HANDLING_KINDS,
@@ -126,7 +127,7 @@ export function buildTaskHandlingRows(catalog) {
   return [...rows, ...processRows.values(), ...materialRows]
 }
 export const TASK_HANDLING_ROWS = buildTaskHandlingRows(DEV_FLOW_STATE_CATALOG)
-export const TASK_HANDLING_PAGE_SIZE = 12
+export const TASK_HANDLING_PAGE_SIZE = DEFAULT_BUSINESS_PAGE_SIZE
 const roleKeys = [...new Set(TASK_HANDLING_ROWS.flatMap((row) => row.roleKeys))]
 export const TASK_HANDLING_FILTERS = [
   {
@@ -206,6 +207,9 @@ export function taskHandlingActions(catalog, stageKey) {
 }
 
 export function taskHandlingPermissionKeys(catalog, row, role) {
+  if (!row.roleKeys.includes(role)) return []
+  // A task can cover just one command in a wider chain or a standalone action.
+  if (row.actionPermissions) return row.actionPermissions
   const matchesRole = (value) => roleForPool(value) === role
   const permissions = row.processRefs
     ? row.processRefs.filter(({ node }) => matchesRole(node.ownerPool)).flatMap(({ node }) => node.permission)
@@ -216,16 +220,17 @@ export function taskHandlingPermissionKeys(catalog, row, role) {
 }
 
 export function validateTaskHandlingSearch(params, catalog) {
-  const keys = new Set([...Object.keys(queryChoices), 'action', 'page', 'view', 'q', 'examples'])
+  const keys = new Set([...Object.keys(queryChoices), 'action', 'page', 'pageSize', 'view', 'q', 'examples'])
   for (const key of params.keys()) {
     if (!keys.has(key) || params.getAll(key).length > 1) {
       return '链接中的条件无法识别，请重新选择。'
     }
     const value = params.get(key)
     if ((value && queryChoices[key] && !queryChoices[key].includes(value)) ||
-      (key === 'view' && value !== 'rules') ||
+      (key === 'view' && !['rules', 'flow'].includes(value)) ||
       (key === 'q' && value.length > 100) ||
       (key === 'examples' && value !== '1') ||
+      (key === 'pageSize' && !BUSINESS_PAGE_SIZE_OPTIONS.some((size) => String(size) === value)) ||
       (key === 'page' && !/^[1-9]\d{0,5}$/u.test(value))) {
       return '所选条件已失效，请重新选择。'
     }

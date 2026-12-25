@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { Button } from 'antd'
-import { Link } from 'react-router-dom'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGraph.mjs'
-import { DevDocumentReferenceLink } from '../../components/DevReadingNavigation.jsx'
+import { DevReferenceLink, DevDocumentReferenceLink } from '../../components/DevReadingNavigation.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
 import { DEV_TESTING_ROUTE } from '../../config/devRoutes.mjs'
@@ -52,21 +51,22 @@ export default function CustomerConfigImpact({ route }) {
     target: '当前页面还未读到本次候选在目标环境的有效版本。到发布交接核对绑定与读回。',
   }
   const actions = {
-    role: <Button onClick={() => route.selectField(route.selectedField || 'workPoolRoleOverrides.order_review', REVIEW_FLOW)}>查配置关系与岗位矩阵</Button>,
-    workflow: <Button onClick={() => route.selectSection(REVIEW_FLOW)}>查已登记流程</Button>,
+    role: <ToolbarButton onClick={() => route.selectField(route.selectedField || 'workPoolRoleOverrides.order_review', REVIEW_FLOW)}>查配置关系与岗位矩阵</ToolbarButton>,
+    workflow: <ToolbarButton onClick={() => route.selectSection(REVIEW_FLOW)}>查已登记流程</ToolbarButton>,
     'in-flight': (
-      <DevDocumentReferenceLink path="docs/architecture/配置与权限策略.md" headingId="流程与责任--process-responsibility" fromLabel="校验与影响">
+      <DevDocumentReferenceLink buttonType="default" path="docs/architecture/配置与权限策略.md" headingId="流程与责任--process-responsibility" fromLabel="校验与影响">
         查冻结流程与责任
       </DevDocumentReferenceLink>
     ),
-    presentation: <Button onClick={() => route.navigate(REVIEW_TASK)}>查配置字段</Button>,
-    coverage: <Link to={`${DEV_TESTING_ROUTE}?view=coverage&coverage=business`}>查看业务覆盖</Link>,
-    target: <Button onClick={() => route.navigate(RELEASE_TASK)}>查看发布交接</Button>,
+    presentation: <ToolbarButton onClick={() => route.navigate(REVIEW_TASK)}>查配置字段</ToolbarButton>,
+    coverage: <DevReferenceLink buttonType="default" to={`${DEV_TESTING_ROUTE}?view=coverage&coverage=business`}>查看业务覆盖</DevReferenceLink>,
+    target: <ToolbarButton onClick={() => route.navigate(RELEASE_TASK)}>查看发布交接</ToolbarButton>,
   }
 
   return (
     <WorkbenchSection flat title="候选配置影响图">
       <DiagramViewer
+        notation="dependency"
         responsive
         graph={impactGraph}
         label="客户配置影响链路"

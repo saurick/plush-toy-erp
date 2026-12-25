@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, Button, Spin, Typography } from 'antd'
+import { Alert, Spin, Typography } from 'antd'
 import { Helmet } from 'react-helmet-async'
 import { useLocation } from 'react-router-dom'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import {
   DEV_DATABASE_MIGRATION_RECOVERY_ROUTE,
   DEV_RUNTIME_RECOVERY_EVENT,
@@ -53,12 +54,12 @@ export default function DevRuntimeRecoveryBoundary({ children }) {
                 <Spin size="small" />
                 正在等待服务恢复
               </span>
-              <Button
+              <ToolbarButton
                 href={DEV_DATABASE_MIGRATION_RECOVERY_ROUTE}
                 rel="noopener noreferrer"
               >
                 检查并恢复服务
-              </Button>
+              </ToolbarButton>
             </div>
           </>
         }

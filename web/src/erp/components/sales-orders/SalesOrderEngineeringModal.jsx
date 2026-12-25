@@ -4,7 +4,7 @@ import { applyBusinessFormReadback } from '../../utils/businessFormReadback.mjs'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import useWorkflowTaskBusinessResult from '../../hooks/useWorkflowTaskBusinessResult.js'
 import Select from '@/common/components/select/AppSelect'
-import { productOption, productSKUOption } from '../../utils/referenceSelectOptions.mjs'
+import { PRODUCT_SKU_LABEL, productOption, productSKUOption } from '../../utils/referenceSelectOptions.mjs'
 import { SalesOrderItemStatus, SalesOrderStatus } from '../../../common/consts/statuses.generated.mjs'
 import BusinessEditorGroup, { useBusinessEditorGroup } from '../business-list/BusinessEditorGroup.jsx'
 import BusinessEditorWorkspace, { BusinessEditorPane } from '../business-list/BusinessEditorWorkspace.jsx'
@@ -92,7 +92,7 @@ function EngineeringRow({ field, form, context, readOnly, referenceActions, onOp
           {referenceEntry('product')}
         </div>,
         <div>
-          <Form.Item label="规格（选填）" name={[field.name, 'product_sku_id']}>
+          <Form.Item label={`${PRODUCT_SKU_LABEL} · 选填`} name={[field.name, 'product_sku_id']}>
             <EngineeringSourceSelect
               placeholder={productID ? '选择规格' : '请先选择工程产品'}
               allowClear
@@ -105,11 +105,11 @@ function EngineeringRow({ field, form, context, readOnly, referenceActions, onOp
           {referenceEntry('sku')}
         </div>,
         <Space direction="vertical" size={4} className="erp-item-field-stack">
-          <Form.Item label="工程 BOM" name={[field.name, 'bom_id']}>
+          <Form.Item label="物料清单（BOM）" name={[field.name, 'bom_id']}>
             <EngineeringSourceSelect
               allowClear
               disabled={readOnly || !productID}
-              placeholder={productID ? '选择该产品的 BOM' : '请先选择工程产品'}
+              placeholder={productID ? '选择该产品的物料清单（BOM）' : '请先选择工程产品'}
               options={(context?.boms || [])
                 .filter(
                   (item) =>
@@ -127,7 +127,7 @@ function EngineeringRow({ field, form, context, readOnly, referenceActions, onOp
           <Input
             value={bom?.designer || ''}
             readOnly
-            placeholder="由 BOM 带入"
+            placeholder="由物料清单带入"
           />
         </Form.Item>,
       ]}
@@ -163,7 +163,12 @@ function SalesOrderEngineeringWorkspace({
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
-  const formItems = Form.useWatch('items', { form, preserve: true }) || []
+  const formItems = Form.useWatch(
+    (values) => values.items?.map((item) => ({
+      product_id: item?.product_id, product_sku_id: item?.product_sku_id, bom_id: item?.bom_id,
+    })),
+    { form, preserve: true }
+  ) || []
   const selectedIndex = Math.max(0, context?.items.findIndex((item) => item.id === selectedItemID) ?? 0)
   const selectedSource = context?.items[selectedIndex]
   const selectedValue = formItems[selectedIndex] || {}
@@ -284,7 +289,7 @@ function SalesOrderEngineeringWorkspace({
     }
   }
 
-  const labels = { engineering: '工程资料', product: '产品资料', sku: '产品规格', bom: 'BOM' }
+  const labels = { engineering: '工程资料', product: '产品资料', sku: PRODUCT_SKU_LABEL, bom: '物料清单（BOM）' }
   const editorOpen = Boolean(orderID && !loading)
   const mainView = 'engineering'
   const returnView = 'engineering'
@@ -342,9 +347,9 @@ function SalesOrderEngineeringWorkspace({
                   columns={[
                     { label: '订货要求' },
                     { label: '工程产品', width: '26%' },
-                    { label: '规格' },
-                    { label: '工程 BOM' },
-                    { label: '设计师', width: 120 },
+                    { label: PRODUCT_SKU_LABEL },
+                    { label: '物料清单（BOM）' },
+                    { label: '设计师', width: 168 },
                   ]}
                 >
                   {fields.filter((field) => field.name === selectedIndex).map((field) => <EngineeringRow key={field.key} field={field} form={form} context={context} readOnly={!canMaintainEngineering} referenceActions={referenceActions} onOpenEditor={openEditor} busy={saving || editorGroup.busy} />)}

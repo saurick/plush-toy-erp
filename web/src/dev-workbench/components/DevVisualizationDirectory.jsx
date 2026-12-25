@@ -3,12 +3,14 @@ import { ApartmentOutlined, CheckSquareOutlined, FolderOutlined, SafetyOutlined,
 import { Button } from 'antd'
 import { createPortal } from 'react-dom'
 import { useLocation, useOutletContext } from 'react-router-dom'
-import AppSelect from '@/common/components/select/AppSelect.jsx'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import { filterVisualizationEntries } from '../config/devVisualization.mjs'
 import { VISUALIZATION_DOCUMENT } from '../config/devWorkspaceDocumentViews.mjs'
 import { DevDocumentReferenceLink, DevReadingLink } from './DevReadingNavigation.jsx'
-import DevVisualizationSpecification, { isVisualizationReference, useVisualizationSpecification } from './DevVisualizationSpecification.jsx'
+import DevVisualizationSpecification, { isVisualizationReference, specificationLabel, useVisualizationSpecification } from './DevVisualizationSpecification.jsx'
 import { WorkbenchEmpty, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
 
 const TASK_ICONS = {
@@ -22,7 +24,6 @@ const TASK_ICONS = {
 export default function DevVisualizationDirectory({ entries, tasks, query, task: requestedTask, onChange }) {
   const { state } = useLocation()
   const task = tasks.includes(requestedTask) ? requestedTask : ''
-  const specification = useVisualizationSpecification()
   const tableViewport = useRef(null)
   const toolbarHost = useOutletContext()
   const input = useRef(null)
@@ -38,6 +39,7 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
   }, [savedTableScroll])
 
   const captureSourceContext = () => ({ visualizationTableScroll: tableViewport.current?.scrollLeft })
+  const specification = useVisualizationSpecification(captureSourceContext)
   const reading = {
     fromLabel: '图形目录',
     directoryDestination: isVisualizationReference,
@@ -65,21 +67,15 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
             />
           )}
         >
-          <div className="erp-dev-visualization__task-field">
-            <label htmlFor="visualization-reading-task">阅读任务</label>
-            <AppSelect
-              id="visualization-reading-task"
-              className="erp-dev-visualization__reading-task"
-              aria-label="阅读任务"
-              value={task || 'all'}
-              options={taskOptions}
-              virtual={false}
-              allowClear={Boolean(task)}
-              onChange={(value) => onChange({ task: value === 'all' ? '' : value })}
-            />
-          </div>
+          <FixedFilterPicker
+            className="erp-dev-visualization__reading-task"
+            label="阅读任务"
+            value={task || 'all'}
+            options={taskOptions}
+            onChange={(value) => onChange({ task: value === 'all' ? '' : value })}
+          />
           <span className="erp-dev-visualization__result-count" role="status">{results.length} 个查看目的</span>
-          {(task || query) && <Button type="link" size="small" onClick={clearFilters}>清除筛选</Button>}
+          {(task || query) && <ToolbarButton onClick={clearFilters}>清除筛选</ToolbarButton>}
         </WorkbenchToolbar>,
         toolbarHost
       )}
@@ -97,17 +93,17 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
         )}
       >
         {!entries.length ? (
-          <WorkbenchNotice tone="error" title="图形目录暂不可用" description="可从规则源文档查看正式工作台入口。" />
+          <WorkbenchNotice tone="error" title="图形目录暂不可用" description="可从规则源文档查看正式控制台入口。" />
         ) : results.length ? (
           // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 窄屏表格可通过键盘横向滚动。
           <div className="erp-dev-tool-table-wrap" ref={tableViewport} tabIndex={0} role="region" aria-label="图形目录结果">
-            <table className="erp-dev-visualization__directory-table" data-table-lines="fixed" aria-label="正式工作台图形目录">
+            <table className="erp-dev-visualization__directory-table" data-table-lines="fixed" aria-label="正式控制台图形目录">
               <colgroup><col /><col /><col /></colgroup>
               <thead>
                 <tr>
                   <th scope="col">查看目的</th>
                   <th scope="col">推荐可视化</th>
-                  <th scope="col">所在工作台</th>
+                  <th scope="col">所在工具</th>
                 </tr>
               </thead>
               {tasks.filter((name) => groups[name]).map((name) => {
@@ -123,7 +119,7 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
                       </th>
                     </tr>
                     {group.map((entry) => (
-                      <tr key={entry.label}>
+                      <tr key={entry.label} {...recordRowAction((trigger) => specification.open(entry, trigger), { title: specificationLabel(entry) })}>
                         <th scope="row">{entry.question}</th>
                         <td>
                           <DevReadingLink {...reading} to={entry.links[0].to}>{entry.label}</DevReadingLink>
@@ -132,7 +128,6 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
                           ) : null}
                         </td>
                         <td className="erp-dev-visualization__workbench">
-                          <Button type="link" size="small" {...specification.trigger(entry)}>规范</Button>
                           <span>{entry.workbench.tool}</span>
                           <span className="erp-dev-visualization__workbench-view">{entry.workbench.view}</span>
                         </td>

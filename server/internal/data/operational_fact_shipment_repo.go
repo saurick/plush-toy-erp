@@ -2132,9 +2132,9 @@ func syncShipmentHandoff(ctx context.Context, client *ent.Client, row *biz.Shipm
 		case err == nil:
 			status = "ready"
 		case errors.Is(err, biz.ErrShipmentQualityPending):
-			status, reason = "blocked", "等待品质完成出货前检验"
+			status, reason = "blocked", "等待品质登记客户出货验货结果"
 		case errors.Is(err, biz.ErrShipmentQualityRejected):
-			status, reason = "blocked", "出货前检验不合格，请核对检验结果"
+			status, reason = "blocked", "客户出货验货不合格，请核对验货结果"
 		default:
 			return err
 		}

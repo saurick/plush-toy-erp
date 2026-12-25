@@ -923,6 +923,11 @@ func normalizeSupplierMutation(in SupplierMutation) (SupplierMutation, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	in.ShortName = normalizeOptionalString(in.ShortName)
 	in.SupplierType = normalizeOptionalString(in.SupplierType)
+	if in.SupplierType != nil {
+		if _, err := normalizeMasterDataFilter(MasterDataFilter{SupplierTypes: []string{*in.SupplierType}}); err != nil {
+			return SupplierMutation{}, err
+		}
+	}
 	in.Address = normalizeOptionalString(in.Address)
 	in.TaxNo = normalizeOptionalString(in.TaxNo)
 	in.DefaultPaymentMethod = normalizeOptionalString(in.DefaultPaymentMethod)

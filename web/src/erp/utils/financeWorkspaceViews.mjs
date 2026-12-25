@@ -1,6 +1,8 @@
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { hasActionPermission } from './masterDataOrderView.mjs'
 
+import { purchaseInvoiceAccess } from './purchaseInvoiceAccess.mjs'
+
 const RECEIVABLES = '/erp/finance/receivables'
 const PAYABLES = '/erp/finance/payables'
 const RECONCILIATION = '/erp/finance/reconciliation'
@@ -32,6 +34,8 @@ export function getFinanceWorkspaceViews(
     return [
       { value: 'records', label: '单笔核对' },
       ...(canReadStatement ? [statement] : []),
+      ...(can(PermissionCode.FINANCE_RECONCILIATION_READ) && purchaseInvoiceAccess(adminProfile).read
+        ? [{ value: 'invoice-checks', label: '三单核对' }] : []),
     ]
   }
   if (moduleKey === 'receivables' || moduleKey === 'payables') {

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Button } from 'antd'
+import DevSimulationControls from './DevSimulationControls.jsx'
 import { PermissionCode } from '@/common/consts/permissions.generated.mjs'
 import BusinessImagePlaceholder from '@/erp/components/media/BusinessImagePlaceholder.jsx'
 import BusinessImagePreview from '@/erp/components/media/BusinessImagePreview.jsx'
@@ -28,15 +29,8 @@ const sampleContext = {
     effective_session: { actions: [PermissionCode.PRODUCT_READ] },
   },
 }
+const deniedContext = { adminProfile: null }
 const placeholderStates = ['empty', 'loading', 'failed', 'denied']
-
-const gallery = {
-  title: '演示产品',
-  products,
-  renderThumbnail: ({ productID }) => (
-    <img src={photos.find((photo) => photo.owner_id === productID && photo.slot_key === 'primary').src} width={48} height={48} alt="" />
-  ),
-}
 
 async function loadSampleAlbum({ product_id: productID }) {
   return photos.filter((photo) => photo.owner_id === productID)
@@ -46,28 +40,60 @@ async function loadSamplePhoto({ productID, attachmentID }) {
   return photos.find((photo) => photo.owner_id === productID && photo.id === attachmentID).src
 }
 
-// Fixture URLs are read directly on every call.
+// 缩略图按权限和状态加载，每次重新读取内置素材。
 loadSamplePhoto.invalidate = () => undefined
 
-export function ProductAttachmentThumbnailExample() {
+export function ProductAttachmentThumbnailExample({ simulating }) {
+  const [scene, setScene] = useState('正常')
+  const noImage = scene === '暂无图片' || scene === '加载中'
+  const item = noImage ? { ...sampleProduct, imageAttachmentID: undefined } : sampleProduct
   return (
-    <BusinessPageContext.Provider value={sampleContext}>
+    <BusinessPageContext.Provider value={scene === '无权限' ? deniedContext : sampleContext}>
+      {simulating && (
+        <DevSimulationControls
+          options={['正常', '暂无图片', '加载中', '无权限']}
+          value={scene}
+          onChange={setScene}
+        />
+      )}
       <div className="erp-control-example-row" data-sample-part="product-attachment-thumbnail">
-        <ProductAttachmentThumbnail item={sampleProduct} load={loadSamplePhoto} loadAlbum={loadSampleAlbum} />
+        <ProductAttachmentThumbnail
+          item={item}
+          state={scene === '加载中' ? 'loading' : 'empty'}
+          load={loadSamplePhoto}
+          loadAlbum={loadSampleAlbum}
+        />
+        {scene === '正常' && <span>口袋小象 · 参考图</span>}
       </div>
     </BusinessPageContext.Provider>
   )
 }
 
-export function BusinessImagePlaceholderExample() {
+export function BusinessImagePlaceholderExample({ simulating }) {
+  const [current, setCurrent] = useState('empty')
+  const labels = { empty: '暂无图片', loading: '加载中', failed: '加载失败', denied: '无权限' }
   return (
     <div className="erp-control-example-row" data-sample-part="image-placeholder-states">
-      {placeholderStates.map((state) => <BusinessImagePlaceholder key={state} item={sampleProduct} state={state} />)}
+      {simulating && (
+        <DevSimulationControls
+          options={placeholderStates.map((value) => ({ value, label: labels[value] }))}
+          value={current}
+          onChange={setCurrent}
+        />
+      )}
+      {(simulating ? [current] : placeholderStates).map((state) => <BusinessImagePlaceholder key={state} item={sampleProduct} state={state} />)}
     </div>
   )
 }
 
-export default function DevProductImagePreviewExample({ usageExample, onLocalLocate }) {
+export default function DevProductImagePreviewExample({ usageExample, onLocalLocate, simulating }) {
+  const gallery = {
+    title: '产品参考图',
+    products,
+    renderThumbnail: ({ productID }) => (
+      <img src={photos.find((photo) => photo.owner_id === productID && photo.slot_key === 'primary').src} width={48} height={48} alt="" />
+    ),
+  }
   const [open, setOpen] = useState(false)
   const returnFocus = useRef(null)
 
@@ -79,6 +105,16 @@ export default function DevProductImagePreviewExample({ usageExample, onLocalLoc
 
   return (
     <>
+      {simulating && (
+        <DevSimulationControls
+          options={['已关闭', '预览中']}
+          value={open ? '预览中' : '已关闭'}
+          onChange={(next) => {
+            returnFocus.current = document.activeElement
+            setOpen(next === '预览中')
+          }}
+        />
+      )}
       <Button
         aria-haspopup="dialog"
         data-sample-part="product-image-preview-trigger"
@@ -93,7 +129,7 @@ export default function DevProductImagePreviewExample({ usageExample, onLocalLoc
       {open ? (
         <BusinessImagePreview
           item={products[0]}
-          thumbnail={elephantFront}
+          thumbnail={photos[0].src}
           gallery={gallery}
           loadAlbum={loadSampleAlbum}
           load={loadSamplePhoto}

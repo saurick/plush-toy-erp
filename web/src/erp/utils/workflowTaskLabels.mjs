@@ -17,7 +17,7 @@ const WORKFLOW_TASK_GROUP_LABELS = Object.freeze({
   outsource_rework: '委外返工',
   outsource_warehouse_inbound: '委外回货入库',
   payable_registration: '应付登记',
-  purchase_iqc: '来料检验',
+  purchase_iqc: '来料检验（IQC）',
   purchase_payable_registration: '采购应付登记',
   purchase_quality_exception: '采购质量异常',
   purchase_reconciliation: '采购对账',

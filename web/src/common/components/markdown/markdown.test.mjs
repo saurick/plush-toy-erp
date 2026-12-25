@@ -212,6 +212,26 @@ test('heading ids count duplicates across levels while filtered outlines stay na
   )
 })
 
+test('同页图名优先采用图源标题，缺省时跟随当前章节', async (t) => {
+  const dom = installTestDOM()
+  const { createRoot } = await import('react-dom/client')
+  const { Markdown } = await import('./index.jsx')
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  t.after(async () => {
+    await act(async () => root.unmount())
+    dom.restore()
+  })
+  const source = [
+    '# 入库', '```mermaid', 'flowchart LR', 'A --> B', '```',
+    '## 检验', '```mermaid', 'flowchart LR', '  accTitle: 复检', 'B --> C', '```',
+    '```mermaid', 'flowchart LR', 'C --> D', '```',
+  ].join('\n')
+  const renderFence = (_, __, title) => createElement('figcaption', null, title)
+  await act(async () => root.render(createElement(Markdown, { source, renderFence })))
+  assert.deepEqual([...container.querySelectorAll('figcaption')].map((item) => item.textContent), ['入库', '复检', '检验'])
+})
+
 test('chapter title styling preserves native headings and Markdown anchors', async (t) => {
   const dom = installTestDOM()
   const [{ createRoot }, { Markdown }, { default: SectionTitle }] = await Promise.all([

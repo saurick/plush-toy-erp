@@ -124,7 +124,8 @@ export function groupReadingRuns(graph, library, size, mode, layout) {
   }
   if (slots.size !== graph.nodes.length) return null
   const stride = size.width + (steps ? 54 : stage ? 72 : 80)
-  const rowStride = size.height + 76
+  // 阶段明细不绘制泳道标题。转为纵向时行距会按卡片宽高比放大，收紧这部分留白。
+  const rowStride = size.height + (stage && !steps ? 64 : 76)
   const rows = new Map()
   const placed = []
   for (const node of graph.nodes) {

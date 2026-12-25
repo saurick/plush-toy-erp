@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Typography } from 'antd'
-import FilterSelect from '@/common/components/select/FilterSelect'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker'
 import { customerPackageFieldGuide } from '../../../../../config/schemas/customerPackageFieldGuide.mjs'
 import { WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
 import { CustomerConfigTrace } from './CustomerConfigTrace.jsx'
@@ -16,11 +16,8 @@ export function CustomerConfigFieldGuide() {
   return (
     <section className="erp-dev-customer-field-guide" aria-label="配置字段说明">
       <WorkbenchToolbar>
-        <Text strong>字段分类</Text>
-        <FilterSelect
-          aria-label="配置字段分类"
-          allowClear={false /* 不可清空：字段说明始终对应一个类别，没有无类别的视图。 */}
-          virtual={false}
+        <FixedFilterPicker
+          label="配置字段分类"
           value={groupKey}
           options={groups}
           onChange={setGroupKey}

@@ -32,6 +32,7 @@
 | `local-runtime-console.mjs` | 将 Kratos JSON 转为紧凑终端日志，按级别和关键词筛选，回放启动记录并跟随重启；人工终端常驻，macOS 非交互启动打开日志终端，参数与运行边界见 [服务端入口](../server/README.md#快速开始) |
 | `local-runtime-process.mjs`、`local-runtime-launcher.swift` | macOS 后端使用独立应用身份与当前用户 launchd 按需运行。启动前验证应用登记和数据库连接，启停共用工作区运行锁。 |
 | `terminal-log.mjs` | 前后端启动与日志共用的终端高亮、无颜色输出和 PostgreSQL 凭据脱敏 |
+| [`lib/disposable-container.sh`](lib/disposable-container.sh) | 按本次创建的容器 ID 清理临时容器和匿名卷，核对两者均已移除 |
 | `lib/postgres-url.mjs` | 本地数据库创建与备份源连接解析，凭据通过环境传入；一次性 PostgreSQL 测试目标由 `qa/postgres-target-contract.mjs` 限制 |
 | `local-database-roles.mjs`、`local-runtime-rehearsal.mjs` | 复用部署角色策略，使用独立只读账号审计，并在临时恢复库验证固定候选版本 |
 | `local-orb.mjs` | 查看、启动 Orb 备用中间件及显式切换开发连接；拒绝覆盖运行中的开发任务，见 [Orb 备用环境](../server/deploy/compose/dev-orb/README.md) |
@@ -51,7 +52,7 @@
 
 2. 修改配置、命名或默认值后运行 `bash scripts/project-scan.sh --strict`。
 3. 开发验证先用 `bash scripts/qa/affected.sh --plan` 查看影响面，再运行所需验证；定向检查优先，完整门禁按任务需要执行。
-4. 需要迁移时进入 `server/`，交互使用 `make migrate`；非交互严格使用同一次 `make migrate_prepare` 输出执行 `make migrate_execute`。准备保持日常固定版本运行，先只读审计，再固定当前前后端、配置及迁移，完成成套备份与临时恢复库升级、登录和业务读取验证。确认后才进入短维护窗口、生成新的成套恢复点、执行一次迁移并切换固定版本。
+4. 需要迁移时进入 `server/`，使用 `make migrate`，终端与非交互环境共用[升级规则](../server/docs/ent.md#shared-dev-upgrade)。准备保持日常固定版本运行，先只读审计，再固定当前前后端、配置及迁移，完成成套备份与临时恢复库升级、登录和业务读取验证。常规变更自动进入短维护窗口，超出范围须先确认。停写后生成新的成套恢复点、执行一次迁移并切换固定版本。
 
    单位精度或单据引用冲突必须处理后重新准备，不能直接取整或删除已过账记录。准备成功不表示已升级，结果未知先只读核对。
 5. 已获提交 / 推送授权并形成 clean HEAD 后，运行 `bash scripts/qa/prepare-push.sh`。默认单一 `origin/main` 且实际推送地址是项目 GitLab 时签发短门禁回执，高成本验证由 GitLab exact-SHA CI 完成；其他目标和显式 `--full` 按 [QA 回执合同](qa/README.md#推送准备与回执) 执行。
@@ -83,7 +84,7 @@ GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --stat
      --message 'fix(scope): 中文摘要' --patch /absolute/path/reviewed.patch
    ```
 
-3. 已登记的需求在上述命令的 `--patch` 或 `--` 之前加 `--decision 记录ID:决定版本`，多项分别传入。入口从[需求工作台](../web/dev-server/README.md#change-trace)查最新确认版本，过期、重复、不可读或手填关联尾注时停止。普通维护提交无需连接工作台。
+3. 已登记的需求在上述命令的 `--patch` 或 `--` 之前加 `--decision 记录ID:决定版本`，多项分别传入。入口从[需求变更](../web/dev-server/README.md#change-trace)查最新确认版本，过期、重复、不可读或手填关联尾注时停止。普通维护提交无需连接控制台。
 4. 回读提交 SHA、提交文件 / hunk 和剩余差异。脚本不推送，不省略项目 hooks；推送继续使用独立授权和原有门禁。
 
 已有明确历史衔接授权，且双方已提交历史分叉时，先在一次性副本审查 `git merge-tree --write-tree <本地HEAD> <第二父提交>` 的无冲突结果，导出本地 HEAD 到该合并树的精确补丁。通过同一入口传入 `--merge-parent <第二父提交完整SHA> --patch <补丁>`，保留已发布提交的原 SHA，不 cherry-pick 或重复提交其内容。入口只接受与标准合并树完全一致的候选，基线前移、已有 merge / cherry-pick / revert / rebase 现场或冲突时停止；不自动解决冲突。暂存、双父身份、hooks 和失败保全仍在同一次互斥中，工作文件保持不变。
@@ -118,7 +119,7 @@ GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --stat
 
 | Hook | 脚本与职责 |
 | --- | --- |
-| pre-commit | 核对提交互斥与候选。`git-hooks/pre-commit.sh` 从暂存快照核对 DB 合同、前端零 warning ESLint 和[命中的手机长列表浏览器回归](qa/README.md#mobile-long-list-commit-check)，识别文件类型变化和重命名两端。全程检查，不生成、不 apply、不重新暂存。 |
+| pre-commit | 核对提交互斥与候选。`git-hooks/pre-commit.sh` 从暂存快照核对 DB 合同、前端零 warning ESLint、[图形静态门禁](qa/README.md#diagram-gate)和[命中的手机长列表浏览器回归](qa/README.md#mobile-long-list-commit-check)，识别文件类型变化和重命名两端。全程检查，不生成、不 apply、不重新暂存。 |
 | commit-msg | 先后核对提交互斥与候选；`git-hooks/commit-msg.sh` 校验项目提交格式 |
 | pre-push | `git-hooks/pre-push.sh`，核对真实 push 范围、签名回执、TTL 与最新 secrets；不现场回退到 full |
 
@@ -142,7 +143,7 @@ bash scripts/doctor.sh
 
 Linux / WSL 同样使用 [n 官方安装方式](https://github.com/tj/n#installation)；原生 Windows 开发入口使用 WSL。
 
-`doctor.sh` 核对 `n`、当前 Node、唯一版本锁与 `engines.node`，并阻断重复版本文件；同时检查 Bash（major ≥ 4）、`web/package.json#packageManager` 和 `server/go.mod`。开发工作台与覆盖率采集器校验当前进程版本，版本不符时先用 `n auto` 切换并重启前端。CI 继续校验精确版本，Docker 构建和运行镜像固定相同补丁版本。
+`doctor.sh` 核对 `n`、当前 Node、唯一版本锁与 `engines.node`，并阻断重复版本文件；同时检查 Bash（major ≥ 4）、`web/package.json#packageManager` 和 `server/go.mod`。研发控制台与覆盖率采集器校验当前进程版本，版本不符时先用 `n auto` 切换并重启前端。CI 继续校验精确版本，Docker 构建和运行镜像固定相同补丁版本。
 
 ## npm registry token 边界
 
@@ -154,7 +155,7 @@ Linux / WSL 同样使用 [n 官方安装方式](https://github.com/tj/n#installa
 
 ## 公共契约生成 / Public Contracts
 
-`node scripts/gen-public-contracts.mjs` 从后端正式声明生成 Web 权限、业务及流程状态、附件约束、RPC 标识、数值、密码和打印限制，并同步任务目录的 Web 模块；同一入口从实际分发、参数解析和返回映射补齐 `server/docs/api.md` 的全部逐方法字段合同、请求与响应示例，校验模拟样例的覆盖、类型、必填条件、可空值和测试来源，并生成仅供 DEV 工作台追溯的方法源码索引。
+`node scripts/gen-public-contracts.mjs` 从后端正式声明生成 Web 权限、业务及流程状态、附件约束、RPC 标识、数值、密码和打印限制，并同步任务目录的 Web 模块；同一入口从实际分发、参数解析和返回映射补齐 `server/docs/api.md` 的全部逐方法字段合同、请求与响应示例，校验模拟样例的覆盖、类型、必填条件、可空值和测试来源，并生成仅供研发控制台追溯的方法源码索引。
 
 `--check` 只读检查全部生成物漂移，不改文档或样例。`node scripts/qa/public-contract-consumers.mjs` 检查 Web 引用和发布脚本的静态 RPC；契约源变化由 affected 自动选择同步及消费者检查。
 

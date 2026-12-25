@@ -3,7 +3,7 @@ import { RpcErrorCode } from "../../web/src/common/consts/errorCodes.generated.j
 import { pressureRPC, pressureLogicFingerprint, createPressureAccumulator } from "./pressure-runtime.mjs";
 import { pressureOrderIDs } from "./pressure-engineering-ledger.mjs";
 import { pressureDataScale } from "../../web/src/dev-workbench/config/devPressureData.mjs";
-import { BusinessPaginationPolicy, SalesOrderExportPolicy } from "../../web/src/common/consts/policies.generated.mjs";
+import { BusinessPaginationPolicy, WorkbookExportPolicy } from "../../web/src/common/consts/policies.generated.mjs";
 import { ENGINEERING_RECIPES, engineeringDataFingerprint } from "./pressure-engineering-data.mjs";
 
 export const ENGINEERING_API = Object.freeze({
@@ -108,8 +108,8 @@ export function checkSalesOrderExportSnapshot(data, receipt) {
   const expected = new Map([...receipt.historyOrders, ...receipt.orders].map((order) => [order.id, order]));
   const rows = data?.sales_orders;
   requireResult(Array.isArray(rows) && data.total === expected.size && rows.length === expected.size &&
-    rows.length <= SalesOrderExportPolicy.maxRows &&
-    Buffer.byteLength(JSON.stringify(data), "utf8") <= SalesOrderExportPolicy.maxBytes, "export_complete_budget");
+    rows.length <= WorkbookExportPolicy.maxRows &&
+    Buffer.byteLength(JSON.stringify(data), "utf8") <= WorkbookExportPolicy.maxBytes, "export_complete_budget");
   const seen = new Set();
   for (const [index, row] of rows.entries()) {
     const order = expected.get(row?.id);

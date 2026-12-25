@@ -1825,12 +1825,12 @@ approvedQuantity: detailApprovedQuantityValue,
       scrollContainer.querySelectorAll('[data-mobile-task-id]')
     ).find((card) => card.dataset.mobileTaskId === focusedTaskID)
     const focusTarget =
-      taskCard?.querySelector('.erp-task-card__open') ||
+      taskCard?.querySelector('.erp-business-card__open') ||
       scrollContainer.querySelector(`[data-mobile-workbench-task-return-id="${CSS.escape(focusedTaskID)}"]`) ||
       scrollContainer.querySelector('[data-testid="mobile-role-list-heading"]')
     // 条件重读只恢复列表位置，保留搜索框或筛选面板内的操作焦点。
     const searchHasFocus = document.activeElement?.closest('[role="search"], .erp-mobile-list-search-trigger')
-    const filterHasFocus = document.activeElement?.closest('.mobile-filter-panel, .mobile-filter-control, .mobile-applied-filters, .mobile-role-task-filters')
+    const filterHasFocus = document.activeElement?.closest('.mobile-filter-panel, .mobile-filter-control, .mobile-role-task-filters')
     if (!listSearchVisible && !searchHasFocus && !filterHasFocus) focusTarget?.focus({ preventScroll: true })
   }, [
     activeTaskSlot.error,
@@ -1886,7 +1886,7 @@ approvedQuantity: detailApprovedQuantityValue,
     window.history.state?.mobileProgress?.selection?.section === 'tasks'
   const taskDetailBackLabel = fromProgressTasks ? '返回关联任务' :
     listSearchVisible ? '返回搜索结果' :
-    activeMainTabKey === MOBILE_MAIN_TAB_KEYS.WORKBENCH ? '返回工作台' :
+    activeMainTabKey === MOBILE_MAIN_TAB_KEYS.WORKBENCH ? '返回工作概览' :
     fromTracking ? '返回流程跟踪' :
     activeMainTabKey === MOBILE_MAIN_TAB_KEYS.PROGRESS ? '返回进度' : '返回任务列表'
   const taskReceiptBackLabel = listSearchVisible || isLinkedTaskTab(activeMainTabKey) ? taskDetailBackLabel : null
@@ -2243,7 +2243,7 @@ render,
         setActiveMainTabKey={changeListView}
         setActiveMessageTabKey={changeRiskFilter}
         onOpenWorkbenchRisk={(overdue) => {
-          // 工作台的数字是完整授权范围，不能沿用上次查阅时的单据或状态筛选。
+          // 工作概览的数字是完整授权范围，不能沿用上次查阅时的单据或状态筛选。
           updateTaskQueryOptions(MOBILE_TASK_QUERY_PAGE_KEYS.RISKS, () => ({
             ...DEFAULT_MOBILE_TASK_QUERY_OPTIONS,
             due: overdue ? 'overdue' : '',

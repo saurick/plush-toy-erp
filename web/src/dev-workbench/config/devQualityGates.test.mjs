@@ -10,6 +10,7 @@ import {
   QUERY_KEYS,
   VIEW_ITEMS,
   getQualityGateViewGroup,
+  selectGateRules,
   getQualityGateViewGroups,
   getQualityGateEnvironment,
   VIEW_KEYS,
@@ -80,7 +81,7 @@ test('diagnostic headings and execution tracks share the same execution-side lab
 
 test('quality views separate workspace checks, and shared rules', () => {
   assert.deepEqual(getQualityGateViewGroups().map(({ value }) => value), ['workspace', 'closeout'])
-  assert.deepEqual(VIEW_KEYS.map(getQualityGateViewGroup), ['workspace', 'governance', 'gaps'])
+  assert.deepEqual(VIEW_KEYS.map(getQualityGateViewGroup), ['run', 'governance', 'workspace', 'gaps'])
   for (const view of VIEW_KEYS) {
     assert.equal(parseQualityGateSearch(new URLSearchParams({ view })).view, view)
   }
@@ -123,6 +124,14 @@ function summary(overrides = {}) {
   const currentOperation = operation()
   return {
     kind: 'plush.dev-quality-gates-summary',
+    browserEnvironment: {
+      playwrightVersion: '1.60.0',
+      chromiumVersion: '150.0.1234.5',
+      installedPlaywright: '1.60.0',
+      installedChrome: '148.0.1234.6',
+      chromiumRun: null,
+      chromeRun: null,
+    },
     generatedAt: NOW,
     repository: currentOperation.repository,
     environment: {
@@ -239,13 +248,13 @@ function receipt(overrides = {}) {
   }
 }
 
-test('quality gates config: route, three views and per-view query contracts stay stable', () => {
+test('quality gates config: route, four views and per-view query contracts stay stable', () => {
   assert.equal(DEV_QUALITY_GATES_ROUTE, '/__dev/quality-gates')
-  assert.equal(DEFAULT_VIEW, 'run')
-  assert.deepEqual(VIEW_KEYS, ['run', 'governance', 'gaps'])
+  assert.equal(DEFAULT_VIEW, 'governance')
+  assert.deepEqual(VIEW_KEYS, ['run', 'governance', 'checks', 'gaps'])
   assert.deepEqual(
     VIEW_ITEMS.map((item) => item.label),
-    ['本机诊断', '门禁目录', '改动缺口']
+    ['诊断记录', '门禁目录', '门禁证据', '改动缺口']
   )
   assert.deepEqual(QUERY_KEYS, {
     view: 'view',
@@ -260,6 +269,7 @@ test('quality gates config: route, three views and per-view query contracts stay
   assert.deepEqual(VIEW_QUERY_KEYS, {
     run: ['view', 'profile', 'operation'],
     governance: ['view', 'q', 'filter', 'guide'],
+    checks: ['view', 'q', 'filter'],
     gaps: ['view', 'range', 'risk'],
   })
 })
@@ -269,10 +279,10 @@ test('quality gates config: deep links restore each view and switching drops for
     valid: true,
     canonicalMissingView: true,
     issues: [],
-    view: 'run',
-    values: { view: 'run', profile: '', operation: '' },
+    view: 'governance',
+    values: { view: 'governance', guide: 'catalog', q: '', filter: 'all' },
   })
-  assert.equal(parseQualityGateSearch('?view=server').canonicalSearch, '?view=run')
+  assert.equal(parseQualityGateSearch('?view=server').canonicalSearch, '?view=governance')
   assert.equal(
     buildQualityGateViewSearch('run', {
       profile: 'strict',
@@ -282,12 +292,12 @@ test('quality gates config: deep links restore each view and switching drops for
     `?view=run&profile=strict&operation=${OPERATION_ID}`
   )
   assert.equal(
-    buildQualityGateViewSearch('governance', {
+    buildQualityGateViewSearch('checks', {
       q: '迁移',
       filter: 'attention',
       operation: OPERATION_ID,
     }),
-    '?view=governance&q=%E8%BF%81%E7%A7%BB&filter=attention'
+    '?view=checks&q=%E8%BF%81%E7%A7%BB&filter=attention'
   )
   assert.equal(
     buildQualityGateViewSearch('gaps', {
@@ -437,6 +447,28 @@ test('quality gates config: coverage matrix keeps missing and not-applicable cel
     matrix.rows[1].cells.map((cell) => cell.status),
     ['not_applicable', 'not_applicable', 'missing']
   )
+})
+
+test('browser reports reject inconsistent counts, extra details and unsafe version text', () => {
+  const run = {
+    browserVersion: '150.0.1234.5',
+    playwrightVersion: '1.60.0',
+    recordedAt: NOW,
+    selectedCount: 2,
+    passed: 1,
+    failed: 1,
+  }
+  const read = (changes) => normalizeDevQualityGateSummary(summary({
+    browserEnvironment: { ...summary().browserEnvironment, chromeRun: { ...run, ...changes } },
+  })).browserEnvironment
+  assert.deepEqual(read({}).chromeRun, run)
+  for (const changes of [{ selectedCount: 1 }, { passed: -1 }, { failed: 0.2 },
+    { error: 'raw' }, { recordedAt: 'unknown' }, { browserVersion: 'not a version' }]) {
+    assert.throws(() => read(changes), /browser run/u)
+  }
+  const previous = summary()
+  delete previous.browserEnvironment
+  assert.equal(normalizeDevQualityGateSummary(previous).browserEnvironment, undefined)
 })
 
 test('CI and diagnostics can read the same QA lock as the active test runner', () => {
@@ -613,7 +645,7 @@ test('quality gates page contract reuses DevTaskNav and a single page polling ow
   assert.match(sources.execution, /当前正式回执/u)
   assertNoSourceMatches(/serverEvidence|重新读取 CI|提交检查依据/u)
   assert.match(sources.run, /历史诊断回执/u)
-  assert.match(sources.run, /aria-label="本机诊断概览"/u)
+  assert.match(sources.run, /aria-label="本次选测"/u)
   assertNoSourceMatches(/手动干预|启动所选诊断|取消运行|诊断范围|client\.(?:start|cancel)\(/u)
   assert.match(sources.run, /本机最近诊断/u)
   assertNoSourceMatches(/严格门禁：发版前验证/u)
@@ -643,7 +675,7 @@ test('quality summary, governance and gap reads have bounded deadlines', async (
 })
 
 test('quality rules subviews are URL-backed and reject unrelated or duplicate parameters', () => {
-  for (const guide of ['catalog', 'hooks', 'flows', 'review']) {
+  for (const guide of ['catalog', 'hooks', 'flows']) {
     const search = buildQualityGateViewSearch('governance', { guide, filter: 'all', q: '权限' })
     const parsed = parseQualityGateSearch(search)
     assert.equal(parsed.valid, true)
@@ -656,7 +688,24 @@ test('quality rules subviews are URL-backed and reject unrelated or duplicate pa
   assert.equal(retired.values.guide, 'catalog')
   assert.equal(retired.canonicalSearch, '?view=governance&guide=catalog&filter=all')
   assert.equal(parseQualityGateSearch('?view=governance&guide=tests&guide=hooks').valid, false)
+  const review = parseQualityGateSearch('?view=governance&filter=all&guide=review&q=CI')
+  assert.equal(review.valid, true)
+  assert.equal(review.values.guide, 'flows')
+  assert.equal(review.canonicalSearch, '?view=governance&filter=all&guide=flows&q=CI')
+  assert.equal(parseQualityGateSearch('?view=governance&guide=review&guide=hooks').valid, false)
   assert.equal(parseQualityGateSearch('?view=governance&guide=unknown').valid, false)
   assert.equal(parseQualityGateSearch('?view=governance&guide=hooks&guide=flows').valid, false)
   assert.equal(parseQualityGateSearch('?view=run&guide=hooks').valid, false)
+})
+
+test('通用目录只按规则定义筛选，不合成本机回执', () => {
+  const rows = selectGateRules(parseQualityGateSearch('').values)
+  assert.ok(rows.length > 1)
+  assert.ok(rows.every((row) => row.blocks && !('current' in row) && !('statistics' in row)))
+  for (const filter of ['full', 'strict']) {
+    assert.deepEqual(selectGateRules({ filter, q: '' }), rows.filter((row) => row.profiles.includes(filter)))
+  }
+  assert.ok(selectGateRules({ filter: 'all', q: '完整门禁' }).some((row) => row.key === 'full'))
+  assert.equal(parseQualityGateSearch('?view=governance&filter=attention').valid, false)
+  assert.equal(parseQualityGateSearch('?view=checks&filter=attention').valid, true)
 })

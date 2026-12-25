@@ -342,9 +342,10 @@ export function createBusinessSelectValueScenarios(deps) {
         const lines = editor.locator('.erp-sales-order-lines-form__row')
         assert.equal(await lines.count(), 2)
         const line = lines.first()
-        const sku = line.getByRole('combobox', { name: 'SKU', exact: true })
+        const sku = line.getByRole('combobox', { name: '产品规格（SKU）', exact: true })
         assert.equal(await sku.isDisabled(), true, '导入后 SKU 仍按来源锁定')
         const product = selectField(line, 'product_id')
+        await editor.getByRole('button', { name: '分组显示', exact: true }).click()
         const productHeading = editor.locator('.erp-line-item-identity-group').first()
         assert((await productHeading.innerText()).includes(longName), '真实出货页在产品组标题显示完整名称')
         assert((await productHeading.innerText()).includes(records.products[0].code), '产品编码独立显示在组标题')
@@ -494,7 +495,7 @@ export function createBusinessSelectValueScenarios(deps) {
                 await editor.waitFor()
                 await closeBusinessFormPage(page, editor)
               },
-              () => navigateWithinApp(page, '/__dev/ui-design?page=controls&control=inputs', page.locator('.erp-control-library-stage')),
+              () => navigateWithinApp(page, '/__dev/ui-design?page=controls&control=input&example=fields', page.locator('.erp-control-library-stage')),
             ],
           })
         }

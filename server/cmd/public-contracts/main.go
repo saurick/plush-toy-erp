@@ -683,8 +683,8 @@ func collect(root string) (catalog, error) {
 		{"biz/admin_password.go", "AdminPasswordPolicy", map[string]string{
 			"AdminPasswordMinLength": "minCharacters", "AdminPasswordMaxLength": "maxCharacters", "AdminPasswordMaxBytes": "maxBytes",
 		}},
-		{"biz/sales_order_export.go", "SalesOrderExportPolicy", map[string]string{
-			"SalesOrderExportMaxRows": "maxRows", "SalesOrderExportMaxBytes": "maxBytes",
+		{"biz/workbook_export.go", "WorkbookExportPolicy", map[string]string{
+			"WorkbookExportMaxRows": "maxRows", "WorkbookExportMaxBytes": "maxBytes",
 		}},
 		{"biz/sales_order_delivery_change.go", "SalesDeliveryChangePolicy", map[string]string{
 			"SalesDeliveryReasonMaxCharacters": "reasonMaxCharacters", "SalesDeliveryEvidenceMaxCharacters": "evidenceMaxCharacters",

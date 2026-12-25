@@ -131,7 +131,7 @@ export function createDevPermissionRelationshipsPlugin({
               request.headers['sec-fetch-site']
             ))
         ) {
-          reply(403, { message: '请从受控的开发工作台入口读取权限关系' })
+          reply(403, { message: '请从受控的研发控制台入口读取权限关系' })
           return
         }
         if (request.method !== 'GET') {

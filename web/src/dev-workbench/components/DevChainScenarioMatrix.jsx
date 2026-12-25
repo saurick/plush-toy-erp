@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { Tag } from 'antd'
 import { useLocation } from 'react-router-dom'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import { CHAIN_AUDIT_STATES } from '../config/devBusinessChainAudit.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
@@ -11,7 +11,7 @@ import { DEV_TESTING_ROUTE } from '../config/devRoutes.mjs'
 import { buildTestingScenarioCoverage } from '../config/devTestingOverview.mjs'
 import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import { DevReadingLink } from './DevReadingNavigation.jsx'
-import { WorkbenchFacts, WorkbenchReading, WorkbenchSection, useWorkbenchDrawerFocus } from './WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchReading, WorkbenchSection, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
 import '../styles/dev-testing-overview.css'
 
 const SCENARIO_TYPES = DEV_FLOW_STATE_CATALOG.businessChains[0].acceptanceScenarios
@@ -21,7 +21,7 @@ const MATRIX_SCROLL_REGION = 'dev-chain-scenario-matrix'
 export default function DevChainScenarioMatrix({ data, chainKey, title = '链路场景覆盖矩阵', fromLabel, showSummary = false, loading = false, unavailable = false }) {
   const [params, setParams] = useDevTestingReportSearch()
   const { pathname, state } = useLocation()
-  const focus = useWorkbenchDrawerFocus()
+  const focus = useWorkbenchPanelFocus()
   const cell = useRef(null)
   const chains = DEV_FLOW_STATE_CATALOG.businessChains.filter(({ key }) => !chainKey || chainKey === 'all' || key === chainKey)
   const { rows, summary } = buildTestingScenarioCoverage(chains, data, { loading, unavailable })
@@ -111,7 +111,7 @@ export default function DevChainScenarioMatrix({ data, chainKey, title = '链路
             </tbody>
           </table>
         </div>
-        <AppDrawer
+        <AppPanel
           title="链路场景与执行依据"
           width="min(760px, 100vw)"
           open={Boolean(scenario)}
@@ -186,6 +186,7 @@ export default function DevChainScenarioMatrix({ data, chainKey, title = '链路
                     </WorkbenchSection>
                     {stepReceipt?.evidence?.length ? (
                       <DevReadingLink
+                        buttonType="default"
                         to={chainScenarioStepAuditLink(data, chain.key, selectedStep.key, scenario.kind).to}
                         fromLabel={readingSource}
                         scrollRegionId={MATRIX_SCROLL_REGION}
@@ -198,7 +199,7 @@ export default function DevChainScenarioMatrix({ data, chainKey, title = '链路
               ) : <p>该场景尚未登记办理节点或执行证据。</p>}
             </WorkbenchSection>
           ) : null}
-        </AppDrawer>
+        </AppPanel>
       </WorkbenchSection>
     </>
   )

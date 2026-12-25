@@ -341,16 +341,16 @@ test('shipmentWeight: SKU, shipment modal, list column, and export UI contracts 
 
   assert.doesNotMatch(shipmentWeightSource, /\bBigInt\b|\b\d+n\b/u)
 
-  assert.match(masterFormSource, /label="SKU 单重（净重）"/u)
+  assert.match(masterFormSource, /label="规格单重（净重）"/u)
   assert.match(masterFormSource, /requiredWhenWeightField="unit_net_weight_g"/u)
   assert.match(
     masterPageSource,
-    /所属产品或 SKU 默认单位已变更，SKU 单重已清空/u
+    /所属产品或规格默认单位已变更，规格单重已清空/u
   )
-  assert.match(masterColumnsSource, /title: 'SKU 单重（净重）'/u)
+  assert.match(masterColumnsSource, /title: '规格单重（净重）'/u)
   assert.match(masterColumnsSource, /compareNumeric20Scale6Values\(/u)
   assert.doesNotMatch(masterColumnsSource, /Number\(a\?\.unit_net_weight_g/u)
-  assert.match(masterColumnsSource, /exportTitle: 'SKU 单重（克）'/u)
+  assert.match(masterColumnsSource, /exportTitle: '规格单重（克）'/u)
 
   assert.match(
     shipmentModalSource,

@@ -99,7 +99,7 @@ export function createBusinessConsistencyScenarios({
           await details.getByText('前端数据与打印', { exact: true }).count(),
           3
         )
-        await assertNoHorizontalOverflow(page, '业务数据一致性工作台')
+        await assertNoHorizontalOverflow(page, '业务数据一致性控制台')
         await page.screenshot({
           path: path.join(outputDir, 'business-consistency-workbench-4k.png'),
         })

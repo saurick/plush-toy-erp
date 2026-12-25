@@ -1,6 +1,5 @@
 import React from 'react'
 import { Button } from 'antd'
-import { DownOutlined, UpOutlined } from '@ant-design/icons'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
@@ -37,9 +36,9 @@ function ProgressHeader({ children, action }) {
   )
 }
 
-function ScopeStatus({ scope, label, mobile, showList }) {
+function ScopeStatus({ scope, label, mobile }) {
   if (mobile && scope.truncated) {
-    return showList ? (
+    return (
       <section className="workflow-task-progress-tree__continuation" aria-label={`${label}续读`}>
         <span>{label}</span>
         <MobileListContinuation
@@ -51,7 +50,7 @@ function ScopeStatus({ scope, label, mobile, showList }) {
           showCount={false}
         />
       </section>
-    ) : null
+    )
   }
   if (scope.error) {
     return (
@@ -83,7 +82,6 @@ function ScopeStatus({ scope, label, mobile, showList }) {
 }
 
 function TaskRow({ item, anchor, source }) {
-  const [expanded, setExpanded] = React.useState(false)
   const sourceNo = getWorkflowTaskSourceNo(item)
   const name = sourceNo && item.name.endsWith(` ${sourceNo}`)
     ? item.name.slice(0, -sourceNo.length).trim() || item.name : item.name
@@ -109,12 +107,7 @@ function TaskRow({ item, anchor, source }) {
       data-exception={exception || undefined}
       className="workflow-task-progress-tree__task"
     >
-      <button
-        type="button"
-        className="workflow-task-progress-tree__task-heading"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((value) => !value)}
-      >
+      <div className="workflow-task-progress-tree__task-heading">
         <span className="workflow-task-progress-tree__name">
           <span>{name}</span>
           <span className="workflow-task-progress-tree__status">
@@ -125,12 +118,11 @@ function TaskRow({ item, anchor, source }) {
           {[item.roleLabel, person].filter(Boolean).join(' · ')}
           {taskProgressTab(item) === 'history'
             ? <span>{item.completed_at ? formatWorkflowTaskEventTime(item.completed_at) : '结束时间未记录'}</span>
-            : item.related && !expanded ? <span>直接关联</span> : null}
+            : null}
         </span>
-        {expanded ? <UpOutlined aria-hidden="true" /> : <DownOutlined aria-hidden="true" />}
         {blocked && item.blocked_reason ? <span className="workflow-task-progress-tree__reason">受阻原因：{item.blocked_reason}</span> : null}
-        {expanded ? <span className="workflow-task-progress-tree__detail">{detail.join(' · ')}</span> : null}
-      </button>
+        <span className="workflow-task-progress-tree__detail">{detail.join(' · ')}</span>
+      </div>
     </li>
   )
 }
@@ -139,7 +131,6 @@ function Progress({ task, identity, onUnavailable, mobile }) {
   const readSequence = React.useRef(0)
   const [sourceChoice, setSourceChoice] = React.useState('')
   const [tab, setTab] = React.useState('')
-  const [expanded, setExpanded] = React.useState(false)
   const tabID = React.useId()
   const related = useWorkflowProgressScope({ identity, readSequence, taskID: task.id, view: 'task', onUnavailable })
   const order = useWorkflowProgressScope({
@@ -174,43 +165,16 @@ function Progress({ task, identity, onUnavailable, mobile }) {
   const chooseSource = (value) => {
     setSourceChoice(value)
     setTab('')
-    setExpanded(true)
   }
-  const blocked = lists.blocked[0]
   const scopeLabel = partial ? '当前账号可见 · 仅统计已加载的任务' : '当前账号可见'
-  const action = total > 0 && (
-    <button
-      type="button"
-      className="workflow-task-progress__button"
-      aria-expanded={expanded}
-      aria-label={expanded ? '收起相关工作' : '展开相关工作'}
-      onClick={() => {
-        if (!expanded) setTab(activeTab)
-        setExpanded((value) => !value)
-      }}
-    >
-      {expanded ? '收起' : '展开'}{expanded ? <UpOutlined aria-hidden="true" /> : <DownOutlined aria-hidden="true" />}
-    </button>
-  )
   return (
     <section
       className="workflow-task-progress__group workflow-task-progress-tree"
       aria-label="相关工作"
     >
-      <ProgressHeader action={action}>
-        {total > 0 && !expanded ? (
-          <span className="workflow-task-progress-tree__counts">
-            {options.map((option) => <span key={option.value} data-blocked={(option.value === 'blocked' && lists.blocked.length > 0) || undefined}>{option.label}</span>)}
-            <span>{scopeLabel}</span>
-          </span>
-        ) : total > 0 ? scopeLabel : !partial && (!multiple || selectedSource) ? '暂无其他可见任务' : null}
+      <ProgressHeader>
+        {total > 0 ? scopeLabel : !partial && (!multiple || selectedSource) ? '暂无其他可见任务' : null}
       </ProgressHeader>
-      {!expanded && blocked ? (
-        <div className="workflow-task-progress-tree__warning">
-          <WorkflowTaskIcon kind={blocked.task_status_key} />
-          <span>{[blocked.name, blocked.roleLabel, blocked.personLabel, blocked.blocked_reason].filter(Boolean).join(' · ')}</span>
-        </div>
-      ) : null}
       <div className="workflow-task-progress-tree__scope">
         {order.sources.length > 1 ? (
           <Select
@@ -238,7 +202,7 @@ function Progress({ task, identity, onUnavailable, mobile }) {
           <span>选择单据后，其可见任务会加入下方清单。</span>
         ) : null}
       </div>
-      {expanded && total > 0 ? (
+      {total > 0 ? (
         <>
           <div className="workflow-task-progress-tree__toolbar">
             <SlidingTabList aria-label="相关工作分类" options={options} value={activeTab} onChange={setTab} />
@@ -254,8 +218,8 @@ function Progress({ task, identity, onUnavailable, mobile }) {
         </>
       ) : null}
       <div className="workflow-task-progress-tree__loading">
-        <ScopeStatus scope={related} label="关联任务" mobile={mobile} showList={expanded || !total} />
-        <ScopeStatus scope={order} label="单据任务" mobile={mobile} showList={expanded || !total} />
+        <ScopeStatus scope={related} label="关联任务" mobile={mobile} />
+        <ScopeStatus scope={order} label="单据任务" mobile={mobile} />
         {order.error && sourceChoice && !order.sources.length ? (
           <Button size="small" onClick={() => chooseSource('')}>
             重新选择单据

@@ -25,6 +25,10 @@ export async function assertFitCenter(page, name, required = false) {
 export async function assertVisibleDiagrams(page, name) {
   await assertFitCenter(page, name)
   await assertCompleteDiagramTools(page, name)
+  for (const svg of await page.locator('.erp-infra-lines:visible').all()) {
+    const drawing = await svg.evaluate(readWorkbenchCanvas, name)
+    assert.deepEqual(inspectDrawing(drawing), [], name)
+  }
   const charts = page.locator('.erp-markdown-mermaid[data-mermaid-workbench-flow="true"][data-mermaid-status="rendered"]:visible')
   for (const chart of await charts.all()) {
     const graph = await chart.evaluate(readDrawing, name)
@@ -88,19 +92,23 @@ async function checkDutyPages(page, check) {
 }
 
 async function checkWorkbenchCanvases(page, check) {
+  const { checkTopologies } = await import('../../src/dev-workbench/config/devWorkbenchTopology.mjs')
   const { infrastructureGraphs, infrastructureCases } = await import('../../src/dev-workbench/config/devInfrastructure.mjs')
   const { DEV_FLOW_STATE_CATALOG: catalog } = await import('../../src/dev-workbench/config/devFlowStateCatalog.mjs')
   const { businessChainHandoffs, groupBusinessChainHandoffs } = await import('../../src/dev-workbench/config/devBusinessChainReading.mjs')
-  const measure = async (path, selector, count, name) => {
+  const measure = async (path, selector, count, name, graph) => {
     await page.setViewportSize({ width: 1920, height: 1080 })
     await page.goto(new URL(path, page.url()).href)
     const canvas = page.locator('.erp-dev-visualization__figure[data-layout="fluid"]')
     await expect(canvas.locator('.erp-diagram-view-controls')).toHaveCount(1)
     const svg = canvas.locator(selector)
     await expect(svg.locator(':scope > g text')).toHaveCount(count)
-    const topology = selector === '.erp-infra-lines'
-    for (const width of topology ? [1920, 1024] : [1920, 1024, 390]) {
+    const topology = Boolean(graph)
+    for (const width of topology && !checkTopologies[path] ? [1920, 1024] : [1920, 1024, 390]) {
       await page.setViewportSize({ width, height: 1080 })
+      // 手动切回横向会保留用户选择。窄屏重新进入，验证实际的自动方向。
+      if (topology && width === 390) await page.reload()
+      if (topology) await expect(canvas.locator('.erp-infra-graph')).toHaveAttribute('data-vertical', String(width === 390))
       await assertCompleteDiagramTools(page, name)
       const measureDirection = async (direction) => {
         const key = `${name}/${width}/${direction}`
@@ -112,9 +120,14 @@ async function checkWorkbenchCanvases(page, check) {
         }
         const drawing = await svg.evaluate(readWorkbenchCanvas, key)
         assert.equal(drawing.edges.length, count, drawing.key)
+        if (topology) {
+          const relations = graph.edges.map(([from, to]) => JSON.stringify([from, to]))
+          assert.deepEqual(drawing.edges.map((edge) => edge.id).sort(), relations.sort(), key)
+          assert.deepEqual(await canvas.locator('[data-station]').evaluateAll((items) => items.map((el) => el.dataset.station)), graph.nodes, key)
+        }
         check({ ...drawing, fit })
       }
-      if (width === 390 && count) await expect(svg).toBeHidden()
+      if (width === 390 && count && !topology) await expect(svg).toBeHidden()
       await measureDirection(width === 390 ? 'TB' : 'LR')
       if (width === 390 && name === 'handoff/sales_to_production') {
         await canvas.locator('[data-diagram-fullscreen-action="open"]').click()
@@ -125,7 +138,7 @@ async function checkWorkbenchCanvases(page, check) {
         await exit.click()
         await expect(canvas.locator('[data-diagram-fullscreen-action="open"]')).toBeVisible()
       }
-      if (width === 390 && count) {
+      if (width === 390 && count && !topology) {
         await canvas.locator('[data-diagram-layout-action]').click()
         await expect(svg).toBeVisible()
         await measureDirection('LR')
@@ -133,15 +146,18 @@ async function checkWorkbenchCanvases(page, check) {
       if (topology) {
         const toggle = canvas.locator('[data-diagram-layout-action]')
         await toggle.click()
-        await expect(canvas.locator('.erp-infra-graph')).toHaveAttribute('data-vertical', 'true')
-        await measureDirection('TB')
+        await expect(canvas.locator('.erp-infra-graph')).toHaveAttribute('data-vertical', String(width !== 390))
+        await measureDirection(width === 390 ? 'LR' : 'TB')
         await toggle.click()
       }
     }
   }
+  for (const [path, graph] of Object.entries(checkTopologies)) {
+    await measure(path, '.erp-infra-lines', graph.edges.length, path, graph)
+  }
   for (const [view, graph] of Object.entries(infrastructureGraphs)) {
     for (const { value } of infrastructureCases) {
-      await measure(`/__dev/infrastructure?view=${view}&case=${value}`, '.erp-infra-lines', graph.edges.length, `infrastructure/${view}/${value}`)
+      await measure(`/__dev/infrastructure?view=${view}&case=${value}`, '.erp-infra-lines', graph.edges.length, `infrastructure/${view}/${value}`, graph)
     }
   }
   for (const { key } of catalog.businessChains) {
@@ -198,6 +214,8 @@ export async function verifyDiagramInventory(page, outputDir) {
       key: graph.key,
       empty: graph.scopeEmpty,
       wires: graph.edges?.length,
+      separated: graph.edges?.filter(({ d, paintD }) => paintD && paintD !== d).length,
+      controls: graph.controls?.length,
       labels: graph.labels,
       reading: graph.reading,
       fit: graph.fit,
@@ -268,15 +286,18 @@ export async function verifyDiagramInventory(page, outputDir) {
   await page.setViewportSize({ width: 1920, height: 1080 })
   await page.goto(new URL('/__dev/visualization?view=semantics', page.url()).href)
   const examples = page.locator('.erp-connection-rule-list[data-gallery] svg.erp-rule-example')
-  await expect(examples).toHaveCount(9)
-  for (const width of [1920, 1024, 760, 390]) {
-    await page.setViewportSize({ width, height: 900 })
-    await assertFitCenter(page, `图例/${width}`, true)
-    for (const example of await examples.all()) {
-      const graph = await example.evaluate(readExample)
-      const fit = await example.evaluate(measureDiagramFit)
-      assert.equal(fit.length, 2, `${graph.key} 应覆盖 SVG 和目录单元格`)
-      check({ ...graph, key: width === 1920 ? graph.key : `${graph.key}/${width}`, fit })
+  for (const [name, count] of [['BPMN 流程', 6], ['血缘与关联', 3]]) {
+    await page.getByRole('radio', { name, exact: true }).locator('..').click()
+    await expect(examples).toHaveCount(count)
+    for (const width of [1920, 1024, 760, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await assertFitCenter(page, `图例/${width}`, true)
+      for (const example of await examples.all()) {
+        const graph = await example.evaluate(readExample)
+        const fit = await example.evaluate(measureDiagramFit)
+        assert.equal(fit.length, 2, `${graph.key} 应覆盖 SVG 和目录单元格`)
+        check({ ...graph, key: width === 1920 ? graph.key : `${graph.key}/${width}`, fit })
+      }
     }
   }
 
@@ -299,44 +320,43 @@ export async function verifyDiagramInventory(page, outputDir) {
     }
   }
   await page.setViewportSize({ width: 1920, height: 900 })
-  await page.goto(new URL('/__dev/flow-explorer?scene=production_to_inventory&stage=replan&display=roles', page.url()).href)
-  const board = page.locator('.erp-lanes__board[data-review]')
-  const lanes = board.locator('svg.erp-scene__wires')
-  await expect(lanes.locator('text')).toHaveCount(4)
+  await page.goto(new URL('/__dev/flow-explorer?scene=production_to_inventory&stage=replan&display=route', page.url()).href)
+  const board = page.locator('[data-approval-stage="replan"]')
+  const lanes = board.locator('svg.erp-task-pool')
   const widths = new Set()
   for (const width of [1920, 1024, 760, 390]) {
     await page.setViewportSize({ width, height: 900 })
     const key = `lanes/${width}`
-    const compact = width === 390
-    await expect(lanes).toBeVisible({ visible: !compact })
-    await expect(board.locator('[data-review-action]')).toHaveCount(4)
-    await expect(board.locator('.erp-lanes__paths')).toBeVisible({ visible: compact })
+    await expect(lanes).toBeVisible()
+    await expect(lanes.locator('[data-graph-node][role="button"]')).toHaveCount(4)
+    await expect(lanes.locator('[data-gateway="exclusive"]')).toHaveCount(3)
+    await expect(lanes.locator('[data-route] text')).toHaveText(['提交审批', '申请人撤回', '驳回', '批准'])
+    await expect(lanes.locator('path[marker-end]')).toHaveCount(7)
     await assertFitCenter(page, key, true)
-    widths.add(await board.evaluate((el) => el.parentElement.getBoundingClientRect().width))
+    widths.add(await board.evaluate((el) => el.getBoundingClientRect().width))
     const fit = await board.evaluate(measureDiagramFit)
-    if (compact) {
-      assert(fit.some((item) => item.layer === 'lanes/summary'), key)
-      check({ key, fit, fitOnly: true })
-      continue
-    }
     const drawing = await lanes.evaluate((svg) => {
-      const edges = [...svg.querySelectorAll('[data-scene-wire]')].map((path) => {
-        const text = path.nextElementSibling
-        const { x, y, width, height } = text.getBBox()
+      const bounds = (element) => {
+        const { x, y, width, height } = element.getBBox()
+        const { e, f } = element.getCTM().translate(x, y)
+        const origin = svg.getCTM().inverse()
+        const top = new DOMPoint(e, f).matrixTransform(origin)
+        return [top.x, top.y, top.x + width, top.y + height]
+      }
+      const edges = [...svg.querySelectorAll('[data-route]')].map((group) => {
+        const path = group.querySelector('path[marker-end]')
+        const plate = group.querySelector('rect')
+        const line = group.querySelector('line')
         return {
-          id: text.textContent,
+          id: path.dataset.graphEdge,
           d: path.getAttribute('d'),
-          marker: [0, svg.querySelector('marker').refX.baseVal.value],
-          placement: text.getAttribute('dominant-baseline') === 'central' ? 'inline' : 'above',
-          label: [x, y, x + width, y + height],
+          marker: [0, 10],
+          placement: line ? 'callout' : 'inline',
+          leader: line && ['x1', 'y1', 'x2', 'y2'].map((key) => Number(line.getAttribute(key))),
+          label: plate && bounds(plate),
         }
       })
-      const origin = svg.getBoundingClientRect()
-      const nodes = [...svg.parentElement.querySelectorAll('[data-review-action]')].map((action) => {
-        const box = action.getBoundingClientRect()
-        return [box.left - origin.left, box.top - origin.top, box.right - origin.left, box.bottom - origin.top]
-      })
-      return { nodes, edges, labels: svg.querySelectorAll('text').length }
+      return { nodes: [...svg.querySelectorAll('[data-graph-node]')].map(bounds), edges, labels: 4 }
     })
     check({ ...drawing, key, fit })
   }

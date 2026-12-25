@@ -233,11 +233,11 @@ workPools: roles,
           await taskDetail.getByRole('button', { name: backLabel, exact: true }).last().click()
           await taskDetail.waitFor({ state: 'hidden' })
           await history.getByText(`处理结果：${resultText}`, { exact: true }).waitFor()
-          await waitForFiniteAnimations(page, { selector: '.ant-drawer' })
+          await waitForFiniteAnimations(page, { selector: '.app-panel' })
           const focus = await related.evaluate((node) => ({
-            inside: document.activeElement?.closest('.ant-drawer') === node.closest('.ant-drawer'),
+            inside: document.activeElement?.closest('.app-panel') === node.closest('.app-panel'),
             tag: document.activeElement?.tagName,
-            layer: document.activeElement?.closest('.ant-drawer')?.className,
+            layer: document.activeElement?.closest('.app-panel')?.className,
           }))
           assert(focus.inside, `桌面回执返回关联事项后恢复抽屉内焦点：${JSON.stringify(focus)}`)
           await page.keyboard.press('Escape')
@@ -255,7 +255,7 @@ workPools: roles,
         if (mobile) {
           const card = page.locator('.mobile-progress-card').filter({ has: drill })
           await card.waitFor()
-          assert.equal(await page.locator('[aria-label="交付查看方式"]').count(), 0, '跟单岗位只显示获准的产品明细')
+          assert.equal(await page.locator('[aria-label^="交付查看方式"]').count(), 0, '跟单岗位只显示获准的产品明细')
           await assertTaskCopy(page, card.getByRole('button', { name: '复制订单号', exact: true }), 'SO-0001')
           await page.getByRole('button', { name: '关闭「订单号已复制」提示', exact: true }).click()
           assert.equal(await page.getByRole('dialog', { name: /交付进度/u }).count(), 0)

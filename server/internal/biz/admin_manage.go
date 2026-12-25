@@ -569,6 +569,7 @@ var auditActions = map[string]auditAction{
 	"admin_bootstrap.completed":         {"初始化完成", "normal"},
 	"admin_bootstrap.blocked":           {"初始化阻止", "high"},
 	AuditAttachmentDownload:             {"读取附件原件", "warning"},
+	AuditBOMUsageExport:                 {"导出 BOM 用料明细", "high"},
 	AuditSalesExport:                    {"导出销售订单", "high"},
 }
 

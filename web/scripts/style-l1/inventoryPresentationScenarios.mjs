@@ -217,10 +217,10 @@ export function createInventoryPresentationScenarios(deps) {
         await rail.waitFor({ state: 'detached' })
         const narrow = await assertHiddenTrack(true)
         await tab('库存余额').press('End')
-        await expect(tab('库存变动记录')).toHaveAttribute('aria-selected', 'true')
+        await expect(tab('库存变动记录（库存流水）')).toHaveAttribute('aria-selected', 'true')
         await expect.poll(position).toBeGreaterThan(1)
         await waitForFiniteAnimations(page)
-        const last = await tab('库存变动记录').boundingBox()
+        const last = await tab('库存变动记录（库存流水）').boundingBox()
         const narrowBox = await tabs.boundingBox()
         assert(last.x >= narrowBox.x - 1 && last.x + last.width <= narrowBox.x + narrowBox.width + 1, '键盘选中项完整滚入可视区')
         await tabs.screenshot({ path: path.join(outputDir, 'warehouse-category-scroll-narrow.png') })
@@ -232,7 +232,7 @@ export function createInventoryPresentationScenarios(deps) {
         const split = await assertHiddenTrack(false)
         await page.getByRole('button', { name: '收起分栏', exact: true }).click()
         await rail.waitFor()
-        await expect(tab('库存变动记录')).toHaveAttribute('aria-selected', 'true')
+        await expect(tab('库存变动记录（库存流水）')).toHaveAttribute('aria-selected', 'true')
         await writeFile(path.join(outputDir, 'warehouse-category-scroll.json'), JSON.stringify({ side, narrow, split }, null, 2))
       },
     },
@@ -285,9 +285,9 @@ export function createInventoryPresentationScenarios(deps) {
           evidence.push({ label, width, ...metrics })
         }
         for (const [group, views] of [
-          ['库存查询', ['库存余额', '库存批次', '库存变动记录']],
-          ['入库办理', ['采购收货', '成品入库', '委外回货', '工序回货']],
-          ['出库办理', ['销售出货', '生产领料', '委外发料', '库存预留']],
+          ['库存查询', ['库存余额', '库存批次', '库存变动记录（库存流水）']],
+          ['入库办理', ['采购收货单', '成品入库', '委外回货', '工序回货']],
+          ['出库办理', ['出货单', '生产领料', '委外发料', '库存预留']],
         ]) {
           await primary.getByRole('tab', { name: group, exact: true }).click()
           await primary.getByRole('tab', { name: group, exact: true, selected: true }).waitFor()
@@ -324,7 +324,7 @@ export function createInventoryPresentationScenarios(deps) {
         }
         await primary.getByRole('tab', { name: '入库办理', exact: true }).click()
         await primary.getByRole('tab', { name: '入库办理', exact: true, selected: true }).waitFor()
-        await selectWarehouseView(page, '采购收货')
+        await selectWarehouseView(page, '采购收货单')
         const search = page.locator('.erp-business-operation-panel__search input')
         await search.fill('采购核对')
         await search.press('Enter')
@@ -332,7 +332,7 @@ export function createInventoryPresentationScenarios(deps) {
         await page.getByRole('dialog', { name: '筛选条件', exact: true }).waitFor()
         await page.keyboard.press('Escape')
         await selectWarehouseView(page, '成品入库')
-        await selectWarehouseView(page, '采购收货')
+        await selectWarehouseView(page, '采购收货单')
         assert.equal(await search.inputValue(), '采购核对', '往返分类保留所属页面搜索')
         await primary.getByRole('tab', { name: '库存作业', exact: true }).click()
         await page.getByRole('group', { name: '作业类型', exact: true }).waitFor()
@@ -543,7 +543,7 @@ export function createInventoryPresentationScenarios(deps) {
           assert.equal(response.status(), 200)
           assert.equal(await response.finished(), null)
           assert.equal((await response.json()).result.code, 0)
-          const label = view === 'lots' ? '库存批次' : '库存变动记录'
+          const label = view === 'lots' ? '库存批次' : '库存变动记录（库存流水）'
           assert.equal(new URL(page.url()).searchParams.get('view'), view)
           await page.locator('.erp-business-module-view-tabs [role="tab"][aria-selected="true"]')
             .filter({ hasText: label }).waitFor()
@@ -573,19 +573,18 @@ export function createInventoryPresentationScenarios(deps) {
         await assertBusinessHeaderCompact(page, {
           scenarioName: 'inventory-compact-header-lots-desktop',
         })
-        await navigateInventoryView('txns', () => selectWarehouseView(page, '库存变动记录'))
+        await navigateInventoryView('txns', () => selectWarehouseView(page, '库存变动记录（库存流水）'))
         for (let cycle = 0; cycle < 5; cycle += 1) {
           await navigateInventoryView('lots', () => page.goBack())
           await navigateInventoryView('txns', () => page.goForward())
           await navigateInventoryView('txns', () => page.reload())
         }
-        assert.equal(await page.locator('.erp-business-module-view-tabs [role="tab"][aria-selected="true"]').innerText(), '库存变动记录')
+        assert.equal(await page.locator('.erp-business-module-view-tabs [role="tab"][aria-selected="true"]').innerText(), '库存变动记录（库存流水）')
         await assertBusinessHeaderCompact(page, {
           scenarioName: 'inventory-compact-header-transactions-desktop',
         })
         await expectText(page, '撤销调整')
-        await assertTextAbsent(page, '库存流水')
-        await assertTextAbsent(page, '流水')
+        assert.deepEqual(await page.getByText('流水').allTextContents(), ['库存变动记录（库存流水）'], '仅查询页签标注库存流水')
         await assertTextAbsent(page, '冲正')
         await page.screenshot({
           path: path.join(outputDir, 'inventory-visible-copy-desktop.png'),
@@ -639,7 +638,7 @@ export function createInventoryPresentationScenarios(deps) {
             const call = response.request().postDataJSON()
             return call.method === 'list_inventory_txns' && call.params.offset === 0
           }),
-          selectWarehouseView(page, '库存变动记录'),
+          selectWarehouseView(page, '库存变动记录（库存流水）'),
         ])
         assert.equal(response.status(), 200)
         assert.equal(await response.finished(), null)
@@ -710,6 +709,14 @@ export function createInventoryPresentationScenarios(deps) {
         ])
         const balances = 'list_inventory_balances'
         await waitForFirstRow('balances-3000')
+        const operation = page.locator('.erp-business-operation-panel')
+        await operation.getByRole('button', { name: /^筛选/u }).click()
+        const filters = page.getByRole('dialog', { name: '筛选条件' })
+        await readAfter(balances, (params) => params.quantity_filter === 'ready_to_ship_quantity' && params.offset === 0,
+          () => filters.getByRole('group', { name: '库存数量范围' }).getByRole('button', { name: '可发货', exact: true }).click())
+        await filters.getByRole('button', { name: '收起', exact: true }).click()
+        await readAfter(balances, (params) => !params.quantity_filter, () => operation.getByRole('button', { name: '清空筛选', exact: true }).click())
+
         const search = page.locator('.erp-business-operation-panel__search input')
         await search.fill('SORT')
         await readAfter(balances, (p) => p.keyword === 'SORT', () => search.press('Enter'))
@@ -756,7 +763,7 @@ export function createInventoryPresentationScenarios(deps) {
           ['库存项', 'registration_order'],
           ['存货类型', 'stock_kind'],
           ['材料 / 产品', 'subject_code'],
-          ['产品规格', 'sku_code'],
+          ['产品规格（SKU）', 'sku_code'],
           ['仓库', 'warehouse_name'],
           ['批次', 'lot_no'],
           ['单位', 'unit_name'],
@@ -865,7 +872,7 @@ export function createInventoryPresentationScenarios(deps) {
             'inventory-compact-header-dark-mobile-header.png'
           ),
         })
-        await selectWarehouseView(page, '库存变动记录')
+        await selectWarehouseView(page, '库存变动记录（库存流水）')
         assert.equal(new URL(page.url()).searchParams.get('view'), 'txns')
         await assertBusinessHeaderCompact(page, {
           scenarioName: 'inventory-compact-header-transactions-dark-mobile',

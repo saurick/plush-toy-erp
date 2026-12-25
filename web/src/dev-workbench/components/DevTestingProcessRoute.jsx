@@ -1,8 +1,10 @@
 import { useId, useMemo } from 'react'
-import { Alert, Button, Tag } from 'antd'
+import { Alert, Tag } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import Select from '@/common/components/select/AppSelect.jsx'
 import { QUALITY_GATE_FLOWS } from '../config/devQualityGateGuide.mjs'
 import { WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
@@ -13,11 +15,9 @@ export function ChangePicker({ guide: { change, selection, update } }) {
   return (
     <div className="erp-dev-test-pick">
       <WorkbenchToolbar>
-        <label htmlFor="testing-change">本次改动</label>
-        <Select
-          id="testing-change"
+        <FixedFilterPicker
+          label="本次改动"
           value={change.label}
-          allowClear={false /* 不可清空：选测建议必须对应一种改动。 */}
           options={selection.options.map(({ label }) => ({ label, value: label }))}
           onChange={(label) => update({ change: label, method: null, tool: null })}
         />
@@ -26,7 +26,7 @@ export function ChangePicker({ guide: { change, selection, update } }) {
       <div className="erp-dev-test-pick__methods">
         <strong>建议方式 · {change.methods.length}</strong>
         {change.methods.map((method) => (
-          <Button type="link" key={method} onClick={() => jump(method)}>{method}</Button>
+          <ToolbarButton size="small" key={method} onClick={() => jump(method)}>{method}</ToolbarButton>
         ))}
         <span>仅提供选测建议</span>
       </div>
@@ -120,7 +120,7 @@ export default function DevTestingProcessRoute({
             </DirectoryItem>
           ))}
         </div>
-        <Button type="link" onClick={onReset} data-map-node="root">测试流程总览</Button>
+        <ToolbarButton onClick={onReset} data-map-node="root">测试流程总览</ToolbarButton>
       </Directory>
       <div className="erp-dev-test-route__body">
         {group ? (

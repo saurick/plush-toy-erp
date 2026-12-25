@@ -34,6 +34,7 @@ node "$gate" --verify "$draft/r1"
 ```json
 {
   "title": "采购入库交接",
+  "scope": "component",
   "entry": "sample.jsx",
   "intent": "核对采购入库节点图和详情开关",
   "reference": {
@@ -83,6 +84,9 @@ node "$gate" --verify "$draft/r1"
 }
 ```
 
+- **控制台整页** 以 `/__dev` 为基准时默认 `scope: "page"`。每个方案保留一个 `.erp-dev-workspace-page` 或 `[data-workbench-page]`，声明 `title` 和 `content` 层。使用正式页头与操作、正文组件，独立实现按相同的 `data-workbench-area` 标记和主题变量组织。图形的工具栏、画布和图内内容仍分别测量。已有页面可作为待修正的反例。
+- **局部组件** 仅核对图、控件或局部交互时显式写 `scope: "component"`，基准指向该局部。不能用此选项交付带整页页头的方案。
+- **分区与共享控件验收** [同一套测量](../../../../web/scripts/style-l1/pageLayoutAreas.mjs)逐个核对聊天沙箱和网页的初始画面及每一步交互。编译与运行阶段同时执行仓库同源 ESLint 共享控件边界守卫（`web/eslint.config.js` 的 `shared-controls/syntax`、`no-restricted-imports`、`no-restricted-syntax`），禁止在原型中使用原生 `<select>`、`<dialog>`、原生日期输入、裸 `role="tablist"`、裸 `Input.Search` 或绕过共享入口；筛选下拉、胶囊、搜索、页签和工具栏按钮分别复用 `FixedFilterPicker`/`AppSelect`、`FilterChipGroup`、`SearchInput`、`SlidingTabList`/`SlidingSegmented`、`ToolbarButton`，并在交互步骤中实测下拉或浮层展开态。按[控制台页面组合](../../../../docs/design/ui-design/交互设计说明.md#workbench-patterns)查顺序、间距、共用外框、整页查询错位和阅读条件。任一步未通过或回执缺测量，不生成整页交付版本。
 - `entry` 相对方案文件。JSX 在 `#prototype-root` 挂载，`@/` 指向 `web/src/`，可导入项目 CSS、JSON、Markdown 文本。按正式入口引入 `antd/dist/reset.css`、`@/tailwind.css`、设计变量和对应模块样式，核对正文、列表标记和焦点。只用原生画布且不会调用 Mermaid 时才设 `nativeCanvas: true`。完全独立实现也可传自包含 HTML 片段。片段须小于 1 MB。多方案按 `.viz-carousel > [data-variant]` 组织，每种方案独立点验同一组动作。
 - `viewer` 选 `project`、`independent` 或 `none`。前两种都要声明 `viewer`、`canvas`、`content` 三层。普通页面按实际任务选层。独立层用 `mode: "independent"`，给出 `reason` 和 `standard`，无需伪造组件导入。单层可指定 `reference` 选择器对应实页，默认沿用 `selector`。有意独立绘制的内容须说明变化。
 - `widths` 默认 1440、1024，包含 1024 并按需要补充实页宽度和手机宽度。项目查看器沿用[全图测量](../../../../web/scripts/style-l1/diagramFitMeasurements.mjs)。独立查看器按用户级检查器标记工具、视口和内容边界。按默认取景核对各步，手动缩放的中间状态单独点验。每步 `click` 须使原先不可见的 `expect` 可见，可加 `text` 区分结果。

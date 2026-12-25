@@ -1,5 +1,8 @@
-import React from 'react'
+import React, { useState } from 'react'
+import { CheckCircleFilled, ExclamationCircleOutlined } from '@ant-design/icons'
 import { List, Tag, Typography } from 'antd'
+import { EMBEDDED_ROWS } from '../../config/devPagination.mjs'
+import '../../styles/dev-execution-receipts.css'
 import DevTimestamp from '../../components/DevTimestamp.jsx'
 import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
 
@@ -31,7 +34,7 @@ export function FullAcceptanceCurrentStatus({ report, repository }) {
         description={repository ? (
           <>
             {detail ? <div>{detail}</div> : null}
-            <span>当前提交 <Text code>{repository.commit}</Text></span>
+            <span>当前提交 <Text code title={repository.commit}>{repository.commit.slice(0, 12)}</Text></span>
           </>
         ) : undefined}
       />
@@ -44,40 +47,60 @@ export function FullAcceptanceReceiptFacts({ receipt }) {
   const { status, scope, sourceVerified, environment, dataset, browser, writes, taskInformation, cleanup } = receipt
   const { label, color } = receiptStatusCopy[status]
   const full = scope === 'full'
-  const coverage = full ? [
-    { label: '只读浏览器检查', value: browser ? `${browser.pages} 项页面检查，桌面 ${browser.formalAccounts} 个账号，手机 ${browser.mobileAccounts} 个账号` : missingEvidence },
-    { label: '真实写入流程', value: writes ? `${writes.flows} 条流程` : missingEvidence },
-  ] : [
-    { label: '任务与出货检查', value: taskInformation ? `${taskInformation.accounts} 个账号，${taskInformation.taskInformationChecks} 次任务详情检查，${taskInformation.shipments} 条出货` : missingEvidence },
+  const stages = [
+    { title: '模拟数据', count: dataset?.completedStages, unit: '个阶段', detail: dataset ? `完成 ${dataset.completedStages} 个造数阶段 · 数据版本 ${dataset.dataVersion || missingEvidence}` : missingEvidence },
+    ...(full ? [
+      { title: '页面检查', count: browser?.pages, unit: '项', detail: browser ? `${browser.pages} 项页面检查，桌面 ${browser.formalAccounts} 个账号，手机 ${browser.mobileAccounts} 个账号` : missingEvidence },
+      { title: '写入流程', count: writes?.flows, unit: '条流程', detail: writes ? `隔离环境真实写入 · ${writes.flows} 条流程` : missingEvidence },
+    ] : [
+      { title: '任务与出货检查', count: taskInformation?.taskInformationChecks, unit: '次', detail: taskInformation ? `${taskInformation.accounts} 个账号，${taskInformation.taskInformationChecks} 次任务详情检查，${taskInformation.shipments} 条出货` : missingEvidence },
+    ]),
+    { title: '清理', count: receipt.residualDatabaseCount, unit: '个残留库', detail: `${cleanupCopy[cleanup]}，残留隔离库 ${receipt.residualDatabaseCount ?? '未记录'} 个`, warning: cleanup !== 'complete' },
   ]
+  const [index, select] = useState(1)
+  const focused = stages[index] || stages[0]
+  const elapsed = Date.parse(receipt.completedAt) - Date.parse(receipt.startedAt)
   return (
-    <WorkbenchFacts
-      aria-label="批次回执"
-      items={[
-        { label: '批次', value: <Text code>{receipt.runId}</Text> },
-        { label: '执行范围', value: full ? '完整回归' : '任务信息与出货专项（只读）' },
-        { label: '回执结果', value: <Tag color={color}>{label}</Tag> },
-        { label: sourceVerified ? '代码版本' : '申报版本（待核对）', value: <Text code>{receipt.commit}</Text> },
+    <section className="erp-dev-reading-section erp-dev-receipt" aria-label="批次回执">
+      <div className="erp-dev-receipt__heading">
+        <strong><DevTimestamp value={receipt.completedAt} /> · {full ? '完整回归' : '任务信息与出货专项（只读）'}</strong>
+        <Tag color={color}>{label}</Tag>
+      </div>
+      <ol className="erp-dev-receipt-stages" aria-label="各阶段回执">
+        {stages.map((stage, i) => (
+          <li key={stage.title}>
+            <button type="button" aria-pressed={stage === focused} onClick={() => select(i)}>
+              <span>{stage.warning || stage.count == null || status !== 'passed' ? <ExclamationCircleOutlined aria-label="待核对" /> : <CheckCircleFilled />} {stage.title}</span>
+              <span><strong>{stage.count ?? '—'}</strong> {stage.unit}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="erp-dev-receipt__detail" aria-live="polite">
+        <b>{focused.title}</b>{' '}{focused.detail}
+      </div>
+      {cleanup !== 'complete' && !focused.warning ? <Text type="warning">{cleanupCopy[cleanup]}</Text> : null}
+      <WorkbenchFacts items={[
+        { label: '执行批次', value: <Text code>{receipt.runId}</Text> },
+        { label: sourceVerified ? '受测提交' : '申报版本（待核对）', value: <code title={receipt.commit}>{receipt.commit?.slice(0, 12) || missingEvidence}</code> },
         { label: '开始时间', value: <DevTimestamp value={receipt.startedAt} /> },
-        { label: '完成时间', value: <DevTimestamp value={receipt.completedAt} /> },
-        { label: '执行环境', value: environment ? '本机执行，使用登记开发 PostgreSQL 的隔离临时库' : '执行环境未核实' },
-        { label: '模拟数据', value: dataset ? `完成 ${dataset.completedStages} 个造数阶段，数据版本 ${dataset.dataVersion || missingEvidence}` : missingEvidence },
-        ...coverage,
-        { label: '清理', value: `${cleanupCopy[cleanup]}，回执记录残留隔离库 ${receipt.residualDatabaseCount} 个` },
+        { label: '总用时', value: Number.isFinite(elapsed) && elapsed >= 0 ? `${Math.floor(Math.round(elapsed / 1000) / 60)} 分 ${Math.round(elapsed / 1000) % 60} 秒` : missingEvidence },
+        { label: '执行环境', value: environment ? '本机 · 隔离 PostgreSQL' : '执行环境未核实' },
       ]}
-    />
+      />
+    </section>
   )
 }
 
 export function FullAcceptanceReceiptList({ receipts }) {
   if (!receipts.length) return null
   return (
-    <WorkbenchSection flat headingLevel={3} title="本机执行回执">
+    <WorkbenchSection flat aria-label="本机执行回执">
       <List
         size="small"
         dataSource={receipts}
         rowKey="runId"
-        pagination={receipts.length > 8 ? { pageSize: 8 } : false}
+        pagination={EMBEDDED_ROWS}
         renderItem={(receipt) => <List.Item><FullAcceptanceReceiptFacts receipt={receipt} /></List.Item>}
       />
     </WorkbenchSection>

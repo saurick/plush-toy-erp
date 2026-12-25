@@ -168,7 +168,7 @@ func TestTaskTrajectorySurfacesRegisterProcessContextAndTaskEvents(t *testing.T)
 	}
 	for _, surface := range taskReadUsage.Surfaces {
 		if surface.PageKey == "global-dashboard" {
-			t.Fatal("工作台汇总不承接任务读取")
+			t.Fatal("工作概览汇总不承接任务读取")
 		}
 	}
 	assertMethods(t, taskReadUsage, "task-board")

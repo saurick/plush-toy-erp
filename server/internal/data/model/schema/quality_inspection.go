@@ -129,7 +129,7 @@ func (QualityInspection) Annotations() []schema.Annotation {
     AND material_id IS NULL
   )
 )`,
-				"quality_inspections_production_gate_allowed": "gate_code IS NULL OR gate_code IN ('CUT_PIECE', 'SHELL', 'FINISHED_GOODS', 'NEEDLE', 'SAMPLING', 'CUSTOMER_ACCEPTANCE')",
+				"quality_inspections_production_gate_allowed": "gate_code IS NULL OR gate_code IN ('CUT_PIECE', 'SHELL', 'FINISHED_GOODS', 'SAMPLING', 'CUSTOMER_ACCEPTANCE') OR (gate_code = 'NEEDLE' AND status IN ('PASSED', 'REJECTED', 'CANCELLED'))",
 				"quality_inspections_defect_rate_bundle_complete": `
 (
   (

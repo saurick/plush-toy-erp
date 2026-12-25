@@ -93,7 +93,7 @@ export function createDevWorkbenchThemeScenarios({ assertNoHorizontalOverflow })
           borderTopColor: '--erp-primary', backgroundColor: '--erp-primary-soft', color: '--erp-primary-strong',
         })
         const command = page.locator('.erp-dev-testing-command-block__details').first()
-        if (await command.getAttribute('open') === null) await command.locator('summary').click()
+        await command.waitFor()
         await assertPaint(page, '.erp-dev-testing-command-block pre:visible', { color: '--erp-text', backgroundColor: '--erp-surface-bg-soft' })
       }
       await assertNoHorizontalOverflow(page, `workbench-accent-${mode}-testing`)

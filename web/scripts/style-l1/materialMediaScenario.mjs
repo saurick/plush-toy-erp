@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs'
 const materialsPath = '/erp/master/materials'
 const inventoryPath = '/erp/warehouse/inventory?view=balances'
 const imageBytes = readFileSync(new URL('../../src/erp/data/bom-example-images/materials.jpg', import.meta.url))
-const attachmentImageBytes = readFileSync(new URL('../../../scripts/qa/fixtures/manual-acceptance-image.png', import.meta.url))
-const docName = '供应商色卡及来料颜色对照说明资料.png'
+const attachmentImageBytes = readFileSync(new URL('../../src/erp/data/bom-example-images/cutting.jpg', import.meta.url))
+const docName = '供应商面料裁剪及来料对照参考图.jpg'
 
 function rpcReply(route, body, data) {
   return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
@@ -126,7 +126,7 @@ export function createMaterialMediaScenario(deps) {
       assert.deepEqual(await measureMedia(), { sideBySide: true, stacked: false, widerAttachments: true, overflow: 0 })
       const attachments = editor.getByRole('region', { name: '材料附件' })
       await attachments.getByRole('button', { name: '选择附件', exact: true }).waitFor({ state: 'visible' })
-      await attachments.locator('input[type="file"]').first().setInputFiles({ name: docName, mimeType: 'image/png', buffer: attachmentImageBytes })
+      await attachments.locator('input[type="file"]').first().setInputFiles({ name: docName, mimeType: 'image/jpeg', buffer: attachmentImageBytes })
       await attachments.getByText('保存后上传', { exact: true }).waitFor({ state: 'visible' })
       assert.equal(await setPhoto.isVisible(), true, '选择图片附件不应设置库存参考图')
       await reference.getByLabel('选择库存参考图').setInputFiles({ name: '参考图.jpg', mimeType: 'image/jpeg', buffer: imageBytes })

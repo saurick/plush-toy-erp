@@ -88,6 +88,6 @@ export function selectBusinessAttachmentUploadItems(
       ? item.upload_status === 'failed'
       : !item.upload_status ||
         item.upload_status === 'pending' ||
-        item.upload_status === 'failed'
+        (item.upload_status === 'failed' && !item.cancelled)
   )
 }

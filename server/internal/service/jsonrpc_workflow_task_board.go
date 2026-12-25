@@ -186,7 +186,7 @@ func getWorkflowWorkbenchQuery(pm map[string]any) (biz.WorkflowWorkbenchQuery, *
 		queueKey = biz.WorkflowWorkbenchQueueActionable
 	}
 	if _, ok := (biz.WorkflowWorkbenchCounts{}).QueueTotal(queueKey); !ok {
-		return biz.WorkflowWorkbenchQuery{}, &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "queue_key 不是有效的工作台队列"}
+		return biz.WorkflowWorkbenchQuery{}, &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "queue_key 不是有效的工作概览队列"}
 	}
 	keyword, res := getOptionalWorkflowTaskBoardString(pm, "keyword", workflowTaskBoardKeywordMaxRunes)
 	if res != nil {

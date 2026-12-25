@@ -183,6 +183,11 @@ export const PROGRESS_DUE_OPTIONS = [
   { value: 'undated', label: '未定交期' },
 ]
 
+export const PROGRESS_DELIVERY_VIEW_OPTIONS = [
+  { value: 'orders', label: '整单' },
+  { value: 'lines', label: '产品明细' },
+]
+
 export const PROGRESS_DELIVERY_STATUS_OPTIONS = [
   { value: 'all', label: '全部明细' },
   { value: 'overdue', label: '逾期' },

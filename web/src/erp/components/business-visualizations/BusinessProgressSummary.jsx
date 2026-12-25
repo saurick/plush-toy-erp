@@ -101,7 +101,6 @@ export function BusinessProgressHeader({
   )
 }
 
-const concernLimit = 4
 const impactByTaskGroup = {
   handoff_shipment_quality: '出货放行',
   handoff_purchase_price: '应付结算',
@@ -111,30 +110,24 @@ function pendingTask(task) {
   return task.status === WorkflowTaskStatus.READY || task.status === WorkflowTaskStatus.BLOCKED
 }
 
-export function OrderConcerns({ access, tasks, onSelectSection, inline = false, hidden, expanded, children }) {
+export function OrderConcerns({ access, tasks, onSelectSection, inline = false, hidden, children }) {
   const pending = access.tasks ? tasks.filter(pendingTask) : []
-  const visible = pending.slice(0, concernLimit)
   return (
     <section className="erp-progress-concerns" aria-label="本单卡点" hidden={hidden}>
       <header className="erp-progress-concerns-heading">
-        <h3><FlagOutlined aria-hidden="true" /> {inline ? (expanded ? '任务明细' : '待处理事项') : '当前关注'}</h3>
-        {inline && access.tasks && (
-          <Button type="link" size="small" aria-expanded={expanded} onClick={onSelectSection}>
-            {expanded ? '收起关联任务' : '关联任务'}
-          </Button>
-        )}
+        <h3><FlagOutlined aria-hidden="true" /> {inline ? '任务明细' : '当前关注'}</h3>
         {!inline && pending.length > 0 && onSelectSection && (
           <Button type="link" size="small" onClick={() => onSelectSection('tasks')}>查看任务<ArrowRightOutlined /></Button>
         )}
       </header>
-      {children || (visible.length > 0 ? (
+      {pending.length > 0 ? (
         <div className="erp-progress-concern-list">
-          {visible.map((task) => {
+          {pending.map((task) => {
             const impact = impactByTaskGroup[task.task_group]
             const blocked = task.status === WorkflowTaskStatus.BLOCKED
             const label = impact ? (blocked ? `${impact} · 受阻` : impact) : progressStatusLabel(task.status)
             const title = getWorkflowTaskDisplayName({ task_name: task.label, task_group: task.task_group })
-            const Row = inline ? 'summary' : 'article'
+            const Row = inline ? 'div' : 'article'
             const summary = (
               <Row className="erp-progress-concern-row" key={task.id}>
                 <span className="erp-progress-concern-status">
@@ -151,13 +144,13 @@ export function OrderConcerns({ access, tasks, onSelectSection, inline = false, 
               </Row>
             )
             return inline ? (
-              <details key={task.id}>
+              <section data-reading-group key={task.id}>
                 {summary}
                 <div className="erp-order-task-meta">
                   <span>任务编号 {task.number || '未提供'}</span>
                   {task.date && <span>日期 {task.date}</span>}
                 </div>
-              </details>
+              </section>
             ) : summary
           })}
         </div>
@@ -165,7 +158,8 @@ export function OrderConcerns({ access, tasks, onSelectSection, inline = false, 
         <p className="erp-progress-concern-empty">
           {access.tasks ? '暂无可见待处理任务' : '无任务查看权限'}
         </p>
-      ))}
+      )}
+      {children}
     </section>
   )
 }

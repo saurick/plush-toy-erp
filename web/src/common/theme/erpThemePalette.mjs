@@ -12,6 +12,7 @@ export const ERP_LIGHT_PALETTE = Object.freeze({
   textSubtle: '#65756b',
   success: '#28734d',
   info: '#326b9e',
+  relation: '#68479e',
   warning: '#996015',
   danger: '#bf3535',
 })
@@ -32,6 +33,7 @@ export const ERP_DARK_PALETTE = Object.freeze({
   onAccent: '#161a1e',
   success: '#93d4ad',
   info: '#9cc8f0',
+  relation: '#c6a8fa',
   warning: '#e6c28e',
   danger: '#f0aca6',
 })
@@ -92,6 +94,7 @@ export function getERPThemeScopeStyle(isDark, accent) {
     '--erp-text-subtle': palette.textSubtle,
     '--erp-visual-success-text': palette.success,
     '--erp-visual-info-text': palette.info,
+    '--erp-visual-closed-text': palette.relation,
     '--erp-warning-text': palette.warning,
     '--erp-visual-danger-text': palette.danger,
     '--erp-accent-hover': tokens.colorPrimaryHover,

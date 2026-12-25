@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Button, Descriptions, Space, Tag, Typography } from 'antd'
+import { Descriptions, Space, Tag, Typography } from 'antd'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
@@ -16,7 +17,7 @@ import {
   operationUpdateAction,
 } from '../../config/qualityGatePresentation.mjs'
 
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 
 const { Text } = Typography
 
@@ -243,13 +244,12 @@ export function GateExecutionFlow({ summary, operation, profile, stages, standal
               <th scope="col">阶段</th>
               <th scope="col">结果</th>
               <th scope="col">耗时</th>
-              <th scope="col"><span className="erp-dev-quality-flow__details-label">详情</span></th>
             </tr>
           </thead>
           {groups.map((group) => (
             <tbody key={group.id}>
               <tr className="erp-dev-quality-flow__group">
-                <th scope="rowgroup" colSpan={4}>{group.label}</th>
+                <th scope="rowgroup" colSpan={3}>{group.label}</th>
               </tr>
               {group.stages.map((stage) => {
                 const index = stages.findIndex((item) => item.id === stage.id)
@@ -259,6 +259,8 @@ export function GateExecutionFlow({ summary, operation, profile, stages, standal
                 return (
                   <tr
                     key={stage.id}
+                    {...recordRowAction(() => setSelectedStageID(stage.id))}
+                    aria-expanded={stage.id === selectedStageID}
                     className="erp-dev-quality-flow__step"
                     data-status={displayStatus}
                     data-emphasis={displayStatus === 'failed' ? 'failed' : displayStatus === 'running' ? 'current' : longest ? 'longest' : 'supporting'}
@@ -273,17 +275,6 @@ export function GateExecutionFlow({ summary, operation, profile, stages, standal
                       {Number.isFinite(stage.durationMs) ? formatQualityGateDuration(stage.durationMs) : '—'}
                       {longest ? <Text type="secondary" className="erp-dev-quality-flow__longest">最长</Text> : null}
                     </td>
-                    <td>
-                      <Button
-                        type="link"
-                        size="small"
-                        aria-label={`查看${stage.label}详情`}
-                        aria-haspopup="dialog"
-                        onClick={() => setSelectedStageID(stage.id)}
-                      >
-                        查看详情
-                      </Button>
-                    </td>
                   </tr>
                 )
               })}
@@ -291,9 +282,9 @@ export function GateExecutionFlow({ summary, operation, profile, stages, standal
           ))}
         </table>
       </div>
-      <Drawer title={selectedStage?.label || '阶段详情'} width={760} open={Boolean(selectedStage)} onClose={() => setSelectedStageID('')} destroyOnHidden>
+      <AppPanel key={selectedStageID} title={selectedStage?.label || '阶段详情'} width={760} open={Boolean(selectedStage)} onClose={() => setSelectedStageID('')} destroyOnHidden>
         {selectedStage ? <StageDetails stage={selectedStage} operation={operation} /> : null}
-      </Drawer>
+      </AppPanel>
     </section>
   )
 }

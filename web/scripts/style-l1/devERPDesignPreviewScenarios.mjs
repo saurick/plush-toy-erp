@@ -80,11 +80,14 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
           import.meta.url
         ), 'utf8'))
         const expected = source['masterdata.list_units'].data.units
-        await page.locator('[data-row-key="masterdata.list_units"]').getByRole('button').click()
+        const method = page.locator('tr[data-row-key="masterdata.list_units"]')
+        await method.click()
+        await expect(method).toHaveAttribute('aria-selected', 'true')
         const detail = page.getByRole('dialog').filter({
           has: page.getByRole('region', { name: '当前接口详情', exact: true }),
         })
         await tab(detail, '返回结果').click()
+        await detail.getByRole('button', { name: '响应示例', exact: true }).click()
         const response = await detail.getByRole('region', { name: '响应示例', exact: true }).locator('pre').innerText()
         const documented = JSON.parse(response).result.data.units
         assert.deepEqual(documented, expected)
@@ -143,7 +146,7 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
     },
     {
       name: 'dev-erp-design-preview-desktop',
-      path: design,
+      path: `${design}?view=preview`,
       viewport: { width: 1440, height: 940 },
       expectedConsoleErrorPatterns: erpPreviewExpectedConsoleErrors,
       async verify(page) {
@@ -151,9 +154,9 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
         const views = page.getByRole('tablist', { name: '设计与组件视图' })
         await views.waitFor()
         assert.deepEqual(await views.getByRole('tab').allTextContents(), [
-          '可交互设计',
           '组件样例',
           '设计规范',
+          '可交互设计',
         ])
         await at(frame, '/erp/dashboard')
         await frame.getByText('演示管理员', { exact: true }).first().waitFor()
@@ -243,7 +246,7 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
           await link.waitFor()
           assert.equal(decodeURIComponent(new URL(page.url()).hash), '#预览入口--previews')
         }
-        const workbench = entries.getByRole('link', { name: '效能工作台', exact: true })
+        const workbench = entries.getByRole('link', { name: '研发控制台', exact: true })
         await workbench.click()
         await page.waitForURL((url) => url.pathname === '/__dev')
         await page.goBack()

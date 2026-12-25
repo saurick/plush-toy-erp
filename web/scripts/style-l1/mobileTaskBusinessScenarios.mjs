@@ -13,7 +13,7 @@ export function createMobileTaskBusinessScenarios(deps) {
   const base = createTaskBusinessReturnScenarios(deps).find((item) => item.name === 'task-business-return-mobile')
   const task = base.workflowTaskFixtures[0]
   const open = async (page, taskName = task.task_name, beforeEnter = () => {}) => {
-    const card = page.locator('.erp-task-card:visible').filter({ hasText: taskName })
+    const card = page.locator('.erp-business-card:visible').filter({ hasText: taskName })
     await clickTaskCardContent(card, card.getByText(taskName, { exact: true }))
     await beforeEnter()
     const detail = page.getByTestId('mobile-task-detail-screen')
@@ -86,9 +86,9 @@ export function createMobileTaskBusinessScenarios(deps) {
             await waitForFiniteAnimations(page)
             const metrics = await target.evaluate((node) => {
               const box = node.getBoundingClientRect()
-              const title = node.querySelector('.ant-drawer-title').getBoundingClientRect()
-              const body = node.querySelector('.ant-drawer-body')
-              const footer = node.querySelector('.ant-drawer-footer').getBoundingClientRect()
+              const title = node.querySelector('.app-panel-title').getBoundingClientRect()
+              const body = node.querySelector('.app-panel-body')
+              const footer = node.querySelector('.app-panel-footer').getBoundingClientRect()
               return { width: box.width, height: box.height, viewportWidth: innerWidth, viewportHeight: innerHeight, titleOffset: Math.abs(title.left + title.width / 2 - box.left - box.width / 2), overflow: body.scrollWidth - body.clientWidth, footerBottom: footer.bottom }
             })
             assert.ok(metrics.width === metrics.viewportWidth && metrics.height === metrics.viewportHeight && metrics.titleOffset <= 1 && metrics.overflow <= 1 && Math.abs(metrics.footerBottom - metrics.viewportHeight) <= 1, JSON.stringify(metrics))
@@ -102,7 +102,7 @@ export function createMobileTaskBusinessScenarios(deps) {
           await checkPanel(progress)
           assert.equal(await page.getByRole('dialog').count(), 1, '只显示一个活动面板')
           await page.screenshot({ path: path.join(outputDir, `mobile-related-tracking-${width}.png`) })
-          await progress.locator('.ant-drawer-header').getByRole('button', { name: '返回相关任务' }).click()
+          await progress.locator('.app-panel-header').getByRole('button', { name: '返回相关任务' }).click()
           await panel.getByRole('button', { name: current.task_name, exact: true }).waitFor()
           page.relatedTrackingEmpty = true
           await panel.getByRole('button', { name: '流程跟踪', exact: true }).click()
@@ -113,8 +113,8 @@ export function createMobileTaskBusinessScenarios(deps) {
           const inset = await progress.locator('.erp-workflow-source-tracking').evaluate((node) => node.getBoundingClientRect().left)
           assert.ok(inset >= 10, '空态保持内容边距')
           await page.screenshot({ path: path.join(outputDir, `mobile-related-empty-${width}.png`) })
-          await progress.locator('.ant-drawer-header').getByRole('button', { name: '返回相关任务' }).click()
-          await panel.locator('.ant-drawer-header').getByRole('button', { name: '返回任务办理' }).click()
+          await progress.locator('.app-panel-header').getByRole('button', { name: '返回相关任务' }).click()
+          await panel.locator('.app-panel-header').getByRole('button', { name: '返回任务办理' }).click()
           page.relatedTasksFail = true
           await entry.click()
           await panel.getByRole('button', { name: '重新读取', exact: true }).waitFor()
@@ -168,7 +168,7 @@ export function createMobileTaskBusinessScenarios(deps) {
         await search.getByText('没有找到符合条件的记录', { exact: true }).waitFor()
         await search.getByRole('button', { name: '取消', exact: true }).click()
         await search.waitFor({ state: 'hidden' })
-        assert.equal(await page.locator('.erp-task-card:visible').filter({ hasText: task.task_name }).count(), 0)
+        assert.equal(await page.locator('.erp-business-card:visible').filter({ hasText: task.task_name }).count(), 0)
       },
     },
     {
@@ -218,7 +218,7 @@ export function createMobileTaskBusinessScenarios(deps) {
       verify: async (page) => {
         await page.getByTestId('mobile-role-nav-tasks').click()
         await page.getByLabel('任务状态', { exact: true }).getByText('已办', { exact: true }).click()
-        const card = page.locator('.erp-task-card').filter({ hasText: task.task_name })
+        const card = page.locator('.erp-business-card').filter({ hasText: task.task_name })
         await clickTaskCardContent(card, card.getByText(task.task_name, { exact: true }))
         const detail = page.getByTestId('mobile-task-detail-screen')
         await detail.getByText('已完成', { exact: true }).first().waitFor()

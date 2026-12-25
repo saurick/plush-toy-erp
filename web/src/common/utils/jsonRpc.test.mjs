@@ -468,3 +468,72 @@ test('jsonRpc: 缺失或非法请求编号及无响应的网络失败不伪造�
     return true
   })
 })
+
+test('上传进度只启用于真实入口，传输结束后仍校验请求 ID、结果和取消', async (t) => {
+  const harness = createJsonRpcHarness(t)
+  const rpc = new JsonRpc({ url: 'attachment' })
+  const fractions = []
+  const options = { onUploadProgress: (fraction) => fractions.push(fraction) }
+  await rpc.call('upload_attachment', {}, options)
+  assert.equal(harness.fetchCalls.length, 1, '预览使用原有隔离请求')
+  const requests = []
+  class UploadRequest {
+    upload = {}
+
+    headers = {}
+
+    open(method, url) { this.endpoint = [method, url] }
+
+    setRequestHeader(name, value) { this.headers[name] = value }
+
+    getResponseHeader(name) { return name === 'X-Request-Id' ? 'attachment-test' : null }
+
+    send(body) {
+      this.request = JSON.parse(body)
+      requests.push(this)
+      this.upload.onloadstart()
+    }
+
+    respond(status, id = this.request.id) {
+      this.status = status
+      this.responseText = JSON.stringify({ jsonrpc: '2.0', id, result: { data: { ok: true } } })
+      this.onload()
+      this.onloadend()
+    }
+
+    abort() {
+      this.onabort()
+      this.onloadend()
+    }
+  }
+  t.after(replaceGlobal('XMLHttpRequest', UploadRequest))
+  const { enableRpcUploadProgress } = await import('./rpcUpload.mjs')
+  let unavailable
+  enableRpcUploadProgress((response) => { unavailable = response.status })
+  const pending = rpc.call('upload_attachment', { owner_id: 7 }, options)
+  const request = requests[0]
+  assert.deepEqual(request.endpoint, ['POST', '/rpc/attachment'])
+  assert.ok(request.headers.Authorization)
+  assert.deepEqual(request.request.params, { owner_id: 7 })
+  request.upload.onprogress({ lengthComputable: false, loaded: 1, total: 0 })
+  request.upload.onprogress({ lengthComputable: true, loaded: 60, total: 100 })
+  request.upload.onload()
+  assert.deepEqual(fractions, [0, 0.6, 1])
+  request.respond(200, 'wrong-id')
+  await assert.rejects(pending, { isInvalidResponse: true, requestId: 'attachment-test' })
+  const success = rpc.call('upload_attachment', {}, options)
+  requests[1].respond(200)
+  assert.equal((await success).data.ok, true)
+  const controller = new AbortController()
+  const cancelled = rpc.call('upload_attachment', {}, { ...options, signal: controller.signal })
+  controller.abort()
+  await assert.rejects(cancelled, { isAbortError: true })
+  await assert.rejects(rpc.call('upload_attachment', {}, { ...options, signal: controller.signal }), { isAbortError: true })
+  const offline = rpc.call('upload_attachment', {}, options)
+  requests[3].respond(503)
+  await assert.rejects(offline, { httpStatus: 503, requestId: 'attachment-test' })
+  assert.equal(unavailable, 503)
+  await rpc.call('list_attachments')
+  assert.equal(harness.fetchCalls.length, 2)
+  assert.equal(requests.length, 4)
+})

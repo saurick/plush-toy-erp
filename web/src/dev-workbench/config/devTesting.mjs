@@ -12,6 +12,7 @@ export const DEV_TESTING_COVERAGE_SECTION_QUERY_KEY = 'coverage'
 export const DEV_TESTING_FULL_ACCEPTANCE_VIEW = 'full-acceptance'
 
 const TESTING_REPORT_VIEWS = new Set([
+  'consistency',
   'archive', 'coverage', 'pressure', 'server', 'guide', 'closeout',
   'source-cases', 'acceptance-matrix', 'data-records', 'data-coverage', DEV_TESTING_FULL_ACCEPTANCE_VIEW,
 ])
@@ -61,13 +62,13 @@ export function getDevTestingEnvironment(view, standalone = false) {
   if (view === 'coverage' || view === 'chains') {
     return {
       kind: standalone ? 'server' : 'local',
-      label: standalone ? '报告来源：服务器工作台' : '报告来源：本地工作台',
+      label: standalone ? '报告来源：服务器控制台' : '报告来源：本地控制台',
       detail: `读取${standalone ? '本服务' : '本机'}保存的${view === 'chains' ? '链路实跑批次与原始证据' : '当前工作区及历史隔离报告'}；原始执行环境和范围按报告内证据核对。`,
     }
   }
   return {
     kind: standalone ? 'server' : 'local',
-    label: standalone ? '服务器工作台' : '本地开发机',
+    label: standalone ? '服务器控制台' : '本地开发机',
     detail: view === 'pressure'
       ? `压力测试在${standalone ? '本服务的' : '本机'}隔离环境执行；历史报告按记录的运行条件核对。`
       : view === 'closeout'

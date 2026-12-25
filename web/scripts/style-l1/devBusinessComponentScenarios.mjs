@@ -2,6 +2,7 @@ import { assertBusinessLineItemDisclosure } from './businessLineItemDisclosureAs
 import { assertBusinessNoteTextAreas, assertSharedLineTableSurface, assertSharedLineActions } from './businessFormPageAssertions.mjs'
 import { clickLineItemAction, revealLineItemDetails } from './lineEditorActions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { usageRow } from './devSampleUsageAssertions.mjs'
 import { BusinessTextPolicy } from '../../src/common/consts/policies.generated.mjs'
 import { getBusinessPagePresentation } from '../../src/erp/config/businessUsabilityCatalog.mjs'
 import { WORKBENCH_APPEARANCE_STORAGE_KEY, normalizeERPAccountAppearance } from '../../src/common/theme/erpAppearance.mjs'
@@ -139,7 +140,7 @@ export function createDevBusinessComponentScenarios({ assert, assertNoHorizontal
     assert.equal(await subject.inputValue(), '多行材料演示')
     assert.equal(await headerNote.inputValue(), '首批按确认样交付\n余量另行安排', '取消离开保留整单备注')
     const directory = page.getByRole('navigation', { name: '组件设计目录' })
-    const overlays = directory.getByRole('region', { name: '弹窗与抽屉', exact: true })
+    const overlays = directory.getByRole('region', { name: '弹窗与详情分栏', exact: true })
     await overlays.getByRole('button', { name: '来源选择', exact: true }).click()
     await decideLeave('继续编辑')
     assert.equal(new URL(page.url()).searchParams.get('control'), 'business-form', '目录切换也受未保存保护')
@@ -233,12 +234,12 @@ export function createDevBusinessComponentScenarios({ assert, assertNoHorizontal
     assert.equal(await result.count(), 0)
 
     const markedHeadings = editor.locator('[data-sample-usage-highlight]')
-    await usage.getByRole('button', { name: '失败与离开', exact: true }).click()
+    await usageRow(usage, '失败与离开').click()
     await editor.locator('[data-sample-part="form-save-simulation"][data-sample-usage-highlight]').waitFor()
     await saveDraft.and(markedHeadings).waitFor()
     assert.equal(await failure.count(), 0, '定位用法只标记实际保存入口')
     await waitForSavedDraft()
-    await usage.getByRole('button', { name: '明细表头', exact: true }).click()
+    await usageRow(usage, '明细表头').click()
     await markedHeadings.filter({ hasText: '材料名称' }).first().waitFor()
     await layouts.and(markedHeadings).waitFor()
     assert(await layouts.getByRole('radio', { name: '紧凑字段明细', exact: true }).isEnabled(), '表头定位仍可切换明细结构')

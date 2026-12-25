@@ -118,6 +118,7 @@ export const auditSources = {
     label: '敏感访问',
     actions: {
       'attachment.download': { label: '读取附件原件' },
+      'bom.export_usage': { label: '导出 BOM 用料明细' },
       'sales_order.export': { label: '导出销售订单' },
     },
   },

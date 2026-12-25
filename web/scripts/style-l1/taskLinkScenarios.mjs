@@ -115,7 +115,7 @@ export function createTaskLinkScenarios(deps) {
               assert.equal(await chain.locator('.workflow-business-chain__task').count(), 100)
               assert.deepEqual(linkOffsets, [0, 100])
               const retry = footer.getByRole('button', { name: '重试', exact: true })
-              const scroll = chain.locator('.ant-drawer-body')
+              const scroll = chain.locator('.app-panel-body')
               await retry.scrollIntoViewIfNeeded()
               const top = await scroll.evaluate((node) => node.scrollTop)
               await retry.click()
@@ -157,9 +157,9 @@ export function createTaskLinkScenarios(deps) {
         await handling.waitFor({ state: 'hidden' })
         await assertNoHorizontalOverflow(page)
         const layout = await chain.evaluate((element) => {
-          const body = element.querySelector('.ant-drawer-body')
+          const body = element.querySelector('.app-panel-body')
           const content = element.querySelector('[aria-label="分享任务链"]')
-          const footer = element.querySelector('.ant-drawer-footer')
+          const footer = element.querySelector('.app-panel-footer')
           return { bodyOverflow: body.scrollWidth - body.clientWidth, footerOverflow: footer.scrollWidth - footer.clientWidth, padding: content ? Number.parseFloat(getComputedStyle(content).paddingLeft) : 16 }
         })
         assert.ok(layout.bodyOverflow < 2 && layout.footerOverflow < 2 && layout.padding >= (mobile ? 10 : 16), JSON.stringify(layout))

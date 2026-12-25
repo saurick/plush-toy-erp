@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -50,6 +51,8 @@ function remoteReport(overrides = {}) {
     TARGET: "demo-133",
     HOSTNAME: "r740xd",
     USER: "root",
+    SYSTEM_AVAILABLE_BYTES: String(20 * 1024 ** 3),
+    DOCKER_AVAILABLE_BYTES: String(60 * 1024 ** 3),
     ROOT_AVAILABLE_BYTES: String(40 * 1024 ** 3),
     MINIMUM_AVAILABLE_BYTES: String(30 * 1024 ** 3),
     CAPACITY_STATUS: "passed",
@@ -821,5 +824,88 @@ ${check}
 echo "$public_entry_status"` });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.trim(), database === "plush_erp_demo_v1" ? "passed" : "target_public_entry_runtime_mismatch\nblocked");
+  }
+});
+
+test("system warning is non-blocking and both data disks must independently meet the minimum", () => {
+  const GiB = 1024 ** 3;
+  const data = { ROOT_AVAILABLE_BYTES: 30 * GiB, DOCKER_AVAILABLE_BYTES: 30 * GiB };
+  for (const [available, status] of [
+    [10 * GiB, "warning"], [15 * GiB - 1, "warning"], [15 * GiB, "passed"],
+  ]) {
+    const report = parseRemoteTargetPreflight(remoteReport({ ...data, SYSTEM_AVAILABLE_BYTES: available }));
+    assert.equal(report.status, "passed");
+    assert.deepEqual(report.blockers, []);
+    assert.equal(report.capacity.system.status, status);
+    assert.equal(report.capacity.docker.status, "passed");
+    assert.equal(report.capacity.deploymentStatus, "passed");
+  }
+  for (const [key, value, code] of [
+    ["SYSTEM_AVAILABLE_BYTES", 10 * GiB - 1, "target_system_disk_capacity_low"],
+    ["DOCKER_AVAILABLE_BYTES", 30 * GiB - 1, "target_docker_disk_capacity_low"],
+    ["ROOT_AVAILABLE_BYTES", 30 * GiB - 1, "target_disk_capacity_low"],
+    ["SYSTEM_AVAILABLE_BYTES", "unknown", "target_system_disk_capacity_unknown"],
+    ["DOCKER_AVAILABLE_BYTES", "unknown", "target_docker_disk_capacity_unknown"],
+    ["ROOT_AVAILABLE_BYTES", "unknown", "target_capacity_unknown"],
+  ]) {
+    const input = { [key]: value };
+    assert.throws(() => parseRemoteTargetPreflight(remoteReport(input)), /capacity evidence/u);
+    const report = parseRemoteTargetPreflight(remoteReport({
+      ...input, STATUS: "blocked", CAPACITY_STATUS: "blocked", BLOCKERS: code,
+    }));
+    assert.equal(report.capacity.status, "blocked");
+    assert.deepEqual(report.blockers, [code]);
+  }
+  for (const bad of ["", "-1", "1 GiB", "9007199254740992"]) {
+    assert.throws(() => parseRemoteTargetPreflight(remoteReport({ DOCKER_AVAILABLE_BYTES: bad })), /measurement/u);
+  }
+});
+
+test("release writers use the same read-only disk probe and reject a missing or mismatched Docker mount", () => {
+  const helper = readFileSync(new URL("./release-runtime-identity.sh", import.meta.url), "utf8");
+  const { capacity } = getDeploymentTarget("demo-133");
+  assert.ok(REMOTE_TARGET_PREFLIGHT_SCRIPT.includes(helper));
+  assert.ok(REMOTE_TARGET_PREFLIGHT_SCRIPT.includes("system_minimum_available_bytes=" + capacity.systemMinimumAvailableBytes));
+  for (const name of ["promotion", "code-rollback", "target-initialization", "database-rebuild"]) {
+    const script = readFileSync(new URL("./remote-" + name + ".sh", import.meta.url), "utf8");
+    assert.ok(script.includes("minimum_available_bytes=" + capacity.minimumAvailableBytes));
+    const check = script.indexOf('verify_release_capacity "$root" "$minimum_available_bytes" || fail');
+    assert.ok(check > script.indexOf('source "$identity_helper"') && script.includes('source "$identity_helper"'), name);
+    assert.ok(check < script.indexOf(name === "database-rebuild" ? "pg_dump -Fc" : "docker load --input"), name);
+  }
+  const fixture = mkdtempSync(path.join(tmpdir(), "capacity-"));
+  try {
+    const probe = [
+      "set -euo pipefail",
+      helper,
+      'docker() { [[ "$*" == "info --format {{.DockerRootDir}}" && "$CASE" != unavailable ]] && echo "$FIXTURE"; }',
+      'mountpoint() { [[ "$*" == "-q /srv/nvme-data" && "$CASE" != unmounted ]]; }',
+      'stat() { if [[ "$3" == /srv/nvme-data && "$CASE" == mismatch ]]; then echo 2; else echo 1; fi; }',
+      'df() { local dest="${!#}"; printf "Available\\n"; case "$dest" in',
+      '  /) echo "$SYSTEM" ;; "$FIXTURE") echo "$DOCKER" ;; "$FIXTURE/deploy") echo "$DEPLOY" ;; *) return 1 ;; esac; }',
+      'verify_release_capacity "$FIXTURE/deploy/missing" "$DEPLOY_MIN"',
+    ].join("\n");
+    const GiB = 1024 ** 3;
+    mkdirSync(path.join(fixture, "deploy"));
+    for (const [overrides, failure] of [
+      [{}, ""],
+      [{ SYSTEM: 10 * GiB - 1 }, "system_disk_capacity_low"],
+      [{ DEPLOY: 30 * GiB - 1 }, "disk_capacity_low"],
+      [{ DOCKER: 30 * GiB - 1 }, "docker_disk_capacity_low"],
+      [{ DOCKER: "bad" }, "docker_disk_capacity_unknown"],
+      ...["unavailable", "unmounted", "mismatch"].map((CASE) => [{ CASE }, "docker_disk_capacity_unknown"]),
+    ]) {
+      const result = spawnSync("bash", ["-s"], {
+        input: probe, encoding: "utf8", timeout: 5000,
+        env: {
+          ...process.env, FIXTURE: fixture, CASE: "ready", SYSTEM: capacity.systemMinimumAvailableBytes,
+          DEPLOY_MIN: capacity.minimumAvailableBytes, DEPLOY: 30 * GiB, DOCKER: 30 * GiB, ...overrides,
+        },
+      });
+      assert.equal(result.status, failure ? 1 : 0, result.stderr);
+      assert.equal(result.stderr.trim(), failure ? "capacity check failed: " + failure : "");
+    }
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
   }
 });

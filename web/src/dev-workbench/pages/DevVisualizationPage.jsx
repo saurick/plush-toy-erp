@@ -1,12 +1,15 @@
 import React, { lazy, Suspense } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { ConnectionSample } from '@/common/components/diagram/DiagramConnections.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
+import { BusinessChainLegendReference } from '../components/flow-state/BusinessChainLegend.jsx'
+import ModelingGuide from '../components/flow-state/ModelingGuide.jsx'
+import BpmnLegend from '../components/flow-state/BpmnLegend.jsx'
 import DevInteractionExamples from '../components/DevInteractionExamples.jsx'
 import source from '../../../../docs/design/可视化表达规范.md?raw'
-import { WorkbenchNotice } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchNotice, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import DevVisualizationDirectory from '../components/DevVisualizationDirectory.jsx'
-import { BusinessConnectionRuleList } from '../components/flow-state/BusinessConnectionRules.jsx'
 import { readVisualizationEntries, readVisualizationWireTypes } from '../config/devVisualization.mjs'
 import { resolveVisualizationDocumentView } from '../config/devWorkspaceDocumentViews.mjs'
 import '../styles/dev-visualization.css'
@@ -16,12 +19,41 @@ const entries = readVisualizationEntries(source)
 const wireTypes = readVisualizationWireTypes(source)
 const tasks = [...new Set(entries.map(({ task }) => task))]
 
+const topics = [
+  { value: 'bpmn', label: 'BPMN 流程', hint: '看办理顺序和分支。顺序流用实线，颜色辅助区分结果。' },
+  { value: 'lineage', label: '血缘与关联', hint: '看数据供给、来源引用与过账后纠正。' },
+  { value: 'symbols', label: '链路标记', hint: '看业务领域和节点类型，对照标准符号与项目标记。' },
+]
+
+function NotationGuide({ value, onChange }) {
+  const topic = topics.find((item) => item.value === value) ?? topics[0]
+  const process = topic.value === 'bpmn'
+  return (
+    <>
+      <WorkbenchToolbar
+        surface
+        view={<Segmented aria-label="图例用途" options={topics} value={topic.value} onChange={onChange} />}
+      >
+        <span className="erp-notation-hint">{topic.hint}</span>
+      </WorkbenchToolbar>
+      <div className="erp-notation-guide" data-topic={topic.value}>
+        {topic.value === 'symbols' ? <BusinessChainLegendReference /> : (
+          <>
+            {process ? <BpmnLegend /> : <WireLegend />}
+            <DevInteractionExamples key={topic.value} process={process} />
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
 function WireLegend() {
   return (
     <section className="erp-wire-legend" aria-label="基础线型">
       <header>
         <strong>基础线型{wireTypes.length > 0 && ` · ${wireTypes.length} 种`}</strong>
-        <span>先看单条线的含义，再看下方的连接组合。</span>
+        <span>沿箭头核对数据来源与去向。</span>
       </header>
       {wireTypes.length ? (
         <dl>
@@ -50,7 +82,7 @@ export default function DevVisualizationPage() {
   if (figure) {
     return (
       <Suspense fallback={<p role="status">正在打开专题图</p>}>
-        <DiagramViewer renderer={DevDocumentFigure} key={figure} figureKey={figure} />
+        <DiagramViewer renderer={DevDocumentFigure} diagramKind="illustration" key={figure} figureKey={figure} />
       </Suspense>
     )
   }
@@ -64,19 +96,18 @@ export default function DevVisualizationPage() {
       else next.delete(key)
     }
     if (next.toString() !== previous) {
-      navigate({ search: next.toString() }, { replace: true, state: location.state, preventScrollReset: true })
+      navigate({ search: next.toString() }, {
+        replace: true,
+        state: { ...location.state, flowRestoreFrame: null },
+        preventScrollReset: true,
+      })
     }
   }
 
   return (
-    <main className="erp-dev-visualization">
-      {view === 'semantics' ? (
-        <>
-          <WireLegend />
-          <BusinessConnectionRuleList gallery />
-        </>
-      ) : view === 'interactions' ? (
-        <DevInteractionExamples />
+    <main className="erp-dev-visualization" data-view={view}>
+      {view === 'modeling' ? <ModelingGuide topic={params.get('topic')} onSelect={(topic) => updateFilters({ topic })} /> : view === 'semantics' ? (
+        <NotationGuide value={params.get('legend')} onChange={(value) => updateFilters({ legend: value === 'bpmn' ? null : value })} />
       ) : (
         <>
           {location.state?.documentFigureUnavailable && (

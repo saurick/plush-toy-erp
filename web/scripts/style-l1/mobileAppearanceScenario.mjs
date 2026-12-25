@@ -211,7 +211,7 @@ export function mobileAppearanceScenario({
         assert.equal(
           await page.locator('html').getAttribute('data-erp-accent'),
           expectedAccent,
-          '手机和桌面共用账号偏好，效能工作台使用独立的浏览器偏好'
+          '手机和桌面共用账号偏好，研发控制台使用独立的浏览器偏好'
         )
         await openERPAppearance(page)
         const dialog = page.getByRole('dialog', { name: '外观与密度' })
@@ -227,7 +227,7 @@ export function mobileAppearanceScenario({
         assert.equal(
           await page.locator('html').getAttribute('data-erp-density'),
           'compact',
-          '桌面和效能工作台仍可设置表格密度'
+          '桌面和研发控制台仍可设置表格密度'
         )
         assert.equal(
           await dialog
@@ -257,7 +257,7 @@ export function mobileAppearanceScenario({
         await settings.getByText('表格密度', { exact: true }).count(),
         0
       )
-      assert.equal(await settings.getByRole('button', { name: ERP_ACCENTS.purple.label, exact: true }).getAttribute('aria-pressed'), 'true', '从工作台返回仍使用原手机账号主题色')
+      assert.equal(await settings.getByRole('button', { name: ERP_ACCENTS.purple.label, exact: true }).getAttribute('aria-pressed'), 'true', '从控制台返回仍使用原手机账号主题色')
       await settings.getByRole('button', { name: '蓝色', exact: true }).click()
       await settings.locator('.erp-appearance-save-status').waitFor({ state: 'hidden' })
       await page.reload()

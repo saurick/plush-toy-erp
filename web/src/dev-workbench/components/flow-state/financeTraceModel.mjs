@@ -1,3 +1,5 @@
+import { BusinessPaginationPolicy } from '../../../common/consts/policies.generated.mjs'
+
 export const FINANCE_TRACE_PAGE_SIZE = 20
 
 export const FINANCE_FACT_LABELS = Object.freeze({
@@ -33,11 +35,13 @@ export function financeTime(value) {
 // relationship. Missing data must not look like an empty, successful query.
 export function financeTracePage(data, field, params) {
   const rows = data?.[field]
+  const limit = field === 'finance_facts' ? params.limit : FINANCE_TRACE_PAGE_SIZE
   if (
     !Array.isArray(rows) ||
     !Number.isSafeInteger(data.total) ||
     data.total < rows.length ||
-    rows.length > FINANCE_TRACE_PAGE_SIZE
+    !Number.isSafeInteger(limit) || limit < 1 || limit > BusinessPaginationPolicy.maxPageSize ||
+    rows.length > limit
   ) {
     throw new Error('财务查询结果不完整')
   }

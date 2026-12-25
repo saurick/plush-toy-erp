@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildCustomerConfigDevOverviewFromSearch } from '../../config/devCustomerConfig.mjs'
 import { buildCustomerConfigDeclarations } from './customerConfigDeclarations.mjs'
-import { resolveCustomerConfigLocation } from './navigation.mjs'
+import { customerConfigTaskSearch, resolveCustomerConfigLocation } from './navigation.mjs'
 
 test('声明保留真实字段、记录条件和含义，区分未声明与空值', () => {
   const overview = buildCustomerConfigDevOverviewFromSearch('customer=yoyoosun')
@@ -25,16 +25,24 @@ test('工程参考包只展示自身声明并保留 false', () => {
   assert.equal(sources.length, 1)
   const visibility = rows.find(({ path }) => path === 'fieldPolicyOverrides[0].visible')
   assert.equal(visibility.value, 'false')
+  assert.equal(visibility.trace.kind, 'manifest')
+  assert.match(visibility.trace.use, /列表与 CSV/u)
   assert.deepEqual(visibility.conditions, ['surfaceKey = suppliers.default', 'fieldKey = supplier_type'])
   assert(rows.some(({ path, value }) => path === 'processPolicies' && value === '[]'))
   assert.equal(rows.some(({ path }) => path === 'brand.brandMark'), false)
 })
 
-test('配置声明深链保留核对页签及客户，其他任务清除声明面板', () => {
-  const query = 'customer=reference-customer&view=preflight&section=flow&detail=export'
-  const review = resolveCustomerConfigLocation(query)
-  assert.equal(review.activeDetail, 'export')
-  assert.equal(review.activeSection, 'flow')
-  assert.equal(review.canonicalSearch, query)
-  assert.equal(resolveCustomerConfigLocation('view=import&detail=export').activeDetail, '')
+test('旧声明深链定位声明页签，保留客户与字段筛选，其他任务清除声明详情', () => {
+  for (const origin of ['', '&view=preflight', '&view=preflight&section=flow']) {
+    const review = resolveCustomerConfigLocation(`customer=reference-customer&fieldScope=all&detail=export${origin}`)
+    assert.equal(review.activeDetail, '')
+    assert.equal(review.activeSection, 'declarations')
+    assert.equal(review.canonicalSearch, 'customer=reference-customer&fieldScope=all&view=preflight&section=declarations')
+    assert.equal(resolveCustomerConfigLocation(review.canonicalSearch).canonicalSearch, review.canonicalSearch)
+    assert.equal(customerConfigTaskSearch(review.canonicalSearch, 'review', 'fields'), 'customer=reference-customer&fieldScope=all')
+  }
+  const validation = resolveCustomerConfigLocation('view=import&detail=export')
+  assert.equal(validation.activeDetail, '')
+  assert.equal(validation.activeTask, 'validation')
+  assert.equal(validation.activeSection, 'fields')
 })

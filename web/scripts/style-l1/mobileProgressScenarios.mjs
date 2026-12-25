@@ -1,7 +1,7 @@
 import { cancelMobileListSearch, mobileSearchPage, openMobileListSearch, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import path from 'node:path'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -24,6 +24,15 @@ import { assertMobileFilterClearControl } from './mobileFilterConsistencyAsserti
 import { createMobileTaskBlockerScenarios } from './mobileTaskBlockerScenarios.mjs'
 import { assertSeparateCards, createMobileCardFooterScenarios } from './mobileCardFooterScenarios.mjs'
 import { assertTaskCopy } from './taskCopyAssertions.mjs'
+
+async function selectDeliveryView(page, panel, label) {
+  const trigger = panel.getByRole('button', { name: /^交付查看方式/u })
+  await trigger.click()
+  const picker = page.getByRole('dialog', { name: '交付查看方式', exact: true })
+  await picker.getByRole('button', { name: label, exact: true, pressed: false }).click()
+  await picker.waitFor({ state: 'hidden' })
+  await panel.getByRole('button', { name: `交付查看方式，当前${label}`, exact: true }).waitFor()
+}
 
 async function assertMobileDetailSurface(root, assert) {
   await root.page().locator('.mobile-task-flow-header:visible .mobile-task-flow-back').click({ trial: true })
@@ -302,26 +311,7 @@ export function createMobileProgressScenarios({
             },
           })
         })
-        const productImage = await page.evaluate(() => {
-          const canvas = document.createElement('canvas')
-          canvas.width = 128
-          canvas.height = 128
-          const context = canvas.getContext('2d')
-          context.fillStyle = '#e7f0eb'
-          context.fillRect(0, 0, 128, 128)
-          context.fillStyle = '#829e8c'
-          for (const [x, y, radius] of [
-            [38, 36, 22],
-            [90, 36, 22],
-            [64, 67, 43],
-            [64, 111, 29],
-          ]) {
-            context.beginPath()
-            context.arc(x, y, radius, 0, Math.PI * 2)
-            context.fill()
-          }
-          return canvas.toDataURL('image/png').split(',')[1]
-        })
+        const productImage = await readFile(new URL('../../../scripts/qa/fixtures/plush-products/cloud_bear.jpg', import.meta.url), 'base64')
         await page.route('**/rpc/attachment', async (route) => {
           const body = route.request().postDataJSON() || {}
           const { id = 'mobile-progress-image', method, params = {} } = body
@@ -346,7 +336,7 @@ export function createMobileProgressScenarios({
                     id: Number(params.id),
                     owner_type: 'product',
                     owner_id: Number(params.id) - 880000,
-                    mime_type: 'image/png',
+                    mime_type: 'image/jpeg',
                     content_base64: productImage,
                   },
                 }
@@ -492,7 +482,7 @@ data: {
                 (item) => item.getAttribute('aria-label')?.split('，')[0]
               )
             ),
-          allowed ? ['进度', '工作台', '任务管理', '我的'] : ['工作台', '任务管理', '我的']
+          allowed ? ['进度', '工作概览', '任务管理', '我的'] : ['工作概览', '任务管理', '我的']
         )
         if (!allowed) {
           assert.equal(calls.length, 0)
@@ -584,8 +574,15 @@ data: {
           return
         }
         if (deliveryOnly) {
-          const switcher = panel.locator('[aria-label="交付查看方式"]')
-          await switcher.getByText('产品明细', { exact: true }).click()
+          const switcher = panel.getByRole('button', { name: /^交付查看方式/u })
+          await switcher.click()
+          const picker = page.getByRole('dialog', { name: '交付查看方式', exact: true })
+          await picker.getByRole('button', { name: '整单', exact: true, pressed: true }).waitFor()
+          await page.keyboard.press('Escape')
+          await picker.waitFor({ state: 'hidden' })
+          assert.equal(await switcher.innerText(), '整单')
+          await selectDeliveryView(page, panel, '产品明细')
+          assert.equal(await switcher.innerText(), '明细')
           const line = panel.locator('.mobile-progress-card').first()
           const openLine = line.getByRole('button', { name: /SO-0001.*第 1 行进度/u })
           await openLine.waitFor()
@@ -610,7 +607,7 @@ data: {
               const views = card.closest('.mobile-progress-panel').querySelector('.mobile-progress-views')
               const search = views.querySelector('.erp-mobile-list-search-trigger').getBoundingClientRect()
               const tabs = views.querySelector('.mobile-progress-view-switch').getBoundingClientRect()
-              const toggle = header.querySelector('[aria-label="交付查看方式"]').getBoundingClientRect()
+              const toggle = header.querySelector('.mobile-list-view-trigger').getBoundingClientRect()
               const filter = header.querySelector('.mobile-filter-trigger').getBoundingClientRect()
               const center = (box) => box.top + box.height / 2
               return {
@@ -619,7 +616,7 @@ data: {
                 controlsTop: header.getBoundingClientRect().top,
                 controlsHeight: header.getBoundingClientRect().height,
                 gap: edge.top - header.getBoundingClientRect().bottom,
-                overlap: bounds.top < toggle.bottom && (bounds.left < toggle.right || bounds.right > filter.left),
+                overlap: bounds.right > toggle.left || toggle.right > filter.left,
                 left: thumbnail.left - edge.left,
                 image: thumbnail.width,
                 height: edge.height,
@@ -691,7 +688,11 @@ data: {
           const focusKey = process.platform === 'darwin' && page.context().browser().browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab'
           await quick.getByRole('button').last().focus()
           await page.keyboard.press(focusKey)
+          await panel.locator('.mobile-list-view-trigger:focus-visible').waitFor()
+          await page.keyboard.press(focusKey)
           await panel.locator('.mobile-filter-trigger:focus-visible').waitFor()
+          await page.keyboard.press(`Shift+${focusKey}`)
+          await panel.locator('.mobile-list-view-trigger:focus-visible').waitFor()
           await page.keyboard.press(`Shift+${focusKey}`)
           await quick.locator('button:focus-visible').waitFor()
           assert.equal(await scroll.evaluate((node) => node.scrollTop), 368)
@@ -756,7 +757,7 @@ data: {
           await openLine.waitFor()
           await assertNoHorizontalOverflow(page, 'mobile-delivery-board')
           await page.screenshot({ path: path.join(outputDir, 'mobile-delivery-board.png') })
-          await switcher.getByText('整单', { exact: true }).click()
+          await selectDeliveryView(page, panel, '整单')
           await panel.getByRole('button', { name: '查看 SO-0001 进度', exact: true }).waitFor()
           return
         }
@@ -2176,7 +2177,7 @@ owner_role_key: 'warehouse',
       assert.equal(await panel.getByRole('group', { name: '进度快捷筛选' }).getByRole('button', { name: /^不限交期/ }).getAttribute('aria-pressed'), 'true')
 
       await panel.getByRole('tab', { name: '订单交付', exact: true }).click()
-      await panel.locator('[aria-label="交付查看方式"]').getByText('产品明细', { exact: true }).click()
+      await selectDeliveryView(page, panel, '产品明细')
       await panel.getByRole('button', { name: '筛选进度', exact: true }).click()
       await options.getByRole('button', { name: /^已交付/u }).click()
       await options.getByRole('button', { name: '关闭筛选', exact: true }).click()

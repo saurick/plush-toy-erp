@@ -10,15 +10,15 @@
 | 表单、选择与导航 | 操作、焦点、切换和返回保持同一任务上下文 |
 | 验收交互和边界 | 在实际受影响入口读回成功、失败及恢复 |
 
-DEV 工作台沿用 `docs/engineering/testing/自动化测试策略.md` 的浅色桌面 smoke：核对受影响页面的渲染、关键交互和页面级横向溢出；不增加暗色、移动端、通用键盘流程或每次成功截图门禁。业务岗位移动端的既有合同保持有效。
+研发控制台沿用 `docs/engineering/testing/自动化测试策略.md` 的浅色桌面 smoke：核对受影响页面的渲染、关键交互和页面级横向溢出；不增加暗色、移动端、通用键盘流程或每次成功截图门禁。业务岗位移动端的既有合同保持有效。
 
 双栏先按[分栏接入规则](../../../../docs/engineering/前端实现与交互约定.md#split-divider)核对任务和已有消费者。目录、详情与双工作区优先复用相应组件，普通双栏用 `SplitLayout`。确需分配阅读空间才启用拖动。[画布图例](../../../../docs/design/可视化表达规范.md#inline-connection-legend)复用图形查看器内的分栏，核对拖动、图例收起与高亮保留。另查 `DiagramViewer` 外的目录、节点说明和步骤详情，按各自阅读任务接入分栏。逐一拖动，确认各自复位、窄屏恢复且保留选中项和缩放。字段和卡片内排版不加手柄。实测拖动中内容跟随、取消与复位、窄栏恢复及切换后选择保留。同步[组件样例](/__dev/ui-design?page=controls&control=split-divider)。
 
 <a id="workbench-patterns"></a>
 
-## 工作台页面组合 / Workbench Patterns
+## 控制台页面组合 / Workbench Patterns
 
-1. 写出本页的使用任务、判断和下一步，按[工作台页面组合](../../../../docs/design/ui-design/交互设计说明.md#workbench-patterns)选择目录与检索、执行与诊断、结果与核验或阅读与关系。打开对应的真实示例，核对受影响页面和既有有效能力。
+1. 写出本页的使用任务、判断和下一步，按[控制台页面组合](../../../../docs/design/ui-design/交互设计说明.md#workbench-patterns)选择目录与检索、执行与诊断、结果与核验或阅读与关系。打开对应的真实示例，核对受影响页面和既有有效能力。
 2. 查看 `web/src/dev-workbench/components/WorkbenchPattern.jsx` 和该类型已有消费者，复用组合并连接当前页面数据及动作。通用能力不足时扩展共享组合，领域逻辑留在原页。不创建平行主题、第二套状态判定或以继续叠 CSS 代替父子布局修复。
 3. 核对默认范围、结果 / 阻断、下一步是否容易找到，删除重复说明和空壳，再处理间距。详细尺度与状态规则只在正式设计维护，不复制到 Skill。
 4. 按改动运行实际使用页面的浏览器场景，新消费者同步 `scripts/qa/affected.mjs` 的定向映射。完成实际任务路径，并按正式设计核对延迟、刷新失败保留、范围切换、历史恢复、长文本与桌面收缩。涉及独立模式时按[制品浏览器验收](../../../../server/deploy/workbench/README.md#artifact-browser-acceptance)验证实际构建产物。静态检查和布局测量作为辅助证据，交付说明实际验证范围。
@@ -34,7 +34,7 @@ DEV 工作台沿用 `docs/engineering/testing/自动化测试策略.md` 的浅�
 ## Implement with the existing design system.
    - 样式修改先按[共享控件样式边界](../../../../docs/engineering/前端实现与交互约定.md#共享控件样式边界--shared-control-style-boundary)定位全局基线、属性维护文件、模块布局和 portal 根。按属性检索所有写入位置，核对实际命中规则；删除竞争声明后修改唯一维护位置，不把“新增覆盖且截图正常”当作治理完成。
    - 修改共用控件时区分外框、真实输入、选中值、浮层选项与多行组件。只读/禁用、表格位置和导入长值属于状态组合，不能成为跳过高度/溢出断言的理由；模块尺寸差异使用已有组件规格或共享层消费的变量。全局治理才扩大到全仓扫描，普通修复按影响面处理。
-   - 下拉已选值或多列明细显示不全时，按[长值与多列合同](../../../../docs/design/ui-design/交互设计说明.md#select-overflow)区分名称与必要业务编号，复用 `AppSelect` 的结构化名称展示和共享明细滚动。选中后以名称为主，详细识别信息保留在候选项，不另加编码行、页内 tooltip 或复制表单。核对普通字段、筛选与多选、可编辑及锁定长值、清空／替换残值、窄区域和列增长；工作台 `control=select-overflow` 与 `selectOverflowScenarios.mjs` 是当前演示与回归入口。
+   - 下拉已选值或多列明细显示不全时，按[长值与多列合同](../../../../docs/design/ui-design/交互设计说明.md#select-overflow)区分名称与必要业务编号，复用 `AppSelect` 的结构化名称展示和共享明细滚动。选中后以名称为主，详细识别信息保留在候选项，不另加编码行、页内 tooltip 或复制表单。核对普通字段、筛选与多选、可编辑及锁定长值、清空／替换残值、窄区域和列增长；控制台 `control=select-overflow` 与 `selectOverflowScenarios.mjs` 是当前演示与回归入口。
    - Reuse current page shells, shared business-page components, theme tokens, CSS variables, and existing interaction patterns before adding new abstractions.
    - Keep the themes actually supported by the changed page readable. Printing/PDF previews remain fixed light unless a separate design explicitly changes screen preview behavior.
    - 新增或调整页面、表格及自定义组件时，按[全局外观合同](../../../../docs/engineering/前端实现与交互约定.md#主题模式--theme-mode)核对本次涉及的主题、密度、表格线条等偏好在组件及实际调用页面生效；专用版式的例外沿用正式合同，并按影响验证切换、恢复和响应式行为。

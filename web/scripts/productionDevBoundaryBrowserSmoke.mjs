@@ -140,8 +140,8 @@ async function run() {
       }
     })
     assert.equal(result.pathname, '/admin-login')
-    assert.doesNotMatch(result.bodyText, /研发效能工作台/u)
-    assert.doesNotMatch(result.title, /研发效能工作台/u)
+    assert.doesNotMatch(result.bodyText, /研发效能工作台|研发控制台/u)
+    assert.doesNotMatch(result.title, /研发效能工作台|研发控制台/u)
     assert(
       result.faviconHrefs.every((href) => !href.includes('favicon-dev.svg')),
       `production favicon leaked DEV metadata: ${JSON.stringify(result.faviconHrefs)}`

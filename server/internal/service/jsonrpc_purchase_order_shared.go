@@ -20,7 +20,7 @@ func unknownPurchaseOrderResult(method string) *v1.JsonrpcResult {
 func purchaseOrderMutationFromParams(pm map[string]any) (*biz.PurchaseOrderMutation, bool) {
 	if !jsonRPCParamsAllowed(pm,
 		"customer_key", "id", "expected_version", "purchase_order_no", "supplier_id", "currency",
-		"payment_term_days", "supplier_purchase_order_no", "supplier_snapshot", "contract_party_snapshot",
+		"purchase_purpose", "payment_term_days", "supplier_purchase_order_no", "supplier_snapshot", "contract_party_snapshot",
 		"payment_method", "invoice_required", "invoice_category", "purchase_date", "expected_arrival_date",
 		"supplier_confirmed_arrival_date", "delivery_address", "note", "items",
 	) {
@@ -66,6 +66,7 @@ func purchaseOrderMutationFromParams(pm map[string]any) (*biz.PurchaseOrderMutat
 		PaymentMethod:                getWorkflowStringPtr(pm, "payment_method"),
 		InvoiceRequired:              invoiceRequired,
 		InvoiceCategory:              getWorkflowStringPtr(pm, "invoice_category"),
+		PurchasePurpose:              getWorkflowStringPtr(pm, "purchase_purpose"),
 		SupplierPurchaseOrderNo:      getWorkflowStringPtr(pm, "supplier_purchase_order_no"),
 		SupplierSnapshot:             supplierSnapshot,
 		ContractPartySnapshot:        contractPartySnapshot,
@@ -264,6 +265,7 @@ func purchaseOrderToMap(item *biz.PurchaseOrder) map[string]any {
 		"payment_method":                  optionalStringValue(item.PaymentMethod),
 		"invoice_required":                optionalBoolValue(item.InvoiceRequired),
 		"invoice_category":                optionalStringValue(item.InvoiceCategory),
+		"purchase_purpose":                optionalStringValue(item.PurchasePurpose),
 		"supplier_purchase_order_no":      optionalStringValue(item.SupplierPurchaseOrderNo),
 		"supplier_snapshot":               item.SupplierSnapshot,
 		"contract_party_snapshot":         item.ContractPartySnapshot,

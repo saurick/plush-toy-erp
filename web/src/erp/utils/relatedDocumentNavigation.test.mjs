@@ -113,10 +113,10 @@ test('quality type changes delegate source compatibility and outsourcing transla
     querySource,
     /const list = all[\s\S]{0,120}listAllOutsourcingReturnQualityInspections[\s\S]{0,120}listOutsourcingReturnQualityInspections[\s\S]{0,240}fact_id: routeSourceParams\.fact_id/u
   )
-  assert.match(source, /!isQualityInspectionRouteSourceCompatible\(/u)
+  assert.match(source, /clearRouteContext\(null,\s*group\)/u)
   assert.match(
     source,
-    /routeKeysToClear\.push\('source_type', 'source_id'\)/u
+    /'source_type',\s*'source_id'/u
   )
 })
 

@@ -67,6 +67,11 @@ function installHookFixture(root) {
     "scripts/qa/gate-profiles.mjs",
     "scripts/qa/lib/node-test-process.mjs",
     "scripts/qa/mobile-long-list-scenarios.mjs",
+    "scripts/qa/lib/diagram-gate.mjs",
+    "scripts/qa/run-test-gate.mjs",
+    "scripts/qa/verify-go-test-json.mjs",
+    "scripts/qa/verify-node-test-summary.mjs",
+    "scripts/qa/lib/business-rule-catalog.mjs",
     "scripts/qa/native/node-test-guard.c",
     "scripts/qa/native/node-test-bootstrap.cjs",
     "scripts/lib/rpc-contract-review.mjs",
@@ -165,6 +170,11 @@ test("pre-commit lints indexed Web tests and preserves both index and unstaged c
   writeFileSync(path.join(root, ".gitignore"), "web/node_modules\n");
   writeFileSync(path.join(root, "web/package.json"), '{"type":"module","scripts":{"test":"node --test"}}\n');
   copyFileSync(path.join(ROOT, "web/eslint.config.js"), path.join(root, "web/eslint.config.js"));
+  mkdirSync(path.join(root, "web/src/common/components/diagram"), { recursive: true });
+  copyFileSync(
+    path.join(ROOT, "web/src/common/components/diagram/diagramConnections.mjs"),
+    path.join(root, "web/src/common/components/diagram/diagramConnections.mjs"),
+  );
   symlinkSync(path.join(ROOT, "web/node_modules"), path.join(root, "web/node_modules"));
   mkdirSync(path.join(root, "web/src"), { recursive: true });
   const relative = "web/src/indexed.test.mjs";
@@ -667,4 +677,36 @@ test("pre-commit source contains no mutating formatter or git add", () => {
   assert.match(source, /scripts\/qa\/db-guard\.sh" --index-transition/u);
   assert.match(source, /scripts\/qa\/dev-page-governance\.test\.mjs/u);
   assert.doesNotMatch(source, /\bmake data\b|\bmigrate_apply\b/u);
+});
+
+test("pre-commit 强制检查暂存的图形样式，工作区修正不能掩盖暂存错误", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "plush-diagram-index-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  git(root, ["init", "-q"]);
+  installHookFixture(root);
+  const css = "web/src/common/components/diagram/diagramConnections.css";
+  const suite = "web/scripts/style-l1/diagramGeometry.test.mjs";
+  for (const file of [css, suite]) mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  writeFileSync(path.join(root, css), "base");
+  writeFileSync(path.join(root, suite), `
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    import { readFileSync } from "node:fs";
+    test("diagram index", () => assert.equal(readFileSync("${css}", "utf8"), "valid", "wire crossing"));
+  `);
+  commit(root, "base");
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const run = () => spawnSync("bash", ["scripts/git-hooks/pre-commit.sh"], { cwd: root, encoding: "utf8", env });
+  writeFileSync(path.join(root, css), "crossing");
+  git(root, ["add", css]);
+  writeFileSync(path.join(root, css), "valid");
+  const rejected = run();
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stdout + rejected.stderr, /wire crossing/u);
+  git(root, ["add", css]);
+  writeFileSync(path.join(root, css), "crossing");
+  const passed = run();
+  assert.equal(passed.status, 0, passed.stderr || passed.stdout);
+  assert.match(passed.stdout + passed.stderr, /status=complete tests=1/u);
 });

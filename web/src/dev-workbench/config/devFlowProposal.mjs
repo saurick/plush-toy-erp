@@ -10,15 +10,6 @@ export const MODEL_KINDS = Object.freeze({
   result: '业务结果',
 })
 
-export const MODEL_RULES = Object.freeze([
-  ['节点与工序组', '能独立授权、交接或查到办理结果的动作单独登记。一个框有多个岗位或时点，就展开成工序组，像收仓草稿、过账和库存结果。'],
-  ['复用或新增', '先对来源单、办理前后状态、岗位和库存方向。同一动作按批次分别引用。只有缺少独立动作时才提请新增，证据不足先标待核对。'],
-  ['数据', '数量和单位随来源行、批次保存。先查单位再比较，不能按成品数推算余料。'],
-  ['齐套核对', '齐套是只读查询。库存不可见时由仓库核对。'],
-  ['任务与事实', '任务记录办理进度，库存变化按原单、批次和过账结果核对。'],
-  ['验证', '节点看输入和结果，连接看能否交接，整单按实际岗位核对流水。重复提交、拒绝和恢复分别留证。'],
-])
-
 export function matchProposal(scene, proposal) {
   const sections = new Map(scene.sections.map((item) => [item.key, item]))
   return proposal.items.map((item) => {

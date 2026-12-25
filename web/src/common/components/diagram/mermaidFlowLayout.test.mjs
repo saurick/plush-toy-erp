@@ -3,7 +3,8 @@ import test from 'node:test'
 import { decisionSequence, orthogonalPoints, reserveFlowRun } from './mermaidFlowRouting.mjs'
 import { buildBusinessFlowMermaid } from './mermaidGraph.mjs'
 import { fanOutGrid } from './mermaidFanOut.mjs'
-import { findCrossingGaps, labelCenters } from './mermaidFlowLayout.mjs'
+import { separatedWires, wireConflicts, wireSegments } from './wireGeometry.mjs'
+import { labelCenters } from './mermaidFlowLayout.mjs'
 
 test('同一上级的独立事项按实测尺寸分列，带条件、回接、串联或额外来源的图保留原有路径', () => {
   const nodes = [{ key: 'a' }, { key: 'b' }, { key: 'c' }]
@@ -61,39 +62,16 @@ test('连线说明以可见直段为准双侧等距，折点和箭头不占文�
   assert.deepEqual(labelCenters([a, corner], label), [])
 })
 
-function line(start, end, priority = 0) {
-  const length = Math.hypot(end.x - start.x, end.y - start.y)
-  const bounds = {
-    x: Math.min(start.x, end.x) - 1,
-    y: Math.min(start.y, end.y) - 1,
-    width: Math.abs(end.x - start.x) + 2,
-    height: Math.abs(end.y - start.y) + 2,
-  }
-  return { length, priority, bounds, segments: [{ start, end, from: 0, to: length, bounds }] }
-}
-
-test('crossings open the secondary wire once and leave the primary arrow continuous', () => {
-  const main = line({ x: 0, y: 30 }, { x: 100, y: 30 })
-  const branch = line({ x: 40, y: 0 }, { x: 40, y: 90 }, 2)
-  const gaps = findCrossingGaps([branch, main])
-  assert.equal(gaps.get(main).length, 0)
-  assert.deepEqual(gaps.get(branch).map(({ x, y }) => [x, y]), [[40, 30]])
-})
-
-test('short approach uses the other wire when a gap would cut the secondary arrow', () => {
-  const main = line({ x: 0, y: 30 }, { x: 100, y: 30 })
-  const branch = line({ x: 40, y: 0 }, { x: 40, y: 36 }, 2)
-  const gaps = findCrossingGaps([branch, main])
-  assert.equal(gaps.get(branch).length, 0)
-  assert.deepEqual(gaps.get(main).map(({ x, y }) => [x, y]), [[40, 30]])
-})
-
-test('joined endpoints and parallel wires keep their strokes', () => {
-  const main = line({ x: 0, y: 30 }, { x: 100, y: 30 })
-  const branch = line({ x: 40, y: 0 }, { x: 100, y: 30 }, 2)
-  const parallel = line({ x: 0, y: 38 }, { x: 100, y: 38 }, 1)
-  const gaps = findCrossingGaps([branch, main, parallel])
-  assert([...gaps.values()].every((points) => points.length === 0))
+test('实际断开次线并保留主线，靠近箭头时改断另一侧，真实汇合不截断', () => {
+  const main = { d: 'M0 30 H100' }
+  const branch = { d: 'M40 0 V90', priority: 2 }
+  assert.deepEqual(separatedWires([branch, main]), ['M40 0 L40 24.5 M40 35.5 L40 90', main.d])
+  const short = { ...branch, d: 'M40 0 V36' }
+  assert.deepEqual(separatedWires([short, main]), [short.d, 'M0 30 L34.5 30 M45.5 30 L100 30'])
+  const joined = [main, { d: 'M40 0 L100 30' }, { d: 'M0 38 H100' }]
+  assert.deepEqual(separatedWires(joined), joined.map((item) => item.d))
+  const strokes = separatedWires([main, { d: 'M20 0 C20 20 50 40 60 60' }])
+  assert.deepEqual(wireConflicts(strokes.map((d) => wireSegments(d))), [])
 })
 
 test('side ports leave and enter perpendicular to the card, including the arrow gap', () => {

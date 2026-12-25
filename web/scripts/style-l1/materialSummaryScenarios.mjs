@@ -209,7 +209,7 @@ export function createMaterialSummaryScenarios({
         assert.equal(reads, 1, '真实应用通过浏览器拦截 RPC，打开汇总前只读取一次处理链')
         await trigger.scrollIntoViewIfNeeded()
         const taskScroll = await drawer
-          .locator('.ant-drawer-body')
+          .locator('.app-panel-body')
           .evaluate((node) => node.scrollTop)
         const taskStep = await drawer
           .locator('.erp-task-action-drawer__step--active')
@@ -335,7 +335,7 @@ export function createMaterialSummaryScenarios({
         assert(
           Math.abs(
             (await drawer
-              .locator('.ant-drawer-body')
+              .locator('.app-panel-body')
               .evaluate((node) => node.scrollTop)) - taskScroll
           ) < 2,
           '返回后保持任务滚动位置'

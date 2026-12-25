@@ -3,6 +3,8 @@ import { CONTROL_USAGE_LOCATIONS } from '../../src/dev-workbench/config/devContr
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { measureSampleOutline, missingOutlineEdges, waitForSampleOutlineGeometry } from './devSampleOutlineAssertions.mjs'
 
+export const usageRow = (section, name) => section.getByRole('rowheader', { name, exact: true, includeHidden: true }).locator('..')
+
 const tables = '.erp-control-usage:visible'
 const selected = 'tr[data-usage-selected]'
 const marker = [
@@ -38,9 +40,11 @@ const overlayExpectations = {
     业务尺寸: [dialogPart('.ant-modal-content')],
   },
   drawer: {
-    标题与上下文: [dialogPart('.ant-drawer-header'), dialogPart('[data-sample-part="attachment-source"]')],
-    侧边展开: [dialogPart('.ant-drawer-content')],
-    宽度与附加动作: [dialogPart('.ant-drawer-content'), dialogPart('.ant-drawer-header button')],
+    附件预览: [dialogPart('.ant-modal-body')],
+    逐层返回: [dialogPart('.ant-modal-footer button')],
+    标题与上下文: [dialogPart('.app-panel-header'), dialogPart('[data-sample-part="attachment-source"]')],
+    侧边展开: [dialogPart('.app-panel-content')],
+    宽度与附加动作: [dialogPart('.app-panel-content'), dialogPart('.app-panel-header button')],
   },
   'alert-dialog': {
     提示名称与下一步: ['[data-app-alert-title]', '[data-app-alert-confirm]'],
@@ -125,7 +129,7 @@ async function assertFilterButtonPaint(page, assert) {
   const neutral = await readSettledPaint()
   await close()
   await panel.waitFor({ state: 'hidden' })
-  await usage.getByRole('button', { name: '筛选条件', exact: true }).click()
+  await usage.getByRole('rowheader', { name: '筛选条件', exact: true }).click()
   await page.mouse.move(0, 0)
   assert.deepEqual(await readSettledPaint(), neutral, '标注条件区域时保持按钮原有外观和相对位置')
   const outline = await fields.evaluate((element) => getComputedStyle(element).outlineOffset)
@@ -154,9 +158,10 @@ export async function assertSampleUsageCatalog(page, assert, entries) {
         await assertFilterButtonPaint(page, assert)
         await enter()
       }
-      const listed = await page.locator(tables).locator('tbody tr').evaluateAll((rows) => rows.map((row) => ({
+      // 使用规则内的分类表属于说明，只有外层表格的行能定位样例。
+      const listed = await page.locator(tables).locator('.erp-control-usage-table > tbody > tr').evaluateAll((rows) => rows.map((row) => ({
         table: row.closest('section').getAttribute('aria-label'),
-        name: row.querySelector('th button')?.textContent.trim(),
+        name: row.querySelector('th')?.textContent.trim(),
       })))
       const checks = names ? listed.filter(({ name }) => names.includes(name)) : listed
       if (names) assert.deepEqual(checks.map(({ name }) => name).sort(), [...names].sort())
@@ -166,14 +171,16 @@ export async function assertSampleUsageCatalog(page, assert, entries) {
         const label = `${theme} · ${control} · ${name}`
         assert(name, label)
         const section = page.getByRole('region', { name: table, exact: true })
-        const rule = section.getByRole('button', { name, exact: true })
-        if (await rule.getAttribute('aria-pressed') === 'true') await rule.click()
-        await rule.click()
+        const rule = usageRow(section, name)
+        // 外层行的几何中心可能落在嵌套说明表内，点击直属行标题触发整行查阅。
+        const heading = rule.locator(':scope > th')
+        if (await rule.getAttribute('aria-current') === 'true') await heading.click()
+        await heading.click()
         const outline = []
         let destination
         if (name === '带草稿的编辑') {
           await page.waitForURL((current) => current.searchParams.get('control') === 'business-form-modal')
-          await usage.getByRole('button', { name: '标题', exact: true }).waitFor()
+          await usage.getByRole('rowheader', { name: '标题', exact: true }).waitFor()
           destination = { control: 'business-form-modal' }
           await enter()
         } else {
@@ -193,8 +200,8 @@ export async function assertSampleUsageCatalog(page, assert, entries) {
           })
           const selectedRow = page.getByRole('region', { name: table, exact: true, includeHidden: true }).locator(selected)
           assert.equal(await selectedRow.count(), 1, label)
-          assert.equal(await selectedRow.locator('th button').innerText(), name, label)
-          await waitForFiniteAnimations(page, { selector: '.ant-modal-wrap,.ant-drawer,.ant-popover,.ant-select-dropdown' })
+          assert.equal(await selectedRow.locator(':scope > th').innerText(), name, label)
+          await waitForFiniteAnimations(page, { selector: '.ant-modal-wrap,.app-panel,.ant-popover,.ant-select-dropdown' })
           await waitForSampleOutlineGeometry(page, marker)
           const appliedVariant = new URL(page.url()).searchParams.get('example')
           if (appliedVariant && appliedVariant !== variant) destination = { control, variant: appliedVariant }

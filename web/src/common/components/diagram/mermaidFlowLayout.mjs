@@ -1,12 +1,11 @@
-import { MERMAID_WIRE_CLASSES } from './diagramConnections.mjs'
-import { layoutFanOut } from './mermaidFanOut.mjs'
+import { CONNECTIONS, MERMAID_WIRE_CLASSES } from './diagramConnections.mjs'
+import { separatedWires } from './wireGeometry.mjs'
+import { layoutFanOut, layoutTree } from './mermaidFanOut.mjs'
 import { getMermaidDirection } from './mermaidViewport.mjs'
 import { straightRuns, visibleRun } from './diagramRouting.mjs'
 import { arrowSpace, routeMermaidFlow } from './mermaidFlowRouting.mjs'
 
 const WIRE_CLEARANCE = 4
-const CROSSING_RADIUS = 5.5
-const PORT_CLEARANCE = 13
 const SAMPLE_INTERVAL = 6
 const SVG = 'http://www.w3.org/2000/svg'
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -56,50 +55,10 @@ function sampledWire(length, pointAt) {
     points,
     segments: points.slice(1).map((end, index) => ({
       start: points[index],
-end,
-from: index * length / count,
-to: (index + 1) * length / count,
+      end,
       bounds: boundsOf(points[index], end),
     })),
   }
-}
-
-export function findCrossingGaps(wires) {
-  const order = wires.toSorted((a, b) => a.priority - b.priority || a.length - b.length)
-  const gaps = new Map(order.map((wire) => [wire, []]))
-  const crossings = []
-  // Deduplicate contacts at adjoining samples and leave joined endpoints intact.
-  order.forEach((upper, index) => {
-    for (const lower of order.slice(index + 1)) {
-      if (!overlaps(upper.bounds, lower.bounds)) continue
-      const seen = []
-      for (const a of upper.segments) {
-        for (const b of lower.segments) {
-          if (!overlaps(grow(a.bounds, 0.01), grow(b.bounds, 0.01))) continue
-          const hit = intersection(a, b)
-          if (!hit || seen.some((point) => distance(point, hit) < 1)) continue
-          const first = a.from + (a.to - a.from) * hit.t
-          const second = b.from + (b.to - b.from) * hit.u
-          if (Math.min(first, second, upper.length - first, lower.length - second) < 1) continue
-          seen.push(hit)
-          crossings.push({ hit, sides: [{ wire: lower, at: second }, { wire: upper, at: first }] })
-        }
-      }
-    }
-  })
-
-  for (const { hit, sides } of crossings) {
-    const isOpen = ({ wire }, point) => gaps.get(wire).some((gap) => distance(gap, point) < CROSSING_RADIUS - 1)
-    if (sides.some((side) => isOpen(side, hit))) continue
-    const side = sides.find(({ wire, at }) =>
-      at >= PORT_CLEARANCE && wire.length - at >= PORT_CLEARANCE &&
-      crossings.every((peer) =>
-        peer.hit === hit || distance(peer.hit, hit) >= CROSSING_RADIUS + 1 ||
-        !peer.sides.some((part) => part.wire === wire) ||
-        !peer.sides.some((part) => part.wire !== wire && isOpen(part, peer.hit))))
-    if (side) gaps.get(side.wire).push(hit)
-  }
-  return gaps
 }
 
 const declaredWireRoles = new Map(Object.entries(MERMAID_WIRE_CLASSES).map(([kind, name]) => [name, kind]))
@@ -120,36 +79,11 @@ function addSvg(parent, name, attributes) {
   return element
 }
 
-function maskCrossings(svg, wires) {
-  const cleanups = []
-  for (const [wire, gaps] of findCrossingGaps(wires)) {
-    if (!gaps.length) continue
-    const defs = svg.querySelector(':scope > defs') || addSvg(svg, 'defs', {})
-    const id = `${wire.path.id}-crossings`
-    const bounds = grow(wire.path.getBBox(), 18)
-    const mask = addSvg(defs, 'mask', { id, maskUnits: 'userSpaceOnUse', ...bounds })
-    addSvg(mask, 'rect', { ...bounds, fill: 'white' })
-    for (const point of gaps) {
-      const { x, y } = wire.toLocal(point)
-      addSvg(mask, 'circle', { cx: x, cy: y, r: CROSSING_RADIUS, fill: 'black' })
-    }
-    wire.path.setAttribute('mask', `url(#${id})`)
-    wire.path.setAttribute('data-flow-crossings', gaps.length)
-    cleanups.push(() => {
-      mask.remove()
-      wire.path.removeAttribute('mask')
-      wire.path.removeAttribute('data-flow-crossings')
-    })
-  }
-  return () => cleanups.forEach((cleanup) => cleanup())
-}
-
 function readWires(paths, matrixFor) {
   return paths.flatMap((path) => {
     const length = path.getTotalLength()
     if (length <= 0) return []
     const matrix = matrixFor(path)
-    const inverse = matrix.inverse()
     const geometry = sampledWire(length, (at) => path.getPointAtLength(at).matrixTransform(matrix))
     const box = path.getBBox()
     const start = new DOMPoint(box.x, box.y).matrixTransform(matrix)
@@ -158,20 +92,13 @@ function readWires(paths, matrixFor) {
     const secondary = role === 'condition' || role === 'reference' || path.classList.contains('edge-pattern-dotted')
     return [{
       ...geometry,
-path,
-role,
-bounds: grow(boundsOf(start, end), 0.5),
+      path,
+      role,
+      bounds: grow(boundsOf(start, end), 0.5),
       priority: secondary ? 2 : Number(role === 'return'),
-      toLocal: (point) => new DOMPoint(point.x, point.y).matrixTransform(inverse),
+      transform: [matrix.a, matrix.d, matrix.e, matrix.f],
     }]
   })
-}
-
-export function bindFlowCrossingGaps(svg, paths) {
-  const transform = svg.getCTM()
-  if (!transform) return undefined
-  const toSvg = transform.inverse()
-  return maskCrossings(svg, readWires(paths, (element) => toSvg.multiply(element.getCTM())))
 }
 
 // Center on the uninterrupted, visible part of one leg, not the bounding
@@ -254,8 +181,8 @@ function placeFlowLabels(svg, wires, matrixFor, references, palette, routes) {
       const caption = !compact && action.length <= 4 ? `${action} ${number}` : String(number)
       const width = 20 + caption.length * 13
       const height = 26
-      const strokes = { condition: palette.warning, return: palette.success, correction: palette.info }
-      const stroke = wire.path.hasAttribute('data-flow-exception') ? palette.danger : strokes[wire.role] || palette.borderStrong
+      const role = wire.path.hasAttribute('data-flow-exception') ? 'exception' : wire.role
+      const stroke = CONNECTIONS[role] && role !== 'main' ? palette[CONNECTIONS[role].tone] : palette.borderStrong
       const center = centers({ width, height })
         .find((p) => roomFor({ x: p.x - width / 2, y: p.y - height / 2, width, height }))
       if (!center) return !compact && caption !== String(number) && numbered(true)
@@ -377,6 +304,7 @@ pointerEvents: 'none',
     }
     let toSvg = svg.getCTM().inverse()
     const matrixFor = (element) => toSvg.multiply(element.getCTM())
+    if (layoutTree(svg, links, paths, getMermaidDirection(chart), matrixFor)) return references
     const roles = flowWireRoles(chart)
     for (const path of paths) {
       const role = roles.get(path.dataset.id)
@@ -393,8 +321,27 @@ pointerEvents: 'none',
     // A topology-specific layout can change the viewBox before label measurement.
     toSvg = svg.getCTM().inverse()
     const wires = readWires(paths, matrixFor)
+    const strokes = separatedWires(wires.map(({ path, priority, transform }) => ({
+      d: path.getAttribute('d'), priority, transform,
+    })))
+    // 引线只能接在实际笔画上，不能接在已断开的交叉位置。
+    for (const [i, wire] of wires.entries()) {
+      if (strokes[i] === wire.path.getAttribute('d')) continue
+      const ink = new Path2D(strokes[i])
+      const context = document.createElement('canvas').getContext('2d')
+      const inverse = matrixFor(wire.path).inverse()
+      wire.points = wire.points.filter((point) => {
+        const local = new DOMPoint(point.x, point.y).matrixTransform(inverse)
+        return context.isPointInStroke(ink, local.x, local.y)
+      })
+    }
     placeFlowLabels(svg, wires, matrixFor, references, palette, routes)
-    maskCrossings(svg, wires)
+    wires.forEach(({ path }, i) => {
+      const route = path.getAttribute('d')
+      if (route === strokes[i]) return
+      path.dataset.wireRoute = route
+      path.setAttribute('d', strokes[i])
+    })
     return references
   } finally {
     stage.remove()

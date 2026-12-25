@@ -13,6 +13,48 @@ import (
 	"server/internal/biz"
 )
 
+func TestProductionReceiptRequiresReleasedHandwork(t *testing.T) {
+	ctx := context.Background()
+	f := openProductionOrderRepoTest(t, "receipt_quality_gate")
+	createProductionWIPRouteProcesses(t, ctx, f.client)
+	flow := releaseProductionWIPRoute(t, ctx, f, "MO-RECEIPT-QC", 10, false)
+	_, handwork := acceptProductionHandworkBatchForReworkTest(t, ctx, f.client, f.uc, f.actorID, flow, "receipt-qc")
+	warehouse := createTestProductWarehouse(t, ctx, f.client, "RECEIPT-QC-WH")
+	facts := biz.NewOperationalFactUsecase(NewOperationalFactRepo(f.data, log.NewStdLogger(io.Discard)))
+	lot := "RECEIPT-QC-LOT"
+	input := &biz.ProductionCompletionFromOrderCreate{
+		FactNo: "PF-RECEIPT-QC", ProductionOrderID: flow.ProductionOrderID, ProductionOrderItemID: handwork.ProductionOrderItemID,
+		ProductionWIPBatchID: handwork.ID, WarehouseID: warehouse.ID, NewLotNo: &lot, Quantity: decimal.NewFromInt(6), IdempotencyKey: "receipt-qc-create",
+	}
+	setStatus := func(status string) {
+		f.client.ProductionWIPBatch.UpdateOneID(handwork.ID).SetStatus(status).AddVersion(1).SaveX(ctx)
+	}
+	for _, status := range []string{biz.ProductionWIPStatusWaitingQuality, biz.ProductionWIPStatusRejected} {
+		setStatus(status)
+		if _, err := facts.CreateProductionCompletionFromOrder(ctx, input); !errors.Is(err, biz.ErrProductionWIPInvalidTransition) {
+			t.Fatalf("%s draft err = %v", status, err)
+		}
+	}
+	setStatus(biz.ProductionWIPStatusAccepted)
+	draft, err := facts.CreateProductionCompletionFromOrder(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []string{biz.ProductionWIPStatusWaitingQuality, biz.ProductionWIPStatusRejected} {
+		setStatus(status)
+		if _, err := facts.PostProductionFact(ctx, operationalFactStatusMutation(draft.ID, draft.Version, f.actorID, "")); !errors.Is(err, biz.ErrProductionWIPInvalidTransition) {
+			t.Fatalf("%s posting err = %v", status, err)
+		}
+	}
+	if got := f.client.ProductionFact.GetX(ctx, draft.ID); got.Status != biz.OperationalFactStatusDraft || got.PostedAt != nil {
+		t.Fatal("blocked receipt was posted")
+	}
+	setStatus(biz.ProductionWIPStatusAccepted)
+	if _, err := facts.PostProductionFact(ctx, operationalFactStatusMutation(draft.ID, draft.Version, f.actorID, "")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestProductionFinishedGoodsPartialPackingAndShipment(t *testing.T) {
 	ctx := context.Background()
 	f := openProductionOrderRepoTest(t, "partial_packing_shipment")

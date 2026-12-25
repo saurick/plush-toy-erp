@@ -18,20 +18,12 @@
 .erp-dev-integration__filters,
 .erp-dev-integration__source,
 .erp-dev-integration__section-heading,
-.erp-dev-integration__current-relation,
 .erp-dev-integration__access-summary {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
   min-width: 0;
-}
-
-.erp-dev-integration__filters:not(.erp-dev-integration__filter-controls) {
-  padding: 8px 12px;
-  border: 1px solid var(--erp-border);
-  border-radius: 7px;
-  background: var(--erp-surface-bg);
 }
 
 .erp-dev-integration__filter-controls {
@@ -47,14 +39,13 @@
 }
 
 .erp-dev-integration__filter--search {
-  flex-basis: 270px;
+  flex-basis: clamp(180px, 100% - 94px, 270px);
 }
 
 .erp-dev-integration__filter label {
   white-space: nowrap;
 }
 
-.erp-dev-integration__filter .ant-select,
 .erp-dev-integration__filter--search .erp-search-input {
   flex: 1;
   min-width: 0;
@@ -73,14 +64,6 @@
   align-items: center;
   gap: 6px 12px;
   min-width: 0;
-}
-
-.erp-dev-integration__chain-select {
-  width: min(300px, 100%);
-}
-
-.erp-dev-integration__sequence-action {
-  margin-inline-start: auto;
 }
 
 .erp-dev-integration__surface.erp-workbench-section {
@@ -171,15 +154,15 @@
   background: var(--erp-surface-bg);
 }
 
-.erp-dev-integration__materials > summary {
+.erp-dev-integration__materials > h3 {
   padding: 10px 12px;
-  cursor: pointer;
+  font-size: inherit;
   font-weight: 600;
 }
 
 .erp-dev-integration__materials-content {
   justify-items: stretch;
-  padding: 0 12px 12px;
+  padding: 12px;
 }
 
 @media (max-width: 680px) {
@@ -202,14 +185,6 @@
   background: var(--erp-surface-bg);
 }
 
-.erp-dev-integration__table .ant-btn-link {
-  max-width: 100%;
-  height: auto;
-  padding: 0;
-  white-space: normal;
-  text-align: left;
-}
-
 .erp-dev-integration__table td,
 .erp-dev-integration__detail code {
   overflow-wrap: anywhere;
@@ -225,18 +200,45 @@
   overflow-wrap: anywhere;
 }
 
-.erp-dev-integration__drawer .ant-drawer-body {
+.erp-dev-integration__drawer .app-panel-header {
+  padding: 12px 16px 6px;
+  border-bottom: 0;
+}
+
+.erp-dev-integration__contract-title,
+.erp-dev-integration__field-actions,
+.erp-dev-integration__method,
+.erp-dev-integration__field-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.erp-dev-integration__contract-title,
+.erp-dev-integration__field-actions {
+  flex-wrap: wrap;
+}
+
+.erp-dev-integration__contract-title > span,
+.erp-dev-integration__field-tools h2 span {
+  color: var(--erp-text-muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.erp-dev-integration__drawer .app-panel-body {
   display: flex;
   min-height: 0;
   overflow: hidden;
-  padding: 12px;
+  padding: 0 16px 12px;
 }
 
 .erp-dev-integration__reader {
   display: grid;
   flex: 1;
   grid-template-rows: auto minmax(0, 1fr);
-  gap: 12px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -248,18 +250,25 @@
   max-width: 100%;
 }
 
-.erp-dev-integration__identity > .ant-btn-link {
-  max-width: 100%;
-  height: auto;
-  padding: 0;
-  white-space: normal;
-  text-align: start;
-  overflow-wrap: anywhere;
+.erp-dev-integration__inventory-surface tr[data-row-key]:focus-visible {
+  outline: 2px solid var(--erp-primary);
+  outline-offset: -2px;
 }
 
 .erp-dev-integration__identity code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: 14px;
   line-height: 1.5;
+}
+
+.erp-dev-integration__sequence-icon {
+  margin-inline-start: 6px;
+  color: var(--erp-text-muted);
+}
+
+.erp-dev-integration__sequence-icon[data-timing="business"] {
+  color: var(--erp-primary-strong);
 }
 
 
@@ -289,12 +298,7 @@
   margin-top: 12px;
 }
 
-.erp-dev-integration__guide-notes {
-  margin-top: 12px;
-}
-
 .erp-dev-integration__section-heading,
-.erp-dev-integration__current-relation,
 .erp-dev-integration__access-summary {
   justify-content: space-between;
 }
@@ -304,16 +308,10 @@
 }
 
 .erp-dev-integration__access,
-.erp-dev-integration__relationship-content,
 .erp-dev-integration__evidence-content {
   display: grid;
   min-width: 0;
   gap: 16px;
-}
-
-.erp-dev-integration__current-relation h3 {
-  margin: 0 0 8px;
-  font-size: 15px;
 }
 
 .erp-dev-integration__table h2 {
@@ -325,12 +323,10 @@
   margin: 0;
 }
 
-.erp-dev-integration__relationship-content,
 .erp-dev-integration__graph .erp-dev-project-relationships {
   margin-top: 16px;
 }
 
-.erp-dev-integration__relationship-content > .erp-sliding-segmented,
 .erp-dev-integration__evidence-content > .ant-btn {
   justify-self: start;
   max-width: 100%;
@@ -354,7 +350,7 @@
 .erp-dev-integration__detail {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0;
   min-width: 0;
   min-height: 0;
 }
@@ -386,28 +382,27 @@
   margin: 6px 0;
 }
 
-.erp-dev-integration__endpoint,
-.erp-dev-integration__example-toolbar {
+.erp-dev-integration__transport,
+.erp-dev-integration__endpoint {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--erp-border);
-  background: var(--erp-page-bg);
+  gap: 4px 10px;
 }
 
-.erp-dev-integration__endpoint {
-  border-radius: 6px;
+.erp-dev-integration__method {
+  gap: 2px;
+  padding-right: 8px;
+  border-right: 1px solid var(--erp-border);
+}
+
+.erp-dev-integration__method code {
+  min-width: 0;
+  color: var(--erp-primary-strong);
 }
 
 .erp-dev-integration__endpoint strong {
   color: var(--erp-primary-strong);
-}
-
-.erp-dev-integration__endpoint .ant-tag {
-  margin: 0 0 0 auto;
 }
 
 .erp-dev-integration__access-summary {
@@ -415,18 +410,16 @@
   font-size: 14px;
 }
 
-.erp-dev-integration__access-summary .ant-btn-link {
-  height: auto;
-  padding: 0;
-}
-
 .erp-dev-integration__governance-detail {
   display: grid;
+  padding-top: 12px;
   min-width: 0;
   gap: 20px;
 }
 
 .erp-dev-integration__governance-detail > section {
+  min-width: 0;
+  overflow-wrap: anywhere;
   border-radius: 4px;
   outline-offset: -2px;
 }
@@ -436,18 +429,27 @@
   border-top: 1px solid var(--erp-border);
 }
 
-.erp-dev-integration__permission-codes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-
-.erp-dev-integration__permission-conditions > div {
+.erp-dev-integration__permission-conditions + .erp-dev-integration__permission-conditions {
   margin-top: 12px;
 }
 
 .erp-dev-integration__call-contract {
   min-width: 0;
+  container: contract / inline-size;
+}
+
+.erp-dev-integration__field-tools {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 10px 0;
+  background: var(--erp-surface-bg);
+}
+
+.erp-dev-integration__field-tools h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .erp-dev-integration__fields {
@@ -458,31 +460,117 @@
 
 .erp-dev-integration__fields th,
 .erp-dev-integration__fields td {
-  padding: 10px 8px;
+  padding: 10px;
   border-bottom: 1px solid var(--erp-border);
   text-align: left;
   vertical-align: top;
   overflow-wrap: anywhere;
 }
 
+.erp-dev-integration__fields th {
+  padding-block: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .erp-dev-integration__fields th:first-child {
-  width: 39%;
+  width: 23%;
+}
+
+.erp-dev-integration__fields:where([data-shape="response"]) th:first-child {
+  width: 36%;
 }
 
 .erp-dev-integration__fields th:nth-child(2) {
-  width: 24%;
+  width: 20%;
 }
 
+.erp-dev-integration__fields:where([data-shape="required"]) th:nth-child(3) {
+  width: 12%;
+}
 
 .erp-dev-integration__fields td p {
   margin: 0;
 }
 
-.erp-dev-integration__required {
-  display: block;
-  margin-top: 4px;
+.erp-dev-integration__fields td:nth-child(2),
+.erp-dev-integration__fields:where([data-shape="required"]) td:nth-child(3) {
   color: var(--erp-text-muted);
-  font-size: 14px;
+}
+
+.erp-dev-integration__field-name {
+  align-items: flex-start;
+  gap: 2px;
+  padding-inline-start: min(calc(var(--field-depth) * 14px), 40%);
+}
+
+.erp-dev-integration__copy-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--erp-primary-strong);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-integration__copy-field code {
+  min-width: 0;
+}
+
+.erp-dev-integration__copy-field .anticon {
+  opacity: 0;
+}
+
+.erp-dev-integration__copy-field:is(:hover, :focus-visible) .anticon {
+  opacity: 1;
+}
+
+@container contract (max-width: 625px) {
+  .erp-dev-integration__fields {
+    --erp-table-column-shadow: none;
+  }
+
+  .erp-dev-integration__fields thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .erp-dev-integration__fields,
+  .erp-dev-integration__fields tbody {
+    display: block;
+  }
+
+  .erp-dev-integration__fields tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--erp-border);
+  }
+
+  .erp-dev-integration__fields td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .erp-dev-integration__fields td:first-child {
+    margin-inline-end: auto;
+  }
+
+  .erp-dev-integration__fields td:last-child {
+    flex-basis: 100%;
+    padding-inline-start: min(calc(var(--field-depth) * 14px), 40%);
+  }
 }
 
 .erp-dev-integration__codebox {
@@ -493,8 +581,14 @@
 }
 
 .erp-dev-integration__example-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  border: 0;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--erp-page-bg);
   border-bottom: 1px solid var(--erp-border);
 }
 
@@ -509,22 +603,13 @@
   white-space: inherit;
 }
 
-.erp-dev-integration__relationships > h3 .ant-tag {
-  float: right;
-  margin: 0;
-  font-weight: 400;
-}
-
-.erp-dev-integration__identity > code:only-child {
-  font-size: inherit;
-}
-
 .erp-dev-integration__guide th:first-child {
   width: 39%;
 }
 
-.erp-dev-integration__fields td:first-child code {
+.erp-dev-integration__row--selected .erp-dev-integration__identity {
   color: var(--erp-primary-strong);
+  font-weight: 600;
 }
 
 .erp-dev-integration__inventory-surface .erp-dev-integration__row--selected > td {
@@ -566,22 +651,12 @@
   gap: 6px;
 }
 
-.erp-dev-integration__missing-example .ant-btn-link {
-  height: auto;
-  padding: 0;
-  white-space: normal;
-  text-align: left;
-}
-
-.erp-dev-integration__header .erp-dev-page-header__tools > .ant-btn {
-  order: 1;
-}
-
 .erp-dev-integration__surface > .erp-workbench-section__heading h2 {
   font-size: 15px;
 }
 
-.erp-dev-integration__drawer .ant-drawer-title h2 {
+.erp-dev-integration__drawer .app-panel-title h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
+  font-weight: 600;
 }

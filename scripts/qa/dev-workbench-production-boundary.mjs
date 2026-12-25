@@ -25,6 +25,7 @@ export const productionArtifactForbiddenMarkers = Object.freeze([
   "dev_runtime_recovery_active",
   "dev-workbench",
   "研发效能工作台",
+  "研发控制台",
   "Engineering Delivery Workbench",
   "erp-dev-docs",
   "erp-dev-capability",

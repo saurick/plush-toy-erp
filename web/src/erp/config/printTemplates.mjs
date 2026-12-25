@@ -246,7 +246,7 @@ export const printTemplateCatalog = [
     guide: [
       {
         title: '产品与图片',
-        description: '核对产品、订单和数量，可替换右上产品图。',
+        description: '右上为正背面参考图。核对产品、订单和数量，按需换图。',
         selector: '.erp-material-detail-paper__header',
       },
       {
@@ -388,12 +388,12 @@ export const printTemplateCatalog = [
     guide: [
       {
         title: '产品与工序',
-        description: '核对产品、版本和本页工序，可替换右上产品图。',
+        description: '右上为产品参考图。核对产品、版本和本页工序，按需换图。',
         selector: '.erp-work-instruction-paper__header',
       },
       {
         title: '作业步骤',
-        description: '按顺序填写要求；步骤可配图、添加说明或标注距离。',
+        description: '工艺参考图按步骤排列。可配图、添加说明或标注距离。',
         separateTargets: true,
         selector:
           '.erp-work-instruction-paper__step-row--text, .erp-work-instruction-paper__step-row--image',

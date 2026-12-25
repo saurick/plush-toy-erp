@@ -30,7 +30,7 @@ export default function useDiagramPan() {
       event.button !== 0 ||
       event.pointerType === 'touch' ||
       event.target.closest(
-        'a, button, input, select, textarea, [role="button"]'
+        'a, button, input, select, textarea, [role="button"], .erp-connections__hit'
       ) ||
       (viewport.scrollWidth <= viewport.clientWidth &&
         viewport.scrollHeight <= viewport.clientHeight)

@@ -22,6 +22,8 @@ type PurchaseOrder struct {
 	ID int `json:"id,omitempty"`
 	// EngineeringMaterialRequestID holds the value of the "engineering_material_request_id" field.
 	EngineeringMaterialRequestID *int `json:"engineering_material_request_id,omitempty"`
+	// PurchasePurpose holds the value of the "purchase_purpose" field.
+	PurchasePurpose *string `json:"purchase_purpose,omitempty"`
 	// PurchaseOrderNo holds the value of the "purchase_order_no" field.
 	PurchaseOrderNo string `json:"purchase_order_no,omitempty"`
 	// SupplierID holds the value of the "supplier_id" field.
@@ -131,7 +133,7 @@ func (*PurchaseOrder) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case purchaseorder.FieldID, purchaseorder.FieldEngineeringMaterialRequestID, purchaseorder.FieldSupplierID, purchaseorder.FieldPaymentTermDays, purchaseorder.FieldVersion, purchaseorder.FieldSettledBy:
 			values[i] = new(sql.NullInt64)
-		case purchaseorder.FieldPurchaseOrderNo, purchaseorder.FieldCurrency, purchaseorder.FieldPaymentMethod, purchaseorder.FieldInvoiceCategory, purchaseorder.FieldSupplierPurchaseOrderNo, purchaseorder.FieldDeliveryAddress, purchaseorder.FieldLifecycleStatus, purchaseorder.FieldSettlementAction, purchaseorder.FieldSettlementMode, purchaseorder.FieldSettlementReason, purchaseorder.FieldNote:
+		case purchaseorder.FieldPurchasePurpose, purchaseorder.FieldPurchaseOrderNo, purchaseorder.FieldCurrency, purchaseorder.FieldPaymentMethod, purchaseorder.FieldInvoiceCategory, purchaseorder.FieldSupplierPurchaseOrderNo, purchaseorder.FieldDeliveryAddress, purchaseorder.FieldLifecycleStatus, purchaseorder.FieldSettlementAction, purchaseorder.FieldSettlementMode, purchaseorder.FieldSettlementReason, purchaseorder.FieldNote:
 			values[i] = new(sql.NullString)
 		case purchaseorder.FieldPurchaseDate, purchaseorder.FieldExpectedArrivalDate, purchaseorder.FieldSupplierConfirmedArrivalDate, purchaseorder.FieldSettledAt, purchaseorder.FieldCreatedAt, purchaseorder.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -162,6 +164,13 @@ func (_m *PurchaseOrder) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.EngineeringMaterialRequestID = new(int)
 				*_m.EngineeringMaterialRequestID = int(value.Int64)
+			}
+		case purchaseorder.FieldPurchasePurpose:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field purchase_purpose", values[i])
+			} else if value.Valid {
+				_m.PurchasePurpose = new(string)
+				*_m.PurchasePurpose = value.String
 			}
 		case purchaseorder.FieldPurchaseOrderNo:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -379,6 +388,11 @@ func (_m *PurchaseOrder) String() string {
 	if v := _m.EngineeringMaterialRequestID; v != nil {
 		builder.WriteString("engineering_material_request_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.PurchasePurpose; v != nil {
+		builder.WriteString("purchase_purpose=")
+		builder.WriteString(*v)
 	}
 	builder.WriteString(", ")
 	builder.WriteString("purchase_order_no=")

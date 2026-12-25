@@ -80,7 +80,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
         ['权限 / 跨层消费者', '错误码同步等局部合同', '取决于 affected 选测映射；需核对具体清单', 'shared / Node / Web 按正式分组检查'],
         ['schema / migration', 'db-guard 静态预检', '范围与数据库 guard；不执行真实升级', 'make data 零漂移、合成存量升级与关键 PostgreSQL'],
         ['生产构建 / DEV 隔离', '按路径的治理合同', '前端变化补 DEV 边界合同；不构建', 'Web / Server 构建与生产边界'],
-        ['真实浏览器 / PDF', '不运行', '不运行', '固定入口与打印等场景，按改动实测分区、内外边距和控件尺寸。共享布局变更追加 ERP 与工作台表格密度往返、弹窗、抽屉和分栏检查'],
+        ['真实浏览器 / PDF', '不运行', '不运行', '固定入口与打印等场景，按改动实测分区、内外边距和控件尺寸。共享布局变更追加 ERP 与控制台表格密度往返、弹窗和分栏检查'],
         ['资源 / 漏洞 / 最终证据', '不构成完整证据', '不运行高成本分组；只签短期回执', '资源隔离与清理、govulncheck、七领域汇总与 CI Gate'],
       ],
     },
@@ -115,7 +115,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       'pending 先看 Runner online、plush / isolated / amd64 标签、protected 资格、空槽与 resource_group。排队时长和执行时长分开判断。',
       'plan 与 CI Gate 只检查 Node / gitleaks 和仓库身份；文档 Job 另外安装锁定的 Mermaid / DOM 解析依赖。完整执行 Job 继续核对 Go / pnpm / Docker / Atlas 等固定版本。在 script 前退出属于环境前置失败。',
       'plan：用实际改动选检查范围；main push 和手动 full 都从已审计检查点扫描历史，MR 使用可信 diff base。trust.json 记录扫描范围和规则版本。纯文档计划会再核对路径。',
-      '文档路径：plan → quality_docs → CI Gate。保留文档登记、链接、命名及命中的 Skill / 客户资料边界检查；不运行数据库、浏览器、构建或漏洞分片，不上传 strict 证据包。代码改名为 Markdown 仍按代码删除处理。',
+      '文档路径：plan → quality_docs → CI Gate。保留文档登记、链接、命名及命中的 Skill / 客户资料边界检查；含图文档追加浏览器走线检查，不运行数据库、构建或漏洞分片，不上传 strict 证据包。代码改名为 Markdown 仍按代码删除处理。',
       '需要发布纯文档 SHA 时，在 GitLab 新建 main 流水线并设置 QA_MODE=full；它运行完整 DAG，保留真实 web 来源。也可在第一次推送时使用 git push -o ci.variable=QA_MODE=full origin main。',
       'prepare：读 Runner 容量，核对 Chromium sandbox helper 与 sudo policy；锁定 pnpm 依赖、准备受校验 Playwright ZIP、下载 Go 依赖。它是缓存唯一写入者，不代表任何测试通过。',
       '各作业先核对提交、计划和所需制品，按任务隔离数据库、端口、浏览器沙箱和输出，结束后清理。分片只读缓存。计划选中协作 MCP 时，主线在浏览器执行作业运行专项，合并请求在 quality_affected 运行。',
@@ -146,7 +146,11 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       P["前置依赖满足"] --> Q{"执行资源就绪？"}
       Q -->|"否"| W["等待空闲执行器或资源锁"]
       W --> Q
-      Q -->|"是"| J["执行作业，可并行"]
+      Q -->|"是"| I{"需要离线安装依赖？"}
+      I -->|"是"| S["等候两个名额之一，安装后释放"]
+      S -->|"成功"| J["并行执行检查"]
+      S -->|"失败或超时"| D
+      I -->|"否"| J
       J --> R{"必要回执齐全且通过？"}
       R -->|"否"| D["核对等待或失败原因"]
       R -->|"是"| A["汇总并核对本次证据"]
@@ -154,7 +158,8 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       class P,A,G diagramFocus`,
     points: [
       '前置依赖满足后进入就绪队列，实际启动还取决于 Runner 空槽和资源锁。领域完成即可汇总，不要求同阶段所有 Job 一起结束。',
-      'Web 检查统一核对列表操作栏、分区嵌套和主题底色。命中页面布局时，浏览器按改动选取代表页，在 1440 和 1024 像素宽度核对页头、操作区、内容区。缺少实测结果或间距异常会阻断汇总。完整菜单和明暗主题扫描按需单独运行。',
+      '同一 Runner 账号最多同时进行两次离线安装。作业开始后，查看 [ci-pnpm] 的 waitSeconds 区分安装等待和 GitLab 排队。安装完成立即释放名额，编译与测试继续并行。',
+      'Web 检查统一核对列表操作栏、分区嵌套和主题底色。浏览器按改动选取代表页，在 1440 和 1024 像素宽度核对页头、操作区和内容区。普通文字按钮同时检查内边距和边框到内容的实际距离。选中控制台时还会巡检明暗两种主题下的菜单视图。缺少实测结果或间距异常会阻断汇总。',
       '浏览器需要同一提交的 Web 构建制品，并等待 Schema、升级、关键 PostgreSQL 以及资源敏感作业清理结束，避免 Docker 网络拆除干扰本机请求。',
       'Schema、关键 PostgreSQL 和 Go 测试/构建共用 quality-server-heavy；升级独占 quality-server-upgrade，Server 重任务最多并行两路。Go 测试与构建等待三个数据库检查。Web 与 Server 汇总完成后运行资源敏感作业。',
       '汇总核对各分片回执、身份和清理结果。并行任务耗时不能相加成流水线总耗时。',

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import catalog from "./fixtures/plush-products/catalog.json" with { type: "json" };
 import {
   ATTACHMENT_NOTE,
   SOURCE_DRIVEN_FACT_REPORT_CONTRACT,
@@ -278,6 +279,17 @@ test("attachment apply URL fails closed outside loopback", () => {
     "http://user:pass@localhost:8300",
   ])
     assert.throws(() => normalizeLocalBackendURL(value));
+});
+
+test("手测附件使用带标识的固定参考图，PDF 内嵌同一张产品图", () => {
+  const fixtures = buildAttachmentFixtures();
+  const bytes = (type) => fixtures.find((item) => item.mime_type === type).content;
+  const digest = (type) => createHash("sha256").update(bytes(type)).digest("hex");
+  assert.equal(catalog.referenceMark, "参考图");
+  assert.equal(digest("image/png"), catalog.samplePngSha256);
+  const bear = catalog.products.find((style) => style.key === "cloud_bear");
+  assert.equal(digest("image/jpeg"), bear.sha256);
+  assert(bytes("application/pdf").includes(bytes("image/jpeg")));
 });
 
 test("attachment fixtures include multiple formats and one near-limit sample", () => {

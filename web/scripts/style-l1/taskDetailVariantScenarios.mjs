@@ -102,7 +102,7 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
         const detail = await openTaskDetail(page, current, mobile)
         const chain = detail.getByRole('region', { name: '相关工作', exact: true })
         if (related.length) {
-          await chain.getByRole('button', { name: '展开相关工作' }).click()
+          await chain.getByRole('tablist', { name: '相关工作分类' }).waitFor()
           await chain.getByRole('tab', { name: /^待办/u, selected: true }).waitFor()
           assert.equal(await chain.locator('[data-task-row]').count(), 2)
         } else {
@@ -114,7 +114,7 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
         assert.equal(processReads, 0)
         assert.equal(chainReads, 2)
         const records = detail.getByTestId('workflow-task-event-trail')
-        await records.getByRole('button', { name: '展开记录', exact: true }).click()
+        await records.locator('.workflow-task-event-trail__body').first().waitFor()
         await records.getByRole('heading', { name: '本任务处理记录', exact: true }).waitFor()
         assert.equal(await records.locator('select, [role="combobox"]').count(), 0)
         assert.equal(await records.getByRole('group', { name: '处理记录范围', exact: true }).count(), 0)
@@ -203,7 +203,7 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
         verify: async (page) => {
           const detail = await openTaskDetail(page, task, mobile)
           const chain = detail.getByRole('region', { name: '相关工作', exact: true })
-          await chain.getByRole('button', { name: '展开相关工作' }).click()
+          await chain.getByRole('tablist', { name: '相关工作分类' }).waitFor()
           const idsInView = () => chain.locator('[data-task-row]').evaluateAll((rows) => rows.map((row) => Number(row.dataset.taskRow)))
           if (followup) {
             assert.deepEqual(await idsInView(), [8812])
@@ -215,10 +215,10 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
             assert.ok((await idsInView()).includes(8802))
             await chain.getByText('登记成品收仓', { exact: true }).waitFor()
           }
-          const peerRow = chain.locator(`[data-task-row="${followup ? 8812 : 8802}"] button`)
-          await peerRow.click()
+          const peerRow = chain.locator(`[data-task-row="${followup ? 8812 : 8802}"] .workflow-task-progress-tree__task-heading`)
+          await peerRow.locator('.workflow-task-progress-tree__detail').waitFor()
           assert.match(await peerRow.innerText(), /直接关联/u)
-          await peerRow.click()
+          await peerRow.locator('.workflow-task-progress-tree__detail').waitFor()
           if (mobile) await page.setViewportSize({ width: 320, height: 844 })
           const layout = await peerRow.evaluate((row) => {
             const task = row.querySelector('.workflow-task-progress-tree__name').getBoundingClientRect()

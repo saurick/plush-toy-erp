@@ -517,12 +517,6 @@ body
   }
 }
 
-@media screen and (max-width: 1200px) {
-  .erp-business-filter-panel__aside {
-    flex-basis: 100%;
-  }
-}
-
 @media screen and (max-width: 980px) {
   .erp-business-modal.ant-modal {
     --erp-modal-viewport-gap: 28px;
@@ -641,18 +635,6 @@ body
   .erp-business-module-variant-lanes {
     grid-template-columns: 1fr;
   }
-
-  .erp-business-filter-panel__row,
-  .erp-business-list-toolbar__row {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .erp-business-filter-panel__aside,
-  .erp-business-filter-panel__actions,
-  .erp-business-list-toolbar__actions {
-    justify-content: flex-start;
-  }
 }
 
 @media screen and (max-width: 768px) {
@@ -730,39 +712,11 @@ body
     flex: 1 1 180px;
   }
 
-  .erp-business-filter-panel__grid,
-  .erp-business-filter-panel__aside,
-  .erp-business-filter-panel__actions {
-    width: 100%;
-    min-width: 0;
-  }
-
-  .erp-business-filter-panel__grid
-    > :where(
-      .ant-input-affix-wrapper,
-      .ant-select,
-      .ant-btn,
-      .erp-business-date-range-filter
-    ) {
-    flex: 1 1 100%;
-    width: 100%;
-    max-width: none;
-  }
-
-  .erp-business-filter-panel__actions,
-  .erp-business-list-toolbar__actions,
   .erp-business-selection-action-bar__actions {
     width: 100%;
     justify-content: stretch;
   }
 
-  .erp-business-filter-panel__actions .ant-btn,
-  .erp-business-list-toolbar__actions .ant-btn {
-    flex: 1 1 auto;
-  }
-
-  .erp-business-filter-panel__actions .ant-btn,
-  .erp-business-list-toolbar__actions .ant-btn,
   .erp-business-module-status-action.ant-btn {
     width: 100%;
   }

@@ -34,7 +34,7 @@ export async function readPermissionRelationshipSnapshot({
   if (!response.ok) {
     const message =
       response.status === 401 || response.status === 403
-        ? '当前连接未通过开发工作台访问检查，请从受控的本地或内网入口打开'
+        ? '当前连接未通过研发控制台访问检查，请从受控的本地或内网入口打开'
         : '登记开发库的权限数据暂不可用，请检查只读查询配置后重试'
     throw Object.assign(new Error(message), { userMessage: message })
   }

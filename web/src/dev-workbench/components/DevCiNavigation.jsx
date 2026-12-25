@@ -7,7 +7,7 @@ export function DevQualityChecksNavigation({ value, onChange, disabled }) {
     <DevTaskNav
       compact
       idPrefix="quality-gates-group"
-      ariaLabel="质量门禁环境与规则"
+      ariaLabel="门禁证据分类"
       items={items}
       value={value}
       onChange={onChange}

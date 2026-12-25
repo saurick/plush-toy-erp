@@ -425,6 +425,9 @@ func (r *inventoryRepo) ListQualityInspections(ctx context.Context, filter biz.Q
 	if err != nil {
 		return nil, 0, err
 	}
+	if filter.WorklistGroups != nil {
+		query.Order(qualityPendingFirst)
+	}
 	rows, err := withProductionWIPQualityContext(query).
 		Order(ent.Desc(qualityinspection.FieldCreatedAt), ent.Desc(qualityinspection.FieldID)).
 		Limit(filter.Limit).
@@ -464,6 +467,12 @@ func (r *inventoryRepo) ListQualityInspections(ctx context.Context, filter biz.Q
 
 func (r *inventoryRepo) qualityInspectionListQuery(ctx context.Context, filter biz.QualityInspectionFilter) *ent.QualityInspectionQuery {
 	query := r.data.postgres.QualityInspection.Query().Where(qualityWarehousePredicate(ctx)...)
+	if filter.WorklistGroups != nil {
+		query = query.Where(qualityGroupPredicate(filter.WorklistGroups))
+		if filter.SupplierID > 0 {
+			query = query.Where(qualitySupplierPredicate(filter.SupplierID))
+		}
+	}
 	if !filter.IncludeSuperseded {
 		query = query.Where(qualityinspection.SupersededAtIsNil())
 	}
@@ -476,6 +485,7 @@ func (r *inventoryRepo) qualityInspectionListQuery(ctx context.Context, filter b
 	if filter.Keyword != "" {
 		query = query.Where(qualityinspection.Or(
 			businessDocumentKeyword("quality", filter.Keyword),
+			qualityInspectorPredicate(filter.Keyword),
 			qualityinspection.InspectionNoContainsFold(filter.Keyword),
 			qualityinspection.PurchaseReceiptIDEQ(parsePositiveIntOrZero(filter.Keyword)),
 			qualityinspection.PurchaseReceiptItemIDEQ(parsePositiveIntOrZero(filter.Keyword)),
@@ -1338,6 +1348,20 @@ func getProductionWIPQualityActionContext(ctx context.Context, tx *inventoryDBTx
 	return action, nil
 }
 
+// Only the former released handwork sequence is projected without the
+// retired step. Keep the persisted snapshot and its inspection history intact.
+const historicalNeedleGate = "NEEDLE"
+
+func effectiveProductionGates(op *ent.ProductionOrderOperation) []string {
+	gates := op.RequiredQualityGates
+	if op.OperationCode == biz.ProductionWIPOperationHandwork &&
+		(len(gates) == 3 || len(gates) == 4 && gates[3] == biz.ProductionWIPQualityGateCustomerAcceptance) &&
+		gates[0] == biz.ProductionWIPQualityGateFinishedGoods && gates[1] == historicalNeedleGate && gates[2] == biz.ProductionWIPQualityGateSampling {
+		return append([]string{gates[0]}, gates[2:]...)
+	}
+	return gates
+}
+
 func loadProductionWIPQualityActiveGate(ctx context.Context, client *ent.Client, action *productionWIPQualityActionContext) error {
 	batch, inspection := action.batch, action.inspection
 	operation, err := client.ProductionOrderOperation.Get(ctx, batch.ProductionOrderOperationID)
@@ -1365,6 +1389,7 @@ func loadProductionWIPQualityActiveGate(ctx context.Context, client *ent.Client,
 	if err != nil {
 		return err
 	}
+	operation.RequiredQualityGates = effectiveProductionGates(operation)
 	gateIndex, currentID, err := currentProductionWIPQualityGate(batch, operation, rows, concessions)
 	if err != nil {
 		return err
@@ -1410,6 +1435,10 @@ func currentProductionWIPQualityGate(
 			return -1, 0, err
 		}
 		if row.Status == biz.QualityInspectionStatusCancelled {
+			continue
+		}
+		// A prior failure must never turn into a pass just because its step retired.
+		if gate == historicalNeedleGate && (row.Status == biz.QualityInspectionStatusPassed || concessions[row.ID]) {
 			continue
 		}
 		if _, required := requiredIndexes[gate]; !required {
@@ -1577,7 +1606,6 @@ func isKnownProductionWIPQualityGate(gate string) bool {
 	case biz.ProductionWIPQualityGateCutPiece,
 		biz.ProductionWIPQualityGateShell,
 		biz.ProductionWIPQualityGateFinishedGoods,
-		biz.ProductionWIPQualityGateNeedle,
 		biz.ProductionWIPQualityGateSampling,
 		biz.ProductionWIPQualityGateCustomerAcceptance:
 		return true

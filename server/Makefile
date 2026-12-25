@@ -164,7 +164,7 @@ endif
 migrate_check:
 	@node ../scripts/qa/migration-contracts.mjs
 
-# 共享开发库交互主入口：编排 status、plan、备份恢复、确认、apply、读回和重启。
+# 登记共享开发库：常规升级自动完成备份演练、迁移、读回和重启，超出范围才需确认。
 migrate:
 	@LOCAL_MIGRATION_WORKFLOW_MODE=run \
 		LOCAL_MIGRATION_OPERATION_ID="" \
@@ -448,7 +448,7 @@ dev_database_roles:
 WORKBENCH_DB_CLI := ../web/dev-server/productChangeDbCli.mjs
 
 .PHONY: workbench
-# 启动工作台前端和专用库，在当前终端显示两边的日志。
+# 启动控制台前端和专用库，在当前终端显示两边的日志。
 workbench:
 	@node $(WORKBENCH_DB_CLI) start
 	@node $(WORKBENCH_DB_CLI) logs & \

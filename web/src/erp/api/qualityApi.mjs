@@ -11,6 +11,16 @@ const qualityRpc = new JsonRpc({
   authScope: AUTH_SCOPE.ADMIN,
 })
 
+export async function listQualityWorklist(params, options) {
+  return dataOf(await qualityRpc.call(RpcMethod.quality.LIST_QUALITY_WORKLIST, params, options))
+}
+
+export function listAllQualityWorklist(params, options) {
+  return listAllPaginatedRecords(listQualityWorklist, params, 'quality_inspections', options, {
+    invalidResponseMessage: '质检记录不完整，请刷新后重试',
+  })
+}
+
 export async function listQualityInspections(params = {}, options = {}) {
   const result = await qualityRpc.call(
     RpcMethod.quality.LIST_QUALITY_INSPECTIONS,
@@ -54,7 +64,7 @@ export async function listAllFinishedGoodsQualityInspections(
     'quality_inspections',
     options,
     {
-      invalidResponseMessage: '服务器返回的成品质检记录不完整，请刷新后重试',
+      invalidResponseMessage: '服务器返回的客户出货验货记录不完整，请刷新后重试',
     }
   )
 }

@@ -374,15 +374,6 @@
 .workflow-task-event-trail__audit dt { color: var(--erp-text-muted); }
 .workflow-task-event-trail__audit dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 
-.workflow-task-event-trail[data-collapsed] {
-  padding-block-end: 0;
-}
-
-.workflow-task-event-trail[data-collapsed] .workflow-task-event-trail__head {
-  border-block-end: 0;
-  border-radius: var(--workflow-task-section-radius);
-}
-
 @media (max-width: 767px) {
   .workflow-task-event-trail__head:has(.workflow-task-event-trail__scope) .workflow-task-event-trail__heading-label {
     flex-basis: 100%;

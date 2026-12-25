@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Button, Checkbox, Space, Tag, Typography } from 'antd'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import { Checkbox, Space, Tag, Typography } from 'antd'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import { getBusinessModule } from '@/erp/config/businessModules.mjs'
 import { navigationItemRegistry } from '@/erp/config/seedData.mjs'
@@ -95,7 +96,7 @@ export function AssetsPanel({ menuSummary, fieldNumberingSummary, printTemplateS
             <SupplementalHelp
               label="菜单代码"
               placement="bottomRight"
-              content={<p>在配置文件里用代码指定菜单项。例如 <code>global-dashboard</code> 是「工作台」的代码。</p>}
+              content={<p>在配置文件里用代码指定菜单项。例如 <code>global-dashboard</code> 是「工作概览」的代码。</p>}
             />
           </Space>
         ) : null}
@@ -178,26 +179,15 @@ export function AssetsPanel({ menuSummary, fieldNumberingSummary, printTemplateS
         {templates.length > 0 ? (
           <div className="erp-dev-tool-table-wrap">
             <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="打印模板清单">
-              <thead><tr><th scope="col">模板</th><th scope="col">类型与边界</th><th scope="col">字段</th><th scope="col">状态</th><th scope="col">依据</th></tr></thead>
+              <thead><tr><th scope="col">模板</th><th scope="col">类型与边界</th><th scope="col">字段</th><th scope="col">状态</th></tr></thead>
               <tbody>
                 {templates.map((template) => {
                   return (
-                    <tr key={template.key}>
+                    <tr key={template.key} {...recordRowAction(() => setTemplateKey(template.key), { title: `${template.title}字段依据` })}>
                       <th scope="row">{template.title}</th>
                       <td>{template.category} · {template.factBoundaryLabel}</td>
                       <td>{template.fieldTruthCountLabel} · {template.fieldRequirementCountLabel}</td>
                       <td><StatusTag status={template.readiness} /></td>
-                      <td>
-                        <Button
-                          size="small"
-                          type="link"
-                          aria-haspopup="dialog"
-                          aria-label={`${template.title}字段依据`}
-                          onClick={() => setTemplateKey(template.key)}
-                        >
-                          字段依据
-                        </Button>
-                      </td>
                     </tr>
                   )
                 })}
@@ -205,9 +195,9 @@ export function AssetsPanel({ menuSummary, fieldNumberingSummary, printTemplateS
             </table>
           </div>
         ) : <Text type="secondary">暂无登记模板。</Text>}
-        <Drawer title="打印模板字段依据" width={760} open={Boolean(selectedTemplate)} onClose={() => setTemplateKey('')} destroyOnHidden>
+        <AppPanel title="打印模板字段依据" width={760} open={Boolean(selectedTemplate)} onClose={() => setTemplateKey('')} destroyOnHidden>
           {selectedTemplate ? <><Text type="secondary">{selectedTemplate.templateKeyLabel}</Text><PrintFieldEvidence template={selectedTemplate} /></> : null}
-        </Drawer>
+        </AppPanel>
       </WorkbenchSection>
     </div>
   )

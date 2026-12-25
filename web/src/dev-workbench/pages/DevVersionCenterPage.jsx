@@ -1,7 +1,7 @@
 import './delivery/delivery-workflow.css'
-import { DeploymentUnitOutlined, ReloadOutlined } from '@ant-design/icons'
+import { DeploymentUnitOutlined } from '@ant-design/icons'
 import { Alert, Button, Typography } from 'antd'
-import { WorkbenchSurface } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchGroups, WorkbenchSurface } from '../components/WorkbenchPattern.jsx'
 import { CurrentDeliveryOperations } from './delivery/version/CurrentDeliveryOperations.jsx'
 import { useVersionCenter } from './delivery/version/useVersionCenter.jsx'
 import { OperationDrawer } from './delivery/version/OperationDrawer.jsx'
@@ -12,7 +12,7 @@ import SupplementalHelp from '@/common/components/help/SupplementalHelp.jsx'
 import Tabs from '@/common/components/navigation/SlidingTabs'
 import AppSelect from '@/common/components/select/AppSelect'
 import DevCustomerScopeSelector from '../components/DevCustomerScopeSelector.jsx'
-import DevPageHeader from '../components/DevPageHeader.jsx'
+import DevPageHeader, { DevPageRefresh } from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
 
@@ -79,8 +79,7 @@ export default function DevVersionCenterPage() {
           className="erp-dev-version-evidence-alert"
           type="warning"
           showIcon
-          message="状态核对不完整"
-          description={issueDescription(summary.issues)}
+          message={issueDescription(summary.issues)}
         />
       ) : null}
       {operationPollError ? (
@@ -96,7 +95,7 @@ export default function DevVersionCenterPage() {
         <Alert
           type="warning"
           showIcon
-          message={`有 ${unprovenOperations.length} 条操作结果未证明，请先核对目标与原始回执`}
+          message={`${unprovenOperations.length} 条操作结果待核对`}
           action={<Button onClick={(event) => openOperationDetail(unprovenOperations[0], event.currentTarget)}>核对结果</Button>}
         />
       ) : null}
@@ -130,22 +129,9 @@ export default function DevVersionCenterPage() {
           if (!active) selectView(new URLSearchParams(search).get('view') || 'versions')
           return true
         }}
-        tools={
-          <div className="erp-dev-version-header-actions erp-dev-workbench-tools">
-            <Button
-              icon={<ReloadOutlined aria-hidden="true" />}
-              loading={refreshBusy}
-              disabled={!customerReady}
-              onClick={refresh}
-            >
-              刷新状态
-            </Button>
-            <Text type="secondary" role="status" aria-live="polite">
-              {refreshStatusText}
-            </Text>
-          </div>
-        }
       >
+        <DevPageRefresh label="刷新状态" loading={refreshBusy} disabled={!customerReady} onClick={refresh} />
+        <Text type="secondary" role="status" aria-live="polite">{refreshStatusText}</Text>
         <DevReadingReturn
           compact
           ready={customerReady && !refreshBusy && (summaryFresh || Boolean(loadError))}
@@ -160,7 +146,7 @@ export default function DevVersionCenterPage() {
           className="erp-dev-version-context"
           aria-label="版本发布范围"
         >
-          <div className="erp-workbench-toolbar erp-dev-workbench-header-context">
+          <WorkbenchGroups className="erp-workbench-toolbar erp-dev-workbench-header-context">
             <DevCustomerScopeSelector
               compact
               label="客户"
@@ -188,7 +174,7 @@ export default function DevVersionCenterPage() {
                 数据保留方式
               </SupplementalHelp>
             </div>
-          </div>
+          </WorkbenchGroups>
           {historyControls}
         </WorkbenchSurface>
 

@@ -1,0 +1,51 @@
+.erp-dev-receipt {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-receipt > .erp-dev-receipt-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(166px, 100%), 1fr));
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.erp-dev-receipt__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.erp-dev-receipt-stages button {
+  display: grid;
+  width: 100%;
+  align-content: start;
+  text-align: start;
+  gap: 10px;
+  padding: 14px;
+  color: var(--erp-text);
+  border: 1px solid var(--erp-border);
+  background: var(--erp-surface-bg);
+  border-radius: var(--erp-business-card-radius);
+  cursor: pointer;
+}
+
+.erp-dev-receipt-stages button:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--erp-primary);
+  color: var(--erp-primary-strong);
+  background: var(--erp-primary-softer);
+}
+
+.erp-dev-receipt-stages strong {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.erp-dev-receipt__detail {
+  padding: 12px;
+  border-radius: var(--erp-business-card-radius);
+  background: var(--erp-surface-bg-soft);
+}

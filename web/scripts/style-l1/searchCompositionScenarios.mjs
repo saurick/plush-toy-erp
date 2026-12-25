@@ -1,5 +1,4 @@
 import { installChangeList } from './devBusinessNavigationAcceptance.mjs'
-import { styleRpcResult } from './rpcMockResult.mjs'
 
 export function createSearchCompositionScenarios({ assert, assertNoHorizontalOverflow, outputDir, path }) {
   const cases = [
@@ -8,7 +7,6 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
     { name: 'controls', path: '/__dev/ui-design?page=controls&control=components', label: '搜索组件设计', queryKey: 'controlq', width: 1280 },
     { name: 'skills', path: '/__dev/project-skills', label: '搜索任务或 Skill', queryKey: 'q' },
     { name: 'docs', path: '/__dev/docs', label: '搜索项目文档' },
-    { name: 'definitions', path: '/__dev/status-flows?view=chain&chain=all', label: '本页 5 个视图的定义总索引，不属于当前 Tab；不搜索具体任务、运行实例或真实业务记录' },
     { name: 'integration', path: '/__dev/integration', label: '搜索接口名称、方法名或用途', queryKey: 'q' },
     { name: 'product', path: '/__dev/product-core', label: '搜索需求变更', beforeNavigate: installChangeList },
     { name: 'commands', path: '/__dev/testing?view=commands', label: '搜索命令、来源、验收词', queryKey: 'q' },
@@ -23,7 +21,6 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
     viewport: { width, height: 1080 },
     deviceScaleFactor: 2,
     verify: async (page) => {
-      if (name === 'definitions') await page.getByRole('button', { name: '搜索定义', exact: true }).click()
       const input = page.getByRole('textbox', { name: label, exact: true })
       await input.waitFor()
       await input.click()
@@ -128,56 +125,5 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
         await client.detach()
       }
     },
-  })).concat([{
-    name: 'search-submit-task-lookup',
-    path: '/__dev/status-flows?view=tracking',
-    viewport: { width: 1440, height: 900 },
-    beforeNavigate: async (page) => {
-      page.taskSearchQueries = []
-      await page.route('**/rpc/workflow', (route) => {
-        const body = route.request().postDataJSON()
-        if (body.method !== 'list_tasks') return route.fallback()
-        page.taskSearchQueries.push(body.params.keyword)
-        const tasks = page.taskSearchQueries.length === 2 ? null : []
-        return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: styleRpcResult({ tasks, total: 0, limit: body.params.limit, offset: 0 }) } })
-      })
-    },
-    verify: async (page) => {
-      const finder = page.locator('.erp-dev-flow-task-finder')
-      const input = finder.locator('input')
-      const button = finder.getByRole('button', { name: '搜索', exact: true })
-      await button.click()
-      await finder.getByText('请输入来源单号、任务名称或编号', { exact: true }).waitFor()
-      assert.equal(page.taskSearchQueries.length, 0)
-      const client = await page.context().newCDPSession(page)
-      try {
-        await input.click()
-        await client.send('Input.imeSetComposition', { text: 'renwu', selectionStart: 5, selectionEnd: 5 })
-        await client.send('Input.insertText', { text: '任务' })
-        assert.equal(page.taskSearchQueries.length, 0)
-        await input.press('Enter')
-        await finder.getByText('没有找到名称、任务编号或来源单号相符的可见任务', { exact: true }).waitFor()
-        await button.click()
-        assert.deepEqual(page.taskSearchQueries, ['任务'])
-      } finally { await client.detach() }
-      await page.getByRole('button', { name: '搜索定义', exact: true }).click()
-      const definitions = page.getByRole('dialog', { name: '搜索定义' })
-      await definitions.getByRole('textbox').fill('预填任务')
-      await definitions.getByRole('textbox').press('Enter')
-      await definitions.getByRole('button', { name: '去查真实任务', exact: true }).click()
-      await definitions.waitFor({ state: 'hidden' })
-      assert.equal(await input.inputValue(), '预填任务')
-      assert.deepEqual(page.taskSearchQueries, ['任务'], 'carrying text into task lookup does not query')
-      await button.click()
-      await finder.getByText('任务查找失败', { exact: true }).waitFor()
-      assert.deepEqual(page.taskSearchQueries, ['任务', '预填任务'])
-      await finder.getByRole('button', { name: '重试', exact: true }).click()
-      await finder.getByText('没有找到名称、任务编号或来源单号相符的可见任务', { exact: true }).waitFor()
-      assert.deepEqual(page.taskSearchQueries, ['任务', '预填任务', '预填任务'])
-      await finder.getByRole('button', { name: '清除搜索', exact: true }).click()
-      assert.equal(await input.inputValue(), '')
-      assert.equal(page.taskSearchQueries.length, 3, 'clearing a lookup does not send an unbounded task query')
-      await assertNoHorizontalOverflow(page, 'shared task lookup search')
-    },
-  }])
+  }))
 }

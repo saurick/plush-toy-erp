@@ -405,7 +405,7 @@ export function createWorkCenterPaginationScenarios(deps) {
         await expectStableControls()
 
         await rows.first().click({ position: { x: 5, y: 5 } })
-        const taskDrawer = page.locator('.ant-drawer').filter({ hasText: '核对出货资料与数量 86' })
+        const taskDrawer = page.locator('.app-panel').filter({ hasText: '核对出货资料与数量 86' })
         await taskDrawer.waitFor()
         await page.waitForFunction(() => Boolean(document.activeElement?.closest('.erp-task-action-drawer-root')))
         await page.keyboard.press('Escape')

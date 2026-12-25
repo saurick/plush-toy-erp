@@ -4,7 +4,6 @@ import {
   FileOutlined,
   FilePdfOutlined,
 } from '@ant-design/icons'
-import { downloadBusinessAttachment } from '../../api/attachmentApi.mjs'
 import { isBusinessAttachmentWithdrawn } from '../../utils/businessAttachmentPresentation.mjs'
 import { isBusinessAttachmentImage } from '../../utils/businessAttachmentPanelState.mjs'
 import BusinessImage from '../media/BusinessImage.jsx'
@@ -16,7 +15,7 @@ const THUMBNAIL_TYPES = new Set([
   'image/gif',
 ])
 
-export default function BusinessAttachmentThumbnail({ item }) {
+export default function BusinessAttachmentThumbnail({ item, download }) {
   const rootRef = useRef(null)
   const [source, setSource] = useState('')
   const [failed, setFailed] = useState(false)
@@ -43,7 +42,7 @@ export default function BusinessAttachmentThumbnail({ item }) {
         // Protected file content is read only when its row enters the viewport.
         const file = content
           ? { content_base64: content }
-          : await downloadBusinessAttachment({ id })
+          : await download({ id })
         if (!active) return
         if (!file?.content_base64) throw new Error('empty attachment image')
         const bytes = Uint8Array.from(atob(file.content_base64), (char) =>
@@ -61,7 +60,7 @@ export default function BusinessAttachmentThumbnail({ item }) {
       observer.disconnect()
       if (objectURL) URL.revokeObjectURL(objectURL)
     }
-  }, [content, id, localFile, mimeType, withdrawn])
+  }, [content, download, id, localFile, mimeType, withdrawn])
 
   return (
     <div

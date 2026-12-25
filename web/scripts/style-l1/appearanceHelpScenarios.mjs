@@ -204,7 +204,7 @@ export function createAppearanceHelpScenarios({ desktop, outputDir }) {
         const dialog = page.getByRole('dialog', { name: '外观与密度', exact: true })
         await dialog.waitFor()
         for (const label of labels.slice(tableLabels.length)) {
-          assert.equal(await dialog.locator(`[aria-label="${label}"], [aria-label="查看${label}说明"]`).count(), 0, '工作台外观只显示适用于工作台的选项')
+          assert.equal(await dialog.locator(`[aria-label="${label}"], [aria-label="查看${label}说明"]`).count(), 0, '控制台外观只显示适用于控制台的选项')
         }
         await waitForFiniteAnimations(page)
         const popup = page.locator('.erp-appearance-help-popover:visible')
@@ -213,7 +213,7 @@ export function createAppearanceHelpScenarios({ desktop, outputDir }) {
           await trigger.hover()
           await popup.getByText(notes[index], { exact: true }).waitFor()
           await waitForFiniteAnimations(page)
-          assert.equal(await popup.evaluate((node) => getComputedStyle(node).getPropertyValue('--erp-text') === getComputedStyle(document.documentElement).getPropertyValue('--erp-text')), true, '工作台说明沿用当前外观变量')
+          assert.equal(await popup.evaluate((node) => getComputedStyle(node).getPropertyValue('--erp-text') === getComputedStyle(document.documentElement).getPropertyValue('--erp-text')), true, '控制台说明沿用当前外观变量')
           assertHelpGeometry(await readHelpGeometry(page, popup, trigger), false)
           await page.keyboard.press('Escape')
           await popup.waitFor({ state: 'hidden' })

@@ -486,7 +486,7 @@
   line-height: 1.6;
 }
 
-.erp-progress-drawer .ant-drawer-body {
+.erp-progress-drawer .app-panel-body {
   padding: 20px 24px;
 }
 .erp-progress-record {
@@ -560,7 +560,7 @@
 .erp-progress-error {
   margin-top: 12px;
 }
-.erp-progress-drawer--desktop .ant-drawer-body {
+.erp-progress-drawer--desktop .app-panel-body {
   container: progress-detail / inline-size;
   display: flex;
   flex-direction: column;
@@ -609,7 +609,7 @@
   .erp-progress-toolbar {
     gap: 8px;
   }
-  .erp-progress-drawer .ant-drawer-body {
+  .erp-progress-drawer .app-panel-body {
     padding: 16px;
   }
 }

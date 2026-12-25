@@ -32,7 +32,7 @@ const businessFormInteractionScenarios = readFileSync(
 test('主数据选择器使用具体档案名称，不冒充来源单据', () => {
   assert.doesNotMatch(salesOrderForm, /从业务来源导入/u)
   assert.doesNotMatch(purchaseOrderForm, /从业务来源导入/u)
-  assert.match(salesOrderForm, /已有规格（选填）/u)
+  assert.match(salesOrderForm, /已有规格（SKU，选填）/u)
   assert.match(purchaseOrderForm, /这里只选择材料档案/u)
   assert.doesNotMatch(salesOrderForm, /从已有规格添加/u)
   assert.match(purchaseOrderForm, /从材料库添加/u)

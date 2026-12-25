@@ -110,6 +110,10 @@ export function createBOMEntryScenario(deps, base) {
             width: innerWidth,
             first: rows[0].top,
             heights: rows.slice(0, 6).map((row) => row.height),
+            textCells: Array.from(editor.querySelectorAll('tr[data-bom-part-index="1"] textarea'), (node) => {
+              const style = getComputedStyle(node)
+              return [node.clientWidth, node.clientHeight, style.paddingInline, style.fontSize, style.lineHeight]
+            }),
             visible: rows.filter((row) => row.height > 0 && row.top >= 0 && row.bottom <= end + 0.5).length,
             end,
             body:
@@ -164,6 +168,18 @@ export function createBOMEntryScenario(deps, base) {
       await expect(root.getByRole('button', { name: '撤销明细操作' })).toHaveCount(0)
       await root.getByRole('button', { name: '移除部位' }).click()
       await expect(root.locator('[data-bom-part-index]')).toHaveCount(51)
+      await expect(field('部位 4')).toBeVisible()
+      await page.setViewportSize({ width: 1920, height: 1080 })
+      const partValue = await field('部位 4').inputValue()
+      await page.screenshot({ path: `${deps.outputDir}/bom-parts-expanded.png` })
+      await root.getByRole('button', { name: '收起多部位' }).click()
+      await expect(field('部位 4')).toBeHidden()
+      await expect(field('部位 2')).toBeVisible()
+      await expect(root.locator('[data-bom-part-index]')).toHaveCount(51)
+      await expect(root.locator('[data-bom-parts-toggle][aria-expanded="true"]')).toHaveCount(0)
+      await page.screenshot({ path: `${deps.outputDir}/bom-parts-collapsed.png` })
+      await root.getByRole('button', { name: '展开全部部位' }).click()
+      await expect(field('部位 4')).toHaveValue(partValue)
       await root.getByRole('button', { name: '收起第 2 行物料的部位' }).click()
       await expect(field('部位 4')).toBeHidden()
       await field('查找料号、部位或备注').fill('手掌')

@@ -97,7 +97,7 @@ async function assertSelectedGeometry(page, assert, name) {
 async function closeDetails(page) {
   await page
     .getByRole('dialog')
-    .getByRole('button', { name: 'Close', exact: true })
+    .locator('.app-panel-close')
     .click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
-import { DESIGN_TASKS, DESIGN_TASK_NOW, DESIGN_PROGRESS, WORK_CENTER_DESIGN_TOPICS, designTaskPresentation, getWorkCenterDesignHref } from './devWorkCenterDesign.mjs'
+import { DESIGN_TASKS, DESIGN_TASK_NOW, DESIGN_PROGRESS, WORK_CENTER_DESIGN_TOPICS, designTaskPresentation, getWorkCenterDesignTopic, getWorkCenterDesignHref } from './devWorkCenterDesign.mjs'
 import { getWorkflowTaskTiming } from '../../erp/utils/workflowTaskTiming.mjs'
 import { getWorkflowTaskIdentityPresentation } from '../../erp/utils/workflowTaskIdentity.mjs'
 
@@ -65,6 +65,7 @@ test('进度示意区分交付、生产与多单位，不制造统一比例', ()
   assert.deepEqual(DESIGN_PROGRESS.map((item) => [item.delivery.label, item.delivery.text, item.delivery.percent]), [
     ['已出货 / 订购', '720 / 1000 只', 72],
     ['有效完工 / 计划', '800 / 1000 只', 80],
+    ['出货进度', '已交齐 2 / 3 条明细', undefined],
     ['出货进度', '多单位 · 查看明细', undefined],
     ['出货进度', '关联待核对', undefined],
   ])
@@ -77,6 +78,9 @@ test('界面说明覆盖工作中心，按疑点组织少量编号与理由并�
     for (const point of topic.points) assert(point.title && point.shows && point.when && point.why)
     for (const file of topic.sources) assert(existsSync(path.join(root, file)), file)
     for (const device of topic.devices) {
+      const actual = getWorkCenterDesignTopic(topic.key, device === 'mobile')
+      assert.deepEqual(actual.points.map(({ key }) => key), topic.points.map(({ key }) => key))
+      for (const point of actual.points) assert(point.title && point.shows && point.when && point.why)
       const url = new URL(getWorkCenterDesignHref(topic.key, device), 'http://localhost')
       assert.equal(url.searchParams.get('view'), 'specification')
       assert.equal(url.searchParams.get('topic'), topic.key)

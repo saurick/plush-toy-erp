@@ -1,24 +1,37 @@
 import React, { useLayoutEffect, useRef } from 'react'
-import { Button } from 'antd'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { createPath, Link, parsePath, useHref, useLinkClickHandler, useLocation, useNavigate } from 'react-router-dom'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { DEV_PAGE_TITLE_BY_ROUTE, isDevReadingDetail } from '../config/devRoutes.mjs'
 import { isProductCoreReadingDestination } from '../config/devProductCoreRelations.mjs'
 import { DOCUMENT_FIGURES, documentFigureLocation } from '../config/devDocumentFigures.mjs'
 import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 import { isDocumentReadingClick, useDevDocumentReading } from './useDevDocumentReading.js'
 import '../styles/dev-reading-navigation.css'
 
-// Use the flow reader's existing history frames, including its scroll and focus contract.
-export function DevReadingLink({ to, fromLabel, explorerPurpose, captureSourceContext, directoryDestination, onFollow, returnFocusLabel, scrollRegionId, buttonType, underline = true, children, className = '', ...props }) {
+// 只保留一个来源，继续查阅不会把整条历史递归写入浏览器状态。
+export function readingSourceFor(location, returnFrame) {
+  return location.state?.readingSource || { ...location, returnFrame }
+}
+
+// 独立导航保留真实地址、组合键及路由状态，查阅面板继续由 DevReadingLink 负责。
+export function DevRouteAction({ to, state, children, ...props }) {
+  const href = useHref(to)
+  const follow = useLinkClickHandler(to, { state })
+  return <ToolbarButton {...props} href={href} onClick={follow}>{children}</ToolbarButton>
+}
+
+export function DevReadingLink({ to, fromLabel, captureSourceContext, directoryDestination, onFollow, returnFocusLabel, scrollRegionId, buttonType, underline = true, children, className = '', ...props }) {
   const location = useLocation()
   const navigate = useNavigate()
+  const reading = isDevReadingDetail(parsePath(to))
   const directoryReading = directoryDestination?.(to) === true
   if (!isProductCoreReadingDestination(to) && !directoryReading) return <span>{children}（关联待核对）</span>
   const follow = (event) => {
     if (!isDocumentReadingClick(event) || props.target === '_blank') return
     event.preventDefault()
     const region = scrollRegionId && document.getElementById(scrollRegionId)
-    // A specification link returns to its directory trigger after the drawer unmounts.
-    const drawer = returnFocusLabel ? null : event.currentTarget.closest('.ant-drawer-body')
+    // 规范详情关闭后，焦点回到目录中的原入口。
+    const drawer = returnFocusLabel ? null : event.currentTarget.closest('.app-panel-body')
     const frame = {
       pathname: location.pathname,
       search: location.search.replace(/^\?/u, ''),
@@ -27,10 +40,8 @@ export function DevReadingLink({ to, fromLabel, explorerPurpose, captureSourceCo
       scroll: window.scrollY,
       ...(drawer ? { drawerTop: drawer.scrollTop } : {}),
       focus: returnFocusLabel || (event.currentTarget.getAttribute('aria-label') || event.currentTarget.textContent).trim(),
-      taskScoped: false,
       ...(region ? { scrollRegion: { id: scrollRegionId, left: region.scrollLeft } } : {}),
       ...(directoryReading ? { sharedHeader: true } : {}),
-      ...(explorerPurpose ? { explorerPurpose } : {}),
       ...(captureSourceContext ? { sourceContext: captureSourceContext() } : {}),
     }
     onFollow?.()
@@ -39,23 +50,43 @@ export function DevReadingLink({ to, fromLabel, explorerPurpose, captureSourceCo
       preventScrollReset: true,
       state: { ...location.state, flowRestoreFrame: frame },
     })
-    navigate(to, { state: {
-      ...location.state,
-      flowReturnFrames: [...(location.state?.flowReturnFrames || []), frame],
-      flowRestoreFrame: null,
-      flowTaskContext: false,
-    } })
+    navigate(to, {
+      preventScrollReset: reading,
+      state: {
+        ...location.state,
+        readingSource: reading ? readingSourceFor(location, frame) : undefined,
+        flowReturnFrames: [...(location.state?.flowReturnFrames || []), frame],
+        flowRestoreFrame: null,
+      },
+    })
   }
-  if (buttonType) return <Button {...props} type={buttonType} href={to} className={className} onClick={follow}>{children}</Button>
+  if (buttonType) return <ToolbarButton {...props} aria-haspopup={reading ? 'dialog' : undefined} type={buttonType} href={to} className={className} onClick={follow}>{children}</ToolbarButton>
   return (
     <Link
       {...props}
+      aria-haspopup={reading ? 'dialog' : undefined}
       to={to}
       className={[underline && 'erp-dev-reading-link', className].filter(Boolean).join(' ')}
       onClick={follow}
     >
       {children}
     </Link>
+  )
+}
+
+// 只接收控制台已登记的内部地址。外部链接、下载与 ERP 办理保留各自的边界。
+export function DevReferenceLink({ to, ...props }) {
+  const href = typeof to === 'string' ? to : createPath(to)
+  const location = useLocation()
+  const path = href.split(/[?#]/u, 1)[0]
+  return (
+    <DevReadingLink
+      fromLabel={DEV_PAGE_TITLE_BY_ROUTE[location.pathname]}
+      underline={false}
+      {...props}
+      to={href}
+      directoryDestination={() => Object.hasOwn(DEV_PAGE_TITLE_BY_ROUTE, path)}
+    />
   )
 }
 
@@ -88,13 +119,13 @@ export function restoreDevReadingPosition({ scroll, focus, scrollRegion, drawerT
   const top = Math.min(scroll, Math.max(0, scrollRoot.scrollHeight - scrollRoot.clientHeight))
   window.scrollTo({ top, behavior: 'instant' })
   if (Math.abs(window.scrollY - top) > 1) return false
-  const target = focus ? [...document.querySelectorAll('button,a')].find((element) =>
+  const target = focus ? [...document.querySelectorAll('button,a,tr[data-row-action]')].find((element) =>
     element.getClientRects().length &&
-    (element.getAttribute('aria-label') || element.textContent).trim() === focus
+    (element.matches('tr') ? element.title : (element.getAttribute('aria-label') || element.textContent).trim()) === focus
   ) : null
   if (focus && !target) return false
   if (Number.isFinite(drawerTop)) {
-    const drawer = target?.closest('.ant-drawer-body')
+    const drawer = target?.closest('.app-panel-body')
     if (!drawer) return false
     drawer.scrollTo({ top: drawerTop, behavior: 'instant' })
   }
@@ -105,20 +136,33 @@ export function restoreDevReadingPosition({ scroll, focus, scrollRegion, drawerT
 
 export function leaveFlowReading(state) {
   const next = { ...state }
-  for (const key of ['flowReturnFrames', 'flowRestoreFrame', 'flowTaskContext', 'sceneReturn']) delete next[key]
+  for (const key of ['flowReturnFrames', 'flowRestoreFrame', 'readingSource']) delete next[key]
   return next
+}
+
+export function closeDevReading(navigate, source) {
+  const { pathname, search, hash, state, returnFrame } = source
+  navigate({ pathname, search, hash }, {
+    replace: true,
+    preventScrollReset: true,
+    state: returnFrame ? { ...state, flowRestoreFrame: returnFrame } : state,
+  })
 }
 
 export function returnToDevReadingSource(navigate, state) {
   const frames = state?.flowReturnFrames || []
   const previous = frames.at(-1)
   if (!previous) return
+  const source = state?.readingSource
+  if (source && frames.length === (source.state?.flowReturnFrames?.length || 0) + 1) {
+    closeDevReading(navigate, source)
+    return
+  }
   navigate({ pathname: previous.pathname, search: previous.search ? `?${previous.search}` : '', hash: previous.hash || '' }, {
     state: {
       ...state,
       flowReturnFrames: frames.slice(0, -1),
       flowRestoreFrame: previous,
-      flowTaskContext: previous.taskScoped,
     },
   })
 }
@@ -146,10 +190,14 @@ export function DevReadingReturn({ ready = true, restoreBeforeReady = false, sha
       window.clearTimeout(expiry)
       inputs.forEach((event) => window.removeEventListener(event, stop, true))
     }
+    // 浏览器可能已经写入下一次筛选，旧页的恢复回调不能覆盖新地址或抢回焦点。
+    const isCurrent = () => window.location.pathname === location.pathname &&
+      window.location.search === location.search && window.location.hash === location.hash
     function stop() {
       if (disposed) return
       handledFrame.current = identity
       dispose()
+      if (!isCurrent()) return
       navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, {
         replace: true,
         preventScrollReset: true,
@@ -158,6 +206,7 @@ export function DevReadingReturn({ ready = true, restoreBeforeReady = false, sha
     }
     function restore() {
       if (disposed) return
+      if (!isCurrent()) return dispose()
       const pending = [...document.querySelectorAll('[data-mermaid-status="loading"], [data-graph-status="loading"]')]
         .some((element) => element.getClientRects().length)
       if (pending || !restoreDevReadingPosition(frame)) return

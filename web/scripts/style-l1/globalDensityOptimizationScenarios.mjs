@@ -141,11 +141,10 @@ export function createGlobalDensityOptimizationScenarios(scenarios, { assert, ou
     await choose('供应商')
     await form.locator('#payment_term_days').fill('0')
     await choose('材料名称')
-    const reveal = form.getByRole('button', { name: '展开第 1 行下单资料', exact: true })
-    if (await reveal.count()) await reveal.click()
+    assert.equal(await form.locator('.erp-line-editor__details-toggle').first().getAttribute('aria-expanded'), 'true')
     assert.equal(await form.getByLabel('下单材料名称', { exact: true }).isVisible(), true)
     await form.getByLabel('下单材料名称', { exact: true }).fill('本单专用材料名称')
-    await form.getByRole('button', { name: '收起第 1 行下单资料', exact: true }).click()
+    await form.getByLabel('下单材料名称', { exact: true }).blur()
     await form.getByText('下单：本单专用材料名称', { exact: false }).waitFor()
     await form.getByLabel('采购数量', { exact: true }).fill('2')
     await form.getByLabel('单价', { exact: true }).fill('1.25')
@@ -262,7 +261,7 @@ export function createGlobalDensityOptimizationScenarios(scenarios, { assert, ou
       await page.locator('[data-mobile-tracking-entry="process:10"]').waitFor()
       await capture(page, `${key}-list`)
       if (!baseline) assert.equal(await page.getByRole('button', { name: '筛选流程', exact: true }).getAttribute('aria-label'), '筛选流程')
-      await page.locator('[data-mobile-tracking-entry="process:10"] .erp-task-card__open').click()
+      await page.locator('[data-mobile-tracking-entry="process:10"] .erp-business-card__open').click()
     }
     const dialog = page.getByRole('dialog', { name: '流程跟踪', exact: true })
     await dialog.getByText('全部节点处理记录', { exact: true }).waitFor()
@@ -313,7 +312,7 @@ export function createGlobalDensityOptimizationScenarios(scenarios, { assert, ou
 
   add(find('dev-page-product-core-desktop-light'), 'product-core', async page => {
     await goto(page, '/__dev/product-core')
-    const entry = page.getByRole('button', { name: /^模拟变更/u }).first()
+    const entry = page.locator('tr[data-row-key]').filter({ hasText: '模拟变更' }).first()
     await entry.waitFor()
     await capture(page, 'product-core')
     await entry.click()

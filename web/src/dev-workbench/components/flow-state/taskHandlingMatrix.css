@@ -19,13 +19,16 @@
   margin: 0;
   color: var(--erp-text-muted);
 }
+.erp-dev-task-filters > .erp-workbench-toolbar__controls {
+  flex-basis: 740px;
+}
 .erp-dev-task-filters__groups {
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
-  align-items: start;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: 6px 8px;
 }
 .erp-dev-task-filters__groups .erp-search-input {
   flex: 1 1 165px;
@@ -47,19 +50,7 @@
 .erp-dev-task-matrix .erp-dev-task-matrix__stage-group {
   padding-inline: 15px;
 }
-.erp-dev-task-matrix .ant-table-cell .ant-btn-link {
-  max-width: 100%;
-  white-space: normal;
-  height: auto;
-  text-align: start;
-}
 @media (max-width: 640px) {
-  .erp-dev-task-matrix .ant-table-cell .ant-btn-link {
-    padding-inline: 0;
-    white-space: normal;
-    height: auto;
-    text-align: start;
-  }
   .erp-dev-task-matrix .erp-dev-task-matrix__stage-group {
     padding-inline: 0;
   }

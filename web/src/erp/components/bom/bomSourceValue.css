@@ -1,7 +1,3 @@
 .erp-bom-parts-table--source :is(.erp-bom-col-quantity, .erp-bom-col-total) {
   width: 100px;
 }
-
-.erp-bom-parts-table--source .erp-bom-col-loss {
-  width: 74px;
-}

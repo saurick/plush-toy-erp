@@ -1,12 +1,13 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { Button } from 'antd'
 import { CheckOutlined, MenuFoldOutlined } from '@ant-design/icons'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AnchoredControlPopover, { FilterPopoverButton } from '@/common/components/overlay/AnchoredControlPopover.jsx'
 import FilterPopoverPanel from '@/common/components/overlay/FilterPopoverPanel.jsx'
 import SearchInput from '@/common/components/SearchInput.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import FilterField from '@/common/components/navigation/FilterField.jsx'
-import DiagramNodeIcon from '@/common/components/diagram/DiagramNodeIcon.jsx'
+import BusinessChainSymbol from './BusinessChainSymbol.jsx'
 import { diagramDomainStyle } from '@/common/components/diagram/diagramSemantics.mjs'
 import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
 import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
@@ -22,11 +23,6 @@ import {
 
 const options = (items) =>
   Object.entries(items).map(([value, label]) => ({ value, label }))
-function filtersWithinScope(filters, nodeScope, chainKey) {
-  const currentChain = nodeScope === 'current' && chainKey !== 'all' ? chainKey : ''
-  return { ...filters, chain: filters.chain || currentChain }
-}
-
 const emptyFacets = { domain: '', type: '', role: '', chain: '' }
 
 export default function BusinessChainNodeLibrary({
@@ -44,24 +40,21 @@ export default function BusinessChainNodeLibrary({
   filters,
   setFilters,
   chainKey,
-  nodeScope,
-  setNodeScope,
   listRef,
 }) {
   const [searchReset, setSearchReset] = useState(0)
   const [limit, setLimit] = useState(60)
-  useEffect(() => setLimit(60), [filters, nodeScope])
+  useEffect(() => setLimit(60), [filters, chainKey])
   const [open, setOpen] = useState(false)
   const trigger = useRef(null)
   const panel = useRef(null)
   const id = useId()
-  const change = (value, nextScope) => {
-    if (nextScope) setNodeScope(nextScope)
+  const change = (value) => {
     setFilters((previous) => ({ ...previous, ...value }))
     onShowResults()
   }
-  const effectiveFilters = filtersWithinScope(filters, nodeScope, chainKey)
-  const entries = filterBusinessChainEntries(library, effectiveFilters)
+  const overview = chainKey === 'all'
+  const effectiveFilters = { ...filters, chain: overview ? filters.chain : chainKey }
   const term = filters.search.trim()
   const matchingChains = term ? library.chains.filter(({ label }) => label.includes(term)) : []
   const fields = [
@@ -72,7 +65,7 @@ export default function BusinessChainNodeLibrary({
     },
     { key: 'type', label: '节点类型', options: options(CHAIN_DESIGN_TYPES) },
     { key: 'role', label: '参与岗位', options: library.roles },
-    { key: 'chain', label: '来源链路', options: library.chains },
+    ...(overview ? [{ key: 'chain', label: '来源链路', options: library.chains }] : []),
   ]
   const activeFields = fields.filter(({ key }) => filters[key])
   const viewLabel = CHAIN_NODE_VIEWS.find((view) => view.value === filters.view).label
@@ -82,9 +75,10 @@ export default function BusinessChainNodeLibrary({
       `${label}：${fieldOptions.find(({ value }) => value === filters[key])?.label}`
     ),
   ].join(' · ')
-  const expandedScope = nodeScope === 'all' && chainKey !== 'all'
   const customView = filters.view !== 'all'
-  const count = activeFields.length + Number(expandedScope) + Number(customView)
+  const count = activeFields.length + Number(customView)
+  const needsQuery = overview && !term && !count
+  const entries = needsQuery ? [] : filterBusinessChainEntries(library, effectiveFilters)
   const close = () => {
     setOpen(false)
     trigger.current?.focus({ preventScroll: true })
@@ -108,6 +102,7 @@ export default function BusinessChainNodeLibrary({
             : 'erp-chain-design__library-item'
         }
         data-domain={node.domain}
+        data-terminal-result={node.type === 'result' && node.terminal || undefined}
         style={diagramDomainStyle(node.domain)}
       >
         <DirectoryItem
@@ -117,12 +112,12 @@ export default function BusinessChainNodeLibrary({
           aria-current={selectedNodeId === node.id ? 'true' : undefined}
           onClick={(event) => onInspect(node.id, event.currentTarget)}
         >
-          <span className="erp-chain-design__library-icon"><DiagramNodeIcon type={node.type} /></span>
+          <span className="erp-chain-design__library-icon"><BusinessChainSymbol type={node.type} terminal={node.terminal} /></span>
           <span className="erp-chain-design__library-copy">
             <strong>{title}</strong>
             <small id={descriptionId}>
               <span>{CHAIN_DESIGN_DOMAINS[node.domain]} · {CHAIN_DESIGN_TYPES[node.type]}</span>
-              {!variant && (chainKey === 'all' || nodeScope === 'all') && <span>{node.chainLabel}</span>}
+              {!variant && overview && <span>{node.chainLabel}</span>}
               {node.catalogKind === 'group' && <span>含独立步骤</span>}
             </small>
           </span>
@@ -169,54 +164,45 @@ export default function BusinessChainNodeLibrary({
           <FilterPopoverPanel
             panelRef={panel}
             fieldsClassName="erp-chain-node-filters__fields"
-            onClear={() => change(emptyFacets, 'current')}
-            clearDisabled={!activeFields.length && !expandedScope}
+            onClear={() => change(emptyFacets)}
+            clearDisabled={!activeFields.length}
             onDismiss={close}
           >
-            <section aria-label="来源链路">
-              <FilterField
-                label={
-                  <span className="erp-chain-node-filters__source-heading">
-                    <span>来源链路</span>
-                    <Button
-                      size="small"
-                      type="text"
-                      disabled={!filters.chain}
-                      onClick={() => change({ chain: '' })}
-                    >
-                      清空来源链路
-                    </Button>
-                  </span>
-                }
-              >
-                {library.chainOptionGroups.length > 0 ? (
-                  <div className="erp-chain-node-filters__source-groups">
-                    {library.chainOptionGroups.map(({ key, label, options }) => (
-                      <FilterChipGroup
-                        key={key}
-                        label={label}
-                        value={filters.chain}
-                        options={options}
-                        selectedIndicator={<CheckOutlined aria-hidden="true" />}
-                        onChange={(chain) => change({ chain }, 'all')}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <AppEmpty variant="inline" description="暂无来源链路" />
-                )}
-              </FilterField>
-            </section>
-            <FilterChipGroup
-              label="搜索范围"
-              aria-label="节点库范围"
-              value={chainKey === 'all' ? 'all' : nodeScope}
-              options={[
-                { value: 'current', label: '当前链', disabled: chainKey === 'all' },
-                { value: 'all', label: '全库' },
-              ]}
-              onChange={(scope) => change(scope === 'current' ? { chain: '' } : {}, scope)}
-            />
+            {overview && (
+              <section aria-label="来源链路">
+                <FilterField
+                  label={
+                    <span className="erp-chain-node-filters__source-heading">
+                      <span>来源链路</span>
+                      <ToolbarButton
+                        size="small"
+                        disabled={!filters.chain}
+                        onClick={() => change({ chain: '' })}
+                      >
+                        清空来源链路
+                      </ToolbarButton>
+                    </span>
+                  }
+                >
+                  {library.chainOptionGroups.length > 0 ? (
+                    <div className="erp-chain-node-filters__source-groups">
+                      {library.chainOptionGroups.map(({ key, label, options }) => (
+                        <FilterChipGroup
+                          key={key}
+                          label={label}
+                          value={filters.chain}
+                          options={options}
+                          selectedIndicator={<CheckOutlined aria-hidden="true" />}
+                          onChange={(chain) => change({ chain })}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <AppEmpty variant="inline" description="暂无来源链路" />
+                  )}
+                </FilterField>
+              </section>
+            )}
             <FilterChipGroup
               label="常用视角"
               value={filters.view}
@@ -257,6 +243,7 @@ export default function BusinessChainNodeLibrary({
   const resultsPanel = (
     <Directory
       as="aside"
+      collapsible={false}
       id={libraryId}
       hidden={hidden}
       className="erp-chain-design__library"
@@ -265,8 +252,8 @@ export default function BusinessChainNodeLibrary({
       title={(
         <>
           <h2>查找结果</h2>
-          <span role="status" aria-label="节点筛选结果" title={`全库 ${library.chains.length} 条链路`}>
-            <strong>{entries.length} 项匹配</strong> / 全库 {library.entries.length} 项
+          <span role="status" aria-label="节点筛选结果">
+            <strong>{entries.length} 项匹配</strong>
           </span>
         </>
       )}
@@ -275,7 +262,7 @@ export default function BusinessChainNodeLibrary({
       <div className="erp-chain-design__search-tools">
         {filter}
       </div>
-      <small className="erp-chain-design__library-summary">{chainKey === 'all' || nodeScope === 'all' ? '全库' : '当前链'} · {filterSummary}{filters.search ? ` · “${filters.search}”` : ''}</small>
+      <small className="erp-chain-design__library-summary">{overview ? '全流程' : '当前链'} · {filterSummary}{filters.search ? ` · “${filters.search}”` : ''}</small>
       {matchingChains.length > 0 && (
         <div className="erp-chain-design__chain-results" role="group" aria-label="匹配链路">
           <span>匹配链路</span>
@@ -294,7 +281,7 @@ export default function BusinessChainNodeLibrary({
               itemProps={{ 'aria-label': `选择分支：${entry.label}`, 'aria-describedby': `${id}-entry-${entry.key}` }}
               label={(
                 <>
-                  <span className="erp-chain-design__library-icon"><DiagramNodeIcon type={entry.nodes[0].type} /></span>
+                  <span className="erp-chain-design__library-icon"><BusinessChainSymbol type={entry.nodes[0].type} terminal={entry.nodes[0].terminal} /></span>
                   <span className="erp-chain-design__library-copy">
                     <strong>{entry.label}</strong>
                     <small id={`${id}-entry-${entry.key}`}>{CHAIN_DESIGN_TYPES[entry.nodes[0].type]} · {entry.nodes.length} 个分支</small>
@@ -307,16 +294,16 @@ export default function BusinessChainNodeLibrary({
           )
         })}
         {entries.length > limit && <Button onClick={() => setLimit((value) => value + 60)}>显示更多（剩余 {entries.length - limit} 项）</Button>}
-        {!entries.length && !matchingChains.length && (
+        {needsQuery && <AppEmpty variant="compact" description="输入关键词或选择筛选条件查找。完整目录请看「标准节点库」。" />}
+        {!needsQuery && !entries.length && !matchingChains.length && (
           <AppEmpty variant="compact" description="没有匹配节点。">
             <Button
               onClick={() => {
-                setNodeScope('all')
                 setSearchReset((previous) => previous + 1)
                 setFilters({ view: 'all', search: '', ...emptyFacets })
               }}
             >
-              查看全部节点
+              清空查找条件
             </Button>
           </AppEmpty>
         )}

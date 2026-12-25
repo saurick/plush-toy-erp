@@ -119,13 +119,15 @@ test('node and edge inspection supports focus, pointer, touch-style click, Escap
     const inspected = []
     const selected = []
     const cleanup = bindMermaidNodeActions(canvas, [{ id: 'N0', label: '待审核', description: '同源说明', data: { 'graph-node': 'submitted' }, expanded: true, controls: 'rules' }], (id) => selected.push(id), 'N0', {
-      edges: [{ id: 'E0', label: '查看批准条件', description: '必须具备审核权限', key: 'approve', selectId: 'N0', data: { 'graph-edge': 'approve', from: 'submitted', to: 'approved' } }],
+      selectableWires: true,
+      edges: [{ id: 'E0', label: '查看批准条件', description: '必须具备审核权限', key: 'approve', selectId: 'N0', data: { from: 'submitted', to: 'approved' } }],
       onInspect: (item, _trigger, input) => inspected.push([item?.description ?? null, input]),
     })
     const node = canvas.querySelector('g.node')
     assert.equal(node.getAttribute('data-graph-node'), 'submitted')
     assert.equal(node.getAttribute('aria-controls'), 'rules')
     const edge = canvas.querySelector('.edgeLabel')
+    assert.equal(edge.dataset.graphEdge, 'approve')
     edge.dispatchEvent(new window.PointerEvent('pointerenter', { pointerType: 'touch' }))
     edge.dispatchEvent(new window.PointerEvent('pointerenter', { pointerType: 'mouse' }))
     edge.dispatchEvent(new window.FocusEvent('focus'))
@@ -144,5 +146,72 @@ test('node and edge inspection supports focus, pointer, touch-style click, Escap
     assert.equal(edge.hasAttribute('role'), false)
     edge.dispatchEvent(new window.Event('click'))
     assert.equal(selected.length, 1)
+  } finally { await window.happyDOM.close() }
+})
+
+test('恢复已选转换时同步突出原线和标签，只给节点画选框，切换后清理旧标记', async () => {
+  const window = new Window()
+  try {
+    const canvas = window.document.createElement('div')
+    canvas.innerHTML = '<svg><path data-id="E0" d="M0 0H80"/><g class="edgeLabel" data-id="E0"/></svg>'
+    const label = canvas.querySelector('.edgeLabel')
+    label.getBBox = () => ({ x: 20, y: 0, width: 40, height: 20 })
+    const bind = (id) => bindMermaidNodeActions(canvas, [{ id: 'N0' }], () => {}, id, {
+      edges: [{ id: 'E0', key: 'approve', label: '批准', description: '查看条件', selectId: 'E0' }],
+    })
+    const cleanup = bind('E0')
+    assert.equal(label.getAttribute('aria-pressed'), 'true')
+    assert.equal(label.dataset.edgeActive, 'true')
+    assert.equal(canvas.querySelector('path').dataset.edgeActive, 'true')
+    assert.equal(canvas.querySelectorAll('.erp-mermaid-selection-ring').length, 0)
+    assert.equal(canvas.querySelector('.erp-mermaid-focus-mark').textContent, '焦点')
+    cleanup()
+    const reset = bind('N0')
+    assert.equal(label.getAttribute('aria-pressed'), 'false')
+    assert.equal(canvas.querySelectorAll('[data-edge-active]').length, 0)
+    reset()
+  } finally { await window.happyDOM.close() }
+})
+
+test('独立选路的条件标签只选路线，线条保留图例标识并在解绑时清理', async () => {
+  const window = new Window()
+  try {
+    const canvas = window.document.createElement('div')
+    canvas.innerHTML = '<svg><path data-id="E0" d="M0 0H80"/><g class="edgeLabel" data-id="E0"/></svg>'
+    const selected = []
+    const cleanup = bindMermaidNodeActions(canvas, [{ id: 'N0', label: '核对' }], (id) => selected.push(id), 'N0', {
+      selectableWires: true,
+      edges: [{ id: 'E0', key: 'choice', label: '通过', description: '继续', selectId: 'choice' }],
+    })
+    const path = canvas.querySelector('path[data-id="E0"]')
+    const hit = canvas.querySelector('.erp-connections__hit')
+    assert.equal(hit.dataset.graphEdge, 'choice')
+    assert.equal(hit.getAttribute('d'), path.getAttribute('d'))
+    assert.equal(hit.getAttribute('aria-hidden'), 'true')
+    assert.equal(path.tabIndex, 0)
+    const label = canvas.querySelector('.edgeLabel')
+    assert.equal(path.dataset.graphEdge, 'choice')
+    assert.equal(label.hasAttribute('data-graph-edge'), false)
+    assert.equal(label.dataset.connectionLabel, 'choice')
+    path.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    assert.deepEqual(selected, [])
+    label.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    assert.deepEqual(selected, ['choice'])
+    cleanup()
+    assert.equal(canvas.querySelector('.erp-connections__hit'), null)
+    assert.equal(path.hasAttribute('data-graph-edge'), false)
+    assert.equal(label.hasAttribute('data-connection-label'), false)
+    const unbind = bindMermaidNodeActions(canvas, [{ id: 'N0', label: '核对' }], null, null, {
+      selectableWires: true,
+      edges: [{ id: 'E0', key: 'direct', label: '直达' }],
+    })
+    assert.equal(label.dataset.graphEdge, 'direct')
+    assert.equal(path.dataset.graphEdge, 'direct')
+    let escaped = false
+    canvas.addEventListener('keydown', (event) => { escaped = event.key === 'Escape' })
+    path.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    assert.equal(escaped, true, '无独立说明的连线也把 Esc 交给画布恢复多选')
+    unbind()
+    assert.equal(canvas.querySelector('.erp-connections__hit'), null)
   } finally { await window.happyDOM.close() }
 })

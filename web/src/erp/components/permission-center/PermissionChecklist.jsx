@@ -7,6 +7,8 @@ import {
   SafetyCertificateOutlined,
 } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
+import SupplementalHelp from '@/common/components/help/SupplementalHelp'
+import { sensitiveFieldGroups } from './permissionCenterModel.mjs'
 import TableScrollRegion from '@/common/components/table/TableScrollRegion.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
 import PermissionMatrix from './PermissionMatrix.jsx'
@@ -120,18 +122,20 @@ function describePermission({
       .join(' · ')
     note = describeMenuEntryCondition(entryMenu, permissionDetailMap)
   }
+  const field = sensitiveFieldGroups.find((group) => group.key === item.key)
   const description = [
+    field?.description,
     summary,
     note,
     otherMenuLabels.length ? `另影响：${otherMenuLabels.join('、')}` : '',
   ]
     .filter(Boolean)
     .join('；')
-  return { description, entryMenu, sensitive }
+  return { description, entryMenu, sensitive, field }
 }
 
 function PermissionRow({ item, presentation, compact, change, linked }) {
-  const { description, entryMenu, sensitive } = presentation
+  const { description, entryMenu, sensitive, field } = presentation
   return (
     <span
       className={`erp-permission-row__content${compact ? ' erp-permission-row__content--compact' : ''}`}
@@ -143,6 +147,9 @@ function PermissionRow({ item, presentation, compact, change, linked }) {
       <span className="erp-permission-row__label" title={item.label}>
         {item.label}
       </span>
+      {field && (
+        <span className="erp-permission-row__scope">{field.description}</span>
+      )}
       {!compact && sensitive ? (
         <span className="erp-permission-row__note">
           <SafetyCertificateOutlined aria-hidden="true" /> 敏感操作
@@ -170,9 +177,31 @@ function PermissionRow({ item, presentation, compact, change, linked }) {
 }
 
 const filterOptions = [
-  ['selected', '只看已选'],
-  ['sensitive', '敏感操作'],
-  ['changed', '本次变更'],
+  { key: 'selected', label: '只看已选' },
+  {
+    key: 'sensitive',
+    label: '敏感操作',
+    hint: '审批、冲销',
+    help: (
+      <div className="erp-permission-help">
+        <span><strong>开关只筛选列表</strong>，不会授予或撤销权限。</span>
+        <span><SafetyCertificateOutlined aria-hidden="true" /> 敏感操作包括审批、确认、冲销等，勾选对应功能才能授权。</span>
+        <span>要核对本岗位能否查看单价、电话等资料，请点上方「查看敏感字段」。</span>
+      </div>
+    ),
+  },
+  {
+    key: 'changed',
+    label: '本次变更',
+    hint: '仅未保存',
+    help: (
+      <div className="erp-permission-help">
+        <span>只显示与已保存设置不同的功能。改回原值后，该项就会移出列表。</span>
+        <span><strong>变更核对</strong> → 查看全部增减、联动原因和仓库范围，核对后再确认保存。</span>
+        <span><strong>已保存</strong> → 系统操作记录 → 岗位设置变更</span>
+      </div>
+    ),
+  },
 ]
 
 export function PermissionChecklist({
@@ -181,6 +210,7 @@ export function PermissionChecklist({
   navigation,
   locateRef,
   scopeDirty,
+  popoverProps,
   lastEdit,
   changes,
   onReview,
@@ -351,7 +381,7 @@ export function PermissionChecklist({
           <SearchInput
             className="erp-permission-checklist-search"
             aria-label="搜索功能或页面"
-            placeholder="搜功能或页面"
+            placeholder="功能或页面"
             searchHint="可搜索：功能名称、业务域、页面"
             allowClear
             submitOnClear
@@ -359,25 +389,39 @@ export function PermissionChecklist({
             onSearch={setSearch}
           />
           <div className="erp-permission-checklist-filter">
-            {filterOptions.map(([key, label]) => (
-              <label key={key}>
-                <Switch
-                  size="small"
-                  aria-label={label}
-                  checked={Boolean(filters[key])}
-                  onChange={(checked) =>
-                    setFilters({ ...filters, [key]: checked })
-                  }
-                />
-                <span>{label}</span>
-              </label>
+            {filterOptions.map(({ key, label, hint, help }) => (
+              <div className="erp-permission-filter-option" key={key}>
+                <label>
+                  <Switch
+                    size="small"
+                    aria-label={label}
+                    aria-description={hint}
+                    checked={Boolean(filters[key])}
+                    onChange={(checked) =>
+                      setFilters({ ...filters, [key]: checked })
+                    }
+                  />
+                  <span>
+                    {label}
+                    {hint && <span className="erp-permission-filter-hint">{hint}</span>}
+                  </span>
+                </label>
+                {help && (
+                  <SupplementalHelp
+                    label={label}
+                    content={help}
+                    placement="bottom"
+                    {...popoverProps(key)}
+                  />
+                )}
+              </div>
             ))}
           </div>
           <div className="erp-permission-capability-toolbar">
             <div className="erp-permission-capability-summary" role="status">
               <span>
-                <strong>{selected.size}</strong> / {permissionDetailMap.size}{' '}
-                项功能已选 · {groups.length} 个业务域
+                已选 <strong>{selected.size}</strong>/{permissionDetailMap.size}{' '}
+                项功能 · {groups.length} 个业务域
               </span>
               {filtered && (
                 <span>
@@ -422,9 +466,11 @@ export function PermissionChecklist({
               {!visibleGroups.length ? (
                 <Empty
                   description={
-                    filtered
-                      ? '没有匹配的功能，请调整搜索或筛选条件'
-                      : '暂无可配置功能'
+                    filters.changed && !changes.size
+                      ? '暂无未保存的功能变更。已保存的调整请到「系统操作记录」查看。'
+                      : filtered
+                        ? '没有匹配的功能，请调整搜索或筛选条件'
+                        : '暂无可配置功能'
                   }
                 />
               ) : objectMode ? (

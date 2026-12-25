@@ -140,11 +140,63 @@ func (f productionWIPQualityTestFixture) createWaitingBatch(
 	}
 }
 
+func TestProductionWIPQualityRetiredGatePreservesSnapshot(t *testing.T) {
+	f := openProductionWIPQualityTestFixture(t, "production_wip_retired_gate")
+	gates := []string{biz.ProductionWIPQualityGateFinishedGoods, "NEEDLE", biz.ProductionWIPQualityGateSampling, biz.ProductionWIPQualityGateCustomerAcceptance}
+	fixture := f.createWaitingBatch(t, "OLD", gates)
+	if _, err := createProductionWIPQualityGateDraft(f.ctx, f.client, fixture.batch.ID, "NEEDLE", false); !errors.Is(err, biz.ErrBadParam) {
+		t.Fatalf("retired gate draft: %v", err)
+	}
+	current := fixture.inspection
+	for _, gate := range []string{gates[0], gates[2], gates[3]} {
+		if current.GateCode == nil || *current.GateCode != gate {
+			t.Fatalf("expected %s, got %+v", gate, current)
+		}
+		if _, err := f.uc.SubmitQualityInspection(f.ctx, current.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.uc.PassQualityInspection(f.ctx, approximateQualityInspectionDecision(current.ID, biz.QualityInspectionResultPass)); err != nil {
+			t.Fatal(err)
+		}
+		if gate != gates[3] {
+			current = f.client.QualityInspection.Query().Where(qualityinspection.ProductionWipBatchID(fixture.batch.ID), qualityinspection.Status(biz.QualityInspectionStatusDraft)).OnlyX(f.ctx)
+		}
+	}
+	op := f.client.ProductionOrderOperation.GetX(f.ctx, fixture.operation.ID)
+	if len(op.RequiredQualityGates) != 4 || op.RequiredQualityGates[1] != "NEEDLE" || len(entProductionOrderOperationToBiz(op).RequiredQualityGates) != 3 {
+		t.Fatalf("invalid historical projection: %+v", op)
+	}
+	if f.client.ProductionWIPBatch.GetX(f.ctx, fixture.batch.ID).Status != biz.ProductionWIPStatusAccepted {
+		t.Fatal("all applicable gates passed but batch was not accepted")
+	}
+}
+
+func TestProductionWIPQualityHistoricalRejectionStillBlocksSampling(t *testing.T) {
+	f := openProductionWIPQualityTestFixture(t, "historical_gate_rejection")
+	fixture := f.createWaitingBatch(t, "OLD-REJECT", []string{biz.ProductionWIPQualityGateFinishedGoods, "NEEDLE", biz.ProductionWIPQualityGateSampling})
+	operation := fixture.operation
+	operation.RequiredQualityGates = effectiveProductionGates(operation)
+	finished := fixture.inspection
+	pass, reject := biz.QualityInspectionResultPass, biz.QualityInspectionResultReject
+	finished.Status, finished.Result = biz.QualityInspectionStatusPassed, &pass
+	old, sampling := *finished, *finished
+	retired, sample := "NEEDLE", biz.ProductionWIPQualityGateSampling
+	old.ID, old.GateCode, old.Status, old.Result = finished.ID+1, &retired, biz.QualityInspectionStatusRejected, &reject
+	sampling.ID, sampling.GateCode, sampling.Status, sampling.Result = finished.ID+2, &sample, biz.QualityInspectionStatusDraft, nil
+	rows := []*ent.QualityInspection{finished, &old, &sampling}
+	if _, _, err := currentProductionWIPQualityGate(fixture.batch, operation, rows, nil); err == nil {
+		t.Fatal("unresolved historical rejection must block progression")
+	}
+	old.Status, old.Result = biz.QualityInspectionStatusPassed, &pass
+	if index, id, err := currentProductionWIPQualityGate(fixture.batch, operation, rows, nil); err != nil || index != 1 || id != sampling.ID {
+		t.Fatalf("historical pass should preserve sampling: index=%d id=%d err=%v", index, id, err)
+	}
+}
+
 func TestProductionWIPQualityInspectionSequentialPassAndProjection(t *testing.T) {
 	f := openProductionWIPQualityTestFixture(t, "production_wip_quality_sequential")
 	gates := []string{
 		biz.ProductionWIPQualityGateFinishedGoods,
-		biz.ProductionWIPQualityGateNeedle,
 		biz.ProductionWIPQualityGateSampling,
 	}
 	fixture := f.createWaitingBatch(t, "SEQ", gates)
@@ -221,7 +273,7 @@ func TestProductionWIPQualityInspectionSequentialPassAndProjection(t *testing.T)
 
 func TestProductionWIPQualityInspectionRejectsUnapprovedConcession(t *testing.T) {
 	f := openProductionWIPQualityTestFixture(t, "production_wip_quality_concession")
-	fixture := f.createWaitingBatch(t, "CONCESSION", []string{biz.ProductionWIPQualityGateNeedle})
+	fixture := f.createWaitingBatch(t, "CONCESSION", []string{biz.ProductionWIPQualityGateSampling})
 	if _, err := f.uc.SubmitQualityInspection(f.ctx, fixture.inspection.ID); err != nil {
 		t.Fatalf("submit WIP gate: %v", err)
 	}
@@ -240,7 +292,7 @@ func TestProductionWIPQualityInspectionRejectsPersistedConcessionOnReadAndAdvanc
 	f := openProductionWIPQualityTestFixture(t, "production_wip_quality_persisted_concession")
 	fixture := f.createWaitingBatch(t, "DRIFT-CONCESSION", []string{
 		biz.ProductionWIPQualityGateFinishedGoods,
-		biz.ProductionWIPQualityGateNeedle,
+		biz.ProductionWIPQualityGateSampling,
 	})
 	inspectedAt := time.Date(2026, time.August, 13, 8, 0, 0, 0, time.UTC).Truncate(time.Microsecond)
 	if _, err := f.data.sqldb.ExecContext(
@@ -257,7 +309,7 @@ func TestProductionWIPQualityInspectionRejectsPersistedConcessionOnReadAndAdvanc
 		f.ctx,
 		f.client,
 		fixture.batch.ID,
-		biz.ProductionWIPQualityGateNeedle,
+		biz.ProductionWIPQualityGateSampling,
 		false,
 	)
 	if err != nil {
@@ -340,7 +392,6 @@ func TestProductionWIPQualityInspectionRejectsOutOfOrderGate(t *testing.T) {
 	f := openProductionWIPQualityTestFixture(t, "production_wip_quality_order")
 	fixture := f.createWaitingBatch(t, "ORDER", []string{
 		biz.ProductionWIPQualityGateFinishedGoods,
-		biz.ProductionWIPQualityGateNeedle,
 		biz.ProductionWIPQualityGateSampling,
 	})
 	later, err := createProductionWIPQualityGateDraft(
@@ -400,7 +451,7 @@ func TestProductionWIPQualityInspectionPostgresConcurrentDecision(t *testing.T) 
 
 func TestProductionWIPQualityInspectionRequiresEvidence(t *testing.T) {
 	f := openProductionWIPQualityTestFixture(t, "wip_required_evidence")
-	fixture := f.createWaitingBatch(t, "EVIDENCE", []string{biz.ProductionWIPQualityGateNeedle})
+	fixture := f.createWaitingBatch(t, "EVIDENCE", []string{biz.ProductionWIPQualityGateSampling})
 	if _, err := f.uc.SubmitQualityInspection(f.ctx, fixture.inspection.ID); err != nil {
 		t.Fatal(err)
 	}

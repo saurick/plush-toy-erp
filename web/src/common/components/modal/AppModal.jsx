@@ -5,17 +5,50 @@ import ScopedOverlayDialog, { useOverlayContainer } from '../overlay/ScopedOverl
 import { canRestoreOverlayFocus, OverlayDialogOpenContext, useOverlayScope } from '../overlay/OverlayScopeContext.mjs'
 import './app-modal.css'
 
-function ScopedModal({ getContainer, rootClassName, modalRender, afterOpenChange, focusTriggerAfterClose = true, ...props }) {
-  const scoped = useOverlayContainer(props.open, getContainer)
+function ScopedModal({ getContainer, rootClassName, modalRender, afterOpenChange, focusTriggerAfterClose = true, panelRef, ...props }) {
+  const scoped = useOverlayContainer(props.open, getContainer, props.forceRender)
   const trigger = React.useRef(null)
   const previous = React.useRef(false)
+  const [panelNode, setPanelNode] = React.useState(null)
   if (props.open && !previous.current && typeof document !== 'undefined') trigger.current = document.activeElement
   previous.current = props.open
+
+  const handleScopedPanelRef = React.useCallback((node) => {
+    setPanelNode(node || null)
+    if (typeof panelRef === 'function') panelRef(node)
+    else if (panelRef && typeof panelRef === 'object') panelRef.current = node
+  }, [panelRef])
+
+  // rc-dialog 仅在入场动效结束后聚焦内容；打开时尽早将焦点移入弹层，确保 Escape 在动效期间立即可用。
+  React.useEffect(() => {
+    if (!props.open || !panelNode || typeof document === 'undefined') return undefined
+    let frame = 0
+    let retried = false
+    const ensureDialogFocus = () => {
+      const wrap = panelNode.closest?.('.ant-modal-wrap')
+      if (!wrap || wrap.contains(document.activeElement)) return
+      if (wrap.style.display === 'none') {
+        if (!retried) {
+          retried = true
+          frame = globalThis.requestAnimationFrame?.(ensureDialogFocus) || 0
+        }
+        return
+      }
+      const focusTarget = panelNode.querySelector?.('[tabindex="0"]') || wrap
+      focusTarget.focus?.({ preventScroll: true })
+    }
+    ensureDialogFocus()
+    return () => {
+      if (frame) globalThis.cancelAnimationFrame?.(frame)
+    }
+  }, [props.open, panelNode])
+
   return (
     <OverlayDialogOpenContext.Provider value={props.open}>
       <Modal
         {...props}
         centered
+        panelRef={handleScopedPanelRef}
         rootClassName={['app-modal-viewport', rootClassName].filter(Boolean).join(' ')}
         getContainer={scoped.getContainer}
         focusTriggerAfterClose={scoped.scope ? false : focusTriggerAfterClose}

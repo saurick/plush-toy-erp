@@ -1,19 +1,11 @@
 import React from 'react'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 
 const REQUIREMENT_LABELS = {
   required: '必需',
   default: '默认',
   optional: '可选',
   conditional: '有条件',
-}
-
-function locateFromRow(event) {
-  if (event.defaultPrevented || event.target.closest('button, a[href], input, label, select, summary, textarea, [contenteditable]')) return
-  const row = event.currentTarget
-  const selection = row.ownerDocument.getSelection()
-  if (selection && !selection.isCollapsed && selection.containsNode(row, true)) return
-
-  row.querySelector('.erp-control-usage-locate')?.click()
 }
 
 export default function DevControlUsageTable({
@@ -50,27 +42,14 @@ export default function DevControlUsageTable({
               return (
                 <tr
                   key={item}
-                  data-row-action={canLocate ? true : undefined}
                   data-usage-selected={selected ? '' : undefined}
-                  onClick={canLocate ? locateFromRow : undefined}
+                  aria-current={canLocate ? selected : undefined}
+                  {...(canLocate && recordRowAction((trigger) => onLocate(target, trigger), {
+                    title: '定位样例',
+                    popup: Boolean(opensDialog),
+                  }))}
                 >
-                  <th scope="row" className="erp-control-usage-row-heading">
-                    {canLocate ? (
-                      <button
-                        type="button"
-                        className="erp-control-usage-locate"
-                        aria-haspopup={opensDialog ? 'dialog' : undefined}
-                        aria-current={opensDialog && selected ? 'true' : undefined}
-                        aria-pressed={opensDialog ? undefined : selected}
-                        onClick={(event) => {
-                          event.currentTarget.focus({ preventScroll: true })
-                          onLocate(target, event.currentTarget)
-                        }}
-                      >
-                        {item}
-                      </button>
-                    ) : item}
-                  </th>
+                  <th scope="row" className="erp-control-usage-row-heading">{item}</th>
                   <td>
                     <span className="erp-control-usage-kind" data-requirement={requirement}>
                       {REQUIREMENT_LABELS[requirement]}

@@ -37,15 +37,6 @@ function readObservatorySource() {
   ].join("\n");
 }
 
-function readFunctionSource(file, name) {
-  const source = read(file);
-  const start = source.indexOf(`function ${name}(`);
-  assert(start >= 0, `missing function ${name} in ${file}`);
-  const rest = source.slice(start);
-  const end = rest.search(/\n(?:export|function|const) /u);
-  return end < 0 ? rest : rest.slice(0, end);
-}
-
 test("dev flow state observatory: boundary documentation derives coverage instead of freezing counts", () => {
   const doc = read("docs/architecture/业务链与运行轨迹边界.md");
   assert.match(doc, /覆盖从当前目录派生/u);
@@ -113,21 +104,17 @@ test("dev flow state observatory: the complete role flow is primary and technica
   assert.match(page, /moduleValue\?\.DEV_FLOW_STATE_CATALOG/u);
   assert.deepEqual(
     [...shared.matchAll(/value:\s*'([^']+)'[\s\S]{0,100}?label:/gu)].map((match) => match[1]),
-    ["chain", "tracking", "workflow", "runtime", "processes", "facts", "states", "finance_records", "finance_rules"],
+    ["chain", "processes", "decisions", "facts", "states", "finance_records", "finance_rules"],
   );
   assert.doesNotMatch(read('web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx'), /value: 'rules', label:/u);
   assert.match(read('web/src/dev-workbench/config/devRoutes.mjs'), /route: DEV_BUSINESS_RULES_ROUTE,\s+label: '业务规则'/u);
   assert.match(shared, /label: '状态流转'/u);
-  assert.match(page, /!needsERP && taskId \? \(\s*<DevTaskNav[^>]*items=\{TRACKING_VIEWS\}/u);
-  assert.match(page, /const TRACKING_VIEWS = \['runtime', 'tracking', 'workflow'\]/u);
-  assert.match(page, /<WorkflowTaskEventEntries items=\{model.items\}/u);
   assert.match(page, /resolveDevFlowViewRoute/u);
   const explorer = DEV_WORKSPACE_TOOLS.find(({ key }) => key === "flow-explorer");
   assert.deepEqual(explorer.views.map(({ route, search }) => route + search), [
     "/__dev/flow-explorer",
   ]);
-  const lookup = explorer.subviews.find(({ label }) => label === "按单核对");
-  assert.equal(lookup.route + lookup.search, "/__dev/status-flows?view=tracking");
+  assert(!explorer.subviews.some(({ label }) => label === "按单核对"));
   const records = DEV_WORKSPACE_TOOLS.find(({ key }) => key === "business-rules").subviews.find(({ label }) => label === "财务记录");
   assert.equal(records.primaryLabel, "财务口径");
   assert.equal(records.route + records.search, "/__dev/business-rules?view=finance_records");
@@ -152,17 +139,10 @@ test("dev flow state observatory: the complete role flow is primary and technica
   assert.match(chainModel, /buildFulfillmentOverview\(flow\)/u, "the total flow groups the canonical source stages");
   assert.match(chain, /data-fulfillment-stage=\{step.stage\}/u, "each overview entry retains its canonical identity");
   assert.doesNotMatch(guide, /\bfunction\s+ExceptionGuide\s*\(|exception-position/u, "the separate exception main view is removed");
-  for (const copy of [
-    "Workflow 管“人”", "ProcessRuntime 管“路”", "Fact / Ledger 管“账”",
-    "状态机管“规则”", "业务链负责串起来", "基础资料提供标准",
-    "来源单据记录承诺", "但不代表库存、出货或财务结果已经发生",
-    "受控业务动作负责真正执行", "计算结果由正式来源和事实派生",
-    "权限、客户配置与审计贯穿全部视图", "不单独构成业务链",
-  ]) assert(page.includes(copy), `missing domain boundary: ${copy}`);
   assert.match(page, /buildBusinessChainSelectOptions\(catalog\)/u);
   assert.match(page, /data-selected-chain-node/u);
   assert.match(page, /data-business-chain-overview/u);
-  assert.match(page, /<h3>查询边界与开发者信息<\/h3>/u);
+  assert.doesNotMatch(page, /(?:aria-label|title)="搜索定义"|概念与数据边界|data-memory-layer/u);
 });
 
 test("dev flow state observatory: business chains, facts, and states retain their registered groups", () => {
@@ -193,7 +173,10 @@ test("dev flow state observatory: business chains, facts, and states retain thei
   assert.match(page, /buildFactDefinitionSelectOptions\(scopedCatalog\)/u);
   assert.match(page, /buildStateDefinitionSelectOptions\(scopedCatalog\)/u);
   assert.match(page, /buildProcessDefinitionSelectOptions\(scopedCatalog\)/u);
-  assert.match(page, /optionRender=\{renderDefinitionSelectOption\}/u);
+  const selector = read("web/src/dev-workbench/components/flow-state/DefinitionSelect.jsx");
+  assert.match(selector, /<ChoicePopover\s+kind="definition"/u);
+  assert.match(selector, /<FilterChipGroup\s+key=\{group\.key\}\s+label=\{group\.label\}/u);
+  assert.match(selector, /options=\{group\.options\.map\(\(\{ value, businessLabel \}\) => \(\{ value, label: businessLabel \}\)\)\}/u);
   assert.match(page, /groups=\{definitionOptions\}/u);
   assert.match(page, /filterDefinitionSelectOptions\(groups, keyword, scopeKey\)/u);
 });
@@ -204,8 +187,6 @@ test("dev flow state observatory: English anchors stay paired with the concept l
 
   for (const [label, englishLabel] of [
     ["业务结构", "Business Chain"],
-    ["协同记录", "Workflow / Task"],
-    ["流程轨迹", "ProcessRuntime"],
     ["事实规则", "Fact / Ledger"],
     ["状态流转", "State Machine"],
   ]) {
@@ -217,78 +198,6 @@ test("dev flow state observatory: English anchors stay paired with the concept l
   assert.match(taskNav, /item\.englishLabel/u);
   assert.match(taskNav, /erp-dev-task-nav__english-label/u);
   assert.match(taskNav, /lang="en"/u);
-});
-
-test("dev flow state observatory: pasted business text search is local, grouped, and IME-safe", () => {
-  const page = readObservatorySource();
-  const helper = read(
-    "web/src/dev-workbench/pages/devFlowDefinitionSearch.mjs",
-  );
-  const rootPage = read(
-    "web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx",
-  );
-  const search = readFunctionSource(
-    "web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx",
-    "DefinitionSearch",
-  );
-  assert.match(rootPage, /useState\(false\)/u);
-  assert.match(
-    rootPage,
-    /<Button\s+aria-label="搜索定义"[\s\S]{0,220}?onClick=\{\(\) => setDefinitionSearchOpen\(true\)\}\s*>\s*\{compactMapTools \? null : '搜索定义'\}/u,
-  );
-  assert.match(rootPage, /icon=\{compactMapTools \? <FileSearchOutlined \/> : undefined\}/u);
-  assert.match(rootPage, /<Drawer\s+title="搜索定义"[^>]*open=\{definitionSearchOpen\}/u);
-
-  for (const group of [
-    "label: '业务链'",
-    "label: 'Workflow'",
-    "label: 'ProcessRuntime'",
-    "label: '状态与流转规则'",
-    "label: 'Fact / Ledger'",
-  ]) {
-    assert(helper.includes(group), `missing grouped result: ${group}`);
-  }
-  assert.match(
-    search,
-    /<strong>\{item\.label\}<\/strong>[\s\S]{0,220}?<code>\{item\.key\}<\/code>/u,
-  );
-  assert.match(search, /跨视图查定义/u);
-
-
-
-  assert.match(search, /placeholder="搜业务定义"/u);
-  assert.match(
-    search,
-    /这个框查目录定义，不查具体任务、运行实例或真实业务记录/u,
-  );
-  assert.match(search, /点击示例会直接带入并搜索/u);
-  assert.match(search, /去查真实任务/u);
-  assert.match(search, /const keyword = searchKeyword/u);
-  assert.match(
-    search,
-    /clearSearch\(\)[\s\S]{0,100}?onOpenTaskLookup\(keyword\)/u,
-  );
-  assert.match(search, /没有匹配定义/u);
-  assert.match(search, /onSearch=\{\(value\) => setSearchKeyword\(value\)\}/u);
-  assert.doesNotMatch(search, /onCompositionStart|onCompositionEnd|onChange=/u);
-  assert.match(search, /erp-dev-flow-search-results/u);
-  assert.doesNotMatch(search, /setSearchParams|QUERY_KEYS\.search/u);
-  assert.match(helper, /normalizedValue\.includes\(normalizedTerm\)/u);
-  assert.match(
-    helper,
-    /allowEmbedded[\s\S]{0,120}?normalizedTerm\.includes\(normalizedValue\)/u,
-  );
-  assert.match(helper, /processDefinitionKeys/u);
-  assert.match(helper, /flow\.states/u);
-  assert.match(helper, /definition\.sourceDocument/u);
-  assert.match(page, /onOpenTaskLookup=\{\(keyword\) => \{\s*setDefinitionSearchOpen\(false\)[\s\S]{0,180}clearTask\(cleanText\(keyword\)\)[\s\S]{0,100}setTaskDraft\(cleanText\(keyword\)\)\s*openView\('tracking'\)/u);
-  assert.match(
-    page,
-    /const openGlobalDefinitionView = \(nextView, patch = \{\}\) =>[\s\S]{0,180}?\[QUERY_KEYS\.chain\]: null,[\s\S]{0,80}?\[QUERY_KEYS\.node\]: null/u,
-  );
-  assert.match(page, /openGlobalDefinitionView\('processes'/u);
-  assert.match(page, /openGlobalDefinitionView\('facts'/u);
-  assert.match(page, /openGlobalDefinitionView\('states'/u);
 });
 
 test("dev flow state observatory: deep links clear stale selections, fail closed for invalid values, and keep chain return context", () => {
@@ -304,6 +213,9 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
     "rule_action",
     "process",
     "process_node",
+    "decision",
+    "decision_domain",
+    "decision_search",
     "fact",
     "finance_fact_id",
     "finance_rule",
@@ -311,9 +223,7 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
     "finance_step",
     "finance_stage",
     "finance_change",
-    "task_id",
-    "task_filter",
-    "task_stage",
+    "finance_balance",
     "flow_role",
     "flow_object",
     "flow_permission",
@@ -321,7 +231,6 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
     "flow_stage",
     "flow_substep",
     "flow_tab",
-    "flow_port_node",
     "flow_exception",
     "flow_decision",
     "flow_exception_step",
@@ -346,7 +255,6 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
   assert.match(page, /状态对象不属于所选业务链/u);
   assert.match(page, /流程定义不属于所选业务链/u);
   assert.match(page, /Fact 不属于所选业务链/u);
-  assert.match(page, /task_id 必须是大于 0 的整数/u);
   assert.match(page, /无效或过期深链接，已按 fail closed 停止加载/u);
   assert.match(page, /业务总图不接受单链节点参数/u);
   assert.match(page, /视图不接受参数/u);
@@ -416,103 +324,17 @@ test("dev flow state observatory: customer review print is generated from the sh
   assert.doesNotMatch(`${model}\n${printView}`, /yoyoosun|永绅/iu);
 });
 
-test("dev flow state observatory: task selection stays in the URL and uses one shared finder", () => {
-  const page = read("web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx");
-  const workflow = readFunctionSource("web/src/dev-workbench/components/flow-state/WorkflowView.jsx", "WorkflowView");
-  const runtime = readFunctionSource("web/src/dev-workbench/components/flow-state/RuntimeView.jsx", "RuntimeView");
-  assert.match(page, /const taskId = cleanText\(activeSearchParams\.get\(QUERY_KEYS\.taskId\)\)/u);
-  assert.match(page, /updateParams\(\{\s*\[QUERY_KEYS\.taskId\]: String\(nextTaskId\)/u);
-  assert.match(page, /const clearTask =[\s\S]+?\[QUERY_KEYS\.taskId\]: null,\s*\[QUERY_KEYS\.taskFilter\]: null,\s*\[QUERY_KEYS\.taskGroup\]: null/u);
-  assert.equal((page.match(/<TaskFinder\b/gu) || []).length, 1);
-  assert.match(page, /selectTask\(id, task, 'runtime'\)/u);
-  assert.match(page, /<BusinessChainInstanceView\s+taskId=\{taskId\}/u);
-  assert.doesNotMatch(workflow, /<TaskFinder/u);
-  assert.doesNotMatch(runtime, /<TaskFinder/u);
-});
-
-test("dev flow state observatory: task-name lookup and unlinked runtime boundary remain exact", () => {
-  const page = readObservatorySource();
-  const helper = read("web/src/dev-workbench/pages/devFlowStateTaskLookup.mjs");
-  const taskFinder = readFunctionSource(
-    "web/src/dev-workbench/components/flow-state/FlowTaskContext.jsx",
-    "TaskFinder",
-  );
-  assert.match(taskFinder, /placeholder="搜单号或任务"/u);
-
-  for (const copy of [
-    "定位业务",
-    "查询当前账号可见任务；数字任务 ID 可用于开发排障",
-    "名称可能重复",
-    "已找到任务，但它没有正式流程轨迹",
-    "未关联正式 ProcessRuntime",
-  ]) {
-    assert(page.includes(copy), `missing task lookup copy: ${copy}`);
+test("业务地图和规则页面不接受任务查询，也不发起任务读取", () => {
+  const root = read("web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx");
+  assert.doesNotMatch(root, /workflowReadApi|TaskFinder|taskId|taskScoped|按单核对/u);
+  assert.doesNotMatch(readObservatorySource(), /按单核对|搜单号或任务|继续上次核对/u);
+  for (const key of ["task_id", "task_filter", "task_stage"]) {
+    assert(!Object.values(DEV_FLOW_STATE_QUERY_KEYS).includes(key));
   }
-  assert.match(page, /结果不完整时不会自动选择/u);
-  assert.match(
-    page,
-    /listWorkflowTasks\(query,\s*\{ signal: controller\.signal \}\)/u,
-  );
-  assert.match(page, /listWorkflowTaskEvents\(Number\(taskId\)/u);
-  assert(
-    page.includes(
-      "getWorkflowTaskProcessContext(Number(taskId), { signal: controller.signal })",
-    ),
-  );
-  assert.match(
-    page,
-    /association ===[\s\n]*DEV_FLOW_STATE_TASK_RUNTIME_ASSOCIATION\.UNLINKED[\s\S]{0,260}?return undefined/u,
-  );
-  assert.match(
-    page,
-    /isDevFlowStateTaskUnlinkedRuntimeError\(error\)[\s\S]{0,220}?status: 'unlinked'/u,
-  );
-  assert.match(page, /function RuntimeUnlinkedTaskBoundary/u);
-  assert.match(
-    page,
-    /data-task-runtime-boundary="unlinked"/u,
-  );
-  assert.match(
-    helper,
-    /DEV_FLOW_STATE_TASK_RUNTIME_ASSOCIATION[\s\S]{0,340}?UNKNOWN:[\s\S]{0,120}?LINKED:[\s\S]{0,120}?UNLINKED:[\s\S]{0,120}?INVALID:/u,
-  );
-  assert.match(
-    helper,
-    /\[task\.task_name, task\.task_code, task\.source_no\]/u,
-  );
-  assert.match(
-    helper,
-    /cleanText\(error\?\.message\) === '当前任务未关联正式流程'/u,
-  );
-  assert.doesNotMatch(
-    page,
-    /尚未查询运行数据。可按任务名称、任务编号、来源单号或 task_id/u,
-  );
 });
 
 test("dev flow state observatory: Runtime completion never promotes Workflow or Fact completion", () => {
   const page = readObservatorySource();
-  const chain = readFunctionSource(
-    "web/src/dev-workbench/components/flow-state/BusinessChainViews.jsx",
-    "BusinessChainView",
-  );
-  const overview = readFunctionSource(
-    "web/src/dev-workbench/components/flow-state/BusinessChainViews.jsx",
-    "BusinessChainOverviewView",
-  );
-
-  assert.match(chain, /item\.processKeys\.includes\(runtimeProcessKey\)/u);
-  assert.match(chain, /runtimeKey=\{currentRuntimeNode\?\.key\}/u);
-  assert(read('web/src/common/components/diagram/mermaidGraph.mjs').includes("'runtime-current': node.key === runtimeKey"), 'Mermaid runtime highlight is limited to the exact current node');
-  assert.match(overview, /当前实例所属链：\{matchingChain\.label\}/u);
-  assert.match(overview, /总图最多只高亮这笔任务所属的一条业务链/u);
-  assert.match(overview, /只证明定位到所属链；尚未证明上下游完成/u);
-  assert.doesNotMatch(
-    chain,
-    /node\.machineKeys\.includes\(runtimeProcessKey\)/u,
-  );
-  assert.match(page, /流程节点完成不代表库存、出货或财务结果已生效/u);
-  assert.match(page, /尚未证明业务事实已落账/u);
   assert.match(page, /流程走完不代表业务事实已经生效/u);
   assert.match(read("docs/architecture/业务链与运行轨迹边界.md"), /Workflow task done 不等于 Fact posted/u);
   assert.match(page, /data-selected-fact/u);
@@ -548,25 +370,18 @@ test("dev flow state observatory: state rules explain exceptional paths without 
   const rejected = diagram.edges.find(({ key }) => key === "PENDING->REJECTED");
   assert.equal(approved?.branch, false);
   assert.equal(rejected?.branch, true);
+  assert.equal(rejected?.connectionKind, "exception");
   assert(diagram.chart.includes(` ${approved.id}@-->`));
-  assert(diagram.chart.includes(` ${rejected.id}@-.->`));
+  assert(diagram.chart.includes(` ${rejected.id}@-->`));
+  assert(diagram.chart.includes(`  class ${rejected.id} diagramWarningWire`));
 });
 
 test("dev flow state observatory: evidence is directly readable and no risky business write is imported", () => {
   const page = readObservatorySource();
-  const helper = read("web/src/dev-workbench/pages/devFlowStateTaskLookup.mjs");
   const businessChains = read(
     "web/src/dev-workbench/config/devBusinessChainCatalog.mjs",
   );
   const facts = read("web/src/dev-workbench/config/devFactLedgerCatalog.mjs");
-
-  assert.match(page, /function FlowEvidence/u);
-  assert.match(page, /<section[^>]*data-flow-evidence/u);
-  const flowEvidence = readFunctionSource(
-    "web/src/dev-workbench/components/flow-state/FlowStateShared.jsx",
-    "FlowEvidence",
-  );
-  assert.doesNotMatch(flowEvidence, /<(?:details|summary)\b/u);
 
   const forbiddenMutationBinding =
     /\b(?:create|update|delete|complete|approve|reject|post|reverse|cancel)(?:WorkflowTask|Fact|Ledger|Payment|Inventory|Shipment|Process)\b/u;
@@ -575,7 +390,6 @@ test("dev flow state observatory: evidence is directly readable and no risky bus
     /\b(?:INSERT\s+INTO|UPDATE\s+[a-z_][\w.]*\s+SET|DELETE\s+FROM)\b/iu;
   for (const [name, source] of [
     ["page", page],
-    ["task helper", helper],
     ["business chain catalog", businessChains],
     ["fact catalog", facts],
   ]) {

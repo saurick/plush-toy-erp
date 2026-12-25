@@ -6,7 +6,7 @@ import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mj
 test('侧面板在当前区域内无蒙层展开，多层返回保留前一层输入且解除来源锁定', async (t) => {
   const ui = await createReactTestHarness(t)
   const { default: SidePanelLayout } = await import('./SidePanelLayout.jsx')
-  const { default: Panel } = await import('../drawer/AppDrawer.jsx')
+  const { default: Panel } = await import('./AppPanel.jsx')
   const render = (open, review) => ui.render(h(
     SidePanelLayout,
     null,
@@ -22,7 +22,7 @@ test('侧面板在当前区域内无蒙层展开，多层返回保留前一层�
   await render(true, false)
   assert.equal(target.hidden, false)
   assert.equal(source.hasAttribute('inert'), true)
-  assert.equal(document.querySelector('.ant-drawer-mask'), null)
+  assert.equal(document.querySelector('.ant-drawer, .ant-modal, .ant-drawer-mask'), null)
   const draft = target.querySelector('input')
   draft.value = '保留本次核对'
   await render(true, true)
@@ -42,7 +42,7 @@ test('侧面板在当前区域内无蒙层展开，多层返回保留前一层�
 test('同一工作区按用途和内容宽度恢复偏好，内外层互不覆盖且保留草稿', async (t) => {
   const ui = await createReactTestHarness(t)
   const { default: SidePanelLayout } = await import('./SidePanelLayout.jsx')
-  const { default: Panel } = await import('../drawer/AppDrawer.jsx')
+  const { default: Panel } = await import('./AppPanel.jsx')
   const storageKey = 'test.panels'
   window.localStorage.setItem(storageKey, '360')
   const task = { purpose: 'task', min: 480, initialRatio: 0.45 }
@@ -110,4 +110,45 @@ test('同一工作区按用途和内容宽度恢复偏好，内外层互不覆�
   assert.equal(width(), 779)
   assert.equal(input === ui.container.querySelector('[aria-label="草稿"]'), true)
   assert.equal(input.value, '待保存')
+})
+
+test('切换到关联详情时保留草稿，返回后只响应冒泡到当前面板的 Escape', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: SidePanelLayout } = await import('./SidePanelLayout.jsx')
+  const { default: AppPanel } = await import('./AppPanel.jsx')
+  const changes = []
+  let closes = 0
+  const render = (covered, busy = false) => ui.render(h(
+    SidePanelLayout,
+    null,
+    h(AppPanel, {
+      open: !covered,
+      destroyOnHidden: !covered,
+      title: '进度',
+      onClose: () => { closes += 1 },
+      keyboard: !busy,
+      afterOpenChange: (visible) => changes.push(visible),
+    }, h('input', { 'aria-label': '备注' })),
+    h(AppPanel, { open: covered, title: '关联任务', destroyOnHidden: true }, '内容'),
+  ))
+  await render(false)
+  const draft = ui.container.querySelector('input')
+  draft.value = '本次填写'
+  await render(true)
+  await render(false, true)
+  assert.equal(draft === ui.container.querySelector('input'), true)
+  assert.equal(draft.value, '本次填写')
+  const escape = () => ui.act(() => draft.dispatchEvent(new window.KeyboardEvent('keydown', {
+    key: 'Escape', bubbles: true, cancelable: true,
+  })))
+  await escape()
+  assert.equal(closes, 0)
+  await render(false)
+  draft.addEventListener('keydown', (event) => event.stopPropagation(), { once: true })
+  await escape()
+  assert.equal(closes, 0)
+  draft.addEventListener('keydown', (event) => event.preventDefault(), { once: true })
+  await escape()
+  assert.equal(closes, 1)
+  assert.deepEqual(changes, [true, false, true])
 })

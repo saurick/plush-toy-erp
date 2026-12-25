@@ -9,7 +9,7 @@ const panel = readFileSync(
 
 test('environment evidence distinguishes target facts from workbench history', () => {
   assert.match(panel, /环境与验收事实/u)
-  assert.match(panel, /最近工作台操作/u)
+  assert.match(panel, /最近控制台操作/u)
   assert.match(panel, /最严重阻断/u)
   assert.match(panel, /最后核对/u)
   assert.match(panel, /buildDevDeliveryOperationOverview/u)

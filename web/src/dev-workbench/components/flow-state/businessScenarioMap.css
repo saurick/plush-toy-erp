@@ -41,7 +41,7 @@
 .erp-scene h3 { font-size: 16px; }
 
 .erp-scene__summary > span,
-.erp-scene__heading span,
+.erp-scene__heading > span,
 .erp-scene__footer > span,
 .erp-scene__detail p {
   color: var(--erp-text-muted);
@@ -60,14 +60,11 @@
   background-color: var(--erp-surface-bg);
 }
 
-.erp-scene__tools {
+.erp-scene__header {
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-}
-
-.erp-scene__tools .erp-flow-explorer__toolbar > .erp-workbench-toolbar__controls {
-  display: contents;
+  background: var(--erp-page-bg);
 }
 
 .erp-scene__step-picker {
@@ -75,16 +72,8 @@
   max-width: 280px;
 }
 
-.erp-scene__step-notes { min-width: 0; }
-.erp-scene__step-notes > summary {
-  width: fit-content;
-  padding-block: 4px;
-  color: var(--erp-primary-strong);
-  cursor: pointer;
-}
-
-.erp-scene__step-notes > .erp-scene__summary { margin-block: 4px; }
-.erp-scene__note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.erp-scene__lookup { padding-block-start: 16px; gap: var(--erp-page-gap); }
+.erp-scene__lookup > * { flex-shrink: 0; }
 
 .erp-scene__drawing {
   min-width: 0;
@@ -149,8 +138,8 @@
 }
 
 .erp-scene__wires [data-active] { stroke-width: 2.5; }
-.erp-scene__wires rect { stroke: currentColor; fill: var(--erp-surface-bg); }
-.erp-scene__wires text { font-size: 13px; fill: currentColor; }
+.erp-scene__wires rect { stroke: currentColor; fill: var(--erp-wire-bg, var(--erp-surface-bg)); }
+.erp-scene__wires text { font-size: 13px; fill: var(--erp-wire-text, currentColor); }
 .erp-scene__label-leader { stroke: currentColor; }
 
 .erp-scene__wire-captions {
@@ -206,6 +195,14 @@
 
 .erp-scene__hint { text-wrap: balance; color: var(--erp-text-muted); font-size: 13px; }
 .erp-scene__stage-icon { color: var(--erp-primary-strong); }
+.erp-scene__route .erp-scene__stage {
+  justify-items: center;
+  border: 1.5px solid var(--erp-text-muted);
+  border-radius: 9px;
+  text-align: center;
+  padding: 8px 6px 5px;
+  grid-template-rows: auto 1fr auto;
+}
 .erp-scene__route [data-side="above"] { --scene-side: 1; }
 .erp-scene__route [data-side="main"] { --scene-side: 2; }
 .erp-scene__route [data-side="below"] { --scene-side: 3; }
@@ -215,11 +212,17 @@
   background: color-mix(in srgb, var(--erp-warning-text) 4%, var(--erp-surface-bg));
   min-height: 60px;
   padding-block: 7px;
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--erp-warning-text) 52%, var(--erp-border));
+  border-color: var(--erp-text-muted);
 }
 
-.erp-scene__stage:not([data-side="main"]) .erp-scene__stage-icon { color: var(--erp-warning-text); }
+.erp-scene__subprocess {
+  display: grid;
+  place-content: center;
+  inline-size: 15px;
+  block-size: 15px;
+  border: 1.5px solid currentColor;
+  font: 600 15px/1 sans-serif;
+}
 .erp-scene__route [data-source]:not([data-destination]) { border-color: var(--erp-warning-text); }
 .erp-scene__route [data-destination] { border-color: var(--erp-visual-success-text); }
 
@@ -340,7 +343,7 @@
 .erp-scene__quantities .erp-scene__pick > span { display: block; margin-block: 3px; color: var(--erp-text); }
 .erp-scene__lanes button { display: block; width: 100%; background: var(--erp-surface-bg-soft); }
 .erp-scene__lanes button[data-branch="true"] { color: var(--erp-warning-text); }
-.erp-scene__model { table-layout: fixed; min-width: 640px; overflow-wrap: anywhere; }
+.erp-scene__model { table-layout: fixed; min-width: 580px; overflow-wrap: anywhere; }
 .erp-scene__step-stage { width: 14%; }
 .erp-scene__step-input { width: 30%; }
 .erp-scene__step-action { width: 23%; }
@@ -348,9 +351,7 @@
 .erp-scene__model :is(td, th) { padding: 7px 10px; }
 .erp-scene__model td:last-child { color: var(--erp-text-muted); }
 .erp-scene__object .erp-scene__pick { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
-.erp-scene__model .erp-scene__pick { max-width: 100%; border-color: var(--erp-border); background: var(--erp-surface-bg); }
 .erp-scene__lanes button + button { margin-top: 4px; }
-.erp-scene__model [data-active="true"] .erp-scene__pick { border-color: var(--erp-primary); }
 .erp-scene__object .erp-scene__pick span { color: var(--erp-text-muted); }
 .erp-scene__list button[aria-pressed="true"] > span { background: var(--erp-primary); color: var(--erp-on-accent); }
 
@@ -377,7 +378,7 @@
 }
 
 @container business-scene (max-width: 700px) {
-  .erp-scene__tools:not([data-step-tools]) { position: static; }
+  .erp-scene__header { position: static; }
   .erp-scene__list button { min-height: 44px; }
 }
 

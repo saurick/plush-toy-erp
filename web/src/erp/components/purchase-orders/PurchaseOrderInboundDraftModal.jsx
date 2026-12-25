@@ -39,9 +39,33 @@ import {
 } from '../../utils/numeric20Scale6.mjs'
 import './purchaseOrderArrival.css'
 import BusinessForm from '../business-list/BusinessForm.jsx'
+import BusinessLineFields from '../business-list/BusinessLineFields.jsx'
 import BusinessLineEditor from '../business-list/BusinessLineEditor.jsx'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 import { focusBusinessFormField } from '../../utils/businessFormSections.mjs'
+
+function ArrivalCount({ form }) {
+  const count = Form.useWatch((draft) => draft.arrival_items?.filter(arrivalItemHasInput).length, form)
+  return count ? `本次填写 ${count} 条到货记录` : '请填写本次实际收到的数量'
+}
+
+function ArrivalTotal({ row, fields }) {
+  return (
+    <Form.Item
+      noStyle
+      shouldUpdate={(before, after) => fields.some(({ name }) =>
+      before.arrival_items?.[name]?.quantity !== after.arrival_items?.[name]?.quantity
+    )}
+    >
+      {({ getFieldValue }) => {
+        const quantities = fields.map(({ name }) => getFieldValue(['arrival_items', name, 'quantity']))
+        return quantities.some((value) => normalizePositiveNumeric20Scale6(value))
+          ? `${formatNumeric20Scale6Summary(sumNumeric20Scale6Values(quantities))} ${row.unit}`
+          : '待填写'
+      }}
+    </Form.Item>
+  )
+}
 
 function ArrivalRecord({
   field,
@@ -207,10 +231,17 @@ export default function PurchaseOrderInboundDraftModal({
   onRetry,
 }) {
   const modal = useModal()
-  const values = Form.useWatch('arrival_items', form) || []
+  const sourceIDs = Form.useWatch((draft) =>
+    draft.arrival_items?.map((item) => Number(item?.purchase_order_item_id)), form
+  ) || []
+  const indexesBySource = new Map()
+  sourceIDs.forEach((id, index) => {
+    if (!indexesBySource.has(id)) indexesBySource.set(id, [])
+    indexesBySource.get(id).push(index)
+  })
   const disclosureGroups = (rows || []).map((row) => ({
     id: String(row.key),
-    indexes: values.flatMap((item, index) => Number(item?.purchase_order_item_id) === Number(row.key) ? [index] : []),
+    indexes: indexesBySource.get(Number(row.key)) || [],
   })).filter((group) => group.indexes.length > 0)
   const disclosure = useBusinessLineItemGroups({ form, groups: disclosureGroups, name: 'arrival_items' })
   const [dirty, setDirty] = useState(false)
@@ -224,7 +255,6 @@ export default function PurchaseOrderInboundDraftModal({
   const disabled = loading || !!loadError || !referenceDataReady || submitting
   const sectionNavigation = !mobileTask && rows.filter((row) => row.canGenerate).length > 1
   const showGroupControls = !loading && !loadError && hasRemaining && disclosureGroups.length > 1
-  const enteredCount = values.filter(arrivalItemHasInput).length
 
   useEffect(() => {
     if (open) {
@@ -235,7 +265,7 @@ export default function PurchaseOrderInboundDraftModal({
   }, [open])
 
   useEffect(() => {
-    if (!open || disabled || !values.length || initialFocusRef.current) {
+    if (!open || disabled || !sourceIDs.length || initialFocusRef.current) {
       return undefined
     }
     const timer = window.setTimeout(() => {
@@ -247,7 +277,7 @@ export default function PurchaseOrderInboundDraftModal({
       }))
     }, 200)
     return () => window.clearTimeout(timer)
-  }, [disabled, form, open, values.length])
+  }, [disabled, form, open, sourceIDs.length])
 
   const focusQuantity = (index, { highlight = false } = {}) => {
     window.requestAnimationFrame(async () => {
@@ -303,9 +333,9 @@ export default function PurchaseOrderInboundDraftModal({
   }
   const handleSave = async () => {
     if (disabled || !hasRemaining) return
-    if (!enteredCount) {
+    if (!form.getFieldValue('arrival_items')?.some(arrivalItemHasInput)) {
       setEmptyError(true)
-      focusQuantity(values.length ? 0 : -1)
+      focusQuantity(sourceIDs.length ? 0 : -1)
       return
     }
     let errors
@@ -344,9 +374,7 @@ export default function PurchaseOrderInboundDraftModal({
       footer={
         <div className="erp-purchase-arrival__footer">
           <span className="erp-purchase-arrival__footer-summary" role="status">
-            {enteredCount
-              ? `本次填写 ${enteredCount} 条到货记录`
-              : '请填写本次实际收到的数量'}
+            <ArrivalCount form={form} />
           </span>
           <div className="erp-purchase-arrival__footer-actions">
             <Button disabled={submitting} onClick={handleCancel}>
@@ -449,11 +477,7 @@ export default function PurchaseOrderInboundDraftModal({
                   {(fields, { add, remove }) => {
                     const groups = rows.map((row) => ({
                       row,
-                      fields: fields.filter(
-                        (field) =>
-                          Number(values[field.name]?.purchase_order_item_id) ===
-                          Number(row.key)
-                      ),
+                      fields: (indexesBySource.get(Number(row.key)) || []).map((index) => fields[index]).filter(Boolean),
                     }))
                     const missing = groups.filter(
                       (group) => group.row.canGenerate && !group.fields.length
@@ -495,11 +519,6 @@ export default function PurchaseOrderInboundDraftModal({
                         {groups
                           .filter((group) => group.fields.length)
                           .map(({ row, fields: materialFields }) => {
-                            const total = sumNumeric20Scale6Values(
-                              materialFields.map(
-                                (field) => values[field.name]?.quantity
-                              )
-                            )
                             const lastField =
                               materialFields[materialFields.length - 1]
                             return (
@@ -530,13 +549,7 @@ export default function PurchaseOrderInboundDraftModal({
                                       </span>
                                       <strong>
                                         本次实点{' '}
-                                        {materialFields.some((field) =>
-                                          normalizePositiveNumeric20Scale6(
-                                            values[field.name]?.quantity
-                                          )
-                                        )
-                                          ? `${formatNumeric20Scale6Summary(total)} ${row.unit}`
-                                          : '待填写'}
+                                        <ArrivalTotal fields={materialFields} row={row} />
                                       </strong>
                                     </div>
                                     <Button
@@ -546,7 +559,7 @@ export default function PurchaseOrderInboundDraftModal({
                                       onClick={() =>
                                       addRecord(
                                         row,
-                                        values[lastField.name]?.warehouse_id,
+                                        form.getFieldValue(['arrival_items', lastField.name, 'warehouse_id']),
                                         lastField.name + 1
                                       )
                                     }
@@ -578,22 +591,25 @@ export default function PurchaseOrderInboundDraftModal({
                                   ]}
                                   >
                                     {materialFields.map((field) => (
-                                      <ArrivalRecord
-                                        key={field.key}
-                                        field={field}
-                                        item={values[field.name] || {}}
-                                        row={row}
-                                        quantityUnitOptions={quantityUnitOptions}
-                                        form={form}
-                                        disabled={disabled}
-                                        onRemove={() => {
-                                        remove(field.name)
-                                        markChanged()
-                                        focusQuantity(
-                                          Math.min(field.name, fields.length - 2)
-                                        )
-                                      }}
-                                      />
+                                      <BusinessLineFields key={field.key} name="arrival_items" index={field.name}>
+                                        {(item) => (
+                                          <ArrivalRecord
+                                            field={field}
+                                            item={item}
+                                            row={row}
+                                            quantityUnitOptions={quantityUnitOptions}
+                                            form={form}
+                                            disabled={disabled}
+                                            onRemove={() => {
+                                            remove(field.name)
+                                            markChanged()
+                                            focusQuantity(
+                                              Math.min(field.name, fields.length - 2)
+                                            )
+                                          }}
+                                          />
+                                        )}
+                                      </BusinessLineFields>
                                   ))}
                                   </BusinessCompactFieldTable>
                                 </div>

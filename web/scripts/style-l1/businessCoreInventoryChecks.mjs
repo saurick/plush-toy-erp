@@ -73,7 +73,7 @@ export async function verifyBusinessCoreInventory(page, deps) {
       1
     )
   }
-  for (const name of ['存货', '产品规格', '仓库', '批次']) {
+  for (const name of ['存货', '产品规格（SKU）', '仓库', '批次']) {
     assert.equal(
       await page.getByRole('combobox', { name, exact: true }).count(),
       1
@@ -81,7 +81,7 @@ export async function verifyBusinessCoreInventory(page, deps) {
   }
 
   const inventorySKUFilter = inventoryFilterControls.filter({
-    has: page.getByRole('combobox', { name: '产品规格', exact: true }),
+    has: page.getByRole('combobox', { name: '产品规格（SKU）', exact: true }),
   })
 
   assert.equal(
@@ -340,7 +340,7 @@ export async function verifyBusinessCoreInventory(page, deps) {
     scenarioName: 'business-standard-inventory-lots',
   })
 
-  await selectWarehouseView(page, '库存变动记录')
+  await selectWarehouseView(page, '库存变动记录（库存流水）')
 
   await expectText(page, '撤销调整')
 

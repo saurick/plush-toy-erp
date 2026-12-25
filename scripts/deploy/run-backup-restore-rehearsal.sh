@@ -27,6 +27,7 @@ print_help() {
     '  7. 如提供 --evidence-dir，只复制上述脱敏 artifact 到 release evidence 目录；dump 仍留在 output/。' \
     '' \
     '边界:' \
+    '  - 默认删除本次恢复容器及匿名卷并核对结果。--keep-container 保留 PostgreSQL 容器及数据供人工检查。' \
     '  - 不读取、不提交真实 .env。' \
     '  - 不把 dump、secret、完整 DSN 或客户 raw rows 写入 git。' \
     '  - 默认 SOURCE_POSTGRES_DSN 必须使用只读 erp_backup；恢复和 migration 由隔离库管理员 / erp_migrator 完成。' \
@@ -381,6 +382,10 @@ container_name="plush-${customer}-restore-${backup_id//[^A-Za-z0-9]/-}"
 restore_pass="restore-$(date +%s)-$RANDOM"
 restore_db="plush_restore"
 if [[ -n "$runtime_bundle" ]]; then restore_db="plush_erp_release_local_${runtime_bundle//-/}"; fi
+# shellcheck source=scripts/lib/disposable-container.sh
+source "$repo_root/scripts/lib/disposable-container.sh"
+restore_id=""
+attachment_id=""
 restore_port=""
 restore_dsn=""
 role_secret_file=""
@@ -390,17 +395,20 @@ attachment_binary=""
 attachment_restore_status="not-required"
 
 cleanup() {
-  if [[ -n "$attachment_container" ]]; then
-    docker rm -fv "$attachment_container" >/dev/null 2>&1 || true
+  local status=$?
+  trap - EXIT
+  if [[ -n "$attachment_id" ]]; then
+    remove_disposable_container "$attachment_id" || status=1
+  fi
+  if [[ -n "$restore_id" && "$keep_container" != "1" ]]; then
+    remove_disposable_container "$restore_id" || status=1
   fi
   if [[ -n "$attachment_secret_file" ]]; then rm -f -- "$attachment_secret_file"; fi
   if [[ -n "$attachment_binary" ]]; then rm -f -- "$attachment_binary"; fi
   if [[ -n "$role_secret_file" ]]; then
     rm -f -- "$role_secret_file"
   fi
-  if [[ "$keep_container" != "1" ]]; then
-    docker rm -f "$container_name" >/dev/null 2>&1 || true
-  fi
+  return "$status"
 }
 trap cleanup EXIT
 
@@ -436,13 +444,14 @@ backup_hash="$(sha256sum "$backup_file" | awk '{print $1}')"
 backup_size="$(wc -c <"$backup_file" | awk '{print $1}')"
 
 echo "[backup-restore-rehearsal] starting restore container"
-docker run -d --name "$container_name" \
+restore_id="$(docker create --name "$container_name" \
   -e "POSTGRES_PASS""WORD=$restore_pass" \
   -e POSTGRES_USER=postgres \
   -e POSTGRES_DB="$restore_db" \
   -p 127.0.0.1::5432 \
   -v "$run_dir_abs:/work:ro" \
-  "$postgres_image" >/dev/null
+  "$postgres_image")"
+docker start "$restore_id" >/dev/null
 
 restore_ready="0"
 for _ in $(seq 1 60); do
@@ -618,10 +627,11 @@ if grep -Eq '^(20260911062436|20260911062537)$' "$pending_versions_file"; then
       attachment_secret="$(node --input-type=module -e 'import { randomBytes } from "node:crypto"; process.stdout.write(randomBytes(36).toString("base64url"))')"
       printf 'AWS_ACCESS_KEY_ID=%s\nAWS_SECRET_ACCESS_KEY=%s\nS3_BUCKET=plush-restore-files\n' "$attachment_access" "$attachment_secret" >"$attachment_secret_file"
       chmod 600 "$attachment_secret_file"
-      docker run -d --name "$attachment_container" --env-file "$attachment_secret_file" \
+      attachment_id="$(docker create --name "$attachment_container" --env-file "$attachment_secret_file" \
         -p 127.0.0.1::8333 \
         chrislusf/seaweedfs:4.47@sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882 \
-        mini -dir=/data -admin.ui=false -webdav=false -s3.iam=false -s3.port.iceberg=0 -s3.port.lance=0 >/dev/null
+        mini -dir=/data -admin.ui=false -webdav=false -s3.iam=false -s3.port.iceberg=0 -s3.port.lance=0)"
+      docker start "$attachment_id" >/dev/null
       attachment_ready=0
       for ((attempt = 0; attempt < 30; attempt++)); do
         if docker exec "$attachment_container" curl -fsS --max-time 2 http://127.0.0.1:9333/cluster/healthz >/dev/null 2>&1; then
@@ -842,6 +852,8 @@ if [[ -n "$web_url" ]]; then
   fi
 fi
 
+# Never publish a successful removal receipt until Docker confirms cleanup.
+cleanup
 verified_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 restore_target="temp-postgres-container:${postgres_image}:removed-after-run"
 if [[ "$keep_container" == "1" ]]; then

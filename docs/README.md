@@ -16,7 +16,7 @@ flowchart TB
   approval --> plan["生产发布与排程"]
   supply --> work["生产加工与分段检验<br/>按工序安排外发和回货"]
   plan --> work
-  work --> finished["成品入库、检验与包装"]
+  work --> finished["成品检验、入库与包装"]
   finished --> shipment["财务放行与实际出货"]
   shipment --> settlement["应收、对账与结算"]
 
@@ -34,7 +34,7 @@ flowchart TB
 | 放行与出货 | 财务放行后由业务确认实际出货，财务据此核对应收来源。 |
 | 结算时间 | 合格的采购或委外可先形成应付。订单首款也可先登记，经审批确认实际收付。 |
 
-[工作台业务总图](/__dev/flow-explorer?chain=all) · [岗位和交接条件](business/workflow/业务与协同流程地图.md#总图) · [业务使用手册](manuals/业务使用手册.md#handbook-fulfillment-overview)
+[控制台业务总图](/__dev/flow-explorer?chain=all) · [岗位和交接条件](business/workflow/业务与协同流程地图.md#总图) · [业务使用手册](manuals/业务使用手册.md#handbook-fulfillment-overview)
 
 ## 先读哪几份 / Reader Paths
 
@@ -44,7 +44,7 @@ flowchart TB
 | 教同事办一笔业务 | [业务使用手册](manuals/业务使用手册.md) | [岗位交接条件](business/workflow/业务与协同流程地图.md#总图) |
 | 调整人员或审批 | [管理员与实施手册](manuals/管理员与实施手册.md) | [生效权限](architecture/配置与权限策略.md#业务动作怎样判定) |
 | 接手开发或排障 | [本地启动](../README.md#本地启动) | [部署和排障](manuals/技术维护与运维手册.md) |
-| 改页面或查交互 | [组件选用](engineering/前端实现与交互约定.md) | [可交互设计](/__dev/ui-design) |
+| 改页面或查交互 | [组件选用](engineering/前端实现与交互约定.md) | [可交互设计](/__dev/ui-design?view=preview) |
 | 修改业务能力 | [项目治理地图](engineering/项目治理地图.md) | [业务节点](architecture/业务节点驱动规范.md) · [责任与验证](engineering/模块实施治理.md) |
 | 维护文档 | [写法与验收](engineering/文档阅读与维护规范.md) | [图例和来源](#documentation-responsibilities) |
 
@@ -88,7 +88,7 @@ flowchart TB
 - **排查页面问题** [菜单与焦点](engineering/前端实现与交互约定.md#浮层输入与焦点) · [提交中断](engineering/前端实现与交互约定.md#提交与结果未知时的恢复)
 - **确定分工** [甲方、负责人和 Codex](engineering/模块实施治理.md#1-当前开发模式) · [发布证据](engineering/发布门禁.md#分层门禁)
 
-[工作台图例](engineering/研发效能工作台设计.md#visualization-standards) · [图形选用](design/可视化表达规范.md#visualization-choices) · [图解清单写法](engineering/文档可视化渲染设计.md#reading-guides)
+[控制台图例](engineering/研发效能工作台设计.md#visualization-standards) · [图形选用](design/可视化表达规范.md#visualization-choices) · [图解清单写法](engineering/文档可视化渲染设计.md#reading-guides)
 
 ## 文档写法 / Writing Rules
 
@@ -112,7 +112,7 @@ flowchart TB
 
 ## 产品内入口边界 / Runtime Docs Boundary
 
-员工在业务页看办理顺序、字段提示与处理结果。项目和开发维护人员从研发效能工作台的「项目文档」阅读三册，实施及培训可使用固定版本的离线包。[手册入口](manuals/README.md)
+员工在业务页看办理顺序、字段提示与处理结果。项目和开发维护人员从研发控制台的「项目文档」阅读三册，实施及培训可使用固定版本的离线包。[手册入口](manuals/README.md)
 
 项目文档从 `/__dev/docs` 阅读当前工作区 Markdown。文档阅读默认显示六类核心专题，目录图默认提供全库结构。主动选择「目录范围」后，切换视图会保留该选择。搜索覆盖全部获准入口，已合并专题的旧地址和章节直达正式正文。
 

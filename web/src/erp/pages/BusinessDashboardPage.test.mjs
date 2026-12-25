@@ -113,7 +113,7 @@ test('progress lists and details share independently previewable product identit
   assert.doesNotMatch(source, /className="erp-progress-summary"/u)
   assert.match(
     mobilePanel,
-    /<WorkflowTaskCard[\s\S]*?contentClassName="mobile-progress-card-main"/u
+    /<BusinessCard[\s\S]*?contentClassName="mobile-progress-card-main"/u
   )
   assert.match(
     salesDelivery,
@@ -179,7 +179,7 @@ test('business product images share the standard size and retain compact control
   )
 })
 
-test('mobile progress restores history details without replaying the drawer opening motion', () => {
+test('mobile progress restores history details without replaying the opening motion', () => {
   assert.match(
     mobilePanel,
     /const \[suppressDetailOpenMotion, setSuppressDetailOpenMotion\] = useState\(\s*Boolean\(initial\.selection\)\s*\)/u
@@ -198,7 +198,7 @@ test('mobile progress restores history details without replaying the drawer open
   )
   assert.match(
     drawer,
-    /suppressOpenMotion[\s\S]*?maskMotion: SUPPRESS_OPEN_MOTION,[\s\S]*?motion: SUPPRESS_OPEN_MOTION/u
+    /const surfaceProps = mobile[\s\S]*?suppressOpenMotion,/u
   )
 })
 

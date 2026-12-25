@@ -61,6 +61,13 @@ test('the process map projects every registered flow, hook action, and business 
   assert.equal(Object.hasOwn(summary, 'sources'), false)
   assert(!summary.groups.some(({ processes }) => processes))
   const search = await selectDevQaTestingMap(root, new URLSearchParams({ q: '真实出货后生成应收' }))
+  assert.equal(search.pageSize, 50)
+  const large = await selectDevQaTestingMap(root, new URLSearchParams({ q: '验证', pageSize: '500' }))
+  assert.equal(large.pageSize, 500)
+  assert.equal(large.matches.length, Math.min(500, large.total))
+  for (const invalid of ['0', '501', '50.5', '50&pageSize=100']) {
+    await assert.rejects(selectDevQaTestingMap(root, new URLSearchParams(`q=test&pageSize=${invalid}`)), { status: 400 })
+  }
   assert(search.matches.some(({ process }) => process === 'delivery_to_settlement'))
 })
 

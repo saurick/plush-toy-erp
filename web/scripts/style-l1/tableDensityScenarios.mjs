@@ -222,7 +222,7 @@ export function createTableDensityScenarios(deps) {
           await page.route('**/__dev/**', async (route) => {
             if (route.request().resourceType() !== 'document') return route.fallback()
             const response = await page.request.get(new URL('/workbench.html', route.request().url()).href)
-            assert.equal(response.status(), 200, '独立工作台 HTML 入口必须可用')
+            assert.equal(response.status(), 200, '独立控制台 HTML 入口必须可用')
             await route.fulfill({ response })
           })
         }
@@ -252,7 +252,7 @@ export function createTableDensityScenarios(deps) {
           '.erp-dev-quality-history tbody tr[data-row-key]',
           'density-dev-quality-history'
         )
-        await page.getByRole('tab', { name: '门禁规则', exact: true }).click()
+        await page.getByRole('link', { name: '质量门禁', exact: true }).click()
         await roundTrip(
           page,
           '.erp-dev-quality-governance-view tbody tr[data-row-key]',

@@ -1,15 +1,17 @@
 import React from 'react'
 import { Button } from 'antd'
-import { CloseOutlined } from '@ant-design/icons'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { FlowDiagramPrintContext } from './FlowDiagramPrintContext.mjs'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
-import FilterSelect from '@/common/components/select/FilterSelect'
-import Empty from '@/common/components/empty/AppEmpty.jsx'
-import { DEV_FLOW_FINANCE_RELATIONS_TAB, DEV_FLOW_PORTS_TAB, DEV_FLOW_STATE_QUERY_KEYS as queryKeys, readDevFlowRelationFilters, patchDevFlowRelationFilters } from '../../pages/devFlowStateQuery.mjs'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker'
+import { DEV_FLOW_FINANCE_RELATIONS_TAB, DEV_FLOW_STATE_QUERY_KEYS as queryKeys, readDevFlowRelationFilters, patchDevFlowRelationFilters } from '../../pages/devFlowStateQuery.mjs'
 import { devFlowExplorerChainURL } from '../../config/devRoutes.mjs'
 import { FLOW_READING_CONTEXT_KEYS } from '../../pages/devFlowViewContext.mjs'
 import { buildFulfillmentRelations, relationMatches, relationFiltersActive } from '../../config/devFulfillmentRelations.mjs'
 import { BusinessChainRoleFilter } from './BusinessRelationFilters.jsx'
+import { WorkbenchGroups, WorkbenchSection } from '../WorkbenchPattern.jsx'
 import BusinessActionRelations from './BusinessActionRelations.jsx'
 import { WorkflowTaskDiscoveryCatalog as catalog } from '../../../common/consts/workflowTaskDiscovery.generated.mjs'
 import {
@@ -26,10 +28,8 @@ import FulfillmentChainCanvas from './FulfillmentChainCanvas.jsx'
 import FulfillmentExceptionDetails from './FulfillmentExceptionDetails.jsx'
 import FinanceRelationshipsView from './FinanceRelationshipsView.jsx'
 import './taskFulfillmentGuide.css'
-import { ChainCapabilityLinks, ChainEvidenceLinks } from '../DevProductCoreRelations.jsx'
+import { ChainCapabilityLinks } from '../DevProductCoreRelations.jsx'
 import { DevReadingLink } from '../DevReadingNavigation.jsx'
-
-const FulfillmentPortsView = React.lazy(() => import('./FulfillmentPortsView.jsx'))
 
 const exceptionKeys = [
   queryKeys.exception,
@@ -47,15 +47,14 @@ const structureTabs = [
   { value: 'main', label: '订单全流程' },
   { value: 'exceptions', label: '异常处理' },
   { value: DEV_FLOW_FINANCE_RELATIONS_TAB, label: '财务关联概览' },
-  { value: DEV_FLOW_PORTS_TAB, label: '输入输出端口' },
 ]
 const exceptionOptions = catalog.exception_guides.map(({ key, label }) => ({ value: key, label }))
 
 export default function TaskFulfillmentGuide({
+  viewTools,
   businessCatalog,
   steps = catalog.fulfillment_flow,
   scoped = false,
-  onOpenView,
 }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
@@ -66,6 +65,7 @@ export default function TaskFulfillmentGuide({
   const relationByStage = new Map(relations.map((item) => [item.stage.stage, item]))
   const detailID = React.useId()
   const overviewRef = React.useRef(null)
+  const detailRef = React.useRef(null)
   const openerRef = React.useRef(null)
   const openerByEntry = React.useRef(new Map())
   React.useLayoutEffect(() => {
@@ -76,7 +76,6 @@ export default function TaskFulfillmentGuide({
   const view = scoped ? 'main' : searchParams.get(queryKeys.roleTab) || 'main'
   const showMain = view === 'main'
   const showFinance = view === DEV_FLOW_FINANCE_RELATIONS_TAB
-  const showPorts = view === DEV_FLOW_PORTS_TAB
   const guideKey = searchParams.get(queryKeys.exception)
   const selection = guideKey
     ? selectFulfillmentException({
@@ -86,10 +85,6 @@ export default function TaskFulfillmentGuide({
         stepKey: searchParams.get(queryKeys.exceptionStep),
       })
     : null
-  const openActionRules = onOpenView ? (action) => onOpenView('states', {
-    [queryKeys.flow]: action.machineKeys.length === 1 ? action.machineKeys[0] : null,
-    [queryKeys.relationAction]: action.key,
-  }) : undefined
   const current =
     steps.find(
       (step) => step.stage === searchParams.get(queryKeys.roleStage)
@@ -97,6 +92,8 @@ export default function TaskFulfillmentGuide({
     (scoped
       ? steps.find((step) => fulfillmentStepMatchesRole(step, role)) || steps[0]
       : null)
+  const printing = React.useContext(FlowDiagramPrintContext)
+  const docked = showMain && !scoped && !printing
   const currentLabel = current
     ? `${(scoped ? steps : catalog.fulfillment_flow).findIndex((step) => step.stage === current.stage) + 1} · ${getFulfillmentStageCopy(current).label}`
     : null
@@ -107,7 +104,12 @@ export default function TaskFulfillmentGuide({
     ? steps.find((step) => step.stage === selection.origin?.stage) ||
       selection.origin
     : current
-  const showDetail = !showPorts && Boolean(selection || (showMain && current))
+  const showDetail = Boolean(selection || (showMain && current))
+
+  React.useLayoutEffect(() => {
+    const body = detailRef.current?.closest('.app-panel-body')
+    if (body) body.scrollTop = 0
+  }, [current?.stage, guideKey])
 
   const filterActions = relations.filter((item) => steps.some((step) => step.stage === item.stage.stage)).flatMap((item) => item.actions)
   const matchingStages = new Set(relations.filter((item) => item.actions.some((action) => relationMatches(action, filters))).map((item) => item.stage.stage))
@@ -160,81 +162,191 @@ export default function TaskFulfillmentGuide({
       if (value !== 'main') next.set(queryKeys.roleTab, value)
       return next
     }, { state: { ...location.state, flowReturnFrames: [], flowRestoreFrame: null } })
-  const selectPort = (id) =>
-    setSearchParams((previous) => {
-      const next = new URLSearchParams(previous)
-      if (id) next.set(queryKeys.portNode, id)
-      else next.delete(queryKeys.portNode)
-      return next
-    }, { state: { ...location.state, flowRestoreFrame: null } })
-  const closeDetail = () => {
+  const closeDetail = (returnToStage = false) => {
     update((next) => {
-      (canReturn ? exceptionKeys : detailKeys).forEach((key) =>
+      (returnToStage ? exceptionKeys : detailKeys).forEach((key) =>
         next.delete(key)
       )
-      if (canReturn) next.delete(queryKeys.roleTab)
+      if (returnToStage) next.delete(queryKeys.roleTab)
     })
+    if (returnToStage) return
     requestAnimationFrame(() => {
       if (openerRef.current?.isConnected) openerRef.current.focus({ preventScroll: true })
       else exceptionTypeRef.current?.focus({ preventScroll: true })
     })
   }
-  return (
-    <section className="erp-dev-fulfillment-guide" id="task-fulfillment-guide">
-      <div className="erp-dev-fulfillment-guide__heading">
-        {scoped ? (
-          <h2>办理环节</h2>
-        ) : (
-          <SlidingTabList
-            aria-label="流程视图"
-            value={view}
-            options={structureTabs}
-            onChange={setView}
-          />
-        )}
-        {showMain ? (
-          <BusinessChainRoleFilter
-            catalog={businessCatalog}
-            actions={filterActions}
-            filters={filters}
-            onChange={(patch) => setSearchParams((previous) => patchDevFlowRelationFilters(previous, patch), { state: location.state })}
-          />
-        ) : view === 'exceptions' ? (
-          <FilterSelect
-            ref={exceptionTypeRef}
-            className="erp-dev-fulfillment-guide__exception-select"
-            label="异常类型"
-            placeholder="请选择"
-            value={selection?.guide?.key}
-            options={exceptionOptions}
-            showSearch={false}
-            virtual={false}
-            onChange={(key) => key ? openException(catalog.exception_guides.find((guide) => guide.key === key)) : closeDetail()}
-          />
-        ) : null}
-        {onOpenView && !showPorts && (
-          <Button
-            className="erp-dev-fulfillment-guide__check"
-            onClick={() => onOpenView('tracking', {}, { freshLookup: true, returnFocusLabel: '按单核对' })}
-          >
-            按单核对
+  const controls = (
+    <WorkbenchGroups className="erp-dev-fulfillment-guide__heading">
+      {scoped ? (
+        <h2>办理环节</h2>
+      ) : (
+        <SlidingTabList
+          aria-label="流程视图"
+          value={view}
+          options={structureTabs}
+          onChange={setView}
+        />
+      )}
+      {showMain ? (
+        <BusinessChainRoleFilter
+          catalog={businessCatalog}
+          actions={filterActions}
+          filters={filters}
+          onChange={(patch) => setSearchParams((previous) => patchDevFlowRelationFilters(previous, patch), { state: location.state })}
+        />
+      ) : view === 'exceptions' ? (
+        <FixedFilterPicker
+          triggerRef={exceptionTypeRef}
+          className="erp-dev-fulfillment-guide__exception-select"
+          label="异常类型"
+          emptyLabel="未指定类型"
+          value={selection?.guide?.key}
+          options={exceptionOptions}
+          onChange={(key) => key ? openException(catalog.exception_guides.find((guide) => guide.key === key)) : closeDetail()}
+        />
+      ) : null}
+      {viewTools}
+    </WorkbenchGroups>
+  )
+  const title = (
+    <div className="erp-dev-fulfillment-guide__detail-title">
+      {canReturn && !printing && (
+        <ToolbarButton onClick={() => closeDetail(true)}>返回 {getFulfillmentStageCopy(current).label}</ToolbarButton>
+      )}
+      <h3>{selection?.invalid ? '异常链接不可用' : selection?.guide?.label || currentLabel}</h3>
+    </div>
+  )
+  const detail = !showFinance && showDetail ? (
+    <section
+      className="erp-dev-fulfillment-guide__panel"
+      aria-label="流程详情"
+      ref={detailRef}
+      id={detailID}
+    >
+      {!docked && title}
+      {selection?.invalid ? (
+        <div role="alert">
+          <p>{selection.invalid}，请重新选择异常类型。</p>
+          <Button onClick={() => closeDetail()}>
+            清除并重新选择
           </Button>
-        )}
-      </div>
-      {showFinance ? <FinanceRelationshipsView catalog={businessCatalog} /> : showPorts ? (
-        <React.Suspense fallback={<Empty variant="compact" state="loading" description="正在读取节点目录…" />}>
-          <FulfillmentPortsView
-            catalog={businessCatalog}
-            selectedId={searchParams.get(queryKeys.portNode)}
-            onSelect={selectPort}
-          />
-        </React.Suspense>
-      ) : showMain ? (
+        </div>
+      ) : selection?.guide ? (
+        <FulfillmentExceptionDetails
+          key={selection.guide.key}
+          selection={selection}
+          onSelectOrigin={(stage) =>
+            update((next) =>
+              stage
+                ? next.set(queryKeys.exceptionOrigin, stage)
+                : next.delete(queryKeys.exceptionOrigin)
+            )
+          }
+          onSelectStage={selectStage}
+          onSelectPlan={(key) =>
+            update((next) => {
+              if (key) next.set(queryKeys.exceptionDecision, key)
+              else next.delete(queryKeys.exceptionDecision)
+              next.delete(queryKeys.exceptionStep)
+            })
+          }
+          onSelectStep={(key) =>
+            update((next) => next.set(queryKeys.exceptionStep, key))
+          }
+        />
+      ) : current ? (
+        <div
+          className="erp-dev-fulfillment-guide__detail-content"
+          data-stage-normal={current.stage}
+        >
+          {current.subflow ? (
+            <FulfillmentSubflow
+              step={current}
+              relation={relationByStage.get(current.stage)}
+              filters={filters}
+              role={role}
+              searchParams={searchParams}
+              setSearchParams={setSearchParams}
+              onOpenException={(_, key) =>
+                openException(
+                  catalog.exception_guides.find(
+                    (guide) => guide.key === key
+                  ),
+                  current.stage
+                )
+              }
+            />
+          ) : (
+            <>
+              <p>{current.result}</p>
+              {relationByStage.has(current.stage) ? <BusinessActionRelations
+                actions={relationByStage.get(current.stage).actions.filter((action) => relationMatches(action, filters))}
+                selectedKey={searchParams.get(queryKeys.relationAction)}
+                onSelect={(key) => update((next) => next.set(queryKeys.relationAction, key))}
+              /> : null}
+            </>
+          )}
+          <section
+            className="erp-dev-reading-section erp-dev-fulfillment-guide__instructions"
+            key={current.stage}
+          >
+            <h3>办理结果与受阻处理</h3>
+            <p>{current.result}</p>
+            {current.handoffs?.map((text) => (
+              <p key={text}>{text}</p>
+            ))}
+            {current.approvals?.map((approval) => (
+              <p key={approval.label}>
+                {approval.label}：{approval.condition} 通过：
+                {approval.passed} 未通过：{approval.rejected}
+              </p>
+            ))}
+            {current.handling ? (
+              <div data-stage-handling={current.stage}>
+                <p>{current.handling.issues}</p>
+                <p>{current.handling.action}</p>
+                <p>{current.handling.resume}</p>
+                <div className="erp-dev-fulfillment-guide__links">
+                  {fulfillmentTaskLinks({
+                    stages: current.handling.task_stages.filter(
+                      (stage) => !current.stages.includes(stage)
+                    ),
+                  }).map((link) => (
+                    <span key={link.key}>
+                      {link.pathLabel}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </section>
+        </div>
+      ) : null}
+      {!scoped && !selection?.invalid && relatedChainKnown ? (
+        <>
+          <DevReadingLink
+            buttonType="default"
+            to={devFlowExplorerChainURL(relatedChainKey)}
+            fromLabel={selection ? '异常详情' : '订单全流程'}
+          >
+            在流程探索中查看链路
+          </DevReadingLink>
+          {!selection && <ChainCapabilityLinks chainKey={relatedChainKey} fromLabel="业务链路" />}
+        </>
+      ) : null}
+    </section>
+  ) : null
+  return (
+    <WorkbenchSection className="erp-dev-fulfillment-guide" id="task-fulfillment-guide" controls={scoped ? null : controls}>
+      {scoped && controls}
+      {showFinance ? <FinanceRelationshipsView catalog={businessCatalog} /> : showMain ? (
         <>
           <p className="erp-dev-fulfillment-guide__scope-bar" role="status">
+            {printing && !scoped && <strong>订单全流程</strong>}
             {filtered
               ? `匹配 ${steps.filter((step) => matchingStages.has(step.stage)).length} / ${steps.length} 个环节 · 保留上下游位置`
-              : `${steps.length} 个环节 · 点选查看办理流程`}
+              : `${steps.length} 个环节${printing ? '' : ' · 点选查看办理流程'}`}
+            {!scoped && !printing && <span>环节内为关联动作数，连线表示阅读顺序和约定分支，不代表办理进度</span>}
           </p>
           {scoped ? (
             <div
@@ -269,152 +381,17 @@ export default function TaskFulfillmentGuide({
           )}
         </>
       ) : null}
-      {!showFinance && showDetail ? (
-        <section
-          className="erp-dev-fulfillment-guide__panel"
-          aria-label="流程详情"
-          id={detailID}
+      {docked ? (
+        <AppPanel
+          open={showDetail}
+          title={title}
+          sidePanel={{ purpose: 'fulfillment', initialRatio: 0.37 }}
+          onClose={() => closeDetail()}
+          destroyOnHidden
         >
-          <div className="erp-dev-fulfillment-guide__detail-heading">
-            <div className="erp-dev-fulfillment-guide__detail-title">
-              <h3>
-                {selection?.invalid
-                  ? '异常链接不可用'
-                  : selection?.guide
-                    ? selection.guide.label
-                    : currentLabel}
-              </h3>
-            </div>
-            {!scoped && !canReturn && showMain ? (
-              <Button
-                type="text"
-                icon={<CloseOutlined />}
-                aria-label="收起详情"
-                onClick={closeDetail}
-              />
-            ) : null}
-          </div>
-          {selection?.invalid ? (
-            <div role="alert">
-              <p>{selection.invalid}，请重新选择异常类型。</p>
-              <Button onClick={closeDetail}>
-                清除并重新选择
-              </Button>
-            </div>
-          ) : selection?.guide ? (
-            <FulfillmentExceptionDetails
-              key={selection.guide.key}
-              selection={selection}
-              onSelectOrigin={(stage) =>
-                update((next) =>
-                  stage
-                    ? next.set(queryKeys.exceptionOrigin, stage)
-                    : next.delete(queryKeys.exceptionOrigin)
-                )
-              }
-              onSelectStage={selectStage}
-              onSelectPlan={(key) =>
-                update((next) => {
-                  if (key) next.set(queryKeys.exceptionDecision, key)
-                  else next.delete(queryKeys.exceptionDecision)
-                  next.delete(queryKeys.exceptionStep)
-                })
-              }
-              onSelectStep={(key) =>
-                update((next) => next.set(queryKeys.exceptionStep, key))
-              }
-            />
-          ) : current ? (
-            <div
-              className="erp-dev-fulfillment-guide__detail-content"
-              data-stage-normal={current.stage}
-            >
-              {current.subflow ? (
-                <FulfillmentSubflow
-                  step={current}
-                  relation={relationByStage.get(current.stage)}
-                  filters={filters}
-                  onOpenRules={openActionRules}
-                  role={role}
-                  searchParams={searchParams}
-                  setSearchParams={setSearchParams}
-                  onOpenException={(_, key) =>
-                    openException(
-                      catalog.exception_guides.find(
-                        (guide) => guide.key === key
-                      ),
-                      current.stage
-                    )
-                  }
-                />
-              ) : (
-                <>
-                  <p>{current.result}</p>
-                  {relationByStage.has(current.stage) ? <BusinessActionRelations
-                    onOpenRules={openActionRules}
-                    actions={relationByStage.get(current.stage).actions.filter((action) => relationMatches(action, filters))}
-                    selectedKey={searchParams.get(queryKeys.relationAction)}
-                    onSelect={(key) => update((next) => next.set(queryKeys.relationAction, key))}
-                  /> : null}
-                </>
-              )}
-              <section
-                className="erp-dev-reading-section erp-dev-fulfillment-guide__instructions"
-                key={current.stage}
-              >
-                <h3>办理规则与受阻处理</h3>
-                <p>{current.result}</p>
-                {current.handoffs?.map((text) => (
-                  <p key={text}>{text}</p>
-                ))}
-                {current.approvals?.map((approval) => (
-                  <p key={approval.label}>
-                    {approval.label}：{approval.condition} 通过：
-                    {approval.passed} 未通过：{approval.rejected}
-                  </p>
-                ))}
-                {current.handling ? (
-                  <div data-stage-handling={current.stage}>
-                    <p>{current.handling.issues}</p>
-                    <p>{current.handling.action}</p>
-                    <p>{current.handling.resume}</p>
-                    <div className="erp-dev-fulfillment-guide__links">
-                      {fulfillmentTaskLinks({
-                        stages: current.handling.task_stages.filter(
-                          (stage) => !current.stages.includes(stage)
-                        ),
-                      }).map((link) => (
-                        <span key={link.key}>
-                          {link.pathLabel}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-              </section>
-            </div>
-          ) : null}
-          {!scoped && !selection?.invalid && relatedChainKnown ? (
-            <>
-              <DevReadingLink
-                to={devFlowExplorerChainURL(relatedChainKey)}
-                fromLabel={selection ? '异常详情' : '订单全流程'}
-              >
-                在流程探索中查看链路
-              </DevReadingLink>
-              {!selection ? (
-                <>
-                  <ChainCapabilityLinks chainKey={relatedChainKey} fromLabel="业务链路" />
-                  <section className="erp-dev-reading-section">
-                    <h3>数据与验证</h3>
-                    <ChainEvidenceLinks chainKey={relatedChainKey} fromLabel="业务链路" />
-                  </section>
-                </>
-              ) : null}
-            </>
-          ) : null}
-        </section>
-      ) : null}
-    </section>
+          {detail}
+        </AppPanel>
+      ) : detail}
+    </WorkbenchSection>
   )
 }

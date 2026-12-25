@@ -133,7 +133,7 @@ test('BusinessDataTable 把正式记录打开动作合并进页面 onRow', () =>
     componentSource,
     /onOpenRecord(?:\?\.)?\(\s*record\s*,\s*event\s*\)/u
   )
-  const tableSource = sliceBetween(businessListLayoutSource, 'export function BusinessDataTable(', 'export const ToolbarButton =')
+  const tableSource = sliceBetween(businessListLayoutSource, 'export function BusinessDataTable(', 'export { ToolbarButton }')
   assert.match(tableSource, /useBusinessTableRecordOpen\(\{ dataSource, rowKey, onRow, onOpenRecord \}\)/u)
   assert.match(tableSource, /onRow=\{resolvedOnRow\}/u)
   assert.match(tableSource, /onClickCapture=\{captureRowClick\}/u)

@@ -357,7 +357,10 @@ export default function ShipmentsPage() {
   const [salesOrders, setSalesOrders, mergeSalesOrders] = useReferenceRecords(adminProfile)
   const [units, setUnits] = useState([])
   const [shipmentForm] = Form.useForm()
-  const referenceDraftItems = Form.useWatch('items', { form: shipmentForm, preserve: true }) || []
+  const referenceDraftItems = Form.useWatch(
+    ({ items }) => items?.map(({ product_id, product_sku_id, lot_id }) => ({ product_id, product_sku_id, lot_id })),
+    { form: shipmentForm, preserve: true }
+  ) || []
   const shipmentAttachmentRef = useRef(null)
   const financeSourceAttemptsRef = useRef(
     createSourceBusinessActionAttemptStore()
@@ -481,7 +484,7 @@ export default function ShipmentsPage() {
       items.push({ key: 'invoices', label: '开票记录' })
     }
     if (canOpenQualityInspections) {
-      items.push({ key: 'quality-inspections', label: '出货前检验' })
+      items.push({ key: 'quality-inspections', label: '客户出货验货' })
     }
     return items
   }, [
@@ -840,7 +843,7 @@ export default function ShipmentsPage() {
       },
       {
         align: 'left',
-        title: '产品 / SKU',
+        title: '产品 / 规格（SKU）',
         width: 280,
         className: 'erp-product-identity-cell',
         render: (_, item) => (
@@ -1082,10 +1085,10 @@ export default function ShipmentsPage() {
         id: selectedRow.id,
         shipment_no: selectedRow.shipment_no,
       })
-      await reportBusinessResult('财务审批已提交；成品质检仍由品质检验单独判定', { id: selectedRow.id, shipment_no: selectedRow.shipment_no }, getShipment)
+      await reportBusinessResult('财务审批已提交，放行后请确认实际发货', { id: selectedRow.id, shipment_no: selectedRow.shipment_no }, getShipment)
       showProcessSubmissionReceipt({
         result,
-        title: '财务审批已提交；成品质检仍由品质检验单独判定',
+        title: '财务审批已提交，放行后请确认实际发货',
       })
       await loadRows()
     } catch (error) {
@@ -1101,7 +1104,7 @@ export default function ShipmentsPage() {
       !selectedRow?.id ||
       selectedRow.status !== ShipmentStatus.DRAFT
     ) {
-      message.warning('请先选择待出货草稿，并确认当前岗位有出货前检验权限')
+      message.warning('请先选择待出货草稿，并确认当前岗位有客户出货验货权限')
       return
     }
     const shipment = selectedRow
@@ -1132,7 +1135,7 @@ export default function ShipmentsPage() {
       })
     } catch (error) {
       if (isRpcAbortError(error) || !request.isCurrent()) return
-      showPageLoadError(error, '加载出货前检验来源')
+      showPageLoadError(error, '加载客户出货验货来源')
     } finally {
       if (request.isCurrent()) {
         setQualitySourceLoading(false)
@@ -1154,7 +1157,7 @@ export default function ShipmentsPage() {
         activeCustomerKey
       )
     } catch (error) {
-      message.error(getActionErrorMessage(error, '准备出货前成品检验'))
+      message.error(getActionErrorMessage(error, '准备客户出货验货'))
       return
     }
 
@@ -1174,7 +1177,7 @@ export default function ShipmentsPage() {
         throw error
       }
       setQualitySourceContext(null)
-      message.success('已生成出货前成品检验草稿')
+      message.success('已生成客户出货验货草稿')
       navigate(
         relatedDocumentRoute(
           BUSINESS_ROUTE_PATHS.qualityInspections,
@@ -1192,7 +1195,7 @@ export default function ShipmentsPage() {
           '暂时无法确认是否生成成功，当前检验单号和送检批次已保留，请原样重试'
         )
       } else {
-        message.error(getActionErrorMessage(error, '生成出货前成品检验'))
+        message.error(getActionErrorMessage(error, '生成客户出货验货'))
       }
     } finally {
       qualitySourceInFlightRef.current = false
@@ -1682,7 +1685,7 @@ export default function ShipmentsPage() {
                 disabled={shipmentActionAvailability.quality.disabled}
                 onClick={openShipmentQualitySource}
               >
-                发起出货前检验
+                发起客户出货验货
               </Button>
             </BusinessActionTooltip>
           ) : null}

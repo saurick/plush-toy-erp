@@ -209,7 +209,7 @@ test('production WIP aggregate fails closed for invented statuses and dangling b
   const wrongGate = aggregateFixture()
   wrongGate.quality_inspections[1] = {
     ...wrongGate.quality_inspections[1],
-    gate_code: 'NEEDLE',
+    gate_code: 'SAMPLING',
   }
   assert.throws(
     () => validateProductionWipAggregate(wrongGate),
@@ -693,7 +693,7 @@ test('production WIP labels show business line snapshots and never raw IDs', () 
   assert.equal(PRODUCTION_WIP_ROUTE_CODE, 'PLUSH_SEW_HAND_V1')
 })
 
-test('handwork can be received before inspection and packaging confirmation', () => {
+test('only quality-released handwork can be received, independent of packaging confirmation', () => {
   const aggregate = validateProductionWipAggregate(aggregateFixture())
   const item = aggregate.items[0]
   assert.match(
@@ -701,7 +701,7 @@ test('handwork can be received before inspection and packaging confirmation', ()
     /手工完成或回货后/u
   )
 
-  const packagingAccepted = {
+  const waiting = {
     ...aggregate,
     batches: [
       ...aggregate.batches,
@@ -725,10 +725,19 @@ test('handwork can be received before inspection and packaging confirmation', ()
       },
     ],
   }
-  assert.equal(productionWipCompletionEligibility(packagingAccepted, item).eligible, true)
+  assert.equal(productionWipCompletionEligibility(waiting, item).eligible, false)
+  const partial = {
+    ...waiting,
+    batches: waiting.batches.map((batch) => batch.id === 33
+      ? { ...batch, status: 'ACCEPTED' }
+      : batch.id === 34 ? { ...batch, status: 'REJECTED' } : batch),
+  }
+  assert.deepEqual(productionWipCompletionEligibility(partial, item).receivableBatches.map((batch) => batch.id), [33])
+  assert.equal(productionWipCompletionEligibility(partial, item).receivableQuantity, '0.000001')
 
   const ready = {
-    ...packagingAccepted,
+    ...waiting,
+    batches: waiting.batches.map((batch) => [33, 34].includes(batch.id) ? { ...batch, status: 'ACCEPTED' } : batch),
     packagingConfirmations: [
       {
         ...aggregate.packagingConfirmations[0],

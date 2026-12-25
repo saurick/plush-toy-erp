@@ -18,7 +18,11 @@ export async function assertIndependentLineDetails(page, editor, row) {
   if (await toggle.count()) {
     const selected = editor.locator('[data-line-editor-selected="true"]')
     const before = await selected.innerText()
-    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    await toggle.click()
+    assert.equal(await section.isVisible(), false)
+    assert.equal(await selected.innerText(), before, '收起行资料不切换操作对象')
+    await toggle.click()
     assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
     assert.equal(await selected.innerText(), before, '展开资料不切换操作对象')
   }

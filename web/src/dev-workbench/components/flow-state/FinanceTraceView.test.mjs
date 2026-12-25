@@ -27,6 +27,7 @@ test('财务搜索在提交后查询，重复提交可刷新，清空同时恢�
   t.mock.method(globalThis, 'fetch', async (_url, options) => {
     const rpc = JSON.parse(options.body)
     assert.equal(rpc.method, 'list_finance_facts')
+    assert.equal(rpc.params.limit, 50)
     keywords.push(rpc.params.keyword)
     return ok(rpc, { finance_facts: [], total: 0 })
   })
@@ -41,6 +42,12 @@ test('财务搜索在提交后查询，重复提交可刷新，清空同时恢�
   const submit = () => harness.act(() => harness.container.querySelector('.erp-search-submit').click())
   await submit()
   await harness.flush()
+  assert.equal(keywords.at(-1), 'AR-9')
+  assert.deepEqual(selections, [null])
+  const readsBeforeRefresh = keywords.length
+  await harness.act(() => harness.container.querySelector('[aria-label="刷新账款记录"]').click())
+  await harness.flush()
+  assert.equal(keywords.length, readsBeforeRefresh + 1)
   assert.equal(keywords.at(-1), 'AR-9')
   assert.deepEqual(selections, [null])
   const firstReads = keywords.length
@@ -120,7 +127,11 @@ test('财务关联分页读取，局部失败不掩盖其他结果，退款只�
     await harness.act(() => button.click())
     await harness.flush()
   }
-  await click('查看退款')
+  const payment = [...root.querySelectorAll('tr[data-row-action]')].find((row) => row.textContent.includes('PAY-2'))
+  assert(payment)
+  assert.equal(payment.querySelectorAll('button').length, 0)
+  await harness.act(() => payment.cells[1].click())
+  await harness.flush()
   assert(
     requests.some(
       (rpc) => rpc.params.refund_of_payment_id === 2 && rpc.params.limit === 20
@@ -130,7 +141,7 @@ test('财务关联分页读取，局部失败不掩盖其他结果，退款只�
   failCredits = false
   await click('重新读取')
   assert(root.textContent.includes('未登记账款调整'))
-  const next = root.querySelector('.ant-pagination-next button')
+  const next = root.querySelector('.ant-pagination-next:not(.ant-pagination-disabled) button')
   assert(next)
   await harness.act(() => next.click())
   await harness.flush()

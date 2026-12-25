@@ -4,14 +4,14 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 fixture_id="plush-unit-$(date +%s)-$$"
 database_name="plush_erp_ci_unit_$(date +%s)_$$"
-cleanup() { docker rm -f "$fixture_id" >/dev/null 2>&1 || true; }
-trap cleanup EXIT
+# shellcheck source=scripts/qa/disposable-postgres.sh
+source "$ROOT_DIR/scripts/qa/disposable-postgres.sh"
+container_id=""
+trap 'cleanup_qa_postgres "$?" "$container_id"' EXIT
 
-# The disposable container has no mounted data and exposes only a random
-# loopback port. No registered development or customer database is used.
-docker run -d --name "$fixture_id" -e POSTGRES_HOST_AUTH_METHOD=trust \
-  -e "POSTGRES_DB=$database_name" -p 127.0.0.1::5432 postgres:18.6 >/dev/null
-pg_port="$(docker port "$fixture_id" 5432/tcp | awk -F: '{print $NF}')"
+container_id="$(create_qa_postgres "$fixture_id" -e POSTGRES_HOST_AUTH_METHOD=trust -e "POSTGRES_DB=$database_name")"
+docker start "$container_id" >/dev/null
+pg_port="$(docker port "$container_id" 5432/tcp | awk -F: '{print $NF}')"
 export PGDATABASE="postgres://postgres@127.0.0.1:$pg_port/$database_name?sslmode=disable"
 for attempt in $(seq 1 60); do
   if psql "$PGDATABASE" -XAtqc 'SELECT 1' >/dev/null 2>&1; then break; fi
@@ -27,7 +27,8 @@ cd "$ROOT_DIR"
 previous_version="$(node --input-type=module -e "import { readdirSync } from 'node:fs'; const files=readdirSync('server/internal/data/model/migrate').filter(f=>f.endsWith('.sql')&&f<'20260927095806').sort(); console.log(files.at(-1).slice(0,14))")"
 atlas migrate apply --dir file://server/internal/data/model/migrate --url "$PGDATABASE" --to-version "$previous_version"
 export UNIT_NORMALIZATION_TEST_DATABASE_URL="$PGDATABASE"
-node --test scripts/qa/unit-normalization-postgres.test.mjs
+node scripts/qa/run-test-gate.mjs --kind node --label unit-normalization-postgres -- \
+  node --test --test-reporter=tap scripts/qa/unit-normalization-postgres.test.mjs
 atlas migrate apply --dir file://server/internal/data/model/migrate --url "$PGDATABASE"
 test "$(psql "$PGDATABASE" -XAtqc 'SELECT count(*) FROM units')" = 8
 test "$(psql "$PGDATABASE" -XAtqc "SELECT count(*) FROM units WHERE (code IN ('EA','SET','PAIR','SHEET','STRIP','BLOCK') AND precision=0) OR (code='YD' AND precision=6) OR (code='KG' AND precision=3)")" = 8

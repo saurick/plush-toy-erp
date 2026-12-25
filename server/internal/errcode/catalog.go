@@ -32,6 +32,7 @@ var (
 
 	PayloadTooLarge         = Definition{Name: "PayloadTooLarge", Code: 41300, Message: "请求体过大"}
 	TemplateRenderBusy      = Definition{Name: "TemplateRenderBusy", Code: 42953, Message: "当前 PDF 预览人数较多，请稍后重试"}
+	BOMUsageExportLimit     = Definition{Name: "BOMUsageExportLimit", Code: 41324, Message: "用料明细较多，请缩小筛选范围后重试"}
 	SalesOrderExportLimit   = Definition{Name: "SalesOrderExportLimit", Code: 41323, Message: "导出的销售订单较多，请缩小筛选范围后重试"}
 	SalesOrderExportBusy    = Definition{Name: "SalesOrderExportBusy", Code: 42923, Message: "当前导出人数较多，请稍后重试"}
 	SalesOrderExportTimeout = Definition{Name: "SalesOrderExportTimeout", Code: 40823, Message: "导出超时，请缩小筛选范围后重试"}
@@ -89,6 +90,7 @@ var definitions = []Definition{
 	MethodNotAllowed,
 	PayloadTooLarge,
 	TemplateRenderBusy,
+	BOMUsageExportLimit,
 	SalesOrderExportLimit,
 	SalesOrderExportBusy,
 	SalesOrderExportTimeout,

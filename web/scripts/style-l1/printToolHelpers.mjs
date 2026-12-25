@@ -1,8 +1,5 @@
 export async function expandPrintToolSection(page, title) {
-  const details = page
-    .getByRole('region', { name: title, exact: true })
-    .locator(':scope > details')
-  if (await details.count() && !(await details.evaluate((node) => node.open))) {
-    await details.locator(':scope > summary').click()
-  }
+  const group = page.getByRole('region', { name: title, exact: true })
+  await group.locator('.erp-print-shell__tool-content').waitFor({ state: 'visible' })
+  if (await group.locator('details, summary').count()) throw new Error('打印工具区必须直接可见')
 }

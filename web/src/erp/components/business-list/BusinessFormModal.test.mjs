@@ -119,6 +119,18 @@ test('close restores its trigger normally but not after the same form has reopen
   assert.equal(document.activeElement === reopened.invalid, true)
 })
 
+test('详情关闭已归还焦点，随后切换到筛选框时不再聚焦详情按钮', async (t) => {
+  const view = await setup(t)
+  const trigger = document.createElement('button')
+  const filter = document.createElement('input')
+  document.body.append(trigger, filter)
+  trigger.focus()
+  view.restoreTrigger({ current: trigger }, { current: false })
+  filter.focus()
+  view.flush()
+  assert.equal(document.activeElement === filter, true)
+})
+
 test('closing a nested form can restore its trigger inside the remaining parent dialog', async (t) => {
   const view = await setup(t)
   const parent = view.modal({ form: true })

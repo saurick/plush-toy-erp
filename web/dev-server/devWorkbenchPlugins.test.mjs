@@ -88,7 +88,7 @@ test('Vite scopes HTTPS proxy configuration to development serving and the exact
   }
 })
 
-test('独立工作台开发入口使用独立页面并保留专库 API，ERP 恢复状态独立', async (t) => {
+test('独立控制台开发入口使用独立页面并保留专库 API，ERP 恢复状态独立', async (t) => {
   const previousPort = process.env.ERP_VITE_PORT
   t.after(() => {
     if (previousPort === undefined) delete process.env.ERP_VITE_PORT

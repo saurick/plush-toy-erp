@@ -127,30 +127,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.mobile-applied-filters {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-block: 0 8px;
-}
-.mobile-applied-filters .erp-filter-chip {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  text-align: left;
-  white-space: normal;
-}
-.mobile-applied-filters .erp-filter-chip__label {
-  display: block;
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-.mobile-task-list-toolbar > .mobile-applied-filters {
-  margin-inline: 12px;
-}
-
 .mobile-filter-options,
 .mobile-filter-panel .erp-business-status-filters,
 .mobile-filter-panel .erp-progress-due-options {

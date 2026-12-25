@@ -4,6 +4,8 @@ import { BOMLossSource } from '../../common/consts/statuses.generated.mjs'
 import { BusinessTextPolicy } from '../../common/consts/policies.generated.mjs'
 import { normalizeBOMSourceNumber, parseBOMSourceNumber, bomNumbersDiffer, inferBOMSourceLossRate } from './bomSourceValues.mjs'
 import {
+  canLeaveBOMLossBlank,
+  isValidBOMDraftLoss,
   groupBOMMaterials,
   invalidateBOMUsageSnapshots,
 } from './bomMaterialGroups.mjs'
@@ -938,7 +940,7 @@ export function getBOMImportLineIssues(line = {}) {
       message: '材料用量必须为有效正数',
     })
   }
-  if (!parseBOMSourceNumber(line.loss_rate)) {
+  if (!isValidBOMDraftLoss(line.loss_rate, canLeaveBOMLossBlank(line))) {
     issues.push({
       field: 'loss_rate',
       message:

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
+import { assertRemarkAttachmentLayout } from './businessFormSectionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 async function assertAttachmentToolbar(panel, name) {
@@ -43,8 +44,11 @@ export function createAttachmentNarrowScenarios({ outputDir }, base) {
       assert.equal(await editor.locator('[data-form-display]').getAttribute('data-form-display'), 'all')
       const panel = editor.getByRole('region', { name: 'BOM 附件', exact: true })
       const savedName = mode === 'readonly' ? '生效版工艺说明.txt' : '草稿工艺说明.txt'
-      if (mode === 'new') await panel.getByText('暂无附件', { exact: true }).waitFor()
-      else await panel.getByText(savedName, { exact: true }).waitFor()
+      if (mode === 'new') {
+        await panel.getByRole('button', { name: '选择附件', exact: true }).waitFor()
+        assert.equal(await panel.getByText('暂无附件', { exact: true }).count(), 0)
+        assert.equal(await panel.getByRole('group', { name: '附件分类' }).count(), 0)
+      } else await panel.getByText(savedName, { exact: true }).waitFor()
       await panel.scrollIntoViewIfNeeded()
       await assertAttachmentToolbar(panel, `${name}-initial`)
       const fileInput = panel.locator('input[type="file"]').first()
@@ -87,10 +91,14 @@ export function createAttachmentNarrowScenarios({ outputDir }, base) {
       assert.ok(overflow <= 1, `${name}: BOM 正文不横向溢出 ${overflow}`)
       await page.setViewportSize({ width: 1440, height: 1000 })
       await assertAttachmentToolbar(panel, `${name}-restored`)
+      const section = editor.locator('[data-form-section="备注与附件"]')
+      await section.screenshot({ path: `${outputDir}/${name}-remark-desktop.png` })
+      await assertRemarkAttachmentLayout(panel)
       if (mode !== 'readonly') await panel.getByText('窄屏待保存说明.txt', { exact: true }).waitFor()
       await page.setViewportSize({ width, height: 1000 })
       await panel.scrollIntoViewIfNeeded()
       await assertAttachmentToolbar(panel, `${name}-resized`)
+      await assertRemarkAttachmentLayout(panel)
       await page.screenshot({ path: `${outputDir}/attachment-toolbar-${name}.png` })
     },
   }))

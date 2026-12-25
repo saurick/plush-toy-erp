@@ -24,20 +24,20 @@ func TestProductionExceptionBranchesKeepStockAndSupplierHistory(t *testing.T) {
 			createProductionWIPRouteProcesses(t, ctx, f.client)
 			flow := releaseProductionWIPRoute(t, ctx, f, "EX-BRANCH-"+kind, 10, false)
 			flow, handwork := acceptProductionHandworkBatchForReworkTest(t, ctx, f.client, f.uc, f.actorID, flow, "branch-"+kind)
-			source := f.client.ProductionWIPBatch.UpdateOneID(handwork.ID).SetStatus(biz.ProductionWIPStatusWaitingQuality).SaveX(ctx)
-			operation := f.client.ProductionOrderOperation.GetX(ctx, source.ProductionOrderOperationID)
-			if err := ensureProductionWIPQualityDraft(ctx, f.client, source, operation); err != nil {
-				t.Fatal(err)
-			}
 			warehouse := createTestProductWarehouse(t, ctx, f.client, "EX-WH-"+kind)
 			repo := NewOperationalFactRepo(f.data, log.NewStdLogger(io.Discard))
 			uc := biz.NewOperationalFactUsecase(repo)
 			lot := "EX-LOT-" + kind
-			receipt, err := uc.CreateProductionCompletionFromOrder(ctx, &biz.ProductionCompletionFromOrderCreate{FactNo: "EX-RCV-" + kind, ProductionOrderID: flow.ProductionOrderID, ProductionOrderItemID: source.ProductionOrderItemID, ProductionWIPBatchID: source.ID, WarehouseID: warehouse.ID, NewLotNo: &lot, Quantity: decimal.NewFromInt(6), IdempotencyKey: "ex-rcv-" + kind})
+			receipt, err := uc.CreateProductionCompletionFromOrder(ctx, &biz.ProductionCompletionFromOrderCreate{FactNo: "EX-RCV-" + kind, ProductionOrderID: flow.ProductionOrderID, ProductionOrderItemID: handwork.ProductionOrderItemID, ProductionWIPBatchID: handwork.ID, WarehouseID: warehouse.ID, NewLotNo: &lot, Quantity: decimal.NewFromInt(6), IdempotencyKey: "ex-rcv-" + kind})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if _, err = uc.PostProductionFact(ctx, operationalFactStatusMutation(receipt.ID, receipt.Version, f.actorID, "")); err != nil {
+				t.Fatal(err)
+			}
+			source := f.client.ProductionWIPBatch.UpdateOneID(handwork.ID).SetStatus(biz.ProductionWIPStatusWaitingQuality).SaveX(ctx)
+			operation := f.client.ProductionOrderOperation.GetX(ctx, source.ProductionOrderOperationID)
+			if err := ensureProductionWIPQualityDraft(ctx, f.client, source, operation); err != nil {
 				t.Fatal(err)
 			}
 			inspection := f.client.QualityInspection.Query().Where(qualityinspection.ProductionWipBatchID(source.ID)).OnlyX(ctx)

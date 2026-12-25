@@ -93,6 +93,7 @@ function createFixture() {
     "scripts/qa/strict-receipt-identity.mjs",
     "scripts/qa/strict-receipt-identity.test.mjs",
     "scripts/qa/ci-quality-shard.mjs",
+    "scripts/qa/ci-pnpm-install.sh",
     "scripts/qa/ci-quality-shard.test.mjs",
     "scripts/qa/ci-quality-aggregate.mjs",
     "scripts/qa/ci-quality-aggregate.test.mjs",

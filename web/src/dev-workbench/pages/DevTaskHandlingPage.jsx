@@ -8,6 +8,7 @@ import {
   WorkbenchNotice,
   WorkbenchSection,
 } from '../components/WorkbenchPattern.jsx'
+import TaskFlowView from '../components/flow-state/TaskFlowView.jsx'
 import TaskHandlingMatrix, { TaskHandlingRules } from '../components/flow-state/TaskHandlingMatrix.jsx'
 import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 import { validateTaskHandlingSearch } from '../config/devTaskHandling.mjs'
@@ -17,8 +18,9 @@ import '../components/flow-state/taskHandlingMatrix.css'
 export default function DevTaskHandlingPage() {
   const [params, setParams] = useSearchParams()
   const location = useLocation()
-  const view = params.get('view') === 'rules' ? 'rules' : 'list'
+  const view = params.get('view') || 'list'
   const listScrollTop = useRef(null)
+  const restoringFlow = useRef(Boolean(location.state?.flowRestoreFrame?.sourceContext?.taskFlow))
   const focusListSearch = useRef(false)
   const error = validateTaskHandlingSearch(params, DEV_FLOW_STATE_CATALOG)
   const showList = view === 'list'
@@ -27,7 +29,7 @@ export default function DevTaskHandlingPage() {
     if (showList) listScrollTop.current = window.scrollY
     setParams((current) => {
       const search = new URLSearchParams(current)
-      if (next === 'rules') search.set('view', next)
+      if (next !== 'list') search.set('view', next)
       else search.delete('view')
       return search
     }, { state: location.state, preventScrollReset: true })
@@ -38,17 +40,25 @@ export default function DevTaskHandlingPage() {
       listScrollTop.current = null
       return undefined
     }
-    if (listScrollTop.current === null && !focusListSearch.current) return undefined
+    // 从规则返回时由共用阅读器恢复滚动和焦点，避免页签初始化抢回页首。
+    if (restoringFlow.current && view === 'flow') return undefined
+    restoringFlow.current = false
+    if (showList && listScrollTop.current === null && !focusListSearch.current) return undefined
     const top = showList ? listScrollTop.current ?? 0 : 0
-    // Restore the scroll position once the newly visible pane has its full height.
+    // 重新停靠详情后，页签切回清单仍由原页签接续键盘导航。
+    const listTab = document.getElementById(DEV_TASK_HANDLING_PANELS.list.tabId)
+    const fromTab = showList && document.activeElement === listTab
     const frame = window.requestAnimationFrame(() => {
       if (showList && focusListSearch.current) {
         focusListSearch.current = false
         document.getElementById(DEV_TASK_HANDLING_PANELS.list.panelId)?.querySelector('input[aria-label="搜索办理事项"]')?.focus()
-      } else if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' })
+      } else {
+        if (fromTab) listTab.focus({ preventScroll: true })
+        if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' })
+      }
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [error, showList])
+  }, [error, showList, view])
 
   return (
     <div className="erp-dev-workspace-page erp-dev-task-handling-page">
@@ -60,11 +70,10 @@ export default function DevTaskHandlingPage() {
             岗位与任务
           </Typography.Title>
         }
-        onWorkspaceViewChange={() => {
-          if (!showList) changeView('list')
+        onWorkspaceViewChange={(target) => {
+          changeView(target.tabId === DEV_TASK_HANDLING_PANELS.flow.tabId ? 'flow' : 'list')
           return true
         }}
-        tools={showList ? <Button type="link" onClick={() => changeView('rules')}>通用办理规则</Button> : null}
       >
         <DevReadingReturn />
       </DevPageHeader>
@@ -77,9 +86,12 @@ export default function DevTaskHandlingPage() {
           />
         ) : (
           <WorkbenchSection flat>
-            <div id={DEV_TASK_HANDLING_PANELS.list.panelId} role="tabpanel" aria-labelledby={DEV_TASK_HANDLING_PANELS.list.tabId}>
-              <div hidden={!showList}><TaskHandlingMatrix businessCatalog={DEV_FLOW_STATE_CATALOG} /></div>
-              {!showList && <TaskHandlingRules onBrowseTasks={() => { focusListSearch.current = true; changeView('list') }} />}
+            <div id={DEV_TASK_HANDLING_PANELS.list.panelId} role="tabpanel" hidden={view === 'flow'} aria-labelledby={DEV_TASK_HANDLING_PANELS.list.tabId}>
+              <div hidden={!showList}><TaskHandlingMatrix businessCatalog={DEV_FLOW_STATE_CATALOG} onShowFlow={() => changeView('flow')} onShowRules={() => changeView('rules')} /></div>
+              {view === 'rules' && <TaskHandlingRules onBrowseTasks={() => { focusListSearch.current = true; changeView('list') }} />}
+            </div>
+            <div id={DEV_TASK_HANDLING_PANELS.flow.panelId} role="tabpanel" hidden={view !== 'flow'} aria-labelledby={DEV_TASK_HANDLING_PANELS.flow.tabId}>
+              {view === 'flow' && <TaskFlowView catalog={DEV_FLOW_STATE_CATALOG} stage={params.get('stage')} action={params.get('action')} />}
             </div>
           </WorkbenchSection>
         )}

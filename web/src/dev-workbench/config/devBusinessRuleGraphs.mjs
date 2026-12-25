@@ -73,23 +73,24 @@ export function buildFactRuleGraph(fact) {
 
 export function buildActionRelationGraph(action) {
   return {
+    nodeLabelWidth: 14,
     direction: 'LR',
     nodes: [
-      { key: 'input', label: '上游输入', summary: action.input },
+      { key: 'input', label: action.input, summary: '上游输入' },
       { key: 'action', diagramType: 'business_action', label: action.label, summary: action.condition },
-      { key: 'result', diagramType: 'result', label: '下游结果', summary: action.result },
+      { key: 'result', diagramType: 'result', label: action.result, summary: '下游结果' },
     ],
     edges: [
       {
         from: 'input',
         to: 'action',
-        label: '输入与条件',
+        label: '',
         condition: [action.input, action.condition].filter(Boolean).join('；'),
       },
       {
         from: 'action',
         to: 'result',
-        label: '办理结果',
+        label: '',
         condition: action.result,
       },
     ],

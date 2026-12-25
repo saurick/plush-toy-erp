@@ -1,20 +1,21 @@
+import { createPortal } from 'react-dom'
 import { useMemo, useRef, useState } from 'react'
 import { Button, Typography } from 'antd'
+import { useWorkbenchPagination } from '@/dev-workbench/config/devPagination.mjs'
 import SearchInput from '@/common/components/SearchInput'
 import AppPagination from '@/common/components/pagination/AppPagination'
-import FilterSelect from '@/common/components/select/FilterSelect'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker'
 import { mapSourcePathLabel } from '../../config/devCustomerConfig.mjs'
 import { WorkbenchEmpty, WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
+import { CustomerConfigTrace } from './CustomerConfigTrace.jsx'
 import { useCustomerConfigCompactTable } from './useCustomerConfigCompactTable.mjs'
 
 const { Text } = Typography
-const PAGE_SIZE = 20
 
-export default function CustomerConfigDeclarationTable({ sources, rows }) {
+export default function CustomerConfigDeclarationTable({ sources, rows, controlsHost }) {
   const tableStart = useRef(null)
   const [keyword, setKeyword] = useState('')
   const [sourcePath, setSourcePath] = useState('')
-  const [page, setPage] = useState(1)
   const compact = useCustomerConfigCompactTable()
   const filtered = useMemo(() => {
     const terms = keyword.toLowerCase().split(/\s+/u).filter(Boolean)
@@ -27,45 +28,41 @@ export default function CustomerConfigDeclarationTable({ sources, rows }) {
       return terms.every((term) => searchable.includes(term))
     })
   }, [rows, keyword, sourcePath])
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const pagination = useWorkbenchPagination(filtered.length, JSON.stringify([keyword, sourcePath]))
+  const { current, pageSize } = pagination
+  const pageRows = filtered.slice((current - 1) * pageSize, current * pageSize)
   const groups = sources
     .map((path) => ({ path, rows: pageRows.filter((row) => row.sourcePath === path) }))
     .filter((group) => group.rows.length > 0)
 
+  const controls = (
+    <WorkbenchToolbar
+      tools={<Text type="secondary" role="status">共 {filtered.length} 项声明</Text>}
+    >
+      <SearchInput
+        className="erp-dev-customer-declaration-search"
+        allowClear
+        aria-label="搜索配置声明"
+        placeholder="搜索配置声明"
+        searchHint="可搜索字段、记录条件、声明值和说明"
+        value={keyword}
+        onSearch={setKeyword}
+      />
+      {sources.length > 1 ? (
+        <FixedFilterPicker
+          className="erp-dev-customer-declaration-source"
+          label="配置来源"
+          emptyLabel="全部配置"
+          value={sourcePath}
+          options={sources.map((path) => ({ value: path, label: mapSourcePathLabel(path) }))}
+          onChange={setSourcePath}
+        />
+      ) : null}
+    </WorkbenchToolbar>
+  )
   return (
     <>
-      <WorkbenchToolbar
-        tools={<Text type="secondary" role="status">共 {filtered.length} 项声明</Text>}
-      >
-        <SearchInput
-          className="erp-dev-customer-declaration-search"
-          allowClear
-          aria-label="搜索配置声明"
-          placeholder="搜索配置声明"
-          searchHint="可搜索字段、记录条件、声明值和说明"
-          value={keyword}
-          onSearch={(value) => {
-            setKeyword(value)
-            setPage(1)
-          }}
-        />
-        {sources.length > 1 ? (
-          <FilterSelect
-            className="erp-dev-customer-declaration-source"
-            label="来源"
-            aria-label="配置来源"
-            placeholder="全部配置"
-            allowClear
-            virtual={false}
-            value={sourcePath}
-            options={sources.map((path) => ({ value: path, label: mapSourcePathLabel(path) }))}
-            onChange={(path) => {
-              setSourcePath(path)
-              setPage(1)
-            }}
-          />
-        ) : null}
-      </WorkbenchToolbar>
+      {controlsHost && createPortal(controls, controlsHost)}
 
       {groups.length ? (
         <>
@@ -106,7 +103,8 @@ export default function CustomerConfigDeclarationTable({ sources, rows }) {
                         <code className="erp-dev-customer-field-value">{row.value}</code>
                       </td>
                       <td className="erp-dev-customer-declaration-description" data-customer-value-label="字段含义">
-                        {row.description || '—'}
+                        {row.description || (row.trace ? null : '—')}
+                        {row.trace && <CustomerConfigTrace trace={row.trace} />}
                       </td>
                     </tr>
                   ))}
@@ -116,13 +114,9 @@ export default function CustomerConfigDeclarationTable({ sources, rows }) {
           </div>
           <AppPagination
             aria-label="声明表格分页"
-            className="erp-dev-customer-declaration-pagination"
-            current={page}
-            pageSize={PAGE_SIZE}
-            total={filtered.length}
-            hideOnSinglePage
-            onChange={(nextPage) => {
-              setPage(nextPage)
+            {...pagination}
+            onChange={(nextPage, size) => {
+              pagination.onChange(nextPage, size)
               tableStart.current?.scrollIntoView({ block: 'start' })
             }}
           />
@@ -135,7 +129,6 @@ export default function CustomerConfigDeclarationTable({ sources, rows }) {
               onClick={() => {
                 setKeyword('')
                 setSourcePath('')
-                setPage(1)
               }}
             >
               清除筛选

@@ -6,6 +6,7 @@ import { WorkflowTaskDiscoveryCatalog as tasks } from '../../common/consts/workf
 import { buildFulfillmentExceptionGraph } from './devFulfillmentExceptionGraph.mjs'
 import { buildFulfillmentSubflow } from './devFulfillmentSubflow.mjs'
 import { buildBusinessFlowMermaid, splitBusinessFlowForPrint } from '../../common/components/diagram/mermaidGraph.mjs'
+import { connectionIndex } from '../../common/components/diagram/diagramConnections.mjs'
 import { buildFulfillmentOverview } from './devFulfillmentPresentation.mjs'
 import { buildMasterLifecycleGraph, buildFactRuleGraph } from './devBusinessRuleGraphs.mjs'
 
@@ -51,6 +52,16 @@ test('all registered relationships survive Mermaid projection including cycles a
     const graph = buildBusinessFlowMermaid(flow)
     assert.equal(graph.nodes.length, flow.nodes.length)
     assert.equal(graph.edges.length, flow.edges.length)
+    if (flow.edges.length) {
+      const { byId, names } = connectionIndex(graph.connections)
+      assert.equal(byId.size, flow.edges.length)
+      for (const edge of graph.edges) {
+        const line = byId.get(edge.key)
+        assert.equal(line.kind, edge.connectionKind)
+        assert.equal(line.description, edge.description)
+        assert(names.has(line.from) && names.has(line.to))
+      }
+    } else assert.equal(graph.connections, undefined)
     assert.equal((graph.chart.match(/^ {2}N\d+ E\d+@/gm) || []).length, flow.edges.length)
     assert.deepEqual(graph.nodes.map((node) => node.key), flow.nodes.map((node) => node.key))
     for (const [index, edge] of flow.edges.entries()) {
@@ -107,6 +118,7 @@ test('missing rule diagrams derive conditions and corrections from their selecte
   const lifecycle = catalog.flows.find((flow) => flow.key === 'master.lifecycle')
   for (const rule of lifecycle.lifecycleRules) {
     const graph = buildMasterLifecycleGraph(rule)
+    assert.equal(buildBusinessFlowMermaid(graph).connections.edges.find((edge) => edge.to === 'history').kind, 'reference')
     assert(graph.edges.find((edge) => edge.label === '停用').condition.includes(rule.blocked))
     assert.equal(graph.edges.find((edge) => edge.label === '重新启用').condition, rule.recovery)
     assert.equal(graph.nodes.find((node) => node.key === 'inactive').summary, rule.effect)

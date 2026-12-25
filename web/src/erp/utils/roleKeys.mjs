@@ -6,7 +6,7 @@ export const ROLE_DISPLAY_NAMES = Object.freeze({
   boss: '老板',
   sales: '业务',
   purchase: '采购',
-  pmc: 'PMC',
+  pmc: '生产计划与物料控制（PMC）',
   production: '生产经理',
   warehouse: '仓库',
   quality: '品质',

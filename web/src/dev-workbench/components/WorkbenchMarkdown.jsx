@@ -6,9 +6,9 @@ import { DevDocsDiagram } from './DevDocsDiagram.jsx'
 
 const DOCUMENT_EXAMPLE_LANGUAGES = new Set(['bash', 'sh', 'shell', 'zsh', 'console', 'text', 'json', 'jsonc', 'yaml', 'yml', 'http', 'md', 'markdown'])
 
-function renderWorkbenchFence(language, content) {
-  if (language === 'mermaid') return <DiagramViewer chart={content} showSourceOnError={false} />
-  if (language === 'erp-diagram') return <DiagramViewer renderer={DevDocsDiagram} source={content} />
+function renderWorkbenchFence(language, content, sectionTitle) {
+  if (language === 'mermaid') return <DiagramViewer chart={content} label={sectionTitle} showSourceOnError={false} />
+  if (language === 'erp-diagram') return <DiagramViewer renderer={DevDocsDiagram} diagramKind="illustration" source={content} />
   return DOCUMENT_EXAMPLE_LANGUAGES.has(language) ? undefined : null
 }
 

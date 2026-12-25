@@ -2,7 +2,7 @@ import process from "node:process";
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-import { resolveTargetReadOnlyExecution } from "./target-readonly-execution.mjs";
+import { resolveTargetReadOnlyExecution, targetCapacityReport } from "./target-readonly-execution.mjs";
 
 export const TARGET_INITIALIZATION_PREFLIGHT_CONTRACT =
   "plush.target-initialization-preflight/v1";
@@ -22,8 +22,11 @@ const REPORT_KEYS = Object.freeze([
   "PUBLIC_CONTAINER_COUNT",
   "TCP_CONFLICT_COUNT",
   "UDP_CONFLICT_COUNT",
+  "SYSTEM_AVAILABLE_BYTES",
+  "DOCKER_AVAILABLE_BYTES",
   "ROOT_AVAILABLE_BYTES",
   "MINIMUM_AVAILABLE_BYTES",
+  "CAPACITY_STATUS",
   "TOOLING_STATUS",
   "ATLAS_STATUS",
   "BASE_IMAGES_STATUS",
@@ -43,6 +46,7 @@ root=__ROOT__
 project=__PROJECT__
 public_prefix=__PUBLIC_PREFIX__
 minimum_available_bytes=__MINIMUM_AVAILABLE_BYTES__
+system_minimum_available_bytes=__SYSTEM_MINIMUM_AVAILABLE_BYTES__
 tcp_ports=(__TCP_PORTS__)
 udp_ports=(__UDP_PORTS__)
 
@@ -151,22 +155,13 @@ for port in "\${udp_ports[@]}"; do
 done
 [[ "$udp_conflict_count" == 0 ]] || block initialization_udp_port_conflict
 
-system_available_bytes="$(df -B1 --output=avail / | awk 'NR==2 {print $1}')"
-if [[ ! "$system_available_bytes" =~ ^[0-9]+$ ]] || (( system_available_bytes < minimum_available_bytes )); then
-  block initialization_system_disk_capacity_low
-fi
-
-capacity_path="$root"
-while [[ ! -d "$capacity_path" ]]; do
-  capacity_path="$(dirname "$capacity_path")"
+__RELEASE_RUNTIME_IDENTITY_SCRIPT__
+read_release_capacity "$root" "$system_minimum_available_bytes" "$minimum_available_bytes"
+capacity_status=passed
+for reason in "\${capacity_blockers[@]}"; do
+  capacity_status=blocked
+  block "initialization_$reason"
 done
-root_available_bytes="$(df -B1 --output=avail "$capacity_path" | awk 'NR==2 {print $1}')"
-if [[ ! "$root_available_bytes" =~ ^[0-9]+$ ]]; then
-  root_available_bytes=0
-  block initialization_capacity_unknown
-elif (( root_available_bytes < minimum_available_bytes )); then
-  block initialization_disk_capacity_low
-fi
 
 blockers_csv=none
 if (( \${#blockers[@]} > 0 )); then
@@ -185,8 +180,11 @@ printf '%s\n' \
   "PUBLIC_CONTAINER_COUNT=$public_container_count" \
   "TCP_CONFLICT_COUNT=$tcp_conflict_count" \
   "UDP_CONFLICT_COUNT=$udp_conflict_count" \
+  "SYSTEM_AVAILABLE_BYTES=$system_available_bytes" \
+  "DOCKER_AVAILABLE_BYTES=$docker_available_bytes" \
   "ROOT_AVAILABLE_BYTES=$root_available_bytes" \
   "MINIMUM_AVAILABLE_BYTES=$minimum_available_bytes" \
+  "CAPACITY_STATUS=$capacity_status" \
   "TOOLING_STATUS=$tooling_status" \
   "ATLAS_STATUS=$atlas_status" \
   "BASE_IMAGES_STATUS=$base_images_status" \
@@ -236,6 +234,7 @@ export function buildRemoteTargetInitializationPreflightScript(target) {
     __PROJECT__: target.compose.projectName,
     __PUBLIC_PREFIX__: target.publicEntry.containerPrefix,
     __MINIMUM_AVAILABLE_BYTES__: target.capacity.minimumAvailableBytes,
+    __SYSTEM_MINIMUM_AVAILABLE_BYTES__: target.capacity.systemMinimumAvailableBytes,
     __TCP_PORTS__: ports.tcp.join(" "),
     __UDP_PORTS__: ports.udp.join(" "),
   };
@@ -250,6 +249,8 @@ export function buildRemoteTargetInitializationPreflightScript(target) {
     "__SMS_PROVIDER_HELPER__",
     () => readFileSync(new URL("./initialization-sms-provider.sh", import.meta.url), "utf8"),
   );
+  script = script.replace("__RELEASE_RUNTIME_IDENTITY_SCRIPT__", () =>
+    readFileSync(new URL("./release-runtime-identity.sh", import.meta.url), "utf8"));
   if (/__[A-Z0-9_]+__/u.test(script)) {
     throw new Error("initialization preflight template is incomplete");
   }
@@ -326,10 +327,7 @@ export function parseRemoteTargetInitializationPreflight(raw, target) {
       tcpPorts: count("TCP_CONFLICT_COUNT"),
       udpPorts: count("UDP_CONFLICT_COUNT"),
     },
-    capacity: {
-      availableBytes: count("ROOT_AVAILABLE_BYTES"),
-      minimumAvailableBytes: count("MINIMUM_AVAILABLE_BYTES"),
-    },
+    capacity: targetCapacityReport(values, target, blockers, "initialization_"),
     tooling: values.TOOLING_STATUS,
     atlas: values.ATLAS_STATUS,
     baseImages: values.BASE_IMAGES_STATUS,
@@ -343,7 +341,6 @@ export function parseRemoteTargetInitializationPreflight(raw, target) {
     ![report.tooling, report.atlas, report.baseImages].every((value) =>
       ["passed", "blocked"].includes(value),
     ) ||
-    report.capacity.minimumAvailableBytes !== 30 * 1024 ** 3 ||
     new Set(blockers).size !== blockers.length ||
     (status === "eligible" &&
       (blockers.length !== 0 ||

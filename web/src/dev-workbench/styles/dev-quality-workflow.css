@@ -156,10 +156,6 @@
   gap: 8px 20px;
 }
 
-.erp-dev-testing-related .ant-btn-link {
-  padding-inline: 0;
-}
-
 .erp-dev-testing-disclosure {
   overflow: hidden;
   border: 1px solid var(--erp-border);
@@ -778,10 +774,6 @@
 .erp-dev-testing-coverage-scenarios td {
   vertical-align: top;
   overflow-wrap: anywhere;
-}
-
-.erp-dev-testing-coverage-scenarios td .ant-btn-link {
-  padding-inline: 0;
 }
 
 .erp-dev-testing-coverage-record {

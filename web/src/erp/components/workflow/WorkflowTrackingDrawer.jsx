@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { DownOutlined, LeftOutlined, ReloadOutlined, UpOutlined } from '@ant-design/icons'
+import { LeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Space, Spin, Tag, Timeline } from 'antd'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
@@ -304,7 +304,7 @@ function WorkflowTrackingView({ trackingRef, expectedOrderID, onClose, onOpenTas
     const token = `${identity}:${top}`
     if (!Number.isFinite(top) || (!local && restoredPosition.current === token)) return undefined
     const frame = requestAnimationFrame(() => {
-      const scroller = paneBody.current || detailBody.current?.closest('.ant-drawer-body')
+      const scroller = paneBody.current || detailBody.current?.closest('.app-panel-body')
       if (!scroller) return
       scroller.scrollTop = top
       taskButton.current?.focus({ preventScroll: true })
@@ -369,7 +369,7 @@ function WorkflowTrackingView({ trackingRef, expectedOrderID, onClose, onOpenTas
       // before handing it to the existing permission checks and action drawer.
       const task = await getWorkflowTask(taskID, { signal: controller.signal })
       if (!controller.signal.aborted) {
-        const top = (paneBody.current || detailBody.current?.closest('.ant-drawer-body'))?.scrollTop || 0
+        const top = (paneBody.current || detailBody.current?.closest('.app-panel-body'))?.scrollTop || 0
         returnPosition.current = { identity, top }
         onOpenTask(task, top)
       }
@@ -457,15 +457,13 @@ function WorkflowTrackingView({ trackingRef, expectedOrderID, onClose, onOpenTas
     </>
   )
   const inlineHistory = eventItems.length || data?.events_truncated ? (
-    <details className="erp-workflow-tracking-history" aria-label="整条流程处理记录">
-      <summary ref={historyHeading} className="erp-workflow-tracking-history-heading">
+    <section data-reading-group className="erp-workflow-tracking-history" aria-label="整条流程处理记录">
+      <h3 tabIndex={-1} ref={historyHeading} className="erp-workflow-tracking-history-heading">
         <strong>全部节点处理记录</strong>
         <span>{data.events_truncated ? '当前账号可见 · 已加载 ' : '当前账号可见 '}{eventItems.length} 条</span>
-        <span className="erp-task-flow-detail__history-open">展开记录<DownOutlined aria-hidden="true" /></span>
-        <span className="erp-task-flow-detail__history-close">收起记录<UpOutlined aria-hidden="true" /></span>
-      </summary>
+      </h3>
       {historyContent}
-    </details>
+    </section>
   ) : <TaskFlowDetailGroup label="全部节点处理记录">暂无可见节点记录</TaskFlowDetailGroup>
   const body = !trackingRef ? overview : !current ? <Spin tip="正在读取任务进度"><div className="erp-workflow-tracking-loading" /></Spin> : current.denied ? (
     <Empty variant="inline" state="denied" description="当前账号无权查看流程详情。" />
@@ -518,7 +516,7 @@ function WorkflowTrackingView({ trackingRef, expectedOrderID, onClose, onOpenTas
     </section>
   ) }
   return (
-    <Drawer
+    <AppPanel
       sidePanel={{ purpose: 'tracking' }}
       title="流程跟踪"
       closeIcon={<LeftOutlined aria-hidden />}
@@ -534,6 +532,6 @@ function WorkflowTrackingView({ trackingRef, expectedOrderID, onClose, onOpenTas
       {navigation}
       {body}
       <MobileBackToTop mobileOnly enabled={Boolean(trackingRef)} />
-    </Drawer>
+    </AppPanel>
   )
 }

@@ -99,3 +99,35 @@ test('unit normalization preserves facts, merges projections and blocks ambiguou
     })
   }
 })
+
+test('unit fixture cleans up only the container it created on early failures', () => {
+  const script = readFileSync(new URL('./unit-normalization-postgres.sh', import.meta.url), 'utf8')
+  const fixture = script.slice(0, script.indexOf('pg_port='))
+  assert.match(fixture, /trap 'cleanup_qa_postgres .*' EXIT/u)
+  for (const step of ['create', 'start', 'test', 'cleanup']) {
+    const id = 'a'.repeat(64)
+    const result = spawnSync('bash', ['-c', `
+      docker() {
+        case "$1" in
+          create)
+            [[ "$*" == *" --tmpfs /var/lib/postgresql:rw,noexec,nosuid,nodev,size=1073741824 "* ]] || exit 42
+            if [[ "$step" == create ]]; then return 11; fi
+            echo "${id}" ;;
+          start) if [[ "$step" == start ]]; then return 12; fi ;;
+          container) echo anon ;;
+          rm) [[ "$2 $3 $4" == "--force --volumes ${id}" ]] || exit 40; echo removed >&3 ;;
+          ps) return 0 ;;
+          volume) if [[ "$step" == cleanup ]]; then echo anon; fi ;;
+          *) exit 41 ;;
+        esac
+      }
+      exec 3>&1
+      ${fixture}
+      if [[ "$step" == test ]]; then exit 13; fi
+    `, 'scripts/qa/unit-normalization-postgres.sh'], {
+      cwd: new URL('../../', import.meta.url), encoding: 'utf8', env: { ...process.env, step },
+    })
+    assert.equal(result.status, { create: 11, start: 12, test: 13, cleanup: 1 }[step], step + result.stderr)
+    assert.equal(result.stdout.trim(), step === 'create' ? '' : 'removed')
+  }
+})

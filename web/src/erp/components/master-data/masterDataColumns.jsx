@@ -18,7 +18,7 @@ export const SUPPLIER_TYPE_OPTIONS = Object.freeze([
   { label: '原辅料供应商', value: 'material' },
   { label: '委外加工厂', value: 'outsourcing' },
   { label: '服务供应商', value: 'service' },
-  { label: '综合供应商', value: 'mixed' },
+  { label: '供料及加工（兼营）', value: 'mixed' },
 ])
 
 const SUPPLIER_TYPE_LABELS = Object.freeze(
@@ -211,7 +211,7 @@ function productSKUColumns({ productOptions, unitDisplay }) {
     },
     {
       defaultPriority: 20,
-      title: 'SKU 编号',
+      title: '规格编号（SKU）',
       exportTitle: 'SKU 编号',
       dataIndex: 'sku_code',
       copyable: true,
@@ -222,8 +222,8 @@ function productSKUColumns({ productOptions, unitDisplay }) {
     {
       align: 'left',
       defaultPriority: 25,
-      title: 'SKU 名称',
-      exportTitle: 'SKU 名称',
+      title: '规格名称（SKU）',
+      exportTitle: '规格名称（SKU）',
       dataIndex: 'sku_name',
       copyable: true,
       width: 200,
@@ -241,8 +241,8 @@ function productSKUColumns({ productOptions, unitDisplay }) {
       render: (value) => value || '-',
     },
     {
-      title: '客户 SKU',
-      exportTitle: '客户 SKU',
+      title: '客户规格编号',
+      exportTitle: '客户规格编号',
       dataIndex: 'customer_sku',
       copyable: true,
       detailCopyable: true,
@@ -291,8 +291,8 @@ function productSKUColumns({ productOptions, unitDisplay }) {
     unitColumn(unitDisplay),
     {
       align: 'right',
-      title: 'SKU 单重（净重）',
-      exportTitle: 'SKU 单重（克）',
+      title: '规格单重（净重）',
+      exportTitle: '规格单重（克）',
       dataIndex: 'unit_net_weight_g',
       width: 200,
       sortable: false,

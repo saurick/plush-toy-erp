@@ -36,3 +36,55 @@ read_release_migration() {
   [[ "$result" =~ ^20[0-9]{12}$ ]] || return 1
   printf '%s\n' "$result"
 }
+
+# The deploy tree may not exist on a pristine host. Docker must report its own
+# data root, never substitute the system disk for an unknown image store.
+release_available_bytes() {
+  local bytes
+  bytes="$(df -B1 --output=avail -- "$1" 2>/dev/null | awk 'NR==2 {print $1}')" || return 1
+  [[ "$bytes" =~ ^(0|[1-9][0-9]{0,15})$ ]] || return 1
+  printf '%s\n' "$bytes"
+}
+
+read_release_capacity() {
+  local root=$1 system_minimum=$2 data_minimum=$3 capacity_path docker_root docker_device nvme_device
+  capacity_path="$root"
+  while [[ ! -d "$capacity_path" ]]; do
+    capacity_path="$(dirname "$capacity_path")"
+  done
+  capacity_blockers=()
+  if ! system_available_bytes="$(release_available_bytes /)"; then
+    system_available_bytes=unknown
+    capacity_blockers+=(system_disk_capacity_unknown)
+  elif ((system_available_bytes < system_minimum)); then
+    capacity_blockers+=(system_disk_capacity_low)
+  fi
+  if ! root_available_bytes="$(release_available_bytes "$capacity_path")"; then
+    root_available_bytes=unknown
+    capacity_blockers+=(capacity_unknown)
+  elif ((root_available_bytes < data_minimum)); then
+    capacity_blockers+=(disk_capacity_low)
+  fi
+  if ! docker_root="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null)" ||
+    [[ "$docker_root" != /* || "$docker_root" == *$'\n'* || ! -d "$docker_root" ]] ||
+    ! mountpoint -q /srv/nvme-data ||
+    ! docker_device="$(stat -c '%d' "$docker_root")" ||
+    ! nvme_device="$(stat -c '%d' /srv/nvme-data)" ||
+    [[ ! "$nvme_device" =~ ^[0-9]+$ || "$docker_device" != "$nvme_device" ]] ||
+    ! docker_available_bytes="$(release_available_bytes "$docker_root")"; then
+    docker_available_bytes=unknown
+    capacity_blockers+=(docker_disk_capacity_unknown)
+  elif ((docker_available_bytes < data_minimum)); then
+    capacity_blockers+=(docker_disk_capacity_low)
+  fi
+}
+
+# Standalone release scripts recheck under the operation lock before loading
+# images or switching data. Their fixed limits must match the target registry.
+verify_release_capacity() {
+  read_release_capacity "$1" 10737418240 "$2"
+  if ((${#capacity_blockers[@]})); then
+    printf 'capacity check failed: %s\n' "${capacity_blockers[*]}" >&2
+    return 1
+  fi
+}

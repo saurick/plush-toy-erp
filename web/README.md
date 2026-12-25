@@ -8,7 +8,7 @@
 | --- | --- |
 | 电脑后台 `/erp/*` | 打开完整菜单、业务表格及单据办理 |
 | 手机 `/m/<role>/tasks` | 在当前授权岗位处理待办、审批和反馈 |
-| 本地 `pnpm start` | 使用共享 React 和 API 实现调试两端，工作台在开发入口读取证据 |
+| 本地 `pnpm start` | 使用共享 React 和 API 实现调试两端，控制台在开发入口读取证据 |
 
 ## 当前结构
 
@@ -42,9 +42,9 @@ pnpm install
 
 组件选型、复用顺序与底层使用边界见[组件复用与使用入口](../docs/engineering/前端实现与交互约定.md#组件复用与使用入口--shared-component-entrypoints)，领域实现按 [ERP 组件入口](src/erp/components/README.md)定位。
 
-列表、表单、下拉及工作台的空提示统一使用 [`AppEmpty`](src/common/components/empty/AppEmpty.jsx)，规格、读取反馈与恢复边界见[空提示约定](../docs/design/ui-design/交互设计说明.md#empty-states)。
+列表、表单、下拉及控制台的空提示统一使用 [`AppEmpty`](src/common/components/empty/AppEmpty.jsx)，规格、读取反馈与恢复边界见[空提示约定](../docs/design/ui-design/交互设计说明.md#empty-states)。
 
-分栏内的页面浮层由 [`OverlayScopeProvider`](src/common/components/overlay/OverlayScopeProvider.jsx) 统一管理；弹窗、抽屉和命令式确认分别使用 `AppModal` / `BusinessModal`、[`AppDrawer`](src/common/components/drawer/AppDrawer.jsx) 和 `useModal()`，具体边界见[分栏工作区](../docs/engineering/前端实现与交互约定.md#desktop-split-workspace)。
+分栏内的页面浮层由 [`OverlayScopeProvider`](src/common/components/overlay/OverlayScopeProvider.jsx) 统一管理；弹窗、页内分栏和命令式确认分别使用 `AppModal` / `BusinessModal`、[`AppPanel`](src/common/components/layout/AppPanel.jsx) 和 `useModal()`，具体边界见[分栏工作区](../docs/engineering/前端实现与交互约定.md#desktop-split-workspace)。
 
 业务页负责权限、当前选择和领域组件的编排，查询、提交及表单按实际职责放在对应领域目录。收付款实现集中在 `src/erp/components/finance/`，各动作复用页面级防重尝试记录与忙碌状态；事实和状态仍取后端及生成契约。
 
@@ -54,9 +54,9 @@ pnpm install
 
 [质检提交动作](src/erp/components/quality-inspections/useQualityInspectionActions.js) 负责防重复提交、业务结果及附件部分失败反馈，页面保留权限、当前选择和关联处置编排。
 
-[流程探索](../docs/engineering/研发效能工作台设计.md#flow-explorer-canvas)的 AI 辅助工作由桌面端会话完成。本机独立工作台（`pnpm --dir web start:workbench`）可查阅已有方案和核对同单试跑。服务边界见[开发服务](dev-server/README.md)。
+[流程探索](../docs/engineering/研发效能工作台设计.md#flow-explorer-canvas)的 AI 辅助工作由桌面端会话完成。本机独立控制台（`pnpm --dir web start:workbench`）可查阅已有方案和核对同单试跑。服务边界见[开发服务](dev-server/README.md)。
 
-工作台质量门禁由 `DevQualityGatesPage.jsx` 负责只读查询、跟踪在途诊断和中止过期读取，`src/dev-workbench/components/quality-gates/` 展示服务器 CI、历史、执行过程和治理结果；纯展示计算位于 `config/qualityGatePresentation.mjs`，不发起请求。
+控制台质量门禁由 `DevQualityGatesPage.jsx` 负责只读查询、跟踪在途诊断和中止过期读取，`src/dev-workbench/components/quality-gates/` 展示服务器 CI、历史、执行过程和治理结果；纯展示计算位于 `config/qualityGatePresentation.mjs`，不发起请求。
 
 “门禁规则”提供门禁目录、Hook 入口和执行流程。`config/devQualityGateGuide.mjs` 维护关键节点说明，CI 指引复用同一流程并链接到项目文档。覆盖报告按关键规则展示具名用例、所属门禁与执行证据。同步要求见[门禁图文同步](../scripts/qa/README.md#quality-gate-guide-sync)。
 
@@ -77,13 +77,13 @@ pnpm install
 
 页面状态和动作的职责见 [ERP 组件入口](./src/erp/components/README.md)。
 
-分页范围与总数文案由 `src/common/utils/pagination.mjs` 提供，表格内通过 `AppTable`、独立分页通过 `AppPagination` 共用外观和窄屏模式；业务页码、查询参数和精确记录分页仍由 `src/erp/utils/businessPagination.mjs` 负责。工作台“组件样例 → 分页”（`/__dev/ui-design?page=controls&control=pagination`）提供可操作示例，可从“组件使用指南”进入，使用本地虚构数据验证翻页、条数调整、加载和恢复。
+分页范围与总数文案由 `src/common/utils/pagination.mjs` 提供，表格内通过 `AppTable`、独立分页通过 `AppPagination` 共用外观和窄屏模式；业务页码、查询参数和精确记录分页仍由 `src/erp/utils/businessPagination.mjs` 负责。控制台“组件样例 → 分页”（`/__dev/ui-design?page=controls&control=pagination`）提供可操作示例，可从“组件使用指南”进入，使用本地虚构数据验证翻页、条数调整、加载和恢复。
 
 同一组件样例页的“业务表单与明细”（`control=business-form`）与“来源选择”（`control=source-picker`）按需加载正式共享组件，操作校验、离开保护、明细增删、跨页选择和失败恢复。组件使用指南及各分类同源展示真实消费者名称与核对任务；设计页只提供样例入口，真实业务从正式入口独立核对；使用边界统一维护在[组件复用约定](../docs/engineering/前端实现与交互约定.md#组件复用与使用入口--shared-component-entrypoints)。
 
 ### 滚动提示与打印编辑
 
-横向与纵向滚动提示统一由 [`ScrollEdges`](src/common/components/scroll/ScrollEdges.jsx) 管理，ERP 和独立工作台各在入口挂载一次。共享控制器识别实际可滚动的容器及弹窗、抽屉中的动态内容，使用被动滚动监听和按帧合并的测量更新，保留原生滚动、尺寸和焦点。
+横向与纵向滚动提示统一由 [`ScrollEdges`](src/common/components/scroll/ScrollEdges.jsx) 管理，ERP 和独立控制台各在入口挂载一次。共享控制器识别实际可滚动的容器及弹窗和分栏内的动态内容，使用被动滚动监听和按帧合并的测量更新，保留原生滚动、尺寸和焦点。
 
 边缘在对应方向还有内容时出现，到尽头或内容不再溢出时消失；固定列和吸顶／底部控件占用的区域保持清楚。效果集中在 [`scrollEdges.css`](src/common/components/scroll/scrollEdges.css)：模糊 `3px`、横向宽 `24px`、纵向高 `10px`，随主题背景适配，打印隐藏，减少动态效果时取消过渡。
 
@@ -91,63 +91,65 @@ pnpm install
 
 打印条款分组支持新增、改名、排序和删除，组内条目与明细支持增删、调序和清空，纸面继续作为预览、PDF 和打印的输出来源；清空与删除、空组标题、自动编号及留白定位规则见[打印字段与编辑行为](../docs/design/打印模板字段与编辑行为清单.md#条目编辑)，实现分层见[打印模板实现原理](../docs/design/打印模板实现原理.md)。
 
-### 开发工作台的业务视图
+### 研发控制台的业务视图
 
-产品路由只在 `import.meta.env.DEV` 下动态加载 `DevWorkbenchBridge.jsx` 这一处 DEV 入口。该入口包裹业务路由的停服恢复边界，并在进入 `/__dev` 时按需加载工作台页面；App 不直接引用 DEV 模块。
+产品路由只在 `import.meta.env.DEV` 下动态加载 `DevWorkbenchBridge.jsx` 这一处 DEV 入口。该入口包裹业务路由的停服恢复边界，并在进入 `/__dev` 时按需加载控制台页面；App 不直接引用 DEV 模块。
 
 「业务梳理 → 岗位与任务 → 任务清单」（`/__dev/task-handling`）通过筛选、任务清单与同行详情核对岗位和两端支持范围，复用正式目录及共享分类；同权限下电脑覆盖手机办理能力。页面参数与清空合同见[任务办理](../docs/engineering/研发效能工作台设计.md#task-handling)。
 
-「业务梳理 → 规则与事实」（`/__dev/business-rules`）集中查看[状态流转](/__dev/business-rules?view=states)、审批流程、业务事实与财务口径。点状态或连线联动条件表，展开「状态对照」查含义和编码。「流程探索 → 订单履约」包含订单全流程、异常处理、财务关联概览和[输入输出端口](/__dev/status-flows?flow_tab=ports)。端口页按节点查阅直接关系，实际记录在按单核对查看。从环节和异常详情可直接进入流程探索，在对应动作中查规则、验证证据及实测报告。关联入口携带当前对象与筛选进入规则；返回恢复原选择、滚动及焦点。红冲与核销展示不可变记录的引用关系，规则说明不提供改状态或业务写入。合同见[定义目录与状态规则](../docs/engineering/研发效能工作台设计.md#定义目录与状态规则)。
+「业务梳理 → 规则与事实」（`/__dev/business-rules`）集中查看[状态流转](/__dev/business-rules?view=states)、审批流程、业务事实与财务口径。点状态或连线联动条件表，展开「状态对照」查含义和编码。「流程探索 → 订单履约」包含订单全流程、异常处理和财务关联概览。用[标准节点库](/__dev/flow-explorer?library=all)核对输入与产出，在链路图中追查直接上下游。从环节和异常详情可直接进入流程探索，在对应动作中查规则、验证证据及实测报告。关联入口携带当前对象与筛选进入规则；返回恢复原选择、滚动及焦点。红冲与核销展示不可变记录的引用关系，规则说明不提供改状态或业务写入。合同见[定义目录与状态规则](../docs/engineering/研发效能工作台设计.md#定义目录与状态规则)。
 
-[建模工作台](/__dev/flow-explorer)从业务地图查看主线、分支、岗位和标准节点。[组合与核验](/__dev/flow-explorer?model=purchase_to_inventory)提供采购和成品收仓的登记参考，按动作查看交接、异常、正式子流程、用例和配置。可在已有 Codex 或获准的 Chat 会话中比较候选，人确认后在工作台编辑本标签页草稿。实际进度从单据或任务读取。[组合与核验的读法](../docs/engineering/研发效能工作台设计.md#business-model-composition) · [按单核对](/__dev/status-flows?view=tracking)
+[建模工作台](/__dev/flow-explorer)从标准节点库查定义，链路图查交接，业务场景看岗位与分支，订单履约看全程。页头「版本依据」区分登记流程与生效配置。实际进度请在 ERP 中查看单据或任务。[节点、链路与版本依据](../docs/engineering/研发效能工作台设计.md#business-model-composition)
 
 需求变更影响、订单环节和异常专题可关联查阅业务链、链路实测报告与版本发布记录，并返回原范围；报告保留实际批次，关联不代表已交付或客户验收。入口见[能力、业务链与交付证据](../docs/engineering/研发效能工作台设计.md#capability-evidence-links)。
 
-### 工作台外观与组件约定
+<a id="工作台外观与组件约定"></a>
 
-效能工作台的外观与密度独立保存在当前站点浏览器中，本地开发和独立部署入口均不读取或回写 ERP 账号偏好；刷新、页面切换和同源标签页沿用工作台设置，独立登录页也读取同一主题色与明暗模式。保存与恢复规则见[主题模式](../docs/engineering/前端实现与交互约定.md#主题模式--theme-mode)。
+### 控制台外观与组件约定
 
-主应用、独立工作台及控件局部预览的 Ant Design 基线统一由 [`src/common/theme/erpAntdTheme.mjs`](src/common/theme/erpAntdTheme.mjs) 提供，入口只选择设备和工作台规格；局部预览的 CSS 变量复用同一色板，浮层保留预览作用域，页面布局继续由所属模块维护。
+研发控制台的外观与密度独立保存在当前站点浏览器中，本地开发和独立部署入口均不读取或回写 ERP 账号偏好；刷新、页面切换和同源标签页沿用控制台设置，独立登录页也读取同一主题色与明暗模式。保存与恢复规则见[主题模式](../docs/engineering/前端实现与交互约定.md#主题模式--theme-mode)。
 
-「设计与组件 → 可交互设计」从工作台制品或当前开发源码加载正式 ERP 应用。桌面、手机版、登录页使用隔离的浏览器会话和本地演示数据。ERP 生产制品排除预览入口。操作入口见[预览入口](../docs/design/ui-design/README.md#预览入口--previews)。
+主应用、独立控制台及控件局部预览的 Ant Design 基线统一由 [`src/common/theme/erpAntdTheme.mjs`](src/common/theme/erpAntdTheme.mjs) 提供，入口只选择设备和控制台规格；局部预览的 CSS 变量复用同一色板，浮层保留预览作用域，页面布局继续由所属模块维护。
 
-工作台沿用 ERP 桌面字号和密度令牌，常规正文 14px，表头及辅助文字使用共享的 12px 档。主题、明暗与密度偏好独立保存。紧凑页头先合并重复标题和留白，按实际宽度换行，保留主动作与失败信息。页签切换独立内容，分段切换表达方式，筛选缩小当前范围。[页面组合](../docs/design/ui-design/交互设计说明.md#workbench-patterns)
+「设计与组件 → 可交互设计」从控制台制品或当前开发源码加载正式 ERP 应用。桌面、手机版、登录页使用隔离的浏览器会话和本地演示数据。ERP 生产制品排除预览入口。操作入口见[预览入口](../docs/design/ui-design/README.md#预览入口--previews)。
 
-工作台与 ERP 的节点图标、业务域分类及状态色按[可视化语义](../docs/design/可视化表达规范.md#visual-semantics)统一。[`DiagramNodeIcon`](src/common/components/diagram/DiagramNodeIcon.jsx) 和 [`diagramSemantics.mjs`](src/common/components/diagram/diagramSemantics.mjs) 复用本地 Ant Design 图标；Mermaid、流程探索和 ERP 状态标签使用同一套语义，编号步骤与统计数据点保持原有简洁表达。
+控制台沿用 ERP 桌面字号和密度令牌，常规正文 14px，表头及辅助文字使用共享的 12px 档。主题、明暗与密度偏好独立保存。紧凑页头先合并重复标题和留白，按实际宽度换行，保留主动作与失败信息。页签切换独立内容，分段切换表达方式，筛选缩小当前范围。[页面组合](../docs/design/ui-design/交互设计说明.md#workbench-patterns)
+
+控制台与 ERP 的节点图标、业务域分类及状态色按[可视化语义](../docs/design/可视化表达规范.md#visual-semantics)统一。[`DiagramNodeIcon`](src/common/components/diagram/DiagramNodeIcon.jsx) 和 [`diagramSemantics.mjs`](src/common/components/diagram/diagramSemantics.mjs) 复用本地 Ant Design 图标；Mermaid、流程探索和 ERP 状态标签使用同一套语义，编号步骤与统计数据点保持原有简洁表达。
 
 ### 研发资源与接口证据
 
-从工作台页头搜索工具。[研发资源](/__dev/development-resources)可切换工具清单和[项目关系图](/__dev/development-resources?view=relationships)。可按主题或图模型查资料，打开[系统架构总览](/__dev/development-resources?view=relationships&example=architecture)后按分区查看节点、直接关系和原始依据。原 `/__dev/product-engineering?view=relationships` 地址继续保留查询和章节。
+从控制台页头搜索工具。[研发资源](/__dev/development-resources)可切换工具清单和[项目关系图](/__dev/development-resources?view=relationships)。可按主题或图模型查资料，打开[系统架构总览](/__dev/development-resources?view=relationships&example=architecture)后按分区查看节点、直接关系和原始依据。原 `/__dev/product-engineering?view=relationships` 地址继续保留查询和章节。
 
 图、分类和节点解释同源，模型、示例、节点及引用选项写入 URL；缩放、布局切换、全屏和正式依据入口继续复用现有能力。具体边界见[开发资源入口](../docs/engineering/研发效能工作台设计.md#development-resources)。
 
-「研发资源 → 文档与规范 → 工程规范与 Skill → 项目 Skill」（`/__dev/project-skills`）可按任务、专题或步骤检索。选条件查看当前路径、正常终点、停止点及回接位置。全图默认以原生 100% 打开，可在画布内滚动或切换到适应全图。四项步骤说明和原文入口在路径下方。刷新与返回保留有效选择，条件失效时从待判断步骤继续。文档与链接、流程状态及维护合同见[项目 Skill](../docs/engineering/研发效能工作台设计.md#project-skills)。
+「研发资源 → 文档与规范 → 工程规范与 Skill → 项目 Skill」（`/__dev/project-skills`）可按任务、专题或步骤检索。选条件查看当前路径、正常终点、停止点及回接位置。首次打开适应全图。目录和图例可收起，点选图例高亮对应连线及其两端节点。选中步骤后可查原文，展开「步骤详情」查看四项说明。刷新与返回保留有效选择，条件失效时从待判断步骤继续。文档与链接、流程状态及维护合同见[项目 Skill](../docs/engineering/研发效能工作台设计.md#project-skills)。
 
-「研发资源 → 接口与数据」提供接口目录、架构与数据和接入核对。架构与数据在同页切换系统架构和业务链路，并提供 11 条链的实体关系和数据血缘。业务链路打开登记首项「销售受理到生产准备」，带链路参数的入口打开相应图。每张图保留选中项和画布位置。采购入库时序可从采购链路和接口合同查看，接入核对读取正式指引及验证情况。
+「研发资源 → 接口与数据」提供接口目录、架构与数据和接入核对。架构与数据在同页切换系统架构和业务链路，并提供 11 条链的实体关系和数据血缘。业务链路打开登记首项「销售受理到生产准备」，带链路参数的入口打开相应图。每张图保留选中项和画布位置。有关键操作的链路提供时序图。接口详情可复制完整方法名、字段路径和 JSON。点「请求示例」切换 JSON 与 cURL，点「返回字段」继续查阅。接口合同的「调用与权限」按登记展示页面、访问条件、读写影响和重试规则。有关联场景时自动读取已有验证回执。
 
-接口目录支持搜索、领域筛选、CSV 导出及右侧合同详情。接入指引按六步查阅正式依据，接入验证打开时读取既有门禁和场景运行证据。从接口清单的「查看本轮变更」选择工作区或暂存快照，查看字段差异、调用方及样例回执。返回目录保留原筛选和页码。
+接口目录支持搜索、领域筛选、CSV 导出及右侧合同详情。接入指引按六步查阅正式依据，接入验证读取场景运行证据并链接整体质量门禁。点「筛选」按组选择领域，移除领域时保留搜索词，重置可同时清空。
 
-页面从公共契约生成物读取接口清单，支持业务域、中文名称及用途搜索、分页和方法详情；中文目录覆盖当前生成清单，方法抽屉在清单内展开并高亮对应行，保留上方筛选上下文；关联已有只读权限登记、正式 API 合同与回归来源；字段合同优先读取正式方法章节，其余方法展示同源生成的源码读取索引及明确的待核对边界，缺失和读取失败分别标注。筛选、分页、详情及辅助边界图的节点选择随 URL 恢复。
+页面从公共契约生成物读取接口清单，支持业务域、中文名称及用途搜索、分页和方法详情；中文目录覆盖当前生成清单，方法详情在清单内展开并高亮对应行，保留上方筛选上下文；关联已有只读权限登记、正式 API 合同与回归来源；字段合同优先读取正式方法章节，其余方法展示同源生成的源码读取索引及明确的待核对边界，缺失和读取失败分别标注。筛选、分页、详情及辅助边界图的节点选择随 URL 恢复。
 
 质量门禁按需读取，整体结果不代表逐接口验证；不另维护接口或测试结果台账。范围见[接口与数据](../docs/engineering/研发效能工作台设计.md#接口与集成-__devintegration)。
 
 <a id="local-workbench-start"></a>
 
-#### 启动独立工作台
+#### 启动独立控制台
 
-本机在 `server/` 执行 `make workbench`，在同一终端启动 `15202` 的工作台和专用 PostgreSQL 并查看日志。「业务梳理 → 需求变更」保存需求、决定和修改历史。ERP 停机时仍可登记和查阅需求。[启动与专用数据库](../server/deploy/workbench/README.md#workbench-change-database)
+本机在 `server/` 执行 `make workbench`，在同一终端启动 `15202` 的控制台和专用 PostgreSQL 并查看日志。「业务梳理 → 需求变更」保存需求、决定和修改历史。ERP 停机时仍可登记和查阅需求。[启动与专用数据库](../server/deploy/workbench/README.md#workbench-change-database)
 
 ### 独立部署与登录
 
-效能工作台另有独立部署入口：`pnpm build:workbench` 构建 `workbench.html` 与 `src/dev-workbench/standalone.jsx`，输出 ignored `build-workbench/`；`pnpm serve:workbench` 运行带专用登录会话的 Node 服务。
+研发控制台另有独立部署入口：`pnpm build:workbench` 构建 `workbench.html` 与 `src/dev-workbench/standalone.jsx`，输出 ignored `build-workbench/`；`pnpm serve:workbench` 运行带专用登录会话的 Node 服务。
 
-独立构建同时生成绑定源码、Node 和依赖锁的 `workbench-build.json`；正式制品通过[工作台发布入口](../server/deploy/workbench/README.md#workbench-release)校验、保全运行记录并切换，默认命令不写远端。本地 Vite 继续运行当前源码与热更新。
+独立构建同时生成绑定源码、Node 和依赖锁的 `workbench-build.json`；正式制品通过[控制台发布入口](../server/deploy/workbench/README.md#workbench-release)校验、保全运行记录并切换，默认命令不写远端。本地 Vite 继续运行当前源码与热更新。
 
-工作台登录页与全部页面统一使用 `src/dev-workbench/assets/favicon-dev.svg` 的紫底白色闪电图标。独立构建将它输出为 `/favicon-dev.svg`，供登录前读取；图标不放入公共资源目录，也不进入 ERP `build/`。本地免登录配置保持不变。部署身份、凭据与 HTTPS 入口见 [独立工作台部署](../server/deploy/workbench/README.md)。
+控制台登录页与全部页面统一使用 `src/dev-workbench/assets/favicon-dev.svg` 的紫底白色闪电图标。独立构建将它输出为 `/favicon-dev.svg`，供登录前读取；图标不放入公共资源目录，也不进入 ERP `build/`。本地免登录配置保持不变。部署身份、凭据与 HTTPS 入口见 [独立控制台部署](../server/deploy/workbench/README.md)。
 
 ## 启动命令
 
-在 `web/` 执行 `pnpm start`，人工终端默认打开 [永绅 ERP](http://127.0.0.1:15200/erp)。`pnpm start:yoyoosun` 与 `pnpm start --local` 指向同一站点，任选一个即可。独立效能工作台使用 `15202`。Codex 默认从 `15201` 起隔离验证，跳过工作台端口，以终端输出的 URL 为准。
+在 `web/` 执行 `pnpm start`，人工终端默认打开 [永绅 ERP](http://127.0.0.1:15200/erp)。`pnpm start:yoyoosun` 与 `pnpm start --local` 指向同一站点，任选一个即可。独立控制台使用 `15202`。Codex 默认从 `15201` 起隔离验证，跳过控制台端口，以终端输出的 URL 为准。
 
 | 场景                       | 入口                                                                                     |
 | -------------------------- | ---------------------------------------------------------------------------------------- |
@@ -159,13 +161,13 @@ pnpm install
 
 客户入口遇到本工作区的过期 Vite 会核验归属后自动停止并重新启动，继续使用原端口；同配置实例继续复用，其他程序或工作区的占用会阻断。
 
-本机开发默认使用 `local` 访问模式，无工作台登录页且拒绝远程访问。需要个人内网直接访问时，在本机 ignored 的 `web/.env.development.local` 中设置：
+本机开发默认使用 `local` 访问模式，无控制台登录页且拒绝远程访问。需要个人内网直接访问时，在本机 ignored 的 `web/.env.development.local` 中设置：
 
 ```dotenv
 PLUSH_DEV_WORKBENCH_ACCESS=private-network
 ```
 
-重新加载对应开发进程后，浏览器可直接打开 `http://<服务器内网 IPv4>:<前端端口>/__dev`，无需 SSH 隧道或额外工作台登录。需要内网 HTTPS 域名时，在同一文件中配置 `PLUSH_DEV_HTTPS_ORIGIN=https://<内网域名>`，并配置只接受内网客户端的本机 TLS 代理；浏览器打开该域名的 `/__dev`，热更新默认使用同源 WSS。
+重新加载对应开发进程后，浏览器可直接打开 `http://<服务器内网 IPv4>:<前端端口>/__dev`，无需 SSH 隧道或额外控制台登录。需要内网 HTTPS 域名时，在同一文件中配置 `PLUSH_DEV_HTTPS_ORIGIN=https://<内网域名>`，并配置只接受内网客户端的本机 TLS 代理；浏览器打开该域名的 `/__dev`，热更新默认使用同源 WSS。
 
 访问仍受私网来源、精确地址、同源、CSRF 与操作确认限制；显式 `operator` 模式使用独立运维身份。代理的 Host、转发头与 loopback 合同见 [开发服务 Bridge](dev-server/README.md#边界)。
 
@@ -173,15 +175,15 @@ PLUSH_DEV_WORKBENCH_ACCESS=private-network
 
 `pnpm start` 默认加载永绅公开配置。业务权限与岗位入口取自后端已激活的配置。开发启动不会自动发布或激活客户配置。
 
-启动器核对客户配置及资源后，只读检查 schema、migration 和后端 health / ready。登记的本地后端未运行且数据库检查通过时，自动通过现有 `make run` 链路构建、启动并验证当前工作区后端，随后开放电脑版和手机版；已有后端监听进程会保留。预检失败时保留原有业务进程，可用 `pnpm start:isolated` 打开恢复页。空闲端口启动到恢复模式时，电脑版、手机版与登录页保留原地址，在原页显示服务不可用提示，不跳转到开发工作台。
+启动器核对客户配置及资源后，只读检查 schema、migration 和后端 health / ready。登记的本地后端未运行且数据库检查通过时，自动通过现有 `make run` 链路构建、启动并验证当前工作区后端，随后开放电脑版和手机版；已有后端监听进程会保留。预检失败时保留原有业务进程，可用 `pnpm start:isolated` 打开恢复页。空闲端口启动到恢复模式时，电脑版、手机版与登录页保留原地址，在原页显示服务不可用提示，不跳转到研发控制台。
 
-页面只读检查服务健康与依赖就绪状态；运行中数据库断连也会暂停业务，通过同一完整启动检查后自动继续打开当前页面，路径、查询和锚点保持不变。需要人工恢复时可在新标签打开 `/__dev/database-migration`，不自动 apply 或重放业务请求。恢复期间工作台菜单仍可切换，文档、设计等本地资料可继续查看；依赖服务的接口仍受恢复限制。完整启动、进程保护、端口审计及客户包核对见 [前端脚本](scripts/README.md#本地启动与进程范围)。
+页面只读检查服务健康与依赖就绪状态；运行中数据库断连也会暂停业务，通过同一完整启动检查后自动继续打开当前页面，路径、查询和锚点保持不变。需要人工恢复时可在新标签打开 `/__dev/database-migration`，不自动 apply 或重放业务请求。恢复期间控制台菜单仍可切换，文档、设计等本地资料可继续查看；依赖服务的接口仍受恢复限制。完整启动、进程保护、端口审计及客户包核对见 [前端脚本](scripts/README.md#本地启动与进程范围)。
 
 ### 源码热更新、重启与验证副本
 
-所有开发入口直接加载当前工作区的 React / CSS 源文件并支持热更新，重启后不会用历史固定制品覆盖登录页或业务页。在 `server/` 执行 `make workbench` 管理 `15202` 的独立工作台。
+所有开发入口直接加载当前工作区的 React / CSS 源文件并支持热更新，重启后不会用历史固定制品覆盖登录页或业务页。在 `server/` 执行 `make workbench` 管理 `15202` 的独立控制台。
 
-ERP 的依赖预构建从电脑和手机共用的 `index.html` 扫描。独立工作台使用 `workbench.html`。
+ERP 的依赖预构建从电脑和手机共用的 `index.html` 扫描。独立控制台使用 `workbench.html`。
 
 人工启动、重启与复用已有服务均共用浏览器策略：macOS 有同服务页签时保留当前页面，没有时自动后台打开；跨平台边界及显式浏览器设置见[前端脚本](scripts/README.md#本地启动与进程范围)。停止前端使用 `pnpm stop` / `pnpm stop:yoyoosun`，后端仍独立管理。
 
@@ -241,7 +243,7 @@ pnpm test
 STYLE_L1_SCENARIOS=business-menu-groups-desktop pnpm style:l1
 ```
 
-需要一次收集多个页面问题时，可设置 `STYLE_L1_CONTINUE_ON_FAILURE=1`；失败仍使命令退出非零，逐场景结果写入本轮输出目录的 `scenario-results.json`。默认遇到第一个失败停止。高保真外观与效能工作台检查使用 `high-fidelity-*` 场景；具体名称由场景注册表维护。
+需要一次收集多个页面问题时，可设置 `STYLE_L1_CONTINUE_ON_FAILURE=1`；失败仍使命令退出非零，逐场景结果写入本轮输出目录的 `scenario-results.json`。默认遇到第一个失败停止。高保真外观与研发控制台检查使用 `high-fidelity-*` 场景；具体名称由场景注册表维护。
 
 `pnpm test` 通过 [源码测试入口](scripts/runUnitTests.mjs) 自动发现测试，保留 4 路文件并发。
 
@@ -259,12 +261,12 @@ STYLE_L1_SCENARIOS=business-menu-groups-desktop pnpm style:l1
 | 字段带值、清空与输出真源       | [业务数据流向与字段来源](../docs/business/业务主链路数据流向与字段来源规则.md)                 |
 | 打印渲染与安全                 | [打印模板实现原理](../docs/design/打印模板实现原理.md)                                               |
 | 打印字段与可编辑行为           | [打印字段与编辑清单](../docs/design/打印模板字段与编辑行为清单.md)                                   |
-| `/__dev` 页面、证据和操作边界  | [研发工作台](../docs/engineering/研发效能工作台设计.md#本地开发入口-dev-only-surfaces) |
+| `/__dev` 页面、证据和操作边界  | [研发控制台](../docs/engineering/研发效能工作台设计.md#本地开发入口-dev-only-surfaces) |
 | Node / Vite Bridge             | [开发服务](dev-server/README.md)                                                              |
 
 正式岗位帮助使用 `roleHelpContent.mjs`；管理与运维手册从正式 Markdown 生成受控后端正文。其他仓库专题继续由仓库与 DEV viewer 提供。
 
-工作台使用 `Directory` 的标题栏、条目与选中样式，分支用缩进和竖向细线标示归属。工作台文档先加载标题，正文在阅读或全文搜索时加载。项目文档左树可开合分支并记住偏好，搜索选择和直达打开祖先。章节目录可开合有小节的主章，点击「本章开头」或小节跳转，目录随阅读位置更新高亮。见[项目文档阅读约定](../docs/engineering/研发效能工作台设计.md#项目文档-__devdocs)。
+控制台使用 `Directory` 的标题栏、条目与选中样式，分支用缩进和竖向细线标示归属。控制台文档先加载标题，正文在阅读或全文搜索时加载。项目文档左树可开合分支并记住偏好，搜索选择和直达打开祖先。章节目录可开合有小节的主章，点击「本章开头」或小节跳转，目录随阅读位置更新高亮。见[项目文档阅读约定](../docs/engineering/研发效能工作台设计.md#项目文档-__devdocs)。
 
 交互设计按 HTML 预览、设计说明和控件分别加载，已打开的 HTML 预览在切换查看方式时保留状态。导航在鼠标悬停或键盘聚焦时预取目标页面，不在后台推测下一个页面。
 
@@ -272,23 +274,23 @@ STYLE_L1_SCENARIOS=business-menu-groups-desktop pnpm style:l1
 
 合作方订单只读能力沿同一 API 文档展示身份与单位归属边界，供应商 A/B、客户 A/B 的真实 HTTP / PostgreSQL 模拟结果复用既有场景运行证据；没有合作方门户或业务写入入口。
 
-工作台「研发资源 → 接口与数据 → 接入核对 → 接入验证」读取既有隔离数据库门禁报告，查看上下游模拟闭环及其他接入场景的实际结果、源码身份和清理结果；历史与当前证据分开显示，方法详情只说明所关联场景，不外推为全部接口覆盖。
+控制台「研发资源 → 接口与数据 → 接入核对 → 接入验证」读取既有隔离数据库门禁报告，查看上下游模拟闭环及其他接入场景的实际结果、源码身份和清理结果；历史与当前证据分开显示，方法详情只说明所关联场景，不外推为全部接口覆盖。
 
-从[需求变更](/__dev/product-core)查看决定与历史。[业务用例](/__dev/testing?view=coverage&coverage=rules)按专项或状态查结果，切到[链路用例](/__dev/testing?view=source-cases)按场景看路径和预期。[本机诊断](/__dev/quality-gates?view=run)只读比对选测范围与回执。Codex 在当前会话中按授权执行和复验，确需完整诊断时单独请求授权。
+从[需求变更](/__dev/product-core)查看决定与历史。[业务用例](/__dev/testing?view=coverage&coverage=rules)按专项或状态查结果，切到[链路用例](/__dev/testing?view=source-cases)按场景看路径和预期。[质量门禁](/__dev/quality-gates?view=governance)查通用定义，[门禁证据](/__dev/quality-gates?view=checks)查本次改动的回执。Codex 在当前会话中按授权执行和复验，确需完整诊断时单独请求授权。
 
-[质量验证 → 改动核对](/__dev/quality)与[交付概览](/__dev/delivery)默认打开核对图，选中节点查看结果和入口。页头可打开[测试指引](/__dev/testing?view=guide)，「整理复验任务」提供可复制的草稿。在「明细表」点图例按状态筛选，点对象查范围、版本和来源。日常选测、试跑及复验由当前 Codex 会话办理，工作台不连接 Codex。在[风险与缺口](/__dev/quality-gates?view=gaps)点矩阵中的风险或状态核对所需证据。在[门禁规则](/__dev/quality-gates?view=governance)查适用范围，在[链路实测](/__dev/business-chain-audit)查本批步骤、异常与读回。从「质量门禁」查看本机诊断、选测和历史回执。点击顶栏 GitLab，在主分支流水线里核对相应提交的测试、作业和覆盖率。[样本覆盖](/__dev/testing?view=data-coverage)归入「用例与覆盖 → 验收要求」，[数据准备记录](/__dev/testing?view=data-records)归入「执行与证据 → 执行记录」。[交付核对](/__dev/delivery)按交付概览、环境核验、数据库迁移切换，客户配置、版本与发布、安全与恢复从侧栏直接进入。各专项及历史报告沿用已保存的源码身份和运行范围。入口和方法见[工作台报告入口](../docs/engineering/研发效能工作台设计.md#testing-workbench)及[测试策略](../docs/engineering/testing/自动化测试策略.md#test-methods)。
+[质量验证 → 改动核对](/__dev/quality)与[交付概览](/__dev/delivery)默认打开核对图，选中节点查看结果和入口。页头可打开[测试指引](/__dev/testing?view=guide)，「整理复验任务」提供可复制的草稿。在「明细表」点图例按状态筛选，点对象查范围、版本和来源。日常选测、试跑及复验由当前 Codex 会话办理，控制台不连接 Codex。在[风险与缺口](/__dev/quality-gates?view=gaps)点矩阵中的风险或状态核对所需证据。在[门禁规则](/__dev/quality-gates?view=governance)查适用范围，在[链路实测](/__dev/business-chain-audit)查本批步骤、异常与读回。从「改动核对」查看选测分布，「执行与证据」查看[诊断记录](/__dev/quality-gates?view=run)。点击顶栏 GitLab，在主分支流水线里核对相应提交的测试、作业和覆盖率。[样本覆盖](/__dev/testing?view=data-coverage)归入「用例与覆盖 → 验收要求」，[数据准备记录](/__dev/testing?view=data-records)归入「执行与证据 → 执行记录」。[交付核对](/__dev/delivery)按交付概览、环境核验、数据库迁移切换，客户配置、版本与发布、安全与恢复从侧栏直接进入。各专项及历史报告沿用已保存的源码身份和运行范围。入口和方法见[控制台报告入口](../docs/engineering/研发效能工作台设计.md#testing-workbench)及[测试策略](../docs/engineering/testing/自动化测试策略.md#test-methods)。
 
-接口差异、检查结果、样例执行和暂存范围统一在「接口与数据 → 接口目录 → 查看本轮变更」查看。当前结论按源码身份匹配后的回执判断，历史结果按需查看。
+接口差异、检查结果、样例执行和暂存范围统一在「质量验证 → 改动核对 → [接口变更](/__dev/integration?view=changes)」查看。当前结论按源码身份匹配后的回执判断，历史结果按需查看。
 
 ### 压力测试与发布指引
 
-工作台「质量验证 → 执行与证据 → 性能与对账」入口为 `/__dev/testing?view=pressure`，可查看隔离短档、容量报告与其业务对账、恢复和资源清理证据。
+控制台「质量验证 → 执行与证据 → 性能与对账」入口为 `/__dev/testing?view=pressure`，可查看隔离短档、容量报告与其业务对账、恢复和资源清理证据。
 
 报告保留候选版本与源码匹配状态；操作与读取合同见 [测试入口](../docs/engineering/研发效能工作台设计.md#pressure-workbench)，档位和维护方法见 [压力测试说明](../scripts/qa/README.md#pressure-testing)。
 
 [发布指引](/__dev/version-center/guide)支持章节直达、刷新与同页跳转。阅读独立于实时发布或目标状态。[发布与交付顺序](../docs/engineering/部署约定.md#固定版本交付路径--delivery-flow)
 
-效能工作台的状态、流程、业务关系、权限及文档图统一复用共享 Mermaid 查看器。业务目录通过 `BusinessFlowDiagram` 生成 flowchart，保留节点点选、规则详情、筛选与返回上下文；17 环节总链分三段展示，主数据启停、分类与事实规则使用同源图。首次显示即适应全图，视图切换及容器尺寸变化时继续自动适配；手动缩放、适配宽度和重置由用户控制。共享交互与打印边界见 [可视化表达规范](../docs/design/可视化表达规范.md#图形与交互--presentation)。
+研发控制台的状态、流程、业务关系、权限及文档图统一复用共享 Mermaid 查看器。业务目录通过 `BusinessFlowDiagram` 生成 flowchart，保留节点点选、规则详情、筛选与返回上下文；17 环节总链分三段展示，主数据启停、分类与事实规则使用同源图。首次显示即适应全图，视图切换及容器尺寸变化时继续自动适配；手动缩放、适配宽度和重置由用户控制。共享交互与打印边界见 [可视化表达规范](../docs/design/可视化表达规范.md#图形与交互--presentation)。
 
 ## 当前前端边界
 
@@ -300,7 +302,7 @@ STYLE_L1_SCENARIOS=business-menu-groups-desktop pnpm style:l1
 
 ## 业务页说明与手机办理
 
-`BusinessContextHelp` 提供页内办理说明和字段词条，复用 `SupplementalHelp` 的触发与焦点恢复。完整手册由研发效能工作台从仓库读取，实施和运维交接使用[三册离线包](../docs/manuals/README.md)。
+`BusinessContextHelp` 提供页内办理说明和字段词条，复用 `SupplementalHelp` 的触发与焦点恢复。完整手册由研发控制台从仓库读取，实施和运维交接使用[三册离线包](../docs/manuals/README.md)。
 
 手机在现有 `/m/<role>/tasks` 的“任务办理”步骤内复用正式业务表单、领域 API 与业务结果回执，不跳转来源单据页面。进入前重新读取实际任务、来源对象和来源访问权限，按账号、岗位、菜单及准确来源编号固定当前办理对象。历史任务保持协同终态锁定，仍可按来源权限办理后续合法业务；业务结果重新读取实际任务状态，不把入账当作任务完成。
 

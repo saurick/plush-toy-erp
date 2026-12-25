@@ -22,6 +22,7 @@ export async function assertShipmentLineGrouping(page, editor, outputDir) {
     await chooseProduct(rows.last())
     await rows.last().locator('input[id$="_quantity"]').fill(quantity)
   }
+  await editor.getByRole('button', { name: '分组显示', exact: true }).click()
   assert.equal(await headings.count(), 1, '相邻同产品身份共用一次')
   assert((await headings.innerText()).includes('3 条明细'))
   await assertLineItemGroupHeaderInteraction(page, editor)

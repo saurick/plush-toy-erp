@@ -715,14 +715,14 @@ export function createBusinessActionAssertions({ outputDir }) {
               String(node.textContent || '').includes(expectedTitle)
             ).length,
           visibleDetailDrawers: Array.from(
-            document.querySelectorAll('.ant-drawer.ant-drawer-open')
+            document.querySelectorAll('.app-panel.app-panel-open')
           )
             .filter(isVisible)
             .map((node) => ({
               className: node.className,
               title:
                 node
-                  .querySelector('.ant-drawer-title')
+                  .querySelector('.app-panel-title')
                   ?.textContent?.replace(/\s+/g, ' ')
                   .trim() || '',
               text: String(node.textContent || '')

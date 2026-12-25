@@ -262,12 +262,12 @@ export function createFinanceAdvanceScenarios({
           .filter({ hasText: 'ADVANCE-ORDER-01' })
           .first()
           .click()
-        await action('抵扣应收 / 应付')
+        await action('入账与核销')
         const allocation = page.getByRole('dialog', { name: '选择核销记录' })
         if (!reopen) {
           await page.getByText('读取可核销记录失败，请稍后重试', { exact: true }).waitFor()
           assert.equal(await allocation.count(), 0, '缺失候选数组不能打开无记录弹窗')
-          await action('抵扣应收 / 应付')
+          await action('入账与核销')
         }
         await allocation.waitFor({ state: 'visible' })
         await allocation
@@ -280,7 +280,7 @@ export function createFinanceAdvanceScenarios({
         if (reopen) {
           await allocation.getByRole('button', { name: '取消', exact: true }).click()
           await allocation.waitFor({ state: 'hidden' })
-          await action('抵扣应收 / 应付')
+          await action('入账与核销')
           await allocation.waitFor({ state: 'visible' })
           assert.equal(await allocation.getByRole('textbox', { name: /本次核销金额/u }).inputValue(), amount)
           await allocation.getByText('当前没有可核销的应收或应付记录', { exact: true }).waitFor()

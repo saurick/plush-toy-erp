@@ -3,7 +3,7 @@ import { Descriptions, Space, Tag } from 'antd'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGraph.mjs'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
-import Select from '@/common/components/select/AppSelect.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { WorkbenchFacts, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
 
 function StepDetails({ step, regression, scenarioLabelByKey }) {
@@ -74,7 +74,6 @@ function buildAcceptanceBranchGraph(steps) {
 
 export default function AcceptanceBranchMap({ chain, regression, scenarioLabelByKey }) {
   const [stepKey, setStepKey] = useState(null)
-  const [showMap, setShowMap] = useState(false)
   const { steps } = chain
   const graph = useMemo(() => buildAcceptanceBranchGraph(steps), [steps])
   const step = steps.find((entry) => entry.key === stepKey) || steps[0]
@@ -82,7 +81,7 @@ export default function AcceptanceBranchMap({ chain, regression, scenarioLabelBy
 
   const diagram = (
     <WorkbenchSection flat headingLevel={4} title="办理路径">
-      <DiagramViewer graph={graph} label="业务步骤分支图" detailed showSourceOnError={false} />
+      <DiagramViewer notation="flowchart" graph={graph} label="业务步骤分支图" detailed showSourceOnError={false} />
       <p>箭头标明办理动作和去向，虚线表示正常办理之外的分支，红色长短虚线标出中断恢复或纠正场景中的异常路径。</p>
     </WorkbenchSection>
   )
@@ -100,10 +99,7 @@ export default function AcceptanceBranchMap({ chain, regression, scenarioLabelBy
             <StepDetails step={step} scenarioLabelByKey={scenarioLabelByKey} />
           </WorkbenchSection>
         </div>
-        <details className="erp-dev-data-disclosure" onToggle={(event) => setShowMap(event.currentTarget.open)}>
-          <summary>查看分支图</summary>
-          {showMap ? diagram : null}
-        </details>
+        {diagram}
       </div>
     )
   }
@@ -111,11 +107,8 @@ export default function AcceptanceBranchMap({ chain, regression, scenarioLabelBy
     <div className="erp-dev-data-branches">
       {diagram}
       <WorkbenchSection flat headingLevel={4} title="步骤核对" className="erp-dev-data-chain-step">
-        <Select
+        <FixedFilterPicker
           label="办理步骤"
-          aria-label="选择办理步骤"
-          allowClear={false /* 不可清空：始终核对当前链路中的一个步骤。 */}
-          virtual={false}
           value={step.key}
           onChange={setStepKey}
           options={steps.map((entry) => ({

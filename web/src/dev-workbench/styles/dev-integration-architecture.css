@@ -13,10 +13,8 @@
   padding: 7px 10px;
 }
 
-.erp-integration-diagram__section .erp-workbench-section__title {
-  display: grid;
-  align-content: center;
-  gap: 2px;
+.erp-integration-diagram__section > .erp-workbench-section__heading > .erp-workbench-section__tools {
+  flex: 1 1 auto;
 }
 
 .erp-integration-diagram__section .erp-workbench-section__description {
@@ -69,7 +67,7 @@
 }
 
 @container integration-graph (max-width: 620px) {
-  .erp-integration-diagram__inspector {
+  :where(.erp-integration-diagram:not([data-contract-sequence])) .erp-integration-diagram__inspector {
     position: absolute;
     z-index: 1;
     inset-block: 0;
@@ -79,6 +77,24 @@
     height: auto;
     box-shadow: var(--erp-surface-shadow);
   }
+}
+
+/* 合同已与目录分栏，消息说明排在图下，保留四条生命线的可读宽度。 */
+[data-contract-sequence] .erp-integration-diagram__body {
+  grid-template-rows: minmax(280px, 1fr) auto;
+  height: clamp(370px, calc(100dvh - 346px), 620px);
+  row-gap: 0;
+}
+
+[data-contract-sequence] .erp-integration-diagram__viewport {
+  min-height: 0;
+  height: auto;
+}
+
+[data-contract-sequence] .erp-integration-diagram__inspector {
+  height: auto;
+  max-height: 140px;
+  border-block-start: 1px solid var(--erp-border);
 }
 
 .erp-integration-diagram__viewport[data-panning] {
@@ -179,7 +195,6 @@
 }
 
 .erp-integration-system__mode,
-.erp-integration-diagram__reading-bar,
 .erp-integration-system__related {
   display: flex;
   flex-wrap: wrap;
@@ -216,43 +231,8 @@
   background: var(--erp-interactive-bg-active);
 }
 
-.erp-integration-diagram__reading-bar {
-  justify-content: space-between;
-  border-block-end: 1px solid var(--erp-border);
-}
-
 .erp-integration-system__related {
   border-block-start: 1px solid var(--erp-border);
-}
-
-.erp-integration-diagram__viewport[hidden] {
-  display: none;
-}
-
-.erp-integration-diagram__cards {
-  min-width: 0;
-  max-height: clamp(350px, calc(100dvh - 320px), 610px);
-  overflow: auto;
-  padding: 10px 12px;
-}
-
-.erp-integration-diagram__cards li {
-  padding: 7px 0;
-  border-block-end: 1px solid var(--erp-border);
-}
-
-.erp-integration-diagram__cards li p {
-  margin-block-start: 5px;
-  color: var(--erp-text-muted);
-}
-
-.erp-integration-diagram__cards .ant-btn {
-  padding-inline: 8px;
-}
-
-.erp-integration-diagram__cards [aria-pressed='true'] {
-  border-color: var(--erp-primary);
-  background: var(--erp-interactive-bg-active);
 }
 
 [data-system-diagram] :is(.erp-integration-diagram__viewport, .erp-integration-diagram__inspector) {

@@ -5,6 +5,7 @@ import { readXlsxWorkbook } from './xlsxWorkbook.mjs'
 import { validateSalesOrderExport } from './salesOrderExport.mjs'
 import {
   bomDetailSheet,
+  bomUsageWorkbook,
   collectDetails,
   salesDetailSheets,
 } from './detailWorkbook.mjs'
@@ -245,4 +246,28 @@ test('并发读取按原顺序返回，失败取消同批未完成的请求，�
   }, request.signal, assert.fail), /中断批次/u)
   assert.equal(signals.length, 4)
   assert.ok(signals.every((signal) => signal.aborted))
+})
+
+test('BOM 用料快照拒绝漏行、重复引用、跨版本行、无效版次及损耗', () => {
+  const version = { id: 1, status: 'DRAFT', version: 'V1', edit_version: 1, product_id: 2, item_count: 1 }
+  const item = { id: 1, bom_header_id: 1, material_id: 3, unit_id: 4, quantity: '0.123456789123456789', loss_rate: '0' }
+  const data = {
+    total: 1,
+    bom_versions: [version],
+    bom_items: [item],
+    products: [{ id: 2, code: 'P', name: '样品' }],
+    materials: [{ id: 3, code: 'M', name: '布' }],
+    units: [{ id: 4, name: '米' }],
+  }
+  const run = (patch) => bomUsageWorkbook({ ...data, ...patch }, { DRAFT: '草稿' })
+  assert.equal(run({})[0].rows[0][9], item.quantity)
+  for (const patch of [
+    { total: 2 }, { bom_items: [] }, { bom_items: [item, item] },
+    { bom_versions: [{ ...version, edit_version: 0 }] },
+    { bom_versions: [{ ...version, status: 'invalid' }] },
+    { bom_items: [{ ...item, bom_header_id: 9 }] },
+    { bom_items: [{ ...item, quantity: '0' }] },
+    { bom_items: [{ ...item, loss_rate: '-1' }] },
+    { products: [] }, { materials: [] }, { units: [] }, { units: [...data.units, ...data.units] },
+  ]) assert.throws(() => run(patch))
 })

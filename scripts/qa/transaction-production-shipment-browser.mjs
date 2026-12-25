@@ -87,7 +87,7 @@ export function assertProductionShipmentEvidence(report) {
     assert.ok(
       Number.isSafeInteger(production.receiptID) && production.receiptID > 0,
     );
-    assert.equal(production.actions.length, 21);
+    assert.equal(production.actions.length, 20);
     assert.equal(production.planningSurface, 'desktop');
     if (prefix) assert.equal(production.mobilePlanWriteUnavailable, true);
     assert.ok(production.actions.every(({ confirmed }) => confirmed === true));
@@ -116,7 +116,7 @@ export function assertProductionShipmentEvidence(report) {
     );
     assert.deepEqual(
       quality.map(({ gate }) => gate),
-      ["CUT_PIECE", "SHELL", "FINISHED_GOODS", "NEEDLE", "SAMPLING"],
+      ["CUT_PIECE", "SHELL", "FINISHED_GOODS", "SAMPLING"],
     );
     assert.ok(
       quality.every(
@@ -128,7 +128,7 @@ export function assertProductionShipmentEvidence(report) {
     );
     assert.equal(
       new Set(quality.map(({ inspectionID }) => inspectionID)).size,
-      5,
+      quality.length,
     );
     assert.ok(production.stock.quantity > 0);
     assert.deepEqual(production.stock, {
@@ -955,7 +955,7 @@ export async function productionShipmentFlow(
       current = batchFor(state, code);
       assert.equal(current.batch.status, "WAITING_QUALITY");
       const gateCount = current.operation.required_quality_gates.length;
-      assert.equal(gateCount, code === "HANDWORK" ? 3 : 1);
+      assert.equal(gateCount, code === "HANDWORK" ? 2 : 1);
       if (code !== "HANDWORK") {
         const beforeGate = await readWip();
         const target = beforeGate.production_order_operations.find(
@@ -1256,11 +1256,11 @@ export async function productionShipmentFlow(
       net: source.quantity,
       txns: 1,
     });
-    for (let gate = 0; gate < 3; gate++) {
+    for (let gate = 0; gate < 2; gate++) {
       await passStage(handwork.id);
       await assertReadiness(
-        gate < 2 ? source.quantity : 0,
-        gate < 2 ? 0 : source.quantity,
+        gate === 0 ? source.quantity : 0,
+        gate === 0 ? 0 : source.quantity,
         0,
       );
     }

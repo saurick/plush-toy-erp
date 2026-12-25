@@ -44,7 +44,7 @@ body {
     select
   ):not(:where(.ant-input-affix-wrapper > input)),
 body
-  :is(.ant-modal, .ant-drawer, .ant-popover, .ant-dropdown)
+  :is(.ant-modal, .app-panel, .ant-popover, .ant-dropdown)
   :is(
     .ant-input,
     .ant-input-affix-wrapper,
@@ -70,7 +70,7 @@ body
 }
 
 /* 组合控件由外壳绘制外观；内层继承字体，隔离原生表单 reset 的圆角和尺寸。 */
-:where(#root, .ant-modal, .ant-drawer, .ant-popover, .ant-dropdown)
+:where(#root, .ant-modal, .app-panel, .ant-popover, .ant-dropdown)
   .ant-input-affix-wrapper
   > input {
   border: 0;
@@ -86,13 +86,13 @@ body
 }
 
 /* 自动补全保留单槽位的清空操作。 */
-:where(#root, .ant-modal, .ant-drawer, .ant-popover)
+:where(#root, .ant-modal, .app-panel, .ant-popover)
   .ant-select-auto-complete .ant-select-clear {
   color: var(--erp-text-muted, #4d5d53);
   opacity: 1;
 }
 
-:where(#root, .ant-modal, .ant-drawer, .ant-popover)
+:where(#root, .ant-modal, .app-panel, .ant-popover)
   .ant-select-auto-complete:has(.ant-select-clear) .ant-select-arrow {
   opacity: 0;
 }
@@ -111,7 +111,7 @@ body
     --erp-form-control-height: var(--erp-touch-field-height);
   }
 
-  :where(#root, .ant-modal, .ant-drawer, .ant-popover) .ant-input-clear-icon {
+  :where(#root, .ant-modal, .app-panel, .ant-popover) .ant-input-clear-icon {
     display: inline-flex;
     width: 44px;
     min-width: 44px;
@@ -169,7 +169,7 @@ body
     .ant-picker
   ),
 body
-  :is(.ant-modal, .ant-drawer, .ant-popover, .ant-dropdown)
+  :is(.ant-modal, .app-panel, .ant-popover, .ant-dropdown)
   :is(
     .ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper),
     .ant-input-number,
@@ -180,7 +180,7 @@ body
 
 #root :is(.ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper)),
 body
-  :is(.ant-modal, .ant-drawer, .ant-popover, .ant-dropdown)
+  :is(.ant-modal, .app-panel, .ant-popover, .ant-dropdown)
   :is(.ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper)) {
   align-items: center;
 }
@@ -201,7 +201,7 @@ body
     .erp-item-field-unit-suffix
   ),
 body
-  :is(.ant-modal, .ant-drawer, .ant-popover, .ant-dropdown)
+  :is(.ant-modal, .app-panel, .ant-popover, .ant-dropdown)
   :is(
     input[type='checkbox'],
     input[type='radio'],
@@ -230,7 +230,7 @@ body
     .ant-picker-input > input
   ),
 body
-  :is(.ant-modal, .ant-drawer, .ant-popover, .ant-dropdown)
+  :is(.ant-modal, .app-panel, .ant-popover, .ant-dropdown)
   :is(
     .ant-input-affix-wrapper input.ant-input,
     .ant-input-number-input,
@@ -242,7 +242,7 @@ body
 }
 
 /* 单选框保持单行；AppSelect 为溢出值提供可聚焦的完整值入口。 */
-body :is(.ant-modal, .ant-drawer, .ant-popover) .ant-select-single .ant-select-selection-item,
+body :is(.ant-modal, .app-panel, .ant-popover) .ant-select-single .ant-select-selection-item,
 #root .ant-select-single .ant-select-selection-item {
   min-width: 0;
   overflow: hidden;

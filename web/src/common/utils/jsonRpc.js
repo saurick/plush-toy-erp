@@ -4,6 +4,7 @@ import { authBus } from '../auth/authBus.js'
 import { isAuthFailureCode } from '../consts/errorCodes.js'
 import { getUserFacingErrorMessage } from './errorMessage.js'
 import { RpcError } from './rpcError.js'
+import { postRpc } from './rpcUpload.mjs'
 import { captureRpcChangeSource, notifyRpcRecordsChanged } from './rpcChanges.mjs'
 
 let globalRpcId = 0
@@ -159,7 +160,7 @@ export class JsonRpc {
     }
 
     try {
-      response = await fetch(`${this.basePath}/${this.url}`, {
+      response = await postRpc(`${this.basePath}/${this.url}`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -169,7 +170,7 @@ export class JsonRpc {
           params,
         }),
         signal,
-      })
+      }, options.onUploadProgress)
     } catch (e) {
       const isAbortError = isAbortLikeError(e)
       throw new RpcError(isAbortError ? 'Request aborted' : 'Network error', {

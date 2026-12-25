@@ -38,11 +38,11 @@ const templateKeys = printTemplateCatalog
 
 export const SHARED_FILTER_CASES = Object.freeze([
   {
-    key: 'quality-type', page: 'quality', label: '检验类型', choice: '委外回货',
-    field: 'inspection_type', value: 'OUTSOURCING_RETURN', restoredValue: 'INCOMING',
+    key: 'quality-type', page: 'quality', label: '检验分类', choice: '委外回货',
+    field: 'inspection_type', value: 'OUTSOURCING_RETURN', restoredValue: '',
     collection: 'quality_inspections', table: 'quality_inspections',
-    selectedRequest: { method: RpcMethod.quality.LIST_OUTSOURCING_RETURN_QUALITY_INSPECTIONS, params: { inspection_type: '' } },
-    restoredRequest: { method: RpcMethod.quality.LIST_QUALITY_INSPECTIONS, params: { inspection_type: 'INCOMING' } },
+    selectedRequest: { method: RpcMethod.quality.LIST_QUALITY_WORKLIST, params: { inspection_group: 'OUTSOURCING_RETURN' } },
+    restoredRequest: { method: RpcMethod.quality.LIST_QUALITY_WORKLIST, params: { inspection_group: 'ALL' } },
   },
   {
     key: 'customer-receipts', page: 'payments', label: '收付款方向', choice: '收款',
@@ -76,7 +76,7 @@ export function assertSharedSurfaceReport(report) {
     assert.equal(entry.selectedMethod, SHARED_FILTER_CASES[index].selectedRequest.method);
     assert.equal(entry.restoredMethod, SHARED_FILTER_CASES[index].restoredRequest.method);
     assert.equal(entry.selectedValue, entry.key === 'quality-type' ? 'OUTSOURCING_RETURN' : entry.key === 'customer-receipts' ? 'RECEIPT' : 'DISBURSEMENT');
-    assert.equal(entry.restoredValue, entry.key === 'quality-type' ? 'INCOMING' : '');
+    assert.equal(entry.restoredValue, SHARED_FILTER_CASES[index].restoredValue);
     assert.equal(entry.documentOverflow, false);
   }
   assert.deepEqual(
@@ -228,13 +228,14 @@ async function filterAndRestore(page, options, client, report, config) {
   const entry = FLOW_FIELD_AUDIT_PAGES.find(({ key }) => key === config.page);
   await navigate(page, `${options.baseURL}${entry.route}`);
   await expect(page.locator(".ant-table-row:visible").first()).toBeVisible();
-  await page
+  const tabs = config.page === 'quality';
+  if (!tabs) await page
     .locator(".erp-business-operation-panel")
     .getByRole("button", { name: /^筛选(?:，已应用 \d+ 项)?$/u })
     .click();
   const dialog = page.getByRole("dialog", { name: "筛选条件", exact: true });
-  await expect(dialog).toBeVisible();
-  const group = dialog.getByRole("group", { name: config.label, exact: true });
+  if (!tabs) await expect(dialog).toBeVisible();
+  const group = tabs ? page.getByRole("tablist", {name: config.label}) : dialog.getByRole("group", { name: config.label, exact: true });
   await expect(group).toBeVisible();
   assert.equal(await group.locator("input").count(), 0);
   const responseFor = (request) => page.waitForResponse(response =>
@@ -242,7 +243,7 @@ async function filterAndRestore(page, options, client, report, config) {
   );
   const [response] = await Promise.all([
     responseFor(config.selectedRequest),
-    group.getByRole("button", { name: config.choice, exact: true }).click(),
+    tabs ? group.getByRole("tab", { name: /^委外回货/u }).click() : group.getByRole("button", { name: config.choice, exact: true }).click(),
   ]);
   assert.equal(response.status(), 200);
   const { result } = await response.json();
@@ -262,7 +263,7 @@ async function filterAndRestore(page, options, client, report, config) {
     databaseIDs,
     [...ids].sort((a, b) => a - b),
   );
-  await dialog.getByRole("button", { name: "收起", exact: true }).click();
+  if (!tabs) await dialog.getByRole("button", { name: "收起", exact: true }).click();
   await expect
     .poll(async () =>
       page
@@ -277,14 +278,14 @@ async function filterAndRestore(page, options, client, report, config) {
     options.outputDir,
     config.key,
   );
-  await page
+  if (!tabs) await page
     .locator(".erp-business-operation-panel")
     .getByRole("button", { name: /^筛选(?:，已应用 \d+ 项)?$/u })
     .click();
   const restoredValue = config.restoredValue || '';
   const [restoredResponse] = await Promise.all([
     responseFor(config.restoredRequest),
-    group.getByRole("button", { name: '不限', exact: true }).click(),
+    tabs ? group.getByRole("tab", { name: /^全部检验/u }).click() : group.getByRole("button", { name: '不限', exact: true }).click(),
   ]);
   const restored = await restoredResponse.json();
   assert.equal(restored.result.code, 0);
@@ -294,7 +295,7 @@ async function filterAndRestore(page, options, client, report, config) {
   const restoredIDs = restoredRows.map(({ id }) => id);
   assert.ok(restoredIDs.length > 0 && restoredIDs.every(Number.isSafeInteger));
   assert.deepEqual(client.query(`SELECT json_agg(id ORDER BY id) FROM ${config.table} WHERE id IN (${restoredIDs.join(',')})${restoredValue ? ` AND ${config.field}='${restoredValue}'` : ''}`), [...restoredIDs].sort((a, b) => a - b));
-  await dialog.getByRole("button", { name: "收起", exact: true }).click();
+  if (!tabs) await dialog.getByRole("button", { name: "收起", exact: true }).click();
   await expect
     .poll(async () =>
       page

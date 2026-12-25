@@ -1,5 +1,5 @@
-import { Button } from 'antd'
 import { ArrowRightOutlined, FileOutlined, LockOutlined, WifiOutlined } from '@ant-design/icons'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { DEV_TESTING_ROUTE } from '../config/devRoutes.mjs'
@@ -77,9 +77,9 @@ function StepControls({ index, steps, onSelect }) {
   const last = index === steps.length - 1
   return (
     <div className="erp-dev-test-step-controls">
-      <Button disabled={!index} onClick={() => onSelect(index - 1)}>上一步</Button>
+      <ToolbarButton disabled={!index} onClick={() => onSelect(index - 1)}>上一步</ToolbarButton>
       <span aria-live="polite">{index + 1} / {steps.length}</span>
-      <Button onClick={() => onSelect(last ? 0 : index + 1)}>{last ? '重新演示' : '下一步'}</Button>
+      <ToolbarButton onClick={() => onSelect(last ? 0 : index + 1)}>{last ? '重新演示' : '下一步'}</ToolbarButton>
     </div>
   )
 }
@@ -126,7 +126,7 @@ export function DeviceWalkthrough({ table, guide: { choice, update } }) {
             <small>模拟设备 · 未执行</small>
             <strong>{steps[index][0]}</strong>
             <div className="erp-dev-test-screen" aria-live="polite"><PhoneContent scenario={name} index={index} /></div>
-            <Button type="primary" onClick={() => select((index + 1) % steps.length)}>{steps[index][2] || '从头演示'}</Button>
+            <ToolbarButton type="primary" onClick={() => select((index + 1) % steps.length)}>{steps[index][2] || '从头演示'}</ToolbarButton>
             {name === '系统输入与布局' && index === 1 ? <InputKeyboard /> : null}
           </div>
           <StepControls index={index} steps={steps} onSelect={select} />
@@ -142,7 +142,7 @@ export function DeviceWalkthrough({ table, guide: { choice, update } }) {
         <span>{expected}</span>
         <span>记录机型、系统、操作、断言和现场结果后再判断。</span>
         <WorkbenchToolbar>
-          <Button type="link" onClick={() => update({ tool: '真机操作' }, 'tools')}>查看真机工具与证据</Button>
+          <ToolbarButton onClick={() => update({ tool: '真机操作' }, 'tools')}>查看真机工具与证据</ToolbarButton>
         </WorkbenchToolbar>
       </WorkbenchSection>
     </div>
@@ -187,9 +187,9 @@ export function GrowthWalkthrough({ table, guide: { choice, update }, onRead }) 
         <WorkbenchToolbar>
           <span>容量需结合实际负载、吞吐、时延、资源采样与清理记录判断。</span>
           {onRead ? (
-            <Button type="link" aria-haspopup="dialog" onClick={(event) => onRead(`${DEV_TESTING_ROUTE}?view=pressure`, '压力测试报告', event.currentTarget)}>查看压力测试报告</Button>
+            <ToolbarButton aria-haspopup="dialog" onClick={(event) => onRead(`${DEV_TESTING_ROUTE}?view=pressure`, '压力测试报告', event.currentTarget)}>查看压力测试报告</ToolbarButton>
           ) : null}
-          <Button type="link" onClick={() => update({ tool: '压力与恢复' }, 'tools')}>查看压力与恢复证据</Button>
+          <ToolbarButton onClick={() => update({ tool: '压力与恢复' }, 'tools')}>查看压力与恢复证据</ToolbarButton>
         </WorkbenchToolbar>
       </div>
     </div>

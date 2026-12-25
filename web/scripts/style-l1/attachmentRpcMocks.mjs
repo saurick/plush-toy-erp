@@ -1,8 +1,12 @@
-export async function installAttachmentRpcMocks(page, context, productImageBase64) {
+async function loadSampleProductImage() {
+  const bytes = await process.getBuiltinModule('node:fs/promises').readFile(
+    new URL('../../../scripts/qa/fixtures/plush-products/cloud_bear.png', import.meta.url)
+  )
+  return { mime_type: 'image/png', content_base64: bytes.toString('base64') }
+}
+
+export async function installAttachmentRpcMocks(page, context, loadProductImage = loadSampleProductImage) {
   const { nowUnix } = context
-  const image = productImageBase64 ?? (await process.getBuiltinModule('node:fs/promises').readFile(
-    new URL('../../../scripts/qa/fixtures/manual-acceptance-image.png', import.meta.url)
-  )).toString('base64')
   let workflowAttachment = {
     id: 1,
     owner_type: 'workflow_task',
@@ -114,8 +118,7 @@ export async function installAttachmentRpcMocks(page, context, productImageBase6
               id: 8801,
               owner_type: 'product',
               owner_id: 7,
-              mime_type: 'image/png',
-              content_base64: image,
+              ...await loadProductImage(),
             },
           }
           break

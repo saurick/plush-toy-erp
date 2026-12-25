@@ -191,7 +191,9 @@ test('quality page preserves the source receipt numeric(20,6) quantity string', 
 
 test('quality page names and filters the shared read model by business inspection type', () => {
   assert.match(source, /title=\{getBusinessDocumentTitle\('quality_inspection'\)\}/u)
-  assert.match(source, /QUALITY_INSPECTION_TYPE_FILTER_OPTIONS/u)
+  assert.match(source, /<SlidingTabList[\s\S]*?aria-label="检验分类"/u)
+  assert.doesNotMatch(source, /aria-label="检验类型"/u)
+  assert.match(source, /aria-label="检验关口"/u)
   assert.match(source, /queryQualityInspections\(\{ \.\.\.qualityQuery, \.\.\.options \}\)/u)
   assert.match(querySource, /inspection_type: inspectionTypeFilter/u)
   assert.match(querySource, /listOutsourcingReturnQualityInspections/u)
@@ -255,11 +257,8 @@ test('production-stage filter uses the WIP read model without inventory lot or w
   assert.match(source, /const listedRouteInspection =/u)
   assert.match(source, /setWarehouseFilter\(''\)/u)
   assert.match(source, /setLotFilter\(''\)/u)
-  assert.equal(
-    source.match(/disabled=\{inspectionTypeFilter === 'PRODUCTION_STAGE'\}/gu)
-      ?.length,
-    2
-  )
+  assert.equal(source.match(/inspectionGroupUsesStock\(activeGroup\) && !routeQualityInspectionID/gu)?.length, 2)
+  assert.doesNotMatch(source, /disabled=\{inspectionTypeFilter/u)
 })
 
 test('production-stage decision summary displays backend business snapshots and never guesses from IDs', () => {
@@ -306,4 +305,11 @@ test('quality decision requires an estimated source-document defect rate without
   assert.match(source, /后续返工、退货或阻断仍由对应来源业务办理/u)
   assert.doesNotMatch(source, /defect_rate_percent\s*\*\s*quantity/u)
   assert.doesNotMatch(actionsSource, /defect_rate_percent\s*\*\s*quantity/u)
+})
+
+test('quality worklist help distinguishes handwork from shipment and explains status counts', async () => {
+  const { getBusinessHelpItem } = await import('../config/businessUsabilityCatalog.mjs')
+  const help = getBusinessHelpItem('quality-inspections', 'quality-worklist')
+  assert.match(help.explanation, /来料检验（IQC）.*委外回货检验（OSP）.*Outside Processing.*制程检验（IPQC）.*成品检验（FQC）.*手工.*客户出货验货.*出货单/u)
+  assert.match(help.effect, /状态筛选.*当前分类.*各状态数量.*切换分类/u)
 })

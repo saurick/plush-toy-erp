@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { checkPlan, compareLayers, compile, fromWeb, publish, verify, web } from './prototype.mjs'
+import { checkPlan, compareLayers, compile, fromWeb, publish, verify, web, workbenchPage } from './prototype.mjs'
+import { measureWorkbenchAreas, workbenchAreas } from '../../../../web/scripts/style-l1/pageLayoutAreas.mjs'
 
 const checker = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'skills/page-design-governance/scripts/check-prototype.mjs')
 const measurements = join(web, 'scripts/style-l1/diagramFitMeasurements.mjs')
@@ -51,6 +52,22 @@ async function snapshot(root, plan, reference) {
   return facts
 }
 
+// 旧实页可以是本次准备纠正的反例。只要求每一份候选在初始状态和各步操作后都满足分区合同与共享控件约束。
+async function inspectLayout(root, plan, step, layout) {
+  const nativeControls = await root.locator('select, dialog').count()
+  assert.equal(nativeControls, 0, '原型禁止使用浏览器原生 select 或 dialog（步骤 ' + step + '），请复用 FixedFilterPicker / AppSelect / AppModal')
+  const pages = root.locator('.erp-dev-workspace-page, [data-workbench-page]').filter({ visible: true })
+  if (!workbenchPage(plan)) {
+    assert(!(await pages.count()) && !(await root.locator('[data-workbench-area="title"]:visible, .erp-dev-page-header:visible').count()),
+      '完整控制台页面不能按组件稿交付')
+    return
+  }
+  assert.equal(await pages.count(), 1, '控制台整页须有唯一可见工作区')
+  const area = await pages.evaluate(measureWorkbenchAreas, { selectors: workbenchAreas })
+  assert.deepEqual(area.errors, [], '控制台分区不合格，步骤 ' + step + '：' + area.errors.join('、'))
+  layout.push({ step, ...area })
+}
+
 async function compare(browser, stage, plan, width) {
   const result = { width, samples: [] }
   const origin = new URL(plan.reference.url).origin
@@ -96,6 +113,13 @@ async function compare(browser, stage, plan, width) {
           await document.fonts.ready
           await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))
         })
+        const layout = []
+        if (!reference) await inspectLayout(root, plan, 0, layout)
+        else if (plan.scope === 'component') {
+          const targetNode = root.locator(plan.reference.selector).first()
+          assert(!await targetNode.evaluate(node => node.matches('.erp-dev-workspace-page, [data-workbench-page]') ||
+            Boolean(node.querySelector('.erp-dev-page-header, [data-workbench-area="title"]'))), '组件基准不能包含整页')
+        }
         const facts = await snapshot(root, plan, reference)
         const differences = reference ? {} : compareLayers(plan, result.samples[0].facts, facts)
         if (!reference) {
@@ -117,9 +141,10 @@ async function compare(browser, stage, plan, width) {
             await root.locator(step.click).click({ timeout: 3500 })
             await expected.first().waitFor({ state: 'visible', timeout: 3500 })
             steps.push(step.expect)
+            await inspectLayout(root, plan, steps.length, layout)
           }
         }
-        result.samples.push({ target, image, facts, differences, steps })
+        result.samples.push({ target, image, facts, differences, steps, layout })
       }
       assert(!errors.length, target + ' 运行错误 ' + errors.join(', '))
     } finally {

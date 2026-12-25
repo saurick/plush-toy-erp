@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { WorkbenchExecutionTrack, WorkbenchToolbar } from './WorkbenchPattern.jsx'
 
 export default function DevRecordPlayback({ items, value, onChange, label }) {
@@ -24,18 +24,17 @@ export default function DevRecordPlayback({ items, value, onChange, label }) {
     <>
       {items.length > 1 ? (
         <WorkbenchToolbar>
-          <Button size="small" disabled={!previous} onClick={() => select(previous.key)}>上一项</Button>
-          <Button
-            size="small"
+          <ToolbarButton disabled={!previous} onClick={() => select(previous.key)}>上一项</ToolbarButton>
+          <ToolbarButton
             onClick={() => {
               if (!playing && !next) onChange(items[0].key)
               setPlaying(!playing)
             }}
           >
             {playing ? '暂停回放' : '回放记录'}
-          </Button>
-          <Button size="small" disabled={!next} onClick={() => select(next.key)}>下一项</Button>
-          <Button size="small" disabled={!previous} onClick={() => select(items[0].key)}>回到开始</Button>
+          </ToolbarButton>
+          <ToolbarButton disabled={!next} onClick={() => select(next.key)}>下一项</ToolbarButton>
+          <ToolbarButton disabled={!previous} onClick={() => select(items[0].key)}>回到开始</ToolbarButton>
         </WorkbenchToolbar>
       ) : null}
       <WorkbenchExecutionTrack items={items} value={value} onChange={select} label={label} />

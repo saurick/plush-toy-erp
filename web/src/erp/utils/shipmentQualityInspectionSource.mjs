@@ -109,10 +109,10 @@ function existingInspectionForSource(qualityInspections, source) {
 
 function shipmentUnavailableReason(shipment) {
   if (!positiveID(shipment?.id)) {
-    return '出货单尚未保存，不能发起成品检验'
+    return '出货单尚未保存，不能发起客户出货验货'
   }
   if (normalizedStatus(shipment?.status) !== ShipmentStatus.DRAFT) {
-    return '只有待出货草稿可以发起成品检验'
+    return '只有待出货草稿可以发起客户出货验货'
   }
   return ''
 }
@@ -145,12 +145,12 @@ function sourceUnavailableReason(
   if (optionalPositiveID(inventoryLot.product_sku_id) !== source.productSkuID) {
     return '所选批次与产品规格不一致，请先核对出货明细'
   }
-  if (existingInspection) return '该送检批次已有未取消的成品检验'
+  if (existingInspection) return '该送检批次已有未取消的客户出货验货'
   if (normalizedStatus(inventoryLot.status) === InventoryLotStatus.DISABLED) {
     return '该成品批次已停用，不能发起检验'
   }
   if (normalizedStatus(inventoryLot.status) === InventoryLotStatus.REJECTED) {
-    return '该成品批次已判定不合格，不能再次发起出货前检验'
+    return '该成品批次已判定不合格，不能再次发起客户出货验货'
   }
   return ''
 }

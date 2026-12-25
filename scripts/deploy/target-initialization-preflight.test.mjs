@@ -25,8 +25,11 @@ function remoteReport(overrides = {}) {
     PUBLIC_CONTAINER_COUNT: "0",
     TCP_CONFLICT_COUNT: "0",
     UDP_CONFLICT_COUNT: "0",
+    SYSTEM_AVAILABLE_BYTES: String(20 * 1024 ** 3),
+    DOCKER_AVAILABLE_BYTES: String(60 * 1024 ** 3),
     ROOT_AVAILABLE_BYTES: String(40 * 1024 ** 3),
     MINIMUM_AVAILABLE_BYTES: String(30 * 1024 ** 3),
+    CAPACITY_STATUS: "passed",
     TOOLING_STATUS: "passed",
     ATLAS_STATUS: "passed",
     BASE_IMAGES_STATUS: "passed",
@@ -144,4 +147,19 @@ test("async initialization preflight uses the same registered local execution bo
   assert.deepEqual(invocation.args, ["-s"]);
   assert.equal(report.status, "eligible");
   assert.equal(report.redaction.containsCredentials, false);
+});
+
+test("initialization checks the Docker store even when the deployment tree is absent", () => {
+  const target = getDeploymentTarget("demo-133");
+  const parse = (input) => parseRemoteTargetInitializationPreflight(serialize(remoteReport(input)), target);
+  const warning = parse({ SYSTEM_AVAILABLE_BYTES: 12 * 1024 ** 3 });
+  assert.equal(warning.status, "eligible");
+  assert.equal(warning.capacity.system.status, "warning");
+  const low = { DOCKER_AVAILABLE_BYTES: 30 * 1024 ** 3 - 1 };
+  assert.throws(() => parse(low), /capacity evidence/u);
+  const report = parse({
+    ...low, STATUS: "blocked", CAPACITY_STATUS: "blocked", BLOCKERS: "initialization_docker_disk_capacity_low",
+  });
+  assert.equal(report.capacity.docker.status, "blocked");
+  assert.equal(report.capacity.deploymentStatus, "passed");
 });

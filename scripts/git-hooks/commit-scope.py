@@ -189,7 +189,7 @@ def decision_message(root, message, decisions):
             capture_output=True, text=True, timeout=15, check=True,
         )
     except (OSError, subprocess.SubprocessError) as error:
-        raise Refused("无法核实需求决定，检查工作台专用库、状态和版本") from error
+        raise Refused("无法核实需求决定，检查控制台专用库、状态和版本") from error
     trailers = result.stdout.splitlines()
     if len(set(trailers)) != len(decisions) or len(trailers) != len(decisions) or not all(
         re.fullmatch("Requirement-Decision: [a-f0-9]{64}", line) for line in trailers
@@ -326,7 +326,7 @@ def main():
     parser.add_argument("--verify", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--base", help="已审查补丁/文件对应的完整 HEAD SHA")
     parser.add_argument("--message", help="提交说明")
-    parser.add_argument("--decision", action="append", default=[], help="关联已确认的工作台决定，记录ID:版本号，可重复")
+    parser.add_argument("--decision", action="append", default=[], help="关联已确认的控制台决定，记录ID:版本号，可重复")
     parser.add_argument("--patch", help="已审查的 Git 补丁（支持混合文件和 binary diff）")
     parser.add_argument("--merge-parent", help="已授权合并的第二父提交完整 SHA；须配合 --patch 且等于无冲突标准合并树")
     parser.add_argument("--wait-seconds", type=float, default=45, help="操作系统互斥等待上限，0–60 秒，默认 45")

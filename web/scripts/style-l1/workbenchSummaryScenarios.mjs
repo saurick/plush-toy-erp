@@ -29,7 +29,7 @@ export function createWorkbenchSummaryScenarios({
 }) {
   async function verifySummaryPanels(region) {
     const geometry = await region.evaluate((node) => {
-      const header = node.closest('[aria-label="工作台"]').querySelector('.erp-business-page-header-card')
+      const header = node.closest('[aria-label="工作概览"]').querySelector('.erp-business-page-header-card')
       const toolbar = node.querySelector('.erp-business-operation-panel')
       const results = toolbar.nextElementSibling
       const [head, bar, body] = [header, toolbar, results].map((el) => el.getBoundingClientRect())
@@ -229,7 +229,7 @@ export function createWorkbenchSummaryScenarios({
         })
       },
       verify: async (page) => {
-        assert.equal(await page.getByLabel('工作台视图').count(), 0)
+        assert.equal(await page.getByLabel('工作概览视图').count(), 0)
         if (mode === 'none') {
           await page.getByText('当前岗位没有可查看的业务汇总', { exact: true }).waitFor()
           assert.equal(calls.length, 0)
@@ -239,18 +239,19 @@ export function createWorkbenchSummaryScenarios({
           await assertNoHorizontalOverflow(page)
           return
         }
-        const region = page.getByRole('region', { name: '工作台汇总' })
+        const region = page.getByRole('region', { name: '工作概览汇总' })
         await region.locator('.erp-workbench-summaries__heading > *').waitFor()
         if (mode === 'both') {
-          await region.locator('.erp-workbench-summaries__heading .ant-select-clear').click()
+          await region.getByRole('button', { name: /^汇总类型：/u }).click()
+          await page.getByRole('dialog', { name: '选择汇总类型' }).getByRole('button', { name: '未选择' }).click()
           await region.getByText('请选择汇总类型', { exact: true }).waitFor()
           await verifySummaryPanels(region)
           assert.equal(new URL(page.url()).searchParams.get('summary'), '')
           assert.equal(await region.locator('table').count(), 0)
           await page.reload()
           await region.getByText('请选择汇总类型', { exact: true }).waitFor()
-          await region.getByRole('combobox', { name: '汇总类型' }).click()
-          await page.locator('.ant-select-dropdown:visible .ant-select-item-option').first().click()
+          await region.getByRole('button', { name: /^汇总类型：/u }).click()
+          await page.getByRole('dialog', { name: '选择汇总类型' }).getByRole('button', { name: '销售订单汇总', exact: true }).click()
           await region.locator('.ant-table-tbody').waitFor()
         }
         await verifySummaryPanels(region)
@@ -261,7 +262,7 @@ export function createWorkbenchSummaryScenarios({
               const controls = [
                 command.querySelector('.erp-workbench-summaries__heading'),
                 command.querySelector('.erp-business-operation-panel__search'),
-                command.querySelector('button[aria-haspopup="dialog"]'),
+                command.querySelector('button[aria-label="筛选"]'),
                 command.querySelector(
                   '.erp-business-operation-panel__actions .ant-btn'
                 ),
@@ -296,7 +297,7 @@ export function createWorkbenchSummaryScenarios({
           await submitted.press('Enter')
           await page.waitForFunction(() => document.querySelector('.erp-workbench-summaries tr[data-row-key]')?.dataset.rowKey === '52')
           assert.equal(
-            await region.getByRole('combobox', { name: '汇总类型' }).count(),
+            await region.getByRole('button', { name: /^汇总类型：/u }).count(),
             0
           )
           assert.equal(
@@ -327,7 +328,7 @@ export function createWorkbenchSummaryScenarios({
         )
         if (mode === 'sales') {
           assert.equal(
-            await region.getByRole('combobox', { name: '汇总类型' }).count(),
+            await region.getByRole('button', { name: /^汇总类型：/u }).count(),
             0
           )
           assert.equal(
@@ -434,7 +435,7 @@ export function createWorkbenchSummaryScenarios({
         await search.press('Enter')
         await region.getByText('模拟产品 1', { exact: true }).waitFor()
         assert.equal(calls.at(-1).params.keyword, '')
-        const filterTrigger = region.locator('button[aria-haspopup="dialog"]')
+        const filterTrigger = region.getByRole('button', { name: /^筛选(?:，|$)/u })
         await filterTrigger.click()
         const filterDialog = page.getByRole('dialog', { name: '筛选条件' })
         await filterDialog.waitFor()
@@ -629,15 +630,8 @@ export function createWorkbenchSummaryScenarios({
             path: path.join(outputDir, `${name}-sales.png`),
             fullPage: true,
           })
-          await region
-            .locator('.erp-workbench-summaries__heading .ant-select-selector')
-            .click()
-          await page
-            .locator(
-              '.ant-select-dropdown:visible .ant-select-item-option-content'
-            )
-            .getByText('材料汇总', { exact: true })
-            .click()
+          await region.getByRole('button', { name: /^汇总类型：/u }).click()
+          await page.getByRole('dialog', { name: '选择汇总类型' }).getByRole('button', { name: '材料汇总', exact: true }).click()
           await region.getByText('SO-MATERIAL-SUM', { exact: true }).waitFor()
           await verifySummaryPanels(region)
           await region
@@ -711,7 +705,7 @@ export function createWorkbenchSummaryScenarios({
         ...inbox.adminProfile,
         erp_preferences: { appearance: { accent: 'mauve' } },
         menus: [
-          { key: 'global-dashboard', path: '/erp/dashboard', label: '工作台', required_any: ['erp.workbench.read'] },
+          { key: 'global-dashboard', path: '/erp/dashboard', label: '工作概览', required_any: ['erp.workbench.read'] },
           { key: 'task-board', path: '/erp/task-board', label: '任务管理', required_any: ['workflow.task.read'] },
         ],
       },
@@ -729,7 +723,7 @@ export function createWorkbenchSummaryScenarios({
         await verifySummaryPanels(home)
         assert.equal(await home.getByRole('tab', { name: /待审批/u }).count(), 0)
         await page.locator('.erp-workbench-summaries tr[data-row-key]').first().waitFor()
-        await verifySummaryPanels(page.getByRole('region', { name: '工作台汇总' }))
+        await verifySummaryPanels(page.getByRole('region', { name: '工作概览汇总' }))
         await page.screenshot({ path: path.join(outputDir, 'workbench-with-tasks.png'), animations: 'disabled' })
         await home.getByRole('tab', { name: /需关注/u }).click()
         await home.getByText('暂无需关注的任务').waitFor()
@@ -737,7 +731,7 @@ export function createWorkbenchSummaryScenarios({
         await row.click()
         const drawer = page.locator('.erp-task-action-drawer:visible')
         await drawer.getByRole('heading', { name: '核对订单交期' }).waitFor()
-        await drawer.getByRole('button', { name: '返回工作台', exact: true }).first().click()
+        await drawer.getByRole('button', { name: '返回工作概览', exact: true }).first().click()
         await row.waitFor()
         assert.equal(new URL(page.url()).pathname, '/erp/dashboard')
         await assertNoHorizontalOverflow(page)
@@ -814,11 +808,11 @@ export function createWorkbenchSummaryScenarios({
     {
       ...makeScenario('erp-workbench-summary-filter-toolbar', salesAndMaterialsActions, 'both'),
       verify: async (page) => {
-        const region = page.getByRole('region', { name: '工作台汇总' })
+        const region = page.getByRole('region', { name: '工作概览汇总' })
         const trigger = region.getByRole('button', { name: '筛选', exact: true })
         const search = region.getByRole('searchbox', { name: '搜索订单号、产品名称或款号' })
         const filteredOutRow = region.getByText('模拟产品 2', { exact: true })
-        await region.getByRole('combobox', { name: '汇总类型' }).waitFor()
+        await region.getByRole('button', { name: /^汇总类型：/u }).waitFor()
         await filteredOutRow.waitFor()
         await assertCompactBusinessFilter(trigger)
         await search.fill('模拟产品')
@@ -834,7 +828,7 @@ export function createWorkbenchSummaryScenarios({
         await filteredOutRow.waitFor({ state: 'hidden' })
         await waitForFiniteAnimations(page)
         const appliedFilter = await filters.boundingBox()
-        assert(openedFilter && appliedFilter && Math.abs(openedFilter.x - appliedFilter.x) <= 1, '应用条件时筛选面板横向位置保持稳定')
+        assert(openedFilter && appliedFilter && Math.abs(openedFilter.x - appliedFilter.x) <= 1, `应用条件时筛选面板横向位置保持稳定 ${JSON.stringify({ openedFilter, appliedFilter })}`)
         const clear = region.getByRole('button', { name: '清空筛选', exact: true })
         await clear.click()
         await filteredOutRow.waitFor()

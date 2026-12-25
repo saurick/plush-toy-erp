@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react'
-import { Button, Flex } from 'antd'
+import { Flex } from 'antd'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import TableScrollRegion from '@/common/components/table/TableScrollRegion.jsx'
 import { requestWorkbenchJson } from '../../config/devWorkbenchRequest.mjs'
 import { CYCLE_ACTION, FLOW_API } from '../../config/devFlowProposal.mjs'
 import { productionCycleExamples } from '../../config/devProductionCycleEvidence.mjs'
-import SceneVerification from './SceneVerification.jsx'
 
 function LocalRuns({ onRead }) {
   const [runs, setRuns] = useState(null)
@@ -23,12 +24,12 @@ function LocalRuns({ onRead }) {
       .catch((err) => {
         if (signal.aborted) return
         setError(err.status === 403
-          ? '试跑记录仅限本机独立工作台查阅。'
+          ? '试跑记录仅限本机独立控制台查阅。'
           : '暂时无法读取本机试跑清单。')
       })
     return () => controller.abort()
   }, [attempt])
-  if (error) return <div role="alert">{error}<Button type="link" onClick={() => retry(attempt + 1)}>重新读取</Button></div>
+  if (error) return <div role="alert">{error}<ToolbarButton onClick={() => retry(attempt + 1)}>重新读取</ToolbarButton></div>
   if (!runs) return <span role="status">正在查找本机试跑记录…</span>
   if (!runs.length) return <span role="status">本机近期没有可核对的整单试跑记录。</span>
   const current = runs.find(({ run }) => run === selected) || runs[0]
@@ -44,33 +45,30 @@ function LocalRuns({ onRead }) {
           value: run, label: new Date(finishedAt).toLocaleString('zh-CN', { hour12: false }),
         }))}
       />
-      <Button type="primary" onClick={() => onRead(current)}>核对整单回执</Button>
+      <ToolbarButton type="primary" onClick={() => onRead(current)}>核对整单回执</ToolbarButton>
       <span>打开后核对受测版本和实际结果</span>
     </div>
   )
 }
 
-export default function ProductionCycleCase({ scene, onLocate, onRead, onOpenVerification }) {
+export default function ProductionCycleCase({ scene, onLocate, onRead }) {
   return (
     <Flex vertical gap="small">
       <LocalRuns onRead={onRead} />
-      <span>点动作回到地图查交接，点「规则与验证」查办理条件和具名用例。</span>
+      <span>选择一行回到地图查看交接与办理条件。</span>
       <TableScrollRegion className="erp-scene__scroll erp-proposal__table" role="region" tabIndex={0} aria-label="100 只熊整单步骤">
         <table className="erp-scene__grid" data-table-lines="appearance">
           <thead>
-            <tr>{['顺序', '办理动作与岗位', '模拟用例 · 预期结果', '核对依据'].map((label) => <th key={label} scope="col">{label}</th>)}</tr>
+            <tr>{['顺序', '办理动作与岗位', '模拟用例 · 预期结果'].map((label) => <th key={label} scope="col">{label}</th>)}</tr>
           </thead>
           <tbody>
             {productionCycleExamples(scene).map(({ section, row, expected }, index) => (
-              <tr key={section.key + row.id}>
+              <tr key={section.key + row.id} {...recordRowAction(() => onLocate(section, row), { title: `在地图中定位${row.label}`, popup: false })}>
                 <td>{index + 1}</td>
                 <th scope="row">
-                  <button type="button" className="erp-scene__pick" onClick={() => onLocate(section, row)}>
-                    {row.label}<small>{row.roles.join('、')}</small>
-                  </button>
+                  {row.label}<small>{row.roles.join('、')}</small>
                 </th>
                 <td>{expected}</td>
-                <td><SceneVerification row={row} from={scene.label} onOpenVerification={onOpenVerification} /></td>
               </tr>
             ))}
           </tbody>

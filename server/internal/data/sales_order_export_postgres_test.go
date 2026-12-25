@@ -148,21 +148,21 @@ func TestSourceDocumentPostgresSalesOrderExportSnapshot(t *testing.T) {
 }
 
 func TestSourceDocumentPostgresSalesOrderExportBudgets(t *testing.T) {
-	_, client, repo, orders := salesOrderExportPostgresFixture(t, biz.SalesOrderExportMaxRows+1)
+	_, client, repo, orders := salesOrderExportPostgresFixture(t, biz.WorkbookExportMaxRows+1)
 	ctx := context.Background()
 	query := biz.SalesOrderExportQuery{Filter: biz.SalesOrderFilter{CustomerID: orders[0].CustomerID, LifecycleScope: "all", SortBy: "updated_at", SortDirection: "desc"}}
-	if rows, err := repo.ExportSalesOrders(ctx, query); !errors.Is(err, biz.ErrSalesOrderExportLimit) || rows != nil {
+	if rows, err := repo.ExportSalesOrders(ctx, query); !errors.Is(err, biz.ErrWorkbookExportLimit) || rows != nil {
 		t.Fatalf("row limit: rows=%d err=%v", len(rows.Orders), err)
 	}
 	client.SalesOrder.DeleteOneID(orders[len(orders)-1].ID).ExecX(ctx)
 	rows, err := repo.ExportSalesOrders(ctx, query)
-	if err != nil || len(rows.Orders) != biz.SalesOrderExportMaxRows {
+	if err != nil || len(rows.Orders) != biz.WorkbookExportMaxRows {
 		t.Fatalf("boundary rows=%d err=%v", len(rows.Orders), err)
 	}
 	// A single growing JSON snapshot must be rejected before it is loaded in Go.
-	client.SalesOrder.UpdateOneID(orders[0].ID).SetCustomerSnapshot(map[string]any{"payload": strings.Repeat("中", biz.SalesOrderExportMaxBytes/3+1)}).SaveX(ctx)
+	client.SalesOrder.UpdateOneID(orders[0].ID).SetCustomerSnapshot(map[string]any{"payload": strings.Repeat("中", biz.WorkbookExportMaxBytes/3+1)}).SaveX(ctx)
 	query.ID = orders[0].ID
-	if rows, err := repo.ExportSalesOrders(ctx, query); !errors.Is(err, biz.ErrSalesOrderExportLimit) || rows != nil {
+	if rows, err := repo.ExportSalesOrders(ctx, query); !errors.Is(err, biz.ErrWorkbookExportLimit) || rows != nil {
 		t.Fatalf("stored-byte limit: rows=%d err=%v", len(rows.Orders), err)
 	}
 	query.ID = orders[len(orders)-1].ID

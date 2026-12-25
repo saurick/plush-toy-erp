@@ -6,6 +6,6 @@ export function deliveryReadErrorMessage(error, action) {
   const contextError =
     error?.message === GENERIC_OPERATION_FAILURE ? null : error
   return getActionErrorMessage(contextError, action, {
-    suffix: '请重试，持续失败时查看工作台服务日志',
+    suffix: '请重试，持续失败时查看控制台服务日志',
   })
 }

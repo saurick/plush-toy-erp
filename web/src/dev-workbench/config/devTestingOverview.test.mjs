@@ -40,6 +40,8 @@ test('链路用例仅展示场景登记的业务环节，节点与连线均可�
       assert.equal(graph.edges.length, scenario.stepKeys.length)
       assert.deepEqual(new Set(graph.nodes.map((node) => node.key)), new Set(graph.edges.flatMap((edge) => [edge.from, edge.to])))
       assert(!graph.chart.includes('undefined'))
+      assert.equal(Object.hasOwn(graph.connections, 'compactExamples'), false)
+      assert.doesNotMatch(graph.chart, /[A-Z]<br\/>[A-Z]/u)
       for (const edge of graph.edges) {
         const step = chain.steps.find((item) => item.key === edge.key)
         assert.deepEqual([edge.from, edge.to], [step.fromNodeKey, step.toNodeKey])

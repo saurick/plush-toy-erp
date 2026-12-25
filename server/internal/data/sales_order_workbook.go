@@ -11,7 +11,7 @@ import (
 
 // 调用者持有订单头所在的只读快照。只取制表和交期判定所需的列，不加载附件、导入原文或价格。
 func readSalesWorkbook(ctx context.Context, client *ent.Client, ids []int, orders []*ent.SalesOrder, result *biz.SalesOrderExportResult, delivery bool) error {
-	const limit = biz.SalesOrderExportMaxRows
+	const limit = biz.WorkbookExportMaxRows
 	rows, err := client.SalesOrderItem.Query().Where(salesorderitem.SalesOrderIDIn(ids...)).
 		Select(salesorderitem.FieldID, salesorderitem.FieldSalesOrderID, salesorderitem.FieldLineNo, salesorderitem.FieldUnitID,
 			salesorderitem.FieldRequestedProductName, salesorderitem.FieldProductNameSnapshot, salesorderitem.FieldCustomerProductNo,
@@ -22,7 +22,7 @@ func readSalesWorkbook(ctx context.Context, client *ent.Client, ids []int, order
 		return err
 	}
 	if len(rows) > limit {
-		return biz.ErrSalesOrderExportLimit
+		return biz.ErrWorkbookExportLimit
 	}
 	result.Items = entSalesOrderItemsToBiz(rows)
 	owners := make(map[int]int, len(rows))
@@ -45,7 +45,7 @@ func readSalesWorkbook(ctx context.Context, client *ent.Client, ids []int, order
 			return err
 		}
 		if delivery && len(rows)+len(shipped) > limit {
-			return biz.ErrSalesOrderExportLimit
+			return biz.ErrWorkbookExportLimit
 		}
 		quantities, err := shipmentSourceQuantities(shipped, owners)
 		if err != nil {
@@ -70,7 +70,7 @@ func readSalesWorkbook(ctx context.Context, client *ent.Client, ids []int, order
 		return err
 	}
 	if len(headers)+len(rows) > limit {
-		return biz.ErrSalesOrderExportLimit
+		return biz.ErrWorkbookExportLimit
 	}
 	groups := make(map[int][]*ent.ShipmentItem, len(headers))
 	for _, line := range shipped {

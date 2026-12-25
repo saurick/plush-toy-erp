@@ -32,10 +32,10 @@ export function WorkbenchIdentity({ children }) {
   if (status === 'failed') { return (
     <Result
       status="error"
-      title="暂时无法确认工作台登录状态"
+      title="暂时无法确认控制台登录状态"
       extra={<Button onClick={() => setAttempt((value) => value + 1)}>重新读取</Button>}
     />
   ) }
-  if (status === 'loading') return <Loading title="正在读取工作台登录状态" />
+  if (status === 'loading') return <Loading title="正在读取控制台登录状态" />
   return children
 }

@@ -164,6 +164,7 @@ export const CI_BROWSER_QUALITY_SCENARIOS = Object.freeze([
   "task-calendar-desktop-light",
   "task-calendar-desktop-dark",
   "dev-diagram-geometry",
+  "dev-page-business-chain-audit-desktop-light",
 ]);
 
 export const CI_BROWSER_QUALITY_LANES = Object.freeze({
@@ -194,6 +195,7 @@ export const CI_BROWSER_QUALITY_LANES = Object.freeze({
       "task-calendar-desktop-light",
       "task-calendar-desktop-dark",
       "dev-diagram-geometry",
+      "dev-page-business-chain-audit-desktop-light",
     ]),
   }),
 });
@@ -1306,8 +1308,8 @@ export async function runCiQualityStageLane({
     }
     if (definition.pnpm) {
       await runProcess(
-        "pnpm",
-        ["--dir", "web", "install", "--frozen-lockfile", "--offline"],
+        "bash",
+        ["scripts/qa/ci-pnpm-install.sh"],
         { cwd: root, env: childEnv, termination },
       );
     }

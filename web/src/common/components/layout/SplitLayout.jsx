@@ -20,7 +20,7 @@ function useContentWidth(root, active) {
 }
 
 const AdjustableLayout = forwardRef(({
-  as: Root, className, style, children, footer, label, controls, active = true,
+  as: Root, className, style, children, label, controls, active = true,
   storageKey, initial, initialRatio = 0.25, min = 160, max = Infinity, minOther = 360, stackAt = 600, resizeRight = false,
   ...props
 }, ref) => {
@@ -49,7 +49,6 @@ const AdjustableLayout = forwardRef(({
       {left}
       {wide && <SplitDivider size={size} label={label} controls={controls} />}
       {right}
-      {footer}
     </Root>
   )
 })

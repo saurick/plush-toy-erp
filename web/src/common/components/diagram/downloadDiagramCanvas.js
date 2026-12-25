@@ -63,7 +63,14 @@ export function downloadDiagramCanvas(drawing, title) {
   } finally {
     for (const [element, value] of focus) element.dataset.connectionFocus = value
   }
-  copy.querySelectorAll('[hidden], [role="tooltip"]').forEach((node) => node.remove())
+  copy.querySelectorAll('[hidden], [role="tooltip"], .erp-connections__hit').forEach((node) => node.remove())
+  for (const element of copy.querySelectorAll('[data-graph-edge]')) {
+    element.removeAttribute('data-graph-edge')
+    if (element.localName === 'path') {
+      element.removeAttribute('tabindex')
+      element.removeAttribute('role')
+    }
+  }
   copy.inert = true
   copy.style.position = 'relative'
   copy.style.inset = 'auto'

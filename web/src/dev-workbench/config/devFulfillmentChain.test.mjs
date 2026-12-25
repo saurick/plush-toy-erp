@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { WorkflowTaskDiscoveryCatalog as catalog } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
-import { buildFulfillmentChain, buildFulfillmentChainWires, fulfillmentChainColumns } from './devFulfillmentChain.mjs'
+import { buildFulfillmentChain, buildFulfillmentChainWires, fulfillmentChainColumns, fulfillmentConnections } from './devFulfillmentChain.mjs'
 import { fulfillmentWireCollisions } from '../../../scripts/style-l1/fulfillmentChainAssertions.mjs'
 
 test('the chain retains all canonical positions and keeps payments conditional', () => {
@@ -9,11 +9,14 @@ test('the chain retains all canonical positions and keeps payments conditional',
   assert.deepEqual(chain.phases.flatMap((phase) => phase.entries).map(({ step }) => step), catalog.fulfillment_flow)
   assert.deepEqual(chain.conditionalEdges, [{ from: 'sales_order', to: 'customer_advance' }, { from: 'purchasing', to: 'supplier_advance' }])
   assert(chain.readingEdges.every((edge) => !['customer_advance', 'supplier_advance'].includes(edge.from) && !['customer_advance', 'supplier_advance'].includes(edge.to)))
-  for (const [from, to] of [['incoming_quality', 'cutting_issue'], ['handwork_execute', 'finished_inbound']]) {
+  for (const [from, to] of [['incoming_quality', 'cutting_issue'], ['handwork_execute', 'finished_quality'], ['finished_quality', 'finished_inbound'], ['finished_inbound', 'packaging']]) {
     assert(chain.readingEdges.some((edge) => edge.from === from && edge.to === to), `${from} 到 ${to} 的跨阶段阅读顺序必须保留`)
   }
+  const { edges } = fulfillmentConnections(chain)
+  assert.equal(edges.filter(({ kind }) => kind === 'main').length, 14)
+  assert.deepEqual(edges.filter(({ kind }) => kind === 'condition').map(({ from, to }) => ({ from, to })), chain.conditionalEdges)
   assert.deepEqual([fulfillmentChainColumns(1400), fulfillmentChainColumns(600), fulfillmentChainColumns(320)], [6, 3, 2])
-  assert.deepEqual(buildFulfillmentChainWires(chain, {}).paths, [])
+  assert.deepEqual(buildFulfillmentChainWires(fulfillmentConnections(chain), {}).paths, [])
 })
 
 test('reading and conditional wires avoid normal and exception buttons across density and responsive changes', () => {
@@ -31,7 +34,7 @@ test('reading and conditional wires avoid normal and exception buttons across de
         }
         y += Math.ceil(phase.entries.length / columns) * 166 + 50
       }
-      const { paths } = buildFulfillmentChainWires(chain, { width: columns * 124 + 26, height: y, stages })
+      const { paths } = buildFulfillmentChainWires(fulfillmentConnections(chain), { width: columns * 124 + 26, height: y, stages })
       const boxes = [...Object.entries(stages).map(([key, box]) => ({ key, ...box })), ...buttons]
       assert(paths.every((path) => !/NaN|Infinity/.test(path.d)))
       for (const path of paths) {

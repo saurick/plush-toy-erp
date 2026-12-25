@@ -242,8 +242,8 @@ test('状态记录按单据与账号隔离，不呈现迟到结果，关闭后�
   assert.equal(calls.length, 3)
 })
 
-test('任务记录在手机内按来源授权展开状态记录，切换任务不沿用旧单', async (t) => {
-  const { render, act, flush } = await createReactTestHarness(t)
+test('任务记录在手机内按来源授权直接读取状态记录，切换任务不沿用旧单', async (t) => {
+  const { render, flush } = await createReactTestHarness(t)
   const [{ default: Trail }, { JsonRpc }] = await Promise.all([
     import('../workflow/WorkflowTaskEventTrail.jsx'), import('../../../common/utils/jsonRpc.js'),
   ])
@@ -261,17 +261,21 @@ test('任务记录在手机内按来源授权展开状态记录，切换任务�
     },
   }))
   await show(10, null)
-  assert.doesNotMatch(document.body.textContent, /查看状态记录/u)
+  assert.doesNotMatch(document.body.textContent, /单据状态记录/u)
+  assert.equal(mock.mock.calls.length, 0)
   await show(10, { id: 2 }, 'flow')
   assert.match(document.body.textContent, /补齐报价资料/u)
-  assert.equal(mock.mock.calls.length, 0)
-  await act(() => document.querySelector('.erp-status-history button').click())
+  assert.equal(mock.mock.calls.length, 1)
+  assert.match(document.body.textContent, /单据状态记录/u)
   await flush()
   assert.deepEqual(mock.mock.calls[0].arguments[1], { document_type: 'sales_order', document_id: 18, offset: 0 })
   assert.match(document.body.textContent, /暂无可查看的状态记录/u)
   await show(11, { id: 2 })
-  assert.doesNotMatch(document.body.textContent, /暂无可查看的状态记录/u)
-  assert.equal(mock.mock.calls.length, 1)
+  assert.equal(mock.mock.calls.length, 2)
+  assert.deepEqual(mock.mock.calls[1].arguments[1], { document_type: 'sales_order', document_id: 18, offset: 0 })
+  await show(11, null)
+  assert.doesNotMatch(document.body.textContent, /单据状态记录|暂无可查看的状态记录/u)
+  assert.equal(mock.mock.calls.length, 2)
 })
 
 test('十一类单据共用动作、状态与旧记录呈现，同秒保持服务端顺序', async (t) => {

@@ -92,7 +92,7 @@ export function createWorkbenchSessionMiddleware({
       isDevWorkbenchProxyTransportRequest(request) && isDevWorkbenchHttpsRequest(request)) return next()
     if (!isDevWorkbenchRequest(request) || !isDevWorkbenchHttpsRequest(request)) {
       response.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' })
-      response.end('请通过工作台 HTTPS 域名访问')
+      response.end('请通过控制台 HTTPS 域名访问')
       return
     }
     const time = now()
@@ -121,7 +121,7 @@ export function createWorkbenchSessionMiddleware({
     }
     if (url.pathname === '/__dev/auth/login' && request.method === 'POST') {
       if (!isSameOriginRequest(request)) {
-        response.writeHead(403); response.end('请从工作台登录页重试'); return
+        response.writeHead(403); response.end('请从控制台登录页重试'); return
       }
       const address = request.headers['x-forwarded-for'] || request.socket.remoteAddress
       const attempt = failures.get(address) || { count: 0, until: time + LOGIN_WINDOW_MS }
@@ -171,7 +171,7 @@ export function createWorkbenchSessionMiddleware({
     }
     if (url.pathname === '/__dev/auth/logout' && request.method === 'POST') {
       if (!isSameOriginRequest(request)) {
-        response.writeHead(403); response.end('请从工作台退出登录'); return
+        response.writeHead(403); response.end('请从控制台退出登录'); return
       }
       sessions.delete(sessionKey)
       response.setHeader('set-cookie', cookie('', 0))
@@ -186,7 +186,7 @@ export function createWorkbenchSessionMiddleware({
       if (navigation) redirect(`/__dev/login?returnTo=${encodeURIComponent(safeWorkbenchReturnTo(request.url))}`)
       else {
         response.writeHead(401, { 'content-type': 'application/json; charset=utf-8', 'x-plush-workbench-auth': 'required' })
-        response.end(JSON.stringify({ code: 'workbench_login_required', message: '请登录研发效能工作台' }))
+        response.end(JSON.stringify({ code: 'workbench_login_required', message: '请登录研发控制台' }))
       }
       return
     }

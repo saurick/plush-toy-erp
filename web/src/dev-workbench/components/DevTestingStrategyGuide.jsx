@@ -1,7 +1,8 @@
 import React, { useLayoutEffect, useRef } from 'react'
-import { Alert, Button, Typography } from 'antd'
+import { Alert, Typography } from 'antd'
 import { ArrowRightOutlined } from '@ant-design/icons'
-import { Link } from 'react-router-dom'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { DevReferenceLink } from './DevReadingNavigation.jsx'
 import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import { DEV_TESTING_STRATEGY_SOURCE_PATH } from '../config/devTesting.mjs'
 import { DeviceWalkthrough, GrowthWalkthrough } from './DevTestingWalkthrough.jsx'
@@ -14,8 +15,6 @@ function StrategyTable({ table, label, topic }) {
   const selected = params.get('testingDetail')
   const selectedRow = useRef(null)
   useLayoutEffect(() => {
-    const disclosure = selectedRow.current?.closest('details')
-    if (disclosure) disclosure.open = true
     selectedRow.current?.scrollIntoView({ block: 'nearest' })
     selectedRow.current?.focus({ preventScroll: true })
   }, [selected])
@@ -120,9 +119,9 @@ function MethodMatrix({ table, guide: { choice, selection, change, update } }) {
         <div className="erp-dev-test-boundary"><strong>结果边界</strong> {boundary}</div>
         <WorkbenchToolbar>
           {uses.map((tool, index) => (
-            <Button type="link" key={tool} onClick={() => update({ tool, method: name }, 'tools')}>
+            <ToolbarButton key={tool} onClick={() => update({ tool, method: name }, 'tools')}>
               {index ? `另查${tool}` : '查看工具与证据'}<ArrowRightOutlined aria-hidden="true" />
-            </Button>
+            </ToolbarButton>
           ))}
         </WorkbenchToolbar>
       </WorkbenchSection>
@@ -172,30 +171,23 @@ export default function DevTestingStrategyGuide({ tables, evidence = false, topi
   if (!evidence) {
     const { View, label, anchor, note } = topics[topic]
     const table = tables[topic]
-    const expanded = Boolean(guide.choice.tables?.[topic])
     return (
       <WorkbenchSection
         className="erp-dev-testing-strategy-guide erp-dev-testing-strategy-guide--topic"
         key={topic}
         title={title}
         description={note}
-        tools={<Link to={buildDevDocsLocation({ path: DEV_TESTING_STRATEGY_SOURCE_PATH, headingId: anchor })}>查看正式测试策略</Link>}
+        tools={<DevReferenceLink buttonType="default" to={buildDevDocsLocation({ path: DEV_TESTING_STRATEGY_SOURCE_PATH, headingId: anchor })}>查看正式测试策略</DevReferenceLink>}
       >
         {table.rows.length ? (
           <>
             <View table={table} guide={guide} onRead={onRead} />
-            <details className="erp-dev-test-source" open={expanded}>
-              <summary
-                onClick={(event) => {
-                  // 点击时保存同一历史项，延迟的 toggle 事件可能在后退之后才到达。
-                  event.preventDefault()
-                  guide.update({ tables: { ...guide.choice.tables, [topic]: !event.currentTarget.parentElement.open } })
-                }}
-              >
+            <section className="erp-dev-test-source">
+              <h3>
                 完整对照表 · {table.rows.length} 项
-              </summary>
+              </h3>
               <StrategyTable table={table} label={label} topic={topic} />
-            </details>
+            </section>
           </>
         ) : <StrategyTable table={table} label={label} topic={topic} />}
       </WorkbenchSection>

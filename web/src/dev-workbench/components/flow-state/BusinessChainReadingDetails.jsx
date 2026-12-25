@@ -1,15 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Button } from 'antd'
-import AppSelect from '@/common/components/select/AppSelect.jsx'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import AppTable from '@/common/components/table/AppTable.jsx'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
-import { WorkbenchFacts } from '../WorkbenchPattern.jsx'
-import { ChainCapabilityLinks, ChainEvidenceLinks } from '../DevProductCoreRelations.jsx'
-import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
-import { BusinessConnectionRuleDetails } from './BusinessConnectionRules.jsx'
-import { businessConnectionRules } from '../../config/devBusinessConnectionRuleSource.mjs'
-import { checkBusinessConnectionRule } from '../../config/devBusinessConnectionRules.mjs'
-import { describeDevBusinessChainResponsibility, describeDevBusinessChainStep } from '../../config/devBusinessChainProjection.mjs'
+import { WorkbenchFacts, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
+import { BpmnFlow } from './TaskSwimlanes.jsx'
+import { approvalGraph } from '../../config/devBpmn.mjs'
+import { businessChainStepStates, describeDevBusinessChainResponsibility, describeDevBusinessChainStep } from '../../config/devBusinessChainProjection.mjs'
 import {
   businessChainApprovalReading,
   businessChainHandoffDestination,
@@ -19,72 +17,110 @@ import {
   CHAIN_READING_LAYERS,
 } from '../../config/devBusinessChainReading.mjs'
 
-const evidenceLabels = {
-  dataset: '模拟数据',
-  contract_test: '规则测试',
-  browser: '浏览器验证',
-}
-
-export function BusinessChainActionContracts({ catalog, chain, detailsRef, hidden, onOpenVerification }) {
+export function BusinessChainActions({ catalog, chain, onLocate, selected, setSelected, search }) {
   const rows = useMemo(() => {
-    const nodesByKey = new Map(chain.nodes.map((node) => [node.key, node.label]))
+    const names = new Map(chain.nodes.map((node) => [node.key, node.label]))
     return chain.steps.map((step) => {
-      const { condition, inputStates, outputStates } = describeDevBusinessChainStep(catalog, step)
+      const description = describeDevBusinessChainStep(catalog, step)
+      const states = businessChainStepStates(catalog, step)
+      const input = names.get(step.ports.input.objectKey)
+      const output = names.get(step.ports.output.objectKey)
+      const responsibility = describeDevBusinessChainResponsibility(step.responsibility)
+      const conditions = [...new Set([description.condition, ...description.inputStates].filter(Boolean))]
+      const results = description.outputStates
+      const summary = (items, object) => {
+        if (!items.length) return object
+        const groups = new Map()
+        for (const state of items) {
+          if (!groups.has(state.machineKey)) groups.set(state.machineKey, { object: state.object, labels: new Set() })
+          groups.get(state.machineKey).labels.add(state.label)
+        }
+        return [...groups].map(([key, group]) => <div key={key}>{group.object} · {[...group.labels].join('、')}</div>)
+      }
       return {
-        key: step.key,
-        label: step.label,
-        input: nodesByKey.get(step.ports.input.objectKey),
-        output: nodesByKey.get(step.ports.output.objectKey),
-        conditions: [...new Set([condition, ...inputStates].filter(Boolean))],
-        results: outputStates,
-        responsibility: describeDevBusinessChainResponsibility(step.responsibility),
+        ...description,
+        step,
+        input,
+        output,
+        conditions,
+        results,
+        responsibility,
+        before: summary(states.input, input),
+        after: summary(states.output, output),
+        keywords: [step.label, input, output, responsibility, ...conditions, ...results].join(' ').toLowerCase(),
       }
     })
   }, [catalog, chain])
+  const term = search.trim().toLowerCase()
+  const matches = rows.filter((row) => row.keywords.includes(term))
+  const current = matches.find((row) => row.key === selected) || matches[0]
   const columns = [
-    { title: '动作', dataIndex: 'label', width: '21%' },
-    {
-      title: '前置状态',
-      key: 'input',
-      width: '29%',
-      render: (_, { input, conditions }) => (
-        <div className="erp-chain-action-contracts__cell">
-          <strong>{input}</strong>
-          {conditions.map((text) => <span key={text}>{text}</span>)}
-        </div>
-      ),
-    },
-    {
-      title: '输出或交接',
-      key: 'output',
-      render: (_, { output, results }) => (
-        <div className="erp-chain-action-contracts__cell">
-          <strong>{output}</strong>
-          {results.map((text) => <span key={text}>{text}</span>)}
-        </div>
-      ),
-    },
-    { title: '办理岗位', dataIndex: 'responsibility', width: '14%' },
-    {
-      title: '依据',
-      key: 'evidence',
-      width: 112,
-      render: (_, step) => (
-        <Button type="link" size="small" aria-label={`查看${step.label}的规则与验证`} onClick={(event) => onOpenVerification(chain.key, step.key, event.currentTarget)}>
-          规则与验证
-        </Button>
-      ),
-    },
+    { title: '动作', dataIndex: 'label', width: '32%' },
+    { title: '办理岗位', dataIndex: 'responsibility', width: '18%' },
+    { title: '前置状态', dataIndex: 'before' },
+    { title: '输出或交接', dataIndex: 'after' },
   ]
   return (
-    <details className="erp-chain-action-contracts" ref={detailsRef} hidden={hidden}>
-      <summary>当前链路的动作合同 · {rows.length} 条</summary>
-      <AppTable aria-label="当前链路的动作合同" rowKey="key" size="small" columns={columns} dataSource={rows} tableLayout="fixed" scroll={{ x: 700 }} pagination={false} />
-    </details>
+    <section className="erp-chain-actions" aria-label="动作清单">
+      <strong role="status">{chain.label} · {matches.length} / {rows.length} 条动作</strong>
+      <SplitLayout
+        resizable
+        active={Boolean(current)}
+        resizeRight
+        label="调整动作详情宽度"
+        storageKey="plush_dev_chain_action_width"
+        initialRatio={0.34}
+        min={304}
+        max={620}
+        minOther={510}
+        stackAt={820}
+      >
+        <div className="erp-chain-actions__list">
+          <AppTable
+            aria-label="当前链路的动作清单"
+            rowKey="key"
+            size="small"
+            columns={columns}
+            dataSource={matches}
+            onRow={(row) => ({
+              ...recordRowAction((trigger) => {
+                setSelected(row.key)
+                const area = trigger.closest('.app-split-layout')
+                if (area.dataset.splitLayout === 'stack') area.querySelector('aside').scrollIntoView({ block: 'nearest' })
+              }, { title: '查看办理条件与结果', popup: false }),
+              'aria-selected': row === current,
+            })}
+            tableLayout="fixed"
+            scroll={{ x: 510 }}
+            pagination={false}
+          />
+        </div>
+        {current && (
+          <aside className="erp-chain-reading-details" aria-label="办理条件与结果">
+            <h3>{current.label}</h3>
+            <WorkbenchToolbar>
+              <ToolbarButton onClick={() => onLocate(current.step)}>在图中定位</ToolbarButton>
+            </WorkbenchToolbar>
+            <dl>
+              <dt>办理岗位</dt>
+              <dd>{current.responsibility}</dd>
+              <dt>输入对象</dt>
+              <dd>{current.input}</dd>
+              <dt>办理条件</dt>
+              <dd>{current.conditions.length ? current.conditions.map((text) => <div key={text}>{text}</div>) : '未另列条件'}</dd>
+              <dt>输出或交接</dt>
+              <dd>{current.output}</dd>
+              <dt>结果状态</dt>
+              <dd>{current.results.length ? current.results.map((text) => <div key={text}>{text}</div>) : '未另列状态'}</dd>
+            </dl>
+          </aside>
+        )}
+      </SplitLayout>
+    </section>
   )
 }
 
-export function ChainHandoffList({ catalog, chainKey, relations, activeRelations, onRelation }) {
+function ChainHandoffList({ catalog, chainKey, relations, activeRelations, onRelation }) {
   if (!relations.length) return <p>当前显示内容中没有链路交接。</p>
   const label = (key) => catalog.businessChains.find((chain) => chain.key === key).label
   return (
@@ -92,9 +128,7 @@ export function ChainHandoffList({ catalog, chainKey, relations, activeRelations
       <strong>直接交接 · {relations.length} 条</strong>
       {relations.map((relation) => {
         const { fromChainKey, toChainKey } = relation
-        const title = chainKey
-          ? fromChainKey === chainKey ? `交接至 ${label(toChainKey)}` : `来自 ${label(fromChainKey)}`
-          : `${label(fromChainKey)} → ${label(toChainKey)}`
+        const title = fromChainKey === chainKey ? `交接至 ${label(toChainKey)}` : `来自 ${label(fromChainKey)}`
         return (
           <div className="erp-chain-design__state-transition" key={relation.key}>
             <Button onClick={() => onRelation(relation)}>{title}</Button>
@@ -106,11 +140,11 @@ export function ChainHandoffList({ catalog, chainKey, relations, activeRelations
   )
 }
 
-export function ChainPurposeDetails({ catalog, chainKey, listedHandoffs, onRelation, onOpenVerification }) {
+export function ChainPurposeDetails({ catalog, chainKey, listedHandoffs, onRelation }) {
   const { chain, inputs, outputs, handoffs } = describeBusinessChainReading(catalog, chainKey)
   return (
     <div className="erp-chain-reading-details">
-      <strong>用途与交接</strong>
+      <strong>上下游</strong>
       <p>{chain.summary}</p>
       <WorkbenchFacts items={[
         { label: '从什么开始', value: inputs.map((node) => node.label).join('、') },
@@ -120,37 +154,11 @@ export function ChainPurposeDetails({ catalog, chainKey, listedHandoffs, onRelat
       {handoffs.length
         ? <ChainHandoffList catalog={catalog} chainKey={chainKey} relations={handoffs} activeRelations={listedHandoffs} onRelation={onRelation} />
         : <p>当前目录尚未登记这条链路的对外交接。</p>}
-      {onOpenVerification ? (
-        <>
-          <AppSelect
-            aria-label="选择本链动作查看规则与验证"
-            placeholder="选择动作查看规则与验证"
-            options={chain.steps.map(({ key, label }) => ({ value: key, label }))}
-            onChange={(key) => { if (key) onOpenVerification(chain.key, key, document.activeElement) }}
-          />
-          <ChainCapabilityLinks chainKey={chain.key} explorerPurpose={{ chainKey }} />
-          <section className="erp-dev-reading-section">
-            <h3>数据与验证（{chain.acceptanceScenarios.length} 类场景）</h3>
-            <ChainEvidenceLinks chainKey={chain.key} explorerPurpose={{ chainKey }} />
-            <WorkbenchFacts
-              items={chain.acceptanceScenarios.map((scenario) => ({
-                label: scenario.label,
-                value: scenario.evidenceModes.map((mode) => evidenceLabels[mode]).join('、'),
-              }))}
-            />
-          </section>
-        </>
-      ) : null}
-      <section>
-        <h3>流程地图与实际进度有什么区别？</h3>
-        <p>地图说明规则、分支与交接；某笔业务可能按行、按批并行推进，实际经过以任务、单据和事实记录为准。</p>
-        <p>责任、放行条件和事实结果是规则边界；展开节点不改变业务规则。链路放在同一张图上，不单独证明业务覆盖完整。</p>
-      </section>
     </div>
   )
 }
 
-export function ChainHandoffDetails({ catalog, library, relation, originChainKey, onNavigate }) {
+export function ChainHandoffDetails({ catalog, relation, originChainKey, onNavigate }) {
   const source = catalog.businessChains.find((chain) => chain.key === relation.fromChainKey)
   const target = catalog.businessChains.find((chain) => chain.key === relation.toChainKey)
   const peerKey = businessChainHandoffPeer(relation, originChainKey)
@@ -167,60 +175,45 @@ export function ChainHandoffDetails({ catalog, library, relation, originChainKey
         { label: peerNode ? '对方交接节点' : '对方链路入口', value: peerNode?.label || destination.inputs.map((node) => node.label).join('、') },
       ]}
       />
-      <BusinessConnectionRuleDetails check={checkBusinessConnectionRule(businessConnectionRules, library, { overview: relation })} omit={['condition', 'target']} />
       <p>{destination.chain.summary}</p>
       {peerNode ? null : <p className="erp-chain-design__muted">此关系登记到链路，具体接点待核对。</p>}
-      <Button type="primary" onClick={() => onNavigate(destination.chain.key, peerKey ? 'mainline' : undefined, undefined, peerNode?.key)}>
-        {peerKey ? '查看对方步骤' : '进入目标链'}
-      </Button>
+      {onNavigate && (
+        <ToolbarButton type="primary" onClick={() => onNavigate(destination.chain.key, peerKey ? 'mainline' : undefined, undefined, peerNode?.key)}>
+          {peerKey ? '查看对方步骤' : '进入目标链'}
+        </ToolbarButton>
+      )}
     </div>
   )
 }
 
 export function ChainApprovalDetails({ library, choices, onHighlight }) {
-  const [choiceKey, setChoiceKey] = useState(choices[0].key)
-  const choice = choices.find((item) => item.key === choiceKey) || choices[0]
-  const [outcomeKey, setOutcomeKey] = useState('all')
-  const reading = useMemo(() => businessChainApprovalReading(library, choice, outcomeKey), [library, choice, outcomeKey])
+  const [focus, setFocus] = useState(null)
+  const diagrams = useMemo(() => choices.map((choice) => ({
+    choice, graph: approvalGraph(choice.definition, businessChainApprovalReading(library, choice, 'all').graph),
+  })), [library, choices])
   useEffect(() => {
-    // 节点库没有外部画布。切换分支或卸载时只清理实际建立的高亮。
-    if (typeof onHighlight !== 'function') return undefined
-    onHighlight(reading.nodeIds)
+    if (!onHighlight || !focus) return undefined
+    onHighlight(businessChainApprovalReading(library, focus.choice, focus.key).nodeIds)
     return () => onHighlight(null)
-  }, [onHighlight, reading])
+  }, [onHighlight, library, focus])
   return (
-    <div className="erp-chain-reading-details">
-      <div className="erp-approval-choices">
-        {choices.length > 1 ? (
-          <AppSelect
-            aria-label="查看哪项审批"
-            value={choice.key}
-            allowClear={false /* 不可清空：路径预览必须选定一项已登记审批。 */}
-            options={choices.map((item) => ({ value: item.key, label: item.definition.label }))}
-            onChange={(key) => { setChoiceKey(key); setOutcomeKey('all') }}
+    <section aria-label="审批" className="erp-node-diagrams">
+      {diagrams.map(({ choice, graph }) => {
+        const select = (key) => {
+          const outcome = choice.outcomes.find((item) => item.key === key)
+          setFocus(outcome && !(focus?.choice === choice && focus.key === key) ? { choice, key } : null)
+        }
+        return (
+          <BpmnFlow
+            key={choice.key}
+            label={`${choice.approval.label}全部审批分支`}
+            model={graph}
+            selectedKey={focus?.choice === choice ? focus.key : choice.approval.key}
+            onSelect={select}
+            onSelectEdge={select}
           />
-        ) : <strong>{choice.approval.label}</strong>}
-        <SlidingTabList
-          aria-label="审批结果路径"
-          value={reading.outcome?.key ?? 'all'}
-          options={[
-            { value: 'all', label: '全部分支' },
-            ...choice.outcomes.map((item) => ({
-              value: item.key,
-              label: item.branchLabel || item.label,
-            })),
-          ]}
-          onChange={setOutcomeKey}
-        />
-      </div>
-      <BusinessFlowDiagram
-        relationships
-        detailed
-        flow={reading.graph}
-        label={`${choice.approval.label}所选结果路径`}
-        selectedKey={reading.outcome?.key}
-        legend="审批路径预览"
-      />
-    </div>
+        )
+      })}
+    </section>
   )
 }

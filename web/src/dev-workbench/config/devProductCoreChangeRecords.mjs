@@ -1,6 +1,21 @@
+import { attachmentSizeError } from '../../common/utils/attachmentUpload.mjs'
+
 export const PRODUCT_CHANGE_API = '/__dev/api/product-change-records'
 
 export const PRODUCT_CHANGE_TRACE_API = `${PRODUCT_CHANGE_API}/trace`
+
+export const PRODUCT_CHANGE_FILE_API = `${PRODUCT_CHANGE_API}/file`
+export const PRODUCT_CHANGE_UPLOAD_API = `${PRODUCT_CHANGE_API}/upload`
+export const CHANGE_FILE_NOTE_LENGTH = 160
+// 需求留档只开放支持内容核验的格式。大小与 MIME 仍来自普通附件契约。
+export const CHANGE_FILE_EXTENSIONS = Object.freeze(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.xlsx', '.docx'])
+export const changeFileFormats = CHANGE_FILE_EXTENSIONS.map((ext) => ext.slice(1).toUpperCase()).join('、')
+
+export function changeFileExtension(name) {
+  if (typeof name !== 'string' || name.length > 150 || name !== name.trim() ||
+      /[\p{Cc}\p{Cf}\p{Cs}\\/:*?"<>|]/u.test(name)) return ''
+  return CHANGE_FILE_EXTENSIONS.find((ext) => name.length > ext.length && name.toLowerCase().endsWith(ext)) || ''
+}
 
 export const PRODUCT_CHANGE_AREAS = Object.freeze({
   sales: '销售',
@@ -48,34 +63,53 @@ export const PRODUCT_CHANGE_FIELDS = Object.freeze({
   ...PRODUCT_CHANGE_SPEC_FIELDS,
 })
 
-export const PRODUCT_CHANGE_LIMITS = Object.freeze({
-  title: 120,
-  feature: 120,
+const MULTILINE_LIMITS = Object.freeze({
   summary: 1200,
   boundary: 1200,
   exceptions: 1200,
   acceptance: 1200,
-  diagram: 600,
   attachments: 4800,
-  source: 240,
-  note: 400,
   previousRule: 1200,
   rule: 1200,
   scope: 1200,
+})
+
+export const PRODUCT_CHANGE_LIMITS = Object.freeze({
+  ...MULTILINE_LIMITS,
+  title: 120,
+  feature: 120,
+  diagram: 600,
+  source: 240,
+  note: 400,
   confirmation: 240,
   reason: 400,
 })
 
+export function isMultilineChangeField(field) {
+  return Object.hasOwn(MULTILINE_LIMITS, field)
+}
+
+// 多行输入与 BusinessTextArea 同按 Unicode 码点计数，单行输入沿用原生 maxLength。
+function exceedsFieldLimit(field, text) {
+  const limit = PRODUCT_CHANGE_LIMITS[field]
+  if (text.length <= limit) return false
+  return !isMultilineChangeField(field) || text.length > 2 * limit || [...text].length > limit
+}
+
 const SAVE_MESSAGES = {
+  fileLimit: attachmentSizeError(),
+  uploadFailed: '文件传输未完成，表单已保留，请重新保存。',
+  invalidFile: `请核对文件名、格式和说明。支持 ${changeFileFormats}，文件内容须与扩展名一致。`,
+  fileStore: '附件存储尚未就绪，请检查控制台专用库迁移。文件仍在当前表单中。',
   invalid: '有字段缺失或格式不正确，请核对后重试。',
   unchanged: '记录内容没有变化。',
   unchangedDecision: '规则、范围或验收内容没有变化。可以在「修正记录」中补充说明。',
   conflict: '这条记录已在别处更新。请关闭编辑，查看最新内容后再修改。',
   requestConflict: '该保存请求已有结果。请回到列表核对记录。',
-  forbidden: '请通过已授权的工作台会话访问需求变更。',
-  unavailable: '需求工作台数据库暂未就绪，请检查专用数据库的连接和迁移状态。',
+  forbidden: '请通过已授权的控制台会话访问需求变更。',
+  unavailable: '需求变更数据库暂未就绪，请检查专用数据库的连接和迁移状态。',
   legacyRead: '暂时无法读取此浏览器的旧记录。请保留原站点数据后重试。',
-  legacyImport: '旧记录尚未迁入工作台数据库。原记录仍可在此浏览器保留。',
+  legacyImport: '旧记录尚未迁入控制台数据库。原记录仍可在此浏览器保留。',
 }
 
 export class ProductChangeError extends Error {
@@ -125,7 +159,8 @@ export function filterProductChangeRecords(records, { query = '', area, type, st
       record.title, record.feature, record.source, record.receivedOn,
       ...Object.keys(PRODUCT_CHANGE_SPEC_FIELDS).map((key) => record[key]),
       PRODUCT_CHANGE_AREAS[record.area], PRODUCT_CHANGE_TYPES[record.type], PRODUCT_CHANGE_STATUSES[record.status],
-      ...record.events.flatMap((event) => Object.values(event.decision || {})),
+      ...record.events.flatMap((event) => Object.values(event.decision || {}).filter((value) => typeof value === 'string')),
+      ...record.events.flatMap((event) => (event.addedFiles || []).flatMap((file) => [file.name, file.note])),
     ].join(' ').toLowerCase()
     return terms.every((term) => searchable.includes(term))
   }).sort((left, right) => updatedAt(right).localeCompare(updatedAt(left)) || right.id - left.id)
@@ -136,7 +171,7 @@ function fieldText(values, field, required = false) {
   if (value == null && !required) return ''
   if (typeof value !== 'string') throw new ProductChangeError('invalid')
   const text = value.trim()
-  if (text.length > PRODUCT_CHANGE_LIMITS[field] || required && !text) throw new ProductChangeError('invalid')
+  if (exceedsFieldLimit(field, text) || required && !text) throw new ProductChangeError('invalid')
   return text
 }
 
@@ -214,24 +249,35 @@ export function appendChangeEvidence(record, { action, revision, values }, at) {
   return { ...record, events: [...record.events, event] }
 }
 
-export function applyProductChange(record, { action, revision, values }, at) {
+export function applyProductChange(record, { action, revision, values, removeBasis = [], filePatch = false }, at, addedFiles = []) {
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new ProductChangeError('invalid')
-  if (action === 'create') {
-    return { ...recordFields(values), events: [{ type: 'created', at }] }
+  if (action !== 'create' && (!record || revision !== record.events.length)) throw new ProductChangeError('conflict')
+  const prior = record?.basisFiles || []
+  if (!Array.isArray(removeBasis) || removeBasis.length > prior.length ||
+      new Set(removeBasis).size !== removeBasis.length || removeBasis.some((id) => !prior.some((file) => file.id === id))) {
+    throw new ProductChangeError('invalidFile')
   }
-  if (!record || revision !== record.events.length) throw new ProductChangeError('conflict')
+  const basis = addedFiles.filter((file) => file.kind === 'basis')
+  const basisChanged = Boolean(basis.length || removeBasis.length)
+  const basisFiles = [...prior.filter((file) => !removeBasis.includes(file.id)), ...basis]
+  const fileEvent = addedFiles.length ? { addedFiles } : {}
+  const currentFiles = basisChanged ? { basisFiles } : {}
+  if (action === 'create') {
+    return { ...recordFields(values), ...currentFiles, events: [{ type: 'created', at, ...fileEvent }] }
+  }
 
   if (action === 'correct') {
-    const fields = recordFields(values, record)
+    const fields = recordFields(filePatch ? { ...record, ...values } : values, record)
     const draftChanged = ['boundary', 'exceptions', 'acceptance', 'diagram', 'attachments']
       .some((field) => (record[field] ?? '') !== fields[field])
-    if (fields.status === 'confirmed' && draftChanged) fields.status = 'pending'
+    if (fields.status === 'confirmed' && (draftChanged || basisChanged)) fields.status = 'pending'
     const changes = Object.entries(fields)
       .filter(([field, after]) => (record[field] ?? '') !== after)
       .map(([field, after]) => ({ field, before: record[field] ?? '', after }))
-    if (!changes.length) throw new ProductChangeError('unchanged')
-    const event = { type: 'corrected', at, changes, note: fieldText(values, 'note') }
-    return { ...record, ...fields, events: [...record.events, event] }
+    if (removeBasis.length) changes.push({ field: 'basisFiles', before: prior.filter((file) => removeBasis.includes(file.id)), after: [] })
+    if (!changes.length && !addedFiles.length) throw new ProductChangeError('unchanged')
+    const event = { type: 'corrected', at, changes, ...fileEvent, note: fieldText(values, 'note') }
+    return { ...record, ...fields, ...currentFiles, events: [...record.events, event] }
   }
 
   if (action === 'decide') {
@@ -247,12 +293,15 @@ export function applyProductChange(record, { action, revision, values }, at) {
       reason: fieldText(values, 'reason', true),
       effectiveOn: optionalDate(values.effectiveOn),
       ...spec,
+      ...(basisFiles.length ? { basisFiles } : {}),
     }
     const compared = ['rule', 'scope', 'effectiveOn', ...Object.keys(PRODUCT_CHANGE_SPEC_FIELDS)]
-    if (record.status === 'confirmed' && previous && compared.every((key) => (previous[key] ?? '') === decision[key])) {
+    if (record.status === 'confirmed' && previous &&
+        (previous.basisFiles || []).map(({ id }) => id).join() === basisFiles.map(({ id }) => id).join() &&
+        compared.every((key) => (previous[key] ?? '') === decision[key])) {
       throw new ProductChangeError('unchangedDecision')
     }
-    return { ...record, ...spec, status: 'confirmed', events: [...record.events, { type: 'decided', at, decision }] }
+    return { ...record, ...spec, ...currentFiles, status: 'confirmed', events: [...record.events, { type: 'decided', at, decision, ...fileEvent }] }
   }
 
   throw new ProductChangeError('invalid')
@@ -265,7 +314,7 @@ function legacyField(value, field) {
   const options = { area: PRODUCT_CHANGE_AREAS, type: PRODUCT_CHANGE_TYPES, status: PRODUCT_CHANGE_STATUSES }
   if (typeof value !== 'string' || (options[field]
     ? !Object.hasOwn(options[field], value)
-    : value.length > PRODUCT_CHANGE_LIMITS[field] || field !== 'source' && !value.trim())) {
+    : exceedsFieldLimit(field, value) || field !== 'source' && !value.trim())) {
     throw new ProductChangeError('legacyImport')
   }
   return value

@@ -17,6 +17,10 @@
   border-top: 1px solid var(--erp-border);
 }
 
+.erp-dev-rule-chart > :first-child {
+  grid-column: 1 / -1;
+}
+
 .erp-dev-rule-chart__groups button {
   display: grid;
   grid-template-columns: 152px minmax(110px, 1fr) 66px auto;
@@ -99,6 +103,27 @@
   border-radius: 2px;
 }
 
+.erp-dev-case-path {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.erp-dev-case-path :is(th, td) {
+  padding: var(--erp-table-cell-padding-block) 8px;
+  border-block-end: 1px solid var(--erp-border);
+}
+
+.erp-dev-case-path :where(tbody) th {
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .erp-dev-case-path tr[aria-selected='false']:hover {
+    background: var(--erp-surface-bg-soft);
+  }
+}
+
 .erp-dev-case-inspector {
   display: grid;
   gap: 8px;
@@ -112,7 +137,7 @@
   margin: 0;
 }
 
-.erp-dev-case-inspector__title {
+.erp-dev-case-bar {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 16px;
@@ -134,16 +159,6 @@
 
 .erp-dev-case-group ul {
   padding: 0;
-}
-
-.erp-dev-case-group summary,
-.erp-dev-business-rules__tests summary {
-  color: var(--erp-primary);
-  cursor: pointer;
-}
-
-.erp-dev-case-group .erp-dev-case-inspector__title {
-  padding-block: 8px;
 }
 
 @media (max-width: 1060px) {
@@ -195,7 +210,17 @@
 }
 
 .erp-dev-business-rules__category {
-  width: min(100%, 152px);
+  /* 整组包含专项标签和当前值，切换专项时保持搜索框位置。 */
+  width: min(100%, 20em);
+}
+
+.erp-dev-business-rules__context > .erp-workbench-toolbar__controls {
+  /* 先给右侧报告信息留位，再让两项证据在组内换行。 */
+  flex-basis: 44em;
+}
+
+.erp-dev-business-rules__context .erp-workbench-facts {
+  flex: 1 1 28em;
 }
 
 .erp-dev-business-rules__standard,
@@ -205,13 +230,6 @@
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
   overflow-wrap: anywhere;
-}
-
-.erp-dev-business-rules__open.ant-btn {
-  height: auto;
-  padding-inline: 0;
-  text-align: start;
-  white-space: normal;
 }
 
 .erp-dev-business-rules__detail,

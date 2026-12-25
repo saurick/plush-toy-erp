@@ -28,7 +28,7 @@ test('finance source modal exposes only operator-owned business fields', () => {
   }
   assert.match(source, /来源、供应商、金额和币种由系统核算/u)
   assert.match(source, /不是多单据核销/u)
-  assert.match(source, /label: '产品规格'/u)
+  assert.match(source, /label: PRODUCT_SKU_LABEL/u)
   assert.match(source, /outsourcingFactProductSKUText\(record\)/u)
   assert.doesNotMatch(source, /productSKUOption/u)
   assert.doesNotMatch(source, /productSKUs/u)

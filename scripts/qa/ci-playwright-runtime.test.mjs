@@ -53,20 +53,20 @@ test("Playwright runtime pins one exact Linux archive set", () => {
       packageFile: CI_PLAYWRIGHT_RUNTIME.packageFile,
     },
     {
-      playwrightVersion: "1.63.0",
-      chromiumVersion: "153.0.8010.12",
-      chromiumRevision: "1243",
-      ffmpegRevision: "1011",
+      playwrightVersion: "1.66.1",
+      chromiumVersion: "161.0.8219.4",
+      chromiumRevision: "1260",
+      ffmpegRevision: "1013",
       platform: "ubuntu24.04-x64",
       packageName: "plush-ci-playwright-runtime",
-      packageVersion: "playwright-1.63.0-linux-x64-r1243-v1",
+      packageVersion: "playwright-1.66.1-linux-x64-r1260-v1",
       packageFile: "runtime.tar",
     },
   );
   assert.match(CI_PLAYWRIGHT_RUNTIME.archiveSetSha256, /^[0-9a-f]{64}$/u);
   assert.equal(
     CI_PLAYWRIGHT_CHROMIUM_SANDBOX_SHA256,
-    "c100b678a8c171ad0733e51b6f18d98d936d38ab945681c41da00f2ee22e7571",
+    "d6706039b430fce647b0e97acdac45db7889eefdfe2f83a655be945741ceed43",
   );
   assert.equal(
     CI_PLAYWRIGHT_RUNTIME_ASSETS[0].sandboxSha256,
@@ -82,24 +82,24 @@ test("Playwright runtime pins one exact Linux archive set", () => {
     [
       {
         name: "chrome-linux64.zip",
-        size: 195_836_009,
+        size: 218_035_902,
         sha256:
-          "8aac35011c18f6e2d10696154af89a5728ac2ddd6dc6fad24ffdf243c3fcfd5a",
-        url: "https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-linux64.zip",
+          "bab3d35844e4db61a3393fef2347fb6c8f41d2e8a5eaafb2aa87e4696684d859",
+        url: "https://cdn.playwright.dev/builds/cft/161.0.8219.4/linux64/chrome-linux64.zip",
       },
       {
         name: "chrome-headless-shell-linux64.zip",
-        size: 119_809_080,
+        size: 138_014_538,
         sha256:
-          "a9da028861a0cf789ff25c2fed45f5f1aaf969ed9247835b6a7821a4f7af9d1d",
-        url: "https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-headless-shell-linux64.zip",
+          "5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430",
+        url: "https://cdn.playwright.dev/builds/cft/161.0.8219.4/linux64/chrome-headless-shell-linux64.zip",
       },
       {
         name: "ffmpeg-linux.zip",
-        size: 2_376_500,
+        size: 2_302_701,
         sha256:
-          "ebc74fc5b94830176a3c2914ae96bd8bc7f6a91f4f33890230f84a172ee61ccc",
-        url: "https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1011/ffmpeg-linux.zip",
+          "ee986434d158f74fb5d9c5ff1092026ceedb63f324fe90b5be89460926b7b679",
+        url: "https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1013/ffmpeg-linux.zip",
       },
     ],
   );
@@ -125,7 +125,7 @@ test("Playwright runtime pins one exact Linux archive set", () => {
 test("tracked Playwright dependency matches the controlled runtime", () => {
   assert.equal(
     webPackage.devDependencies?.playwright,
-    `^${CI_PLAYWRIGHT_RUNTIME.playwrightVersion}`,
+    CI_PLAYWRIGHT_RUNTIME.playwrightVersion,
   );
 });
 
@@ -133,20 +133,20 @@ test("installed Playwright metadata must match the pinned runtime", () => {
   const browsers = [
     {
       name: "chromium",
-      revision: "1243",
-      browserVersion: "153.0.8010.12",
+      revision: "1260",
+      browserVersion: "161.0.8219.4",
       installByDefault: true,
     },
     {
       name: "chromium-headless-shell",
-      revision: "1243",
-      browserVersion: "153.0.8010.12",
+      revision: "1260",
+      browserVersion: "161.0.8219.4",
       installByDefault: true,
     },
-    { name: "ffmpeg", revision: "1011", installByDefault: true },
+    { name: "ffmpeg", revision: "1013", installByDefault: true },
   ];
   assert.equal(
-    assertPinnedPlaywrightMetadata({ version: "1.63.0", browsers }),
+    assertPinnedPlaywrightMetadata({ version: "1.66.1", browsers }),
     true,
   );
   assert.throws(
@@ -156,7 +156,7 @@ test("installed Playwright metadata must match the pinned runtime", () => {
   assert.throws(
     () =>
       assertPinnedPlaywrightMetadata({
-        version: "1.63.0",
+        version: "1.66.1",
         browsers: browsers.map((browser) =>
           browser.name === "chromium-headless-shell"
             ? { ...browser, revision: "1242" }
@@ -185,7 +185,7 @@ test("only protected main full CI prepare jobs may seed an absent package", () =
   }
   assert.equal(
     runtimePackageUrl(protectedPrepareEnv),
-    "https://gitlab.saurick.me/api/v4/projects/2/packages/generic/plush-ci-playwright-runtime/playwright-1.63.0-linux-x64-r1243-v1/runtime.tar",
+    "https://gitlab.saurick.me/api/v4/projects/2/packages/generic/plush-ci-playwright-runtime/playwright-1.66.1-linux-x64-r1260-v1/runtime.tar",
   );
   assert.throws(
     () =>
@@ -237,7 +237,7 @@ test("package absence only consumes one exact Runner-local cold seed", () => {
   );
   assert.equal(
     CI_PLAYWRIGHT_RUNTIME_LOCAL_SEED_DIRECTORY,
-    "/home/gitlab-runner/.plush-ci-playwright-runtime-seed-playwright-1.63.0-linux-x64-r1243-v1",
+    "/home/gitlab-runner/.plush-ci-playwright-runtime-seed-playwright-1.66.1-linux-x64-r1260-v1",
   );
   assert.match(
     source,

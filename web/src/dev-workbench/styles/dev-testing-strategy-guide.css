@@ -11,10 +11,9 @@
   min-width: 0;
 }
 
-.erp-dev-test-source summary {
-  padding-block: 8px;
-  color: var(--erp-primary-strong);
-  cursor: pointer;
+.erp-dev-test-source h3 {
+  margin: 8px 0;
+  font-size: inherit;
 }
 
 .erp-dev-test-matrix-wrap {

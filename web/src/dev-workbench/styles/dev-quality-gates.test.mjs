@@ -39,7 +39,9 @@ test('quality gates styles: environment readiness stays page-owned and compact',
 
 test('diagnostics reserve the first screen for current evidence', () => {
   assert.doesNotMatch(css, /erp-dev-quality-server-evidence|erp-dev-diagnosis-map/u)
-  assert.match(css, /erp-dev-quality-history > summary/u)
+  const run = readFileSync(new URL('../components/quality-gates/QualityGateRunView.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(run, /<details|<summary|showPlan/u)
+  assert.match(run, /<section className="erp-dev-quality-history"[\s\S]*?<WorkbenchRecordList/u)
 })
 
 test('quality gates styles: identity and content surfaces use the shared workbench combination', () => {

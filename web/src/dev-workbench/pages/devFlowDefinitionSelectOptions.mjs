@@ -1,5 +1,15 @@
 import { groupBusinessChainOptions } from '../config/devBusinessChainCatalog.mjs'
-import { normalizeDevFlowDefinitionSearchText } from './devFlowDefinitionSearch.mjs'
+
+function normalizeOptionText(value) {
+  return typeof value === 'string'
+    ? value
+        .normalize('NFKC')
+        .replace(/[\u200B-\u200D\uFEFF]/gu, '')
+        .replace(/\s+/gu, ' ')
+        .trim()
+        .toLocaleLowerCase('zh-CN')
+    : ''
+}
 
 function asArray(value) {
   return Array.isArray(value) ? value : []
@@ -30,12 +40,12 @@ function selectGroup(key, label, options, scopeKey) {
 }
 
 export function filterDefinitionSelectOptions(groups, keyword, scopeKey) {
-  const terms = normalizeDevFlowDefinitionSearchText(keyword).split(' ').filter(Boolean)
+  const terms = normalizeOptionText(keyword).split(' ').filter(Boolean)
   return groups.flatMap((group) => {
     if (scopeKey && group.scopeKey !== scopeKey) return []
     const options = terms.length > 0
       ? group.options.filter(({ label }) => {
-        const candidate = normalizeDevFlowDefinitionSearchText(label)
+        const candidate = normalizeOptionText(label)
         return terms.every((term) => candidate.includes(term))
       })
       : group.options

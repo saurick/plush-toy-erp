@@ -331,6 +331,20 @@ export const SourceActionReadPermissions = Object.freeze({
   'purchase.create_purchase_return_from_receipt': Object.freeze([Object.freeze({
     permission: 'purchase.receipt.read',
   })]),
+  'purchase.get_purchase_invoice_check': Object.freeze([Object.freeze({
+    permission: 'purchase.receipt.read',
+  }), Object.freeze({
+    permission: 'purchase.order.read',
+  }), Object.freeze({
+    permission: 'finance.payable.read',
+  })]),
+  'purchase.save_purchase_invoice_check': Object.freeze([Object.freeze({
+    permission: 'purchase.receipt.read',
+  }), Object.freeze({
+    permission: 'purchase.order.read',
+  }), Object.freeze({
+    permission: 'finance.payable.read',
+  })]),
   'quality.correct_quality_inspection_result': Object.freeze([Object.freeze({
     permission: 'quality.inspection.read',
   })]),

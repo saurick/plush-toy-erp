@@ -25,7 +25,7 @@ test('authorization refusals hide server details by default', async () => {
     status: 403,
     json: async () => ({ message: 'untrusted internal detail' }),
   }), '/__dev/api/delivery/actions', { method: 'POST' })
-  await assert.rejects(request, { message: '工作台请求暂时不可用', status: 403 })
+  await assert.rejects(request, { message: '控制台请求暂时不可用', status: 403 })
 })
 
 test('summary and session requests have deadlines; a timed-out session never sends a write', async () => {

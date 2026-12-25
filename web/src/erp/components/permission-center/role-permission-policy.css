@@ -8,9 +8,13 @@
   scroll-padding-top: 40px;
 }
 
+.erp-role-center-layout {
+  --role-directory-header-height: calc(var(--erp-business-control-height) + 15px);
+}
+
 .erp-role-center-sidebar > .erp-directory-header,
 .erp-permission-directory > .erp-directory-header {
-  min-height: calc(var(--erp-business-control-height) + 15px);
+  min-height: var(--role-directory-header-height);
   padding: 7px 10px;
   border-bottom: 1px solid var(--erp-border);
   color: var(--erp-text-muted);
@@ -18,6 +22,11 @@
 }
 
 @media (min-width: 801px) {
+  .erp-role-center-sidebar {
+    grid-auto-rows: max-content;
+    scroll-padding-top: var(--role-directory-header-height);
+  }
+
   .erp-role-center-sidebar > .erp-directory-header {
     position: sticky;
     top: 0;
@@ -175,48 +184,47 @@
   color: var(--erp-text);
 }
 
-.erp-role-review__change,
-.erp-role-review__scope {
-  display: grid;
-  gap: 8px 12px;
-}
-
-.erp-role-review__summary {
+.erp-role-review__summary,
+.erp-role-review__name {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 6px;
-  background: var(--erp-surface-bg-soft);
+  gap: 4px 8px;
 }
 
-.erp-role-review__summary > div {
-  flex: 1 0 auto;
+.erp-role-review__summary {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--erp-surface-bg-soft);
+  font-variant-numeric: tabular-nums;
 }
 
 .erp-role-review__summary > .ant-btn {
   margin-inline-start: auto;
 }
 
-.erp-role-review__summary strong {
-  display: block;
-  font-size: var(--erp-font-emphasis);
-  font-variant-numeric: tabular-nums;
+.erp-role-review__changes {
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }
 
 .erp-role-review__change {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding-block: 8px;
 }
 
 .erp-role-review__change + .erp-role-review__change {
   border-top: 1px solid var(--erp-border);
-  padding-top: 8px;
 }
 
-.erp-role-review__change .ant-tag {
-  margin-inline-start: 6px;
+.erp-role-review__note {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+  line-height: 1.55;
 }
 
 .erp-role-review .erp-business-form-section__content {
@@ -230,7 +238,9 @@
 }
 
 .erp-role-review__scope {
-  grid-template-columns: auto minmax(0, 1fr);
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 12px;
   align-items: baseline;
   margin: 0;
 }
@@ -241,16 +251,6 @@
 
 .erp-role-review__scope dd {
   margin: 0;
-}
-
-.erp-role-review summary {
-  cursor: pointer;
-  color: var(--erp-primary-strong);
-}
-
-.erp-role-review ol {
-  padding-inline-start: 20px;
-  margin-bottom: 0;
 }
 
 @container permission-role (max-width: 1023px) {

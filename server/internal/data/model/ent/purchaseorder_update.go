@@ -51,6 +51,26 @@ func (_u *PurchaseOrderUpdate) ClearEngineeringMaterialRequestID() *PurchaseOrde
 	return _u
 }
 
+// SetPurchasePurpose sets the "purchase_purpose" field.
+func (_u *PurchaseOrderUpdate) SetPurchasePurpose(v string) *PurchaseOrderUpdate {
+	_u.mutation.SetPurchasePurpose(v)
+	return _u
+}
+
+// SetNillablePurchasePurpose sets the "purchase_purpose" field if the given value is not nil.
+func (_u *PurchaseOrderUpdate) SetNillablePurchasePurpose(v *string) *PurchaseOrderUpdate {
+	if v != nil {
+		_u.SetPurchasePurpose(*v)
+	}
+	return _u
+}
+
+// ClearPurchasePurpose clears the value of the "purchase_purpose" field.
+func (_u *PurchaseOrderUpdate) ClearPurchasePurpose() *PurchaseOrderUpdate {
+	_u.mutation.ClearPurchasePurpose()
+	return _u
+}
+
 // SetPurchaseOrderNo sets the "purchase_order_no" field.
 func (_u *PurchaseOrderUpdate) SetPurchaseOrderNo(v string) *PurchaseOrderUpdate {
 	_u.mutation.SetPurchaseOrderNo(v)
@@ -572,6 +592,11 @@ func (_u *PurchaseOrderUpdate) check() error {
 			return &ValidationError{Name: "engineering_material_request_id", err: fmt.Errorf(`ent: validator failed for field "PurchaseOrder.engineering_material_request_id": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.PurchasePurpose(); ok {
+		if err := purchaseorder.PurchasePurposeValidator(v); err != nil {
+			return &ValidationError{Name: "purchase_purpose", err: fmt.Errorf(`ent: validator failed for field "PurchaseOrder.purchase_purpose": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.PurchaseOrderNo(); ok {
 		if err := purchaseorder.PurchaseOrderNoValidator(v); err != nil {
 			return &ValidationError{Name: "purchase_order_no", err: fmt.Errorf(`ent: validator failed for field "PurchaseOrder.purchase_order_no": %w`, err)}
@@ -664,6 +689,12 @@ func (_u *PurchaseOrderUpdate) sqlSave(ctx context.Context) (_node int, err erro
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.PurchasePurpose(); ok {
+		_spec.SetField(purchaseorder.FieldPurchasePurpose, field.TypeString, value)
+	}
+	if _u.mutation.PurchasePurposeCleared() {
+		_spec.ClearField(purchaseorder.FieldPurchasePurpose, field.TypeString)
 	}
 	if value, ok := _u.mutation.PurchaseOrderNo(); ok {
 		_spec.SetField(purchaseorder.FieldPurchaseOrderNo, field.TypeString, value)
@@ -928,6 +959,26 @@ func (_u *PurchaseOrderUpdateOne) SetNillableEngineeringMaterialRequestID(v *int
 // ClearEngineeringMaterialRequestID clears the value of the "engineering_material_request_id" field.
 func (_u *PurchaseOrderUpdateOne) ClearEngineeringMaterialRequestID() *PurchaseOrderUpdateOne {
 	_u.mutation.ClearEngineeringMaterialRequestID()
+	return _u
+}
+
+// SetPurchasePurpose sets the "purchase_purpose" field.
+func (_u *PurchaseOrderUpdateOne) SetPurchasePurpose(v string) *PurchaseOrderUpdateOne {
+	_u.mutation.SetPurchasePurpose(v)
+	return _u
+}
+
+// SetNillablePurchasePurpose sets the "purchase_purpose" field if the given value is not nil.
+func (_u *PurchaseOrderUpdateOne) SetNillablePurchasePurpose(v *string) *PurchaseOrderUpdateOne {
+	if v != nil {
+		_u.SetPurchasePurpose(*v)
+	}
+	return _u
+}
+
+// ClearPurchasePurpose clears the value of the "purchase_purpose" field.
+func (_u *PurchaseOrderUpdateOne) ClearPurchasePurpose() *PurchaseOrderUpdateOne {
+	_u.mutation.ClearPurchasePurpose()
 	return _u
 }
 
@@ -1465,6 +1516,11 @@ func (_u *PurchaseOrderUpdateOne) check() error {
 			return &ValidationError{Name: "engineering_material_request_id", err: fmt.Errorf(`ent: validator failed for field "PurchaseOrder.engineering_material_request_id": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.PurchasePurpose(); ok {
+		if err := purchaseorder.PurchasePurposeValidator(v); err != nil {
+			return &ValidationError{Name: "purchase_purpose", err: fmt.Errorf(`ent: validator failed for field "PurchaseOrder.purchase_purpose": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.PurchaseOrderNo(); ok {
 		if err := purchaseorder.PurchaseOrderNoValidator(v); err != nil {
 			return &ValidationError{Name: "purchase_order_no", err: fmt.Errorf(`ent: validator failed for field "PurchaseOrder.purchase_order_no": %w`, err)}
@@ -1574,6 +1630,12 @@ func (_u *PurchaseOrderUpdateOne) sqlSave(ctx context.Context) (_node *PurchaseO
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.PurchasePurpose(); ok {
+		_spec.SetField(purchaseorder.FieldPurchasePurpose, field.TypeString, value)
+	}
+	if _u.mutation.PurchasePurposeCleared() {
+		_spec.ClearField(purchaseorder.FieldPurchasePurpose, field.TypeString)
 	}
 	if value, ok := _u.mutation.PurchaseOrderNo(); ok {
 		_spec.SetField(purchaseorder.FieldPurchaseOrderNo, field.TypeString, value)

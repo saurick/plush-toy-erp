@@ -20,20 +20,6 @@
   padding-block-start: 8px;
 }
 
-.erp-migration-toggle {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.erp-migration-toggle:hover {
-  color: var(--erp-primary);
-}
-
 .erp-migration-path {
   container-type: inline-size;
 }

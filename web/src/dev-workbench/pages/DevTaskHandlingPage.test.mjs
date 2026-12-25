@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createElement as h } from 'react'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
+import { ROLE_DISPLAY_NAMES } from '../../erp/utils/roleKeys.mjs'
 import {
   TASK_HANDLING_ROWS,
   TASK_HANDLING_PAGE_SIZE,
@@ -15,6 +16,7 @@ import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 
 async function mount(t, url = '/__dev/task-handling') {
   const ui = await createReactTestHarness(t)
+  const { default: SidePanelLayout } = await import('../../common/components/layout/SidePanelLayout.jsx')
   const { default: Page } = await import('./DevTaskHandlingPage.jsx')
   const { DevWorkspaceNavigation } = await import('../components/DevPageNav.jsx')
   const { ERPThemeProvider } = await import('../../common/theme/erpTheme.jsx')
@@ -35,7 +37,7 @@ async function mount(t, url = '/__dev/task-handling') {
       h(
         ERPThemeProvider,
         { browserStorageKey: 'task-handling-test-theme' },
-        h(DevWorkspaceNavigation, null, h(Probe))
+        h(DevWorkspaceNavigation, null, h(SidePanelLayout, { documentFlow: true }, h(Probe)))
       )
     )
   )
@@ -45,30 +47,22 @@ async function mount(t, url = '/__dev/task-handling') {
     await ui.flush()
   }
   const filters = () => ui.container.querySelector('[role="group"][aria-label="任务清单筛选"]')
-  const selectedOption = (label) => ui.container
-    .querySelector(`[role="combobox"][aria-label="${label}"]`)
-    ?.closest('.ant-select')
-    .querySelector('.ant-select-selection-item, .ant-select-selection-placeholder')
-    ?.textContent.trim()
+  const trigger = (label) => document.querySelector(`button[aria-label^="${label}："]`)
+  const selectedOption = (label) => trigger(label)?.textContent.trim()
   const tab = (text) => [...ui.container.querySelectorAll('[role="tab"]')]
     .find((item) => item.textContent.trim() === text)
   const choose = async (label, option) => {
-    await ui.selectOption(label, option)
+    await click(trigger(label))
+    const group = document.querySelector(`[role="group"][aria-label="${label}"]`)
+    assert(group, label)
+    await click([...group.querySelectorAll('button')].find((item) => item.textContent.trim() === option))
     assert.equal(selectedOption(label), option)
   }
-  const clearSelect = async (label) => {
-    const control = ui.container
-      .querySelector(`[aria-label="${label}"][role="combobox"]`)
-      .closest('.ant-select')
-      .querySelector('.ant-select-clear')
-    assert(control)
-    await ui.act(() =>
-      control.dispatchEvent(
-        new ui.runtimeWindow.MouseEvent('mousedown', { bubbles: true })
-      )
-    )
-    await ui.flush()
-  }
+  const clearSelect = (label) => choose(label, {
+    手机支持: '全部手机范围',
+    办理岗位: '全部岗位',
+    关联动作: '选择关联动作',
+  }[label])
   const button = (text, container = ui.container) =>
     [...container.querySelectorAll('button')].find(
       (el) => el.textContent.replace(/\s/gu, '') === text.replace(/\s/gu, '')
@@ -77,6 +71,8 @@ async function mount(t, url = '/__dev/task-handling') {
   return {
     ...ui,
     click,
+    entry: (label) => [...ui.container.querySelectorAll('tr[data-task-entry]')]
+      .find((row) => row.cells[0].firstChild.textContent === label),
     choose,
     clearSelect,
     button,
@@ -96,9 +92,9 @@ test('任务清单直接显示三组筛选，组合筛选、清空和历史导�
   const main = v.container.querySelector('main')
   assert.equal(v.container.querySelectorAll('[aria-label="岗位与任务视图"][role="tablist"]').length, 1)
   assert.equal(main.querySelector('[role="tablist"]'), null)
-  assert.deepEqual(tabs.map((tab) => tab.textContent), ['任务清单', '岗位职责', '有效权限'])
-  assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-selected')), ['true', 'false', 'false'])
-  for (const tab of tabs.slice(0, 1)) {
+  assert.deepEqual(tabs.map((tab) => tab.textContent), ['任务清单', '任务流', '岗位职责', '有效权限'])
+  assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-selected')), ['true', 'false', 'false', 'false'])
+  for (const tab of tabs.slice(0, 2)) {
     const panel = document.getElementById(tab.getAttribute('aria-controls'))
     assert.equal(toolbar.contains(tab), true)
     assert.equal(main.contains(panel), true)
@@ -109,7 +105,7 @@ test('任务清单直接显示三组筛选，组合筛选、清空和历史导�
   assert.doesNotMatch(v.container.textContent, /场景原型|演练任务|重置演练/u)
   const filters = v.filters()
   assert.deepEqual(
-    [...filters.querySelectorAll('[role="combobox"]')].map((control) => control.getAttribute('aria-label')),
+    [...filters.querySelectorAll('button[data-picker="fixed"]')].map((control) => control.getAttribute('aria-label').split('：')[0]),
     ['办理岗位', '办理类型', '手机支持']
   )
   assert.equal(Boolean(v.button('筛选')), false)
@@ -165,12 +161,12 @@ test('有筛选的独立深链直接打开，动作清空不回选且保留环�
     '/__dev/task-handling?role=production&kind=authoring&mobile=desktop'
   )
   assert.equal(v.container.querySelector('[role="alert"]'), null)
-  await v.click(v.container.querySelector('[data-row-key="sewing_execute"] button'))
+  await v.click(v.container.querySelector('tr[data-task-entry="sewing_execute"]'))
   assert.equal(v.params().get('stage'), 'sewing_execute')
   await v.clearSelect('关联动作')
   assert.equal(v.params().get('action'), '')
   assert.equal(v.container.querySelector('[data-relation-action]'), null)
-  assert(v.container.querySelector('[aria-label="关联动作"]'))
+  assert.equal(v.selectedOption('关联动作'), '选择关联动作')
   const listTab = v.tab('任务清单')
   const listPanel = document.getElementById(listTab.getAttribute('aria-controls'))
   const savedSearch = v.params().toString()
@@ -184,7 +180,7 @@ test('有筛选的独立深链直接打开，动作清空不回选且保留环�
   assert.equal(listPanel.firstElementChild.hidden, false)
   assert.equal(v.params().toString(), savedSearch)
   assert(v.container.querySelector('[data-task-detail]'))
-  assert.equal(v.container.querySelector('.erp-dev-task-catalog'), null)
+  assert(v.container.querySelector('.erp-dev-task-catalog tr[data-task-entry="sewing_execute"][aria-selected="true"]'))
   assert.equal(v.container.querySelector('[data-relation-action]'), null)
   await v.go(-1)
   await v.flush()
@@ -258,10 +254,10 @@ test('审核清单展示具体事项及办理岗位，岗位和类型组合筛�
     '老板审核用料',
     '另一位财务复核',
   ]) {
-    assert(v.button(label), label)
+    assert(v.entry(label), label)
   }
   for (const [role, label] of [
-    ['PMC', '订单评审'],
+    [ROLE_DISPLAY_NAMES.pmc, '订单评审'],
     ['财务', '出货财务审批'],
     ['老板', '订单审批'],
   ]) {
@@ -272,19 +268,19 @@ test('审核清单展示具体事项及办理岗位，岗位和类型组合筛�
       dataRows.every(
         (row) =>
           row.querySelector('[data-col="roles"]')?.textContent.startsWith(role) ||
-          row.children[2]?.textContent.startsWith(role)
+          row.children[1]?.textContent.startsWith(role)
       )
     )
-    assert(v.button(label))
+    assert(v.entry(label))
     await v.go(`/__dev/task-handling?${v.params()}`)
     await v.flush()
     assert.equal(v.container.querySelector('[role="alert"]'), null)
-    assert(v.button(label))
+    assert(v.entry(label))
   }
   await v.clearSelect('办理岗位')
   assert.equal(v.params().has('role'), false)
   assert.equal(v.params().get('kind'), 'decision')
-  assert(v.button('订单评审'))
+  assert(v.entry('订单评审'))
 })
 
 test('审批事项和默认岗位来自正式节点，流程变体去重且不能遗漏固定两级用料审核', () => {
@@ -341,7 +337,7 @@ test('审批事项和默认岗位来自正式节点，流程变体去重且不�
 
 test('PMC 评审展开只显示本节点责任、权限和真实后继，刷新保留节点', async (t) => {
   const v = await mount(t, '/__dev/task-handling?kind=decision&role=pmc')
-  await v.click(v.button('订单评审'))
+  await v.click(v.entry('订单评审'))
   const facts = v.container.querySelector('[aria-label="当前任务节点"]')
   assert(facts)
   assert.match(facts.textContent, /PMC/)
@@ -402,12 +398,10 @@ test('同一生产异常审批合并一项并保留适用工序，不按显示�
 test('合并后的异常审批可展开与刷新，岗位筛选保留适用范围', async (t) => {
   const v = await mount(t, '/__dev/task-handling?kind=decision&role=boss')
   assert.equal(
-    [...v.container.querySelectorAll('button')].filter(
-      (button) => button.textContent === '生产异常决策审批'
-    ).length,
+    v.container.querySelectorAll('tr[data-task-entry="process/production_exception_approval/production_exception_decision_approval"]').length,
     1
   )
-  await v.click(v.button('生产异常决策审批'))
+  await v.click(v.entry('生产异常决策审批'))
   assert.match(v.container.textContent, /适用：裁片、车缝、手工/)
   assert(v.container.querySelector('[aria-label="当前任务节点"]'))
   await v.go(`/__dev/task-handling?${v.params()}`)
@@ -441,4 +435,65 @@ test('已移除的演示参数可恢复任务清单，回退保留先前视图',
   assert.equal(v.params().get('view'), 'rules')
   assert.equal(v.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, '任务清单')
   assert(v.container.querySelector('[aria-label="任务处理填写规则"]'))
+})
+
+test('任务流按登记分支和变体取数，退回只到重新送审，目录覆盖每项一次', async () => {
+  const { materialApprovalFlow, processRoutes, taskFlowGroups } = await import('../config/devTaskFlow.mjs')
+  const choices = taskFlowGroups.flatMap((group) => group.options.map((option) => option.value))
+  assert.deepEqual(choices.sort(), TASK_HANDLING_ROWS.map((row) => row.key).sort())
+  const flow = materialApprovalFlow(DEV_FLOW_STATE_CATALOG)
+  assert.deepEqual(flow.paths.map((edges) => edges.map((edge) => edge.to)), [
+    ['boss_review', 'finance_review', 'purchase'],
+    ['boss_review', 'revise', 'material_submit'],
+    ['boss_review', 'finance_review', 'revise', 'material_submit'],
+  ])
+  for (const definition of DEV_FLOW_STATE_CATALOG.processDefinitions) {
+    const routes = processRoutes(definition)
+    assert.deepEqual(new Set(routes.flatMap((route) => route.edges)), new Set(definition.edges))
+    for (const route of routes) {
+      assert.equal(route.steps[0].key, definition.initial)
+      assert.equal(route.steps.at(-1).type, 'end')
+    }
+    const start = definition.initial
+    assert.deepEqual(processRoutes({ ...definition, edges: [...definition.edges, { from: start, to: start }] }), [])
+    assert.deepEqual(processRoutes({ ...definition, edges: [{ from: start, to: 'missing' }] }), [])
+  }
+  assert.equal(validateTaskHandlingSearch(new URLSearchParams('view=flow&stage=engineering'), DEV_FLOW_STATE_CATALOG), '')
+  assert(validateTaskHandlingSearch(new URLSearchParams('view=flow&view=rules'), DEV_FLOW_STATE_CATALOG))
+})
+
+test('没有正式路径的事项保留登记分工，返回清单保留原来的查询与选中行', async (t) => {
+  const v = await mount(t, '/__dev/task-handling?stage=followup')
+  await v.click(v.button('查看任务流', document))
+  assert.equal(v.tab('任务流').getAttribute('aria-selected'), 'true')
+  assert.match(v.container.querySelector('.erp-task-flow').textContent, /没有可核对的上下游连线/u)
+  assert.equal(v.container.querySelector('.erp-task-pool'), null)
+  await v.click(v.tab('任务清单'))
+  assert.equal(v.params().toString(), 'stage=followup')
+  assert.equal(v.container.querySelector('[data-task-entry="followup"]').getAttribute('aria-selected'), 'true')
+})
+
+test('任务流只定位到所选对象的正式规则，审批流程携带变体和节点', async () => {
+  const { taskRuleObjects } = await import('../config/devTaskFlow.mjs')
+  const { approvalDefinitionURL, stateRuleURL } = await import('./devFlowStateQuery.mjs')
+  const keys = (context) => taskRuleObjects(DEV_FLOW_STATE_CATALOG, context).map((flow) => flow.key).sort()
+  for (const node of ['boss_review', 'finance_review', 'revise']) {
+    assert.deepEqual(keys({ stage: 'sales_order', node }), ['source.engineering_material_request', 'workflow.task'])
+  }
+  assert.deepEqual(keys({ stage: 'sales_order', node: 'purchase' }), ['source.purchase_order', 'workflow.task'])
+  assert.deepEqual(keys({ stage: 'incoming_quality', node: 'inbound' }), ['fact.purchase_receipt', 'workflow.task'])
+  assert.deepEqual(keys({ stage: 'incoming_quality', node: 'inspect' }), ['fact.quality_inspection', 'workflow.task'])
+  assert.deepEqual(keys({}), ['workflow.task'])
+  assert.equal(stateRuleURL('workflow.task'), '/__dev/business-rules?view=states&flow=workflow.task')
+  for (const definition of DEV_FLOW_STATE_CATALOG.processDefinitions) {
+    const objects = keys({ definition })
+    assert.equal(objects.length, 2, definition.key)
+    assert(objects.includes('workflow.task'))
+    const url = new URL(approvalDefinitionURL(definition, definition.initial), 'http://localhost')
+    assert.equal(url.pathname, '/__dev/business-rules')
+    assert.equal(url.searchParams.get('view'), 'processes')
+    assert.equal(url.searchParams.get('process'), definition.key)
+    assert.equal(url.searchParams.get('process_node'), definition.initial)
+    assert(!approvalDefinitionURL(definition).includes('process_node'))
+  }
 })

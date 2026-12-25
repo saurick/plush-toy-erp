@@ -242,6 +242,14 @@ export function createQualityGateStyleSummary(
   const active = mode === 'running'
   return {
     kind: 'plush.dev-quality-gates-summary',
+    browserEnvironment: {
+      playwrightVersion: '1.60.0',
+      chromiumVersion: '150.0.1234.5',
+      installedPlaywright: '1.60.0',
+      installedChrome: '148.0.1234.6',
+      chromiumRun: null,
+      chromeRun: null,
+    },
     generatedAt: NOW,
     repository,
     environment: {
@@ -586,13 +594,14 @@ export function createDevQualityGateScenarios({
         assert.match(await link.getAttribute('rel'), /noopener/u)
         assert.equal(await page.getByRole('tab', { name: '流水线' }).count(), 0)
         assert.equal(await page.getByText('重新读取 CI').count(), 0)
-        await page.getByRole('tab', { name: '本地检查', exact: true, selected: true }).waitFor()
-        const overview = page.getByRole('region', { name: '本机诊断概览', exact: true })
+        await page.getByRole('tab', { name: '门禁目录', exact: true, selected: true }).waitFor()
+        assert.equal(new URL(page.url()).searchParams.get('view'), 'governance')
         await page.reload()
-        await overview.getByRole('button', { name: '诊断说明', exact: true }).waitFor()
-        assert.equal(await overview.getByText('手动干预', { exact: true }).count(), 0)
-        assert.equal(await overview.getByRole('combobox').count(), 0)
-        await assertNoHorizontalOverflow(page, '本机诊断与统一跳转入口')
+        const catalog = page.getByRole('region', { name: '门禁目录结果' })
+        await catalog.getByRole('columnheader', { name: '失败影响' }).waitFor()
+        assert.equal(await catalog.getByRole('columnheader', { name: '当前证据' }).count(), 0)
+        assert.equal(await page.locator('.erp-dev-quality-context').count(), 0)
+        await assertNoHorizontalOverflow(page, '规则目录与统一跳转入口')
       },
     },
   ]

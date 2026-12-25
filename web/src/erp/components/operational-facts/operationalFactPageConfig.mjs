@@ -109,12 +109,27 @@ const FACT_TYPE_LABELS = Object.freeze({
 })
 
 const SOURCE_TYPE_LABELS = Object.freeze({
+  OUTSOURCING_ORDER: '工序委外合同',
   SHIPMENT: getBusinessDocumentTitle('shipment'),
   PRODUCTION_FACT: getBusinessDocumentTitle('production_fact'),
   OUTSOURCING_FACT: getBusinessDocumentTitle('outsourcing_fact'),
   PURCHASE_RECEIPT: getBusinessDocumentTitle('purchase_receipt'),
   SALES_ORDER: getBusinessDocumentTitle('sales_order'),
 })
+
+export const productionRecordTypes = [
+  { value: '', label: '全部类型' },
+  ...['MATERIAL_ISSUE', 'MATERIAL_RETURN', 'FINISHED_GOODS_RECEIPT', 'REWORK'].map((value) => ({
+    value, label: value === 'MATERIAL_ISSUE' ? '生产领料' : FACT_TYPE_LABELS[value],
+  })),
+]
+
+export const payableSourceTypes = [
+  { value: '', label: '全部来源' },
+  { value: 'PURCHASE_RECEIPT', label: '采购入库' },
+  { value: 'OUTSOURCING_FACT', label: '普通委外回货' },
+  { value: 'OUTSOURCING_ORDER', label: '工序委外合同' },
+]
 
 const COUNTERPARTY_TYPE_LABELS = Object.freeze({
   CUSTOMER: '客户',

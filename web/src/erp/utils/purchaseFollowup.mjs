@@ -31,12 +31,6 @@ export const PURCHASE_FOLLOWUP_NEXT_ACTIONS = {
 }
 
 const isCalendarDateFilter = (filter) => filter === 'date' || filter === 'period'
-const hasCalendarFilters = (state) =>
-  isCalendarDateFilter(state.filter) || ['confirmed', 'unconfirmed'].includes(state.confirmation)
-
-export function isPurchaseFollowupCalendarOpen(state = {}) {
-  return Boolean(state.calendarOpen || hasCalendarFilters(state))
-}
 
 export function purchaseFollowupParams(state = {}, query = {}) {
   return {
@@ -68,14 +62,6 @@ export function purchaseFollowupPageChange(state, patch) {
     ].includes(patch.filter)
   ) {
     next.confirmation = 'all'
-  }
-  if (patch.calendarOpen === true) {
-    next.page = state.page
-  } else if (patch.calendarOpen === false) {
-    if (!hasCalendarFilters(state)) next.page = state.page
-    next.confirmation = 'all'
-    next.selectedDate = ''
-    if (isCalendarDateFilter(next.filter)) next.filter = 'all'
   }
   return next
 }

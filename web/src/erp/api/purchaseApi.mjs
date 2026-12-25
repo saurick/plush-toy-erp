@@ -230,3 +230,12 @@ export async function listPurchaseRejectionDispositions(
   )
   return dataOf(result)
 }
+
+export async function getPurchaseInvoiceCheck(params, options = {}) {
+  return dataOf(await purchaseRpc.call(RpcMethod.purchase.GET_PURCHASE_INVOICE_CHECK, params, options))
+}
+
+export async function savePurchaseInvoiceCheck(params) {
+  requirePurchaseReceiptIdempotencyKey(params.idempotency_key)
+  return dataOf(await purchaseRpc.call(RpcMethod.purchase.SAVE_PURCHASE_INVOICE_CHECK, params))
+}

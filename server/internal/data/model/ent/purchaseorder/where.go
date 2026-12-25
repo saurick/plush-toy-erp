@@ -60,6 +60,11 @@ func EngineeringMaterialRequestID(v int) predicate.PurchaseOrder {
 	return predicate.PurchaseOrder(sql.FieldEQ(FieldEngineeringMaterialRequestID, v))
 }
 
+// PurchasePurpose applies equality check predicate on the "purchase_purpose" field. It's identical to PurchasePurposeEQ.
+func PurchasePurpose(v string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldEQ(FieldPurchasePurpose, v))
+}
+
 // PurchaseOrderNo applies equality check predicate on the "purchase_order_no" field. It's identical to PurchaseOrderNoEQ.
 func PurchaseOrderNo(v string) predicate.PurchaseOrder {
 	return predicate.PurchaseOrder(sql.FieldEQ(FieldPurchaseOrderNo, v))
@@ -198,6 +203,81 @@ func EngineeringMaterialRequestIDIsNil() predicate.PurchaseOrder {
 // EngineeringMaterialRequestIDNotNil applies the NotNil predicate on the "engineering_material_request_id" field.
 func EngineeringMaterialRequestIDNotNil() predicate.PurchaseOrder {
 	return predicate.PurchaseOrder(sql.FieldNotNull(FieldEngineeringMaterialRequestID))
+}
+
+// PurchasePurposeEQ applies the EQ predicate on the "purchase_purpose" field.
+func PurchasePurposeEQ(v string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldEQ(FieldPurchasePurpose, v))
+}
+
+// PurchasePurposeNEQ applies the NEQ predicate on the "purchase_purpose" field.
+func PurchasePurposeNEQ(v string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldNEQ(FieldPurchasePurpose, v))
+}
+
+// PurchasePurposeIn applies the In predicate on the "purchase_purpose" field.
+func PurchasePurposeIn(vs ...string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldIn(FieldPurchasePurpose, vs...))
+}
+
+// PurchasePurposeNotIn applies the NotIn predicate on the "purchase_purpose" field.
+func PurchasePurposeNotIn(vs ...string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldNotIn(FieldPurchasePurpose, vs...))
+}
+
+// PurchasePurposeGT applies the GT predicate on the "purchase_purpose" field.
+func PurchasePurposeGT(v string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldGT(FieldPurchasePurpose, v))
+}
+
+// PurchasePurposeGTE applies the GTE predicate on the "purchase_purpose" field.
+func PurchasePurposeGTE(v string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldGTE(FieldPurchasePurpose, v))
+}
+
+// PurchasePurposeLT applies the LT predicate on the "purchase_purpose" field.
+func PurchasePurposeLT(v string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldLT(FieldPurchasePurpose, v))
+}
+
+// PurchasePurposeLTE applies the LTE predicate on the "purchase_purpose" field.
+func PurchasePurposeLTE(v string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldLTE(FieldPurchasePurpose, v))
+}
+
+// PurchasePurposeContains applies the Contains predicate on the "purchase_purpose" field.
+func PurchasePurposeContains(v string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldContains(FieldPurchasePurpose, v))
+}
+
+// PurchasePurposeHasPrefix applies the HasPrefix predicate on the "purchase_purpose" field.
+func PurchasePurposeHasPrefix(v string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldHasPrefix(FieldPurchasePurpose, v))
+}
+
+// PurchasePurposeHasSuffix applies the HasSuffix predicate on the "purchase_purpose" field.
+func PurchasePurposeHasSuffix(v string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldHasSuffix(FieldPurchasePurpose, v))
+}
+
+// PurchasePurposeIsNil applies the IsNil predicate on the "purchase_purpose" field.
+func PurchasePurposeIsNil() predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldIsNull(FieldPurchasePurpose))
+}
+
+// PurchasePurposeNotNil applies the NotNil predicate on the "purchase_purpose" field.
+func PurchasePurposeNotNil() predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldNotNull(FieldPurchasePurpose))
+}
+
+// PurchasePurposeEqualFold applies the EqualFold predicate on the "purchase_purpose" field.
+func PurchasePurposeEqualFold(v string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldEqualFold(FieldPurchasePurpose, v))
+}
+
+// PurchasePurposeContainsFold applies the ContainsFold predicate on the "purchase_purpose" field.
+func PurchasePurposeContainsFold(v string) predicate.PurchaseOrder {
+	return predicate.PurchaseOrder(sql.FieldContainsFold(FieldPurchasePurpose, v))
 }
 
 // PurchaseOrderNoEQ applies the EQ predicate on the "purchase_order_no" field.

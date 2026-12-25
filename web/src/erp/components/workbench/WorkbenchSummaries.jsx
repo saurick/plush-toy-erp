@@ -5,7 +5,7 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { BusinessOperationPanel } from '../business-list/BusinessListLayout.jsx'
-import Select from '@/common/components/select/AppSelect'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import SalesOrderSummaryPanel from './SalesOrderSummaryPanel.jsx'
 import EngineeringMaterialSummaryPanel from './EngineeringMaterialSummaryPanel.jsx'
@@ -22,11 +22,10 @@ function SummaryTypeControl({ options, selected, onChange }) {
   return (
     <div className="erp-workbench-summaries__heading">
       {options.length > 1 || !selected ? (
-        <Select
+        <FixedFilterPicker
           label="汇总类型"
-          placeholder="汇总类型"
-          aria-label="汇总类型"
-          value={selected}
+          emptyLabel="未选择"
+          value={selected || ''}
           options={options}
           onChange={onChange}
         />
@@ -61,7 +60,7 @@ export default function WorkbenchSummaries({ options, refreshRevision = 0 }) {
   return (
     <section
       className="erp-business-toolbar-workspace erp-workbench-summaries"
-      aria-label="工作台汇总"
+      aria-label="工作概览汇总"
       data-page-table-region
       data-table-scroll-scope
     >

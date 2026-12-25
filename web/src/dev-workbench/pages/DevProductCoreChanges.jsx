@@ -1,26 +1,31 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ApartmentOutlined, ClockCircleOutlined, EditOutlined, EyeOutlined, HistoryOutlined, LayoutOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, PlusOutlined } from '@ant-design/icons'
 import { Button, Form, Input, Tag, Typography } from 'antd'
+import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE } from '@/common/utils/pagination.mjs'
 import { useDevReadingHistory } from '../components/useDevReadingHistory.js'
-import DevPageHeader from '../components/DevPageHeader.jsx'
-import { BusinessDataTable, ToolbarButton, BusinessOperationPanel, BusinessSearchInput, SelectFilter, SelectionActionBar, SelectionClearAction } from '@/erp/components/business-list/BusinessListLayout.jsx'
+import DevPageHeader, { DevPageRefresh } from '../components/DevPageHeader.jsx'
+import { BusinessDataTable, ToolbarButton, BusinessOperationPanel, BusinessSearchInput, SelectFilter } from '@/erp/components/business-list/BusinessListLayout.jsx'
 import { BusinessListToolbarActions } from '@/erp/components/business-list/BusinessListToolbarActions.jsx'
 import { ColumnOrderModal } from '@/erp/components/business-list/ColumnOrderModal.jsx'
 import { applyModuleColumnOrder, applyModuleColumnVisibility } from '@/erp/utils/moduleTableColumns.mjs'
 import BusinessFormPage from '@/erp/components/business-list/BusinessFormPage.jsx'
+import BusinessTextArea from '@/erp/components/business-list/BusinessTextArea.jsx'
 import BusinessFormSection from '@/erp/components/business-list/BusinessFormSection.jsx'
+import RecordDetailLayout, { recordDetailRow, useRecordDetailLayout } from '@/erp/components/business-list/RecordDetailLayout.jsx'
 import BusinessDetailsModal from '@/erp/components/business-list/BusinessDetailsModal.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import { DateInput, DateRangeFilter } from '@/erp/components/business-list/BusinessDateInputs.jsx'
 import { ProductChangeReference } from '../components/DevProductCoreDecisionDiff.jsx'
-import DecisionVersions, { DECISION_FIELDS, changeContent, decisionFacts } from '../components/DevDecisionVersions.jsx'
+import { ChangeFileGroups, ChangeFiles, useChangeUploads } from '../components/DevChangeFiles.jsx'
+import DecisionVersions, { DECISION_FIELDS, changeContent } from '../components/DevDecisionVersions.jsx'
 import DevProductCoreTrace, { ChangeEvidence } from '../components/DevProductCoreTrace.jsx'
 import DevProductChangeImpact from '../components/DevProductChangeImpact.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
-import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar, useWorkbenchListGroups } from '../components/WorkbenchPattern.jsx'
 import {
   PRODUCT_CHANGE_AREAS,
   PRODUCT_CHANGE_FIELDS,
@@ -31,7 +36,7 @@ import {
   ProductChangeError,
   currentProductChangeDecision,
   filterProductChangeRecords,
-  isProductChangeReference,
+  isMultilineChangeField,
   productChangeHistory,
   productChangeLocalDate,
   productChangeSaveMessage,
@@ -43,7 +48,6 @@ import {
 } from '../config/devProductCoreChangeApi.mjs'
 
 const { Text } = Typography
-const PAGE_SIZE = 10
 const DRAFT_STORAGE = 'plush.workbench.product-change-drafts.v1'
 const EMPTY_FILTERS = { query: '', area: null, type: null, status: null, updatedFrom: '', updatedTo: '' }
 const STATUS_COLORS = { pending: 'warning', confirmed: 'success', closed: 'default' }
@@ -51,7 +55,7 @@ const EVENT_LABELS = { created: '新增变更', corrected: '修正记录', decid
 const EDIT_TITLES = { create: '新增变更', correct: '修正记录', decide: '追加决定' }
 const HISTORY_VIEWS = [
   { value: 'detail', label: '详情' },
-  { value: 'impact', label: '影响范围' },
+  { value: 'impact', label: '影响关系' },
   { value: 'versions', label: '决定版本' },
   { value: 'trace', label: '交付追踪' },
   { value: 'history', label: '修改历史' },
@@ -91,12 +95,14 @@ function ChangeStatus({ status }) {
   return <Tag color={STATUS_COLORS[status]}>{PRODUCT_CHANGE_STATUSES[status]}</Tag>
 }
 
-function ChangeField({ name, label, required = false, multiline = false, extra }) {
+function ChangeField({ name, label, required = false, extra }) {
   const rules = required ? [{ required: true, whitespace: true, message: `请填写${label}。` }] : []
   const maxLength = PRODUCT_CHANGE_LIMITS[name]
   return (
     <Form.Item name={name} label={label} rules={rules} extra={extra}>
-      {multiline ? <Input.TextArea rows={3} maxLength={maxLength} /> : <Input maxLength={maxLength} />}
+      {isMultilineChangeField(name)
+        ? <BusinessTextArea minRows={3} maxLength={maxLength} showCount />
+        : <Input maxLength={maxLength} />}
     </Form.Item>
   )
 }
@@ -104,17 +110,16 @@ function ChangeField({ name, label, required = false, multiline = false, extra }
 function RequirementFields({ confirming }) {
   return (
     <>
-      <ChangeField name="summary" label="需求说明" required multiline />
-      <ChangeField name="boundary" label="范围边界" required={confirming} multiline />
-      <ChangeField name="acceptance" label="验收条件" required={confirming} extra="逐行写清前提、操作和预期结果。" multiline />
-      <ChangeField name="exceptions" label="特殊情况" multiline />
+      <ChangeField name="summary" label="需求说明" required />
+      <ChangeField name="boundary" label="范围边界" required={confirming} />
+      <ChangeField name="acceptance" label="验收条件" required={confirming} extra="逐行写清前提、操作和预期结果。" />
+      <ChangeField name="exceptions" label="特殊情况" />
       <ChangeField name="diagram" label="流程图链接" />
-      <ChangeField name="attachments" label="附件引用" extra="每行一条受控链接。" multiline />
     </>
   )
 }
 
-function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConflict }) {
+function ChangeEditor({ action, record, draft, supportsFiles, onClose, onPark, onSaved, onConflict }) {
   const [form] = Form.useForm()
   const saving = useRef(false)
   const [pending, setPending] = useState(false)
@@ -131,6 +136,10 @@ function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConfl
     draft.base?.[field] !== (defaults[field] ?? '')
   )
   const conflictFields = new Set(conflicts.map(([field]) => field))
+
+  const disabled = pending || Boolean(unresolved) || conflicts.length > 0
+  const uploads = useChangeUploads({ action, record, draft, disabled: disabled || !supportsFiles })
+  const fileServiceRequired = uploads.rows.length || uploads.removeBasis.length || record?.basisFiles?.length
 
   function resolve(field, value) {
     form.setFieldValue(field, value)
@@ -149,15 +158,21 @@ function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConfl
     const base = Object.fromEntries(Object.keys(values).map((field) => [
       field, (conflictFields.has(field) ? draft.base?.[field] : defaults[field]) ?? '',
     ]))
-    onPark({ action, id: record?.id, values, base, command: unresolved })
+    onPark({ action, id: record?.id, values, base, command: unresolved, rows: uploads.rows, removeBasis: uploads.removeBasis })
   }
 
-  async function save(command) {
+  async function save(input) {
+    let command = input
     if (saving.current) return
+    if (fileServiceRequired && !supportsFiles) {
+      setError('当前服务无法保存附件，请通过新版控制台继续。')
+      return
+    }
     saving.current = true
     setPending(true)
     setError('')
     try {
+      if (!unresolved) command = { ...input, ...uploads.selection() }
       const saved = await saveProductChangeRecord(command)
       onSaved(saved, action)
     } catch (issue) {
@@ -183,6 +198,7 @@ function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConfl
       open
       form={form}
       baselineKey={record?.id}
+      hasChanges={Boolean(uploads.rows.length || uploads.removeBasis.length)}
       title={isDecision ? `${EDIT_TITLES[action]} · 第 ${decisionCount(record) + 1} 版` : EDIT_TITLES[action]}
       confirmLoading={pending}
       onCancel={unresolved ? park : onClose}
@@ -208,22 +224,22 @@ function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConfl
                   ]}
                 />
                 <WorkbenchToolbar>
-                  <Button size="small" aria-label={`采用最新版：${label}`} onClick={() => resolve(field, defaults[field])}>采用最新版</Button>
-                  <Button size="small" aria-label={`保留草稿：${label}`} onClick={() => resolve(field, value)}>保留草稿</Button>
+                  <ToolbarButton aria-label={`采用最新版：${label}`} onClick={() => resolve(field, defaults[field])}>采用最新版</ToolbarButton>
+                  <ToolbarButton aria-label={`保留草稿：${label}`} onClick={() => resolve(field, value)}>保留草稿</ToolbarButton>
                 </WorkbenchToolbar>
               </WorkbenchSection>
             )
           })}
         </WorkbenchSection>
       )}
-      <Form className="erp-business-action-form" form={form} layout="vertical" initialValues={initialValues} onFinish={submit} disabled={pending || Boolean(unresolved) || conflicts.length > 0}>
+      <Form className="erp-business-action-form" form={form} layout="vertical" initialValues={initialValues} onFinish={submit} disabled={disabled} onPaste={uploads.onPaste}>
         {isDecision ? (
           <BusinessFormSection title="决定内容" layout="content">
             {previous
               ? <WorkbenchFacts items={[{ label: '当前规则', value: previous.rule }]} />
-              : <ChangeField name="previousRule" label="原规则或业务现状" required multiline />}
-            <ChangeField name="rule" label="新规则" required multiline />
-            <ChangeField name="scope" label="生效范围与在途处理" required multiline />
+              : <ChangeField name="previousRule" label="原规则或业务现状" required />}
+            <ChangeField name="rule" label="新规则" required />
+            <ChangeField name="scope" label="生效范围与在途处理" required />
             <div className="erp-dev-product-changes-form-pair">
               <Form.Item name="effectiveOn" label="生效日期">
                 <DateInput />
@@ -261,6 +277,10 @@ function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConfl
           <RequirementFields confirming={isDecision} />
           {action === 'correct' && <ChangeField name="note" label="修正说明（可选）" />}
         </BusinessFormSection>
+        <BusinessFormSection title="附件（可选）" layout="content">
+          {supportsFiles ? uploads.editor : <WorkbenchNotice tone="warning" title="当前服务不支持文件上传，请使用新版控制台。" />}
+          <ChangeField name="attachments" label="附件引用" extra="每行一条受控链接，随决定版本保存。" />
+        </BusinessFormSection>
       </Form>
     </BusinessFormPage>
   )
@@ -287,15 +307,16 @@ function ChangeHistory({ events, onOpenVersion }) {
           {event.decision && (
             <div>
               <Text>{event.decision.reason}</Text>{' '}
-              <Button type="link" size="small" onClick={() => onOpenVersion(event.decisionVersion)}>查看这一版</Button>
+              <ToolbarButton size="small" onClick={() => onOpenVersion(event.decisionVersion)}>查看这一版</ToolbarButton>
             </div>
           )}
           {['verified', 'acceptance'].includes(event.type) && <ChangeEvidence event={event} />}
-          {event.changes && (
+          <ChangeFileGroups files={event.addedFiles} />
+          {event.changes?.length > 0 && (
             <WorkbenchFacts items={event.changes.map(({ field, before, after }) => ({
               key: field,
-              label: PRODUCT_CHANGE_FIELDS[field],
-              value: (
+              label: field === 'basisFiles' ? '移出的决定依据' : PRODUCT_CHANGE_FIELDS[field],
+              value: field === 'basisFiles' ? <ChangeFiles files={before} /> : (
                 <div className="erp-dev-product-changes-correction">
                   <div><Text type="secondary">原值</Text>{changeFieldValue(field, before)}</div>
                   <div><Text type="secondary">修正后</Text>{changeFieldValue(field, after)}</div>
@@ -311,13 +332,64 @@ function ChangeHistory({ events, onOpenVersion }) {
   )
 }
 
-function ChangeDetail({ record, reading, onReadingChange, detailHeading, onClose, onEdit, captureSourceContext }) {
+function ChangeOverview({ record, latest }) {
+  // 待确认的修正不能与旧版决定拼在一起。原决定和当时的附件仍可从版本页查阅。
+  const decision = record.status === 'confirmed' ? latest?.decision : null
+  const scope = [
+    { label: '适用范围', value: decision?.scope },
+    { label: '范围边界', value: record.boundary },
+    { label: '特殊情况', value: record.exceptions },
+    { label: '生效日期', value: decision?.effectiveOn },
+    { label: '验收条件', value: record.acceptance },
+  ].filter(({ value }) => value)
+  const references = [
+    { label: '变更原因', value: decision?.reason },
+    { label: '确认依据', value: decision?.confirmation },
+    { label: '收到日期', value: record.receivedOn },
+    { label: '来源引用', value: record.source && record.source !== decision?.confirmation && <ProductChangeReference value={record.source} /> },
+    ...['diagram', 'attachments'].filter((key) => record[key]).map((key) => ({
+      key, label: PRODUCT_CHANGE_SPEC_FIELDS[key], value: changeContent(key, record[key]),
+    })),
+  ].filter(({ value }) => value)
+  return (
+    <div className="erp-dev-change-overview">
+      {record.summary !== decision?.rule && <p className="erp-dev-product-changes-detail-summary">{record.summary}</p>}
+      {decision ? (
+        <section className="erp-dev-change-rules" aria-label="规则变化">
+          <div><strong>原规则</strong><p>{decision.previousRule}</p></div>
+          <ArrowRightOutlined aria-hidden />
+          <div><strong>第 {latest.decisionVersion} 版确认规则</strong><p>{decision.rule}</p></div>
+        </section>
+      ) : latest && (
+        <Text type="secondary">以下为当前记录，第 {latest.decisionVersion} 版确认内容请在「决定版本」查阅。</Text>
+      )}
+      {scope.length > 0 && (
+        <section>
+          <h3>范围与验收</h3>
+          <WorkbenchFacts items={scope} />
+        </section>
+      )}
+      <ChangeFileGroups files={[
+        ...(record.basisFiles || []),
+        ...record.events.flatMap((event) => (event.addedFiles || []).filter((file) => file.kind === 'supplement')),
+      ]}
+      />
+      {references.length > 0 && (
+        <section>
+          <h3>来源与依据</h3>
+          <WorkbenchFacts items={references} />
+        </section>
+      )}
+    </div>
+  )
+}
+
+function ChangeDetail({ record, side, reading, onReadingChange, detailHeading, onClose, captureSourceContext }) {
   const history = useMemo(() => productChangeHistory(record), [record])
   const versions = history.filter(({ type }) => type === 'decided')
   const latestDecision = versions[0]
-  const decision = latestDecision?.decision
   const panel = useRef(null)
-  const impactDecisionButton = useRef(null)
+  const navigation = useRef(null)
   const navigate = useNavigate()
   const openedFromImpact = useRef(false)
   const view = reading?.view ?? 'detail'
@@ -326,11 +398,16 @@ function ChangeDetail({ record, reading, onReadingChange, detailHeading, onClose
     openedFromImpact.current = frame.returnToImpact
     onReadingChange(frame)
     requestAnimationFrame(() => {
-      const target = frame.view === 'impact' ? impactDecisionButton : detailHeading
-      target.current?.focus()
+      if (frame.view === 'impact') navigation.current?.querySelector('[aria-selected="true"]')?.focus()
+      else detailHeading.current?.focus()
     })
   })
-  const changeView = (value) => onReadingChange({ view: value, returnToImpact: view === 'impact' && value === 'versions' })
+  const changeView = (value) => {
+    const fromImpact = view === 'impact' && value === 'versions'
+    if (fromImpact) rememberImpact()
+    openedFromImpact.current = fromImpact
+    onReadingChange({ view: value, returnToImpact: fromImpact })
+  }
   const close = () => {
     if (!returnToImpact) {
       onClose()
@@ -341,7 +418,7 @@ function ChangeDetail({ record, reading, onReadingChange, detailHeading, onClose
       return
     }
     changeView('impact')
-    requestAnimationFrame(() => impactDecisionButton.current?.focus())
+    requestAnimationFrame(() => navigation.current?.querySelector('[aria-selected="true"]')?.focus())
   }
 
   const openVersion = (viewed) => {
@@ -352,9 +429,8 @@ function ChangeDetail({ record, reading, onReadingChange, detailHeading, onClose
   return (
     <WorkbenchSection
       className="erp-dev-product-changes-detail"
-      title={<><span tabIndex={-1} ref={detailHeading}>{record.title}</span> <ChangeStatus status={record.status} /></>}
+      flat
       aria-label="变更详情"
-      description={[PRODUCT_CHANGE_AREAS[record.area], record.feature, PRODUCT_CHANGE_TYPES[record.type], latestDecision && `${latestDecision.decisionVersion} 版决定`].filter(Boolean).join(' · ')}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented && event.target.getAttribute('aria-expanded') !== 'true') {
           event.stopPropagation()
@@ -362,31 +438,18 @@ function ChangeDetail({ record, reading, onReadingChange, detailHeading, onClose
         }
       }}
     >
-      <p className="erp-dev-product-changes-detail-summary">{record.summary}</p>
-      <div className="erp-dev-product-changes-detail-navigation">
-        <SlidingTabList aria-label="记录查阅方式" options={HISTORY_VIEWS} value={view} onChange={changeView} />
-        <div className="erp-dev-product-changes-detail-actions">
-          <Button size="small" onClick={(event) => onEdit('correct', event)}>修正记录</Button>
-          <Button size="small" type="primary" onClick={(event) => onEdit('decide', event)}>追加决定</Button>
-        </div>
+      <div className="erp-dev-change-meta" tabIndex={-1} ref={detailHeading}>
+        {!side && <strong>{record.title}</strong>}
+        <ChangeStatus status={record.status} />
+        <span>{[PRODUCT_CHANGE_AREAS[record.area], record.feature, PRODUCT_CHANGE_TYPES[record.type]].filter(Boolean).join(' · ')}</span>
+        <DevTimestamp value={record.events.at(-1).at} action="更新" />
+      </div>
+      <div ref={navigation}>
+        <SlidingTabList horizontalScroll aria-label="记录查阅方式" options={HISTORY_VIEWS} value={view} onChange={changeView} />
       </div>
       <div className="erp-dev-product-changes-detail-body" ref={panel} role="tabpanel" aria-label={HISTORY_VIEWS.find(({ value }) => value === view)?.label} tabIndex={-1}>
         {view === 'impact' || returnToImpact ? (
           <div hidden={view !== 'impact'}>
-            {versions.length > 0 ? (
-              <Button
-                ref={impactDecisionButton}
-                size="small"
-                onClick={() => {
-                  openedFromImpact.current = true
-                  rememberImpact()
-                  changeView('versions')
-                  requestAnimationFrame(() => detailHeading.current?.focus())
-                }}
-              >
-                查看决定版本
-              </Button>
-            ) : null}
             <DevProductChangeImpact record={record} captureSourceContext={captureSourceContext} />
           </div>
         ) : null}
@@ -403,50 +466,39 @@ function ChangeDetail({ record, reading, onReadingChange, detailHeading, onClose
         {view === 'versions' && (
           <DecisionVersions versions={versions} selection={reading?.versionSelection} onSelectionChange={(versionSelection) => onReadingChange({ versionSelection })} />
         )}
-        {view === 'detail' && (
-          <WorkbenchFacts items={[
-            ...(decision ? decisionFacts(decision, '最近确认的规则').filter(({ key }) => !Object.hasOwn(PRODUCT_CHANGE_SPEC_FIELDS, key)) : []),
-            { label: '收到日期', value: record.receivedOn || '未填写' },
-            { label: '最近更新', value: <DevTimestamp value={record.events.at(-1).at} /> },
-            { label: '来源引用', value: isProductChangeReference(record.source) ? <ProductChangeReference value={record.source} /> : record.source || '未填写' },
-            ...Object.entries(PRODUCT_CHANGE_SPEC_FIELDS).filter(([key]) => key !== 'summary')
-              .map(([key, label]) => ({ key, label, value: changeContent(key, record[key]) })),
-          ]}
-          />
-        )}
+        {view === 'detail' && <ChangeOverview record={record} latest={latestDecision} />}
       </div>
     </WorkbenchSection>
   )
 }
 
-function useLedgerLayout(ref) {
-  const [mode, setMode] = useState('inline')
+function useCompactList(ref) {
+  const [compact, setCompact] = useState(false)
   useLayoutEffect(() => {
     if (!ref.current) return undefined
     const element = ref.current
     const update = () => {
       const width = element.clientWidth
-      if (width > 0) setMode(width >= 1160 ? 'split' : width >= 620 ? 'inline' : 'compact')
+      if (width > 0) setCompact(width < 620)
     }
     update()
     const observer = new ResizeObserver(update)
     observer.observe(element)
     return () => observer.disconnect()
   }, [ref])
-  return mode
+  return compact
 }
 
 export default function DevProductCoreChanges({ traceId }) {
   const location = useLocation()
   const previous = location.state?.flowRestoreFrame?.sourceContext?.productChange
   const [records, setRecords] = useState(null)
+  const [supportsFiles, setSupportsFiles] = useState(false)
   const [loadIssue, setLoadIssue] = useState('')
   const [filters, setFilters] = useState(previous?.filters || EMPTY_FILTERS)
   const [page, setPage] = useState(previous?.page || 1)
+  const [pageSize, setPageSize] = useState(previous?.pageSize || DEFAULT_BUSINESS_PAGE_SIZE)
   const [selectedId, setSelectedId] = useState(previous?.selectedId || traceId || location.state?.productChangeId || null)
-  const [checked, setChecked] = useState(selectedId ? [selectedId] : [])
-  const [split, setSplit] = useState(false)
-  const [impact, setImpact] = useState(previous?.impact || false)
   const [sorting, setSorting] = useState(previous?.sorting || { key: 'updatedAt', order: 'descend' })
   const [settings, setSettings] = useState({ order: [], hidden: [] })
   const [columnsOpen, setColumnsOpen] = useState(false)
@@ -459,8 +511,11 @@ export default function DevProductCoreChanges({ traceId }) {
   const editOpener = useRef(null)
   const search = useRef(null)
   const layout = useRef(null)
+  useWorkbenchListGroups(layout)
   const detailHeading = useRef(null)
-  const mode = useLedgerLayout(layout)
+  const compact = useCompactList(layout)
+  const preview = useRecordDetailLayout('plush_dev_change_detail_width')
+  const { wide } = preview
   const matching = useMemo(() => filterProductChangeRecords(records || [], { ...filters, status: null }), [records, filters])
   const filtered = useMemo(() => {
     const rows = filters.status ? matching.filter(({ status }) => status === filters.status) : matching.slice()
@@ -480,26 +535,30 @@ export default function DevProductCoreChanges({ traceId }) {
   const selectedIndex = filtered.findIndex(({ id }) => id === selectedId)
   const selected = filtered[selectedIndex]
   const visiblePage = selected
-    ? Math.floor(selectedIndex / PAGE_SIZE) + 1
-    : Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)))
-  const checkedRows = filtered.filter(({ id }) => checked.includes(id))
-  const current = checkedRows.length === 1 ? checkedRows[0] : null
-  const side = split && mode === 'split' && !impact
+    ? Math.floor(selectedIndex / pageSize) + 1
+    : Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)))
+  const side = wide && Boolean(selected)
+  const pageRows = filtered.slice((visiblePage - 1) * pageSize, visiblePage * pageSize)
   const captureSourceContext = () => ({
-    productChange: { filters, impact, sorting, page: visiblePage, selectedId, reading: selectedId ? { [selectedId]: reading[selectedId] } : {} },
+    productChange: { filters, sorting, page: visiblePage, pageSize, selectedId, reading: selectedId ? { [selectedId]: reading[selectedId] } : {} },
   })
 
+  const [refreshing, setRefreshing] = useState(false)
   const load = useCallback(async () => {
+    setRefreshing(true)
     const current = ++request.current
     try {
-      const rows = await readProductChangeRecords()
+      const ledger = await readProductChangeRecords()
       if (current !== request.current) return
       setLoadIssue('')
-      setRecords(rows)
+      setRecords(ledger.records)
+      setSupportsFiles(ledger.supportsFiles)
     } catch (error) {
       if (current === request.current) {
-        setLoadIssue(error instanceof ProductChangeError ? productChangeSaveMessage(error) : '暂时无法连接工作台服务，请重试。')
+        setLoadIssue(error instanceof ProductChangeError ? productChangeSaveMessage(error) : '暂时无法连接控制台服务，请重试。')
       }
+    } finally {
+      if (current === request.current) setRefreshing(false)
     }
   }, [])
 
@@ -515,9 +574,7 @@ export default function DevProductCoreChanges({ traceId }) {
   function changeFilters(nextFilters) {
     setFilters(nextFilters)
     setPage(1)
-    setChecked([])
     setSelectedId(null)
-    setImpact(false)
     setFeedback(null)
   }
 
@@ -533,38 +590,33 @@ export default function DevProductCoreChanges({ traceId }) {
     requestAnimationFrame(() => detailHeading.current?.focus())
   }
 
-  const rememberChange = useDevReadingHistory(() => ({ selectedId, reading, page, filters, impact, checked, split }), (frame) => {
-    setImpact(frame.impact)
-    setChecked(frame.checked)
-    setSplit(frame.split)
+  const rememberChange = useDevReadingHistory(() => ({ selectedId, reading, page, pageSize, filters, sorting }), (frame) => {
+    setSorting(frame.sorting)
     setReading(frame.reading)
     setFilters(frame.filters)
     setPage(frame.page)
+    setPageSize(frame.pageSize)
     if (frame.selectedId) {
+      opener.current = document.getElementById(`change-title-${frame.selectedId}`)
       setSelectedId(frame.selectedId)
       focusDetail()
     } else closeDetail()
   })
 
-  function openDetail(record, trigger, view) {
-    rememberChange()
-    opener.current = trigger?.matches('tr') ? document.getElementById(`change-title-${record.id}`) : trigger
-    setChecked([record.id])
-    setImpact(view === 'impact')
+  const openDetail = (record, trigger) => {
+    if (record.id !== selectedId) rememberChange()
+    opener.current = trigger
     setSelectedId(record.id)
-    updateReading(record.id, { view: view ?? reading[record.id]?.view ?? 'detail', returnToImpact: false })
     setFeedback(null)
     focusDetail()
   }
 
   const closeDetail = () => {
     setPage(visiblePage)
-    setImpact(false)
     setSelectedId(null)
     setFeedback(null)
     requestAnimationFrame(() => {
-      // 从关系图回到列表时，原来的标题按钮可能已经重新挂载。
-      const target = opener.current?.isConnected ? opener.current : opener.current?.id && document.getElementById(opener.current.id)
+      const target = opener.current?.isConnected ? opener.current : document.getElementById(`change-title-${selectedId}`)
       if (target) target.focus()
       else search.current?.focus()
     })
@@ -583,37 +635,39 @@ export default function DevProductCoreChanges({ traceId }) {
     else delete next[key]
     setDrafts(next)
     try {
-      if (Object.keys(next).length) window.sessionStorage.setItem(DRAFT_STORAGE, JSON.stringify(next))
+      // 文件及携带文件的原请求仅留在本页，避免将二进制内容或不完整的重试命令写入会话。
+      const portable = Object.fromEntries(Object.entries(next).filter(([, item]) => !item.rows?.length && !item.command?.uploads))
+      if (Object.keys(portable).length) window.sessionStorage.setItem(DRAFT_STORAGE, JSON.stringify(portable))
       else window.sessionStorage.removeItem(DRAFT_STORAGE)
-      return true
+      return !draft?.rows?.length
     } catch {
       return false
     }
   }
 
   const closeEditor = (draft) => {
-    const parked = draft && (Object.keys(draft.values).length > 0 || draft.command)
+    const parked = draft && (Object.keys(draft.values).length > 0 || draft.command || draft.rows?.length || draft.removeBasis?.length)
     const stored = updateDraft(editor.key, parked ? draft : undefined)
     if (parked) setFeedback({ tone: 'info', title: stored ? '草稿已暂存，可继续填写。' : '草稿已暂存在当前页面，请在刷新前处理。' })
     setEditor(null)
     requestAnimationFrame(() => {
       if (editOpener.current?.isConnected) editOpener.current.focus()
+      else if (selectedId && detailHeading.current) detailHeading.current.focus()
       else search.current?.focus()
     })
   }
 
   const saved = (record, action) => {
     request.current += 1
+    setRefreshing(false)
     if (selectedId !== record.id) opener.current = editOpener.current
     const nextFilters = { ...filters }
     for (const [field, value] of Object.entries(filters)) {
       if (value && !filterProductChangeRecords([record], { [field]: value }).length) nextFilters[field] = EMPTY_FILTERS[field]
     }
     setFilters(nextFilters)
-    setImpact(false)
-    setChecked([record.id])
     setRecords((current) => [...(current || []).filter(({ id }) => id !== record.id), record])
-    setSelectedId(side || action === 'decide' ? record.id : null)
+    setSelectedId(wide || action === 'decide' ? record.id : null)
     setSorting({ key: 'updatedAt', order: 'descend' })
     setPage(1)
     updateReading(record.id, action === 'decide' ? {
@@ -623,39 +677,34 @@ export default function DevProductCoreChanges({ traceId }) {
     setEditor(null)
     setFeedback({ tone: 'success', title: action === 'decide' ? '新决定已保存。' : '记录已保存。' })
     requestAnimationFrame(() => {
-      if (side || action === 'decide') detailHeading.current?.focus()
+      if (wide || action === 'decide') detailHeading.current?.focus()
       else document.getElementById(`change-title-${record.id}`)?.focus()
     })
   }
 
-  function choose(ids) {
-    setChecked(ids)
-    setSelectedId(split && mode === 'split' && ids.length === 1 ? ids[0] : null)
-    setImpact(false)
-    setFeedback(null)
-  }
-
-  const compact = mode === 'compact'
+  const detailActions = selected && (
+    <>
+      <ToolbarButton disabled={Boolean(loadIssue)} onClick={(event) => openEditor('correct', selected, event)}>修正记录</ToolbarButton>
+      <ToolbarButton disabled={Boolean(loadIssue)} type="primary" onClick={(event) => openEditor('decide', selected, event)}>追加决定</ToolbarButton>
+    </>
+  )
   const detail = selected && !editor && (
     <ChangeDetail
       key={selected.id}
+      side={side}
       record={selected}
       reading={reading[selected.id]}
       onReadingChange={(changes) => updateReading(selected.id, changes)}
       detailHeading={detailHeading}
       captureSourceContext={captureSourceContext}
       onClose={closeDetail}
-      onEdit={(action, event) => openEditor(action, selected, event)}
     />
   )
 
   const columns = [
     {
       title: '事项',
-dataIndex: 'title',
-      render: (title, record) => (
-        <Button type="link" size="small" id={`change-title-${record.id}`} className="erp-dev-product-changes-record-link" onClick={(event) => openDetail(record, event.currentTarget, 'detail')}>{title}</Button>
-      ),
+      dataIndex: 'title',
     },
     { title: '模块', dataIndex: 'area', width: 90, render: (value) => PRODUCT_CHANGE_AREAS[value] },
     { title: '功能点', dataIndex: 'feature', width: '17%', render: (value) => value || '—' },
@@ -668,45 +717,25 @@ dataIndex: 'title',
     .filter(({ dataIndex, key }) => {
       if (compact) return ['title', 'status'].includes(dataIndex)
       if (side) return ['title', 'area', 'feature', 'status'].includes(dataIndex)
-      if (mode === 'inline') return dataIndex !== 'type' && key !== 'version'
+      if (!wide) return dataIndex !== 'type' && key !== 'version'
       return true
     })
   const hasFilters = Object.values(filters).some(Boolean)
   const filterCount = [filters.type, filters.area, filters.updatedFrom || filters.updatedTo].filter(Boolean).length
-  const selectedTitle = current && (compact ? '已选 1 条' : current.title)
   const statuses = [
     { value: 'all', label: '不限状态', count: matching.length },
     ...STATUS_OPTIONS.map((option) => ({ ...option, count: matching.filter(({ status }) => status === option.value).length })),
   ]
   const changeStatus = (value) => filter('status', value && value !== 'all' ? value : null)
   const create = <ToolbarButton type="primary" icon={<PlusOutlined aria-hidden />} disabled={!records || Boolean(loadIssue)} onClick={(event) => openEditor('create', undefined, event)}>新增变更</ToolbarButton>
-  const tools = !impact && <BusinessListToolbarActions showExport={false} onOpenColumnOrder={() => setColumnsOpen(true)} />
-  const locked = !current || Boolean(loadIssue)
-  const open = (view) => (event) => openDetail(current, event.currentTarget, view)
-  const resetList = () => { setImpact(false); setSelectedId(split && current ? current.id : null) }
+  const tools = <BusinessListToolbarActions showExport={false} onOpenColumnOrder={() => setColumnsOpen(true)} />
 
   return (
     <>
       {!editor && (
-        <DevPageHeader
-          title={<Typography.Title level={1}>需求变更</Typography.Title>}
-          tools={(
-            <>
-              <Button icon={<ReloadOutlined aria-hidden />} onClick={load}>刷新</Button>
-              {mode === 'split' && !impact && (
-                <Button
-                  icon={<LayoutOutlined aria-hidden />}
-                  aria-pressed={split}
-                  onClick={() => {
-                    setSplit(!split)
-                    setSelectedId(split ? null : current?.id)
-                  }}
-                >{split ? '取消分栏' : '分栏'}
-                </Button>
-              )}
-            </>
-          )}
-        />
+        <DevPageHeader title={<Typography.Title level={1}>需求变更</Typography.Title>}>
+          <DevPageRefresh label="刷新需求变更" loading={refreshing} onClick={load} />
+        </DevPageHeader>
       )}
       <main ref={layout} className="erp-dev-product-core-shell">
         {editor ? (
@@ -714,6 +743,7 @@ dataIndex: 'title',
             action={editor.action}
             record={editor.record}
             draft={editor.draft}
+            supportsFiles={supportsFiles}
             onClose={closeEditor}
             onPark={closeEditor}
             onSaved={saved}
@@ -723,21 +753,9 @@ dataIndex: 'title',
           <>
             <BusinessOperationPanel
               compact
-              contentSwitch={(
-                <SlidingTabList
-                  aria-label="变更视图"
-                  value={impact && selected ? 'impact' : 'list'}
-                  options={[{ value: 'list', label: '变更列表' }, { value: 'impact', label: '影响关系', disabled: !current }]}
-                  onChange={(view) => {
-                    if (view === 'list') resetList()
-                    else openDetail(current, document.activeElement, 'impact')
-                  }}
-                />
-              )}
               commandSummary={compact ? (
-                <AppSelect
-                  aria-label="处理状态"
-                  placeholder="不限状态"
+                <FixedFilterPicker
+                  label="处理状态"
                   value={filters.status || 'all'}
                   options={statuses.map(({ value, label, count }) => ({ value, label: `${label} ${count}` }))}
                   onChange={changeStatus}
@@ -757,17 +775,7 @@ dataIndex: 'title',
               onClearFilters={() => changeFilters({ ...EMPTY_FILTERS, query: filters.query, status: filters.status })}
               actions={compact ? <>{tools}{create}</> : tools}
               primaryAction={!compact && create}
-            >
-              <SelectionActionBar embedded selectedCount={checkedRows.length} selectedLabel={selectedTitle || (checkedRows.length > 1 ? `已选 ${checkedRows.length} 条，请单选办理` : undefined)} selectedItems={checkedRows}>
-                <SelectionClearAction selectedCount={checkedRows.length} onClear={() => choose([])} />
-                <Button icon={<EditOutlined aria-hidden />} data-business-action-role="edit" disabled={locked} onClick={(event) => openEditor('correct', current, event)}>修正记录</Button>
-                <Button icon={<PlusOutlined aria-hidden />} data-business-action-role="primary" disabled={locked} onClick={(event) => openEditor('decide', current, event)}>追加决定</Button>
-                <Button icon={<EyeOutlined aria-hidden />} data-business-action-role="view" disabled={!current} onClick={open('detail')}>查看详情</Button>
-                <Button icon={<ApartmentOutlined aria-hidden />} data-business-action-role="related" disabled={!current} onClick={open('impact')}>影响范围</Button>
-                <Button icon={<ClockCircleOutlined aria-hidden />} data-business-action-role="related" disabled={!current} onClick={open('trace')}>交付追踪</Button>
-                <Button icon={<HistoryOutlined aria-hidden />} data-business-action-role="related" disabled={!current} onClick={open('history')}>修改历史</Button>
-              </SelectionActionBar>
-            </BusinessOperationPanel>
+            />
             {Object.keys(drafts).length > 0 && (
               <WorkbenchToolbar aria-label="继续填写草稿">
                 {Object.entries(drafts).map(([key, draft]) => {
@@ -776,15 +784,15 @@ dataIndex: 'title',
                   if (!record && draft.action !== 'create') return null
                   const title = record?.title || draft.values?.title
                   return (
-                    <Button type="link" className="erp-dev-product-changes-record-link" key={key} onClick={(event) => openEditor(draft.action, record, event)}>
+                    <ToolbarButton key={key} onClick={(event) => openEditor(draft.action, record, event)}>
                       继续{EDIT_TITLES[draft.action]}{title ? ` · ${title}` : ''}
-                    </Button>
+                    </ToolbarButton>
                   )
                 })}
               </WorkbenchToolbar>
             )}
             {feedback && <WorkbenchNotice {...feedback} />}
-            {traceId && records && !records.some((row) => row.id === traceId) && <WorkbenchNotice tone="warning" title="未找到链接指定的需求，请核对工作台与记录编号。" />}
+            {traceId && records && !records.some((row) => row.id === traceId) && <WorkbenchNotice tone="warning" title="未找到链接指定的需求，请核对控制台与记录编号。" />}
             {loadIssue && (
               <WorkbenchNotice
                 tone="error"
@@ -793,40 +801,56 @@ dataIndex: 'title',
                 action={<Button onClick={load}>重试</Button>}
               />
             )}
-            <div className="erp-dev-product-changes-layout" data-layout={mode} data-detail-open={Boolean(side && detail)}>
-              {impact && detail ? detail : (
-                <WorkbenchSection flat aria-label="变更记录列表" className="erp-dev-product-changes-results">
+            <WorkbenchSection flat aria-label="变更记录列表" className="erp-dev-product-changes-results">
+              <RecordDetailLayout
+                layout={preview}
+                rows={pageRows}
+                selected={selected}
+                rowKey={(row) => row.id}
+                onSelect={openDetail}
+                onClose={closeDetail}
+                title={selected?.title}
+                detail={detail}
+                footer={detailActions}
+              >
+                {() => (
                   <BusinessDataTable
                     rowKey="id"
-                    onOpenRecord={(row, event) => openDetail(row, event.currentTarget, 'detail')}
                     columns={(visibleColumns.length ? visibleColumns : columns.slice(0, 1)).map((column) => ({
                       ...column,
                       sorter: true,
                       sortDirections: ['ascend', 'descend', 'ascend'],
                       sortOrder: sorting.key === (column.key || column.dataIndex) ? sorting.order : null,
                     }))}
-                    rowSelection={{ selectedRowKeys: checkedRows.map(({ id }) => id), onChange: choose, columnWidth: 42 }}
-                    onRow={(r) => ({ onClick: (event) => {
-                      if (!event.target.closest('a,button,input,label')) choose([r.id])
-                    } })}
+                    onRow={(row) => ({
+                      id: `change-title-${row.id}`,
+                      ...recordDetailRow(preview, row.id === selectedId, (trigger) => openDetail(row, trigger)),
+                    })}
+                    rowClassName={(row) => row.id === selectedId ? 'ant-table-row-selected' : ''}
                     dataSource={filtered}
                     loading={records === null && !loadIssue}
                     emptyDescription={loadIssue ? '记录读取失败' : hasFilters ? '没有匹配的变更' : '暂无变更，可从「新增变更」登记。'}
                     tableLayout="fixed"
-                    scroll={{ x: compact || side || mode === 'inline' ? '100%' : 940 }}
-                    pagination={{ current: visiblePage, pageSize: PAGE_SIZE, showSizeChanger: false, showTotal: (total) => `共 ${total} 条` }}
-                    onChange={(pagination, _, sorter, { action }) => {
+                    scroll={{ x: side || !wide ? '100%' : 940 }}
+                    pagination={createBusinessTablePagination({
+                      pagination: { current: visiblePage, pageSize },
+                      total: filtered.length,
+                      onChange: (next, size) => {
+                        setPage(next)
+                        setPageSize(size)
+                      },
+                    })}
+                    onChange={(_pagination, _, sorter, { action }) => {
                       if (action === 'sort') setSorting({ key: sorter.columnKey, order: sorter.order })
-                      choose([])
-                      setPage(action === 'sort' ? 1 : pagination.current)
+                      setSelectedId(null)
+                      if (action === 'sort') setPage(1)
                     }}
                   />
-                </WorkbenchSection>
-              )}
-              {side && detail}
-            </div>
-            {!impact && !side && detail && (
-              <BusinessDetailsModal open title="需求变更详情" onClose={closeDetail}>
+                )}
+              </RecordDetailLayout>
+            </WorkbenchSection>
+            {!wide && detail && (
+              <BusinessDetailsModal open title="需求变更详情" extraActions={detailActions} onClose={closeDetail}>
                 {detail}
               </BusinessDetailsModal>
             )}

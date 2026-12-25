@@ -1,0 +1,15 @@
+/* 常规操作沿用业务工具栏尺寸，表格和目录中的长名称允许在单元格内换行。 */
+.erp-business-toolbar-button.ant-btn {
+  min-height: max(36px, var(--erp-touch-target, 0px));
+  border-radius: 10px;
+  transition-property: color, background-color, border-color, box-shadow;
+}
+
+.erp-business-toolbar-button.ant-btn-sm {
+  min-height: max(28px, var(--erp-touch-target, 0px));
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}

@@ -211,7 +211,7 @@ export function fulfillmentBusinessReport({ lifecycle, browser, report }) {
       const chain = browser.definitionSnapshot.chains.find(row => row.key === item.chainKey);
       lines.push(`| ${chain.steps.find(row => row.key === item.key).label} | ${caseLabel(item.caseKey)} | 通过，来源与读回见 execution.json |`);
     }
-    lines.push('', '普通委外回货先通过正式回货过账入库，再创建质检草稿，提交检验时冻结批次；合格判定解除冻结且不重复增加库存。原图中把回货过账放在检验通过后的表达已按领域真源同步；历史批次保持原定义并由工作台显示差异。', '');
+    lines.push('', '普通委外回货先通过正式回货过账入库，再创建质检草稿，提交检验时冻结批次；合格判定解除冻结且不重复增加库存。原图中把回货过账放在检验通过后的表达已按领域真源同步；历史批次保持原定义并由控制台显示差异。', '');
   }
   return lines.join('\n');
 }

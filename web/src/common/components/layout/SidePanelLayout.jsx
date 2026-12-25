@@ -20,13 +20,17 @@ export default function SidePanelLayout({ children, storageKey, compactHeader, d
   const id = useId()
   const source = useRef(null)
   const origin = useRef(null)
+  const sourceTop = useRef(null)
   const [target, setTarget] = useState(null)
   const [entries, setEntries] = useState([])
   const register = useCallback((key) => {
-    if (source.current?.contains(document.activeElement)) origin.current = document.activeElement
+    if (source.current?.contains(document.activeElement)) {
+      origin.current = document.activeElement
+      if (documentFlow) sourceTop.current = window.scrollY
+    }
     setEntries((items) => [...items, { key }])
     return () => setEntries((items) => items.filter((item) => item.key !== key))
-  }, [])
+  }, [documentFlow])
   const update = useCallback((key, options) => {
     setEntries((items) => items.map((item) => item.key === key ? { key, ...options } : item))
   }, [])
@@ -41,6 +45,10 @@ export default function SidePanelLayout({ children, storageKey, compactHeader, d
     const restore = () => {
       const node = findOrigin(source.current, origin.current)
       if (!node?.getClientRects().length) return
+      // 单栏查阅时来源暂时退出文档流，浏览器会把页面滚动量压到零。
+      if (!active && sourceTop.current != null && window.scrollY !== sourceTop.current) {
+        window.scrollTo({ top: sourceTop.current, behavior: 'instant' })
+      }
       if (!active && (document.activeElement === document.body || target?.contains(document.activeElement))) node.focus({ preventScroll: true })
       const box = node.getBoundingClientRect()
       const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
@@ -49,7 +57,10 @@ export default function SidePanelLayout({ children, storageKey, compactHeader, d
     if (!active) restore()
     const frame = requestAnimationFrame(() => {
       restore()
-      if (!active) origin.current = null
+      if (!active) {
+        origin.current = null
+        sourceTop.current = null
+      }
     })
     return () => cancelAnimationFrame(frame)
   }, [active, target])
@@ -70,7 +81,7 @@ export default function SidePanelLayout({ children, storageKey, compactHeader, d
         max={current?.max}
         minOther={current?.minOther ?? (documentFlow ? 640 : 420)}
         initialRatio={current?.initialRatio ?? 0.35}
-        initial={preferred == null ? undefined : (available) => preferred === Infinity ? available : Math.min(preferred, available * 0.58)}
+        initial={preferred == null ? undefined : (available) => Math.min(preferred, available * 0.58)}
         label="调整右侧面板宽度"
         controls={id}
       >

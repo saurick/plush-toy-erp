@@ -55,6 +55,7 @@ func (r *purchaseOrderRepo) CreatePurchaseOrder(ctx context.Context, in *biz.Pur
 		SetNillablePaymentMethod(in.PaymentMethod).
 		SetNillableInvoiceRequired(in.InvoiceRequired).
 		SetNillableInvoiceCategory(in.InvoiceCategory).
+		SetNillablePurchasePurpose(in.PurchasePurpose).
 		SetNillableSupplierPurchaseOrderNo(in.SupplierPurchaseOrderNo).
 		SetSupplierSnapshot(in.SupplierSnapshot).
 		SetContractPartySnapshot(in.ContractPartySnapshot).
@@ -113,6 +114,11 @@ func (r *purchaseOrderRepo) UpdatePurchaseOrder(ctx context.Context, id int, in 
 		update.ClearInvoiceCategory()
 	} else {
 		update.SetInvoiceCategory(*in.InvoiceCategory)
+	}
+	if in.PurchasePurpose == nil {
+		update.ClearPurchasePurpose()
+	} else {
+		update.SetPurchasePurpose(*in.PurchasePurpose)
 	}
 	if in.SupplierPurchaseOrderNo == nil {
 		update.ClearSupplierPurchaseOrderNo()
@@ -208,6 +214,11 @@ func (r *purchaseOrderRepo) ListPurchaseOrders(ctx context.Context, filter biz.P
 
 func purchaseOrderListQuery(client *ent.Client, filter biz.PurchaseOrderFilter) *ent.PurchaseOrderQuery {
 	query := client.PurchaseOrder.Query()
+	if filter.Purpose == "unclassified" {
+		query = query.Where(purchaseorder.PurchasePurposeIsNil())
+	} else if filter.Purpose != "" {
+		query = query.Where(purchaseorder.PurchasePurpose(filter.Purpose))
+	}
 	if filter.ID > 0 {
 		query = query.Where(purchaseorder.ID(filter.ID))
 	}
@@ -1090,6 +1101,11 @@ func (r *purchaseOrderRepo) SavePurchaseOrderWithItems(ctx context.Context, id i
 		} else {
 			update.SetInvoiceCategory(*in.InvoiceCategory)
 		}
+		if in.PurchasePurpose == nil {
+			update.ClearPurchasePurpose()
+		} else {
+			update.SetPurchasePurpose(*in.PurchasePurpose)
+		}
 		if in.SupplierPurchaseOrderNo == nil {
 			update.ClearSupplierPurchaseOrderNo()
 		} else {
@@ -1148,6 +1164,7 @@ func (r *purchaseOrderRepo) SavePurchaseOrderWithItems(ctx context.Context, id i
 			SetNillablePaymentMethod(in.PaymentMethod).
 			SetNillableInvoiceRequired(in.InvoiceRequired).
 			SetNillableInvoiceCategory(in.InvoiceCategory).
+			SetNillablePurchasePurpose(in.PurchasePurpose).
 			SetNillableSupplierPurchaseOrderNo(in.SupplierPurchaseOrderNo).
 			SetSupplierSnapshot(in.SupplierSnapshot).
 			SetContractPartySnapshot(in.ContractPartySnapshot).
@@ -1418,6 +1435,7 @@ func entPurchaseOrderToBiz(row *ent.PurchaseOrder) *biz.PurchaseOrder {
 		PaymentMethod:                row.PaymentMethod,
 		InvoiceRequired:              row.InvoiceRequired,
 		InvoiceCategory:              row.InvoiceCategory,
+		PurchasePurpose:              row.PurchasePurpose,
 		SupplierPurchaseOrderNo:      row.SupplierPurchaseOrderNo,
 		SupplierSnapshot:             row.SupplierSnapshot,
 		ContractPartySnapshot:        row.ContractPartySnapshot,

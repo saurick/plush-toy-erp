@@ -1,6 +1,7 @@
 import { Button, Checkbox, Typography } from 'antd'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import { PRODUCT_CHANGE_SPEC_FIELDS, isProductChangeReference } from '../config/devProductCoreChangeRecords.mjs'
+import { ChangeFiles } from './DevChangeFiles.jsx'
 import DevProductCoreDecisionDiff, { DecisionVersionHeading, ProductChangeReference } from './DevProductCoreDecisionDiff.jsx'
 import { WorkbenchFacts } from './WorkbenchPattern.jsx'
 import '../styles/dev-product-core-changes.css'
@@ -13,6 +14,7 @@ const DECISION_COMPARISON_FIELDS = [
   { key: 'acceptance', label: PRODUCT_CHANGE_SPEC_FIELDS.acceptance },
   { key: 'effectiveOn', label: '生效日期' },
   { key: 'confirmation', label: '确认依据' },
+  { key: 'basisFiles', label: '决定依据' },
   ...['boundary', 'exceptions', 'summary', 'diagram', 'attachments'].map((key) => ({
     key,
     label: PRODUCT_CHANGE_SPEC_FIELDS[key],
@@ -21,6 +23,7 @@ const DECISION_COMPARISON_FIELDS = [
 export const DECISION_FIELDS = [{ key: 'previousRule', label: '原规则或现状' }, ...DECISION_COMPARISON_FIELDS]
 
 export function changeContent(key, value) {
+  if (key === 'basisFiles') return <ChangeFiles files={value} />
   if (key !== 'diagram' && key !== 'attachments') return value || '未填写'
   const links = [...new Set((value || '').split(/\r\n|\r|\n/u).filter(isProductChangeReference))]
   if (!links.length) return '未填写'

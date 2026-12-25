@@ -1,12 +1,12 @@
 import React, { useState } from 'react'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import WorkbenchMarkdown from './WorkbenchMarkdown.jsx'
 import source from '../../../../docs/design/可视化表达规范.md?raw'
 import { readVisualizationGuideIntro } from '../config/devVisualization.mjs'
 import { VISUALIZATION_DOCUMENT } from '../config/devWorkspaceDocumentViews.mjs'
 import { resolveDevDocsReaderHref } from '../pages/devDocsNavigation.mjs'
 import { DevReadingLink } from './DevReadingNavigation.jsx'
-import { useWorkbenchDrawerFocus } from './WorkbenchPattern.jsx'
+import { useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
 
 const sections = [
   { label: '阅读方向', anchor: 'diagram-direction' },
@@ -17,39 +17,42 @@ const sections = [
 
 const resolveVisualizationReference = (href) => resolveDevDocsReaderHref(href, VISUALIZATION_DOCUMENT)
 export const isVisualizationReference = (href) => href === '/__dev' || href?.startsWith('/__dev/')
-const specificationLabel = ({ label }) => `规范 ${label}`
+export const specificationLabel = ({ label }) => `查看规范 · ${label}`
 
-export function useVisualizationSpecification() {
-  const [entry, setEntry] = useState(null)
-  const focus = useWorkbenchDrawerFocus()
+export function useVisualizationSpecification(captureSourceContext) {
+  const [selection, setSelection] = useState(null)
+  const focus = useWorkbenchPanelFocus()
   return {
-    trigger: (entry) => ({
-      'aria-haspopup': 'dialog',
-      'aria-label': specificationLabel(entry),
-      onClick: (event) => {
-        focus.remember(event.currentTarget)
-        setEntry(entry)
-      },
-    }),
+    open: (entry, trigger) => {
+      focus.remember(trigger)
+      // 窄屏打开侧栏后目录会被隐藏，届时再读 scrollLeft 会得到零。
+      setSelection({ entry, sourceContext: captureSourceContext() })
+    },
     drawer: {
-      entry,
+      entry: selection?.entry,
+      sourceContext: selection?.sourceContext,
       close: () => {
         focus.close()
-        setEntry(null)
+        setSelection(null)
       },
       afterOpenChange: focus.afterOpenChange,
     },
   }
 }
 
-export default function DevVisualizationSpecification({ entry, close, afterOpenChange, reading }) {
-  const linkProps = entry ? { ...reading, onFollow: close, returnFocusLabel: specificationLabel(entry) } : reading
+export default function DevVisualizationSpecification({ entry, sourceContext, close, afterOpenChange, reading }) {
+  const linkProps = entry ? {
+    ...reading,
+    captureSourceContext: () => sourceContext,
+    onFollow: close,
+    returnFocusLabel: specificationLabel(entry),
+  } : reading
   const renderLink = (link) => {
     const { href, children } = link.props
     return isVisualizationReference(href) ? <DevReadingLink {...linkProps} to={href}>{children}</DevReadingLink> : link
   }
   return (
-    <AppDrawer
+    <AppPanel
       title={entry ? (
         <div className="erp-dev-visualization__specification-title">
           <strong>{entry.label}</strong>
@@ -64,7 +67,6 @@ export default function DevVisualizationSpecification({ entry, close, afterOpenC
         header: { padding: 16 },
         body: { padding: 16 },
         footer: { padding: '12px 16px', background: 'var(--erp-surface-bg-soft)' },
-        mask: { background: 'color-mix(in srgb, var(--erp-text) 14%, transparent)' },
       }}
       destroyOnHidden
       onClose={close}
@@ -89,8 +91,8 @@ export default function DevVisualizationSpecification({ entry, close, afterOpenC
               </div>
             ))}
           </dl>
-          <details>
-            <summary>依据与查证</summary>
+          <section data-reading-group>
+            <h3>依据与查证</h3>
             <div className="erp-dev-visualization__specification-sources">
               <WorkbenchMarkdown source={entry.note} resolveLinkHref={resolveVisualizationReference} renderLink={renderLink} />
               {entry.forms.map(({ value, label, rule }) => (
@@ -103,12 +105,12 @@ export default function DevVisualizationSpecification({ entry, close, afterOpenC
                 {entry.links.slice(1).map(({ name, to }) => (
                   <DevReadingLink key={to} {...linkProps} to={resolveVisualizationReference(to)}>{name}</DevReadingLink>
                 ))}
-                <DevReadingLink {...linkProps} to={resolveVisualizationReference('#workbench-visualization-entries')}>正式工作台入口登记</DevReadingLink>
+                <DevReadingLink {...linkProps} to={resolveVisualizationReference('#workbench-visualization-entries')}>正式控制台入口登记</DevReadingLink>
               </div>
             </div>
-          </details>
+          </section>
         </div>
       ) : null}
-    </AppDrawer>
+    </AppPanel>
   )
 }

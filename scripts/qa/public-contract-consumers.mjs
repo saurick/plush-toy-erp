@@ -74,6 +74,19 @@ export function checkConsumerSource(source, filename = 'consumer.mjs', { referen
         if (!parent.value || !Object.hasOwn(parent.value, key)) return { invalid: true, name, keys }
         return { value: parent.value[key], name, keys }
       }
+      // 普通附件需实际调用共享预检。表格解析、图片槽位和本地打印处理另有用途合同。
+      const inputs = []
+      let checksAttachment = false
+      let specializedInput = false
+      const limits = []
+      const uploadCopy = (node, text) => {
+        if (typeof text === 'string' && /(?:\d+\s*(?:Mi?B|Gi?B)\b|最多(?:添加|选择|上传)?\s*\d+\s*个文件)/iu.test(text)) {
+          if (/附件|上传|文件/u.test(text)) report(node, '上传容量和件数提示须从所属契约派生')
+          else limits.push(node)
+        }
+      }
+      const numericLimit = (node) => node?.type === 'Literal' && typeof node.value === 'number' ||
+        node?.type === 'BinaryExpression' && numericLimit(node.left) && numericLimit(node.right)
       const permissionArgument = (node, seen = new Set()) => {
         if (node?.type === 'Literal' && typeof node.value === 'string') {
           if (!permissionValues.has(node.value)) report(node, `未知权限 ${node.value}`)
@@ -91,7 +104,32 @@ export function checkConsumerSource(source, filename = 'consumer.mjs', { referen
         }
       }
       return {
+        VariableDeclarator(node) {
+          if (!/(?:FILE|ATTACHMENT|UPLOAD).*(?:LIMIT|MAX)|MAX.*(?:FILE|ATTACHMENT|UPLOAD)/iu.test(node.id.name || '')) return
+          const value = node.init?.type === 'CallExpression' && node.init.callee.property?.name === 'freeze' ? node.init.arguments[0] : node.init
+          if (numericLimit(value) || value?.properties?.some((prop) => /^(?:count|bytes|maxBytes|maxCount)$/u.test(prop.key?.name) && numericLimit(prop.value))) {
+            report(node, '上传限额须从所属契约派生')
+          }
+        },
+        JSXOpeningElement(node) {
+          const name = context.sourceCode.getText(node.name)
+          if (name === 'Upload' || name === 'Upload.Dragger' || (name === 'input' && node.attributes.some((attr) =>
+            attr.name?.name === 'type' && (attr.value?.value ?? attr.value?.expression?.value) === 'file'))) inputs.push(node)
+          if (inputs.includes(node) && node.attributes.some((attr) => attr.name?.name === 'maxCount' &&
+              (attr.value?.type === 'Literal' || numericLimit(attr.value?.expression)))) report(node, '上传件数不能在组件写死')
+        },
+        JSXText(node) { uploadCopy(node, node.value) },
+        TemplateElement(node) { uploadCopy(node, node.value.cooked) },
+        BinaryExpression(node) {
+          if (!['>', '<', '>=', '<='].includes(node.operator)) return
+          for (const [field, value] of [[node.left, node.right], [node.right, node.left]]) {
+            if (numericLimit(value) && value.value !== 0 && /(?:file\w*\.size|files?\.length|uploads\.length)$/iu.test(context.sourceCode.getText(field))) {
+              limits.push(node)
+            }
+          }
+        },
         Literal(node) {
+          uploadCopy(node, node.value)
           // Object field names have their own domain (e.g. audit events).
           // Check permission values and call arguments, not coincident keys.
           if (node.parent.type === 'Property' && node.parent.key === node) return
@@ -105,6 +143,8 @@ export function checkConsumerSource(source, filename = 'consumer.mjs', { referen
           }
         },
         ImportDeclaration(node) {
+          if (/\/(?:bomXlsxImport|xlsxWorkbook|productImageSlots)\.mjs$/u.test(node.source.value) &&
+              node.specifiers.some((item) => ['MAX_BOM_XLSX_FILE_BYTES', 'MAX_XLSX_FILE_BYTES', 'validateProductImageFile'].includes(item.imported?.name))) specializedInput = true
           for (const specifier of node.specifiers) {
             if (specifier.imported?.name === 'adminRpc' && /adminRpc/u.test(node.source.value)) clients.set(variableOf(specifier.local) || specifier.local.name, 'admin')
           }
@@ -119,12 +159,22 @@ export function checkConsumerSource(source, filename = 'consumer.mjs', { referen
           if (node.parent.type === 'VariableDeclarator' && typeof domain === 'string') clients.set(variableOf(node.parent.id) || node.parent.id.name, domain)
         },
         CallExpression(node) {
+          const binding = imported(node.callee)
+          if (binding?.source.endsWith('/attachmentUpload.mjs') && binding.specifier.imported?.name === 'attachmentTooLarge') checksAttachment = true
           if (node.callee.type === 'MemberExpression' && propertyName(node.callee) === 'call') calls.push(node)
           if (node.callee.type === 'Identifier' && /^(?:has|require)(?:Any|All)?(?:Action)?Permission$/u.test(node.callee.name)) {
             node.arguments.forEach((arg) => permissionArgument(arg))
           }
         },
         'Program:exit'() {
+          if (inputs.length || /(?:upload|attachment|changefiles)/iu.test(path.basename(filename))) {
+            for (const limit of limits) report(limit, '上传限额和提示须引用公共契约')
+          }
+          for (const input of inputs) {
+            const localPrint = /\/erp\/components\/print\//u.test(filename) && input.attributes.some((attr) =>
+              attr.name?.name === 'accept' && ['accept', 'ATTACHMENT_ACCEPT', 'PRINT_APPENDIX_IMAGE_ACCEPT'].includes(attr.value?.expression?.name))
+            if (!checksAttachment && !specializedInput && !localPrint) report(input, '文件入口须调用 attachmentTooLarge 或复用已登记的专用处理')
+          }
           for (const node of calls) {
             const domain = clients.get(variableOf(node.callee.object) || node.callee.object.name)
             if (!domain) continue
@@ -148,7 +198,8 @@ export function checkConsumerSource(source, filename = 'consumer.mjs', { referen
   }], { filename, allowInlineConfig: false, reportUnusedDisableDirectives: false })
 }
 
-export function checkConsumers(directory = path.join(root, 'web/src')) {
+export function checkConsumers(directory) {
+  if (!directory) return ['web/src', 'web/dev-server'].flatMap((dir) => checkConsumers(path.join(root, dir)))
   const errors = []
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const target = path.join(directory, entry.name)

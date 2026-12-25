@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Button, Typography } from 'antd'
-import AppModal from '@/common/components/modal/AppModal'
+import { Typography } from 'antd'
+import { configRecordRow, CustomerConfigRecord } from './CustomerConfigRecord.jsx'
 import { customerPackageTraceForItem } from '../../../../../config/schemas/customerPackageFieldTrace.mjs'
 import { WorkbenchEmpty, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
 import { CustomerConfigTrace } from './CustomerConfigTrace.jsx'
@@ -11,6 +11,7 @@ const { Text } = Typography
 export function CustomerExtensionRegistry({ summary }) {
   const [selectedIndex, select] = useState(null)
   const { extensionRegistryChecks } = summary
+  const close = () => select(null)
   const current = extensionRegistryChecks[selectedIndex]
   const empty = extensionRegistryChecks[0]?.status === 'controlled_empty'
   return (
@@ -26,13 +27,13 @@ export function CustomerExtensionRegistry({ summary }) {
         />
       ) : (
         <div className="erp-dev-tool-table-wrap">
-          <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="客户包扩展登记">
+          <table className="erp-dev-tool-table erp-dev-customer-choice-table" data-table-lines="appearance" aria-label="客户包扩展登记">
             <thead><tr><th scope="col">扩展候选</th><th scope="col">声明与用途</th></tr></thead>
             <tbody>
               {extensionRegistryChecks.map((item, index) => (
-                <tr key={`${item.key}:${index}`}>
+                <tr key={`${item.key}:${index}`} {...configRecordRow(index === selectedIndex, () => select(index), close)}>
                   <th scope="row">
-                    <Button type="link" size="small" aria-label="查看来源" onClick={() => select(index)}>{item.label}</Button>
+                    <span>{item.label}</span>
                     <div className="erp-dev-customer-field-ref">扩展标识 <code>{item.key}</code></div>
                   </th>
                   <td>
@@ -48,18 +49,15 @@ export function CustomerExtensionRegistry({ summary }) {
           </table>
         </div>
       )}
-      <AppModal
-        title={current?.label}
-        open={Boolean(current)}
-        onCancel={() => select(null)}
-        footer={null}
-        rootClassName="erp-dev-customer-dialog"
-        destroyOnHidden
-      >
-        {current ? (
-          <CustomerConfigTrace trace={customerPackageTraceForItem('extensionPoints', selectedIndex)} />
-        ) : null}
-      </AppModal>
+      <CustomerConfigRecord title={current?.label} onClose={close}>
+        {current && (
+          <>
+            <div><StatusTag status={current.status} /> <code>{current.key}</code></div>
+            <Text className="erp-workbench-record-context">{current.note}</Text>
+            <CustomerConfigTrace trace={customerPackageTraceForItem('extensionPoints', selectedIndex)} />
+          </>
+        )}
+      </CustomerConfigRecord>
     </WorkbenchSection>
   )
 }

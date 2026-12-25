@@ -35,7 +35,7 @@ export function createMobileEntryAuditScenarios(deps) {
       await audit(page, '进度入口')
       for (const key of ['tasks', 'messages']) {
         await openMobileTaskView(page, key === 'messages' ? '风险' : '待办')
-        const card = page.locator('.erp-task-card').filter({ hasText: '确认面料交期' }).first()
+        const card = page.locator('.erp-business-card').filter({ hasText: '确认面料交期' }).first()
         await card.waitFor()
         await audit(page, `${key} 列表`)
         assert.equal(await page.getByTestId('mobile-role-work-entry-switch').count(), 0)

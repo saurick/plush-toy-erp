@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createElement as h } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 import { PermissionLabel } from '../../../common/consts/permissions.generated.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../../config/devFlowStateCatalog.mjs'
@@ -30,9 +31,9 @@ test('对照表逐项显示当前对象和结果维度的编码与含义', async
   const { StateRulesView } = await import('./StateRulesView.jsx')
   for (const key of ['fact.finance', 'fact.production_wip_batch', 'master.lifecycle', 'fact.finance_credit_note', 'process.node', 'workflow.business_projection']) {
     const flow = catalog.flows.find((item) => item.key === key)
-    await harness.render(h(StateRulesView, { catalog, flow, state: null, onSelectState: () => {} }))
+    await harness.render(h(MemoryRouter, null, h(StateRulesView, { catalog, flow, state: null, onSelectState: () => {} })))
     const tables = [...harness.container.querySelectorAll('.erp-state-meanings table')]
-    assert(tables.every((table) => !table.closest('details').open))
+    assert(tables.every((table) => !table.closest('details, [hidden]')))
     assert.deepEqual(tables.map((table) => table.getAttribute('aria-label')), [...flow.dimensions.map((d) => d.label), '状态对照'])
     assert.deepEqual(tables.map((table) => [...table.querySelectorAll('[data-state-meaning]')].map((row) => [
       row.cells[0].textContent, row.cells[row.cells.length - 2].textContent, row.querySelector('code').textContent,
@@ -49,7 +50,6 @@ test('对照表逐项显示当前对象和结果维度的编码与含义', async
 test('工程用料点状态或转换动作分别聚焦三条或一条，保留四条图边', async (t) => {
   const harness = await createReactTestHarness(t)
   const { StateRulesView } = await import('./StateRulesView.jsx')
-  const { FlowDiagramPrintContext } = await import('./FlowDiagramPrintContext.mjs')
   const flow = catalog.flows.find(({ key }) => key === 'source.engineering_material_request')
   const selected = []
   const rows = () => [...harness.container.querySelectorAll('[data-transition-key]')].map((row) => row.dataset.transitionKey)
@@ -67,7 +67,14 @@ test('工程用料点状态或转换动作分别聚焦三条或一条，保留�
   const focus = () => harness.container.querySelector('.erp-dev-flow-selected-state').textContent
   assert.match(focus(), /进入 1.*待财务审核.*中间状态.*离开 2/u)
   assert(!focus().includes(flow.states[1].summary))
-  assert.equal(harness.container.querySelector('[data-state-meaning="BOSS_APPROVED"] button').getAttribute('aria-pressed'), 'true')
+  const meaning = harness.container.querySelector('[data-state-meaning="BOSS_APPROVED"]')
+  assert.equal(meaning.dataset.selected, 'true')
+  assert.equal(meaning.tabIndex, 0)
+  assert.equal(meaning.querySelectorAll('button').length, 0)
+  const actionRow = harness.container.querySelector('[data-transition-key="BOSS_APPROVED->APPROVED"]')
+  assert.equal(actionRow.querySelectorAll('button').length, 0)
+  await harness.act(() => actionRow.cells[1].click())
+  assert.equal(selected.pop(), transition.key)
   assert.equal(harness.container.querySelectorAll('[data-line-kind="exception"]').length, 1)
   const action = () => harness.container.querySelector('.edgeLabel[data-graph-edge="BOSS_APPROVED->APPROVED"]')
   await harness.act(() => action().dispatchEvent(new harness.runtimeWindow.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
@@ -82,11 +89,15 @@ test('工程用料点状态或转换动作分别聚焦三条或一条，保留�
   assert.deepEqual(selected, [transition.key, null])
   await render(null)
   assert.equal(rows().length, 4)
-  await harness.render(h(FlowDiagramPrintContext.Provider, { value: true }, h(StateRulesView, { catalog, flow })))
+  assert.equal(harness.container.querySelector('.erp-state-command').textContent.includes('精确转换条件'), false)
+  assert.match(harness.container.querySelector('[aria-label="精确转换条件"]').textContent, /精确转换条件 · 4 条/u)
   const firstRow = harness.container.querySelector('[data-transition-key="SUBMITTED->BOSS_APPROVED"]')
   assert.deepEqual([...firstRow.querySelectorAll('td')].slice(0, 3).map(({ textContent }) => textContent), ['待老板审核', '老板批准用料', '待财务审核'])
   assert.equal(firstRow.querySelectorAll('button').length, 0)
-  assert.equal(firstRow.querySelector('code').parentElement.hidden, false)
+  const permission = firstRow.querySelector('code').parentElement
+  assert.equal(permission.hidden, true)
+  await harness.act(() => harness.container.querySelector('[aria-label="精确转换条件"] input[type="checkbox"]').click())
+  assert.equal(permission.hidden, false)
   assert.equal(harness.container.querySelectorAll('[data-state-meaning] button').length, 0)
 })
 
@@ -153,7 +164,7 @@ test('红冲与核销按两条记录的引用关系展示，不产生状态转�
   const { StateRulesView } = await import('./StateRulesView.jsx')
   for (const key of ['fact.finance_credit_note', 'fact.finance_allocation']) {
     const flow = catalog.flows.find((flow) => flow.key === key)
-    await harness.render(h(StateRulesView, { catalog, flow, state: null, onSelectState: () => {} }))
+    await harness.render(h(MemoryRouter, null, h(StateRulesView, { catalog, flow, state: null, onSelectState: () => {} })))
     assert.equal(harness.container.querySelector('[data-record-reference]')?.getAttribute('data-record-reference'), 'true')
     assert.equal(harness.container.querySelectorAll('[data-graph-node]').length, 2)
     assert.equal(harness.container.querySelector('.erp-dev-flow-transition-toolbar'), null)
@@ -165,7 +176,7 @@ test('红冲与核销按两条记录的引用关系展示，不产生状态转�
   }
 })
 
-test('规则可展开核对完整办理条件，不附加来源文件和路径复制', async (t) => {
+test('规则直接核对完整办理条件，不附加来源文件和路径复制', async (t) => {
   const harness = await createReactTestHarness(t)
   const { StateRulesView } = await import('./StateRulesView.jsx')
   const flows = [
@@ -173,7 +184,7 @@ test('规则可展开核对完整办理条件，不附加来源文件和路径�
     catalog.flows.find((flow) => flow.lifecycleRules.length > 0),
   ]
   for (const flow of flows) {
-    await harness.render(h(StateRulesView, { catalog, flow, state: null, onSelectState: () => {} }))
+    await harness.render(h(MemoryRouter, null, h(StateRulesView, { catalog, flow, state: null, onSelectState: () => {} })))
     assert.equal(harness.container.querySelector('[data-rule-disclosure="规则来源"], [data-source-reference]'), null)
     for (const path of flow.sourceRefs) {
       assert(!harness.container.textContent.includes(path.split('/').at(-1)), flow.label)
@@ -181,9 +192,7 @@ test('规则可展开核对完整办理条件，不附加来源文件和路径�
     const rule = flow.actionRules[0] || flow.lifecycleRules[0]
     if (rule) {
       const detail = harness.container.querySelector('.erp-dev-flow-rule-detail')
-      assert(detail.textContent.includes(rule.pathLabels.blocked))
-      assert(!detail.textContent.includes(rule.blocked))
-      await harness.act(() => harness.container.querySelector('.erp-dev-flow-rule-table input[type="checkbox"]').click())
+      assert.equal(harness.container.querySelectorAll('.erp-dev-flow-rule-table input[type="checkbox"]').length, 0)
       for (const field of ['condition', 'blocked', 'effect', 'recovery']) {
         assert(detail.textContent.includes(rule[field]), `${flow.label}: ${field}`)
       }

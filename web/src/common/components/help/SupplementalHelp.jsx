@@ -23,6 +23,8 @@ function clipToAncestors(start, bounds) {
       clipped.top = Math.max(clipped.top, top)
       clipped.bottom = Math.min(clipped.bottom, top + node.clientHeight)
     }
+    // 顶层画布已脱离文档分栏，外层滚动容器不再裁剪画布内的提示。
+    if (node === node.ownerDocument.fullscreenElement || (node.hasAttribute('popover') && node.matches(':popover-open'))) break
   }
   return clipped
 }
@@ -57,6 +59,7 @@ export default function SupplementalHelp({
   onOpenChange,
   placement = 'top',
   triggerGroupRef,
+  iconPosition = 'start',
   width,
   className = '',
   popoverClassName = '',
@@ -279,6 +282,7 @@ export default function SupplementalHelp({
         size="small"
         className={`erp-supplemental-help-trigger ${className}`.trim()}
         icon={<InfoCircleOutlined aria-hidden="true" />}
+        iconPosition={iconPosition}
         disabled={disabled}
         aria-label={ariaLabel || `查看${label}说明`}
         aria-expanded={Boolean(open)}

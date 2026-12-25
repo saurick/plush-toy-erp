@@ -110,7 +110,7 @@ test('real login smoke waits current dashboard heading after login', async () =>
   assert.deepEqual(calls, [
     {
       role: 'heading',
-      options: { name: '工作台', exact: true },
+      options: { name: '工作概览', exact: true },
     },
     {
       waitOptions: {

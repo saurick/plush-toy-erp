@@ -22,8 +22,6 @@ import {
   InteractionOutlined,
   KeyOutlined,
   LogoutOutlined,
-  MenuFoldOutlined,
-  MenuUnfoldOutlined,
   PrinterOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
@@ -38,7 +36,7 @@ import {
 import { Alert, Button, Dropdown, Grid, Layout, Menu, Space, Tag, Tooltip, Typography } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { getWorkbenchSummaryOptions } from '../utils/workbenchSummary.mjs'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import WorkflowTaskBusinessWorkspace from './workflow/WorkflowTaskBusinessWorkspace.jsx'
 import { RpcDomain } from '../../common/consts/rpcMethods.generated.mjs'
 import BusinessModuleTabs from './BusinessModuleTabs.jsx'
@@ -388,7 +386,6 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
   const entryConfig = useMemo(() => getEntryConfig(), [])
   const [loggingOut, setLoggingOut] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const [desktopNavCollapsed, setDesktopNavCollapsed] = useState(false)
   const { lg: wideDesktop } = Grid.useBreakpoint()
   const [systemVersionOpen, setSystemVersionOpen] = useState(false)
   const [passwordModalOpen, setPasswordModalOpen] = useState(false)
@@ -1064,7 +1061,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     pathname: location.pathname,
   })
 
-  const showSplitMenuGrip = splitOpen && wideDesktop === true && !desktopNavCollapsed
+  const showSplitMenuGrip = splitOpen && wideDesktop === true
   const menuItems = useMemo(() => {
     const buildMenuLeaf = (item) => {
       const taskEntry = item.path === '/erp/task-board' && taskCount.enabled
@@ -1402,59 +1399,36 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     return undefined
   }
 
-  const renderSideNav = ({ collapsed = false, collapsible = false } = {}) => (
+  const renderSideNav = ({ desktop = false } = {}) => (
     <MainSidebarShell
       className="erp-admin-sider__body"
       headerClassName="erp-admin-brand"
       footerClassName="erp-admin-sider__footer"
       header={(
-        <>
-          {!collapsed ? (
-            <button
-              type="button"
-              className="erp-admin-brand__home"
-              aria-label={`返回首页：${desktopHomeEntry.label || DEFAULT_DESKTOP_ENTRY.label}`}
-              title={`返回${desktopHomeEntry.label || DEFAULT_DESKTOP_ENTRY.label}`}
-              data-testid="desktop-home-entry"
-              onClick={() => handleNavigate(useTaskHome ? '/erp/task-board?mode=todo' : desktopHomeEntry.path)}
-            >
-              <div className="erp-admin-brand__logo">
-                <span className="erp-admin-brand__logo-mark">
-                  {activeBrand.brandMark}
-                </span>
-                <div className="erp-admin-brand__logo-copy">
-                  <div className="erp-admin-brand__logo-title">
-                    {activeBrand.companyName}
-                  </div>
-                </div>
+        <button
+          type="button"
+          className="erp-admin-brand__home"
+          aria-label={`返回首页：${desktopHomeEntry.label || DEFAULT_DESKTOP_ENTRY.label}`}
+          title={`返回${desktopHomeEntry.label || DEFAULT_DESKTOP_ENTRY.label}`}
+          data-testid="desktop-home-entry"
+          onClick={() => handleNavigate(useTaskHome ? '/erp/task-board?mode=todo' : desktopHomeEntry.path)}
+        >
+          <div className="erp-admin-brand__logo">
+            <span className="erp-admin-brand__logo-mark">
+              {activeBrand.brandMark}
+            </span>
+            <div className="erp-admin-brand__logo-copy">
+              <div className="erp-admin-brand__logo-title">
+                {activeBrand.companyName}
               </div>
-            </button>
-          ) : null}
-          {collapsible ? (
-            <Button
-              type="text"
-              icon={
-                collapsed ? (
-                  <MenuUnfoldOutlined aria-hidden />
-                ) : (
-                  <MenuFoldOutlined aria-hidden />
-                )
-              }
-              className="erp-admin-brand__collapse"
-              aria-label={collapsed ? '展开侧边菜单' : '收起侧边菜单'}
-              aria-expanded={!collapsed}
-              aria-controls="erp-desktop-menu"
-              title={collapsed ? '展开侧边菜单' : '收起侧边菜单'}
-              onClick={() => setDesktopNavCollapsed((current) => !current)}
-            />
-          ) : null}
-        </>
+            </div>
+          </div>
+        </button>
       )}
       menuAs={Menu}
       menuProps={{
-        id: collapsible ? 'erp-desktop-menu' : undefined,
+        id: desktop ? 'erp-desktop-menu' : undefined,
         mode: 'inline',
-        inlineCollapsed: collapsed,
         selectedKeys,
         items: menuItems,
         onClick: ({ key }) => handleModuleMenuNavigate(key),
@@ -1465,7 +1439,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
         <Dropdown
           destroyOnHidden
           placement="topLeft"
-          align={collapsible ? { points: ['bl', 'br'], offset: [8, 0] } : undefined}
+          align={desktop ? { points: ['bl', 'br'], offset: [8, 0] } : undefined}
           trigger={['click']}
           popupRender={renderAccountMenu}
           menu={{ items: accountMenuItems, onClick: handleAccountMenuClick }}
@@ -1474,7 +1448,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
             type="text"
             className="erp-admin-account"
             loading={loggingOut}
-            data-testid={collapsible ? 'desktop-account-menu-trigger' : 'drawer-account-menu-trigger'}
+            data-testid={desktop ? 'desktop-account-menu-trigger' : 'drawer-account-menu-trigger'}
             aria-label={`账号菜单：${displayAdminIdentity}`}
             title={displayAdminIdentity}
             onClick={(event) => { accountTriggerRef.current = event.currentTarget }}
@@ -1578,7 +1552,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     return (
       <div data-customer-runtime-bootstrap="true">
         <Loading
-          title="正在进入工作台"
+          title="正在进入工作概览"
           description="正在准备您的工作内容，请稍候..."
           fullscreen
           className="loading-page--erp"
@@ -1623,27 +1597,21 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
         >
           <Sider
             width={206}
-            collapsedWidth={64}
-            collapsed={desktopNavCollapsed}
-            trigger={null}
             className="erp-admin-sider"
-            data-sidebar-collapsed={desktopNavCollapsed}
           >
-            {renderSideNav({
-              collapsed: desktopNavCollapsed,
-              collapsible: true,
-            })}
+            {renderSideNav({ desktop: true })}
           </Sider>
 
-          <Drawer
-            placement="left"
+          <AppPanel
+            standalone
+            title="工作导航"
             width={240}
             open={mobileNavOpen}
             onClose={() => setMobileNavOpen(false)}
             className="erp-admin-drawer"
           >
             {renderSideNav()}
-          </Drawer>
+          </AppPanel>
 
           <Layout>
             <Content className={`erp-admin-content${splitOpen ? ' erp-admin-content--split' : ''}`}>
@@ -1676,7 +1644,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
                   showIcon
                   data-local-customer-desktop-preview="true"
                   message="本地功能预览"
-                  description="当前尚未启用客户业务设置，只能查看页面和功能；工作台、任务管理和业务数据暂时不能使用。"
+                  description="当前尚未启用客户业务设置，只能查看页面和功能；工作概览、任务管理和业务数据暂时不能使用。"
                 />
               ) : null}
 

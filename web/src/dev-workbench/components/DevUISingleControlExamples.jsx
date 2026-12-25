@@ -1,5 +1,6 @@
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { App, Button, Spin } from 'antd'
+import DevSimulationControls from './DevSimulationControls.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import FilterSelect from '@/common/components/select/FilterSelect.jsx'
 import AppTable from '@/common/components/table/AppTable'
@@ -42,7 +43,7 @@ const COLUMNS = [
   },
 ]
 
-export function SearchInputExample({ usageExample }) {
+export function SearchInputExample({ usageExample, simulating }) {
   const [query, setQuery] = useState('')
   const input = useRef(null)
   useLayoutEffect(() => {
@@ -54,6 +55,13 @@ export function SearchInputExample({ usageExample }) {
   )
   return (
     <div className="erp-control-example-stack">
+      {simulating && (
+        <DevSimulationControls
+          options={['未搜索', '有结果', '无匹配']}
+          value={!query ? '未搜索' : rows.length ? '有结果' : '无匹配'}
+          onChange={(next) => setQuery({ 未搜索: '', 有结果: MATERIALS[0].code, 无匹配: '黑色灯芯绒' }[next])}
+        />
+      )}
       <SearchInput
         ref={input}
         aria-label="搜索样例材料"
@@ -72,7 +80,7 @@ export function SearchInputExample({ usageExample }) {
   )
 }
 
-export function FilterSelectExample({ usageExample, onDialogClose }) {
+export function FilterSelectExample({ usageExample, onDialogClose, simulating }) {
   const [assignee, setAssignee] = useState('')
   const [open, setOpen] = useState(false)
   useLayoutEffect(() => {
@@ -82,26 +90,35 @@ export function FilterSelectExample({ usageExample, onDialogClose }) {
   }, [usageExample])
   const count = TASK_ASSIGNEES.filter((name) => !assignee || name === assignee).length
   return (
-    <div className="erp-control-input-field erp-control-filter-select-example">
-      <FilterSelect
-        label="办理人"
-        labelPlacement="stacked"
-        placeholder="输入姓名搜索"
-        showSearch
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next)
-          if (!next && usageExample?.startsWith('assignee-') && usageExample !== 'assignee-clear') onDialogClose?.()
-        }}
-        optionFilterProp="label"
-        value={assignee}
-        onChange={setAssignee}
-        options={ASSIGNEE_OPTIONS}
-      />
-      <output aria-label="筛选当前结果">
-        {assignee || '不限'} · {count} 条任务
-      </output>
-    </div>
+    <>
+      {simulating && (
+        <DevSimulationControls
+          options={['不限', '已选中']}
+          value={assignee ? '已选中' : '不限'}
+          onChange={(next) => setAssignee(next === '不限' ? '' : TASK_ASSIGNEES[0])}
+        />
+      )}
+      <div className="erp-control-input-field erp-control-filter-select-example">
+        <FilterSelect
+          label="办理人"
+          labelPlacement="stacked"
+          placeholder="输入姓名搜索"
+          showSearch
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next)
+            if (!next && usageExample?.startsWith('assignee-') && usageExample !== 'assignee-clear') onDialogClose?.()
+          }}
+          optionFilterProp="label"
+          value={assignee}
+          onChange={setAssignee}
+          options={ASSIGNEE_OPTIONS}
+        />
+        <output aria-label="筛选当前结果">
+          {assignee || '不限'} · {count} 条任务
+        </output>
+      </div>
+    </>
   )
 }
 
@@ -189,14 +206,26 @@ function BusinessCopyTable() {
   )
 }
 
-export function CountedFilterExample({ usageExample }) {
+export function CountedFilterExample({ usageExample, simulating }) {
+  const [disabled, setDisabled] = useState(false)
   const [selected, setSelected] = useState(false)
   useLayoutEffect(() => {
     if (usageExample === 'chip-selected') setSelected(true)
   }, [usageExample])
   return (
-    <div className="erp-control-example-row erp-control-example-compact">
+    <div className={simulating ? 'erp-control-example-row' : 'erp-control-example-row erp-control-example-compact'}>
+      {simulating && (
+        <DevSimulationControls
+          options={['未选中', '已选中', '禁用']}
+          value={disabled ? '禁用' : selected ? '已选中' : '未选中'}
+          onChange={(next) => {
+            setDisabled(next === '禁用')
+            setSelected(next === '已选中')
+          }}
+        />
+      )}
       <FilterChip
+        disabled={disabled}
         count={2}
         data-sample-part="counted-filter"
         selected={selected}
@@ -207,7 +236,7 @@ export function CountedFilterExample({ usageExample }) {
       <span data-sample-part="counted-filter-help">
         <SupplementalHelp label="待核对数量" content="2 条是当前查询范围内仍待核对的演示记录。" />
       </span>
-      <FilterChip disabled data-sample-part="disabled-filter">已取消</FilterChip>
+      {!simulating && <FilterChip disabled data-sample-part="disabled-filter">已取消</FilterChip>}
       <output aria-label="筛选按钮状态">
         {selected ? '仅查看待核对' : '查看全部记录'}
       </output>
@@ -215,7 +244,7 @@ export function CountedFilterExample({ usageExample }) {
   )
 }
 
-export function FilterPopoverExample({ usageId, usageRules }) {
+export function FilterPopoverExample({ usageId, usageRules, simulating }) {
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState('')
   const [part, setPart] = useState(null)
@@ -302,6 +331,16 @@ export function FilterPopoverExample({ usageId, usageRules }) {
   )
   return (
     <div className="erp-control-popover-example">
+      {simulating && (
+        <DevSimulationControls
+          options={['不限', '已筛选', '展开']}
+          value={open ? '展开' : status ? '已筛选' : '不限'}
+          onChange={(next) => {
+            setOpen(next === '展开')
+            if (next !== '展开') setStatus(next === '不限' ? '' : 'available')
+          }}
+        />
+      )}
       {preview}
       {usageRules && (
         <DevControlUsageTable

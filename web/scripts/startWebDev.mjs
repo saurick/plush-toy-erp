@@ -472,7 +472,7 @@ async function main() {
     isolated: options.isolated,
   })
   if (port === resolveWorkbenchDevPort(devPorts)) {
-    throw new Error(`端口 ${port} 已保留给独立工作台`)
+    throw new Error(`端口 ${port} 已保留给独立控制台`)
   }
   options.port = port
   if (options.printPlan) {

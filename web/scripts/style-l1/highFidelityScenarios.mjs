@@ -259,10 +259,10 @@ export function createHighFidelityScenarios({
         await navigation.waitFor()
         await settle(page)
         const dimensions = await navigation.boundingBox()
-        assert.equal(dimensions.x, 0, '效能工作台侧栏贴边')
-        assert.equal(dimensions.y, 0, '效能工作台侧栏从顶部开始')
-        assert.equal(dimensions.width, 206, '效能工作台复用高保真侧栏宽度')
-        assert.equal(dimensions.height, 900, '效能工作台侧栏覆盖可视区')
+        assert.equal(dimensions.x, 0, '研发控制台侧栏贴边')
+        assert.equal(dimensions.y, 0, '研发控制台侧栏从顶部开始')
+        assert.equal(dimensions.width, 206, '研发控制台复用高保真侧栏宽度')
+        assert.equal(dimensions.height, 900, '研发控制台侧栏覆盖可视区')
         await assertNoHorizontalOverflow(page, route)
         await shot(page, `high-fidelity-dev-${route.split('/').at(-1)}-desktop`)
         const actions = page.locator(
@@ -288,8 +288,8 @@ export function createHighFidelityScenarios({
                 }
               })
             )) {
-              assert.equal(paint.height, 34, '效能工作台桌面主动作高度')
-              assert.equal(paint.radius, '8px', '效能工作台主动作圆角')
+              assert.equal(paint.height, 34, '研发控制台桌面主动作高度')
+              assert.equal(paint.radius, '8px', '研发控制台主动作圆角')
               assert.ok(
                 getContrastRatio(
                   parseRgb(paint.foreground),

@@ -18,7 +18,7 @@
 
 ## 目录职责
 
-事务、数量、并发及权限 / 事实边界的具名用例集中维护在 [关键规则目录](lib/business-rule-catalog.mjs)，由正式后端门禁、覆盖采集器和工作台共用。
+事务、数量、并发及权限 / 事实边界的具名用例集中维护在 [关键规则目录](lib/business-rule-catalog.mjs)，由正式后端门禁、覆盖采集器和控制台共用。
 
 `full.sh` 的普通 Go 阶段使用 `--business-rules server`，关键 PostgreSQL 执行器使用 `--business-rules postgres`，在原有执行数和零 skip 检查之外要求每个登记用例的精确 package、测试名及父终态通过。
 
@@ -26,7 +26,9 @@
 
 `scripts/qa/` 只放本地验收、静态守卫、边界扫描和测试编排脚本。它可以读取代码、配置、文档和本地输出，必要时生成 ignored evidence；它不负责生产发布、不直接导入真实客户数据、不替代后端 RBAC / Workflow / Fact usecase。
 
-Codex 按[测试策略](../../docs/engineering/testing/自动化测试策略.md#test-methods)在当前会话执行验证。Web 具名入口从 `BUSINESS_RULES` 解析登记的文件和名称，使用 Node 测试门禁执行对应断言，保存绑定操作与源码的回执。覆盖、真实 PostgreSQL 和采购浏览器分别引用各自的正式报告，逐项状态取自对应断言。只读报告与历史记录见[工作台设计](../../docs/engineering/研发效能工作台设计.md#testing-workbench)。
+Codex 按[测试策略](../../docs/engineering/testing/自动化测试策略.md#test-methods)在当前会话执行验证。Web 具名入口从 `BUSINESS_RULES` 解析登记的文件和名称，使用 Node 测试门禁执行对应断言，保存绑定操作与源码的回执。覆盖、真实 PostgreSQL 和采购浏览器分别引用各自的正式报告，逐项状态取自对应断言。只读报告与历史记录见[控制台设计](../../docs/engineering/研发效能工作台设计.md#testing-workbench)。
+
+ERP、研发控制台及共享组件源码变化时，`affected` 选入[正文直显检查](../../web/src/common/components/contentVisibility.test.mjs)。表内分组和行资料默认展开，按[查阅规范](../../docs/engineering/前端实现与交互约定.md#content-visibility)验证收放、定位及输入保留。
 
 `affected` 的 Web 源码依赖扫描排除各层 `output/` 和 `node_modules/`。当计划已经包含完整 Web 测试时，复用 [源码测试发现](../../web/scripts/runUnitTests.mjs) 的实际集合，移除已被覆盖的单独测试命令；源码、脚本和开发服务测试遵循同一发现范围。其他 Node 检查仍保留，无法识别覆盖关系的源码继续选择完整 Web 测试。
 
@@ -36,7 +38,9 @@ Codex 按[测试策略](../../docs/engineering/testing/自动化测试策略.md#
 
 macOS 原生启动器的编译、退出、凭据清理和信号转发用例仅在 Mac 注册并实际执行；Linux CI 运行直接进程生命周期合同。两类结果按执行平台保留，不用跳过的 macOS 原生用例代表 Linux 验证通过，也不把 Linux 合同写成已执行 Mac 原生检查。
 
-附件存储的真实 PostgreSQL / S3 迁移与恢复验证使用 `bash scripts/qa/attachment-storage-integration.sh`；固定 SeaweedFS 镜像，一次性本地容器，包含导出摘要门禁、私有访问、完整性、PG 加文件恢复和附件并发回归。测试前同时核对 PostgreSQL、集群健康与签名 S3 存储桶访问，就绪超时直接失败。
+单位迁移、数据模型完整性和附件集成这三项小型测试通过 [disposable-postgres.sh](disposable-postgres.sh) 创建隔离的 PostgreSQL 18。数据目录使用上限 1 GiB 的 tmpfs，不生成 PostgreSQL 匿名卷。空间不足时测试失败，不切换到共享开发库。正常或失败退出时按本次创建的完整容器 ID 清理并核对结果。进程被强制终止或 Docker 不可用时，需复核本次容器，不能批量删除未引用卷。
+
+附件存储的真实 PostgreSQL / S3 迁移与恢复验证使用 `bash scripts/qa/attachment-storage-integration.sh`。固定 SeaweedFS 镜像，一次性本地容器，包含导出摘要门禁、私有访问、完整性、PG 加文件恢复和附件并发回归。测试前同时核对 PostgreSQL、集群健康与签名 S3 存储桶访问，就绪超时直接失败。任一服务启动失败仍清理已创建的容器，清理失败时检查不通过。
 
 `fast` 与 baseline 对真实 Chromium 安全及进程生命周期集成使用同一范围边界；它们由 full / strict 的受控真实浏览器环境执行并拒绝跳过，不在缺少浏览器配置的开发快检中生成未执行项。
 
@@ -120,7 +124,7 @@ DOM 断言只输出有界值：存在性用 `Boolean(container.querySelector(...
 
 **典型脚本**：`run-gate-with-receipt.mjs`、`run-gate-with-managed-database.mjs`、`dev-quality-gate-operation-store.mjs`、`quality-gate-catalog.mjs`、`../../web/dev-server/devQualityGatePlugin.mjs`
 
-**边界**：本机诊断页只查选测计划、执行记录与回执。开发服务只接受 `full / strict` 固定执行意图，正式 runner 与回执是执行和结果真源。托管数据库包装器只负责本机隔离环境生命周期，本地 operation 只保存有界脱敏状态。
+**边界**：改动核对只查选测计划与工作区证据，诊断记录只查执行状态与回执。开发服务只接受 `full / strict` 固定执行意图，正式 runner 与回执是执行和结果真源。托管数据库包装器只负责本机隔离环境生命周期，本地 operation 只保存有界脱敏状态。
 
 ### 覆盖证据
 
@@ -186,7 +190,7 @@ DOM 断言只输出有界值：存在性用 `Boolean(container.querySelector(...
 
 ### 本机诊断与资源清理
 
-[本机诊断](/__dev/quality-gates?view=run)只读展示选测计划、执行进度、失败原因和历史结果。打开、刷新或切换视图都不启动或取消检查。Codex 在当前会话中核对已有证据并按影响补测。确需完整诊断时，Codex 先在会话中单独请求授权，再通过正式入口执行。
+[改动核对](/__dev/quality)展示选测计划，[诊断记录](/__dev/quality-gates?view=run)展示执行进度、失败原因和历史结果。[门禁目录](/__dev/quality-gates?view=governance)与工作区证据共用[门禁定义](lib/quality-gate-definitions.mjs)，目录不读取工作区。打开、刷新或切换视图都不启动或取消检查。Codex 在当前会话中核对已有证据并按影响补测。确需完整诊断时，Codex 先在会话中单独请求授权，再通过正式入口执行。
 
 开发服务的 Bridge 保留固定的 full / strict 异步执行和取消接口，供受控调用。
 
@@ -208,7 +212,7 @@ dirty / clean、full / strict 和不同 environment fingerprint 不混算；少�
 
 GitLab CI 历史不写入上述本地 operation 目录。
 
-工作台顶栏 GitLab 直达主分支流水线。测试计数、覆盖率、作业、耗时和日志在 GitLab 查阅。工作台只按本地记录显示诊断与部署耗时。
+控制台顶栏 GitLab 直达主分支流水线。测试计数、覆盖率、作业、耗时和日志在 GitLab 查阅。控制台只按本地记录显示诊断与部署耗时。
 
 ### JUnit 报告与任务回执
 
@@ -218,7 +222,7 @@ Node JUnit 保留原生 start/result 名称对应关系，使用仓库相对文�
 
 产出 Job 的 `artifacts:when:always` 上传原生报告，失败测试仍可查；`coverage` 与 `reports:coverage_report` 分别接入数值和逐行注释，沿用 90 天 CI 制品保留。报告未产生、解析失败、读取失败与制品过期分别显示，旧流水线不会补造报告。关键发布/部署记录及已归档证据继续长期保留。
 
-独立工作台只读服务端诊断历史，服务端拒绝新建 full / strict 与本地覆盖基线。本地开发服务也只向工作台开放日常验证的读取。Codex 会话按授权调用项目脚本或[固定服务](../../web/dev-server/README.md#本地访问与身份校验)。
+独立控制台只读服务端诊断历史，服务端拒绝新建 full / strict 与本地覆盖基线。本地开发服务也只向控制台开放日常验证的读取。Codex 会话按授权调用项目脚本或[固定服务](../../web/dev-server/README.md#本地访问与身份校验)。
 
 ### 浏览器分片与资源时限
 
@@ -230,13 +234,27 @@ CI 拆分采用 `90 / 120 / 40 / 20` 性能观察线：最近 5 次受保护 `ma
 
 主线完整 CI 在 `quality_web_checks` 自动发现 [页面分区静态检查](../../web/scripts/style-l1/pageLayout.test.mjs)，核对业务列表共享操作栏、独立操作面与内容面嵌套、页面内外边距、字号、控件高度、行高、密度变量及共享面板的样式归属。图内缩放、图例及分组动作仍留在所属内容中。
 
-`quality_browser 1/2` 依据 [变更选页规则](lib/page-layout-plan.mjs) 读取同一计划的 `changedFiles`。命中桌面页面、共享组件或布局门禁时，在现有 Chromium 会话追加 `page-layout-boundaries`，逐页核对 1440 和 1024 像素宽度。按页面族抽样，通用改动覆盖权限、采购、工作台首页、打印、建模、需求变更、本机诊断和组件样例。选页包含工作台时，同一场景还按正式菜单逐个访问一级视图，在浅色 1440 和暗色 1024 下核对分区顺序、间距、主题底色和页面溢出。重复操作面、独立链接栏及遮住分区间距的外框会使该场景失败。本机诊断核对概览、执行阶段与最近诊断共用同一正文区，历史表能在栏内完整显示。流水线使用尚无运行记录但有编排定义的隔离样例，检查来源、提交状态、图表控制是否共用一个操作区。无关改动保留固定场景。浏览器分片单独记录布局实测值，汇总按同一清单核对页面、宽度、底色、间距和溢出，缺项或偏差会阻断 CI Gate。先按失败路径复现，修复后重新获得同版回执。完整明暗扫描见 [Web 定向复验](../../web/scripts/README.md#style-l1-场景组织)。
+`quality_browser 1/2` 依据 [变更选页规则](lib/page-layout-plan.mjs) 读取同一计划的 `changedFiles`。命中桌面页面、共享组件或布局门禁时，在现有 Chromium 会话追加 `page-layout-boundaries`，逐页核对 1440 和 1024 像素宽度。按页面族抽样，通用改动覆盖权限、采购、控制台首页、打印、建模、需求变更、本机诊断和组件样例。选页包含控制台时，同一场景还按正式菜单逐个访问一级、二级视图及客户配置核对页签，在浅色 1440 和暗色 1024 下核对分区顺序、间距、主题底色和页面溢出。重复操作面、独立链接栏、搜索筛选混入正文及遮住分区间距的外框会使该场景失败。停靠右栏按共享 AppPanel 的标题与正文尺寸核验。分区反例、巡检和尺寸证据见 [Web 检查](../../web/scripts/README.md#style-l1-场景组织)。本机诊断核对概览、执行阶段与最近诊断共用同一正文区，历史表能在栏内完整显示。流水线使用尚无运行记录但有编排定义的隔离样例，检查来源、提交状态、图表控制是否共用一个操作区。无关改动保留固定场景。浏览器分片单独记录布局实测值，汇总按同一清单核对页面、宽度、底色、间距和溢出，缺项或偏差会阻断 CI Gate。先按失败路径复现，修复后重新获得同版回执。完整明暗扫描见 [Web 定向复验](../../web/scripts/README.md#style-l1-场景组织)。
 
-[尺寸检查](../../web/scripts/style-l1/pageLayoutMetrics.mjs)复用已打开的页面。桌面 ERP 核对内容区四边留白，工作台另量侧栏到页头的距离、标题行高和正文字号。两者核对面板对齐、内边距、圆角与标准控件高度。贴边表格在单元格内留白，分栏可缩进左边缘。普通单页改动只执行命中的布局测量。
+[尺寸检查](../../web/scripts/style-l1/pageLayoutMetrics.mjs)复用已打开的页面。桌面 ERP 核对内容区四边留白，控制台另量侧栏到页头的距离、标题行高和正文字号。两者核对面板对齐、内边距、圆角与标准控件高度。按[桌面间距表](../../docs/design/ui-design/交互设计说明.md#page-shell-dimensions)从卡片内边界量到列表操作栏、表格外框、标题、查询和分页，抽查表头与数据行。分栏可缩进左边缘。链路实测、完整回归和性能报告在页头查记录，巡检核对入口和当前报告正文，列表仍须独立操作区。普通单页改动只执行命中的布局测量。
 
-共享外观、分栏、弹层、业务列表或布局门禁改动会在同一浏览器场景追加[密度与弹层检查](../../web/scripts/style-l1/pageLayoutDensity.mjs)。ERP 权限矩阵和工作台需求变更各走一遍“标准 → 紧凑 → 标准”，行高与单元格留白随密度切换，行内控件尺寸和值保持稳定。岗位职责抽屉、网络架构详情弹窗和分栏分别检查留白、可见范围或分隔条位置。浏览器分片和汇总都按同一变更清单校验 `layout-density.json` 的尺寸回执，缺项或恢复失败时阻断。无需新增 Job，也不对全部菜单重复切换密度。
+[按钮留白检查](../../web/scripts/style-l1/buttonSpacingAssertions.mjs)在同一轮分区巡检中核对普通文字按钮的内边距和边框到内容的实际距离。即使内边距符合主题，最小宽度或布局拉伸造成的多余留白也会阻断检查。单改按钮检查脚本会同时选中 ERP 和控制台代表页。实测范围和反例见 [Web 定向复验](../../web/scripts/README.md#style-l1-场景组织)。
 
-CI 的浏览器主路径分片包含 `dev-diagram-geometry`。它用 Chromium 加载工作台真实绘图组件，按[关系图验收](../../docs/design/可视化表达规范.md#workbench-relation-proof)检查登记图源的连线与标签，并逐岗位检查职责图在宽屏和窄窗的分列、首屏字号和内容完整性。缺失图形、断开的引线、可避免的微折、标签偏移或两侧空间不足都会阻断该分片。定向复验和结果文件见 [Web 脚本](../../web/scripts/README.md#style-l1-场景组织)。
+[表格检查](../../web/scripts/style-l1/pageLayoutTables.mjs)自动识别已打开页面中的共享主表和控制台工具表。按表记录实际测到的列数和分页，邻表不能补证。缺少预期部件、整张代表表未命中、上下或左右留白与独立基准不符，均阻断布局场景。独立空白页验证正常表、空态、单页隐藏分页以及贴边、重复缩进和部件丢失等反例，结果写入 `table-spacing-guards.json`，无业务读写。
+
+共享外观、分栏、弹层、业务列表或布局门禁改动会在同一浏览器场景追加[密度与弹层检查](../../web/scripts/style-l1/pageLayoutDensity.mjs)。ERP 权限矩阵和控制台需求变更各走一遍“标准 → 紧凑 → 标准”，行高与单元格留白随密度切换，行内控件尺寸和值保持稳定。岗位职责抽屉、网络架构详情弹窗和分栏分别检查留白、可见范围或分隔条位置。浏览器分片和汇总都按同一变更清单校验 `layout-density.json` 的尺寸回执，缺项或恢复失败时阻断。无需新增 Job，也不对全部菜单重复切换密度。
+
+CI 的浏览器主路径分片运行 `dev-page-business-chain-audit-desktop-light`，在模拟批次中检查[就地查阅](../../docs/design/可视化表达规范.md#页内理解与上下文--in-context-reading)、下载、焦点恢复与刷新。可用 `STYLE_L1_SCENARIOS=dev-page-business-chain-audit-desktop-light pnpm --dir web style:l1` 定向复验。
+
+<a id="diagram-gate"></a>
+
+### 图形走线门禁 / Diagram Gate
+
+[图源选测规则](lib/diagram-gate.mjs)覆盖前端组件、控制台图源和样式、共享图形、浏览器场景、检查入口与含 Mermaid 或 erp-diagram 代码块的文档。提交前在暂存快照执行 `diagramGeometry.test.mjs`，短推送准备按实际提交范围复验，失败或无有效测试摘要均阻断。定向检查和完整 Web 测试使用同一组反例。
+
+主线完整 CI 在浏览器分片运行，文档和 MR 作业按计划的 `flags.diagram` 运行[同一场景](ci-diagram.sh)，必须通过才记录完成。图源登记只能证明有验证入口，具体尺寸和文字外框由 Chromium 实测。文档和 MR 的报告保存在 `output/ci/diagram/`。
+
+CI 的浏览器主路径分片包含 `dev-diagram-geometry`。它用 Chromium 加载控制台真实绘图组件，按[关系图验收](../../docs/design/可视化表达规范.md#workbench-relation-proof)检查登记图源的连线与标签，并逐岗位检查职责图在宽屏和窄窗的分列、首屏字号和内容完整性。可见笔画交叉或重合、穿过无关卡片或其他标签、线上按钮遮挡节点、缺失图形、断开的引线、可避免的微折、标签偏移或两侧空间不足都会阻断该分片。定向复验和结果文件见 [Web 脚本](../../web/scripts/README.md#style-l1-场景组织)。
 
 CI 浏览器场景只执行一次，场景解析与回执校验均拒绝重试成功结果；首个失败直接使浏览器 Job 失败，并保留场景名与实际异常日志，不能先把子任务标绿再由汇总器拒绝。
 
@@ -272,9 +290,11 @@ Browser 另保留一条场景串行 lane，只读复用同一 SHA 的唯一 Web 
 
 Node runner 失败时只在 ignored `output/qa/node-tests/<profile>-latest-failure.json` 写入有上限、已脱敏的结构化失败身份和耗时；不持久化原始 TAP、环境变量、参数、stdout / stderr、DSN、密码或 token，成功重跑会删除同 profile 的旧失败诊断。
 
-GitLab CI 的 Playwright 运行包固定为 `playwright 1.63.0 / Chromium 153.0.8010.12 / revision 1243 / FFmpeg 1011`。
+GitLab CI 的 Playwright 运行包固定为 `playwright 1.66.1 / Chromium 161.0.8219.4 / revision 1260 / FFmpeg 1013`。
 
-`ci-playwright-runtime.mjs` 只接受三个固定 ZIP 的精确长度与 SHA-256，普通 job 只读取同项目 GitLab Generic Package 中的 `runtime.tar` 并再次校验内层 ZIP；仅当该 package 返回 404 时，protected main 的 push `prepare` job 才能消费一次已由运维 owner 在 CI 外下载、校验并通过受信 SSH 放入精确私有目录的 Runner 本地冷种子。
+每轮重要页面交付前，按 [Web 浏览器复验](../../web/scripts/README.md#浏览器版本与交付复验)对比同一组场景。维护依赖时在 `web/` 用 `pnpm view playwright version` 核对稳定版，结合兼容性结果评估升级。采用新版时精确锁定依赖，按 `node_modules/playwright-core/browsers.json` 核对修订号，在目标平台用 `pnpm exec playwright install --dry-run chromium` 核对安装包，同步[运行包与 Runner](../../server/deploy/gitlab/README.md#playwright-runtime)、沙箱校验和合同测试，再验证本地两个浏览器。系统 Chrome 更新不改变 CI 版本。
+
+`ci-playwright-runtime.mjs` 只接受三个固定 ZIP 的精确长度与 SHA-256，普通 job 只读取同项目 GitLab Generic Package 中的 `runtime.tar` 并再次校验内层 ZIP；仅当该 package 返回 404 时，protected main 的 push 或手动 full 的 `prepare` job 才能消费一次已由运维 owner 在 CI 外下载、校验并通过受信 SSH 放入精确私有目录的 Runner 本地冷种子。
 
 脚本再次检查当前 uid、真实目录/普通文件、`0700/0600`、精确 inventory、长度和 SHA-256，随后上传 package、读回同一内容，并只删除已完整接受的种子；缺失或歧义不回退到 Runner 公网下载。
 
@@ -316,7 +336,7 @@ pre-push hook 在连接后按真实 stdin 重算回执身份与检查清单，�
 
 普通新 remote ref 的聚合范围固定为 `empty-tree..HEAD`，仍实际进入 affected / DB guard，不能消费 `server-ci` 回执。
 
-定向检查由 affected 在同一计划中选择：复用现有 fast Node 分组，仅运行受影响的 fast 测试、改动或同名 `web/src/**` 测试；前端源码或 Vite 配置变化时补 DEV 隔离合同。工作台的非测试 `.jsx` 或 `.mjs` 源码变更时，开发选测和推送前检查都校验静态 Mermaid 图。CI 指引变更还会列出门禁页面、规则和版本中心的浏览器复验场景。CI 实现、分组、门禁入口或 Runner 配置变化时补 GitLab / Job 说明合同。即使开发期计划升级为 full，短检查清单也保留。
+定向检查由 affected 在同一计划中选择：复用现有 fast Node 分组，仅运行受影响的 fast 测试、改动或同名 `web/src/**` 测试；前端源码或 Vite 配置变化时补 DEV 隔离合同。控制台的非测试 `.jsx` 或 `.mjs` 源码变更时，开发选测和推送前检查都校验静态 Mermaid 图。CI 指引变更还会列出门禁页面、规则和版本中心的浏览器复验场景。CI 实现、分组、门禁入口或 Runner 配置变化时补 GitLab / Job 说明合同。即使开发期计划升级为 full，短检查清单也保留。
 
 此入口不执行数据库、浏览器、发布或资源敏感分组，不扩大到全部 Web 测试、构建或业务浏览器。检查最多 4 个文件并发，macOS 仍由原生保护固定为单并发；整批截止时间按每个选中文件 2 秒计算，最短 120 秒、最长 300 秒。超时中止本次检查进程组并失败，不自动重试或放行。缺 summary、零执行、失败、skip 或前后源码 / 环境 / 远端范围漂移均不签发回执。清单、并发和截止时间绑定计划、签名与 gate-tree 合同，旧合同回执不能覆盖新增检查。
 
@@ -330,7 +350,7 @@ pre-push hook 在连接后按真实 stdin 重算回执身份与检查清单，�
 
 GitLab `CI Gate` 成功并确认 GitHub main 镜像到同一 SHA 后，GPT 才按目标提交范围做事后审查；有效 finding 回到仓库形成新候选。显式本地 `--full` 仍可用于独立诊断，非标准目标继续保守执行本地计划。只有影响生产正确性、安全、数据完整性、权限或可恢复发布的缺陷才允许改候选并重新进入 affected。
 
-fixture、mock、选择器、测试文案、开发工作台或证据展示问题若不使生产结论失效，记录为后续事项，不扩展当前 QA 或重新跑全套。真实 CI / 目标阻塞只报告精确阻塞、清理状态和回滚点，不再新造一层门禁。
+fixture、mock、选择器、测试文案、研发控制台或证据展示问题若不使生产结论失效，记录为后续事项，不扩展当前 QA 或重新跑全套。真实 CI / 目标阻塞只报告精确阻塞、清理状态和回滚点，不再新造一层门禁。
 
 普通 main push 按真实文件路径选择验证范围，不依赖提交消息。路径规则由 `ci-plan.mjs` 的 `CI_FULL_CHANGE_PATTERNS` 与 workflow 同步测试守住；plan 再从 Git 范围独立复核，包含文件类型变化和改名两端。`CI Gate` 按入口依赖文档 Job、MR Job 或完整汇总。文档和 MR 必须读回对应 Job 成功后写入 `output/ci/checks/` 的本次流水线、SHA 和计划摘要；缺失或不匹配就失败。
 
@@ -347,9 +367,9 @@ fixture、mock、选择器、测试文案、开发工作台或证据展示问题
 
 历史密钥扫描和路径计划使用不同范围。受保护 main 的普通 push、文档 push 与手动 full 都从[已审计的固定检查点](ci-history-scan.mjs)扫描到本次 SHA；前一条流水线失败或被取消时，中间提交仍在扫描范围内。MR 使用可信 diff base。扫描只读取 Git 对象与基线的 `.gitleaks.toml`、`.gitleaksignore`，不接受候选的忽略文件或行内放行；`trust.json` 记录扫描范围、规则对象和工具版本，完整汇总按 Git 对象重新核对。推进检查点前，需用同样的 Gitleaks 版本与规则对新检查点的完整可达历史做脱敏扫描并保留成功证据。
 
-文档 Job 只从 pnpm store 的只读缓存安装锁定依赖，用于客户文档的 Mermaid / DOM 语法检查；不执行 Web 构建或浏览器，不需要 Docker、Atlas 和 Chromium。涉及接口生成同步时还需要 Go。MR 文档计划同样显式声明该依赖。生成数据字典仍走 full，因为其零漂移检查需要 Go 生成器。
+文档 Job 按计划安装锁定的 Web 依赖。含图文档另用受控 Chromium 运行图形回归，不执行 Web 构建，也不需要 Docker 和 Atlas。涉及接口生成同步时还需要 Go。MR 文档计划同样显式声明该依赖。生成数据字典仍走 full，因为其零漂移检查需要 Go 生成器。
 
-工作台只提供 GitLab 外链。发布命令与显式追踪命令共用[提交证据判定](../deploy/gitlab-ci-evidence.mjs)，按 `ci-quality-shard.mjs` 登记的全部作业和同名作业最后一次结果核对。只有文档检查通过、不同提交或缺少必需作业均不能授权发布。
+控制台只提供 GitLab 外链。发布命令与显式追踪命令共用[提交证据判定](../deploy/gitlab-ci-evidence.mjs)，按 `ci-quality-shard.mjs` 登记的全部作业和同名作业最后一次结果核对。只有文档检查通过、不同提交或缺少必需作业均不能授权发布。
 
 需要发布已经推送的纯文档 SHA 时，在 GitLab **Build → Pipelines → New pipeline** 选择 `main`，添加变量 `QA_MODE=full`；确认所选 main SHA 与目标一致后运行，等待完整 `CI Gate` 上传证据，再进入既有发布入口。
 
@@ -359,9 +379,9 @@ GitLab Runner 工具链读取 `.n-node-version`、`web/package.json#packageManag
 
 `.gitlab-ci.yml` 的唯一 cache writer 是 `prepare`；它在下载或写入 cache 前先核对 Chromium sandbox 清理 helper 的 root 身份、mode 和当前 job 的精确无交互 sudo policy。
 
-六条 Node 内部 lane、Node fan-in 与 Web 分片只从同一 pnpm store 离线安装精确锁定的 Web 依赖，不写 cache；四条 resource 内部 lane 不消费该缓存。
+六条 Node 内部 lane、Node fan-in、Web 分片、Server test/build 和 Browser lane 均从各自恢复的 pnpm store [限流安装锁定依赖](#运行缓存与依赖安装)。四条 resource 内部 lane 不消费该缓存。
 
-Server test/build 只消费 Playwright ZIP，不恢复未使用的 pnpm store；Browser lane 同时消费 pnpm store 与同 key 的 Playwright ZIP。其他 Server/PostgreSQL 分片与 aggregate 不重复下载、解压无用缓存。
+Web checks、Server test/build 和 Browser lane 还消费 Playwright ZIP。其他 Server/PostgreSQL 分片与 aggregate 不重复下载、解压无用缓存。
 
 Go 运行与包编译并发由 workflow 统一限制为 4；govulncheck 保留完整符号分析与独立堆预算。Browser lane 只读消费 `quality_web_build` 的同一 digest；动态 PostgreSQL 端口、job 唯一 Chromium sandbox、浏览器锁与输出目录都按 pipeline/job/lane 隔离。
 
@@ -381,7 +401,7 @@ GitLab 发布、部署和回滚统一核验现行七项制品。安装缓存复�
 
 ### 只读编排检查 / Business Map Check
 
-在仓库根使用 [business-map.mjs](business-map.mjs) 查[节点编排依据](../../docs/architecture/业务节点驱动规范.md#map-composition)。脚本与[建模工作台](../../docs/engineering/研发效能工作台设计.md#business-model-composition)共用参考片段、节点、端口和规则引用。Codex 读取结构化结果并在已有会话里用业务语言解释差异和依据。桌面场景 `dev-business-modeling` 核对生产与采购切换、原上下文返回、采购异常、接口和配置依据、刷新草稿及窄栏布局。
+在仓库根使用 [business-map.mjs](business-map.mjs) 查[节点编排依据](../../docs/architecture/业务节点驱动规范.md#map-composition)。脚本与[建模工作台](../../docs/engineering/研发效能工作台设计.md#business-model-composition)共用节点、端口和规则引用。脚本可只读比较候选路径。桌面场景 `dev-business-modeling` 检查生产交接、连线图例与版本依据。
 
 ```bash
 node scripts/qa/business-map.mjs --rules
@@ -400,7 +420,7 @@ node scripts/qa/business-map.mjs --compare production_to_inventory action:wip_ba
 
 ### 业务链定向规则检查 / Chain Rule Checks
 
-定向规则检查复用工作台步骤关联和唯一关键规则目录，适用于当前所有已登记链路。
+定向规则检查复用控制台步骤关联和唯一关键规则目录，适用于当前所有已登记链路。
 
 ```bash
 # 只读选测计划
@@ -424,7 +444,7 @@ node scripts/qa/transaction-browser-isolated.mjs --run --purchase-chain --out ou
 
 该范围以正式 API 准备模拟主数据和采购草稿，由采购、老板、仓库、品质、财务五个真实岗位的浏览器完成保存、提交、审批、清点收货、逐行 IQC、入库、应付草稿与过账。记录同一来源订单、收货单、批次和应付的数据库读回，覆盖质检不入账、审批不写事实、应付草稿与过账分离、权限拒绝、响应丢失恢复和幂等重放。该命令验证桌面端，手机端另行核验。
 
-入库首次确认的响应丢失使用同批独立模拟单。仓库浏览器重新打开原单后核对过账，隔离 PostgreSQL 核对该批库存数量为 10，并且只有一笔关联原单的入库流水。工作台从批次清单登记的 `purchase-inbound-recovery.json` 读取逐步预期、实际和匹配请求日志。
+入库首次确认的响应丢失使用同批独立模拟单。仓库浏览器重新打开原单后核对过账，隔离 PostgreSQL 核对该批库存数量为 10，并且只有一笔关联原单的入库流水。控制台从批次清单登记的 `purchase-inbound-recovery.json` 读取逐步预期、实际和匹配请求日志。
 
 来源权限场景复用上述隔离批次：验证仓库、品质返回保留来源与数量但无采购价格；通过正式角色设置接口临时收回品质的收货读取和财务的退货读取，核对窗口关闭、动作隐藏、缺权提示、后端拒绝且事实不变，并恢复原权限、验证重新打开无残值。权限设置只作用于该一次性数据库，截图与逐请求记录随采购链报告保存。
 
@@ -434,7 +454,7 @@ node scripts/qa/transaction-browser-isolated.mjs --run --purchase-chain --out ou
 
 `purchase-branch-browser.mjs` 在同批独立来源上验证人工单驳回、已批用料生成的采购单直接收货、复检纠正、拒收退厂与补换。退货与冲正、入库调整与应付差额按原入库批次核对库存和未结余额。核对每个分支的岗位、请求、截图与读回。补换实点和生成待检共用一次请求。按分支步骤分别计数，不把独立单据串成同一笔交易。
 
-工作台批次同时包含主采购链、采购过账纠正、首次来料不合格处置三个链路的逐步结果；`source-permission-checklist.md` 由本轮浏览器结果生成，列出四条入口的菜单位置、前置条件和通过项。截图、原始请求读回与清单均进入批次 SHA-256 清单，可通过“业务链路实测”下载。任一路径缺少撤权、拒绝、恢复、成功请求或数据库草稿读回时拒绝发布通过证据。
+控制台批次同时包含主采购链、采购过账纠正、首次来料不合格处置三个链路的逐步结果；`source-permission-checklist.md` 由本轮浏览器结果生成，列出四条入口的菜单位置、前置条件和通过项。截图、原始请求读回与清单均进入批次 SHA-256 清单，可通过“业务链路实测”下载。任一路径缺少撤权、拒绝、恢复、成功请求或数据库草稿读回时拒绝发布通过证据。
 
 来源查询与权限刷新引起的桌面待办角标取消复用请求协调器，浏览器证据逐请求核对只读方法、请求标识和取消生命周期；写入中断、无对应取消记录及真实网络错误仍判失败。
 
@@ -442,7 +462,7 @@ node scripts/qa/transaction-browser-isolated.mjs --run --purchase-chain --out ou
 
 链路实测报告在开发服务中通过 Vite 按需加载当前定义及其依赖；修改来源合同后重新读取报告即可比较最新定义，不使用服务启动时的旧模块缓存，也不改写历史执行结果。当前定义读取失败时报告接口明确失败。
 
-数据库执行复用 `disposable-database-runner.mjs` 的 `purchase-chain-postgres` 工作流，仅允许 `ci` 一次性数据库；从采购链规则目录选取精确 PostgreSQL 用例，父测试缺失、失败、跳过、零执行及源码漂移均拒绝。原始日志和 lifecycle 写入既有 `output/dev-workbench/database/`，工作台显示“采购链定向”，未执行用例保持缺失；完整 `critical-postgres` 门禁仍独立保留。
+数据库执行复用 `disposable-database-runner.mjs` 的 `purchase-chain-postgres` 工作流，仅允许 `ci` 一次性数据库；从采购链规则目录选取精确 PostgreSQL 用例，父测试缺失、失败、跳过、零执行及源码漂移均拒绝。原始日志和 lifecycle 写入既有 `output/dev-workbench/database/`，控制台显示“采购链定向”，未执行用例保持缺失；完整 `critical-postgres` 门禁仍独立保留。
 
 浏览器、PostgreSQL、日志关联与资源清理全部通过后，自动将冻结的步骤、原始日志、4K 截图与 SHA-256 清单发布到既有 `output/qa/business-chain-audit/purchase-e2e-<run>/`。报告逐步保留未执行分支，不把主路径通过扩大成所有采购分支或客户验收。若只需重新投影已通过且未改动的原始批次，可用 `node scripts/qa/purchase-chain-evidence.mjs --from output/qa/purchase-chain-e2e/<run>`；同名批次不可覆盖，失败或清理不完整时拒绝发布。
 
@@ -454,7 +474,7 @@ node scripts/qa/transaction-browser-isolated.mjs --run --purchase-chain --out ou
 node scripts/qa/transaction-browser-isolated.mjs --run --fulfillment-chains --out output/qa/fulfillment-chains/<run>
 ```
 
-两张合成订单各 2 件，分别走正常生产、皮套不合格后本厂原岗位整批返工；每单连续关联接单、BOM、工程需料生成采购、来料质检入库、裁片委外、车缝、手工、成品入库与三道检验、包装、财务放行、实际出货及应收、材料应付、加工应付三笔结清。所有业务写入经真实岗位 API，SQL 只读核对来源、数量、库存流水与核销；桌面浏览器核对订单、生产、出货、应收和异常终态，不等同逐按钮全程浏览器验收。提前生成应收、质检与库存分离、任务与过账分离、返工原证据保留、执行与核销重放均有显式断言。准备器创建的独立采购草稿不计入案例来源。
+两张合成订单各 2 件，分别走正常生产、皮套不合格后本厂原岗位整批返工；每单连续关联接单、BOM、工程需料生成采购、来料质检入库、裁片委外、车缝、手工、成品入库与成品检验、抽检、包装、财务放行、实际出货及应收、材料应付、加工应付三笔结清。所有业务写入经真实岗位 API，SQL 只读核对来源、数量、库存流水与核销；桌面浏览器核对订单、生产、出货、应收和异常终态，不等同逐按钮全程浏览器验收。提前生成应收、质检与库存分离、任务与过账分离、返工原证据保留、执行与核销重放均有显式断言。准备器创建的独立采购草稿不计入案例来源。
 
 运行器沿用源码快照、专属数据库与存储、认证代理、PostgreSQL 与日志 / Trace 门禁、8 分钟场景和 15 分钟整轮上限及资源清理。全部通过后，将中文 `report.md`、冻结业务链、逐请求和数据库读回、原始测试事件、4K 终态截图及 SHA-256 清单写入现有 `output/qa/business-chain-audit/fulfillment-e2e-<run>/`，由“业务链路实测”按批次查看。清理失败、证据摘要不符、零执行或跳过不得发布成功报告；同名批次不可覆盖。
 
@@ -486,7 +506,7 @@ node scripts/qa/transaction-browser-isolated.mjs --run --production-cycle --out 
 
 `--production-cycle` 通过正式接口准备模拟销售来源、工程用料、采购单和加工合同。仓库与品质办理首批来料后，PMC 在页面创建并发布唯一一张 100 个的生产单。采购、仓库和 PMC 分别验证预计交期、可见缺口与计划改量。随后通过页面办理本厂领料、委外发料、实点、工序和质检、余料退仓、收仓、按量返工、未收仓批复检不合格、业务提案、老板审批、生产执行和分批包装。同一岗位连续办理同一批次时，直接在工序窗口接续开工和完工，逐次核对请求与批次。切换岗位或批次后重新进入。库存台账、原批和补制批的可发量分别读回。领料后 PMC 提交余量变更，生产经理批准后由仓库按新版本复查。直接改写已投入数量须被拒绝。已收仓返工由生产登记，仓库核对原仓原批后库存不变，生产确认才扣回一次。少收一件应在页面阻断。辅布按每条一米的定长条核算，外发主布按码核算。
 
-检查 `lifecycle.json` 中的批次、冻结源码、请求、数据库检查和回收结果。`browser/production-cycle/report.json` 的 `steps` 逐项记录岗位、关联对象、请求编号、库存和同目录截图。`sequence` 记录实际发生顺序，`rows` 保留用例关联行。按 `operations` 的岗位、请求编号、方法、结果和批次动作核对实际办理。报告与截图分别用 `cycleDigest` 和 `imageDigest` 校验。通过本机工作台服务执行方案时，`proposalId` 绑定选定的方案摘要。CLI 独立运行不回填工作台方案。预约和任务完成都不能代替过账。失败后重跑须完整新建一次性环境，不能拼接前次单号或截图。范围到查货包装，不包含发货和收付款。
+检查 `lifecycle.json` 中的批次、冻结源码、请求、数据库检查和回收结果。`browser/production-cycle/report.json` 的 `steps` 逐项记录岗位、关联对象、请求编号、库存和同目录截图。`sequence` 记录实际发生顺序，`rows` 保留用例关联行。按 `operations` 的岗位、请求编号、方法、结果和批次动作核对实际办理。报告与截图分别用 `cycleDigest` 和 `imageDigest` 校验。通过本机控制台服务执行方案时，`proposalId` 绑定选定的方案摘要。CLI 独立运行不回填控制台方案。预约和任务完成都不能代替过账。失败后重跑须完整新建一次性环境，不能拼接前次单号或截图。范围到查货包装，不包含发货和收付款。
 
 <a id="production-material-readback"></a>
 
@@ -500,7 +520,7 @@ node scripts/qa/transaction-browser-isolated.mjs --run --production-cycle --prod
 
 用例复用 100 只毛绒熊的生产单与采购准备。仓库领出原有辅布 80 条后，待领 30 条。正式确认补料 20 条入库后，从同一 ERP 生产单和地图分别读取可领 20 条、还缺 10 条，并核对收货行、库存批次和入库流水编号。验证原生产单跳转以及 PMC 无仓库读权时的待核对提示。该批次范围标记为 `production-material-readback`，截图和读回结果随 `browser/production-cycle/report.json` 保存。
 
-已有该范围的专项回执时，可导入工作台现有业务链证据目录。入口校验生命周期、报告与各步截图摘要，再登记同单三步、拒绝码及归档缺口。导入只读取已有证据。
+已有该范围的专项回执时，可导入控制台现有业务链证据目录。入口校验生命周期、报告与各步截图摘要，再登记同单三步、拒绝码及归档缺口。导入只读取已有证据。
 
 ```bash
 node scripts/qa/production-material-readback-evidence.mjs output/qa/production-material-readback/<run>
@@ -597,7 +617,7 @@ node scripts/qa/incoming-quality-handoff-evidence.mjs output/qa/incoming-quality
 
 ### 生产、出货和收付款
 
-生产与出货另以独立 SKU 验证 PMC 创建发布、仓库委外发料、裁片回仓及检验、车缝及皮套检验、手工完工、仓库正式成品入库、成品 / 针检 / 抽检、业务确认包材、仓库包装、出货财务审批、实际出货和撤销恢复。正式入库后依次核对待检、待包装和可发货数量；待检时移交包装必须被拒绝，工序与质检重放不得重复扣料或入库，财务放行不得提前出库。
+生产与出货另以独立 SKU 验证 PMC 创建发布、仓库委外发料、裁片回仓及检验、车缝及皮套检验、手工完工、仓库正式成品入库、成品 / 抽检、业务确认包材、仓库包装、出货财务审批、实际出货和撤销恢复。正式入库后依次核对待检、待包装和可发货数量；待检时移交包装必须被拒绝，工序与质检重放不得重复扣料或入库，财务放行不得提前出库。
 
 生产计划统一由电脑编制和发布；手机场景先核对任务中没有跨单据新建生产计划入口，再使用该计划完成现场工序与质检。报告明确计划准备端和后续工序实际办理端。
 
@@ -668,9 +688,9 @@ Chromium 整页切换可能不发送网络终止事件，此时还必须收到�
 
   DEV 接口分别通过固定 GET `/__dev/api/qa/coverage` 和 `/__dev/api/qa/coverage/snapshot` 读取当前工作区与隔离报告。本机受控服务只接受固定 `collect + idempotencyKey`，拒绝调用方命令、参数、路径、环境变量、profile 和 query。
 
-  访问沿用开发工作台网络及运维身份边界。工作台只跟踪已有采集编号，终态重新读取报告，不签发采集会话。
+  访问沿用研发控制台网络及运维身份边界。控制台只跟踪已有采集编号，终态重新读取报告，不签发采集会话。
 
-### 工作台操作身份与并发控制
+### 控制台操作身份与并发控制
 
 - 覆盖基线操作状态固定留在私有 ignored 目录 `output/dev-workbench/coverage-operations/**`；开发测试固定动作状态留在 `output/dev-workbench/testing-operations/**`。两者只公开脱敏阶段投影，不保存或返回 stdout、stderr、PID、命令、幂等 key、环境变量或凭据。
 
@@ -679,7 +699,7 @@ Chromium 整页切换可能不发送网络终止事件，此时还必须收到�
 
   公开 operation 不返回底层目标 / apply / 维护确认值、PID、命令、DSN 或真实路径；CLI 与页面执行器只允许登记共享开发库，使用幂等索引和跨进程排他锁，同一计划只 apply 一次，并在 apply 前重新验证准备阶段的备份文件身份。
 
-  进程中断或提交结果不明确时先读回而不自动重试；非交互 prepare 的 exit 0 只表示 `ready / writes=0`，execute 读回通过才表示迁移完成。
+  进程中断或提交结果不明确时先读回而不自动重试；常规变更由 `make migrate` 自动继续，风险变更先审查。单独 prepare 的 exit 0 只表示 `ready / writes=0`，迁移和运行读回通过才表示完成。
 
 ### 覆盖基线的采集与计数
 
@@ -707,6 +727,7 @@ Web 原生覆盖基线与 `pnpm test` 共用[源码测试入口](../../web/scrip
 
   `engineering_material` 与共享 `unit_quantity` 的领域改动选择现有 critical PostgreSQL gate；`TestSourceDocumentPostgresEngineeringMaterial*` 不计入无数据库 baseline，通过真实数据库的执行日志独立证明。
 - 字段联动报告只能由顶层 `erp-field-linkage.mjs` runner 生成，底层 builder 要求 runner 传入完整 repository identity，不是手工入口。裸 `--go-coverprofile` / `--web-coverage` 参数没有 repository identity，聚合器只能将其作为 `stale` 诊断；要记为当前代码证据，必须提供携带当前仓库指纹的 `--artifact` JSON。
+- 隔离验证将临时依赖、解压目录与正式回执分开。正常、失败或取消退出时，按本次创建清单清理可重建项，核对已释放并保留未完成原因。历史副本先核对身份、锁文件、使用进程、引用及回滚用途。保留原件、活跃运行包、回滚所需文件、凭据、审计和恢复证据。不得整批删除 `output/` 或按日期清空。
 - `output-retention-preview.mjs` 只扫描登记的 managed roots，按每组最近数量、最近 passed / failed / not_proven、显式 SHA 与 operation 引用给出 `keep / review_delete`；5GiB 是复核预算，不是自动删除阈值。未登记目录、符号链接和无效 metadata 均不得成为删除授权。
 - 脚本不得把真实密码、token、完整 DSN、URL userinfo、原始客户文件内容或未脱敏输出写入仓库。
 - 调整 QA 脚本后，至少运行对应 `node --check` / `node --test` 和 shell 语法检查；开发期按影响面运行专题命令，不因 QA 编排自身变化机械重跑 lifecycle。
@@ -715,7 +736,7 @@ Web 原生覆盖基线与 `pnpm test` 共用[源码测试入口](../../web/scrip
 
 接口改动复用 `gen-public-contracts.mjs` 的生成、`--check`、只读 `--review` / `--staged` 比较与 `--verify-examples` 执行入口。`pre-commit` 只检查精确暂存快照；fast / affected 另运行登记样例的真实服务夹具，拒绝零执行、失败和跳过。
 
-工作台从同一链路读取差异、暂存文件和源码身份绑定的原始回执，未登记或历史结果不补成当前通过。维护步骤、命令与证明范围集中见[接口差异与执行证据](../../docs/engineering/跨层公共契约与生成规范.md#接口差异与执行证据--rpc-review)。
+控制台从同一链路读取差异、暂存文件和源码身份绑定的原始回执，未登记或历史结果不补成当前通过。维护步骤、命令与证明范围集中见[接口差异与执行证据](../../docs/engineering/跨层公共契约与生成规范.md#接口差异与执行证据--rpc-review)。
 
 ## 模拟系统接入验证 / Integration Consumers
 
@@ -743,9 +764,9 @@ node ../scripts/qa/verify-go-test-json.mjs \
   --require-prefix TestSourceDocumentPostgresIntegration
 ```
 
-CLI 的 `critical-postgres` 运行还会在仓库根的既有 `output/dev-workbench/database/` 保留原始 Go JSON 与同名生命周期回执；从 `server/` 调用的正式门禁使用相同落点，源码身份也取当前脚本所属仓库。回执绑定报告 digest、运行前后源码身份、完成时间及清理结果；工作台从这份原始证据投影场景结果。
+CLI 的 `critical-postgres` 运行还会在仓库根的既有 `output/dev-workbench/database/` 保留原始 Go JSON 与同名生命周期回执；从 `server/` 调用的正式门禁使用相同落点，源码身份也取当前脚本所属仓库。回执绑定报告 digest、运行前后源码身份、完成时间及清理结果；控制台从这份原始证据投影场景结果。
 
-运行中工作区变化时只作为历史证据，不能补成当前通过。`--out` 可额外指定相对调用目录的生命周期回执位置，不改变工作台读取的 canonical 证据。
+运行中工作区变化时只作为历史证据，不能补成当前通过。`--out` 可额外指定相对调用目录的生命周期回执位置，不改变控制台读取的 canonical 证据。
 
 该家族已由 `critical-postgres-tests.sh` 的 `TestSourceDocumentPostgres` 范围覆盖，无需新增独立 gate、接入台账、后台任务或执行入口。普通无数据库 `go test` 的 skip 不构成接入通过；专项结果只覆盖报告内的消费者与代码，不能补成全部 RPC、合作方身份、真实第三方联调或客户验收通过。页面只关联正式合同及既有门禁，不导入手工绿色状态。
 
@@ -767,11 +788,11 @@ CLI 的 `critical-postgres` 运行还会在仓库根的既有 `output/dev-workbe
 
 修改销售导出实现、导出公共预算、工程数据配方、混合负载、规模或资源生命周期时，`affected` 同时选中压力断言与规则目录测试，并提示在规则通过后按预算运行隔离短档；不会自动启动容量档。
 
-正式测试策略、关键规则目录或工作台证据入口变化时，选择策略解析、规则与证据合同测试，并提示运行 `dev-growth-correctness-evidence`，验证“测试指引 → 增长验证”及“代码与规则 → 关键规则”的实际入口；单纯修改说明或展示不要求重跑压测。
+正式测试策略、关键规则目录或控制台证据入口变化时，选择策略解析、规则与证据合同测试，并提示运行 `dev-growth-correctness-evidence`，验证“测试指引 → 增长验证”及“代码与规则 → 关键规则”的实际入口；单纯修改说明或展示不要求重跑压测。
 
 ### 可扩展性、可伸缩性、并发与事务 / Growth Validation
 
-功能可扩展性与数据可伸缩性的定向检查沿用现有入口。工作台的「专项命令」打开本文的[常用入口](#常用入口)。以下命令用于本地检查共享动作增长、压力断言和规则登记。数据库规则由隔离 PostgreSQL 门禁验证。
+功能可扩展性与数据可伸缩性的定向检查沿用现有入口。控制台的「专项命令」打开本文的[常用入口](#常用入口)。以下命令用于本地检查共享动作增长、压力断言和规则登记。数据库规则由隔离 PostgreSQL 门禁验证。
 
 ```bash
 node --test web/src/erp/components/business-list/BusinessSelectionActionBar.test.mjs web/src/erp/components/business-list/BusinessSelectionDiscovery.behavior.test.mjs scripts/qa/business-rule-catalog.test.mjs scripts/qa/pressure-engineering-scenario.test.mjs
@@ -781,13 +802,13 @@ node --test web/src/erp/components/business-list/BusinessSelectionActionBar.test
 
 岗位账号和 Core 初始化与后端使用同一本轮隔离配置，目标库仍由 lifecycle 的 loopback、库名与 run ID 检查绑定。
 
-工作台提供同一入口：**改动验证 → 压力测试**（`/__dev/testing?view=pressure`）。先运行短档回归，代码稳定后按需要运行 10 分钟容量档；运行阶段、报告选择、阶段吞吐、单次 API 延迟、完整业务流程、竞争与重放、数据库对账、恢复和清理在同一页查看。“使用说明”直达本节。
+控制台提供同一入口：**改动验证 → 压力测试**（`/__dev/testing?view=pressure`）。先运行短档回归，代码稳定后按需要运行 10 分钟容量档；运行阶段、报告选择、阶段吞吐、单次 API 延迟、完整业务流程、竞争与重放、数据库对账、恢复和清理在同一页查看。“使用说明”直达本节。
 
-报告选择保存在 `report` query；“重新读取报告”只读证据，切换页面或刷新不会重复启动任务。需要重启开发服务加载新的服务端插件；运维身份继续使用工作台既有认证合同。
+报告选择保存在 `report` query；“重新读取报告”只读证据，切换页面或刷新不会重复启动任务。需要重启开发服务加载新的服务端插件；运维身份继续使用控制台既有认证合同。
 
 浏览器固定动作仅为 `pressure-quick / pressure-capacity + idempotencyKey + dataScale`，`dataScale` 只接受 `baseline / growth / volume`；同一幂等请求不能更换规模，不传目标、路径或环境变量。
 
-两档共用已有 QA 锁，与开发门禁、覆盖采集、full / strict 互斥；工作台报告固定写入 `output/qa/pressure/workbench-<operation>/`。阶段进度通过同目录 `progress.json` 原子发布，按完成阶段计数，不代表剩余时间。CLI 的同合同报告也可在页面选择；合同损坏、符号链接或超限文件被拒绝，原始文件保留。
+两档共用已有 QA 锁，与开发门禁、覆盖采集、full / strict 互斥；控制台报告固定写入 `output/qa/pressure/workbench-<operation>/`。阶段进度通过同目录 `progress.json` 原子发布，按完成阶段计数，不代表剩余时间。CLI 的同合同报告也可在页面选择；合同损坏、符号链接或超限文件被拒绝，原始文件保留。
 
 公开投影只携带允许的指标、判定和摘要，不输出凭据、私有路径或原始诊断。
 
@@ -820,9 +841,9 @@ node scripts/qa/pressure-isolated-lifecycle.mjs --run --profile capacity --data-
 | `growth` 增长 | 100 | 15,000 | 6,000 | 1,000 |
 | `volume` 高量 | 500 | 50,000 | 20,000 | 1,000 |
 
-历史订单约三分之一为复杂单，订单日期分布在此前约两年；20% 未提交、20% 待老板审批、20% 待财务审批、40% 审批完成并生成采购单。审批时间由正式 API 产生，不伪造历史审批日志。工作台同时显示历史背景与当轮订单池的实际数量、普通/复杂构成、订单明细、预计用料来源、查询数据的计划下限/实际数量和业务负载前数据库占用。附件数量保持固定，本次不验证大文件上传或对象存储容量。
+历史订单约三分之一为复杂单，订单日期分布在此前约两年；20% 未提交、20% 待老板审批、20% 待财务审批、40% 审批完成并生成采购单。审批时间由正式 API 产生，不伪造历史审批日志。控制台同时显示历史背景与当轮订单池的实际数量、普通/复杂构成、订单明细、预计用料来源、查询数据的计划下限/实际数量和业务负载前数据库占用。附件数量保持固定，本次不验证大文件上传或对象存储容量。
 
-销售订单列表按公共分页上限（当前 500 行）循环读取，翻页计数独立于混合操作序号；按造数输入中的日期和订单 ID 计算完整预期，逐页核对筛选范围、总数、limit/offset、精确行集合、排序、单号与明细数。每阶段每页至少 5 个成功样本，整页和末页分别使用既有 p95/p99 门限并记录有界直方图。工作台展示主段两类页面的成功/失败数与延迟；缺少该字段的历史报告不作为满页证据。
+销售订单列表按公共分页上限（当前 500 行）循环读取，翻页计数独立于混合操作序号；按造数输入中的日期和订单 ID 计算完整预期，逐页核对筛选范围、总数、limit/offset、精确行集合、排序、单号与明细数。每阶段每页至少 5 个成功样本，整页和末页分别使用既有 p95/p99 门限并记录有界直方图。控制台展示主段两类页面的成功/失败数与延迟；缺少该字段的历史报告不作为满页证据。
 
 `capacity + volume` 实际构造 762 张订单，覆盖 500 行整页与 262 行末页；`quick + volume` 为 542 张，适合先验场景。基础与增长规模不足一整页，只证明其实际返回范围。此链路使用稳定的订单日期排序，写负载为工程审批及采购生成，覆盖并发读取期间业务办理；不证明订单新增/删除导致结果集移动时的跨请求快照，也不代表其他列表或浏览器渲染 500 行的容量。
 
@@ -832,7 +853,7 @@ node scripts/qa/pressure-isolated-lifecycle.mjs --run --profile capacity --data-
 
 工程数据库对账按当轮订单 ID 集合限定审批和采购结果；同时对集合之外的销售单/明细、用料需求/冻结来源/明细、采购单/明细以及库存、生产、财务和收货记录进行完整行内容摘要，检测历史修改、删除与意外新增。仅当本轮数量与业务断言正确、背景摘要不变时通过。数据库统计更新在计时前完成，造数、统计更新与最终摘要开销不计入业务延迟。模拟数据与压力负载仍只存在本轮一次性隔离环境。
 
-Docker 默认地址池耗尽时，可在核对宿主机路由及 Docker 网络无冲突后，通过服务端环境 `PRESSURE_NETWORK_SUBNET` 指定一个对齐的私有 IPv4 `/28` 专属网段。该配置只用于本轮 Compose 网络，不修改 Docker 全局地址池或已有网络；生命周期结束后连同本轮容器、卷一并清理并读回。工作台运行时由开发服务进程继承该配置，浏览器不能提交网段。
+Docker 默认地址池耗尽时，可在核对宿主机路由及 Docker 网络无冲突后，通过服务端环境 `PRESSURE_NETWORK_SUBNET` 指定一个对齐的私有 IPv4 `/28` 专属网段。该配置只用于本轮 Compose 网络，不修改 Docker 全局地址池或已有网络；生命周期结束后连同本轮容器、卷一并清理并读回。控制台运行时由开发服务进程继承该配置，浏览器不能提交网段。
 
 需要拆分执行时，配置入口 `capacity-customer-config.mjs` 还要求 `CAPACITY_CONFIG_EXPECTED_MIGRATION`，读压力入口要求 `--commit / --migration`，都必须来自本轮实际后端。常规复跑使用上述生命周期入口，由它绑定源码快照、迁移及目标身份并传入各阶段。
 
@@ -897,15 +918,15 @@ bash scripts/qa/affected.sh --file web/src/erp/utils/dateRange.mjs --run
 
 选择器优先复用同名 `*.test.mjs`；普通业务页面、共享布局和样式会提示补定向 `STYLE_L1_SCENARIOS`。
 
-普通 Markdown 保留文档清单、链接、阅读入口与相关 Skill 检查，可以直接用 Node 执行。项目 `.agents/skills/<name>/SKILL.md` 也是[工作台执行指引](../../.agents/skills/README.md#skill-execution-guides)的输入；即使只改该文件，也选 `web/src/dev-workbench/config/devProjectSkills.test.mjs` 核对分支、停止、回接与正常终点。仅改引用说明不触发该路线回归。完整 checkout 的 `affected` 按[输入清单](lib/customer-role-handbook.mjs)中的文档、角色配置、RBAC 与 Web 依赖选择客户岗位手册检查。文档或 MR 流水线按计划为选中的检查安装锁定的 Web 依赖。
+普通 Markdown 保留文档清单、链接、阅读入口与相关 Skill 检查，可以直接用 Node 执行。项目 `.agents/skills/<name>/SKILL.md` 也是[控制台执行指引](../../.agents/skills/README.md#skill-execution-guides)的输入；即使只改该文件，也选 `web/src/dev-workbench/config/devProjectSkills.test.mjs` 核对分支、停止、回接与正常终点。仅改引用说明不触发该路线回归。完整 checkout 的 `affected` 按[输入清单](lib/customer-role-handbook.mjs)中的文档、角色配置、RBAC 与 Web 依赖选择客户岗位手册检查。文档或 MR 流水线按计划为选中的检查安装锁定的 Web 依赖。
 
-DEV 工作台页面没有同名测试时只补 DEV route/production 边界和桌面页面治理合同，`web/dev-server` 普通插件走同名测试与语法检查，migration、交付命令、凭据或安全桥接再追加 operation/security follow-up。正式代码和文档的历史 Phase/P 编号只检查本次 changed files，不由 fast 全仓扫描。
+研发控制台页面没有同名测试时只补 DEV route/production 边界和桌面页面治理合同，`web/dev-server` 普通插件走同名测试与语法检查，migration、交付命令、凭据或安全桥接再追加 operation/security follow-up。正式代码和文档的历史 Phase/P 编号只检查本次 changed files，不由 fast 全仓扫描。
 
-工作台页面按所属功能选择定向浏览器场景。改动牵涉质量菜单时同时检查菜单分组和直接入口，保留该页面原有的压力报告、诊断等专项。共用路由登记与导航仍覆盖全部已登记桌面入口，并按影响选取关联规则场景。
+控制台页面按所属功能选择定向浏览器场景。改动牵涉质量菜单时同时检查菜单分组和直接入口，保留该页面原有的压力报告、诊断等专项。共用路由登记与导航仍覆盖全部已登记桌面入口，并按影响选取关联规则场景。
 
 业务事实 repo/usecase 会升级到本地隔离 PostgreSQL 关键事务门禁；schema/migration 会运行只读守卫、数据层测试和数据字典零漂移检查，但不会自动执行可能改写生成文件的 `make data`；`server/docs/database/**` 与业务语义 catalog 也会直接运行数据字典检查；部署、全局入口、无独立测试的 QA 脚本和未知路径会保守升级到 `full.sh`。
 
-工作中心设计样例及其共享身份、图片、复制和时间展示依赖改动时，`affected` 同时选中工作台边界、样例标识约束与高权限上下文渲染测试，并提示 `dev-ui-design-work-center-explanations`、`dev-ui-design-work-center-reading` 浏览器回归。它们核对首次加载、两端切换、关联清单、示例复制与返回恢复不请求业务数据；不以无权限或页面已加载后的零请求代替完整隔离证据。
+工作中心设计样例及其共享身份、图片、复制和时间展示依赖改动时，`affected` 同时选中控制台边界、样例标识约束与高权限上下文渲染测试，并提示 `dev-ui-design-work-center-explanations`、`dev-ui-design-work-center-reading` 浏览器回归。它们核对首次加载、两端切换、关联清单、示例复制与返回恢复不请求业务数据；不以无权限或页面已加载后的零请求代替完整隔离证据。
 
 ### 门禁选择与完整检查
 
@@ -935,6 +956,12 @@ Runner 的 checkout 保留 `output/cache/gitlab/pnpm-store/`、`output/cache/git
 
 pnpm 继续使用 frozen lockfile 和内容完整性校验，Playwright 继续校验固定文件清单、长度与 SHA-256；缓存缺失或损坏沿用正式补齐路径，不把文件存在当作验证成功。
 
+[GitLab CI 全局变量](../../.gitlab-ci.yml)用 `PNPM_MAX_WORKERS=2` 限制每个 pnpm 安装进程的工作线程池。多个 Job 同时安装时，避免每个进程都按整台虚拟机的 CPU 数量分配线程。Runner 槽位、测试并发与缓存读写权限保持原有设置。升级 pnpm 时，复测同一锁文件的并行离线安装，核对线程数、内存峰值和耗时。
+
+[质量分片安装入口](ci-pnpm-install.sh)使用 Linux `flock` 在同一 Runner 账号下提供两个离线安装名额。安装进程退出即释放名额，等待超过 5 分钟或加锁异常会阻断当前任务。日志中的 `[ci-pnpm]` 记录名额和等待秒数。缓存恢复、prepare 预热、编译和测试不占用安装名额。
+
+名额依靠内核文件锁，空文件保留在 `~/.local/state/plush-toy-erp/pnpm-install/`。文件存在不代表正在使用。排查时用 `lslocks` 核对持有进程，切勿删除锁文件，否则可能让不同任务同时占用同一名额。
+
 缓存使用 Runner 内置 Fastzip 的 `fast` 级别，兼顾打包耗时和存储体积，压缩与解压各限制为 2 路；普通质量链的 pnpm / Playwright 缓存仍由 `prepare` 唯一写入；PDF 下载缓存由已串行的 `publish_release` 唯一写回，定时 monitor 只读取缓存归档，完整历史、测试范围与制品身份不变。
 
 ### CI 变更与提速 / CI Change Safety
@@ -943,7 +970,7 @@ pnpm 继续使用 frozen lockfile 和内容完整性校验，Playwright 继续�
 
 1. **先定位等待。** 记录基准 Pipeline、SHA、Runner、Job 的 `started_at` / `finished_at`、排队、缓存恢复与实际执行耗时。分别报告 GitLab `duration` 和创建至完成的墙钟时间；并行 Job 不能简单相加。按真实依赖及最后完成的领域判断瓶颈，汇总中的 `criticalShard` 标签不能替代 Job 时间线。区分源码变化、缓存命中与资源竞争，不能只用冷热两次总耗时证明编排净收益。
 2. **一次验证一个小改动。** 优先复用现有资源组、分片和缓存，说明预期缩短哪段等待以及新增的资源争用。改变隔离或并发边界时，先在独立副本与一次性资源上验证真实执行、峰值资源和失败清理；Runner 及共享环境配置仍按各自授权处理。覆盖、制品身份、数据库/浏览器隔离和清理回执不能作为提速代价。
-3. **在现有门禁中守住合同。** 依赖、资源锁或缓存变化更新 GitLab 合同；执行阶段或回执变化补对应 lane/aggregate 测试；同步 Job 指南与工作台流程图。触达 `rules`、`needs`、继承或缓存 YAML 时，再通过 GitLab 原生配置校验核对受影响入口实际展开的 Job 与依赖，不能只靠正则断言。修改门禁本身时，在一次性副本植入缺依赖、错误资源锁或旧证据残留等相关反例，确认检查确实失败；不改共享 checkout 制造反例。
+3. **在现有门禁中守住合同。** 依赖、资源锁或缓存变化更新 GitLab 合同；执行阶段或回执变化补对应 lane/aggregate 测试；同步 Job 指南与控制台流程图。触达 `rules`、`needs`、继承或缓存 YAML 时，再通过 GitLab 原生配置校验核对受影响入口实际展开的 Job 与依赖，不能只靠正则断言。修改门禁本身时，在一次性副本植入缺依赖、错误资源锁或旧证据残留等相关反例，确认检查确实失败；不改共享 checkout 制造反例。
 4. **完整 CI 成功后再评价收益。** 已授权 push 后跟进同一 SHA 的完整 CI Gate，保留全部 Job attempts、首个失败日志、lane/aggregate 回执及清理结果。失败先诊断根因，按 exact-SHA 合同修复并形成新证据，不以反复 retry 到绿色证明稳定。涉及并发或缓存、且首跑仍有未决风险时，可在首次成功后用同 SHA 再做一次正式完整复验并说明目的；不把两轮 CI 变成普通提交的固定成本。
 5. **按收益收口。** 比较覆盖与首次通过情况，再比较相同口径的耗时和资源余量。收益不明确、资源余量恶化或需要新增复杂隔离设施时，缩小或撤回本轮尝试，保留现场和证据，不为追逐三四分钟继续扩大范围。单次最快值、不同源码或缓存状态不能证明长期稳定提速。
 
@@ -953,7 +980,7 @@ pnpm 继续使用 frozen lockfile 和内容完整性校验，Playwright 继续�
 | --- | --- |
 | 文档/full 路由、DAG、服务端资源锁、Go 并发与缓存保留范围 | `gitlab-ci.test.mjs`、`ci-plan.test.mjs`；GitLab 原生配置校验复核受影响入口 |
 | 分片执行、身份、零 skip 与失败清理 | 对应 `ci-quality-stage-lane.test.mjs`、`ci-resource-test-lane.test.mjs`、`ci-quality-aggregate.test.mjs`，以及真实 CI 回执 |
-| 作业、依赖和检查项 | [作业目录](ci-job-catalog.mjs)与执行登记同改。`ci-job-guide.test.mjs` 核对作业与步骤，`web/dev-server/devCiTopology.test.mjs` 核对 YAML 和入口。工作台只验证顶栏外链，见 `dev-testing-gitlab-entry-desktop-light`。 |
+| 作业、依赖和检查项 | [作业目录](ci-job-catalog.mjs)与执行登记同改。`ci-job-guide.test.mjs` 核对作业与步骤，`web/dev-server/devCiTopology.test.mjs` 核对 YAML 和入口。控制台只验证顶栏外链，见 `dev-testing-gitlab-entry-desktop-light`。 |
 
 例如，依赖/资源组与 Job 说明改动的定向入口为仓库根目录下的：
 
@@ -1339,7 +1366,7 @@ STYLE_L1_SCENARIOS=mobile-workbench-tabs,mobile-workbench-material-return pnpm -
 
 ## 推送准备与回执
 
-前端源码与测试在 pre-commit 中按实际暂存内容执行零 warning ESLint，并按改动运行[手机长列表浏览器回归](#mobile-long-list-commit-check)。推送短门禁对 Markdown 改动检查文档链接，对共享帮助、手册源码和生成物改动检查手册同步。完整发布、数据库和浏览器回归由同一 SHA 的 CI 证明。
+前端源码与测试在 pre-commit 中按实际暂存内容执行零 warning ESLint，命中图源时执行[图形静态门禁](#diagram-gate)，并按改动运行[手机长列表浏览器回归](#mobile-long-list-commit-check)。推送短门禁对 Markdown 改动检查文档链接，对共享帮助、手册源码和生成物改动检查手册同步。完整发布、数据库和浏览器回归由同一 SHA 的 CI 证明。
 
 - 准备阶段在 Git 建立 receive-pack 连接前查询实际 push URL 的 ref，计算每个目标 range 和 aggregate range。只有匹配项目 GitLab 入口的默认单一 `origin/main` 执行签名短门禁；其他目标和显式 `--full` 按当次计划执行保守本地门禁。fetch URL 与 push URL 不同时从后者读基线；多个 push URL 或 hook 报告的目标不一致时阻断。
 
@@ -1380,8 +1407,8 @@ fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享
 | `bash scripts/qa/agents-size.sh` | 只读检查 Git 已跟踪及未忽略的 `AGENTS.md` 当前工作区字节数；包含新建的目录规则，跳过已删除文件，排除 ignored 历史副本与依赖；24 KiB 预警、32 KiB 阻断，Git 枚举失败时不报通过 | 规则调整后定向运行；回归由 fast 组的 `agents-size.test.mjs` 覆盖 |
 | `node scripts/qa/test-code-governance.mjs` | 盘点测试文件、行数、测试文件直接读取，以及仓库 JS / TS 中的源码改写执行；大文件只报告不按行数阻断，既有源码改写执行使用 shrink-only 清单，新增或清单已失效都会失败 | 新增测试基础设施、源码沙箱或治理测试债务后 |
 | `node scripts/qa/erp-field-linkage.mjs` | 运行字段联动专项，前后绑定同一仓库指纹，并把脱敏结构化证据写入 `output/qa/coverage/field-linkage.latest.json`；只证明该专项，不代表整仓覆盖 | 修改字段来源、映射、回显或打印链路后 |
-| `node scripts/qa/test-coverage-collect.mjs --profile baseline --write` | 在同一仓库身份下运行非数据库 baseline，采集 Go / Web 代码覆盖、显式业务场景、字段联动、导入合同和受影响验证范围（内部键 T0-T8），再原子写入证据并聚合 latest；运行期身份变化即失败 | 刷新开发工作台真实覆盖证据前 |
-| `node scripts/qa/test-coverage-report.mjs --write` | 聚合当前 commit / worktree 指纹、真实代码覆盖制品、业务场景、验证范围（内部键 T0-T8）与验收状态到 `output/qa/coverage/latest.json`；缺制品写 `missing`，不自动运行全量测试 | 刷新开发工作台覆盖状态前 |
+| `node scripts/qa/test-coverage-collect.mjs --profile baseline --write` | 在同一仓库身份下运行非数据库 baseline，采集 Go / Web 代码覆盖、显式业务场景、字段联动、导入合同和受影响验证范围（内部键 T0-T8），再原子写入证据并聚合 latest；运行期身份变化即失败 | 刷新研发控制台真实覆盖证据前 |
+| `node scripts/qa/test-coverage-report.mjs --write` | 聚合当前 commit / worktree 指纹、真实代码覆盖制品、业务场景、验证范围（内部键 T0-T8）与验收状态到 `output/qa/coverage/latest.json`；缺制品写 `missing`，不自动运行全量测试 | 刷新研发控制台覆盖状态前 |
 | `node scripts/qa/test-coverage-report.mjs --snapshot --artifact <bound-evidence.json>` | 按显式制品共同的完整源码身份聚合到 `output/qa/coverage/snapshot.latest.json`，原子写入并读回；不覆盖当前工作区报告 | 展示已完成的隔离验证证据时 |
 | `node scripts/qa/run-gate-with-managed-database.mjs --exact-sha <40sha> --main-ref HEAD --operation-id <uuid>` | 本地 clean 候选的唯一受管 exact-SHA 入口；复用固定 `postgres:18.6`、随机凭据、loopback 动态端口和精确 cleanup，再以无 shell 的固定参数执行 `exact-sha-gate.mjs`；DSN 只进入子进程环境，终态仍以 exact-SHA gate 为唯一真源 | 需要独立本地受管诊断时 |
 | `run-gate-with-managed-database.mjs` | 本地质量门禁的 full / strict 内部包装器，固定使用本机 `postgres:18.6`，为每次 operation 生成随机凭据和 loopback 动态端口，执行原正式 runner 后按精确 label 删除容器并读回零残留；不接受浏览器提供命令、DSN、镜像或凭据 | 开发服务未显式登记本机数据库 base 时 |
@@ -1397,7 +1424,7 @@ fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享
 | `node scripts/qa/database-inventory.mjs --out <report.json>` | 从环境中的固定数据库 URL 只读盘点同服务器项目库、连接数、migration、仓库引用和 disposable 分类；不授权删除 | 发布演练前后或发现临时库堆积时 |
 | `node --test scripts/deploy/backup-set.test.mjs`、`node scripts/qa/backup-set-integration.mjs` | 成套备份边界测试；真实一次性 PG 18.6 / SeaweedFS、当前迁移、非空及撤回附件的加密成套恢复、失败后原应用恢复、保留新隔离资源与精确清理；本地开发模式不证明异地挂载或目标 timer | PG＋附件成套备份、恢复和 systemd 合同变化后 |
 | `node scripts/qa/database-archive.mjs --database-name <name> --out <dir>` | 只接受已登记 disposable 库且要求零连接；生成归档并在临时 restore 库核对 migration、schema 与逐表计数，最后删除 restore 库并读回零残留 | 清理候选库取得可恢复证据时 |
-| `node --test scripts/qa/visualization.test.mjs` | 解析正式文档与工作台静态说明图，限制单张流程图为 12 个节点、18 条关系；不改写归档 | 新增或修改 Mermaid、CI 原理或造数说明图后 |
+| `node --test scripts/qa/visualization.test.mjs` | 解析正式文档与控制台静态说明图，限制单张流程图为 12 个节点、18 条关系；不改写归档 | 新增或修改 Mermaid、CI 原理或造数说明图后 |
 | `node scripts/qa/docs-inventory.test.mjs` | 检查长期文档与最近归档索引登记、当前文档及 `progress.md` / 归档 README 的本地链接和真实查看器锚点合同；冻结归档正文不按当前链接规则重写 | 新增、删除、重命名 README 或长期文档，或调整标题、章节链接与归档入口后 |
 | `node scripts/gen-public-contracts.mjs --check`、`node scripts/qa/public-contract-consumers.mjs`、`node --test scripts/gen-public-contracts.test.mjs` | 校验权限、业务及流程状态、附件、RPC 入口 / 信封 / 方法、数值、密码 / 打印限制、任务目录；信封对照生成的消息描述，不代替 `make api`；检查 Web 绑定及发布脚本静态 RPC，只读，见[公共契约规范](../../docs/engineering/跨层公共契约与生成规范.md) | 修改公共契约真源、proto、生成消息、HTTP binding、Swagger、提取器或消费者后；已进入 fast，affected 按登记源选择同步与消费者检查 |
 | `node scripts/qa/private-deployment-boundaries.mjs` | 检查客户 README 的差异 / 验收章节、三份配置和最小部署参数边界，并禁止 reference 部署目录 | 调整私有化模板或 reference 文档后 |
@@ -1416,9 +1443,8 @@ fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享
 | 入口 | 用途 | 建议时机 |
 | --- | --- | --- |
 | `make -C server migrate_check` | 检查当前未提交工作区的迁移链路、schema 状态与存量预检、实际备份脚本参数；不连接目标库。页面与 CLI 在准备迁移、停止后端前自动执行；详见 [Ent 迁移说明](../../server/docs/ent.md) | 开发中修改迁移链路或 schema 后；affected 也会选择同一检查 |
-| `bash scripts/qa/unit-normalization-postgres.sh` | 使用无挂载、随机 loopback 端口的一次性 PostgreSQL，核对单位迁移 fresh / upgrade、余额合并、异常事务回滚及库存业务；结束精确删除该容器。 | 计量单位迁移和数量校验改动后；正式 full / strict 的 server upgrade lane 也执行 |
-| `bash scripts/qa/data-model-integrity-postgres.sh` | 使用专用隔离 PostgreSQL 验证销售、质检和财务约束的存量升级、拒绝非法状态、事务回滚与 fresh 业务链；配套 Node 测试仅由本入口提供隔离库后执行。 | 关键数据完整性约束改动后显式运行 |
-| `bash scripts/qa/data-model-integrity-postgres.sh` | 使用无挂载、随机 loopback 端口的一次性 PostgreSQL，验证空值组合、财务外键迁移的新库与存量升级、只读预检、非法存量回滚及关键业务测试；结束删除并核对本次容器。 | 数据模型完整性约束改动后；普通 Go 测试同时覆盖 SQLite，关键 PostgreSQL 门禁覆盖数据库负向场景 |
+| `bash scripts/qa/unit-normalization-postgres.sh` | 使用随机 loopback 端口和 tmpfs，核对单位迁移 fresh / upgrade、余额合并、异常事务回滚及库存业务。 | 计量单位迁移和数量校验改动后，正式 full / strict 的 server upgrade lane 也执行 |
+| `bash scripts/qa/data-model-integrity-postgres.sh` | 使用独立的 tmpfs 测试库验证销售、质检和财务约束的新库与存量升级、空值组合、外键、只读预检、非法存量回滚及关键业务链。配套 Node 测试由本入口提供隔离库。 | 数据模型完整性约束改动后显式运行，普通 Go 测试同时覆盖 SQLite，关键 PostgreSQL 门禁覆盖数据库负向场景 |
 | `node scripts/qa/transaction-browser-isolated.mjs --run` | 冻结当前含未提交改动的源码副本，启动一次性 PostgreSQL / S3 / Go / Vite，执行接单与工程用料审批、采购、委外、库存、质检、生产、出货、应收应付结算及退款的桌面和手机浏览器链路、共享列表筛选及真实 PDF，以及 critical PostgreSQL gate，结束读回清理结果；`--source-orders` 只验证接单、工程用料、采购与委外；`--receiving` 只验证到货点数、采购退货与委外回货质检；两者均保留 PostgreSQL 门禁，不代表其他浏览器链路通过 | 验证页面、后端和数据库之间的业务闭环；不自动加入全量门禁 |
 | `node --test scripts/qa/schema-docs.test.mjs` | 校验 Ent generated migration descriptor、业务语义 catalog 与 8 份生成数据字典零漂移；不连接数据库 | 调整 schema、catalog、生成器或数据库文档后 |
 
@@ -1426,8 +1452,8 @@ fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享
 
 | 入口 | 用途 | 建议时机 |
 | --- | --- | --- |
-| `node --test scripts/qa/dev-page-governance.test.mjs` | 检查 DEV 菜单 route 唯一且留在 `/__dev`，普通页面由单一模块登记 affected 桌面渲染/溢出 smoke，专属页面保留各自唯一桌面场景；full/strict 默认不运行 DEV 视觉场景，且不登记 DEV 移动端、暗色、成功截图、固定密度或通用键盘合同 | 新增菜单、页面或修改工作台可见内容时 |
-| `node --test scripts/qa/dev-quality-gate-provider-boundary.test.mjs` | 检查工作台不请求流水线，发布与显式追踪共用同一提交的完整作业判定 | 修改 GitLab CI 证据 provider、质量工作台或 Job 编排时 |
+| `node --test scripts/qa/dev-page-governance.test.mjs` | 检查 DEV 菜单 route 唯一且留在 `/__dev`，普通页面由单一模块登记 affected 桌面渲染/溢出 smoke，专属页面保留各自唯一桌面场景；full/strict 默认不运行 DEV 视觉场景，且不登记 DEV 移动端、暗色、成功截图、固定密度或通用键盘合同 | 新增菜单、页面或修改控制台可见内容时 |
+| `node --test scripts/qa/dev-quality-gate-provider-boundary.test.mjs` | 检查控制台不请求流水线，发布与显式追踪共用同一提交的完整作业判定 | 修改 GitLab CI 证据 provider、控制台的质量验证或 Job 编排时 |
 | `node scripts/qa/output-retention-preview.mjs --protect-sha <40sha> --out output/dev-workbench/retention/previews/<name>.json` | 对登记的 managed output 生成数量与 5GiB 容量预算预览，保护最新状态、operation 引用和显式 SHA；无 `--apply`，不删除文件 | 定期检查本地证据膨胀 |
 | `node scripts/qa/database-cleanup.mjs --database-name <name> --inventory <report> --manifest <manifest> --print-confirmation` | 从同一 inventory 与 archive manifest 生成精确确认串。执行时暂时关闭源库连接，逐项比较其隔离克隆与归档的逻辑内容，匹配后才删除并读回。内容变化时保留源库并恢复原连接设置。执行需具备克隆、导出和清理权限，登记 133 仍要求显式传入 `--allow-registered-development` | archive / restore 已通过后清理同一 disposable 库 |
 | `node --test scripts/qa/dev-entry-boundary.test.mjs` | 锁住 `make dev_restart`先预检再停服、启动预检只读，以及 Product Core / 客户开发入口共用同一 web preflight | 调整本地启动命令、Vite 代理或 migration 预检后 |
@@ -1470,7 +1496,7 @@ fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享
 | `bash scripts/qa/prepare-push.sh --full` | 经明确授权的本地完整诊断；完整执行 full，并在前后身份和容器清理读回一致后签发短期回执，不作为默认 `origin/main` 的前置步骤 | full 已明确确认、需要独立本地诊断时 |
 | `bash scripts/qa/strict.sh` | full 的真实覆盖超集：先运行独有 shell / YAML 检查，再以 strict profile 单次运行 full；扩展视口、零 warning 和严格 govulncheck 各执行一次；各阶段输出统一耗时标记 | 发版前 / 大改后 |
 | `bash scripts/qa/full.sh` | 完整本地检查；一次运行五个显式 Node 测试组，不复跑会由 Web / server 全集覆盖的 fast 子集；资源敏感发布合同在 shared / Web / server 汇合后单独执行；另含 secrets、Chromium、根入口浏览器 smoke、存量升级、当前 schema PostgreSQL、前后端测试 / 构建和 govulncheck；DEV 页面与共享布局桌面 smoke 由 affected 选择，不进入默认场景集 | 独立完整诊断、prepare-push 或 strict 内部 |
-| `node scripts/qa/run-gate-with-receipt.mjs --gate <full&#124;strict>` | 执行正式门禁并写入同一脱敏回执；passed 必须具备完整阶段耗时、非零测试、零失败、零 skip 和运行前后仓库身份一致，工作台据此展示总耗时与瓶颈 | 需要可核验效能证据时 |
+| `node scripts/qa/run-gate-with-receipt.mjs --gate <full&#124;strict>` | 执行正式门禁并写入同一脱敏回执；passed 必须具备完整阶段耗时、非零测试、零失败、零 skip 和运行前后仓库身份一致，控制台据此展示总耗时与瓶颈 | 需要可核验效能证据时 |
 | `node scripts/qa/candidate-sha-freeze.mjs --sha <40sha> --terminal <strict-terminal.json>` | 在已通过 strict 的 clean exact HEAD 上固定执行复用/失败/公网读回/DEV 隔离合同，以及版本中心桌面真实浏览器 smoke；生成单一候选冻结回执，不建立 DEV 移动端或暗色验收承诺，也不替代远端 CI、Release 或 133 发布 | 最终候选第一次正式 push 前 |
 | `.gitlab-ci.yml` | canonical `plan → prepare → 七类外部证据 DAG → aggregate → CI Gate`；Node 与 resource-sensitive 分别在内部按真实资源边界 fan-in，并保留每条 lane 的时间窗，对外仍只有七类规范回执；MR 保留 affected，main 完整 CI 签发可复用 exact-SHA 证据，纯文档只运行三个轻量 Job，受保护 release 不重跑 strict，同 SHA 只构建一次候选制品并冻结演练回执后登记 GitLab Package/Release | GitLab main、merge request、受保护 release |
 | `node --test scripts/qa/github-write-boundary.test.mjs` | 检查 GitHub 只读镜像的仓库边界，包括 workflow 和交付适配器的退役 | GitHub 镜像、发布 Provider 或 release 目录变化时 |
@@ -1486,4 +1512,4 @@ fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享
 
 ## 业务数据一致性 / Business Data Consistency
 
-运行 `node scripts/qa/business-data-consistency.mjs --write`，或在测试工作台运行“业务数据一致性专项”。`--plan` 仅列出登记用例对应命令。目录、结果身份与证据边界见[自动化测试策略](../../docs/engineering/testing/自动化测试策略.md#业务数据一致性专项--business-data-consistency)；真实数据库仍复用 `test-critical` 隔离门禁。
+运行 `node scripts/qa/business-data-consistency.mjs --write`，或在控制台运行“业务数据一致性专项”。`--plan` 仅列出登记用例对应命令。目录、结果身份与证据边界见[自动化测试策略](../../docs/engineering/testing/自动化测试策略.md#业务数据一致性专项--business-data-consistency)；真实数据库仍复用 `test-critical` 隔离门禁。

@@ -43,9 +43,9 @@ export function createDevBusinessChainDesignFullscreenScenarios({
               footer: box('.erp-chain-design__footer'),
               reading: box('[aria-label="链路探索工具"]'),
               tools: box('.erp-chain-design__toolbar'),
-              captionLine: parseFloat(getComputedStyle(element.querySelector('.erp-chain-design__grain-card small')).lineHeight),
+              captionLine: parseFloat(getComputedStyle(element.querySelector('.erp-chain-design__granularity')).lineHeight),
               actions: box('.erp-chain-design__canvas-actions'),
-              scope: box('.erp-chain-design__role-filter'),
+              scope: box('.erp-choice-popover'),
             }
           })
           console.log(
@@ -89,14 +89,26 @@ async function assertChainDesignFullscreen(page, editor, assert) {
   })
   const enter = editor.getByRole('button', { name: '全屏探索', exact: true })
   const exit = editor.getByRole('button', { name: '退出全屏', exact: true })
+  // 全屏会按可用画布重新排布，退出后应恢复进入前同一视口下的位置。
+  const before = await node.getAttribute('style')
   await enter.click()
+  await expect(fullscreen).toBeVisible()
+  const picker = fullscreen.getByRole('button', { name: /^流程范围：/u })
+  await picker.click()
+  const panel = fullscreen.getByRole('dialog', { name: '选择流程范围' })
+  await expect(panel.getByRole('button', { pressed: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(picker).toBeFocused()
   await expect(fullscreen).toBeVisible()
   assert(
     (await canvas.boundingBox()).height > normalHeight,
     '全屏扩大画布阅读区域'
   )
-  const before = await node.getAttribute('style')
   await node.getByRole('button').first().press('Enter')
+  await expect(editor.locator('.erp-chain-design__card')).toHaveCount(0)
+  await expect(node).toHaveAttribute('data-selected', 'true')
+  await fullscreen.getByRole('button', { name: '查看节点资料', exact: true }).click()
   await expect(editor.locator('.erp-chain-design__card')).toBeVisible()
   await editor
     .getByRole('button', { name: '关闭画布说明', exact: true })
@@ -110,11 +122,7 @@ async function assertChainDesignFullscreen(page, editor, assert) {
   await expect(
     editor.locator('[data-fullscreen-identity="same-node"]')
   ).toHaveCount(1)
-  assert.equal(
-    await node.getAttribute('style'),
-    before,
-    '退出全屏保留原节点位置'
-  )
+  await expect(node, '退出全屏保留原节点位置').toHaveAttribute('style', before)
   await expect
     .poll(() => canvas.evaluate((element) => element.scrollLeft))
     .toBe(previousScroll)
@@ -140,15 +148,18 @@ async function assertChainDesignFullscreen(page, editor, assert) {
     await expect(
       editor.getByRole('button', { name: '导出当前范围', exact: true })
     ).toBeInViewport()
-    await editor.getByRole('button', { name: '图例与操作说明', exact: true }).click()
-    const legendPanel = editor.getByRole('dialog', { name: '画布图例', exact: true })
+    const legendPanel = editor.getByRole('complementary', { name: '画布图例', exact: true })
     await expect(legendPanel).toBeVisible()
     const legend = await legendPanel.boundingBox()
-    assert(legend.y >= 0 && legend.y + legend.height <= viewport.height, '全屏图例浮层完整可见')
-    await legendPanel.press('Escape')
+    assert(legend.y >= 0 && legend.y + legend.height <= viewport.height, '全屏图例分栏完整可见')
+    const toggle = editor.locator('[data-diagram-legend-action]')
+    await toggle.click()
     await expect(legendPanel).toBeHidden()
+    await toggle.click()
+    await expect(legendPanel).toBeVisible()
     await expect(fullscreen).toBeVisible()
-    await editor.getByRole('button', { name: '节点目录', exact: true }).click()
+    await expect(editor.getByRole('button', { name: '节点目录', exact: true })).toHaveCount(0)
+    await editor.getByRole('textbox', { name: '搜索链路或业务节点' }).press('Enter')
     const filterTrigger = editor.getByRole('button', { name: /^筛选业务节点 · /u })
     await filterTrigger.click()
     const filterPanel = page.getByRole('dialog', {

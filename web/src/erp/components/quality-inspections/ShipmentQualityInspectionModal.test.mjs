@@ -8,8 +8,8 @@ const source = readFileSync(
 )
 
 test('shipment quality modal states its narrow business outcome', () => {
-  assert.match(source, /title="发起出货前成品检验"/u)
-  assert.match(source, /这里只生成出货前成品检验草稿/u)
+  assert.match(source, /title="发起客户出货验货"/u)
+  assert.match(source, /仅在客户要求出货验货时发起/u)
   assert.match(source, /不启动任务流程/u)
   assert.match(source, /不代表已经出货/u)
   assert.match(source, /产品、规格、仓库和批次由出货单确定/u)

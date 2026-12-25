@@ -63,7 +63,6 @@ export function getDevDocsDisplayTitle(title = '') {
 export const DEV_DOCS_PINNED_STORAGE_KEY = 'plush_erp_dev_docs_pinned_paths'
 export const DEV_DOCS_SELECTED_PATH_STORAGE_KEY =
   'plush_erp_dev_docs_selected_path'
-export const DEV_DOCS_EXPANDED_DIRS_STORAGE_KEY = 'plush_erp_dev_docs_expanded_dirs'
 
 export const DEV_DOCS_SEARCH_SCOPE_ALL = 'all'
 export const DEV_DOCS_SEARCH_SCOPE_TITLE = 'title'
@@ -265,11 +264,6 @@ export function normalizeDevDocsSelectedPath(path = '', docs = []) {
   return availablePaths.size === 0 || availablePaths.has(selectedPath)
     ? selectedPath
     : ''
-}
-
-export function normalizeDevDocsExpandedDirKeys(keys = [], availableKeys = []) {
-  const availableKeySet = new Set(availableKeys)
-  return [...new Set(keys.filter((key) => availableKeySet.has(key)))]
 }
 
 export function getDefaultDevDocsPinnedPaths(docs = []) {

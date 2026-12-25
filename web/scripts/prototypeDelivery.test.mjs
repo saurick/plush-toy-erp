@@ -10,6 +10,7 @@ import {
 function example() {
   return {
     title: '采购入库',
+    scope: 'component',
     entry: 'case.jsx',
     reference: { url: 'http://127.0.0.1:15202/__dev/visualization?figure=purchase-inbound', selector: 'figure' },
     intent: '按行查验',
@@ -21,10 +22,21 @@ function example() {
     ],
     steps: [{ click: 'button', expect: '[aria-expanded=true]' }],
     mocked: [],
-issues: [],
-unverified: [],
+    issues: [],
+    unverified: [],
   }
 }
+
+test('控制台默认按整页检查，普通原型和图形原型都需要页面结构', () => {
+  const plan = example()
+  delete plan.scope
+  assert.throws(() => checkPlan(plan), /分层 title/u)
+  plan.viewer = 'none'
+  assert.throws(() => checkPlan(plan), /分层 title/u)
+  plan.layers.push({ name: 'title', selector: 'header', mode: 'independent', reason: '对照', standard: '页头' })
+  checkPlan(plan)
+  assert.throws(() => checkPlan({ ...plan, scope: 'component', reference: { ...plan.reference, selector: 'body' } }), /局部基准/u)
+})
 
 test('viewer and canvas alone cannot prove that the drawing is reused', () => {
   const p = example()
@@ -85,6 +97,19 @@ test('the two previews share one source, failed checks leave no release and chan
     })))
     return { comparisons: [{ width: 1024, samples }], screens }
   }
+  const page = { ...p, scope: 'page' }
+  page.layers = ['title', 'content'].map((name) => ({ ...p.layers[0], name }))
+  const pageAudit = async (stage, layout) => {
+    const result = await audit(stage)
+    for (const row of result.comparisons[0].samples) {
+      row.facts = { title: {}, content: {} }
+      row.layout = layout
+    }
+    return result
+  }
+  const valid = { step: 0, kinds: ['title', 'operations', 'content'], gaps: [6, 6], errors: [] }
+  await assert.rejects(publish(dest, page, documents, (stage) => pageAudit(stage, [valid])), /分区测量/u)
+  await assert.rejects(publish(dest, page, documents, (stage) => pageAudit(stage, [valid, { ...valid, step: 1, kinds: ['title', 'content'] }])), /分区数量/u)
   await publish(dest, p, documents, audit)
   await verify(dest)
   await assert.rejects(publish(dest, p, documents, audit), /目录已存在/u)
@@ -92,4 +117,43 @@ test('the two previews share one source, failed checks leave no release and chan
   assert.equal(await readFile(site, 'utf8'), documents.html)
   await writeFile(site, '旧稿')
   await assert.rejects(verify(dest), /已偏离/u)
+})
+
+test('原型编译强制执行仓库同源共享控件边界，拦截原生 select、裸 tablist 与绕过 AntD 入口', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'erp-prototype-controls-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const base = {
+    ...example(),
+    viewer: 'none',
+    widths: [1024],
+    layers: [{ name: 'title', mode: 'independent', reason: '对照', standard: '页头', selector: 'header' }],
+  }
+
+  // 1. HTML 片段中的原生 <select> 被拒绝
+  const htmlPlan = { ...base, entry: 'bad.html' }
+  await writeFile(join(dir, 'bad.html'), '<header><select><option>A</option></select></header>')
+  await assert.rejects(compile(checkPlan(htmlPlan), dir), /共享控件边界.*<select>/us)
+
+  // 2. JSX 入口中的原生 <select>、手写 role="tablist" 与直接导入 antd Select 均被拒绝
+  const badJsxPlan = { ...base, entry: 'bad.jsx' }
+  await writeFile(join(dir, 'bad.jsx'), `
+    import React from 'react'
+    import { Select } from 'antd'
+    export default function Bad() {
+      return <div><select /><div role="tablist" /><Select /></div>
+    }
+  `)
+  await assert.rejects(compile(checkPlan(badJsxPlan), dir), /共享控件边界.*AppSelect.*SlidingTabList/us)
+
+  // 3. 复用共享组件且遵循表格规则的原型通过检查
+  const okJsxPlan = { ...base, entry: 'ok.jsx' }
+  await writeFile(join(dir, 'ok.jsx'), `
+    import React from 'react'
+    import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
+    export default function Ok() {
+      return <header><FixedFilterPicker label="状态" value="" options={[]} onChange={() => {}} /></header>
+    }
+  `)
+  const compiled = await compile(checkPlan(okJsxPlan), dir)
+  assert(compiled.fragment.includes('prototype-root'))
 })

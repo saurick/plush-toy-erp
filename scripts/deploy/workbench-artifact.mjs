@@ -76,7 +76,7 @@ export async function inspectWorkbenchSource(root) {
     throw new Error('制品 Git 身份不属于当前目录')
   }
   const identity = await readRepositoryIdentity(root)
-  if (identity.dirty) throw new Error('正式工作台制品要求 clean committed source')
+  if (identity.dirty) throw new Error('正式控制台制品要求 clean committed source')
   // The current file and historical blobs must both stay outside distribution.
   const objects = git(root, ['rev-list', '--objects', '--all', '--missing=print', '--', PRIVATE_FEEDBACK])
   for (const line of objects.split('\n')) {
@@ -99,7 +99,7 @@ export async function sealWorkbenchArtifact(root) {
   const build = JSON.parse(await readFile(path.join(root, WORKBENCH_BUILD_PATH), 'utf8'))
   if (build.kind !== 'plush.workbench-build' || build.repository?.commit !== identity.commit ||
     build.repository?.fingerprint !== identity.fingerprint || build.repository?.dirty !== false) {
-    throw new Error('工作台构建与当前 clean 源码身份不一致')
+    throw new Error('控制台构建与当前 clean 源码身份不一致')
   }
   const entries = await inventoryWorkbench(root)
   const paths = new Set(entries.filter((entry) => !entry.link).map((entry) => entry.path))
@@ -110,7 +110,7 @@ export async function sealWorkbenchArtifact(root) {
     const bytes = await readFile(path.join(root, binary))
     const entry = entries.find((item) => item.path === binary)
     if (bytes.length < 20 || bytes.subarray(0, 4).toString('hex') !== '7f454c46' || bytes[4] !== 2 || bytes.readUInt16LE(18) !== 62 || !(entry.mode & 0o111)) {
-      throw new Error('工作台工具必须预编译为可执行 linux/amd64 ELF')
+      throw new Error('控制台工具必须预编译为可执行 linux/amd64 ELF')
     }
   }
   const nodeVersion = (await readFile(path.join(root, '.n-node-version'), 'utf8')).trim()

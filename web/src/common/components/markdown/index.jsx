@@ -71,11 +71,14 @@ function fenceLanguage(params) {
     .toLowerCase()
 }
 
-function MarkdownPre({ type, params, content, children, renderFence, docOverview }) {
+function MarkdownPre({ type, params, content, children, renderFence, sectionTitle, docOverview }) {
   const language = type === 'fence' ? fenceLanguage(params) : ''
-  const custom = renderFence?.(language, content)
+  const title = language === 'mermaid'
+    ? content.match(/^[ \t]*accTitle:[ \t]*(.+)$/mu)?.[1].trim() || sectionTitle
+    : sectionTitle
+  const custom = renderFence?.(language, content, title)
   if (custom === null) return null
-  const rendered = custom ?? (language === 'mermaid' ? <DiagramViewer chart={content} /> : undefined)
+  const rendered = custom ?? (language === 'mermaid' ? <DiagramViewer chart={content} label={title} /> : undefined)
   if (!rendered) return <pre>{children}</pre>
   return docOverview ? <div data-docs-overview={docOverview}>{rendered}</div> : rendered
 }
@@ -89,6 +92,7 @@ const renderMarkdownNode = (node, headingQueue, options) => {
   const elementType = String(node.type || '')
   const headingMatch = /^h([1-6])$/.exec(elementType)
   const nextHeading = headingMatch ? headingQueue.shift() : null
+  if (nextHeading) options.sectionTitle = nextHeading.title
   const children = React.Children.map(node.props.children, (child) =>
     renderMarkdownNode(child, headingQueue, options)
   )
@@ -101,7 +105,7 @@ const renderMarkdownNode = (node, headingQueue, options) => {
       if (result) return result
     }
     if (node.type === MarkdownPre && renderFence) {
-      return React.cloneElement(node, { renderFence }, children)
+      return React.cloneElement(node, { renderFence, sectionTitle: options.sectionTitle }, children)
     }
     if (elementType === 'a') {
       const link = React.cloneElement(node, { href: resolveLinkHref ? resolveLinkHref(node.props.href) : node.props.href }, children)

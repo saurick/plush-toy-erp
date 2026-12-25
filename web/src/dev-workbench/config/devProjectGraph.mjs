@@ -1,6 +1,7 @@
 import { mermaidFlowNode } from '../../common/components/diagram/mermaidGraph.mjs'
 import {
   DEV_PROJECT_GRAPH_EXAMPLES,
+  DEV_PROJECT_GRAPH_READING,
   DEV_PROJECT_GRAPH_MODELS,
 } from './devRelationshipPerspectives.mjs'
 import {
@@ -24,6 +25,29 @@ export function projectGraphLineKind(edge, highlightReturns) {
 export function projectGraphFlowLineKind(edge, highlightReturns) {
   const kind = projectGraphLineKind(edge, highlightReturns)
   return kind === 'return' && edge.flowRole === 'return' ? 'resume' : kind
+}
+
+export function projectGraphConnections(graph, reading, highlightReturns = true) {
+  const names = new Map(graph.nodes.map(({ id, label }) => [id, label]))
+  const kinds = { base: 'main', reference: 'reference', return: 'condition', resume: 'return' }
+  return {
+    notation: graph.notation,
+    labels: { main: reading.relation, reference: reading.reference, condition: '条件退回', return: '回接重试' },
+    nodes: graph.nodes.map(({ id, label }) => ({ key: id, id, label })),
+    edges: graph.edges.map((edge, index) => {
+      const { from, to, label } = edge
+      const kind = graph.directed ? kinds[projectGraphFlowLineKind(edge, highlightReturns)] : 'association'
+      return {
+        id: `ProjectEdge${index}`,
+        key: projectGraphEdgeKey(edge),
+        kind,
+        from,
+        to,
+        label,
+        accessibleLabel: `${names.get(from)} ${graph.directed ? '到' : '与'} ${names.get(to)}${label ? `，${label}` : ''}`,
+      }
+    }),
+  }
 }
 
 export function resolveProjectGraphSelection(search) {
@@ -155,7 +179,7 @@ const escapeLabel = (value) => String(value)
   .replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;')
 
-export function buildProjectGraphChart({ direction, nodes, edges, directed }, { highlightReturns = true } = {}) {
+export function buildProjectGraphChart({ direction, nodes, edges, directed, notation }, { highlightReturns = true } = {}) {
   const lines = [`flowchart ${direction}`]
   for (const node of nodes) {
     lines.push(`  ${mermaidFlowNode(node.id, escapeLabel(node.label), node.shape)}`)
@@ -165,11 +189,12 @@ export function buildProjectGraphChart({ direction, nodes, edges, directed }, { 
     let connector = directed ? '-->' : '---'
     if (edge.kind === 'reference') connector = directed ? '-.->' : '-.-'
     const flowRole = highlightReturns && edge.flowRole
-    const id = flowRole ? `ProjectEdge${index}` : ''
-    if (flowRole === 'condition') connector = '-.->'
+    const id = `ProjectEdge${index}`
+    if (flowRole === 'condition' && notation !== 'state') connector = '-.->'
     if (edge.label) connector = `${connector}|"${escapeLabel(edge.label)}"|`
-    lines.push(`  ${edge.from} ${id ? `${id}@` : ''}${connector} ${edge.to}`)
-    if (id) lines.push(`  class ${id} ${flowRole === 'return' ? 'diagramReturnWire' : 'diagramConditionWire'}`)
+    lines.push(`  ${edge.from} ${id}@${connector} ${edge.to}`)
+    if (edge.kind === 'reference') lines.push(`  class ${id} diagramReferenceWire`)
+    else if (flowRole) lines.push(`  class ${id} ${flowRole === 'return' ? 'diagramReturnWire' : 'diagramConditionWire'}`)
   }
   const returns = edges.flatMap((edge, index) => edge.kind === 'return' ? [index] : [])
   if (highlightReturns && returns.length) lines.push(`  linkStyle ${returns.join(',')} stroke-width:1.5px`)
@@ -181,7 +206,12 @@ export function buildProjectGraph(exampleKey, { references = false, highlightRet
   const example = DEV_PROJECT_GRAPH_EXAMPLES[exampleKey]
   const edges = references && example.referenceEdge ? [...example.edges, example.referenceEdge] : example.edges
   const graph = { ...example, edges }
-  return { ...graph, chart: buildProjectGraphChart(graph, { highlightReturns }), classification: classifyProjectGraph(graph) }
+  return {
+    ...graph,
+    chart: buildProjectGraphChart(graph, { highlightReturns }),
+    classification: classifyProjectGraph(graph),
+    connections: projectGraphConnections(graph, DEV_PROJECT_GRAPH_READING[exampleKey], highlightReturns),
+  }
 }
 
 export function getProjectGraphRelations(graph, nodeId) {

@@ -1,8 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Alert, Button, Tag } from 'antd'
 import Tabs from '@/common/components/navigation/SlidingTabs'
 import { PermissionLabel } from '@/common/consts/permissions.generated.mjs'
-import { DevReadingLink } from './DevReadingNavigation.jsx'
+import BusinessActionRelations from './flow-state/BusinessActionRelations.jsx'
 import { WorkbenchFacts } from './WorkbenchPattern.jsx'
 import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 import { MOBILE_HANDLING_LABELS, taskHandlingActions, taskHandlingPermissionKeys } from '../config/devTaskHandling.mjs'
@@ -13,25 +13,9 @@ import {
   PERMISSION_RELATIONSHIP_DETAIL_SCOPE,
   PERMISSION_RELATIONSHIP_VIEW_MODE,
 } from '../config/devPermissionRelationshipGraph.mjs'
-import { DEV_BUSINESS_RULES_ROUTE, DEV_STATUS_FLOWS_ROUTE, DEV_TASK_HANDLING_ROUTE } from '../config/devRoutes.mjs'
-import { DEV_FLOW_STATE_QUERY_KEYS } from '../pages/devFlowStateQuery.mjs'
-
-function dutyFlowURL(row, role) {
-  const process = row.processRefs?.[0]?.definition.processKey
-  if (process) return `${DEV_BUSINESS_RULES_ROUTE}?${new URLSearchParams({ view: 'processes', process })}`
-  const action = taskHandlingActions(DEV_FLOW_STATE_CATALOG, row.key).find(({ roleKeys }) => roleKeys.includes(role))
-  if (!action) return ''
-  return `${DEV_STATUS_FLOWS_ROUTE}?${new URLSearchParams({
-    view: 'chain',
-    chain: 'all',
-    [DEV_FLOW_STATE_QUERY_KEYS.role]: role,
-    [DEV_FLOW_STATE_QUERY_KEYS.roleStage]: action.stageKey,
-    [DEV_FLOW_STATE_QUERY_KEYS.relationAction]: action.key,
-  })}`
-}
 
 export default function DevTaskDutyDetail({
-  row, role, roleLabel, view, onView, permissionInput, snapshot, loading, error, refresh, captureSourceContext,
+  row, role, roleLabel, view, onView, permissionInput, snapshot, loading, error, refresh,
 }) {
   const permissionKeys = useMemo(() => taskHandlingPermissionKeys(DEV_FLOW_STATE_CATALOG, row, role), [row, role])
   const input = useMemo(() => ({
@@ -44,8 +28,9 @@ export default function DevTaskDutyDetail({
   const evidence = useMemo(() => buildPermissionRelationshipEvidence({
     roleKeys: [role], accessByRoleKey: snapshot.access_by_role_key, approvalSettings: snapshot.approval_settings,
   }), [role, snapshot])
-  const taskURL = `${DEV_TASK_HANDLING_ROUTE}?${new URLSearchParams({ role, stage: row.key })}`
-  const flowURL = dutyFlowURL(row, role)
+  const actions = useMemo(() => taskHandlingActions(DEV_FLOW_STATE_CATALOG, row.key)
+    .filter(({ roleKeys }) => roleKeys.includes(role)), [row.key, role])
+  const [selectedAction, selectAction] = useState(null)
   return (
     <Tabs
       aria-label="办理事项详情视图"
@@ -65,18 +50,14 @@ export default function DevTaskDutyDetail({
                 { label: '电脑 / 手机', value: `可办理 / ${MOBILE_HANDLING_LABELS[row.mobile]}` },
               ]}
               />
-              <div className="erp-dev-permission-duty__links">
-                <DevReadingLink to={taskURL} fromLabel="岗位职责" captureSourceContext={captureSourceContext}>查看任务办理</DevReadingLink>
-                {flowURL ? (
-                  <DevReadingLink
-                    to={flowURL}
-                    fromLabel="岗位职责"
-                    directoryDestination={(href) => href === flowURL}
-                    captureSourceContext={captureSourceContext}
-                  >查看业务流程
-                  </DevReadingLink>
-                ) : null}
-              </div>
+              {actions.length > 0 && (
+                <BusinessActionRelations
+                  actions={actions}
+                  selectedKey={selectedAction}
+                  onSelect={selectAction}
+                  listedRoles={roleLabel}
+                />
+              )}
             </>
           ),
         },

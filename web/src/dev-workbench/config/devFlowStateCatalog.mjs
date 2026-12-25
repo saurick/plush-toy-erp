@@ -9,7 +9,7 @@ import {
 import { DEV_STATUS_FLOWS_ROUTE } from './devRoutes.mjs'
 import { RuntimeProcessTopology } from './runtimeProcessTopology.generated.mjs'
 import { BUSINESS_STATUS_OPTIONS } from '../../erp/config/workflowStatus.mjs'
-import { buildDevBusinessChainCatalog } from './devBusinessChainCatalog.mjs'
+import { buildDevBusinessChainCatalog, groupBusinessChainOptions } from './devBusinessChainCatalog.mjs'
 import { buildDevFactLedgerCatalog } from './devFactLedgerCatalog.mjs'
 import { getDevFlowActionRules, DEV_FLOW_MASTER_LIFECYCLE_RULES } from './devFlowActionRules.mjs'
 
@@ -1811,7 +1811,7 @@ const FLOW_DEFINITIONS = [
       }),
       transition('SUBMITTED', 'PASSED', {
         guard:
-          '来料必须保留实际检查项目；未检不能通过，异常项只允许拒收或有理由的让步接收。',
+          '至少完成一项实检。存在未检项或不合格项时不能判为合格；拒收或让步接收须有不合格项并说明原因。',
         action: 'pass_quality_inspection',
         permission: [PermissionCode.QUALITY_INSPECTION_UPDATE],
         factBoundary: 'fact_ledger',
@@ -2232,9 +2232,9 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'production_wip',
       }),
       transition('PLANNED', 'OUTSOURCED', {
-        guard: '委外加工，已有有效委外分配。',
+        guard: '委外加工，已有有效委外分配。布料加工开工核对外发发料权限，其他工序按在制办理权限核对。',
         action: 'execute_production_wip_action:START_OPERATION',
-        permission: [PermissionCode.PRODUCTION_WIP_EXECUTE],
+        permission: [PermissionCode.PRODUCTION_WIP_EXECUTE, PermissionCode.OUTSOURCING_MATERIAL_ISSUE_CREATE],
         factBoundary: 'production_wip',
       }),
       transition('PLANNED', 'CANCELLED', {
@@ -2252,7 +2252,7 @@ const FLOW_DEFINITIONS = [
             from === 'IN_PROGRESS'
               ? 'execute_production_wip_action:COMPLETE_OPERATION'
               : 'execute_production_wip_action:RECEIVE_OUTSOURCING_RETURN',
-          permission: [PermissionCode.PRODUCTION_WIP_EXECUTE],
+          permission: [from === 'IN_PROGRESS' ? PermissionCode.PRODUCTION_WIP_EXECUTE : PermissionCode.OUTSOURCING_RETURN_RECEIPT_CREATE],
           factBoundary: 'production_wip',
         }),
         transition(from, 'ACCEPTED', {
@@ -2262,7 +2262,7 @@ const FLOW_DEFINITIONS = [
             from === 'IN_PROGRESS'
               ? 'execute_production_wip_action:COMPLETE_OPERATION'
               : 'execute_production_wip_action:RECEIVE_OUTSOURCING_RETURN',
-          permission: [PermissionCode.PRODUCTION_WIP_EXECUTE],
+          permission: [from === 'IN_PROGRESS' ? PermissionCode.PRODUCTION_WIP_EXECUTE : PermissionCode.OUTSOURCING_RETURN_RECEIPT_CREATE],
           factBoundary: 'production_wip',
         }),
       ]),
@@ -3495,6 +3495,8 @@ export function buildDevFlowStateCatalog({
 }
 
 export const DEV_FLOW_STATE_CATALOG = buildDevFlowStateCatalog()
+export const BUSINESS_CHAIN_CHOICES = DEV_FLOW_STATE_CATALOG.businessChains.map(({ key, label }) => ({ value: key, label }))
+export const BUSINESS_CHAIN_GROUPS = groupBusinessChainOptions(DEV_FLOW_STATE_CATALOG.businessChainOverview, BUSINESS_CHAIN_CHOICES)
 
 export function getDevFlowStateMachine(key, catalog = DEV_FLOW_STATE_CATALOG) {
   if (!exactNonEmptyString(key)) return null

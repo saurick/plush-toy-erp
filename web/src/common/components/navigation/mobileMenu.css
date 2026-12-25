@@ -48,19 +48,6 @@
   justify-content: center;
   color: var(--erp-visual-danger-text);
 }
-.mobile-picker-header {
-  position: relative;
-}
-.mobile-picker-header::before {
-  content: '';
-  position: absolute;
-  inset: 9px 0 auto;
-  margin-inline: auto;
-  width: 36px;
-  height: 4px;
-  border-radius: 4px;
-  background: var(--erp-border);
-}
 .mobile-picker-close > .anticon {
   display: grid;
   place-items: center;

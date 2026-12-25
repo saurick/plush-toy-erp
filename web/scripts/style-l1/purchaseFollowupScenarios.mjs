@@ -22,6 +22,7 @@ async function measureFollowupToolbar(panel) {
     const actions = toolbar.querySelector('.erp-arrival-calendar__followup-actions')
     const toolbarBounds = toolbar.getBoundingClientRect()
     const tableHeader = root.querySelector('.ant-table-thead').getBoundingClientRect()
+    const calendar = root.querySelector('[aria-label="到货日历"]').getBoundingClientRect()
     const chips = Array.from(group.querySelectorAll('button'), (button) =>
       button.getBoundingClientRect()
     )
@@ -31,7 +32,9 @@ async function measureFollowupToolbar(panel) {
     return {
       viewport: [window.innerWidth, window.innerHeight],
       devicePixelRatio: window.devicePixelRatio,
-      occupiedHeightBeforeHeader: tableHeader.top - root.getBoundingClientRect().top,
+      toolbarHeight: toolbarBounds.bottom - root.getBoundingClientRect().top,
+      calendarHeight: calendar.height,
+      calendarFits: calendar.top >= toolbarBounds.bottom - 1 && calendar.bottom <= tableHeader.top + 1,
       firstChipTop: chips[0].top,
       lastChipTop: chips.at(-1).top,
       firstActionTop: controls[chips.length].top,
@@ -551,17 +554,12 @@ export function createPurchaseFollowupScenarios({
           .getByText('MAT-26 · 待到货面料 26', { exact: true })
           .waitFor()
         assert.equal(boardCalls.at(-1).offset, 25)
-        const openCalendar = panel.getByRole('button', { name: '到货日历', exact: true })
         const calendar = panel.locator('.erp-arrival-calendar__calendar')
         const pageTwoQuery = { ...boardCalls.at(-1) }
-        assert.equal(await openCalendar.getAttribute('aria-expanded'), 'false')
-        assert.equal(await calendar.isVisible(), false)
-        await openCalendar.press('Space')
+        assert.equal(await panel.getByRole('button', { name: '收起日历' }).count(), 0)
         await calendar.waitFor({ state: 'visible' })
         assert.equal(await calendar.getByRole('button').count(), 14)
-        await panel.getByRole('button', { name: '收起日历', exact: true }).press('Space')
-        await calendar.waitFor({ state: 'hidden' })
-        assert.equal(await openCalendar.evaluate((button) => document.activeElement === button), true)
+        assert.equal(await calendar.isVisible(), true)
         await panel.getByText('MAT-26 · 待到货面料 26', { exact: true }).waitFor()
         assert.deepEqual(boardCalls.at(-1), pageTwoQuery)
         const [download] = await Promise.all([
@@ -699,8 +697,8 @@ export function createPurchaseFollowupScenarios({
         assert.equal(await resultScope.count(), 0, '默认只显示分类上的结果数量')
         assert.equal(
           await panel.locator('.erp-arrival-calendar__day').count(),
-          0,
-          '跟进默认显示清单'
+          14,
+          '跟进直接显示两周日历与清单'
         )
         assert.equal(
           await panel.getByRole('button', { name: /^已逾期\s*51/u }).count(),
@@ -721,9 +719,7 @@ export function createPurchaseFollowupScenarios({
           .waitFor()
         assert.equal(await panel.locator('tr[data-row-key]').count(), 1)
         assert.equal(boardCalls.at(-1).kind, 'missing_price')
-        await panel
-          .getByRole('button', { name: '到货日历', exact: true })
-          .click()
+        await panel.getByRole('region', { name: '到货日历' }).waitFor()
         await panel
           .getByRole('button', {
             name: `${today}，52 条待到货明细`,
@@ -746,12 +742,9 @@ export function createPurchaseFollowupScenarios({
           .waitFor()
         assert.equal(boardCalls.at(-1).confirmation, 'all')
         assert.equal(await resultScope.count(), 0)
-        await panel
-          .getByRole('button', { name: '收起日历', exact: true })
-          .click()
         assert.equal(
           await panel.locator('.erp-arrival-calendar__day').count(),
-          0
+          14
         )
         await page.getByRole('tab', { name: '订单列表', exact: true }).click()
         await page.getByRole('tab', { name: '采购跟进', exact: true }).click()
@@ -770,15 +763,13 @@ export function createPurchaseFollowupScenarios({
             .count(),
           1
         )
-        await panel
-          .getByRole('button', { name: '到货日历', exact: true })
-          .click()
+        await panel.getByRole('region', { name: '到货日历' }).waitFor()
         await panel.getByRole('button', { name: '今天', exact: true }).click()
         await panel
-          .getByRole('button', { name: '收起日历', exact: true })
+          .getByRole('button', { name: '重置到货筛选', exact: true })
           .click()
         await all.waitFor()
-        assert.equal(boardCalls.at(-1).kind, 'all', '收起日历清除隐藏日期条件')
+        assert.equal(boardCalls.at(-1).kind, 'all', '重置到货筛选清除日期条件，日历继续可见')
         assert.equal(boardCalls.at(-1).selected_date, '')
         assert.equal(boardCalls.at(-1).confirmation, 'all')
         await waitForFiniteAnimations(page)
@@ -797,11 +788,12 @@ export function createPurchaseFollowupScenarios({
           }))
           const geometry = await measureFollowupToolbar(panel)
           console.log(`[style:l1:purchase-followup-geometry] ${JSON.stringify(geometry)}`)
-          assert.equal(geometry.controlCount, 12)
+          assert.equal(geometry.controlCount, 11)
+          assert(geometry.calendarFits && geometry.calendarHeight > 0, '日历独占工具栏与列表之间的空间')
           assert.equal(geometry.fits, true)
           assert.equal(geometry.viewportOverflow, 0)
           assert.ok(geometry.minHeight >= (width <= 767 ? 44 : 32))
-          assert.ok(geometry.occupiedHeightBeforeHeader <= budget, `${width}px 跟进工具栏占高超出 ${budget}px`)
+          assert.ok(geometry.toolbarHeight <= budget, `${width}px 跟进工具栏占高超出 ${budget}px`)
           if (width >= 1920) {
             assert.equal(geometry.lastChipTop, geometry.firstChipTop)
             assert.ok(Math.abs(geometry.firstActionTop - geometry.firstChipTop) <= 1)

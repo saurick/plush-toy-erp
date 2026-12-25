@@ -17,13 +17,6 @@
   font-weight: 600;
 }
 
-.erp-dev-testing-simple-table .ant-btn-link {
-  height: auto;
-  padding: 0;
-  text-align: left;
-  white-space: normal;
-}
-
 .erp-dev-testing-detail-content {
   display: grid;
   gap: 16px;
@@ -37,11 +30,6 @@
 
 .erp-dev-testing-code-table th:nth-child(3) {
   width: 40%;
-}
-
-.erp-dev-testing-code-table .ant-btn-link {
-  height: auto;
-  padding-inline: 0;
 }
 
 .erp-dev-testing-detail-content :is(h2, h3, p) {
@@ -60,13 +48,6 @@
   padding: 12px;
 }
 
-.erp-dev-pressure-report--summary > .ant-btn-link,
-.erp-dev-testing-plan-summary > .ant-btn-link {
-  justify-self: start;
-  height: auto;
-  padding: 0;
-}
-
 .erp-dev-testing-page .erp-dev-pressure-report--summary {
   gap: 16px;
 }
@@ -76,12 +57,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-}
-
-.erp-dev-testing-page .erp-dev-pressure-panel > .ant-btn-link {
-  justify-self: start;
-  height: auto;
-  padding: 0;
 }
 
 .erp-dev-testing-detail-drawer .erp-dev-pressure-report {

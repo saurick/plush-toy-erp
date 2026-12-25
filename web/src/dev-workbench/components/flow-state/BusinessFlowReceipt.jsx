@@ -1,12 +1,12 @@
 import React, { useState } from 'react'
-import { Button } from 'antd'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import { WorkbenchNotice } from '../WorkbenchPattern.jsx'
 import { bindCycleStep, compareDrawing, cycleQuantitySteps, shortageDetail } from '../../config/devProductionCycleEvidence.mjs'
 import { cycleEvidence } from '../../config/devFlowProposal.mjs'
 import PurchaseFlowReceipt, { purchaseScenes } from './PurchaseFlowReceipt.jsx'
-import SceneVerification from './SceneVerification.jsx'
 import FlowQuantitySteps from './FlowQuantitySteps.jsx'
 
 const roles = {
@@ -44,7 +44,7 @@ const fields = {
   draftID: '草稿',
   receiptID: '收货',
 }
-function Evidence({ receipt, data, path, current, onOpenVerification }) {
+function Evidence({ receipt, data, path, current }) {
   const [selected, setSelected] = useState(null)
   const [scope, setScope] = useState('')
   const [role, setRole] = useState('')
@@ -113,8 +113,8 @@ function Evidence({ receipt, data, path, current, onOpenVerification }) {
             setDrawing(data.matches.find((entry) => entry.key === value) || null)
           }}
         />
-        <AppSelect
-          aria-label="按环节核对"
+        <FixedFilterPicker
+          label="环节"
           value={scope}
           options={[
             { value: '', label: '全部环节' },
@@ -122,8 +122,8 @@ function Evidence({ receipt, data, path, current, onOpenVerification }) {
           ]}
           onChange={(value) => { setDrawing(null); setScope(value || '') }}
         />
-        <AppSelect
-          aria-label="按办理岗位核对"
+        <FixedFilterPicker
+          label="办理岗位"
           value={role}
           options={[
             { value: '', label: '全部岗位' },
@@ -143,7 +143,7 @@ function Evidence({ receipt, data, path, current, onOpenVerification }) {
         <table className="erp-scene__grid" data-table-lines="appearance">
           <thead>
             <tr>
-              {['顺序', '岗位', '实际页面操作', '业务地图与结果', '成品（只）', '辅布（条）', '实测依据'].map(
+              {['顺序', '岗位', '实际页面操作', '业务地图与结果', '成品（只）', '辅布（条）'].map(
                 (v) => (
                   <th scope="col" key={v}>
                     {v}
@@ -154,7 +154,7 @@ function Evidence({ receipt, data, path, current, onOpenVerification }) {
           </thead>
           <tbody>
             {result.map(({ step: item, linked, row, status }) => (
-              <tr key={item.sequence}>
+              <tr key={item.sequence} {...recordRowAction(() => setSelected(item))}>
                 <td>{item.sequence}</td>
                 <td>{roles[item.role]}</td>
                 <th scope="row">
@@ -164,28 +164,17 @@ function Evidence({ receipt, data, path, current, onOpenVerification }) {
                 <td data-pending={['地图未关联', '待核对'].includes(status)}>
                   {row?.label || linked?.title}
                   <small>{status}</small>
-                  {row && <SceneVerification row={row} from="整单回执" onOpenVerification={onOpenVerification} />}
                 </td>
                 <td>{item.fg}</td>
                 <td>{item.aux}</td>
-                <td>
-                  <Button
-                    type="link"
-                    size="small"
-                    aria-label={`查看第 ${item.sequence} 步实测`}
-                    onClick={() => setSelected(item)}
-                  >
-                    查看实测
-                  </Button>
-                </td>
               </tr>
             ))}
           </tbody>
         </table>
         {!result.length && <p>{drawing ? '没有匹配的同单实测，请核对原图与正式办理依据。' : '所选岗位在这一环节没有检查点。'}</p>}
       </div>
-      <details>
-        <summary>核对版本与来源</summary>
+      <section data-reading-group>
+        <h3>核对版本与来源</h3>
         <p>
           运行编号 {receipt.runID} 代码指纹 {receipt.fingerprint?.slice(0, 12)} 核对请求 {receipt.requests} 条
           · 数据库验证 {receipt.postgres} 项。
@@ -193,8 +182,8 @@ function Evidence({ receipt, data, path, current, onOpenVerification }) {
         <p>
           本次从模拟销售、工程、采购及合同前置资料开始。岗位登录电脑端办理。库存以流水和结存交叉核对，终点是待发货。
         </p>
-      </details>
-      <AppDrawer
+      </section>
+      <AppPanel
         title={selected ? `${selected.sequence} ${roles[selected.role]} · ${selected.label}` : '实测依据'}
         open={!!selected}
         width="min(1140px,96vw)"
@@ -215,30 +204,30 @@ function Evidence({ receipt, data, path, current, onOpenVerification }) {
               src={`${path}/image/${selected.sequence}`}
               alt={`${selected.label}的隔离 ERP 页面`}
             />
-            <details>
-              <summary>相关请求与追踪编号 · {selected.operations.length}</summary>
+            <section data-reading-group>
+              <h3>相关请求与追踪编号 · {selected.operations.length}</h3>
               {selected.operations.map((call) => (
                 <p key={call.requestID}>
                   {call.method} · {call.code === 0 ? '请求成功' : '请求被拒绝'} {call.requestID}
                 </p>
               ))}
-            </details>
+            </section>
           </>
         )}
-      </AppDrawer>
+      </AppPanel>
     </>
   )
 }
 
-export default function BusinessFlowReceipt({ source, data, loading, path, onOpenVerification }) {
+export default function BusinessFlowReceipt({ source, data, loading, path }) {
   const { operation, receipt, current } = source
-  if (purchaseScenes.includes(source.model.scene)) return <PurchaseFlowReceipt chainKey={source.model.scene} onOpenVerification={onOpenVerification} />
+  if (purchaseScenes.includes(source.model.scene)) return <PurchaseFlowReceipt chainKey={source.model.scene} />
   if (!data.cycle) {
     return (
       <WorkbenchNotice
         tone="info"
         title="这份方案还没有匹配的整单试跑用例"
-        description="已保留原图匹配和编排。可在业务地图打开各动作的「规则与验证」。"
+        description="已保留原图匹配和编排。"
       />
     )
   }
@@ -247,7 +236,6 @@ export default function BusinessFlowReceipt({ source, data, loading, path, onOpe
       {receipt ? (
         <Evidence
           key={path}
-          onOpenVerification={onOpenVerification}
           receipt={receipt}
           data={data}
           path={path}
@@ -276,7 +264,7 @@ export default function BusinessFlowReceipt({ source, data, loading, path, onOpe
             <p>
               辅布按每条 1 米预裁，10 米对应 10 条。领料前将 100 改为 90，领料后经生产经理审批恢复到 100。主布走委外合同，辅布走普通领料。销售、工程和采购来源由接口准备。
             </p>
-            <h3>额外验证</h3>
+            <h3>试跑范围</h3>
             <p>
               检查库存权限、裁片少收、余量审批与直接改量拦截、仓库实点、复检失败后另批补制和按批包装。待发货即结束，不产生实际出货和财务结果。
             </p>

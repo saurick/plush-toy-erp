@@ -1,4 +1,4 @@
-import { SalesOrderExportPolicy } from '../../common/consts/policies.generated.mjs'
+import { WorkbookExportPolicy } from '../../common/consts/policies.generated.mjs'
 import {
   PurchaseReceiptStatus,
   FinanceAllocationStatus,
@@ -48,7 +48,7 @@ const receiptStatus = {
 
 export function addDetail(sheetData, row) {
   checkSource(row.length === sheetData.headers.length)
-  if (sheetData.rows.length >= SalesOrderExportPolicy.maxRows) {
+  if (sheetData.rows.length >= WorkbookExportPolicy.maxRows) {
     throw new WorkbookIssue('工作表明细过多，请缩小筛选范围后分批导出')
   }
   sheetData.rows.push(row)

@@ -88,7 +88,7 @@ effectiveSession: customerRuntimeEffectiveSession,
           reads = []
           await page.route('**/rpc/quality', async (route) => {
             const { id, method, params = {} } = route.request().postDataJSON()
-            if (method !== 'list_quality_inspections') return route.fallback()
+            if (method !== 'list_quality_worklist') return route.fallback()
             reads.push(params)
             const rows = records.filter((row) => !params.result || row.result === params.result)
             await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(stylePaginatedRpcData(rows, 'quality_inspections', params)) } })
@@ -146,7 +146,7 @@ effectiveSession: customerRuntimeEffectiveSession,
           await clickSelectionAction(page, '判定合格')
           const modal = page.getByRole('dialog', { name: /^来料质检/u })
           const check = modal.locator('article[aria-label="物料与规格"]')
-          await check.getByRole('button', { name: '详细记录物料与规格' }).click()
+          await check.getByLabel('物料与规格的详细记录').waitFor()
           await check.locator('.ant-select-selector').click()
           await page.locator('.ant-select-dropdown:visible').getByText('异常', { exact: true }).click()
           const judgement = modal.getByRole('radiogroup', { name: '判定结果', exact: true })
@@ -169,7 +169,7 @@ effectiveSession: customerRuntimeEffectiveSession,
         const inspection = { id: 9790, inspection_no: 'QI-COMPACT-STYLE', source_type: 'SHIPMENT', source_id: 1, inspection_type: 'FINISHED_GOODS', subject_type: 'PRODUCT', subject_id: 1, inventory_lot_id: 401, warehouse_id: 1, unit_id: 1, unit_name: '个', status: 'PASSED', result: 'PASS' }
         await page.route('**/rpc/quality', async (route) => {
           const { id, method, params = {} } = route.request().postDataJSON()
-          if (method !== 'list_quality_inspections') return route.fallback()
+          if (method !== 'list_quality_worklist') return route.fallback()
           await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(stylePaginatedRpcData([inspection], 'quality_inspections', params)) } })
         })
       },
@@ -190,10 +190,10 @@ effectiveSession: customerRuntimeEffectiveSession,
       let calls
       let writes
       const types = [
-        ['INCOMING', '采购来料', 'list_quality_inspections'],
-        ['OUTSOURCING_RETURN', '委外回货', 'list_outsourcing_return_quality_inspections'],
-        ['FINISHED_GOODS', '成品检验', 'list_finished_goods_quality_inspections'],
-        ['PRODUCTION_STAGE', '生产分段质检', 'list_production_stage_quality_inspections'],
+        ['INCOMING', '来料检验（IQC）', 'list_quality_inspections'],
+        ['OUTSOURCING_RETURN', '委外回货检验（OSP）', 'list_outsourcing_return_quality_inspections'],
+        ['FINISHED_GOODS', '客户出货验货', 'list_finished_goods_quality_inspections'],
+        ['PRODUCTION_STAGE', '成品检验（FQC）', 'list_production_stage_quality_inspections'],
       ]
       const records = types.map(([inspection_type], index) => ({
         id: 9800 + index,
@@ -206,7 +206,7 @@ source_no: `SOURCE-${index}`,
         subject_type: index === 3 ? 'WIP' : 'PRODUCT',
 subject_id: 1,
         production_wip_batch_id: index === 3 ? 9803 : null,
-        gate_code: index === 3 ? 'NEEDLE' : null,
+        gate_code: index === 3 ? 'FINISHED_GOODS' : null,
         purchase_receipt_item_id: index === 0 ? 9800 : null,
         wip_batch_no: index === 3 ? 'WIP-EVIDENCE' : null,
         batch_quantity: '12',
@@ -235,7 +235,17 @@ viewport: { width: viewport.width, height: viewport.height },
             calls.push({ method, params })
             const index = types.findIndex((type) => type[2] === method)
             let data
-            if (index >= 0) {
+            if (method === 'list_quality_worklist') {
+              const rows = [...records, current, ...(params.include_superseded ? [old] : [])]
+              const matching = rows.filter((row) => params.inspection_group === 'ALL' ||
+                (row.inspection_type === 'PRODUCTION_STAGE' ? 'FINAL' : row.inspection_type) === params.inspection_group)
+              data = { ...stylePaginatedRpcData(matching, 'quality_inspections', params),
+                status_counts: matching.reduce((counts, { status }) => {
+                  counts[status] = (counts[status] ?? 0) + 1
+                  return counts
+                }, {}),
+                pending_counts: { ALL: 4, INCOMING: 1, OUTSOURCING_RETURN: 1, PROCESS: 0, FINAL: 1, FINISHED_GOODS: 1 } }
+            } else if (index >= 0) {
               const rows = index === 0 ? [records[0], current, ...(params.include_superseded ? [old] : [])] : [records[index]]
               data = stylePaginatedRpcData(rows, 'quality_inspections', params)
             } else if (method === 'get_quality_inspection') {
@@ -248,15 +258,27 @@ viewport: { width: viewport.width, height: viewport.height },
           })
         },
         verify: async (page) => {
+          await page.getByRole('tab', { name: '全部检验', exact: true, selected: true }).waitFor()
+          const statuses = page.getByRole('group', { name: '质检状态', exact: true })
+          await statuses.getByRole('button', { name: '已提交，共 4 条', exact: true }).waitFor()
+          await assertNoHorizontalOverflow(page, viewport.name)
+          await page.screenshot({ path: path.join(outputDir, `${viewport.name}-tabs.png`), fullPage: false })
+          await page.getByRole('tab', { name: '制程检验（IPQC）', exact: true }).click()
+          await selectFilter(page, '检验关口', '皮套检验')
+          await page.getByRole('tab', { name: /^成品检验/u }).click()
+          await expectText(page, 'QI-EVIDENCE-3')
+          assert(calls.some(({ params }) => params.inspection_group === 'PROCESS' && params.gate_code === 'SHELL'))
+          assert.equal(calls.filter(({ params }) => params.inspection_group === 'FINAL').at(-1).params.gate_code, undefined)
+          await page.getByRole('tab', { name: /^全部检验/u }).click()
           await expectText(page, 'QI-HISTORY-NEW')
           assert.equal(await page.getByText('QI-HISTORY-OLD', { exact: true }).count(), 0)
-          assert.equal(calls.find((call) => call.method === types[0][2]).params.include_superseded, false)
+          assert.equal(calls.find((call) => call.method === 'list_quality_worklist' && call.params.inspection_group === 'ALL').params.include_superseded, false)
           await selectFilter(page, '记录范围', '含已替代记录')
           await selectRow(page, 'QI-HISTORY-OLD')
           await expectText(page, '已替代 · 不合格')
           await expectText(page, '质检员陈')
           await page.getByRole('row').filter({ has: page.getByText('QI-HISTORY-OLD', { exact: true }) }).dblclick()
-          const detail = page.getByRole('dialog', { name: '质量检验详情' })
+          const detail = page.getByRole('dialog', { name: `${getBusinessDocumentTitle('quality_inspection')}详情` })
           await detail.getByText('本单已被更正替代，原判定仅供追溯', { exact: true }).waitFor()
           await detail.getByRole('button', { name: '查看替代单 QI-HISTORY-NEW' }).click()
           await detail.getByText('本单为更正后的复检记录', { exact: true }).waitFor()
@@ -264,11 +286,17 @@ viewport: { width: viewport.width, height: viewport.height },
           await detail.getByText('本单已被更正替代，原判定仅供追溯', { exact: true }).waitFor()
           await page.screenshot({ path: path.join(outputDir, `${viewport.name}-history.png`), fullPage: false })
           await detail.getByRole('button', { name: /关\s*闭/u }).last().click()
+          await detail.waitFor({ state: 'hidden' })
           for (let index = 0; index < types.length; index++) {
-            const [, label, method] = types[index]
-            await selectFilter(page, '检验类型', label)
+            const [kind, label] = types[index]
+            await page.getByRole('tab', { name: label, exact: true }).click()
             await selectRow(page, records[index].inspection_no)
-            assert(calls.some((call) => call.method === method), `type ${label} must use its own list`)
+            await statuses.getByRole('button', { name: '已提交，共 1 条', exact: true }).waitFor()
+            assert(calls.some((call) => call.method === 'list_quality_worklist' && call.params.inspection_group === (index === 3 ? 'FINAL' : kind)), `type ${label} must use its own group`)
+            if (index >= 1) {
+              const row = page.getByRole('row').filter({ hasText: records[index].inspection_no })
+              await expectText(row, label)
+            }
             await clickSelectionAction(page, '判定合格')
             const dialog = page.locator('.ant-modal:visible').filter({ hasText: '判定合格' }).last()
             await dialog.getByText('检查项目', { exact: true }).waitFor()
@@ -279,7 +307,7 @@ viewport: { width: viewport.width, height: viewport.height },
             if (index === 3) {
               await dialog.getByLabel('检查结果', { exact: true }).locator("xpath=ancestor::div[contains(@class,'ant-select-selector')][1]").click()
               await page.locator('.ant-select-dropdown:visible').getByText('符合', { exact: true }).click()
-              await dialog.getByLabel('实际情况', { exact: true }).fill('本批检针未见异常')
+              await dialog.getByLabel('实际情况', { exact: true }).fill('本批外观与尺寸正常')
               await dialog.getByLabel('检查范围', { exact: true }).locator("xpath=ancestor::div[contains(@class,'ant-select-selector')][1]").click()
               await page.locator('.ant-select-dropdown:visible').getByText('全检', { exact: true }).click()
               await assertNoHorizontalOverflow(page, viewport.name)
@@ -287,10 +315,11 @@ viewport: { width: viewport.width, height: viewport.height },
               await dialog.getByRole('button', { name: '确认合格', exact: true }).click()
               await dialog.waitFor({ state: 'hidden' })
               assert.equal(writes.length, 1)
-              assert.equal(writes[0].check_items[0].observation, '本批检针未见异常')
+              assert.equal(writes[0].check_items[0].observation, '本批外观与尺寸正常')
               assert.equal(Object.hasOwn(writes[0], 'inspector_id'), false)
             } else {
               await dialog.getByRole('button', { name: /关\s*闭/u }).click()
+              await dialog.waitFor({ state: 'hidden' })
             }
           }
           assert.equal(await page.getByText('全部检验类型', { exact: true }).count(), 0)
@@ -302,11 +331,8 @@ viewport: { width: viewport.width, height: viewport.height },
             const request = calls.find((call) => call.method === types[index][2])
             assert(request, '来源入口必须选择匹配的检验类型')
             assert.equal(request.params[index === 1 ? 'fact_id' : 'source_id'], record.source_id)
-            await page.locator('.erp-business-operation-panel button[aria-haspopup="dialog"]').click()
-            const filters = page.getByRole('dialog', { name: '筛选条件' })
-            const selectedType = filters.getByRole('group', { name: '检验类型', exact: true }).getByRole('button', { name: types[index][1], exact: true })
-            assert.equal(await selectedType.getAttribute('aria-pressed'), 'true')
-            await filters.getByRole('button', { name: '收起', exact: true }).click()
+            const selectedType = page.getByRole('tab', { name: types[index][1], exact: true })
+            assert.equal(await selectedType.getAttribute('aria-selected'), 'true')
           }
         },
       }
@@ -337,21 +363,26 @@ viewport: { width: viewport.width, height: viewport.height },
         ]
         await page.route('**/rpc/quality', async (route) => {
           const { id, method, params = {} } = route.request().postDataJSON()
-          if (method !== 'list_quality_inspections') return route.fallback()
+          if (method !== 'list_quality_worklist') return route.fallback()
           await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(stylePaginatedRpcData(inspections, 'quality_inspections', params)) } })
         })
       },
       verify: async (page) => {
         await selectRow(page, 'QI-REGULAR-OPEN')
         const cancel = await findSelectionActionButton(page, '取消质检')
-        assert(await cancel.isVisible(), 'ordinary submitted inspections retain cancellation')
+        assert(await cancel.isVisible() && await cancel.isEnabled(), 'ordinary submitted inspections retain cancellation')
         await page.getByRole('heading', { name: '质量检验记录', exact: true }).click()
         await selectRow(page, 'QI-CORRECTION-OPEN')
-        await page.locator('[data-business-action-key="cancel"]').waitFor({ state: 'hidden' })
+        const disabledCancel = page.locator('[data-business-action-key="cancel"]:visible')
+        await disabledCancel.waitFor()
+        assert.equal(await disabledCancel.isDisabled(), true)
+        const reason = '纠正后的复检须完成判定，不能取消'
+        await disabledCancel.locator('..').hover()
+        await page.getByRole('tooltip').filter({ hasText: reason }).waitFor()
         const more = page.getByRole('button', { name: /更多操作/u }).first()
         if (await more.isVisible().catch(() => false)) await more.click()
-        const visibleCancellation = await page.locator('[data-business-action-key="cancel"]').evaluateAll((nodes) => nodes.filter((node) => node.getBoundingClientRect().height > 0).length)
-        assert.equal(visibleCancellation, 0, 'correction inspections cannot cancel through direct or overflow actions')
+        assert.equal(await page.locator('[data-business-action-key="cancel"]:enabled').count(), 0)
+        assert.equal(await page.getByRole('menuitem', { name: '取消质检', exact: true }).count(), 0)
         await page.screenshot({ path: path.join(outputDir, 'quality-correction-cannot-cancel-4k.png'), fullPage: false })
       },
     },
@@ -370,7 +401,7 @@ viewport: { width: viewport.width, height: viewport.height },
           record = { id: 9713, disposition_no: 'RPL-COUNT-3', quality_inspection_id: 9710, purchase_receipt_id: 9711, disposition_type: 'REPLACE', quantity: '3', status: 'DRAFT', version: 1, reason: '供应商补换' }
           await page.route('**/rpc/quality', async (route) => {
             const { id, method, params = {} } = route.request().postDataJSON()
-            if (method !== 'list_quality_inspections') return route.fallback()
+            if (method !== 'list_quality_worklist') return route.fallback()
             await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(stylePaginatedRpcData([inspection], 'quality_inspections', params)) } })
           })
           await page.route('**/rpc/purchase', async (route) => {
@@ -401,6 +432,9 @@ viewport: { width: viewport.width, height: viewport.height },
           assert.equal(writes.length, 0)
           assert.equal(await page.locator('.ant-popconfirm:visible').count(), 0, '数量校验不通过时不弹出执行确认')
           await count.fill('3')
+          await modal.getByText('实点数量须与本笔补换一致；不一致请先调整处置方案', { exact: true }).waitFor({ state: 'hidden' })
+          await waitForFiniteAnimations(page)
+          assert.equal(await count.inputValue(), '3')
           await modal.getByRole('button', { name: '确认处置', exact: true }).click()
           await page.locator('.ant-popconfirm:visible').waitFor()
           await page.locator('.ant-popconfirm:visible').getByRole('button', { name: '确认处置', exact: true }).click()
@@ -448,7 +482,7 @@ viewport: { width: viewport.width, height: viewport.height },
           })
           await page.route('**/rpc/quality', async (route) => {
             const { id, method, params = {} } = route.request().postDataJSON()
-            if (method !== 'list_quality_inspections') return route.fallback()
+            if (method !== 'list_quality_worklist') return route.fallback()
             await route.fulfill({
               status: 200,
               contentType: 'application/json',
@@ -647,7 +681,7 @@ viewport: { width: viewport.width, height: viewport.height },
           await page.route('**/rpc/quality', async (route) => {
             const body = route.request().postDataJSON() || {}
             const { id = 'mock-id', method, params = {} } = body
-            if (method === 'list_quality_inspections') {
+            if (method === 'list_quality_worklist' && params.inspection_group === 'ALL') {
               await route.fulfill({
                 status: 200,
                 contentType: 'application/json',
@@ -668,7 +702,7 @@ viewport: { width: viewport.width, height: viewport.height },
               })
               return
             }
-            if (method !== 'list_production_stage_quality_inspections') {
+            if (method !== 'list_quality_worklist' || params.inspection_group !== 'PROCESS') {
               await route.fallback()
               return
             }
@@ -698,13 +732,8 @@ viewport: { width: viewport.width, height: viewport.height },
           await expectText(page, '暂无质量检验单')
 
           const filterTrigger = page.getByRole('button', { name: /^筛选(?:，|$)/u })
-          await filterTrigger.click()
           const filters = page.getByRole('dialog', { name: '筛选条件' })
-          await filters
-            .getByRole('group', { name: '检验类型', exact: true })
-            .getByRole('button', { name: '生产分段质检', exact: true })
-            .click()
-          await filters.getByRole('button', { name: '收起', exact: true }).click()
+          await page.getByRole('tab', { name: /^制程检验/u }).click()
 
           const row = page
             .getByRole('row')
@@ -737,7 +766,7 @@ viewport: { width: viewport.width, height: viewport.height },
 
           assert(
             productionListParams.length > 0,
-            '选择生产分段质检后必须调用专用 WIP 读模型'
+            '制程检验必须带上对应分类'
           )
           for (const params of productionListParams) {
             for (const inventoryFilter of [
@@ -755,8 +784,7 @@ viewport: { width: viewport.width, height: viewport.height },
           await filterTrigger.click()
           for (const filterLabel of ['仓库', '批次']) {
             const filter = filters.getByRole('combobox', { name: filterLabel, exact: true })
-            await filter.waitFor({ state: 'visible', timeout: 10_000 })
-            assert.equal(await filter.isDisabled(), true, `生产分段质检下 ${filterLabel} 应禁用`)
+            assert.equal(await filter.count(), 0, `制程检验应隐藏 ${filterLabel}`)
           }
           await filters.getByRole('button', { name: '收起', exact: true }).click()
 
@@ -925,7 +953,7 @@ viewport: { width: viewport.width, height: viewport.height },
           })
           await page.route('**/rpc/quality', async (route) => {
             const { id, method, params } = route.request().postDataJSON()
-            if (method === 'list_quality_inspections') {
+            if (method === 'list_quality_worklist') {
               return reply(route, id, stylePaginatedRpcData(inspections, 'quality_inspections', params))
             }
             const inspection = inspections.find((row) => row.id === params?.id)
@@ -972,6 +1000,7 @@ viewport: { width: viewport.width, height: viewport.height },
           const chooseAttachment = panel.getByRole('button', { name: '选择附件' })
           const assertAttachmentPlacement = async (noteLabel) => {
             await chooseAttachment.waitFor()
+            await chooseAttachment.scrollIntoViewIfNeeded()
             await waitForFiniteAnimations(page)
             const placement = await modal.evaluate((node, label) => {
               const lastCheck = [...node.querySelectorAll('.erp-incoming-receipt-decision__check')].at(-1)
@@ -1004,7 +1033,7 @@ viewport: { width: viewport.width, height: viewport.height },
           await action('用 0% 确认').click()
           await zero.waitFor()
 
-          await action('添加判定备注').click()
+          assert.equal(await modal.getByLabel('判定备注', { exact: true }).isVisible(), true)
           await modal.getByLabel('判定备注', { exact: true }).fill('按样品确认后办理')
           await chooseAttachment.scrollIntoViewIfNeeded()
           await assertAttachmentPlacement('判定备注')
@@ -1026,7 +1055,6 @@ viewport: { width: viewport.width, height: viewport.height },
           await panel.getByText('质检说明.txt', { exact: true }).waitFor()
           assert.equal(await modal.getByLabel('判定备注', { exact: true }).inputValue(), '按样品确认后办理')
 
-          await action('详细记录物料与规格').click()
           const standardResult = choice('物料与规格 检查结果')
           await standardResult.click()
           const options = ['未检', '符合', '异常', '不适用']
@@ -1034,34 +1062,32 @@ viewport: { width: viewport.width, height: viewport.height },
           await screenshot('quality-incoming-02-preset-result.png')
           await page.keyboard.press('Escape')
           await action('物料与规格 全检符合').click()
-          await action('编辑物料与规格').click()
-          await action('调整项目与依据').click()
-          await modal.getByLabel('检查依据', { exact: true }).fill('按确认样核对规格，实测幅宽 146–150 cm')
+          await row('物料与规格').getByLabel('检查依据', { exact: true }).fill('按确认样核对规格，实测幅宽 146–150 cm')
           await row('物料与规格').getByText('未检', { exact: true }).waitFor()
           assert.equal(await modal.getByLabel('实际情况', { exact: true }).count(), 0)
           await action('物料与规格 全检符合').click()
-          await modal.getByLabel('实际情况', { exact: true }).fill('实测幅宽 148 cm，与确认样一致')
+          await row('物料与规格').getByLabel('实际情况', { exact: true }).fill('实测幅宽 148 cm，与确认样一致')
           await action('数量核对 确认数量一致').click()
           await action('外观与包装 全检符合').click()
 
           await action('添加检查项').click()
-          await modal.getByLabel('检查项目', { exact: true }).fill('幅宽复测')
-          await modal.getByLabel('检查依据', { exact: true }).fill('幅宽在 146–150 cm 之间')
+          await row('新检查项').getByLabel('检查项目', { exact: true }).fill('幅宽复测')
+          await row('幅宽复测').getByLabel('检查依据', { exact: true }).fill('幅宽在 146–150 cm 之间')
           await action('幅宽复测 全检符合').click()
-          assert.equal(await modal.getByLabel('实际情况', { exact: true }).inputValue(), '')
+          assert.equal(await row('幅宽复测').getByLabel('实际情况', { exact: true }).inputValue(), '')
           await zero.click()
           await modal.getByText('已检查项目需要填写要求和实际情况', { exact: true }).waitFor()
           assert.deepEqual(writes, [])
-          await modal.getByLabel('实际情况', { exact: true }).fill('实测 149 cm')
+          await row('幅宽复测').getByLabel('实际情况', { exact: true }).fill('实测 149 cm')
           await choice('幅宽复测 检查结果').click()
           assert.deepEqual(await optionLabels(page), options)
           await screenshot('quality-incoming-03-added-result.png')
           await page.keyboard.press('Escape')
           await action('添加检查项').click()
-          await modal.getByLabel('检查项目', { exact: true }).fill('误加检查项')
+          await row('新检查项').getByLabel('检查项目', { exact: true }).fill('误加检查项')
           await action('移除此检查项 误加检查项').click()
           await modal.getByText('误加检查项', { exact: true }).waitFor({ state: 'hidden' })
-          await row('幅宽复测').getByText(/实测 149 cm/u).waitFor()
+          assert.equal(await row('幅宽复测').getByLabel('实际情况', { exact: true }).inputValue(), '实测 149 cm')
           await panel.getByText('质检说明.txt', { exact: true }).waitFor()
           await zero.click()
           await modal.waitFor({ state: 'hidden' })
@@ -1084,7 +1110,6 @@ viewport: { width: viewport.width, height: viewport.height },
           assert.equal(await zero.count(), 0)
           assert.equal(await action('数量核对 确认数量一致').count(), 0)
           assert.equal(await modal.getByRole('radio', { name: '合格', exact: true }).count(), 0)
-          await action('详细记录数量核对').click()
           assert.equal(await row('数量核对').getByRole('button', { name: /移除|调整项目/u }).count(), 0)
           await choice('数量核对 检查结果').click()
           const list = page.locator('.ant-select-dropdown:visible')
@@ -1178,7 +1203,7 @@ viewport: { width: viewport.width, height: viewport.height },
 
           await page.route('**/rpc/quality', async (route) => {
             const body = route.request().postDataJSON() || {}
-            if (body.method !== 'list_quality_inspections') {
+            if (body.method !== 'list_quality_worklist') {
               await route.fallback()
               return
             }
@@ -1561,7 +1586,7 @@ viewport: { width: viewport.width, height: viewport.height },
           })
           await expectText(
             initialRejectModal,
-            '采购按不合格来源行登记退厂或补换方案。补换由仓库实点到货后确认，再交 IQC 重新检验；部分处置不会取消整张收货。'
+            '采购按不合格来源行登记退厂或补换方案。补换由仓库实点到货后确认，再交品质人员重新检验；部分处置不会取消整张收货。'
           )
           await initialRejectModal.screenshot({
             path: path.resolve(
@@ -1908,11 +1933,11 @@ viewport: { width: viewport.width, height: viewport.height },
         status: 'DRAFT',
         sales_order_id: 1,
         customer_id: 1,
-        customer_snapshot: '出货前检验客户',
+        customer_snapshot: '客户出货验货客户',
         planned_ship_at: 1_784_172_800,
         shipped_at: null,
         total_net_weight_g: null,
-        note: '等待出货前检验',
+        note: '等待客户出货验货',
         items: [
           {
             id: 441,
@@ -2104,11 +2129,11 @@ viewport: { width: viewport.width, height: viewport.height },
         verify: async (page) => {
           await expectHeading(page, '出货单')
           await selectRow(page, shipment.shipment_no)
-          await clickSelectionAction(page, '发起出货前检验')
+          await clickSelectionAction(page, '发起客户出货验货')
 
           const modal = page
             .locator('.ant-modal:visible')
-            .filter({ hasText: '发起出货前成品检验' })
+            .filter({ hasText: '发起客户出货验货' })
             .last()
           await modal.waitFor({ state: 'visible', timeout: 10_000 })
           const modalText = String((await modal.innerText()) || '').replace(
@@ -2125,7 +2150,7 @@ viewport: { width: viewport.width, height: viewport.height },
           ]) {
             assert(
               modalText.includes(expected),
-              `出货前成品检验弹窗缺少 ${expected}: ${modalText}`
+              `客户出货验货弹窗缺少 ${expected}: ${modalText}`
             )
           }
           const formLabels = await modal
@@ -2150,7 +2175,7 @@ viewport: { width: viewport.width, height: viewport.height },
             assert.equal(
               modalText.includes(technicalCopy),
               false,
-              `出货前成品检验弹窗不应显示技术字段 ${technicalCopy}`
+              `客户出货验货弹窗不应显示技术字段 ${technicalCopy}`
             )
           }
           await modal.getByLabel('送检备注').fill('出货前批次抽检')

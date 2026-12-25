@@ -273,10 +273,44 @@ test('role deep link survives asynchronous option loading', async (t) => {
   assert.deepEqual(checklist(view).value, ['sales_order.read'])
 })
 
+test('岗位设置和导航仅选择业务岗位，系统角色直达链接不会触发系统权限查询', async (t) => {
+  const requested = []
+  const systemRoles = ['admin', 'debug_operator'].map((role_key) => ({
+    role_key, role_type: 'system', version: 1, assignable_by_current_admin: true,
+  }))
+  const view = await mountSettings(t, {
+    initialRoleKey: 'admin',
+    adminRpc: { call: async (method, params) => {
+      requested.push([method, params.role_key])
+      return { data: {} }
+    } },
+  })
+  const directory = () => findElement(view.state.roleTemplateTab,
+    (node) => node.props['aria-label'] === '岗位列表').props
+  await view.render({ permissions, roles: systemRoles })
+  assert.equal(directory().actions, 0)
+  assert.equal(directory().children.props.description, '暂无业务岗位')
+  assert.equal(requested.length, 0)
+  const custom = { ...roles[1], role_type: 'custom', disabled: true, assignable_by_current_admin: false }
+  await view.render({ roles: [...systemRoles, roles[0], custom] })
+  assert.equal(directory().actions, 2)
+  assert.deepEqual(directory().children.map((item) => item.key), ['sales', 'finance'])
+  assert.equal(checklist(view).role.role_key, 'sales')
+  await selectRole(view, 'finance')
+  await view.render({ navigationMode: true })
+  assert.equal(checklist(view).role.role_key, 'finance')
+  assert.equal(checklist(view).disabled, true)
+  assert.deepEqual(directory().children.map((item) => item.props['aria-pressed']), [false, true])
+  await view.render({ roles: systemRoles })
+  assert.equal(directory().actions, 0)
+  assert.deepEqual(requested, [['effective_role_access', 'sales'], ['effective_role_access', 'finance']])
+})
+
 test('missing server responsibility policy keeps permissions and data scopes read-only', async (t) => {
   const view = await mountSettings(t)
   await view.render({ permissions, roles: [{ ...roles[0], permission_policy: undefined }] })
   assert.equal(checklist(view).disabled, true)
+  assert.ok(findElement(view.state.roleTemplateTab, (node) => node.props.message?.includes('岗位权限模板尚未核对')))
   const scopeButton = findElement(view.state.roleTemplateTab, (node) => node.props.children === '配置数据范围')
   await act(async () => scopeButton.props.onClick())
   const scope = findElement(view.state.roleTemplateTab, (node) => node.type?.name === 'DataScopeOverview')
@@ -349,10 +383,12 @@ permissionMenuOptions: [menu],
   const state = review(view)
   assert.equal(state.accountCount, null)
   assert.deepEqual([...state.changes.keys()], [codes[1]])
-  assert.equal(state.history.at(-1).find((item) => item.key === codes[0]).triggerKey, codes[1])
+  assert.equal(checklist(view).lastEdit.find((item) => item.key === codes[0]).triggerKey, codes[1])
+  assert.equal(state.changes.get(codes[1]).reason, '手动调整')
   await act(async () => state.onRevert(state.changes.get(codes[1])))
   assert.deepEqual(checklist(view).value, [codes[0]])
-  assert.equal(review(view).history.length, 0)
+  assert.equal(checklist(view).lastEdit, undefined)
+  assert.equal(review(view).changes.size, 0)
   assert.equal(view.state.roleConfigurationDirty, false)
   await view.render({ currentAdmin: { permissions: [] } })
   assert.equal(review(view).disabled, true)

@@ -64,9 +64,9 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
       assert(svg.includes('操作说明（在流程探索页面使用）'))
       assert(svg.includes('图例'))
       assert(svg.includes('业务全流程地图'))
-      assert(svg.includes('高亮岗位：业务、仓库、老板、工程、PMC'))
-      assert.match(svg, /data-export-node="node:sales_order"><title>共同 · 业务、仓库、老板、工程、PMC<\/title>(?:(?!<\/g>)[\s\S])*…<\/text>/u)
-      assert.match(svg, /data-export-node="node:purchase_order"><title>仓库<\/title>/u)
+      assert.doesNotMatch(svg, /高亮岗位：|共同 · 业务、仓库/u)
+      assert.match(svg, /data-export-node="node:sales_order"/u)
+      assert.match(svg, /data-export-node="node:purchase_order"/u)
       assert.equal((svg.match(/data-export-node=/gu) || []).length, 3)
       const laneStyles = await page.locator('.erp-chain-design__lane').evaluateAll((lanes) => lanes.map((lane) => ({ domain: lane.dataset.domain, fill: getComputedStyle(lane).backgroundColor, border: getComputedStyle(lane).borderTopColor })))
       assert.equal((svg.match(/data-export-lane=/gu) || []).length, laneStyles.length)
@@ -75,7 +75,7 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
         assert(svg.includes(`fill="${lane.fill}" stroke="${lane.border}"`), '导出沿用屏幕泳道的底色和边框')
       }
       assert(!svg.includes('foreignObject'))
-      assert.match(svg, /data-export-edge="unknown"[^]*?<text[^>]*>待核对的参考线<\/text>/u)
+      assert.match(svg, /data-export-edge="pending"[^]*?<text[^>]*>待核对关系<\/text>/u)
       const dimensions = svg.match(/<svg[^>]+width="(\d+)" height="(\d+)"/u)
       assert(dimensions)
       assert(Number(dimensions[2]) > 1528, '包含屏幕外节点以及页尾说明')
@@ -135,8 +135,6 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
         await fs.writeFile(`${process.env.STYLE_L1_OUTPUT_DIR}/sales-lanes-export.png`, salesPng)
       }
       await chooseGranularity(page, '节点明细')
-      const exceptions = page.getByRole('checkbox', { name: '异常与回接', exact: true })
-      await exceptions.check()
       const frames = [
         ['驳回销售订单', 'dashed'],
         ['销售订单审批驳回结束', 'dashed'],
@@ -168,27 +166,23 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
         }
         assert.deepEqual(exportBorders[id], { type: system ? 'path' : 'rect', dashed: border === 'dashed', icons: 1 }, id)
       }
-      await exceptions.uncheck()
       await chooseGranularity(page, '业务步骤')
       await chooseChainScope(page, '首款、结算与退款')
-      await exceptions.check()
-      const corrections = page.getByRole('checkbox', { name: '过账后纠正', exact: true })
-      await corrections.check()
-      await page.getByRole('button', { name: '图例与操作说明', exact: true }).click()
-      const legend = page.getByRole('dialog', { name: '画布图例', exact: true })
+      const legend = page.getByRole('complementary', { name: '画布图例', exact: true })
       for (const [kind, example, label, dash] of [
-        ['correction', '冲正后恢复未结余额', '过账后纠正', '9px, 4px, 2px, 4px'],
-        ['exception', '驳回收付款', '异常分支', '8px, 5px'],
+        ['correction', '冲正后恢复未结余额', '过账后纠正', '9px, 3px, 2px, 3px'],
+        ['exception', '驳回收付款', '异常分支', '8px, 3px, 3px, 3px'],
       ]) {
-        const sample = legend.locator(`[data-legend-edge="${kind}"]`)
-        await expect(sample).toHaveText(label)
-        const color = await sample.evaluate((el) => getComputedStyle(el).color)
+        const sample = legend.locator(`[data-current-legend] [data-line-kind="${kind}"]`)
+        await expect(sample.locator(':scope > span')).toHaveText(label)
+        const color = await sample.locator('svg').evaluate((el) => getComputedStyle(el).color)
         const edge = page.locator(`[data-design-edge="${kind}"]`).filter({ hasText: example }).first()
         for (const group of [edge, sample]) {
-          const path = group.locator('.erp-chain-design__edge')
+          const path = group === sample ? sample.locator('svg > path') : edge.locator('.erp-chain-design__edge')
           await expect(path).toHaveCSS('stroke-dasharray', dash)
           await expect(path).toHaveCSS('stroke', color)
           const fill = await path.evaluate((el) => {
+            if (!el.hasAttribute('marker-end')) return getComputedStyle(el.parentElement.querySelector('g path')).fill
             const id = el.getAttribute('marker-end').slice(5, -1)
             return getComputedStyle(document.getElementById(id).querySelector('path')).fill
           })
@@ -196,37 +190,33 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
         }
         await expect(edge.locator('text[data-route]')).toHaveCSS('fill', color)
       }
-      await legend.press('Escape')
       await openExport()
       const financeSvg = (await exportFile('SVG')).toString()
       const pairs = await page.locator('[data-design-edge][data-continuation]').count()
       assert(pairs > 0)
       assert.equal(financeSvg.match(/<circle [^>]*r="11"/gu)?.length, pairs * 2)
-      assert(financeSvg.includes('同号圆标'))
-      assert.match(financeSvg, /data-export-edge="correction"[^]*?stroke-dasharray="9 4 2 4" marker-end="url\(#export-arrow-correction\)"/u)
+      await expect(legend).not.toContainText(/同号圆标|连线条件/u)
+      assert.doesNotMatch(financeSvg, /同号圆标|连线条件|点选任一端/u)
+      for (const number of await page.locator('[data-design-edge][data-continuation]').evaluateAll((items) => items.map((item) => item.dataset.continuation))) {
+        assert(financeSvg.includes(`>${number}</text>`), '接续编号仍然随线导出')
+      }
+      assert.match(financeSvg, /data-export-edge="correction"[^]*?stroke-dasharray="9 3 2 3" marker-end="url\(#export-arrow-correction\)"/u)
       assert(financeSvg.includes('>过账后纠正</text>'))
-      await corrections.uncheck()
-      await expect(page.locator('[data-design-edge="correction"]')).toHaveCount(0)
+      await expect(page.locator('[data-design-edge="correction"]').first()).toBeVisible()
       await expect(page.locator('[data-design-edge="exception"]').first()).toBeVisible()
-      await exceptions.uncheck()
       await chooseChainScope(page, '采购下单到入库应付')
-      const impact = page.getByRole('checkbox', { name: '横切影响', exact: true })
-      await impact.check()
-      await page.getByRole('checkbox', { name: '主线' }).uncheck()
-      await expect(page.locator('[data-design-node]')).toHaveCount(0)
+      await expect(page.locator('[data-wire-kind="reference"]').first()).toBeVisible()
+      await expect(page.locator('[data-wire-kind="main"]').first()).toBeVisible()
       await openExport()
       const impactSvg = (await exportFile('SVG')).toString()
-      assert(impactSvg.includes('本链上下游（1）'))
+      assert(impactSvg.includes('本链上下游（7）'))
       assert(impactSvg.includes('上游 盘点、调拨与库存调整：横切修正采购库存') && !impactSvg.includes('NaN') && !impactSvg.includes('Infinity'))
-      await impact.uncheck()
-      await expect(page.getByRole('button', { name: '上下游关系图', exact: true })).toHaveCount(0)
-      await page.getByRole('checkbox', { name: '异常与回接' }).check()
       await openExport()
       const handoffSvg = (await exportFile('SVG')).toString()
-      assert(handoffSvg.includes('本链上下游（2）'))
+      assert(handoffSvg.includes('本链上下游（7）'))
       assert(handoffSvg.includes('下游 采购拒收处置：质检拒绝进入处置'))
       assert(handoffSvg.includes('上游 采购拒收处置：补换待收重新进入收货与检验'))
-      assert(!handoffSvg.includes('用料批准后按厂商生成采购单'))
+      assert.equal((handoffSvg.match(/data-export-relation=/gu) || []).length, 7)
       await chooseGranularity(page, '链路概览')
       await expect(page.locator('[data-design-node]')).toHaveCount(1)
       await openExport()
@@ -298,27 +288,23 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
         })
       }, neighborsSvg)
       assert.equal(localGeometry.length, 7)
-      assert.equal(localGeometry.filter(({ kind }) => kind === 'exception').length, 2)
+      assert.equal(localGeometry.filter(({ kind }) => kind === 'exception').length, 1)
+      assert.equal(localGeometry.filter(({ kind }) => kind === 'return').length, 1)
       assert(localGeometry.every(({ format, label, rounded }) => format.startsWith('M ') && label && rounded))
-      assert(localGeometry.some(({ kind, fill }) => kind === 'known' && fill === 'white' && fill !== darkFill))
+      assert(localGeometry.some(({ kind, fill }) => kind === 'main' && fill === 'white' && fill !== darkFill))
       for (const { label, fill, ink } of localGeometry) {
         assertReadableOnBackground(ink, fill === 'white' ? '#ffffff' : fill, `浅色导出「${label}」`)
       }
-      const supplies = localGeometry.filter(({ kind }) => kind === 'supplies').map(({ fill, ink, border, line }) => [fill, ink, border, line])
+      const supplies = localGeometry.filter(({ kind }) => kind === 'supply').map(({ fill, ink, border, line }) => [fill, ink, border, line])
       assert.equal(supplies.length, 2)
       assert.deepEqual(supplies[0], supplies[1], '导出保留供给关系语义色，两个出口不受临时选中影响')
       if (process.env.STYLE_L1_OUTPUT_DIR) await fs.writeFile(`${process.env.STYLE_L1_OUTPUT_DIR}/flow-explorer-neighbors-export.svg`, neighborsSvg)
       assert.deepEqual(await exportedRelations(neighborsSvg), expectedOverview, '打开单张卡片的面板后仍导出全部跨链关系')
       await page.emulateMedia({ colorScheme: 'light' })
       await chooseGranularity(page, '业务步骤')
-      await page.getByRole('checkbox', { name: '主线', exact: true }).check()
-      await page.getByRole('checkbox', { name: '异常与回接', exact: true }).uncheck()
-      const normalRelations = new Set(DEV_FLOW_STATE_CATALOG.businessChainOverview.relations
-        .filter(({ kind }) => kind === 'continues').map(({ key }) => key))
-      const normalRows = expectedRelations.filter(([key]) => normalRelations.has(key))
       await openExport()
       const stepsSvg = (await exportFile('SVG')).toString()
-      assert.deepEqual(await exportedRelations(stepsSvg), { title: `全图上下游（${normalRows.length}）`, rows: normalRows }, '全图业务步骤导出当前分类的跨链关系')
+      assert.deepEqual(await exportedRelations(stepsSvg), expectedOverview, '全图业务步骤保留所有跨链交接')
       await openExport()
       await assertNoHorizontalOverflow(page)
       assert.deepEqual(writes.get(page), [], '导出只生成本地文件，不调用业务写接口')

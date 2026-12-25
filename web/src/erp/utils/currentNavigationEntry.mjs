@@ -1,5 +1,5 @@
 export const DEFAULT_DESKTOP_ENTRY = Object.freeze({
-  label: '工作台',
+  label: '工作概览',
   path: '/erp/dashboard',
   description: '聚合今日待办、阻塞、业务摘要、打印入口和常用业务模块。',
 })

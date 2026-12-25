@@ -1311,7 +1311,10 @@ func resolveProductionCompletionWIPBatch(
 		}
 		return nil, err
 	}
-	completedHandwork := productionHandworkOutput(operation.OperationCode, batch.Status)
+	// Historical receipts remain traceable after a quality correction. Drafts
+	// and new postings both require release of the exact handwork batch.
+	completedHandwork := productionHandworkOutput(operation.OperationCode, batch.Status) &&
+		(recorded || batch.Status == biz.ProductionWIPStatusAccepted)
 	recordedPackaging := recorded && operation.OperationCode == biz.ProductionWIPOperationPackaging && batch.Status == biz.ProductionWIPStatusAccepted
 	if batch.ProductionOrderID != item.ProductionOrderID ||
 		batch.ProductionOrderItemID != item.ID ||

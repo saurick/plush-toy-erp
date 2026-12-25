@@ -238,7 +238,7 @@ function Fixture() {
         ) : null}
         <section id="dev-nav">
           <DevTaskNav
-            ariaLabel="开发工作台"
+            ariaLabel="研发控制台"
             value={value}
             onChange={setValue}
             items={options.map((label) => ({

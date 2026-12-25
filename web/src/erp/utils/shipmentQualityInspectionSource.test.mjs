@@ -130,7 +130,7 @@ test('shipment quality sources block matching active inspections but not cancell
   })
 
   assert.equal(blocked.existingInspection, activeInspection)
-  assert.equal(blocked.unavailableReason, '该送检批次已有未取消的成品检验')
+  assert.equal(blocked.unavailableReason, '该送检批次已有未取消的客户出货验货')
 
   const [available] = buildShipmentQualityInspectionSources({
     shipment: sourceShipment,
@@ -173,7 +173,7 @@ test('shipment quality sources explain unavailable business states', () => {
       name: 'shipment not draft',
       shipment: { ...shipment, status: 'SHIPPED' },
       lots: inventoryLots,
-      reason: '只有待出货草稿可以发起成品检验',
+      reason: '只有待出货草稿可以发起客户出货验货',
     },
     {
       name: 'missing product',

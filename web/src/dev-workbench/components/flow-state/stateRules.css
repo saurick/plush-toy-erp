@@ -11,7 +11,7 @@
   min-width: 0;
 }
 
-.erp-state-command > .erp-workbench-toolbar__controls > .erp-workbench-toolbar__actions {
+.erp-state-command > .erp-workbench-toolbar__actions {
   margin-inline-start: auto;
 }
 
@@ -22,31 +22,9 @@
   }
 }
 
-.erp-dev-rule-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.erp-workbench-object__bar .erp-dev-rule-heading {
-  margin-bottom: 0;
-}
-
-.erp-dev-rule-heading h2 {
-  margin: 0;
-  font-size: var(--erp-font-emphasis);
-  font-weight: 600;
-}
-
 .erp-state-boundary {
   color: var(--erp-text-muted);
   overflow-wrap: anywhere;
-}
-
-.erp-dev-rule-heading .erp-state-boundary {
-  flex: 1 1 28em;
 }
 
 .erp-dev-flow-state-rule .erp-dev-rule-layout {
@@ -92,14 +70,6 @@
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: 2px;
-}
-
-.erp-dev-flow-state-rule .erp-dev-flow-transition-link {
-  height: auto;
-  max-width: 100%;
-  padding: 0;
-  text-align: start;
-  white-space: normal;
 }
 
 .erp-state-meanings code,
@@ -172,21 +142,7 @@
   overflow-wrap: anywhere;
 }
 
-.erp-dev-rule-reference > summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.erp-dev-rule-reference[open] > summary {
-  margin-bottom: 10px;
-}
-
-.erp-state-categories {
-  margin-inline-start: 12px;
-  font-weight: 400;
-  line-height: 2;
-}
-
-.erp-dev-rule-reference[open] .erp-state-categories {
-  display: none;
+.erp-dev-rule-reference > h3 {
+  margin: 0 0 10px;
+  font-size: inherit;
 }

@@ -593,7 +593,7 @@ export default function WarehouseProductionWorkPage({ kind }) {
           ) : null}
         </BusinessForm>
         <p className="erp-business-inline-note">
-          确认后增加账面库存；待检、待包装数量仍不可发货。
+          确认时复核本批质检放行结果，入库后还需查货包装才能发货。
         </p>
       </BusinessFormModal>
       <ProductionRouteExecutionModal

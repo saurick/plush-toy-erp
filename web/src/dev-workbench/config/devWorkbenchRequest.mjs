@@ -6,7 +6,7 @@ export async function requestWorkbenchJson(
     signal,
     timeoutMs = 30_000,
     attempts = 1,
-    failureMessage = '工作台请求暂时不可用',
+    failureMessage = '控制台请求暂时不可用',
     exposeResponseMessage = false,
     ...options
   }
@@ -48,7 +48,7 @@ export async function requestWorkbenchJson(
           try {
             payload = await response.json()
           } catch {
-            const error = new Error('工作台返回了无效响应')
+            const error = new Error('控制台返回了无效响应')
             error.status = response.status
             throw error
           }

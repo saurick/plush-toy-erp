@@ -75,7 +75,6 @@ const stageKinds = {
     'cutting_quality',
     'shell_quality',
     'finished_quality',
-    'needle_quality',
     'sampling_quality',
     'customer_quality',
     'cutting_return',

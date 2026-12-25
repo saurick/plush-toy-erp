@@ -165,7 +165,7 @@ export default function DashboardPage() {
   useEffect(() => {
     const scope = taskFocusScopeRef.current
     const { ownerDocument } = scope
-    // 抽屉保留焦点返回；标题轮廓只跟随键盘操作，避免鼠标点击后残留。
+    // 面板保留焦点返回；标题轮廓只跟随键盘操作，避免鼠标点击后残留。
     const handlePointerDown = () => {
       scope.dataset.taskFocusInput = 'pointer'
     }
@@ -1427,7 +1427,7 @@ export default function DashboardPage() {
       <WorkflowTaskActionDrawer
         startHandling={sharedHandlingID === selectedTask?.id}
         closeLabel={
-          fromWorkbench ? '返回工作台' : fromProgress ? progressBackLabel : linkedSource ? '返回单据任务' : groupByDocument ? '返回单据汇总' : exceptionsView
+          fromWorkbench ? '返回工作概览' : fromProgress ? progressBackLabel : linkedSource ? '返回单据任务' : groupByDocument ? '返回单据汇总' : exceptionsView
             ? exceptionQueryRef.current?.query?.view === 'tasks'
               ? '返回关联待办'
               : '返回异常跟踪'

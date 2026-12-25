@@ -9,6 +9,7 @@ const readOwners = new Map([
   [`${RpcDomain.MASTERDATA}/${RpcMethod.masterdata.LIST_WAREHOUSES}`, RequestScopeOwner.LATEST_REQUEST],
   [`${RpcDomain.PURCHASE}/${RpcMethod.purchase.LIST_PURCHASE_RECEIPTS}`, RequestScopeOwner.LATEST_REQUEST],
   [`${RpcDomain.QUALITY}/${RpcMethod.quality.LIST_QUALITY_INSPECTIONS}`, RequestScopeOwner.LATEST_REQUEST],
+  [`${RpcDomain.QUALITY}/${RpcMethod.quality.LIST_QUALITY_WORKLIST}`, RequestScopeOwner.LATEST_REQUEST],
   [`${RpcDomain.QUALITY}/${RpcMethod.quality.GET_QUALITY_INSPECTION}`, RequestScopeOwner.LATEST_REQUEST],
   [`${RpcDomain.PURCHASE}/${RpcMethod.purchase.GET_PURCHASE_RECEIPT}`, RequestScopeOwner.LATEST_REQUEST],
   [`${RpcDomain.PURCHASE_ORDER}/${RpcMethod.purchase_order.GET_PURCHASE_ORDER}`, RequestScopeOwner.LATEST_REQUEST],

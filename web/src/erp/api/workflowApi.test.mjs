@@ -817,7 +817,7 @@ test('workflowApi: workbench rejects unsafe queries and malformed successful res
   ]) {
     await assert.rejects(
       api.getWorkflowWorkbench(params),
-      /工作台查询条件有误/u
+      /工作概览查询条件有误/u
     )
   }
   assert.equal(calls.length, 0)

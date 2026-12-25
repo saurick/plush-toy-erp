@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Form } from 'antd'
+import useImportUndoGuard from '../business-list/useImportUndoGuard.mjs'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
@@ -9,7 +9,6 @@ import { salesOrderCustomerText } from './ShipmentEditor.jsx'
 import {
   canUndoShipmentSourceImport,
   createShipmentSourceImportUndo,
-  shipmentSourceImportSnapshot,
 } from '../../utils/shipmentSourceImportUndo.mjs'
 import { deliverySnapshotFormValues } from '../../utils/sourcePartySnapshots.mjs'
 import {
@@ -60,26 +59,7 @@ export default function useShipmentSourceImport({
   })
   const [salesOrderSourceOrders, setSalesOrderSourceOrders] = useState([])
   const salesOrderSourceQueryRef = useRef({ keyword: '', page: 1 })
-  const sourceImportSnapshot = Form.useWatch(shipmentSourceImportSnapshot, {
-    form: shipmentForm,
-    preserve: true,
-  })
-
-  useEffect(() => {
-    setSourceImportUndo((current) => {
-      if (
-        !current ||
-        current.invalidated ||
-        canUndoShipmentSourceImport(
-          current,
-          shipmentForm.getFieldsValue(true)
-        )
-      ) {
-        return current
-      }
-      return { ...current, invalidated: true }
-    })
-  }, [shipmentForm, sourceImportSnapshot])
+  useImportUndoGuard(shipmentForm, sourceImportUndo, setSourceImportUndo, canUndoShipmentSourceImport)
 
   const acceptSalesOrderSourceRows = useCallback(
     (rows) => {

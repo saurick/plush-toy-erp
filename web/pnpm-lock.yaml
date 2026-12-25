@@ -15,6 +15,9 @@ patchedDependencies:
   rc-resize-observer@1.4.3:
     hash: 8c2af97cd1f19ba7b3362f5ec8d863fcfae9cfeb8a984536a3af91e9a32e634d
     path: patches/rc-resize-observer@1.4.3.patch
+  write-excel-file@4.1.1:
+    hash: 4f7a1a7d5c6ab5c0a7189255a68f743778bf3a6fe4d51620954cfb554c4577e9
+    path: patches/write-excel-file@4.1.1.patch
 
 importers:
 
@@ -82,7 +85,7 @@ importers:
         version: 1.4.3
       write-excel-file:
         specifier: 4.1.1
-        version: 4.1.1
+        version: 4.1.1(patch_hash=4f7a1a7d5c6ab5c0a7189255a68f743778bf3a6fe4d51620954cfb554c4577e9)
     devDependencies:
       '@eslint/eslintrc':
         specifier: ^3.3.6
@@ -142,8 +145,8 @@ importers:
         specifier: 2.12.2
         version: 2.12.2
       playwright:
-        specifier: ^1.63.0
-        version: 1.63.0
+        specifier: 1.66.1
+        version: 1.66.1
       postcss:
         specifier: ^8.5.28
         version: 8.5.28
@@ -2494,13 +2497,13 @@ packages:
   pkg-types@2.3.3:
     resolution: {integrity: sha512-j/lCFdcppV0JxWpCEITdbDltBxPP6cHT+yNJ6Go2OgoSA9518X847X9z0p6LtA4Nc16+eQzCZjRrWanTGvHJ5w==}
 
-  playwright-core@1.63.0:
-    resolution: {integrity: sha512-rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg==}
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
     engines: {node: '>=20'}
     hasBin: true
 
-  playwright@1.63.0:
-    resolution: {integrity: sha512-+7ziBLidS4NaNCdt57SUDT+wYmmd5fmiQejUic/kb+YsYSCPyOOE9sebzMjNmQrsnNpDJqd4WHvV/8lfKfUDUg==}
+  playwright@1.66.1:
+    resolution: {integrity: sha512-dc9JMi1mUPTn0lNKkxLZQBFbFV3pU2xJjjCKx6mNi20ipII36WjWGsf+Yh/J7HrL5dxl4QtR3G892K/FLabMPw==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -5993,11 +5996,11 @@ snapshots:
       exsolve: 1.1.1
       pathe: 2.0.3
 
-  playwright-core@1.63.0: {}
+  playwright-core@1.66.1: {}
 
-  playwright@1.63.0:
+  playwright@1.66.1:
     dependencies:
-      playwright-core: 1.63.0
+      playwright-core: 1.66.1
 
   points-on-curve@0.2.0: {}
 
@@ -7051,7 +7054,7 @@ snapshots:
       string-width: 5.1.2
       strip-ansi: 7.1.2
 
-  write-excel-file@4.1.1:
+  write-excel-file@4.1.1(patch_hash=4f7a1a7d5c6ab5c0a7189255a68f743778bf3a6fe4d51620954cfb554c4577e9):
     dependencies:
       fflate: 0.8.3
 

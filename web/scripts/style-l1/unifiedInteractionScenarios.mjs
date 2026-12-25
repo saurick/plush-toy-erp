@@ -356,7 +356,7 @@ export function createUnifiedInteractionScenarios({
         assert.equal(await panel.locator('.erp-arrival-calendar__day').count(), 0)
         await kinds.getByRole('button', { name: /^全部\s*500/u }).waitFor()
         await page.screenshot({ path: `${outputDir}/purchase-followup-closed-4k.png`, fullPage: false })
-        await panel.getByRole('button', { name: '到货日历', exact: true }).click()
+        await panel.getByRole('region', { name: '到货日历', exact: true }).waitFor()
         await panel.locator('.erp-arrival-calendar__day').first().waitFor()
         assert.equal(
           await panel.locator('.erp-arrival-calendar__day').count(),
@@ -455,7 +455,7 @@ export function createUnifiedInteractionScenarios({
         }
         await clickERPThemeOption(page, '暗色')
         await page.keyboard.press('Escape')
-        await page.locator('.erp-admin-drawer.ant-drawer-open').waitFor({ state: 'hidden' })
+        await page.locator('.app-panel-open .erp-admin-drawer').waitFor({ state: 'hidden' })
         await captureBusinessView(
           page,
           panel,
@@ -692,7 +692,7 @@ export function createUnifiedInteractionScenarios({
           .getByRole('heading', { name: /本工序批次/u })
           .waitFor()
         assert.ok((await dialog.textContent()).includes('品质检验'))
-        await dialog.locator('.ant-drawer-close').click()
+        await dialog.locator('.app-panel-close').click()
         await dialog.waitFor({ state: 'hidden' })
         await page.getByRole('tab', { name: '生产记录', exact: true }).click()
         await page

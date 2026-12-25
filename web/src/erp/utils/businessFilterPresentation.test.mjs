@@ -9,6 +9,8 @@ test('固定单选直接平铺，不因超过五项增加搜索，排序与固�
   for (const override of [{ mode: 'multiple' }, { showSearch: true }, { onSearch() {} }, { labelInValue: true }]) assert.equal(shouldUseDirectFilterChoices({ options, ...override }), false)
   assert.equal(shouldUseDirectFilterChoices({ options, purpose: 'sort' }), true)
   assert.equal(shouldUseDirectFilterChoices({ options: [] }), false)
+  assert.equal(shouldUseDirectFilterChoices({ options: options.slice(0, 1), allowClear: false }), true)
+  assert.equal(shouldUseDirectFilterChoices({ options: options.slice(0, 1), showSearch: true }), false)
   assert.equal(shouldUseDirectFilterChoices({ options: [{ label: '分类', options }] }), false)
   const long = Array.from({ length: 6 }, (_, value) => ({ value, label: `选项${value}` }))
   assert.equal(shouldUseDirectFilterChoices({ options: long }), true)

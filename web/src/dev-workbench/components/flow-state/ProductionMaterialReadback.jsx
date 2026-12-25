@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Alert, Button, Input, Space } from 'antd'
-import { Link, useLocation } from 'react-router-dom'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import { Alert, Input, Space } from 'antd'
+import { useLocation } from 'react-router-dom'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import AppTable from '@/common/components/table/AppTable.jsx'
 import { AUTH_SESSION_CHANGED_EVENT, getLoginPath, getToken } from '@/common/auth/auth'
 import { BUSINESS_ROUTE_PATHS } from '@/common/consts/businessRoutePaths.mjs'
@@ -46,9 +47,9 @@ const columns = [
 
 function ERPLink({ path, params, children }) {
   return (
-    <Button type="link" href={`${path}?${new URLSearchParams(params)}`} target="_blank" rel="noopener noreferrer">
+    <ToolbarButton href={`${path}?${new URLSearchParams(params)}`} target="_blank" rel="noopener noreferrer">
       {children}
-    </Button>
+    </ToolbarButton>
   )
 }
 
@@ -64,9 +65,12 @@ function WipReadback({ order, wip, error }) {
       ) : wip ? (
         <>
           {canLinkToProcess && (
-            <ERPLink path={BUSINESS_ROUTE_PATHS.productionProgress} params={{ display: 'process', source_type: 'PRODUCTION_ORDER', source_id: order.id }}>
-              打开 ERP 工序进度（需在制生产和生产记录读取权限）
-            </ERPLink>
+            <Space wrap>
+              <ERPLink path={BUSINESS_ROUTE_PATHS.productionProgress} params={{ display: 'process', source_type: 'PRODUCTION_ORDER', source_id: order.id }}>
+                打开 ERP 工序进度
+              </ERPLink>
+              <span>需在制生产和生产记录读取权限</span>
+            </Space>
           )}
           <AppTable
             size="small"
@@ -92,8 +96,10 @@ function ReadbackDetail({ result }) {
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <section className="erp-dev-reading-section" aria-label="生产单">
         <h3>生产单 · {order.order_no}</h3>
-        <span>{PRODUCTION_ORDER_STATUS_META[order.status]?.label ?? '状态待核对'} · 单据版本 {order.version}</span>
-        <ERPLink path={BUSINESS_ROUTE_PATHS.productionOrders} params={{ production_order_id: order.id }}>打开原生产单</ERPLink>
+        <Space wrap>
+          <span>{PRODUCTION_ORDER_STATUS_META[order.status]?.label ?? '状态待核对'} · 单据版本 {order.version}</span>
+          <ERPLink path={BUSINESS_ROUTE_PATHS.productionOrders} params={{ production_order_id: order.id }}>打开原生产单</ERPLink>
+        </Space>
         <p>齐套与工序分别读取，可能反映不同时间的状态。</p>
       </section>
       <section className="erp-dev-reading-section" aria-label="生产单物料齐套结果">
@@ -236,13 +242,18 @@ function ReadbackForm() {
             <label htmlFor={receiptInput}>采购收货单号或 ID（选填）</label>
             <Input id={receiptInput} value={fields.receipt} onChange={(event) => change('receipt', event.target.value)} autoComplete="off" maxLength={100} />
           </div>
-          <Button htmlType="submit" type="primary" loading={loading} disabled={!fields.order.trim()}>
+          <ToolbarButton htmlType="submit" type="primary" loading={loading} disabled={!fields.order.trim()}>
             {['ready', 'error'].includes(result.status) ? '重新核对' : '读取 ERP 记录'}
-          </Button>
+          </ToolbarButton>
         </Space>
       </form>
       {loading && <p role="status">正在读取 ERP 生产单及相关记录…</p>}
-      {result.status === 'login' && <p role="alert"><Link to={getLoginPath()} target="_blank" rel="noopener noreferrer">请先登录 ERP</Link>，再查询账号可见的单据。</p>}
+      {result.status === 'login' && (
+        <Space wrap role="alert">
+          <span>登录后可查询当前账号可见的单据。</span>
+          <ToolbarButton href={getLoginPath()} target="_blank" rel="noopener noreferrer">请先登录 ERP</ToolbarButton>
+        </Space>
+      )}
       {result.status === 'error' && <Alert type="error" showIcon message={result.message} />}
       {result.status === 'ready' && <ReadbackDetail result={result} />}
     </Space>
@@ -258,13 +269,13 @@ export default function ProductionMaterialReadback({ open, onClose, onAfterOpenC
   ) : ''
 
   return (
-    <AppDrawer title="核对同一张生产单" open={open} width="min(860px, 100vw)" destroyOnHidden onClose={onClose} afterOpenChange={onAfterOpenChange}>
+    <AppPanel title="核对同一张生产单" open={open} width="min(860px, 100vw)" destroyOnHidden onClose={onClose} afterOpenChange={onAfterOpenChange}>
       {open && (standalone ? (
         <section className="erp-dev-reading-section">
-          <p>{erpExplorer ? '请在已登录的 ERP 开发站核对生产单、齐套和工序。' : '当前工作台未连接到 ERP 开发站。请在 ERP 开发站打开建模工作台核对。'}</p>
-          {erpExplorer && <Button href={erpExplorer} target="_blank" rel="noopener noreferrer">在 ERP 开发站核对</Button>}
+          <p>{erpExplorer ? '请在已登录的 ERP 开发站核对生产单、齐套和工序。' : '当前控制台未连接到 ERP 开发站。请在 ERP 开发站打开建模工作台核对。'}</p>
+          {erpExplorer && <ToolbarButton href={erpExplorer} target="_blank" rel="noopener noreferrer">在 ERP 开发站核对</ToolbarButton>}
         </section>
       ) : <ReadbackForm />)}
-    </AppDrawer>
+    </AppPanel>
   )
 }

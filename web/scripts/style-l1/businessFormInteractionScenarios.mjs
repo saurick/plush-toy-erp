@@ -65,13 +65,13 @@ export function createBusinessFormInteractionScenarios({
   }
   const assertResponsiveSelectionActionBar = async (
     page,
-    { scenarioName, maxVisibleActions }
+    { scenarioName, expectedActions }
   ) => {
     const actionBar = page
       .locator('.erp-business-module-current-action')
       .first()
     const compactActions = actionBar.locator(
-      '.erp-business-selection-action-bar__actions--compact'
+      '.erp-business-selection-action-bar__actions--responsive'
     )
     await compactActions.waitFor({ state: 'visible', timeout: 10_000 })
 
@@ -123,10 +123,10 @@ export function createBusinessFormInteractionScenarios({
       }
     })
 
-    assert(
-      metrics.visibleButtons.length > 0 &&
-        metrics.visibleButtons.length <= maxVisibleActions,
-      `${scenarioName} 窄屏只应投影有限主动作: ${JSON.stringify(metrics)}`
+    assert.deepEqual(
+      metrics.visibleButtons.map(({ text }) => text),
+      expectedActions,
+      `${scenarioName} 按可用宽度保留优先动作与顺序: ${JSON.stringify(metrics)}`
     )
     assert(
       metrics.visibleButtons.every(
@@ -1425,7 +1425,7 @@ export function createBusinessFormInteractionScenarios({
           .check()
         await assertResponsiveSelectionActionBar(page, {
           scenarioName: 'business-selection-actions-phone-320',
-          maxVisibleActions: 1,
+          expectedActions: ['编辑供应商'],
         })
         await assertNoHorizontalOverflow(
           page,
@@ -1449,7 +1449,7 @@ export function createBusinessFormInteractionScenarios({
           .check()
         await assertResponsiveSelectionActionBar(page, {
           scenarioName: 'business-selection-actions-tablet-820',
-          maxVisibleActions: 2,
+          expectedActions: ['任务协作', '编辑', '提交订单', '登记到货'],
         })
         await assertNoHorizontalOverflow(
           page,
@@ -1471,35 +1471,27 @@ export function createBusinessFormInteractionScenarios({
           .first()
           .getByRole('radio')
           .check()
-        const metrics = await page
-          .locator('.erp-business-selection-action-bar__actions')
-          .first()
-          .evaluate((element) => ({
-            compact: element.classList.contains(
-              'erp-business-selection-action-bar__actions--compact'
-            ),
-            clientWidth: element.clientWidth,
-            scrollWidth: element.scrollWidth,
-            buttons: Array.from(element.querySelectorAll('button')).map(
-              (button) => {
-                const rect = button.getBoundingClientRect()
-                const style = window.getComputedStyle(button)
-                return {
-                  text: String(button.textContent || '')
-                    .replace(/\s+/gu, ' ')
-                    .trim(),
-                  width: rect.width,
-                  height: rect.height,
-                  writingMode: style.writingMode,
-                }
+        const actions = page.locator('.erp-business-selection-action-bar__actions--responsive').first()
+        await actions.waitFor({ state: 'visible' })
+        await assertButtonSpacing(actions, '1024px 当前操作')
+        const metrics = await actions.evaluate((element) => ({
+          clientWidth: element.clientWidth,
+          scrollWidth: element.scrollWidth,
+          buttons: Array.from(element.querySelectorAll('button')).map(
+            (button) => {
+              const rect = button.getBoundingClientRect()
+              const style = window.getComputedStyle(button)
+              return {
+                text: String(button.textContent || '')
+                  .replace(/\s+/gu, ' ')
+                  .trim(),
+                width: rect.width,
+                height: rect.height,
+                writingMode: style.writingMode,
               }
-            ),
-          }))
-        assert.equal(
-          metrics.compact,
-          false,
-          `1024px 应进入紧凑桌面布局而不是手机动作面板: ${JSON.stringify(metrics)}`
-        )
+            }
+          ),
+        }))
         assert(
           metrics.scrollWidth <= metrics.clientWidth + 1 &&
             metrics.buttons.every(

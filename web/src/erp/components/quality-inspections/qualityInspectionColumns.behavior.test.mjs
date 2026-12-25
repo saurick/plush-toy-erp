@@ -44,7 +44,9 @@ test('quality list presents one decision while retaining separate status and res
 
 test('quality export identifies the recorded inspector and superseded lineage without pretending all types are listed', async (t) => {
   await businessFormHarness(t)
-  const { buildQualityInspectionExportColumns, QUALITY_INSPECTION_TYPE_FILTER_OPTIONS } = await import('./qualityInspectionColumns.jsx')
+  const { buildQualityInspectionExportColumns, QUALITY_INSPECTION_TYPE_FILTER_OPTIONS, QUALITY_PRODUCTION_GATE_LABELS, productionQualityGateLabel } = await import('./qualityInspectionColumns.jsx')
+  assert.equal(Object.hasOwn(QUALITY_PRODUCTION_GATE_LABELS, 'NEEDLE'), false)
+  assert.equal(productionQualityGateLabel('NEEDLE'), '针检（历史）')
   const columns = buildQualityInspectionExportColumns({})
   const actor = columns.find(({ dataIndex }) => dataIndex === 'inspector_id')
   assert.equal(actor.exportValue({ inspector_id: 7, inspector_name: '质检员陈' }), '质检员陈')
@@ -54,6 +56,37 @@ test('quality export identifies the recorded inspector and superseded lineage wi
   assert.ok(columns.some(({ dataIndex }) => dataIndex === 'correction_of_inspection_no'))
   assert.ok(columns.some(({ dataIndex }) => dataIndex === 'corrected_inspection_no'))
   assert.deepEqual(QUALITY_INSPECTION_TYPE_FILTER_OPTIONS.map(({ value }) => value), ['INCOMING', 'OUTSOURCING_RETURN', 'FINISHED_GOODS', 'PRODUCTION_STAGE'])
+})
+
+test('shipment inspections and finished production gates keep distinct labels across filter, list, decision and export', async (t) => {
+  const ui = await businessFormHarness(t)
+  const {
+    buildQualityInspectionDataColumns,
+    buildQualityInspectionExportColumns,
+  } = await import('./qualityInspectionColumns.jsx')
+  const { inspectionGroups, inspectionGroupForRecord } = await import('./qualityInspectionGroups.mjs')
+  const { buildQualityInspectionDecisionSourceSummary } = await import('./qualityInspectionPageModel.mjs')
+  const byType = ({ dataIndex }) => dataIndex === 'inspection_type'
+  const source = buildQualityInspectionDataColumns({}).find(byType)
+  const exported = buildQualityInspectionExportColumns({}).find(byType)
+  for (const [inspection, expected, excluded] of [
+    [{ source_type: 'OUTSOURCING_FACT', inspection_type: 'OUTSOURCING_RETURN', source_no: 'OS-01' }, '委外回货检验（OSP）', 'OQC'],
+    [{ source_type: 'SHIPMENT', inspection_type: 'FINISHED_GOODS', source_no: 'SH-01' }, '客户出货验货', 'FQC'],
+    [{ source_type: 'PRODUCTION_WIP', inspection_type: 'PRODUCTION_STAGE', gate_code: 'FINISHED_GOODS' }, '成品检验（FQC）', 'OQC'],
+  ]) {
+    const group = inspectionGroupForRecord(inspection)
+    assert.equal(inspectionGroups.find(({ value }) => value === group)?.label, expected)
+    await ui.render(createElement('div', null, source.render(inspection.inspection_type, inspection)))
+    for (const text of [
+      document.body.textContent,
+      buildQualityInspectionDecisionSourceSummary({ inspection }).primary,
+      source.exportValue(inspection),
+      exported.exportValue(inspection),
+    ]) {
+      assert.ok(text.includes(expected), text)
+      assert.ok(!text.includes(excluded), text)
+    }
+  }
 })
 
 test('quality copy uses the recorded source and batch without copying association placeholders', async (t) => {

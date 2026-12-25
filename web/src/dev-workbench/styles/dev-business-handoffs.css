@@ -14,8 +14,3 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-
-.erp-dev-handoffs__actions > .ant-select {
-  width: 280px;
-  max-width: 100%;
-}

@@ -14,23 +14,23 @@ import {
 } from '@ant-design/icons'
 import { Button, Checkbox, Tag } from 'antd'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
-import Select from '@/common/components/select/AppSelect'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import DevRelationshipCanvas from './DevRelationshipCanvas.jsx'
 import DevRelationshipCatalog from './DevRelationshipCatalog.jsx'
 import {
-  RelationshipCard,
   RelationshipInspector,
-  RelationshipLegend,
   RelationshipTrace,
 } from './DevRelationshipReading.jsx'
 import DevSystemArchitecture from './DevSystemArchitecture.jsx'
 import {
   DEV_SYSTEM_ARCHITECTURE_FULL,
   DEV_SYSTEM_ARCHITECTURE_SECTIONS,
+  FULL_ARCHITECTURE_READING,
 } from '../config/devSystemArchitecture.mjs'
 import {
   DEV_PROJECT_GRAPH_EXAMPLES,
@@ -40,7 +40,6 @@ import {
 } from '../config/devRelationshipPerspectives.mjs'
 import {
   buildProjectGraph,
-  projectGraphEdgeKey,
   resolveProjectGraphSelection,
   resolveSystemArchitectureSelection,
   updateProjectGraphSearch,
@@ -48,10 +47,6 @@ import {
 } from '../config/devProjectGraph.mjs'
 import '../styles/dev-project-relationships.css'
 
-const FULL_ARCHITECTURE_READING = {
-  relation: '调用与数据关系',
-  reference: '引用与约束',
-}
 const readingOptions = [
   {
     value: 'map',
@@ -422,9 +417,8 @@ export default function DevProjectRelationships({ active = true }) {
           <header className="erp-dev-relations__heading">
             <div className="erp-dev-relations__breadcrumb">
               {narrowCatalog ? (
-                <Button
+                <ToolbarButton
                   ref={catalogButton}
-                  type="link"
                   size="small"
                   className="erp-dev-relations__catalog-toggle"
                   aria-controls={catalogId}
@@ -433,7 +427,7 @@ export default function DevProjectRelationships({ active = true }) {
                   icon={<MenuUnfoldOutlined aria-hidden="true" />}
                 >
                   目录
-                </Button>
+                </ToolbarButton>
               ) : null}
               <span>
                 {full
@@ -472,12 +466,10 @@ export default function DevProjectRelationships({ active = true }) {
               <div className="erp-dev-relations__options">
                 {modelCatalog && (model.examples.length > 1 || !graph) ? (
                   <div className="erp-dev-relations__example">
-                    <span>项目示例</span>
-                    <Select
-                      placeholder="请选择项目示例"
-                      aria-label="项目示例"
-                      value={exampleKey || undefined}
-                      virtual={false}
+                    <FixedFilterPicker
+                      label="项目示例"
+                      value={exampleKey}
+                      emptyLabel="未选择"
                       options={model.examples.map((key) => ({
                         value: key,
                         label: DEV_PROJECT_GRAPH_EXAMPLES[key].name,
@@ -517,11 +509,9 @@ export default function DevProjectRelationships({ active = true }) {
                   </Button>
                 ) : null}
                 {full && readMode === 'map' ? (
-                  <Select
-                    aria-label="定位分区"
-                    placeholder="定位分区"
-                    value={null}
-                    virtual={false}
+                  <FixedFilterPicker
+                    label="定位分区"
+                    placeholder="选择分区"
                     options={sectionOptions}
                     onChange={jumpToSection}
                   />
@@ -543,17 +533,7 @@ export default function DevProjectRelationships({ active = true }) {
                     onHiddenFullscreen={focusTrace}
                   />
                 ) : (
-                  <RelationshipCard
-                    title="关系总图"
-                    graph={graph}
-                    legend={
-                      <RelationshipLegend
-                        graph={graph}
-                        reading={reading}
-                        highlightReturns={highlightReturns}
-                      />
-                    }
-                  >
+                  <section className="erp-dev-relations__card" aria-label="关系总图">
                     <SplitLayout
                       className="erp-dev-relations__map"
                       resizable
@@ -569,11 +549,8 @@ export default function DevProjectRelationships({ active = true }) {
                     >
                       <DiagramViewer
                         renderer={DevRelationshipCanvas}
-                        connectionLegend={!graph.directed ? {
-                          scope: exampleKey,
-                          nodes: graph.nodes.map((node) => ({ key: node.id, label: node.label })),
-                          edges: graph.edges.map((edge) => ({ ...edge, key: projectGraphEdgeKey(edge), kind: 'association' })),
-                        } : undefined}
+                        notation={graph.notation}
+                        connectionScope={exampleKey}
                         key={exampleKey}
                         exampleKey={exampleKey}
                         graph={graph}
@@ -586,7 +563,7 @@ export default function DevProjectRelationships({ active = true }) {
                       />
                       <RelationshipInspector {...inspector} id={inspectorId} />
                     </SplitLayout>
-                  </RelationshipCard>
+                  </section>
                 )}
               </div>
               {readMode === 'trace' ? (

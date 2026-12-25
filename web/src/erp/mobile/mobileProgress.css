@@ -35,23 +35,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.mobile-progress-control-row {
-  grid-auto-rows: minmax(44px, auto);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  min-width: 0;
-  gap: 3px;
-}
-
-.mobile-progress-control-row:has(.erp-sliding-segmented) {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-
-.mobile-progress-control-row > .mobile-filter-control {
-  grid-column: -2;
-}
-
 .mobile-progress-risks .erp-progress-due-options {
   flex: 0 0 auto;
   flex-wrap: nowrap;
@@ -78,31 +61,18 @@
   background: var(--mobile-progress-card);
 }
 .mobile-progress-card {
+  --erp-business-card-border: var(--mobile-progress-line);
   display: flex;
   width: 100%;
-  min-width: 0;
   flex-direction: column;
-  padding-block: 3px 4px;
-  border: 1px solid var(--mobile-progress-line);
-  border-radius: var(--erp-work-item-radius);
-  background: var(--mobile-progress-card);
-  color: var(--mobile-progress-text);
+  padding: 3px 0 4px;
   text-align: left;
-  overflow-wrap: anywhere;
-}
-.mobile-progress-card-selection {
-  border-radius: var(--erp-work-item-radius);
 }
 .mobile-progress-card-main {
-  display: grid;
-  min-width: 0;
-  gap: 0;
+  --business-card-gap: 0;
   padding: 0 8px;
   color: inherit;
   text-align: left;
-}
-.mobile-progress-card-main :is(button, a[href]) {
-  pointer-events: auto;
 }
 .mobile-progress-line-identity {
   display: grid;
@@ -198,7 +168,7 @@
 
 .mobile-progress-card-main--summary {
   padding: 7px 11px 4px;
-  gap: 8px;
+  --business-card-gap: 8px;
   grid-template-columns: minmax(0, 1fr);
 }
 .mobile-progress-card-identity {
@@ -366,11 +336,11 @@ button.mobile-progress-task-entry .erp-progress-attention-heading {
 .mobile-progress-error .ant-btn {
   min-height: 44px;
 }
-.erp-progress-drawer--mobile .ant-drawer-header {
+.erp-progress-drawer--mobile .app-panel-header {
   padding: 0;
   border-bottom: 0;
 }
-.erp-progress-drawer--mobile .ant-drawer-body.mobile-detail-content {
+.erp-progress-drawer--mobile .app-panel-body.mobile-detail-content {
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -378,7 +348,7 @@ button.mobile-progress-task-entry .erp-progress-attention-heading {
   overflow: hidden;
   background: var(--erp-surface-bg);
 }
-.erp-progress-drawer--mobile .ant-drawer-footer {
+.erp-progress-drawer--mobile .app-panel-footer {
   padding: 0;
   border-top: 0;
 }

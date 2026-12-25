@@ -16,12 +16,12 @@
   --erp-audit-detail-inset: 16px;
 }
 
-.erp-audit-detail-drawer .ant-drawer-header,
-.erp-audit-detail-drawer .ant-drawer-footer {
+.erp-audit-detail-drawer .app-panel-header,
+.erp-audit-detail-drawer .app-panel-footer {
   padding: 12px var(--erp-audit-detail-inset);
 }
 
-.erp-audit-detail-drawer .ant-drawer-body {
+.erp-audit-detail-drawer .app-panel-body {
   padding: var(--erp-audit-detail-inset);
 }
 

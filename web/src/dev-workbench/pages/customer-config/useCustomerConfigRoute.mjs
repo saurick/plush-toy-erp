@@ -6,7 +6,9 @@ import {
 } from '../../config/devCustomerConfig.mjs'
 import {
   customerConfigTaskSearch,
+  DETAIL_RELATIONS,
   REVIEW_FIELDS,
+  REVIEW_FLOW,
   REVIEW_TASK,
   resolveCustomerConfigLocation,
 } from './navigation.mjs'
@@ -71,6 +73,7 @@ export function useCustomerConfigRoute() {
     searchFields: (query) => update('fieldQuery', query, { replace: true }),
     selectField: (field, section = route.activeSection) => {
       const next = new URLSearchParams(customerConfigTaskSearch(search, REVIEW_TASK, section))
+      if (section === REVIEW_FLOW) next.set('detail', DETAIL_RELATIONS)
       if (field) next.set('field', field)
       else next.delete('field')
       if (next.toString() !== search) setParams(next, { state })

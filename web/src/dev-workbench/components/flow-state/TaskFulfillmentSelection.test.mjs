@@ -11,13 +11,19 @@ registerMermaidTestRenderer()
 async function setup(t, initialURL) {
   const harness = await createReactTestHarness(t)
   const { default: Guide } = await import('./TaskFulfillmentGuide.jsx')
+  const { default: SidePanelLayout } = await import('../../../common/components/layout/SidePanelLayout.jsx')
   let location
   function Probe() { location = useLocation(); return h(Guide, { businessCatalog }) }
-  await harness.render(h(MemoryRouter, { initialEntries: [initialURL], future: { v7_startTransition: true, v7_relativeSplatPath: true } }, h(Probe)))
+  await harness.render(h(MemoryRouter, { initialEntries: [initialURL], future: { v7_startTransition: true, v7_relativeSplatPath: true } }, h(SidePanelLayout, { documentFlow: true }, h(Probe))))
   const root = harness.container
-  const picker = (name) => root.querySelector(`[role="combobox"][aria-label="${name}"]`).closest('.ant-select')
+  const picker = (name) => root.querySelector(`button[aria-label^="${name}："]`)
   const clear = async (name) => {
-    await harness.act(() => picker(name).querySelector('.ant-select-clear').dispatchEvent(new harness.runtimeWindow.MouseEvent('mousedown', { bubbles: true })))
+    await harness.act(() => picker(name).click())
+    await harness.flush()
+    const options = harness.runtimeWindow.document.querySelectorAll(`[role="group"][aria-label="${name}"] button`)
+    const reset = [...options].find((item) => item.textContent === '未指定环节')
+    assert(reset)
+    await harness.act(() => reset.click())
     await harness.flush()
   }
   return { root, picker, clear, harness, params: () => new URLSearchParams(location.search) }
@@ -41,7 +47,7 @@ test('异常保留订单筛选条件供返回使用，清空来源保留方案�
   assert(!ui.root.querySelector('[data-relation-filters]'))
   assert(!ui.root.textContent.includes('当前范围没有匹配的关联动作'))
   await ui.clear('发生环节')
-  assert.equal(ui.picker('发生环节').querySelector('.ant-select-selection-placeholder').textContent, '选择发生环节')
+  assert.equal(ui.picker('发生环节').textContent, '未指定环节')
   assert.equal(ui.params().has('flow_exception_origin'), false)
   assert.equal(ui.params().has('flow_stage'), false)
   assert.equal(ui.params().get('flow_role'), 'purchase')

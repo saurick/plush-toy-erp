@@ -1317,25 +1317,7 @@ export function createDevDataPreparationService({
     })
   }
 
-  async function buildSummary() {
-    recoverOrphanedOperations()
-    const issues = []
-    const repositoryResult = await Promise.resolve(readRepositoryState(root))
-      .then(validateRepositoryIdentity)
-      .catch(() => null)
-    if (!repositoryResult) {
-      issues.push({
-        code: 'repository_identity_unavailable',
-        severity: 'blocked',
-        message: '当前仓库身份不可用，禁止准备数据操作',
-      })
-    } else if (repositoryResult.dirty) {
-      issues.push({
-        code: 'full_acceptance_requires_clean_repository',
-        severity: 'warning',
-        message: '完整验收要求 exact clean commit；核心演示资料仍可单独准备',
-      })
-    }
+  async function inspectTargets(repositoryResult, issues) {
     const target = {
       scenarioDemo133: {
         status: 'not_proven',
@@ -1396,6 +1378,29 @@ export function createDevDataPreparationService({
         })
       }
     }
+    return target
+  }
+
+  async function buildSummary(recordsOnly = false) {
+    if (!recordsOnly) recoverOrphanedOperations()
+    const issues = []
+    const repositoryResult = await Promise.resolve(readRepositoryState(root))
+      .then(validateRepositoryIdentity)
+      .catch(() => null)
+    if (!repositoryResult) {
+      issues.push({
+        code: 'repository_identity_unavailable',
+        severity: 'blocked',
+        message: '当前仓库身份不可用，禁止准备数据操作',
+      })
+    } else if (repositoryResult.dirty) {
+      issues.push({
+        code: 'full_acceptance_requires_clean_repository',
+        severity: 'warning',
+        message: '完整验收要求 exact clean commit；核心演示资料仍可单独准备',
+      })
+    }
+    const target = recordsOnly ? null : await inspectTargets(repositoryResult, issues)
     const operations = listDataPreparationOperations(store, { limit: 100 })
     const currentOperations = operations.filter(isCurrentPublicOperation)
     const executionHistory = currentOperations.some((operation) => operation.status === 'ready')
@@ -1456,7 +1461,7 @@ export function createDevDataPreparationService({
     const unresolved = unresolvedContractOperations.slice(0, 50)
     const fullAcceptance = await readFullAcceptanceReceipts(root, repositoryResult, [...current, ...unresolved, ...historical])
     return {
-      kind: 'plush.dev-data-preparation-summary',
+      kind: recordsOnly ? 'plush.dev-data-preparation-records' : 'plush.dev-data-preparation-summary',
       status: issues.some((issue) => issue.severity === 'blocked')
         ? 'blocked'
         : issues.length
@@ -1486,7 +1491,9 @@ export function createDevDataPreparationService({
     }
   }
 
-  function getSummary({ force = false } = {}) {
+  function getSummary({ force = false, recordsOnly = false } = {}) {
+    // 查历史不触发造数计划、目标连接或孤儿任务恢复，也不复用预检结果。
+    if (recordsOnly) return buildSummary(true)
     const currentTime = Date.now()
     if (summaryInFlight) return summaryInFlight
     if (
@@ -2023,6 +2030,10 @@ export function createDevDataPreparationMiddleware({
         requestPath === DEV_DATA_PREPARATION_SUMMARY_API_PATH
       ) {
         const summaryQuery = [...requestURL.searchParams.entries()]
+        if (summaryQuery.length === 1 && requestURL.searchParams.get('scope') === 'records') {
+          sendJson(response, 200, await dataService.summary({ recordsOnly: true }))
+          return
+        }
         if (
           summaryQuery.length > 1 ||
           (summaryQuery.length === 1 &&

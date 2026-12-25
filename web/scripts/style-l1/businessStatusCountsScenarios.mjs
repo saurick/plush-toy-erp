@@ -23,6 +23,7 @@ const keys = {
   list_purchase_orders: 'purchase_orders',
   list_outsourcing_orders: 'outsourcing_orders',
   list_production_orders: 'production_orders',
+  list_quality_worklist: 'quality_inspections',
   list_quality_inspections: 'quality_inspections',
   list_finished_goods_quality_inspections: 'quality_inspections',
   list_outsourcing_return_quality_inspections: 'quality_inspections',
@@ -280,7 +281,7 @@ viewport: { width: 1440, height: 900 },
           ['/erp/purchase/accessories', '采购订单状态', 'list_purchase_orders'],
           ['/erp/purchase/processing-contracts', '委外订单状态', 'list_outsourcing_orders'],
           ['/erp/production/orders', '生产订单状态', 'list_production_orders'],
-          ['/erp/production/quality-inspections', '质检状态', 'list_quality_inspections'],
+          ['/erp/production/quality-inspections', '质检状态', 'list_quality_worklist'],
           ['/erp/warehouse/shipments', '出货单状态', 'list_shipments'],
           ['/erp/finance/payments', '收付款状态', 'list_finance_payments'],
           ['/erp/finance/receivables', '单据状态', 'list_finance_facts'],
@@ -326,16 +327,43 @@ viewport: { width: 1440, height: 900 },
           await search.fill('')
           await search.press('Enter')
           await ready(page, 0, label)
+          if (label === '委外订单状态') {
+            for (const [choice, kind] of [['普通委外', 'ordinary'], ['工序委外', 'stage'], ['全部合同', '']]) {
+              const changed = page.waitForResponse((res) => {
+                if (!res.url().includes('/rpc/outsourcing_order')) return false
+                const body = res.request().postDataJSON()
+                return body.method === method && (body.params.contract_kind || '') === kind
+              })
+              await page.getByRole('tab', { name: choice, exact: true }).click()
+              await changed
+            }
+          }
+          if (url.endsWith('/payables') || label === '采购订单状态') {
+            const [name, choice, key, value] = url.endsWith('/payables')
+              ? ['应付来源', '工序委外合同', 'source_type', 'OUTSOURCING_ORDER']
+              : ['采购用途', '备库采购', 'purchase_purpose', 'stock']
+            await trigger.click()
+            const changed = page.waitForResponse((res) => {
+              if (!res.url().includes('/rpc/')) return false
+              const body = res.request().postDataJSON()
+              return body?.method === method && body.params[key] === value
+            })
+            await filters.getByRole('group', { name, exact: true }).getByRole('button', { name: choice, exact: true }).click()
+            await changed
+            await filters.getByRole('button', { name: '收起', exact: true }).click()
+            await operation.getByRole('button', { name: '清空筛选', exact: true }).click()
+          }
           if (label === '质检状态') {
-            await page.locator('.erp-business-operation-panel').getByRole('button', { name: '筛选', exact: true }).click()
-            const types = page.getByRole('dialog', { name: '筛选条件', exact: true }).getByRole('group', { name: '检验类型', exact: true })
-            for (const [type, rpc] of [['委外回货', 'list_outsourcing_return_quality_inspections'], ['成品检验', 'list_finished_goods_quality_inspections'], ['生产分段质检', 'list_production_stage_quality_inspections']]) {
-              const response = page.waitForResponse((res) => res.request().postDataJSON()?.method === rpc)
-              await types.getByRole('button', { name: type, exact: true }).click()
+            for (const [type, group] of [['委外回货', 'OUTSOURCING_RETURN'], ['客户出货验货', 'FINISHED_GOODS'], ['制程检验', 'PROCESS'], ['成品检验', 'FINAL'], ['来料检验', 'INCOMING'], ['全部检验', 'ALL']]) {
+              const response = page.waitForResponse((res) => {
+                if (!res.url().includes('/rpc/quality')) return false
+                const body = res.request().postDataJSON()
+                return body.method === 'list_quality_worklist' && body.params.inspection_group === group
+              })
+              await page.getByRole('tab', { name: new RegExp('^' + type) }).click()
               await response
               await ready(page, 0, label)
             }
-            await page.keyboard.press('Escape')
           }
           if (label === '收付款状态') {
             await page.getByRole('tab', { name: '应收', exact: true }).click()

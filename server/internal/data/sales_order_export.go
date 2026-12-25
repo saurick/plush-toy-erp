@@ -29,12 +29,12 @@ func (r *salesOrderRepo) ExportSalesOrders(ctx context.Context, query biz.SalesO
 		base.Where(salesorder.ID(query.ID))
 	}
 	ids, err := base.Clone().Order(salesOrderSortOrder(query.Filter), salesorder.ByID(sql.OrderDesc())).
-		Limit(biz.SalesOrderExportMaxRows + 1).IDs(ctx)
+		Limit(biz.WorkbookExportMaxRows + 1).IDs(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if len(ids) > biz.SalesOrderExportMaxRows {
-		return nil, biz.ErrSalesOrderExportLimit
+	if len(ids) > biz.WorkbookExportMaxRows {
+		return nil, biz.ErrWorkbookExportLimit
 	}
 	if query.ID > 0 && len(ids) == 0 {
 		return nil, biz.ErrSalesOrderNotFound
@@ -48,7 +48,7 @@ func (r *salesOrderRepo) ExportSalesOrders(ctx context.Context, query biz.SalesO
 		}
 		rows, err := base.Where(salesorder.IDIn(ids...)).
 			Order(salesOrderSortOrder(query.Filter), salesorder.ByID(sql.OrderDesc())).
-			Limit(biz.SalesOrderExportMaxRows).All(ctx)
+			Limit(biz.WorkbookExportMaxRows).All(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -93,8 +93,8 @@ func checkSalesOrderExportStoredBytes(ctx context.Context, tx *stdsql.Tx, sqlDia
 	if err := tx.QueryRowContext(ctx, statement, args...).Scan(&storedBytes); err != nil {
 		return err
 	}
-	if storedBytes > biz.SalesOrderExportMaxBytes {
-		return biz.ErrSalesOrderExportLimit
+	if storedBytes > biz.WorkbookExportMaxBytes {
+		return biz.ErrWorkbookExportLimit
 	}
 	return nil
 }

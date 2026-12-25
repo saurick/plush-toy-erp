@@ -4,8 +4,9 @@ import { rasterImageMimeType } from '../../src/erp/utils/rasterImageType.mjs'
 import { openBusinessRecordDetails } from './businessDetailsScenarios.mjs'
 import { installAdminRpcMocks } from './adminRpcMocks.mjs'
 
+// 常规样图小于压缩阈值，补充图的不同文件内容在去重前必须保留。
 const PRODUCT_IMAGE_PNG_BASE64 =
-  readFileSync(new URL('../../../scripts/qa/fixtures/manual-acceptance-image.png', import.meta.url)).toString('base64')
+  readFileSync(new URL('../../../scripts/qa/fixtures/plush-products/views/pocket_elephant-detail.png', import.meta.url)).toString('base64')
 const PRODUCT_IMAGE_LEGACY_MAX_BYTES = 5 * 1024 * 1024
 const SINGLE_PIXEL_PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
@@ -321,7 +322,7 @@ export function createProductImageSlotScenarios(deps) {
           await primary.locator('input[type="file"]').setInputFiles({
             name: '单像素.png', mimeType: 'image/png', buffer: Buffer.from(SINGLE_PIXEL_PNG, 'base64'),
           })
-          await page.getByText('图片尺寸过小，请选择可辨认的产品图片', { exact: true }).waitFor()
+          await page.getByText('图片尺寸过小，请选择可辨认的图片', { exact: true }).waitFor()
           assert.equal(await primary.getByText('保存产品后替换', { exact: true }).count(), 0)
           const blackImage = await page.evaluate(() => {
             const canvas = document.createElement('canvas')
@@ -338,12 +339,12 @@ export function createProductImageSlotScenarios(deps) {
           await primary.locator('input[type="file"]').setInputFiles({
             name: '替换后的有效样品图片.jpg',
             mimeType: 'image/jpeg',
-            buffer: readFileSync(new URL('../../../scripts/qa/fixtures/manual-acceptance-image.jpg', import.meta.url)),
+            buffer: readFileSync(new URL('../../../scripts/qa/fixtures/plush-products/pocket_elephant.jpg', import.meta.url)),
           })
           await primary.getByText('保存产品后替换', { exact: true }).waitFor()
-          await primary.locator('img').waitFor()
-          await primary.locator('img').evaluate((img) => img.decode())
-          assert(await primary.locator('img').evaluate((img) => img.complete && img.naturalWidth === 640))
+          const replacement = primary.locator('img[src^="data:image/jpeg;"]')
+          await replacement.evaluate((img) => img.decode())
+          assert(await replacement.evaluate((img) => img.complete && img.naturalWidth === 1280 && img.naturalHeight === 1280))
           await secondary.getByRole('button', { name: /清空/u }).click()
           await secondary.getByText('暂无图片', { exact: true }).waitFor()
           assert.equal(await secondary.getByRole('button', { name: /预览/u }).count(), 0)

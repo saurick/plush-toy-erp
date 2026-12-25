@@ -63,6 +63,8 @@ export function appendBusinessStateSteps(catalog, nodes, relations) {
         chainLabel: parent.chainLabel,
         label,
         condition: transition.guard,
+        stateInput: true,
+        stateOutput: true,
         guards: [],
         preconditions: [`${flow.label}：${name(ref.from)}`],
         results: [`${flow.label}：${name(ref.to)}`],
@@ -103,39 +105,32 @@ export function appendBusinessStateSteps(catalog, nodes, relations) {
     // This registered step includes automatic submission before its two approval transitions.
     if (step.key === 'effective_bom:calls_domain_command:material_request') {
       const label = '汇总用料并自动送审'
-      const detail = describeDevBusinessChainStep(catalog, step)
+      const submission = {
+        ...step,
+        stateTransitionRefs: [],
+        processNodeRefs: [],
+        preconditionStateRefs: step.preconditionStateRefs.filter(
+          (ref) => ref.machineKey !== flow.key
+        ),
+        resultStateRefs: [{ machineKey: flow.key, stateKey: ordered[0].from }],
+      }
       const preparation = {
         ...parent,
         id: `action:${step.key}:prepare`,
         label,
         type: 'system',
-        steps: [
-          {
-            ...step,
-            stateTransitionRefs: [],
-            processNodeRefs: [],
-            preconditionStateRefs: step.preconditionStateRefs.filter(
-              (ref) => ref.machineKey !== flow.key
-            ),
-            resultStateRefs: [
-              { machineKey: flow.key, stateKey: ordered[0].from },
-            ],
-          },
-        ],
+        steps: [submission],
         roles: ['engineering'],
         output: name(ordered[0].from),
         machineKeys: [flow.key],
         statePreviewStart: ordered[0].from,
         atomicEvidence: {
           step,
-          ...detail,
+          ...describeDevBusinessChainStep(catalog, submission),
+          stateOutput: true,
           label,
           chainLabel: parent.chainLabel,
           guards: [],
-          preconditions: detail.preconditions.filter(
-            (text) => !text.startsWith(`${flow.label}：`)
-          ),
-          results: [`${flow.label}：${name(ordered[0].from)}`],
           responsibility: '工程完成资料后由系统自动汇总送审',
         },
       }

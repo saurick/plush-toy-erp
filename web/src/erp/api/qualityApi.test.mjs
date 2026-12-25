@@ -17,6 +17,7 @@ test('qualityApi: uses dedicated quality JSON-RPC domain and admin auth', () => 
 test('qualityApi: exposes quality inspection methods only', () => {
   for (const methodName of [
     'list_quality_inspections',
+    'list_quality_worklist',
     'list_finished_goods_quality_inspections',
     'list_production_stage_quality_inspections',
     'create_finished_goods_quality_inspection_draft',

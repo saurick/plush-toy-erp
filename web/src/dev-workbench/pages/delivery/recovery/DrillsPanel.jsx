@@ -1,4 +1,5 @@
-import { Button, Tag } from 'antd'
+import { Tag } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
 import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection } from '../../../components/WorkbenchPattern.jsx'
 import { DrillRow } from './shared.jsx'
@@ -23,7 +24,7 @@ export function DrillsPanel({
         separate
         title={stale && featured ? '上次演练建议' : '当前演练建议'}
         tools={featured ? (
-          <Button onClick={(event) => onOpenDrill(featured.key, event.currentTarget)}>查看步骤与条件</Button>
+          <ToolbarButton onClick={(event) => onOpenDrill(featured.key, event.currentTarget)}>查看步骤与条件</ToolbarButton>
         ) : undefined}
       >
         {featured ? (

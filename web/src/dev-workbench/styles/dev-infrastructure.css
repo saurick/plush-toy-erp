@@ -19,7 +19,10 @@
 }
 
 .erp-infra-detail {
-  flex: 1 1 300px;
+  /* 以摘要的阅读宽度参与工具栏排布，长文换行时为详情按钮留位。 */
+  inline-size: 300px;
+  min-inline-size: 0;
+  flex: 1 1 auto;
 }
 
 :is(.erp-infra, .erp-workbench-check-graph) [data-tone="external"] { --station: var(--erp-primary); }
@@ -123,8 +126,9 @@
 }
 
 .erp-infra-lines text {
+  fill: var(--erp-wire-text, currentColor);
   paint-order: stroke;
-  stroke: var(--erp-surface-bg);
+  stroke: var(--erp-wire-bg, var(--erp-surface-bg));
   stroke-width: 6px;
   stroke-linejoin: round;
 }

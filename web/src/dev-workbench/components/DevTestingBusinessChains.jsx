@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRightOutlined, RightOutlined } from '@ant-design/icons'
+import { RightOutlined } from '@ant-design/icons'
 import { Button, Tag, Tooltip } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import Select from '@/common/components/select/AppSelect.jsx'
 import { CHAIN_DEFINITION_STATES } from '../config/devBusinessChainAudit.mjs'
@@ -17,20 +18,16 @@ import {
   testingChainMatrix,
 } from '../config/devTestingBusinessChains.mjs'
 import { formatDevTimestamp } from '../config/devTimestamp.mjs'
+import { DevReferenceLink } from './DevReadingNavigation.jsx'
 import { WorkbenchSection } from './WorkbenchPattern.jsx'
 
 const DETAIL_ID = 'testing-overview-chain-detail'
 
-function ReportButton({ chain, step, batch, onRead, children }) {
+function ReportButton({ chain, batch, children }) {
   return (
-    <Button
-      type="link"
-      className="erp-dev-testing-chain__report"
-      aria-haspopup="dialog"
-      onClick={(event) => onRead(chainStepAuditURL(chain, step, batch), children, event.currentTarget)}
-    >
-      {children}<ArrowRightOutlined aria-hidden="true" />
-    </Button>
+    <DevReferenceLink buttonType="default" to={chainStepAuditURL(chain, '', batch)}>
+      {children}
+    </DevReferenceLink>
   )
 }
 
@@ -57,7 +54,7 @@ function StepMark({ state }) {
   return <span className="erp-dev-test-mark" data-state={state} aria-hidden="true">{marks[state][0]}</span>
 }
 
-function ChainRow({ entry, active, onSelect, hasAudit }) {
+function ChainRow({ entry, active, onSelect, hasAudit, selectedRef }) {
   const statusId = `testing-chain-${entry.key}-status`
   const missing = entry.steps.length - entry.recordedCount
   return (
@@ -67,7 +64,8 @@ function ChainRow({ entry, active, onSelect, hasAudit }) {
       aria-label={entry.label}
       aria-describedby={statusId}
       aria-controls={DETAIL_ID}
-      aria-expanded={active}
+      ref={active ? selectedRef : undefined}
+      aria-pressed={active}
       onClick={onSelect}
     >
       <strong>{entry.label}</strong>
@@ -99,14 +97,14 @@ function ChainRow({ entry, active, onSelect, hasAudit }) {
   )
 }
 
-function TestingChainSteps({ chain, batch, heading, onClose, onSelectBatch, onRead }) {
+function TestingChainSteps({ chain, batch, heading, onReturn, onSelectBatch, onRead }) {
   const missingCount = chain.steps.length - chain.recordedCount
   const needsReview = chain.definitionStatus && chain.definitionStatus !== 'unchanged'
   return (
     <section className="erp-dev-testing-chain__details" aria-labelledby="testing-chain-title">
       <div className="erp-dev-testing-chain__detail-heading">
         <h3 id="testing-chain-title" ref={heading} tabIndex={-1}>{chain.label}</h3>
-        <Button size="small" onClick={onClose}>收起链路</Button>
+        <ToolbarButton onClick={onReturn}>返回链路列表</ToolbarButton>
       </div>
       <div className="erp-dev-testing-chain__detail-info">
         {chain.recorded ? (
@@ -115,13 +113,13 @@ function TestingChainSteps({ chain, batch, heading, onClose, onSelectBatch, onRe
             <span>{chain.recordedCount} / {chain.steps.length} 个当前环节有记录</span>
             {missingCount ? <span>{missingCount} 个环节在本批无记录</span> : null}
             {needsReview ? <span>{CHAIN_DEFINITION_STATES[chain.definitionStatus]}</span> : null}
-            <ReportButton chain={chain.key} batch={batch} onRead={onRead}>查看本链路报告</ReportButton>
+            <ReportButton chain={chain.key} batch={batch}>查看本链路报告</ReportButton>
           </>
         ) : (
           <>
             <span>{chain.status.label}</span>
             {chain.otherBatch ? (
-              <Button type="link" className="erp-dev-testing-chain__report" onClick={() => onSelectBatch(chain.otherBatch.id)}>切换到该链路最近批次</Button>
+              <ToolbarButton onClick={() => onSelectBatch(chain.otherBatch.id)}>切换到该链路最近批次</ToolbarButton>
             ) : null}
           </>
         )}
@@ -161,7 +159,7 @@ function TestingChainSteps({ chain, batch, heading, onClose, onSelectBatch, onRe
   )
 }
 
-export default function DevTestingBusinessChains({ onRead, guide }) {
+export default function DevTestingBusinessChains({ onRead, guide, children }) {
   const [revision, setRevision] = useState(0)
   const [directory, setDirectory] = useState(null)
   const [receipt, setReceipt] = useState(null)
@@ -174,7 +172,8 @@ export default function DevTestingBusinessChains({ onRead, guide }) {
     else setLocalSelection(next)
   }
   const heading = useRef(null)
-  const trigger = useRef(null)
+  const selectedRef = useRef(null)
+  const focusDetails = useRef(false)
   const activeDirectory = directory?.revision === revision ? directory : null
   const batches = activeDirectory?.batches.filter(({ status }) => status === 'ready') || []
   const invalidCount = (activeDirectory?.batches.length || 0) - batches.length
@@ -190,7 +189,8 @@ export default function DevTestingBusinessChains({ onRead, guide }) {
     hasInvalidBatches: invalidCount > 0,
   })
   const matrix = testingChainMatrix(lanes, audit ? filter : 'all')
-  const chain = matrix.visible.flatMap((lane) => lane.chains).find(({ key }) => key === selectedChain)
+  const visibleChains = matrix.visible.flatMap((lane) => lane.chains)
+  const chain = visibleChains.find(({ key }) => key === selectedChain) || visibleChains[0]
   const markTypes = new Set(lanes.flatMap((lane) => lane.chains.flatMap((item) => item.steps.map(markKey))))
 
   useEffect(() => {
@@ -215,28 +215,25 @@ export default function DevTestingBusinessChains({ onRead, guide }) {
   }, [batch, revision])
 
   useLayoutEffect(() => {
-    if (selectedChain && trigger.current) {
+    if (selectedChain && focusDetails.current) {
+      focusDetails.current = false
       heading.current?.focus({ preventScroll: true })
       heading.current?.scrollIntoView({ block: 'nearest' })
     }
   }, [selectedChain])
 
-  const close = () => {
-    select({ selectedChain: '' })
-    trigger.current?.focus({ preventScroll: true })
-    trigger.current?.scrollIntoView({ block: 'nearest' })
+  const returnToList = () => {
+    const target = selectedRef.current
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'nearest' })
   }
   const selectOtherBatch = (id) => {
     select({ selectedBatch: id, filter: 'all' })
     heading.current?.focus({ preventScroll: true })
   }
 
-  return (
-    <WorkbenchSection
-      title="业务链路验证"
-      className="erp-dev-testing-chain"
-      actions={<ReportButton chain="all" batch={batch} onRead={onRead}>链路实测报告</ReportButton>}
-    >
+  const controls = (
+    <>
       <div className="erp-dev-testing-chain__batch">
         <div className="erp-dev-testing-chain__select">
           <label htmlFor="testing-overview-batch">实测批次</label>
@@ -273,21 +270,31 @@ export default function DevTestingBusinessChains({ onRead, guide }) {
           {invalidCount ? <span>{invalidCount} 个批次无法读取</span> : null}
         </div>
       </div>
+      {audit && (
+        <FilterChipGroup
+          aria-label="链路筛选"
+          value={filter}
+          options={matrix.options}
+          onChange={(value) => select({ filter: value, selectedChain: '' })}
+        />
+      )}
+    </>
+  )
+  return (
+    <WorkbenchSection
+      title="业务链路验证"
+      className="erp-dev-testing-chain"
+      controls={children ? controls : null}
+      actions={<ReportButton chain="all" batch={batch}>链路实测报告</ReportButton>}
+    >
+      {children || controls}
       {audit ? (
-        <>
-          <FilterChipGroup
-            aria-label="链路筛选"
-            value={filter}
-            options={matrix.options}
-            onChange={(value) => select({ filter: value, selectedChain: '' })}
-          />
-          <div className="erp-dev-test-legend">
-            {Object.entries(marks).filter(([key]) => markTypes.has(key)).map(([key, [, label]]) => (
-              <span key={key}><StepMark state={key} /> {label}</span>
-            ))}
-            <span>按当前登记顺序排列，同一链路可有多种缺口。</span>
-          </div>
-        </>
+        <div className="erp-dev-test-legend">
+          {Object.entries(marks).filter(([key]) => markTypes.has(key)).map(([key, [, label]]) => (
+            <span key={key}><StepMark state={key} /> {label}</span>
+          ))}
+          <span>按当前登记顺序排列，同一链路可有多种缺口。</span>
+        </div>
       ) : null}
       <div className="erp-dev-testing-chain__lanes">
         <div className="erp-dev-testing-chain__columns">
@@ -302,12 +309,16 @@ export default function DevTestingBusinessChains({ onRead, guide }) {
                 <li key={entry.key}>
                   <ChainRow
                     entry={entry}
-                    active={selectedChain === entry.key}
+                    active={chain.key === entry.key}
                     hasAudit={Boolean(audit)}
-                    onSelect={(event) => {
-                      trigger.current = event.currentTarget
-                      if (selectedChain === entry.key) close()
-                      else select({ selectedChain: entry.key })
+                    selectedRef={selectedRef}
+                    onSelect={() => {
+                      if (selectedChain === entry.key) {
+                        heading.current?.focus()
+                        return
+                      }
+                      focusDetails.current = true
+                      select({ selectedChain: entry.key })
                     }}
                   />
                 </li>
@@ -322,11 +333,11 @@ export default function DevTestingBusinessChains({ onRead, guide }) {
         onKeyDown={(event) => {
           if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
             event.stopPropagation()
-            close()
+            returnToList()
           }
         }}
       >
-        {chain ? <TestingChainSteps chain={chain} batch={batch} heading={heading} onRead={onRead} onClose={close} onSelectBatch={selectOtherBatch} /> : null}
+        {chain ? <TestingChainSteps chain={chain} batch={batch} heading={heading} onRead={onRead} onReturn={returnToList} onSelectBatch={selectOtherBatch} /> : null}
       </div>
     </WorkbenchSection>
   )

@@ -230,13 +230,8 @@ export function createDesktopNavigationBadgeScenarios({
         await page.evaluate(() => window.dispatchEvent(new Event('online')))
         await expectCount('99+')
         assert.match(await menu.getAttribute('aria-description'), /128 项/)
-        await page
-          .getByRole('button', { name: '收起侧边菜单', exact: true })
-          .click()
-        const collapsedBadge = menu.locator(
-          '.erp-menu-task-icon .navigation-count-badge'
-        )
-        await collapsedBadge.waitFor()
+        assert.equal(await nav.locator('.erp-admin-brand__collapse').count(), 0)
+        await badge.waitFor()
         await nav.evaluate(async (el) => {
           await Promise.allSettled(
             el
@@ -244,7 +239,7 @@ export function createDesktopNavigationBadgeScenarios({
               .map((animation) => animation.finished)
           )
         })
-        const geometry = await collapsedBadge.evaluate((el) => {
+        const geometry = await badge.evaluate((el) => {
           const b = el.getBoundingClientRect()
           const m = el.closest('.ant-menu-item').getBoundingClientRect()
           const s = el.closest('.erp-admin-sider').getBoundingClientRect()
@@ -274,20 +269,17 @@ export function createDesktopNavigationBadgeScenarios({
             geometry.top >= geometry.menuTop &&
             geometry.bottom <= geometry.menuBottom &&
             geometry.width >= 24,
-          `collapsed count clipped: ${JSON.stringify(geometry)}`
+          `navigation count clipped: ${JSON.stringify(geometry)}`
         )
         assert(geometry.scrollWidth <= geometry.clientWidth)
         assert.equal(
           geometry.opacity,
           '1',
-          'collapsed menu must not hide the badge as label text'
+          'count must remain visible alongside the menu label'
         )
         await page.screenshot({
-          path: path.join(outputDir, `${name}-collapsed.png`),
+          path: path.join(outputDir, `${name}-count.png`),
         })
-        await page
-          .getByRole('button', { name: '展开侧边菜单', exact: true })
-          .click()
         fail = true
         await page.evaluate(() => window.dispatchEvent(new Event('online')))
         await expectCount('99+↻')

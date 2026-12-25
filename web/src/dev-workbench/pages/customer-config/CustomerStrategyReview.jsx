@@ -1,12 +1,15 @@
-import { useMemo, useState } from 'react'
-import { Button, Space, Tag, Typography } from 'antd'
-import AppModal from '@/common/components/modal/AppModal'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import { Space, Tag, Typography } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { configRecordRow, CustomerConfigRecord } from './CustomerConfigRecord.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGraph.mjs'
 import { customerPackageTraceForItem } from '../../../../../config/schemas/customerPackageFieldTrace.mjs'
 import { buildRuntimeProcessSelection } from '../../config/devFlowStateCatalog.mjs'
-import { WorkbenchNotice, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
-import { ProcessDefinitionCard } from '../../components/flow-state/RuntimeView.jsx'
+import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
+import { DevReferenceLink } from '../../components/DevReadingNavigation.jsx'
+import { approvalDefinitionURL } from '../devFlowStateQuery.mjs'
 import { CustomerConfigTrace } from './CustomerConfigTrace.jsx'
 import CustomerChainReview from './CustomerChainReview.jsx'
 import { RELEASE_TASK } from './navigation.mjs'
@@ -27,6 +30,7 @@ function PolicyDeclarationDiagram({ policy }) {
     <>
       {policy.ruleItems.length > 0 ? (
         <DiagramViewer
+          notation="dependency"
           graph={graph}
           label={`${policy.label}草案图`}
           interactiveNodes={graph.nodes}
@@ -41,9 +45,19 @@ function PolicyDeclarationDiagram({ policy }) {
 }
 
 export default function CustomerStrategyReview({
-  route, summary, onOpenReference,
+  route, summary, onOpenReference, controlsHost,
 }) {
+  const { state } = useLocation()
   const [selectedKey, select] = useState('')
+  const saved = useRef(state?.flowRestoreFrame?.sourceContext?.customerFlow).current
+  const origin = useRef(null)
+  // 返回时先定位候选行，再打开详情，让共用分栏记住关闭后的焦点和滚动位置。
+  useLayoutEffect(() => {
+    if (!origin.current || saved?.customerKey !== summary.customerKey) return
+    origin.current.focus({ preventScroll: true })
+    select(saved.key)
+  }, [saved, summary.customerKey])
+  const close = () => select('')
   const { flows, policies } = useMemo(() => {
     const flows = summary.runtimeProcessSelections.map((item, index) => {
       const selection = buildRuntimeProcessSelection(item, summary.customerKey, summary.sourcePath)
@@ -69,93 +83,96 @@ export default function CustomerStrategyReview({
     : '发布候选 · 未核验目标'
   const traceKey = current?.policy ? 'processPolicies' : 'runtimeProcessSelections'
   return (
-    <WorkbenchSection
-      flat
-      className="erp-dev-customer-panel erp-dev-customer-panel--wide"
-      title="本包的流程与策略"
-      description={`${summary.runtimeProcessSelections.length} 项流程选择 · ${summary.processPolicies.length} 条策略草案`}
-      tools={(
-        <Space wrap>
-          {onOpenReference ? <Button onClick={onOpenReference}>其他草案与通用审批规则</Button> : null}
-        </Space>
-      )}
-    >
+    <section className="erp-dev-strategy" aria-label="本包的流程与策略">
       {route ? <CustomerChainReview
+        controlsHost={controlsHost}
         route={route}
         summary={summary}
         onRelease={() => route.navigate(RELEASE_TASK)}
       /> : null}
-      <WorkbenchSection flat headingLevel={3} title="发布候选流程" description="发布候选 · 未核验目标">
-        {flows.length ? (
-          <div className="erp-dev-tool-table-wrap">
-            <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="发布候选流程">
-              <thead><tr><th scope="col">流程</th><th scope="col">选择的变体</th></tr></thead>
+      <div className="erp-dev-strategy-lists">
+        <WorkbenchSection flat title="发布候选流程" description={`${flows.length} 项 · 未核验目标`}>
+          {flows.length ? (
+            <table className="erp-dev-tool-table erp-dev-customer-choice-table" data-layout="compact" data-table-lines="appearance" aria-label="发布候选流程">
+              <thead><tr><th scope="col">流程与走法</th><th scope="col">版本</th><th scope="col">节点数</th></tr></thead>
               <tbody>
                 {flows.map((choice) => (
-                  <tr key={choice.value}>
+                  <tr key={choice.value} ref={saved?.key === choice.value ? origin : null} {...configRecordRow(current === choice, () => select(choice.value), close)}>
                     <th scope="row">
-                      <Button size="small" type="link" aria-label={`查看${choice.label}`} onClick={() => select(choice.value)}>{choice.label}</Button>
-                      <div className="erp-dev-customer-field-ref">流程 <code>{choice.selection.processKey}</code></div>
+                      {choice.label}
+                      {!choice.selection.canonicalProcessDefinition && <Text type="danger">此流程选择未匹配登记定义</Text>}
                     </th>
-                    <td>
-                      <code>{choice.selection.variantKey}</code>
-                      <div className="erp-dev-customer-field-ref">版本 <code>{choice.selection.processVersion}</code> · 业务来源 <code>{choice.selection.businessRefType}</code></div>
-                      {!choice.selection.canonicalProcessDefinition ? <Text type="danger">此流程选择未匹配登记定义</Text> : null}
-                    </td>
+                    <td>{choice.selection.processVersion}</td>
+                    <td>{choice.selection.canonicalProcessDefinition?.nodes.length ?? '待核对'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        ) : <Text type="secondary">暂无发布候选流程</Text>}
-      </WorkbenchSection>
-      <WorkbenchSection flat headingLevel={3} title="策略草案" description="仅供评审">
-        {policies.length ? (
-          <div className="erp-dev-tool-table-wrap">
-            <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="流程策略草案">
-              <thead><tr><th scope="col">策略</th><th scope="col">状态与用途</th></tr></thead>
+          ) : <Text type="secondary">暂无发布候选流程</Text>}
+        </WorkbenchSection>
+        <WorkbenchSection
+          flat
+          title="策略草案"
+          description={`${policies.length} 条 · 仅供评审`}
+          tools={onOpenReference && <ToolbarButton onClick={onOpenReference}>其他草案与通用审批规则</ToolbarButton>}
+        >
+          {policies.length ? (
+            <table className="erp-dev-tool-table erp-dev-customer-choice-table" data-layout="compact" data-table-lines="appearance" aria-label="流程策略草案">
+              <thead><tr><th scope="col">策略</th><th scope="col">触发条件与预期处理</th></tr></thead>
               <tbody>
                 {policies.map((choice) => (
-                  <tr key={choice.value}>
+                  <tr key={choice.value} ref={saved?.key === choice.value ? origin : null} {...configRecordRow(current === choice, () => select(choice.value), close)}>
                     <th scope="row">
-                      <Button size="small" type="link" aria-label={`查看${choice.label}`} onClick={() => select(choice.value)}>{choice.label}</Button>
-                      <div className="erp-dev-customer-field-ref">策略标识 <code>{choice.policy.key}</code></div>
+                      {choice.label}
+                      {choice.policy.status !== 'preview_only' && <Tag color="warning">状态待核对</Tag>}
                     </th>
                     <td>
-                      <div className="erp-dev-customer-field-ref">状态 <code>{choice.policy.status}</code></div>
-                      {choice.policy.guardrail}
+                      {choice.policy.ruleItems.length ? choice.policy.ruleItems.map((item) => (
+                        <div className="erp-dev-strategy-rule" key={item.key}>
+                          <span>{item.triggerLabel}</span>
+                          <strong>{item.resultLabel}</strong>
+                        </div>
+                      )) : choice.policy.guardrail}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        ) : <Text type="secondary">暂无流程策略草案</Text>}
-      </WorkbenchSection>
-      <AppModal
-        title={current?.label}
-        open={Boolean(current)}
-        width={1080}
-        rootClassName="erp-dev-tool-page erp-dev-customer-dialog"
-        onCancel={() => select('')}
-        footer={null}
-        destroyOnHidden
-      >
+          ) : <Text type="secondary">暂无流程策略草案</Text>}
+        </WorkbenchSection>
+      </div>
+      <CustomerConfigRecord title={current?.label} onClose={close}>
         {current ? (
-          <div aria-label="当前流程或策略">
-            <Tag>{scopeLabel}</Tag>
+          <div key={current.value} className="erp-workbench-stack" aria-label="当前流程或策略">
+            <Space wrap><Tag>{scopeLabel}</Tag>{current.policy && <code>{current.policy.key} · {current.policy.status}</code>}</Space>
+            {current.selection && (
+              <WorkbenchFacts
+                layout="rows"
+                items={[
+                  { label: '流程标识', value: <code>{current.selection.processKey}</code> },
+                  { label: '业务来源', value: <code>{current.selection.businessRefType}</code> },
+                  { label: '变体', value: <code>{current.selection.variantKey}</code> },
+                  { label: '版本', value: current.selection.processVersion },
+                ]}
+              />
+            )}
             {current.policy ? (
-              <PolicyDeclarationDiagram key={current.value} policy={current.policy} />
+              <PolicyDeclarationDiagram policy={current.policy} />
             ) : current.selection.canonicalProcessDefinition ? (
-              <>
-                <Text type="secondary">图中展示本包登记的流程，目标环境以生效读回为准。</Text>
-                <ProcessDefinitionCard key={current.value} definition={current.selection.canonicalProcessDefinition} />
-              </>
+              <div>
+                <DevReferenceLink
+                  buttonType="default"
+                  to={approvalDefinitionURL(current.selection.canonicalProcessDefinition)}
+                  captureSourceContext={() => ({ customerFlow: { customerKey: summary.customerKey, key: current.value } })}
+                >
+                  查看审批流程
+                </DevReferenceLink>
+              </div>
             ) : <WorkbenchNotice tone="warning" title="此流程选择未匹配登记定义" description="请在工作区配置中核对流程、变体、版本和业务来源。" />}
             <CustomerConfigTrace trace={customerPackageTraceForItem(traceKey, current.index)} />
           </div>
         ) : null}
-      </AppModal>
-    </WorkbenchSection>
+      </CustomerConfigRecord>
+    </section>
   )
 }

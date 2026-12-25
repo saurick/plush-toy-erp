@@ -71,7 +71,7 @@
   min-width: 0;
 }
 
-.erp-workbench-summaries__heading > .ant-select {
+.erp-workbench-summaries__heading > .erp-choice-popover {
   width: 200px;
 }
 

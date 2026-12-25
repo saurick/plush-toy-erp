@@ -15,7 +15,7 @@ export const BOM_IMPORT_FORMAT_GUIDE = [
   },
   {
     title: '图片与附件',
-    description: '右上为产品图，色卡和工艺图可留在原页。图片需另行添加为附件。',
+    description: '右上是产品参考图，色卡和工艺图可留在原页。图片需另行添加为附件。',
     region: {
       left: 81,
       right: 93,

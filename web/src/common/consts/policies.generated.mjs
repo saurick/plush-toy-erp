@@ -1,5 +1,5 @@
 // 由 `node scripts/gen-public-contracts.mjs` 生成；请勿手改。
-// 真源：server/internal/core/value/text.go、server/internal/biz/business_pagination.go、server/internal/biz/work_center_pagination.go、server/internal/biz/admin_password.go、server/internal/biz/bom_source_snapshot.go、server/internal/biz/sales_order_export.go、server/internal/biz/sales_order_delivery_change.go、server/internal/server/template_pdf.go、server/internal/server/template_pdf_security.go。
+// 真源：server/internal/core/value/text.go、server/internal/biz/business_pagination.go、server/internal/biz/work_center_pagination.go、server/internal/biz/admin_password.go、server/internal/biz/bom_source_snapshot.go、server/internal/biz/workbook_export.go、server/internal/biz/sales_order_delivery_change.go、server/internal/server/template_pdf.go、server/internal/server/template_pdf_security.go。
 export const AdminPasswordPolicy = Object.freeze({
   maxBytes: 72,
   maxCharacters: 20,
@@ -38,12 +38,12 @@ export const SalesDeliveryChangePolicy = Object.freeze({
   reasonMaxCharacters: 500,
 })
 
-export const SalesOrderExportPolicy = Object.freeze({
-  maxBytes: 8388608,
-  maxRows: 5000,
-})
-
 export const WorkCenterPaginationPolicy = Object.freeze({
   defaultPageSize: 20,
   maxPageSize: 100,
+})
+
+export const WorkbookExportPolicy = Object.freeze({
+  maxBytes: 8388608,
+  maxRows: 5000,
 })

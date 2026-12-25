@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react'
 import { Typography } from 'antd'
+import { DevReferenceLink } from './DevReadingNavigation.jsx'
+import { ChangeFiles } from './DevChangeFiles.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
 import { isProductChangeReference } from '../config/devProductCoreChangeRecords.mjs'
 import { alignDecisionAttachments, alignDecisionLines, decisionNumberChanges } from '../config/devProductCoreDecisionDiff.mjs'
@@ -16,7 +18,9 @@ export function DecisionVersionHeading({ version, label }) {
 }
 
 export function ProductChangeReference({ value }) {
-  return isProductChangeReference(value) ? <a href={value} target="_blank" rel="noopener noreferrer">{value}</a> : value
+  if (!isProductChangeReference(value)) return value
+  if (value.startsWith('/__dev/') && !value.startsWith('/__dev/api/')) return <DevReferenceLink to={value}>{value}</DevReferenceLink>
+  return <a href={value} target="_blank" rel="noopener noreferrer">{value}</a>
 }
 
 function DecisionNumberText({ text, other }) {
@@ -36,6 +40,7 @@ function DecisionNumberText({ text, other }) {
 
 function DecisionLine({ content, peer, side, changed, reference }) {
   if (content === null) return <Text type="secondary" aria-label="此版无该行">—</Text>
+  if (typeof content === 'object') return <ChangeFiles files={[content]} />
   if (reference) content = <ProductChangeReference value={content} />
   if (!changed) return content
   const before = side === 'before'
@@ -50,11 +55,22 @@ function DecisionLine({ content, peer, side, changed, reference }) {
   )
 }
 
+function compareField(key, before, after) {
+  if (key === 'basisFiles') {
+    const files = new Map([...(before || []), ...(after || [])].map((file) => [file.id, file]))
+    const ids = (items) => items?.map(({ id }) => id).join('\n')
+    return alignDecisionAttachments(ids(before), ids(after)).map((line) => ({
+      ...line, before: files.get(line.before) ?? null, after: files.get(line.after) ?? null,
+    }))
+  }
+  return (key === 'attachments' ? alignDecisionAttachments : alignDecisionLines)(before, after)
+}
+
 export default function DevProductCoreDecisionDiff({ comparison, viewed, fields, onlyChanges }) {
   const groups = useMemo(() => fields.map(({ key, label }) => ({
     key,
     label,
-    lines: (key === 'attachments' ? alignDecisionAttachments : alignDecisionLines)(comparison.decision[key], viewed.decision[key])
+    lines: compareField(key, comparison.decision[key], viewed.decision[key])
       .map((line, lineIndex) => ({ ...line, lineIndex })),
   })), [comparison.decision, viewed.decision, fields])
   const visibleGroups = onlyChanges

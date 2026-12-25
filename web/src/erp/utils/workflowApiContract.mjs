@@ -337,7 +337,7 @@ export function requireWorkflowRoleTaskResponse(result, query, method) {
 
 export function requireWorkflowWorkbenchQuery(params = {}) {
   if (!params || typeof params !== 'object' || Array.isArray(params)) {
-    throw new TypeError('工作台查询条件有误，请刷新后重试')
+    throw new TypeError('工作概览查询条件有误，请刷新后重试')
   }
   if (
     Object.keys(params).some(
@@ -360,7 +360,7 @@ export function requireWorkflowWorkbenchQuery(params = {}) {
     !Number.isSafeInteger(params.offset) ||
     params.offset < 0
   ) {
-    throw new TypeError('工作台查询条件有误，请刷新后重试')
+    throw new TypeError('工作概览查询条件有误，请刷新后重试')
   }
   const keyword = params.keyword?.trim()
   return {
@@ -445,7 +445,7 @@ export function requireWorkflowWorkbenchResponse(result, query) {
         (query.queue_key === 'approval' && !isWorkflowApprovalTask(task))
     )
   ) {
-    throw invalidResponse('工作台内容暂时无法确认，请稍后重试')
+    throw invalidResponse('工作概览内容暂时无法确认，请稍后重试')
   }
   return response
 }

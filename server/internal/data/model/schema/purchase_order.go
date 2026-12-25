@@ -22,6 +22,7 @@ func (PurchaseOrder) Annotations() []schema.Annotation {
 		entsql.Annotation{
 			Checks: map[string]string{
 				"purchase_orders_lifecycle_status_allowed":      "lifecycle_status IN ('draft', 'submitted', 'approved', 'closed', 'canceled')",
+				"purchase_orders_purpose_allowed":               "purchase_purpose IS NULL OR purchase_purpose IN ('regular', 'supplement', 'stock')",
 				"purchase_orders_version_positive":              "version > 0",
 				"purchase_orders_currency_allowed":              "currency IN ('USD', 'CNY', 'HKD')",
 				"purchase_orders_payment_term_days_nonnegative": "payment_term_days IS NULL OR payment_term_days >= 0",
@@ -35,6 +36,7 @@ func (PurchaseOrder) Annotations() []schema.Annotation {
 func (PurchaseOrder) Fields() []ent.Field {
 	return []ent.Field{
 		field.Int("engineering_material_request_id").Optional().Nillable().Positive(),
+		field.String("purchase_purpose").Optional().Nillable().MaxLen(16),
 		field.String("purchase_order_no").
 			NotEmpty().
 			MaxLen(64),

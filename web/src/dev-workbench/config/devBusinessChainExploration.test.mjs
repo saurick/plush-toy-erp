@@ -64,7 +64,7 @@ test('显示直接上下游只增加相邻节点，保留手摆位置，重复�
     JSON.stringify({ ...view, presentation: { mode: 'all', highlightedRoles: ['quality', 'warehouse'] } }),
     library
   )
-  assert.deepEqual(restored.presentation.highlightedRoles, ['quality', 'warehouse'])
+  assert.equal(Object.hasOwn(restored.presentation, 'highlightedRoles'), false)
   assert.equal(restored.presentation.mode, 'all')
   assert.deepEqual(restored.nodes, view.nodes)
 })

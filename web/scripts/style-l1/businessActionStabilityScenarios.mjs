@@ -449,7 +449,7 @@ async function installActionStabilityRpcRows(
     await page.route('**/rpc/quality', async (route) => {
       const body = route.request().postDataJSON() || {}
       const { id = 'action-stability-quality', method, params = {} } = body
-      if (method === 'list_quality_inspections') {
+      if (method === 'list_quality_worklist') {
         await fulfillRpc(
           route,
           id,
@@ -1673,12 +1673,13 @@ export function createBusinessActionStabilityScenarios(deps) {
             )
             await actionMenu.waitFor({ state: 'visible' })
             await waitForFiniteAnimations(page)
-            await assertButtonSpacing(actionMenu, `${name}-more`)
+            await assertButtonSpacing(actionMenu, `${name}-more`, { contentSized: false })
             await closeActionMenu(page)
             await actionMenu.waitFor({ state: 'hidden' })
             const restored = await assertButtonSpacing(
               actions,
-              `${name}-restored`
+              `${name}-restored`,
+              { contentSized: !compact }
             )
             assert.deepEqual(
               restored.map((button) => button.text),
@@ -1701,8 +1702,7 @@ export function createBusinessActionStabilityScenarios(deps) {
         await waitForFiniteAnimations(page, { selector: '.ant-modal-root' })
         await assertButtonSpacing(
           modal.locator('.ant-modal-footer'),
-          `button-spacing-${themeMode}-modal`,
-          { contentSized: true }
+          `button-spacing-${themeMode}-modal`
         )
         await modal.locator('.ant-modal-close').click()
         await modal.waitFor({ state: 'hidden' })
@@ -1724,10 +1724,7 @@ export function createBusinessActionStabilityScenarios(deps) {
         await assertRecordActionIcons(page, assert, '应收已过账')
         await assertButtonSpacing(
           shortActions,
-          `button-spacing-${themeMode}-short`,
-          {
-            contentSized: true,
-          }
+          `button-spacing-${themeMode}-short`
         )
         await assertNoHorizontalOverflow(
           page,
@@ -2091,7 +2088,7 @@ export function createBusinessActionStabilityScenarios(deps) {
         const sourceB = { ...sourceA, id: 1312, source_id: 702, inspection_no: 'QI-ACTION-OUTSOURCING-NEXT' }
         await page.route('**/rpc/quality', async (route) => {
           const { id, method, params } = route.request().postDataJSON()
-          if (method !== 'list_quality_inspections') return route.fallback()
+          if (method !== 'list_quality_worklist') return route.fallback()
           await fulfillRpc(route, id, rpcPage([sourceA, sourceB], 'quality_inspections', params))
         })
         let failed = false

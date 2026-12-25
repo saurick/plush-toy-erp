@@ -2,6 +2,9 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useNavigationType } from 'react-router-dom'
 import { Button, Tag } from 'antd'
 import { ArrowRightOutlined } from '@ant-design/icons'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { DevReferenceLink } from './DevReadingNavigation.jsx'
+import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE } from '@/common/utils/pagination.mjs'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagramCanvas.js'
 import { alignedTrack } from '@/common/components/diagram/diagramRouting.mjs'
@@ -11,7 +14,7 @@ import Pagination from '@/common/components/pagination/AppPagination'
 import SearchInput from '@/common/components/SearchInput'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import DevTestingProcessRoute, { ChangePicker } from './DevTestingProcessRoute.jsx'
-import { DEV_TESTING_PROJECT_MAP_API } from '../config/devTestingProjectReader.mjs'
+import { DEV_TESTING_PROJECT_MAP_API, testingDetailTarget } from '../config/devTestingProjectReader.mjs'
 import useDevTestingProjectRead from '../hooks/useDevTestingProjectRead.mjs'
 import DevTimestamp from './DevTimestamp.jsx'
 import { WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
@@ -36,12 +39,12 @@ function groupCount({ id, stepCount, scenarioCount }) {
 
 function MapReference({ link, onRead }) {
   if (link.localOnly && import.meta.env.PLUSH_STANDALONE_WORKBENCH) return null
-  return link.mode === 'link' ? (
-    <Button type="link" href={link.to} target="_blank" rel="noopener noreferrer">{link.label}<ArrowRightOutlined aria-hidden="true" /></Button>
+  return !testingDetailTarget(link.to) ? (
+    <DevReferenceLink buttonType="default" to={link.to}>{link.label}</DevReferenceLink>
   ) : (
-    <Button type="link" aria-haspopup="dialog" onClick={(event) => onRead(link.to, link.label, event.currentTarget)}>
+    <ToolbarButton size="small" aria-haspopup="dialog" onClick={(event) => onRead(link.to, link.label, event.currentTarget)}>
       {link.label}<ArrowRightOutlined aria-hidden="true" />
-    </Button>
+    </ToolbarButton>
   )
 }
 
@@ -79,7 +82,7 @@ function ProcessStep({ item, items, onRelatedStep, onRead }) {
       </dl>
       {associations.length ? (
         <div className="erp-dev-testing-process-map__references" aria-label="关联步骤与场景">
-          {associations.map(({ id, title }) => <Button type="link" key={id} onClick={() => onRelatedStep(id)}>{title}</Button>)}
+          {associations.map(({ id, title }) => <ToolbarButton size="small" key={id} onClick={() => onRelatedStep(id)}>{title}</ToolbarButton>)}
         </div>
       ) : null}
     </div>
@@ -302,12 +305,13 @@ function ProcessTree({ tree, groups, group, process, selection, busy, onGroup, o
   )
 }
 
-export default function DevTestingProcessMap({ guide, onRead, context, onContextChange, coverage, onCoverageReload }) {
+export default function DevTestingProcessMap({ navigation: pageTabs, guide, onRead, context, onContextChange, coverage, onCoverageReload }) {
   const { choice, update } = guide
   const directory = choice.directory === true
   const requested = context?.selection ?? null
   const query = context?.query || ''
   const resultPage = context?.resultPage || 1
+  const resultSize = context?.resultSize || DEFAULT_BUSINESS_PAGE_SIZE
   const [searchReset, setSearchReset] = useState(0)
   const tree = useRef(null)
   const stepHeading = useRef(null)
@@ -317,7 +321,7 @@ export default function DevTestingProcessMap({ guide, onRead, context, onContext
   const groups = overview.data?.groups || []
   const groupId = directory && requested?.group === '' ? '' : requested?.group || groups[0]?.id || ''
   const groupResult = useDevTestingProjectRead(DEV_TESTING_PROJECT_MAP_API, new URLSearchParams({ group: groupId }).toString(), Boolean(groupId))
-  const results = useDevTestingProjectRead(DEV_TESTING_PROJECT_MAP_API, new URLSearchParams({ q: query, page: String(resultPage) }).toString(), Boolean(query))
+  const results = useDevTestingProjectRead(DEV_TESTING_PROJECT_MAP_API, new URLSearchParams({ q: query, page: String(resultPage), pageSize: String(resultSize) }).toString(), Boolean(query))
   const detail = groupResult.data?.group
   const process = detail?.processes.find(({ id }) => id === requested?.process)
     || (requested?.step && !requested.process ? detail?.processes.find(({ steps }) => steps.some(({ id }) => id === requested.step)) : null)
@@ -352,11 +356,11 @@ export default function DevTestingProcessMap({ guide, onRead, context, onContext
   }, [directory, navigation, item, groupId, process])
 
   const setSelection = (value) => onContextChange(
-    { selection: value, query, resultPage },
+    { selection: value, query, resultPage, resultSize },
     { openStep: directory && Boolean(value.step) && !item }
   )
   const search = (value) => {
-    onContextChange({ selection: requested, query: value, resultPage: 1 })
+    onContextChange({ selection: requested, query: value, resultPage: 1, resultSize })
   }
   const clearSearch = () => {
     search('')
@@ -404,7 +408,7 @@ export default function DevTestingProcessMap({ guide, onRead, context, onContext
           <Tag color={coverage.color}>{coverage.label}</Tag>
           {coverage.generatedAt ? <DevTimestamp value={coverage.generatedAt} /> : null}
           {coverageLink ? <MapReference link={coverageLink} onRead={onRead} /> : null}
-          {coverage.color === 'error' ? <Button type="link" onClick={onCoverageReload}>重新读取本地报告</Button> : null}
+          {coverage.color === 'error' ? <ToolbarButton onClick={onCoverageReload}>重新读取本地报告</ToolbarButton> : null}
         </div>
       ) : null}
       {directory && process ? (
@@ -430,9 +434,40 @@ export default function DevTestingProcessMap({ guide, onRead, context, onContext
       </div>
     </>
   )
+  const controls = (
+    <>
+      {pageTabs}
+      {groups.length ? (
+        <WorkbenchToolbar tools={(
+          <>
+            <Segmented
+              aria-label="指引读法"
+              options={[{ label: '流程地图', value: 'map' }, { label: '按改动选测', value: 'change' }]}
+              value={choice.mode || 'map'}
+              onChange={(mode) => update({ mode, directory: false })}
+            />
+            {!directory && <ToolbarButton onClick={() => update({ directory: true })}>目录脑图</ToolbarButton>}
+          </>
+        )}
+        >
+          <SearchInput
+            ref={searchInput}
+            allowClear
+            resetKey={searchReset}
+            value={query}
+            maxLength={200}
+            onSearch={search}
+            aria-label="搜索项目测试流程"
+            placeholder="搜流程、步骤或用例"
+          />
+        </WorkbenchToolbar>
+      ) : null}
+    </>
+  )
   return (
     <WorkbenchSection
-      flat
+      flat={!pageTabs}
+      controls={pageTabs ? controls : null}
       aria-label="全项目测试流程"
       className="erp-dev-testing-process-map"
       aria-busy={overview.loading}
@@ -450,31 +485,7 @@ export default function DevTestingProcessMap({ guide, onRead, context, onContext
     >
       {overview.loading ? <WorkbenchNotice tone="loading" title="正在读取测试流程登记" /> : null}
       {overview.error ? <WorkbenchNotice tone="error" title={overview.error.message} action={<Button onClick={overview.reload}>重新读取</Button>} /> : null}
-      {groups.length ? (
-        <WorkbenchToolbar tools={(
-          <>
-            <Segmented
-              aria-label="指引读法"
-              options={[{ label: '流程地图', value: 'map' }, { label: '按改动选测', value: 'change' }]}
-              value={choice.mode || 'map'}
-              onChange={(mode) => update({ mode, directory: false })}
-            />
-            {!directory && <Button onClick={() => update({ directory: true })}>目录脑图</Button>}
-          </>
-        )}
-        >
-          <SearchInput
-            ref={searchInput}
-            allowClear
-            resetKey={searchReset}
-            value={query}
-            maxLength={200}
-            onSearch={search}
-            aria-label="搜索项目测试流程"
-            placeholder="搜流程、步骤或用例"
-          />
-        </WorkbenchToolbar>
-      ) : null}
+      {!pageTabs && controls}
       {choice.mode === 'change' && !directory ? <ChangePicker guide={guide} /> : null}
       {query ? (
         <section aria-label="测试流程搜索结果" className="erp-dev-testing-process-map__matches" aria-busy={results.loading}>
@@ -486,19 +497,18 @@ export default function DevTestingProcessMap({ guide, onRead, context, onContext
               <ul>
                 {matches.map((entry) => (
                   <li key={`${entry.group}-${entry.process}-${entry.step}`}>
-                    <Button type="link" onClick={() => chooseMatch(entry)}>
+                    <ToolbarButton size="small" onClick={() => chooseMatch(entry)}>
                       {entry.groupLabel} · {entry.processLabel} · {entry.label}
-                    </Button>
+                    </ToolbarButton>
                   </li>
                 ))}
               </ul>
               <Pagination
-                current={results.data.page}
-                pageSize={results.data.pageSize}
-                total={results.data.total}
-                showSizeChanger={false}
-                hideOnSinglePage
-                onChange={(page) => onContextChange({ selection: requested, query, resultPage: page })}
+                {...createBusinessTablePagination({
+                  pagination: { current: results.data.page, pageSize: results.data.pageSize },
+                  total: results.data.total,
+                  onChange: (page, size) => onContextChange({ selection: requested, query, resultPage: page, resultSize: size }),
+                })}
               />
             </>
           ) : null}
@@ -507,6 +517,7 @@ export default function DevTestingProcessMap({ guide, onRead, context, onContext
       {groups.length && directory ? (
         <DiagramViewer
           renderer={WorkbenchDiagramCanvas}
+          diagramKind="mindmap"
           title="测试流程脑图"
           layout="fluid"
           directionBreakpoint={TREE_WIDTH}

@@ -174,10 +174,10 @@ export default function ProductionCompletionModal({
         showIcon
         message={
           order?.status === ProductionOrderStatus.CLOSED
-            ? '当前订单已关闭，只能按已完成手工的返工补制批次登记收仓；仓库确认入库后增加库存，检验与查货包装完成前禁止发货。'
+            ? '当前订单已关闭，只能按质检已放行的返工补制批次登记收仓；仓库确认入库后增加库存，查货包装完成前禁止发货。'
             : editing
               ? '生产明细和完工来源批次保持不变；可修正拟入库仓库、批次、数量、时间和备注，保存后仍是待入库草稿，不会更新库存。'
-              : '仓库按已完成手工的批次登记收仓，核对实收后确认入库并增加成品库存。待检或待包装库存不可发货；查货包装完成不再重复入库。'
+              : '仓库按质检已放行的手工批次登记收仓，核对实收后确认入库并增加成品库存。待包装库存不可发货，查货包装完成不再重复入库。'
         }
       />
       {blockedItems.length > 0 ? (
@@ -295,7 +295,7 @@ export default function ProductionCompletionModal({
                     disabled,
                   })
                 )}
-                placeholder="选择已完成手工的批次"
+                placeholder="选择质检已放行的手工批次"
                 onChange={(value) => {
                   const batchChoice = choiceByID(
                     selectedChoice.batchChoices,

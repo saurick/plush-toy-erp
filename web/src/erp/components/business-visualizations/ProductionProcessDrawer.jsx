@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Button, Tag } from 'antd'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { progressPanel } from '../../config/sidePanelSizes.mjs'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { OperationalFactStatus } from '../../../common/consts/statuses.generated.mjs'
@@ -51,7 +51,7 @@ export default function ProductionProcessDrawer({
     visibleBatches.some((batch) => batch.id === receipt.production_wip_batch_id)
   )
   return (
-    <Drawer
+    <AppPanel
       sidePanel={{ ...progressPanel, purpose: 'production-process' }}
       title={
         step ? (
@@ -276,6 +276,6 @@ export default function ProductionProcessDrawer({
           </section>
         </div>
       ) : null}
-    </Drawer>
+    </AppPanel>
   )
 }

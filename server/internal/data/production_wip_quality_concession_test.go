@@ -31,7 +31,7 @@ func TestProductionWIPQualityInspectionPostgresConcession(t *testing.T) {
 
 func testProductionWIPConcessionContinuesFrozenGates(t *testing.T, f productionWIPQualityTestFixture, scenario string) {
 	t.Helper()
-	gates := []string{biz.ProductionWIPQualityGateFinishedGoods, biz.ProductionWIPQualityGateNeedle, biz.ProductionWIPQualityGateSampling}
+	gates := []string{biz.ProductionWIPQualityGateFinishedGoods, biz.ProductionWIPQualityGateSampling, biz.ProductionWIPQualityGateCustomerAcceptance}
 	fixture := f.createWaitingBatch(t, "CONCESSION-"+scenario, gates)
 	if _, err := f.uc.SubmitQualityInspection(f.ctx, fixture.inspection.ID); err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func testProductionWIPConcessionContinuesFrozenGates(t *testing.T, f productionW
 		t.Fatal(err)
 	}
 	if f.client.ProductionWIPBatch.GetX(f.ctx, fixture.batch.ID).Status != biz.ProductionWIPStatusWaitingQuality {
-		t.Fatal("needle pass skipped sampling")
+		t.Fatal("sampling pass skipped customer acceptance")
 	}
 	last := f.client.QualityInspection.Query().Where(qualityinspection.ProductionWipBatchID(fixture.batch.ID), qualityinspection.GateCode(gates[2])).OnlyX(f.ctx)
 	if _, err := f.uc.SubmitQualityInspection(f.ctx, last.ID); err != nil {

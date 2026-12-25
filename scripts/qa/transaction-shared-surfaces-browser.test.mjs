@@ -17,7 +17,7 @@ function completeReport() {
         selectedMethod: SHARED_FILTER_CASES[index].selectedRequest.method,
         restoredMethod: SHARED_FILTER_CASES[index].restoredRequest.method,
         selectedValue: key === 'quality-type' ? 'OUTSOURCING_RETURN' : key === 'customer-receipts' ? 'RECEIPT' : 'DISBURSEMENT',
-        restoredValue: key === 'quality-type' ? 'INCOMING' : '',
+        restoredValue: '',
         documentOverflow: false,
       }),
     ),
@@ -69,7 +69,7 @@ test("shared surface evidence requires actual rows, restored filters, real PDFs 
     (r) => {
       r.filters[1].restored = false;
     },
-    (r) => { r.filters[0].restoredValue = ''; },
+    (r) => { r.filters[0].restoredValue = 'INCOMING'; },
     (r) => { r.filters[0].selectedMethod = 'list_quality_inspections'; },
     (r) => { r.filters[0].selectedValue = 'INCOMING'; },
     (r) => { r.filters[0].restoredDatabaseMatches = false; },
@@ -177,11 +177,11 @@ test("the download must match its native PDF response, not an overlapping previe
     );
 });
 
-test('质检类型切换匹配真实来源专用接口，恢复默认匹配来料接口和参数', () => {
+test('质检分类切换须命中委外回货，恢复全部检验并排除错用旧接口', () => {
   const [quality] = SHARED_FILTER_CASES;
-  assert.equal(matchesSharedFilterRequest({ method: 'list_outsourcing_return_quality_inspections', params: { include_status_counts: true } }, quality.selectedRequest), true);
+  assert.equal(matchesSharedFilterRequest({ method: 'list_quality_worklist', params: { inspection_group: 'OUTSOURCING_RETURN' } }, quality.selectedRequest), true);
   assert.equal(matchesSharedFilterRequest({ method: 'list_quality_inspections', params: { inspection_type: 'OUTSOURCING_RETURN' } }, quality.selectedRequest), false);
   assert.equal(matchesSharedFilterRequest({ method: 'list_outsourcing_return_quality_inspections', params: { inspection_type: 'OUTSOURCING_RETURN' } }, quality.selectedRequest), false);
-  assert.equal(matchesSharedFilterRequest({ method: 'list_quality_inspections', params: { inspection_type: 'INCOMING' } }, quality.restoredRequest), true);
-  assert.equal(matchesSharedFilterRequest({ method: 'list_quality_inspections', params: {} }, quality.restoredRequest), false);
+  assert.equal(matchesSharedFilterRequest({ method: 'list_quality_worklist', params: { inspection_group: 'ALL' } }, quality.restoredRequest), true);
+  assert.equal(matchesSharedFilterRequest({ method: 'list_quality_worklist', params: {} }, quality.restoredRequest), false);
 });

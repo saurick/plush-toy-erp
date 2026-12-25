@@ -1,6 +1,6 @@
 .erp-dev-finance {
   display: grid;
-  gap: 20px;
+  gap: var(--erp-page-gap);
   min-width: 0;
 }
 .erp-dev-finance .erp-workbench-facts {

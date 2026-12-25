@@ -25,7 +25,7 @@ import {
   buildBusinessChainNodeEntries,
 } from './devBusinessChainNodeCatalog.mjs'
 import { parseBusinessChainMap } from './devBusinessChainMap.mjs'
-import { CHAIN_READING_LAYERS, businessChainSourceEdgeKind } from './devBusinessChainReading.mjs'
+import { businessChainSourceEdgeKind } from './devBusinessChainReading.mjs'
 
 export { CHAIN_DESIGN_NODE_SIZE } from './devBusinessChainDesignView.mjs'
 
@@ -88,7 +88,7 @@ const LAYER_TYPES = {
 }
 const unique = (items) => [...new Set(items)]
 const objectId = (key) => `node:${key}`
-const actionId = (key) => `step:${key}`
+export const businessChainActionId = (key) => `step:${key}`
 const pairKey = (from, to) => JSON.stringify([from, to])
 
 function domainFor(node, chain) {
@@ -172,7 +172,7 @@ export function buildBusinessChainDesignLibrary(catalog) {
               roles[0]
             ] || roles[0]
           : null
-      const id = actionId(step.key)
+      const id = businessChainActionId(step.key)
       nodes.push({
         id,
         label: step.label,
@@ -557,25 +557,11 @@ export function parseBusinessChainDraft(raw, library) {
     }
     edges.push(edge)
   }
-  const savedRoles = draft.presentation?.highlightedRoles
-  const legacyRole = draft.presentation?.role
-  // Older saved views stored one role in the browser's reading view.
-  const highlightedRoles = savedRoles === undefined && typeof legacyRole === 'string'
-    ? legacyRole ? [legacyRole] : []
-    : savedRoles
-  const savedLayers = draft.presentation?.layers
   if (
     draft.presentation &&
     (!['overview', 'mainline', 'all'].includes(draft.presentation.mode) ||
-      !Array.isArray(highlightedRoles) ||
-      new Set(highlightedRoles).size !== highlightedRoles.length ||
-      highlightedRoles.some((key) => typeof key !== 'string' || !key) ||
       (draft.presentation.layout !== undefined && !['flow', 'lanes'].includes(draft.presentation.layout)) ||
-      (draft.presentation.direction !== undefined && !['LR', 'TB'].includes(draft.presentation.direction)) ||
-      (draft.presentation.showBranches !== undefined && typeof draft.presentation.showBranches !== 'boolean') ||
-      (savedLayers !== undefined && (!Array.isArray(savedLayers) ||
-        new Set(savedLayers).size !== savedLayers.length ||
-        savedLayers.some((key) => key !== 'normal' && !CHAIN_READING_LAYERS.some((layer) => layer.value === key)))))
+      (draft.presentation.direction !== undefined && !['LR', 'TB'].includes(draft.presentation.direction)))
   ) {
     throw new Error('Invalid exploration presentation')
   }
@@ -595,12 +581,8 @@ export function parseBusinessChainDraft(raw, library) {
       ? {
           presentation: {
             mode: draft.presentation.mode,
-            highlightedRoles: highlightedRoles.filter((key) => library.roles.some(({ value }) => value === key)),
             ...(draft.presentation.layout ? { layout: draft.presentation.layout } : {}),
             ...(draft.presentation.direction ? { direction: draft.presentation.direction } : {}),
-            ...(draft.presentation.showBranches ? { layers: CHAIN_READING_LAYERS.map(({ value }) => value) } :
-              // The previously saved combined layer enabled both registered categories.
-              savedLayers ? { layers: [...new Set(savedLayers.flatMap((key) => key === 'normal' ? ['mainline', 'supply'] : [key]))] } : {}),
           },
         }
       : {}),

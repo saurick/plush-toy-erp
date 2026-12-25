@@ -41,7 +41,7 @@ deviceScaleFactor: mobile ? 1 : 2,
         assert.equal(await steps.last().isEnabled(), false)
         await surfaceRoot.locator('.workflow-task-info-card[aria-label="任务信息"]').waitFor()
         assert.equal(await surfaceRoot.getByRole('button', { name: '复制任务信息', exact: true }).count(), 0)
-        const enter = async () => surfaceRoot.locator(mobile ? '.mobile-role-action-bar' : '.ant-drawer-footer').getByRole('button', { name: '选择处理方式', exact: true }).click()
+        const enter = async () => surfaceRoot.locator(mobile ? '.mobile-role-action-bar' : '.app-panel-footer').getByRole('button', { name: '选择处理方式', exact: true }).click()
         await enter()
         const action = mobile ? page.getByTestId('mobile-task-action-screen') : surfaceRoot.locator('#erp-task-action-step-action')
         if (mobile) {
@@ -55,7 +55,7 @@ deviceScaleFactor: mobile ? 1 : 2,
         await enter()
         assert.equal(await reason.inputValue(), '规格已经核对，恢复办理。', '返回核对任务后保留未提交意见')
         if (!mobile) await surfaceRoot.getByRole('button', { name: '核对并确认', exact: true }).click()
-        const submit = mobile ? action.locator('button[type="submit"]') : surfaceRoot.locator('.ant-drawer-footer').getByRole('button', { name: /提交解除阻塞|确认恢复|解除阻塞/u })
+        const submit = mobile ? action.locator('button[type="submit"]') : surfaceRoot.locator('.app-panel-footer').getByRole('button', { name: /提交解除阻塞|确认恢复|解除阻塞/u })
         await submit.click()
         await page.waitForFunction(() => !document.querySelector('[data-testid="mobile-task-action-screen"][aria-busy="true"], .erp-task-action-drawer__body[aria-busy="true"]'))
         assert.ok(attempts >= 1)

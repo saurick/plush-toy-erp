@@ -1,3 +1,4 @@
+import { CONNECTIONS } from '../../common/components/diagram/diagramConnections.mjs'
 import { alignedTrack, PORT_ALIGNMENT_TOLERANCE, visibleRun } from '../../common/components/diagram/diagramRouting.mjs'
 import { planBusinessChainTracks } from './devBusinessChainTracks.mjs'
 
@@ -15,20 +16,6 @@ export const CHAIN_LAYOUT_OPTIONS = {
 export const CHAIN_DESIGN_NODE_SIZE = Object.freeze({ width: 176, height: 88 })
 export const CHAIN_ARROW_SIZE = 10.5
 export const CHAIN_EDGE_LABEL_SIZE = Object.freeze({ height: 28, horizontalPadding: 10 })
-
-export const CHAIN_CANVAS_RELATIONS = Object.freeze({
-  known: '办理 / 推进',
-  crossLane: '跨泳道办理',
-  exception: '异常分支',
-  resume: '回接 / 重新办理',
-  correction: '过账后纠正',
-  unknown: '待核对的参考线',
-  supplies: '供给关系',
-  cross_cuts: '横切影响',
-  reference: '引用 · 使用上游对象或结果',
-  handoff: '接手 · 由下一岗位办理',
-  continuation: '接续 · 系统推进或登记结果',
-})
 
 export const CHAIN_RELATION_CUES = Object.freeze({ reference: '引用', handoff: '接手', continuation: '接续' })
 
@@ -50,11 +37,6 @@ export function businessChainNodeOutline(type, terminal = false) {
   return NODE_OUTLINE_BY_TYPE[type] || 'rectangular'
 }
 
-export const CHAIN_TERMINAL_LEGEND = '胶囊 · 本次流程结束'
-export const CHAIN_RECORD_END_LEGEND = '双框带终止标记 · 本次流程在此记录结束'
-export const CHAIN_OUTLET_LEGEND = '连线条件 · 点选可查看完整说明'
-export const CHAIN_CONTINUATION_LEGEND = '同号圆标接续同一条线，箭头指向下一步。点选任一端可查看两端。'
-
 export function businessChainSystemOutlinePath({ x = 0, y = 0, width, height }, inset = 0) {
   const left = x + inset
   const top = y + inset
@@ -62,13 +44,6 @@ export function businessChainSystemOutlinePath({ x = 0, y = 0, width, height }, 
   const bottom = y + height - inset
   const cut = Math.min(11, (right - left) / 3, (bottom - top) / 4)
   return `M ${left + cut} ${top} H ${right - cut} L ${right} ${top + cut} V ${bottom - cut} L ${right - cut} ${bottom} H ${left + cut} L ${left} ${bottom - cut} V ${top + cut} Z`
-}
-
-export function businessChainRoleHighlight(nodeRoles, selectedRoles) {
-  const labels = selectedRoles.filter(({ value }) => nodeRoles.includes(value)).map(({ label }) => label)
-  if (!labels.length) return null
-  const shared = labels.length > 1
-  return { kind: shared ? 'shared' : 'single', text: shared ? `共同 · ${labels.join('、')}` : labels[0] }
 }
 
 // The same mapping converts a vertical drop position back to the saved coordinates.
@@ -191,7 +166,7 @@ export function projectBusinessChainDraft(
       return returnParts.get(key) || library.byPair.get(key)?.readingLabel
     }))
     if (edge.kind === 'unknown') {
-      edge.readingLabel = CHAIN_CANVAS_RELATIONS.unknown
+      edge.readingLabel = CONNECTIONS.pending.name
     } else if (arrivals.size === 1 && !arrivals.has(undefined)) {
       const [caption] = arrivals
       edge.readingLabel = caption
@@ -246,7 +221,7 @@ export function businessChainNodeContext(library, nodeId) {
   return [...ids].map((id) => library.byId.get(id))
 }
 
-// 只在所属对象中选状态。创建其他单据时先看新单据，原单仍可单独查看。
+// 新建动作先展示产出对象。每个对象独立读取本步状态，不能按同名状态跨对象匹配。
 export function businessNodeStatePreview(catalog, node, context) {
   const associated = !node.machineKeys.length
   const keys = associated ? [...new Set(context.flatMap((item) => item.machineKeys))] : node.machineKeys
@@ -257,15 +232,19 @@ export function businessNodeStatePreview(catalog, node, context) {
   const inputs = node.steps.flatMap((step) => step.preconditionStateRefs)
   const changes = transitions.map(({ machineKey, from }) => ({ machineKey, stateKey: from }))
   const candidates = own.length || node.type === 'system' ? [...results, ...changes, ...inputs] : [...changes, ...results, ...inputs]
-  const initial = (flow) => {
-    if (flow.states.some(({ key }) => key === node.statePreviewStart)) return node.statePreviewStart
-    return candidates.find(({ machineKey }) => machineKey === flow.key)?.stateKey || flow.initialStates[0] || flow.states[0].key
-  }
   const candidate = candidates.find(({ machineKey }) => keys.includes(machineKey))
   const first = flows.find((flow) => flow.states.some(({ key }) => key === node.statePreviewStart)) ||
     flows.find((flow) => flow.key === candidate?.machineKey) ||
     flows[0]
-  return { flows, first, initial, associated }
+  // 关联对象只有状态定义，不能把默认起点标成本步的实际状态。
+  const initial = (flow) => {
+    if (associated) return undefined
+    if (flow === first && node.statePreviewStart && flow.states.some(({ key }) => key === node.statePreviewStart)) {
+      return node.statePreviewStart
+    }
+    return candidates.find(({ machineKey }) => machineKey === flow.key)?.stateKey
+  }
+  return { flows: first ? [first, ...flows.filter((flow) => flow !== first)] : [], first, initial, associated }
 }
 
 const relationGroups = [
@@ -313,7 +292,7 @@ export function businessNodeRelations(library, node, context) {
     if (branch.node.rejectionCommand) {
       const end = edges.map((edge) => library.byId.get(edge.to))
         .find((target) => target.terminal && target.processNode?.definitionKey === branch.node.processNode?.definitionKey)
-      branch.end = end?.label
+      if (end) branch.end = { node: end, aliases: [], edge: edges.find((edge) => edge.to === end.id) }
       continue
     }
     const links = edges.filter((edge) => visible.has(edge.to))
@@ -1155,41 +1134,4 @@ corners: new Map(),
     // The hit area and label placement still use the continuous route.
     return stroke ? { ...edge, paintD: drawSeparatedStroke(stroke) } : edge
   })
-}
-
-function directPorts(library, node) {
-  const upstream = businessChainNeighbors(library, node.id, 'upstream')
-  const downstream = businessChainNeighbors(library, node.id, 'downstream')
-  // A requirement pointing to a business object describes a use of that object.
-  const movesReference = (edge) => node.id.startsWith('node:') && edge.dependency
-  return {
-    inputs: upstream.filter((edge) => !movesReference(edge)),
-    outputs: [...downstream, ...upstream.filter(movesReference).map((edge) => ({ ...edge, from: edge.to, to: edge.from }))],
-  }
-}
-
-function portGraph(library, node, relations) {
-  const edges = relations.map((edge) => ({
-    from: edge.from,
-    to: edge.to,
-    label: edge.branchLabel || edge.readingLabel || (edge.dependency ? '引用' : undefined),
-    condition: edge.evidence.condition,
-    branch: Boolean(edge.dependency || edge.branchLabel || edge.kind === 'exception' || edge.kind === 'correction'),
-  }))
-  const nodeIDs = new Set([node.id, ...edges.flatMap(({ from, to }) => [from, to])])
-  return {
-    direction: 'LR',
-    nodes: [...nodeIDs].map((id) => {
-      const item = library.byId.get(id)
-      return { key: id, label: item.label, diagramType: item.type, domain: item.domain, terminal: item.terminal }
-    }),
-    edges,
-  }
-}
-
-export function businessChainPorts(library, node) {
-  if (node.splitInto?.length) return null
-  const { inputs, outputs } = directPorts(library, node)
-  const relations = [...inputs, ...outputs]
-  return { inputs, outputs, graph: relations.length ? portGraph(library, node, relations) : null }
 }

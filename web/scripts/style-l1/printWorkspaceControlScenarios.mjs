@@ -833,21 +833,10 @@ export function createPrintWorkspaceControlScenarios({
               '退出后不残留旧选择提示'
             )
           }
-          const formula = panel
-            .getByRole('region', { name: '计算规则', exact: true })
-            .locator('summary')
+          const formula = panel.getByRole('region', { name: '计算规则', exact: true })
           if (await formula.count()) {
-            await formula.click()
-            assert(
-              await page.locator('.erp-print-shell__formula-panel').isVisible(),
-              '分组标题直接展开计算规则'
-            )
-            await formula.click()
-            assert.equal(
-              await page.locator('.erp-print-shell__formula-panel').isVisible(),
-              false,
-              '同一标题可收起规则'
-            )
+            assert.equal(await formula.locator('details,summary').count(), 0)
+            assert(await formula.locator('.erp-print-shell__formula-panel').isVisible(), '直接显示计算规则')
           }
           await page.emulateMedia({ media: 'print' })
           assert(

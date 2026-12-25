@@ -507,7 +507,7 @@ export const yoyoosunRoleFlowMatrix = Object.freeze({
         "production_to_inventory.stage_quality_gate",
       ]),
       guardrail:
-        "仓库清点到货后，IQC 检查颜色、尺寸规格等质量要求；裁片、皮套、成品、针检、抽检和条件客户验货分别留痕。不合格批次交业务选择异常方案，品质负责复检。",
+        "仓库清点到货后，IQC 检查颜色、尺寸规格等质量要求；裁片、皮套、成品、抽检和条件客户验货分别留痕。不合格批次交业务选择异常方案，品质负责复检。",
     }),
     Object.freeze({
       roleKey: "finance",

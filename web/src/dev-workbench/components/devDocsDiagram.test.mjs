@@ -148,10 +148,11 @@ test('workbench reading renders diagrams and formal examples without exposing im
   for (const drawing of container.querySelectorAll('figure[data-doc-diagram]')) {
     const canvas = drawing.closest('[data-layout="inline"]')
     assert.equal(canvas.querySelectorAll('.erp-diagram-view-controls').length, 1)
-    assert.equal(canvas.querySelectorAll('.erp-diagram-view-controls button').length, 8)
+    assert.equal(canvas.querySelectorAll('.erp-diagram-view-controls__actions button').length, 8)
+    assert.equal(canvas.querySelectorAll('.erp-diagram-view-controls button').length, 9)
     assert.equal(canvas.querySelector('[data-diagram-layout-action]').disabled, false)
     assert.ok(canvas.querySelector('[data-diagram-export-action]'))
-    assert.equal(canvas.querySelector('[role="region"]').getAttribute('aria-label'), `${drawing.querySelector('figcaption').textContent}画布`)
+    assert.equal(canvas.querySelector('[role="region"]').getAttribute('aria-label'), `${drawing.getAttribute('aria-label')}画布`)
   }
   const [flat, grouped] = container.querySelectorAll('figure[data-doc-diagram="architecture"]')
   assert.equal(flat.querySelectorAll('[data-emphasis="true"]').length, 1)
@@ -203,7 +204,7 @@ test('workbench reading renders diagrams and formal examples without exposing im
   assert.deepEqual([...container.querySelectorAll('a')].map((item) => item.getAttribute('href')), ['rules.md#conditions'])
   assert.match(container.textContent, /核对接口约束/u)
   assert.doesNotMatch(container.textContent, /internalExample|hiddenImplementation|implementation\.go/u)
-  assert.equal(container.querySelector('h2').id, '下文')
+  assert.equal([...container.querySelectorAll('h2')].at(-1).id, '下文')
 
   let changedPath
   await act(async () => root.render(createElement(DevDocsDiagram, {

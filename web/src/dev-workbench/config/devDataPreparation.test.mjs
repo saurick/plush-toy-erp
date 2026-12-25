@@ -344,6 +344,21 @@ test('the workbench only reads the fixed summary, including authoritative refres
   ])
 })
 
+test('历史回执按专用范围读取，不接受预检或错配合同', async () => {
+  const full = summaryFixture()
+  const history = { ...full, target: null, kind: 'plush.dev-data-preparation-records' }
+  const client = createDevDataPreparationClient({
+    async fetchImpl(url) {
+      assert.equal(url, `${DEV_DATA_PREPARATION_SUMMARY_API_PATH}?scope=records`)
+      return response(history)
+    },
+  })
+  assert.equal((await client.summary({ recordsOnly: true })).target, null)
+  assert.throws(() => validateDevDataPreparationSummary(history))
+  assert.throws(() => validateDevDataPreparationSummary(full, { recordsOnly: true }))
+  assert.throws(() => validateDevDataPreparationSummary({ ...history, currentOperations: [{}] }, { recordsOnly: true }))
+})
+
 test('summary keeps scenario volume separate from core and full acceptance identities', () => {
   const summary = summaryFixture()
   summary.currentOperations = [operationFixture(), scenarioOperationFixture(), fullOperationFixture()]

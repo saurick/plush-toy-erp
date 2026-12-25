@@ -335,15 +335,10 @@ export function createWorkCenterTableScenarios(deps) {
           return { width: rect.width, gap: table.left - rect.right, top: rect.top, tableTop: table.top }
         })
         await waitForFiniteAnimations(page)
-        const expanded = await geometry()
-        await rail.getByRole('button', { name: '收起操作区', exact: true }).click()
-        await waitForFiniteAnimations(page)
-        const collapsed = await geometry()
-        for (const [panel, width] of [[expanded, 246], [collapsed, 40]]) {
-          assert.equal(panel.width, width)
-          assert(panel.gap >= 0 && panel.gap <= 8 && Math.abs(panel.top - panel.tableTop) <= 1,
-            `操作区和任务列表同排、上沿对齐：${JSON.stringify(panel)}`)
-        }
+        const panel = await geometry()
+        assert.equal(panel.width, 246)
+        assert(panel.gap >= 0 && panel.gap <= 8 && Math.abs(panel.top - panel.tableTop) <= 1)
+        assert.equal(await rail.locator('.erp-list-operation-rail__control').count(), 0)
         const pane = page.locator('.erp-admin-content')
         const top = await pane.evaluate((node) => {
           node.scrollTop = 260
@@ -353,9 +348,8 @@ export function createWorkCenterTableScenarios(deps) {
         const scrolled = await geometry()
         assert(await pane.evaluate((node) => node.scrollTop > 200), '任务列表产生实际滚动')
         assert(Math.abs(scrolled.top - top) <= 1 && Math.abs(scrolled.tableTop - top) <= 1,
-          '收起的操作区和任务表头均贴合滚动区顶部')
-        await rail.getByRole('button', { name: '展开操作区', exact: true }).press('Space')
-        await rail.getByRole('button', { name: '收起操作区', exact: true }).waitFor()
+          '操作区和任务表头均贴合滚动区顶部')
+        assert.equal(scrolled.width, 246)
       },
     },
     {

@@ -39,9 +39,9 @@ const navItemRegistry = {
   'global-dashboard': {
     key: 'global-dashboard',
     sidebarArea: 'work',
-    label: '工作台',
+    label: '工作概览',
     path: '/erp/dashboard',
-    shortLabel: '工作台',
+    shortLabel: '工作概览',
     description: '按岗位权限查看销售订单、材料和收付款汇总。',
   },
   'task-board': {

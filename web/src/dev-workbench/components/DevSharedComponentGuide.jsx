@@ -17,7 +17,8 @@ const headingId = '组件复用与使用入口--shared-component-entrypoints'
 const chapter = findUIDesignChapter(readUIDesignChapters(source), headingId)
 export const DATE_SAMPLE_KEYS = new Set(['date', 'date-time', 'date-range', 'inherited-date'])
 const RULE_SEARCH_ALIASES = {
-  'ERP 与工作台的日期、日期时间及范围筛选': '业务日期 日期范围筛选',
+  'ERP 与控制台的日期、日期时间及范围筛选': '业务日期 日期范围筛选',
+  业务附件展示与办理: '附件上传 上传文件 上传图片 选择文件 添加附件 拖拽上传 上传失败 失败重试 upload',
   公司共用资料目录的维护操作: '维护仓库或付款方式 维护付款方式',
 }
 
@@ -26,8 +27,14 @@ export const SHARED_COMPONENT_RULES = chapter.content
   .filter((block) => block.startsWith('| '))
   .flatMap((block) => block.split('\n').slice(2))
   .map((row) => {
-    const title = row.split('|')[1].trim()
-    return { key: slugifyMarkdownHeading(title), title, text: [row.toLowerCase(), RULE_SEARCH_ALIASES[title]].join(' ') }
+    const [, title, entry, detail] = row.split('|').map((cell) => cell.trim()
+      .replace(/\[([^\]]+)\]\([^)]+\)/gu, '$1').replace(/[`*]/gu, ''))
+    return {
+      key: slugifyMarkdownHeading(title),
+      title,
+      detail,
+      fields: [title, detail, entry, ...(RULE_SEARCH_ALIASES[title] ?? '').split(' ')],
+    }
   })
 
 export function DevUIConsumerName({ consumer }) {
@@ -111,7 +118,7 @@ export default function DevSharedComponentGuide({ topics, labelledBy, rule, onNa
     if (!row) return
     row.setAttribute('data-control-guide-match', '')
     row.tabIndex = -1
-    row.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    row.scrollIntoView({ block: 'center', inline: 'nearest' })
     row.focus({ preventScroll: true })
     return () => {
       row.removeAttribute('data-control-guide-match')
@@ -156,7 +163,9 @@ export default function DevSharedComponentGuide({ topics, labelledBy, rule, onNa
         </section>
       </section>
       <p>
-        附件、流程进度在
+        附件上传样例使用本地文件。实际上传在
+        <DevUIConsumerName consumer={getBusinessPagePresentation('material-bom')} />
+        的「备注与附件」核对。流程进度在
         <DevUIConsumerName consumer={getBusinessPagePresentation('sales-orders')} />
         选择记录后核对； 合同打印在
         <DevUIConsumerName

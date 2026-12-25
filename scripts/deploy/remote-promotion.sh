@@ -1017,6 +1017,12 @@ for control in scripts/deploy/release-runtime-identity.sh scripts/deploy/deploym
   fi
 done
 
+identity_helper=$release_dir/scripts/deploy/release-runtime-identity.sh
+[[ -f "$identity_helper" && ! -L "$identity_helper" ]] || fail "release identity helper is unavailable"
+# shellcheck source=scripts/deploy/release-runtime-identity.sh
+source "$identity_helper"
+verify_release_capacity "$root" "$minimum_available_bytes" || fail "target disk capacity check failed"
+
 enter_stage image_load_and_readback
 if [[ "$cache_image_hit" != true ]]; then
   docker load --input "$incoming/server-image.tar" >>"$log_file" 2>&1
@@ -1069,10 +1075,6 @@ for image_ref in "${required_runtime_images[@]}"; do
     fail "required runtime dependency image is unavailable or incompatible"
 done
 
-identity_helper=$release_dir/scripts/deploy/release-runtime-identity.sh
-[[ -f "$identity_helper" && ! -L "$identity_helper" ]] || fail "release identity helper is unavailable"
-# shellcheck source=scripts/deploy/release-runtime-identity.sh
-source "$identity_helper"
 previous_migration="$(read_release_migration "$project" "$database")" || fail "cannot identify the pre-migration database"
 
 enter_stage maintenance_window

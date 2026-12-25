@@ -207,7 +207,7 @@ function Fixture() {
           className="erp-dev-quality-history"
           style={{ minWidth: 0 }}
         >
-          <h2>弹窗与工作台共用表格</h2>
+          <h2>弹窗与控制台共用表格</h2>
           <AppTable
             rowKey="key"
             columns={[

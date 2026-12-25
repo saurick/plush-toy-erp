@@ -1,7 +1,7 @@
 import React from 'react'
 import { Button } from 'antd'
 import DocumentStatusHistory from '../business-list/DocumentStatusHistory.jsx'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import BusinessRecordDetails from '../business-list/BusinessRecordDetails.jsx'
 import BusinessCopyButton from '../business-list/BusinessCopyButton.jsx'
 import BusinessFormPage from '../business-list/BusinessFormPage.jsx'
@@ -71,7 +71,7 @@ export default function ProductionRecordDrawer({
     )
   }
   return (
-    <Drawer
+    <AppPanel
       sidePanel={{ purpose: 'production-record' }}
       rootClassName="erp-production-record-drawer"
       title={title}
@@ -92,6 +92,6 @@ export default function ProductionRecordDrawer({
       }
     >
       {content}
-    </Drawer>
+    </AppPanel>
   )
 }

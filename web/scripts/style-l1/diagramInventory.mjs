@@ -16,9 +16,7 @@ import { buildProjectGraph } from '../../src/dev-workbench/config/devProjectGrap
 
 import { DOCUMENT_INVENTORY_PATH, isWorkbenchDocumentPath, listInventoryDocuments } from '../../../scripts/docs/workbench-documents.mjs'
 import { buildDevDocsTree, buildDevDocsDirectoryGraph, buildDevDocsItems } from '../../src/dev-workbench/config/devDocs.mjs'
-import { businessChainPorts } from '../../src/dev-workbench/config/devBusinessChainDesignView.mjs'
-import { buildBusinessChainDesignLibrary } from '../../src/dev-workbench/config/devBusinessChainDesign.mjs'
-import { buildProjectSkillReadingChart, inspectProjectSkillExecutionGuides } from '../../src/dev-workbench/config/devProjectSkills.mjs'
+import { buildProjectSkillDiagram, inspectProjectSkillExecutionGuides } from '../../src/dev-workbench/config/devProjectSkills.mjs'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const read = (file) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8')
@@ -31,14 +29,15 @@ export function diagramCases() {
     const dir = getMermaidDirection(chart)
     for (const direction of [...new Set([dir, toggleMermaidDirection(dir)])]) {
       const directed = withMermaidDirection(chart, direction)
-      const input = typeof source === 'string' ? { chart: directed } : { graph: { chart: directed, fanOut: source.fanOut } }
+      const input = typeof source === 'string'
+        ? { chart: directed }
+        : { graph: { chart: directed, fanOut: source.fanOut, connections: source.connections } }
       result.push({ key: `${name}/${direction || 'fixed'}`, props: { ...options, ...input } })
     }
   }
-  const flow = (name, data, detailed = false) => {
-    const graph = buildBusinessFlowMermaid(data, { detailed })
+  const addFlow = (name, graph, detailed) =>
     add(name, graph, { detailed, interactiveNodes: graph.nodes, interactiveEdges: graph.edges })
-  }
+  const flow = (name, data, detailed = false) => addFlow(name, buildBusinessFlowMermaid(data, { detailed }), detailed)
   const markdown = new Remarkable()
   for (const file of globSync(['docs/**/*.md', '.agents/skills/*/SKILL.md', 'server/{,third_party/}README.md',
     'scripts/**/*.md', 'deployments/**/*.md', 'tools/plush-erp-mcp/README.md', 'README.md', 'web/**/*.md'], {
@@ -47,7 +46,13 @@ export function diagramCases() {
     const source = read(file)
     if (file.endsWith('/SKILL.md')) {
       for (const [i, topic] of inspectProjectSkillExecutionGuides(source).topics.entries()) {
-        if (topic.chart) add(`guide/${file}/${i}`, buildProjectSkillReadingChart(topic), { flowchartHtmlLabels: false })
+        if (!topic.chart) continue
+        const { chart, notation, nodes, edges } = buildProjectSkillDiagram(topic)
+        add(`guide/${file}/${i}`, chart, {
+          notation,
+          connectionLegend: { notation, nodes, edges },
+          flowchartHtmlLabels: false,
+        })
       }
     }
     if (!source.includes('mermaid')) continue
@@ -90,7 +95,7 @@ export function diagramCases() {
     for (const scope of role === 'all' ? scopes : ['all', ...scopes]) {
       const view = buildTaskResponsibilityView(role, scope)
       const graph = buildResponsibilityGraph(view)
-      add(`duty/${role}/${scope}`, graph, { interactiveNodes: graph.nodes })
+      addFlow(`duty/${role}/${scope}`, graph)
     }
   }
   const documents = listInventoryDocuments(read(DOCUMENT_INVENTORY_PATH))
@@ -101,14 +106,9 @@ export function diagramCases() {
     const graph = buildBusinessFlowMermaid({
       direction: 'LR', nodeSpacing: 18, nodes, edges,
     }, { nodeLabelWidth: 32 })
-    add(`directory/${folder || 'root'}`, graph, { interactiveNodes: graph.nodes })
+    addFlow(`directory/${folder || 'root'}`, graph)
     for (const dir of children) if (dir.type === 'directory') visit(dir.path, dir.children)
   }
   visit('', tree)
-  const library = buildBusinessChainDesignLibrary(catalog)
-  for (const node of library.byId.values()) {
-    const ports = businessChainPorts(library, node)
-    if (ports?.graph) flow(`ports/${node.id}`, ports.graph)
-  }
   return result
 }

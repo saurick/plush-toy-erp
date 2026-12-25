@@ -81,6 +81,14 @@ test('迁移服务代码变化后不能复用旧进程，文档、页面和测�
   write('web/dev-server/devDatabaseMigrationPlugin.test.mjs', 'test()')
   assert.equal(webInstanceSignature(options), loadedSignature)
 
+  const lockfile = 'web/pnpm-lock.yaml'
+  write(lockfile, 'patchedDependencies: {}')
+  const installed = webInstanceSignature(options)
+  write(lockfile, 'patchedDependencies: { workbook: { hash: changed } }')
+  assert.notEqual(webInstanceSignature(options), installed)
+  rmSync(path.join(root, lockfile))
+  assert.equal(webInstanceSignature(options), loadedSignature)
+
   write(plugin, 'export const auditBeforeStop = true')
   const currentSignature = webInstanceSignature(options)
   assert.notEqual(currentSignature, loadedSignature)
@@ -412,10 +420,10 @@ test('显式重启必须在两次归属核对一致后仅向目标 PID 发送 SI
   assert.deepEqual(killed, [123])
 })
 
-test('工作台与 ERP 前端不能停止对方的监听进程', async () => {
+test('控制台与 ERP 前端不能停止对方的监听进程', async () => {
   const workbench = { ...owned, command: 'node /repo/web/node_modules/vite/bin/vite.js --config vite.workbench.config.mjs' }
   for (const [listener, options, message] of [
-    [workbench, {}, /独立工作台/u],
+    [workbench, {}, /独立控制台/u],
     [owned, { workbench: true }, /ERP 开发前端/u],
   ]) {
     await assert.rejects(stopWebInstance(15200, '/repo/web', {

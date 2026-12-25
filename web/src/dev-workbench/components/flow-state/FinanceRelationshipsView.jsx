@@ -1,19 +1,16 @@
 import React, { useContext, useEffect, useRef, useState } from 'react'
 import { CloseOutlined } from '@ant-design/icons'
-import { Button } from 'antd'
 import { useLocation, useSearchParams } from 'react-router-dom'
-import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { getRoleDisplayName } from '@/erp/utils/roleKeys.mjs'
 import DevTaskNav from '../DevTaskNav.jsx'
-import FinanceRulesView from './FinanceRulesView.jsx'
+import FinanceRulesView, { PurchaseChoices } from './FinanceRulesView.jsx'
 import { DevReadingLink } from '../DevReadingNavigation.jsx'
 import { DEV_BUSINESS_RULES_ROUTE } from '../../config/devRoutes.mjs'
 import {
   buildFinanceRelationships,
   FINANCE_TOPIC_KEYS,
   FINANCE_TOPIC_STEPS,
-  PURCHASE_FINANCE_CHANGES,
-  PURCHASE_FINANCE_STAGES,
   purchaseFinanceScenario,
 } from '../../config/devFinanceWorkbench.mjs'
 import { DEV_FLOW_STATE_QUERY_KEYS as keys } from '../../pages/devFlowStateQuery.mjs'
@@ -131,6 +128,7 @@ function FinanceSteps({
       onKeyDownCapture={dismissOnEscape}
     >
       <BusinessFlowDiagram
+        notation="lineage"
         relationships
         flow={graph}
         label={label}
@@ -160,12 +158,11 @@ function FinanceSteps({
               </div>
               <div className="erp-dev-finance__note-actions">
                 {onExpand ? (
-                  <Button onClick={() => onExpand(active, findStep(active.key))}>
-                    展开说明与规则
-                  </Button>
+                  <ToolbarButton onClick={() => onExpand(active, findStep(active.key))}>
+                    查看说明与规则
+                  </ToolbarButton>
                 ) : null}
-                <Button
-                  type="text"
+                <ToolbarButton
                   aria-label="关闭步骤说明"
                   icon={<CloseOutlined aria-hidden="true" />}
                   onClick={close}
@@ -179,28 +176,11 @@ function FinanceSteps({
   )
 }
 
-function PurchaseScenarioControls({ stage, change, scenario, onChange }) {
+function PurchaseScenarioControls({ selection, scenario, onChange }) {
   return (
     <>
       <div className="erp-dev-finance__scenario-controls">
-        <fieldset>
-          <legend>应付阶段</legend>
-          <SlidingSegmented
-            aria-label="应付阶段"
-            value={stage}
-            onChange={(value) => onChange(keys.financeStage, value)}
-            options={PURCHASE_FINANCE_STAGES}
-          />
-        </fieldset>
-        <fieldset>
-          <legend>来源变化</legend>
-          <SlidingSegmented
-            aria-label="来源变化"
-            value={change}
-            onChange={(value) => onChange(keys.financeChange, value)}
-            options={PURCHASE_FINANCE_CHANGES}
-          />
-        </fieldset>
+        <PurchaseChoices selection={selection} onChange={onChange} />
       </div>
       <p
         className="erp-dev-finance__scenario-result"
@@ -208,7 +188,7 @@ function PurchaseScenarioControls({ stage, change, scenario, onChange }) {
         role="status"
       >
         <span>
-          {scenario.stageLabel} ＋ {scenario.changeLabel}
+          模拟 · {scenario.stageLabel} ＋ {scenario.changeLabel}
         </span>
         <span aria-hidden="true">→</span>
         <strong>{scenario.title}</strong>
@@ -236,7 +216,6 @@ export default function FinanceRelationshipsView({ catalog }) {
   )
   const [activeNode, setActiveNode] = useState(null)
   const [panel, setPanel] = useState('detail')
-  const [ruleKey, setRuleKey] = useState(null)
   const model = buildFinanceRelationships(catalog)
   const selected = model.groups.find((item) => item.key === topic)
   const lanes = showOverview
@@ -261,7 +240,9 @@ export default function FinanceRelationshipsView({ catalog }) {
   const stage = params.get(keys.financeStage) || 'posted'
   const change = params.get(keys.financeChange) || 'return'
   const step = Number(params.get(keys.financeStep) || 0)
-  const scenario = purchaseFinanceScenario(stage, change)
+  const balance = params.get(keys.financeBalance) || 'enough'
+  const purchase = { stage, change, balance }
+  const scenario = purchaseFinanceScenario(stage, change, { balanceSufficient: balance === 'enough' })
 
   useEffect(() => {
     if (!readingOpen || pendingFocus.current !== topic) return
@@ -286,7 +267,6 @@ export default function FinanceRelationshipsView({ catalog }) {
     pendingFocus.current = null
     setActiveNode(null)
     setPanel('detail')
-    setRuleKey(null)
     update({
       [keys.financeTopic]: key === 'overview' ? null : key,
       [keys.financeStep]: null,
@@ -300,22 +280,18 @@ export default function FinanceRelationshipsView({ catalog }) {
     }
     setActiveNode(null)
     setPanel('detail')
-    setRuleKey(null)
     update({
       [keys.financeTopic]: key,
       [keys.financeStep]: initialStep,
     })
   }
-  const openRule = (key) => {
-    setRuleKey(key)
-    setPanel('rules')
-    root.current?.querySelector('#finance-reading-tab-rules')?.focus()
-  }
-  const updateScenario = (key, value) => {
+  const updateScenario = (patch) => {
     setActiveNode(null)
     update({
-      [key]: value,
-      ...(topic === 'purchase' && readingOpen ? { [keys.financeStep]: 0 } : {}),
+      [keys.financeStage]: patch.stage ?? stage,
+      [keys.financeChange]: patch.change ?? change,
+      [keys.financeBalance]: patch.balance,
+      [keys.financeStep]: 0,
     })
   }
 
@@ -438,8 +414,7 @@ export default function FinanceRelationshipsView({ catalog }) {
           >
             {isPurchase ? (
               <PurchaseScenarioControls
-                stage={stage}
-                change={change}
+                selection={purchase}
                 scenario={scenario}
                 onChange={updateScenario}
               />
@@ -479,8 +454,9 @@ export default function FinanceRelationshipsView({ catalog }) {
                 >
                   {panel === 'rules' ? (
                     <FinanceRulesView
-                      ruleKey={ruleKey ?? defaultRule}
-                      onSelectRule={setRuleKey}
+                      topic={key}
+                      ruleKey={defaultRule}
+                      purchase={isPurchase ? purchase : undefined}
                     />
                   ) : (
                     <>
@@ -500,18 +476,9 @@ export default function FinanceRelationshipsView({ catalog }) {
                         />
                       ) : null}
                       <div className="erp-dev-finance__detail-actions">
-                        <DevReadingLink to={`${DEV_BUSINESS_RULES_ROUTE}?view=finance_records`} fromLabel="财务关联概览">
+                        <DevReadingLink buttonType="default" to={`${DEV_BUSINESS_RULES_ROUTE}?view=finance_records`} fromLabel="财务关联概览">
                           查询财务记录
                         </DevReadingLink>
-                        <Button onClick={() => openRule(defaultRule)}>
-                          {isPurchase
-                            ? '查看采购差额规则'
-                            : isTerms
-                              ? defaultRule === 'terms'
-                                ? '查看月结到期日规则'
-                                : '查看期间对账规则'
-                              : '查看关联规则'}
-                        </Button>
                       </div>
                     </>
                   )}

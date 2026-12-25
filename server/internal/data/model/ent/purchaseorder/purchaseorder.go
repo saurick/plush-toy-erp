@@ -16,6 +16,8 @@ const (
 	FieldID = "id"
 	// FieldEngineeringMaterialRequestID holds the string denoting the engineering_material_request_id field in the database.
 	FieldEngineeringMaterialRequestID = "engineering_material_request_id"
+	// FieldPurchasePurpose holds the string denoting the purchase_purpose field in the database.
+	FieldPurchasePurpose = "purchase_purpose"
 	// FieldPurchaseOrderNo holds the string denoting the purchase_order_no field in the database.
 	FieldPurchaseOrderNo = "purchase_order_no"
 	// FieldSupplierID holds the string denoting the supplier_id field in the database.
@@ -99,6 +101,7 @@ const (
 var Columns = []string{
 	FieldID,
 	FieldEngineeringMaterialRequestID,
+	FieldPurchasePurpose,
 	FieldPurchaseOrderNo,
 	FieldSupplierID,
 	FieldCurrency,
@@ -138,6 +141,8 @@ func ValidColumn(column string) bool {
 var (
 	// EngineeringMaterialRequestIDValidator is a validator for the "engineering_material_request_id" field. It is called by the builders before save.
 	EngineeringMaterialRequestIDValidator func(int) error
+	// PurchasePurposeValidator is a validator for the "purchase_purpose" field. It is called by the builders before save.
+	PurchasePurposeValidator func(string) error
 	// PurchaseOrderNoValidator is a validator for the "purchase_order_no" field. It is called by the builders before save.
 	PurchaseOrderNoValidator func(string) error
 	// SupplierIDValidator is a validator for the "supplier_id" field. It is called by the builders before save.
@@ -193,6 +198,11 @@ func ByID(opts ...sql.OrderTermOption) OrderOption {
 // ByEngineeringMaterialRequestID orders the results by the engineering_material_request_id field.
 func ByEngineeringMaterialRequestID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldEngineeringMaterialRequestID, opts...).ToFunc()
+}
+
+// ByPurchasePurpose orders the results by the purchase_purpose field.
+func ByPurchasePurpose(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPurchasePurpose, opts...).ToFunc()
 }
 
 // ByPurchaseOrderNo orders the results by the purchase_order_no field.

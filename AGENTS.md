@@ -1,6 +1,6 @@
 # plush-toy-erp 个人开发约定
 
-沿用全局规则，项目事实查文档、代码、迁移和测试。
+沿用全局规则。这里保留 ERP 特有的业务边界、授权和验证入口。
 
 <!-- dev-docs:overview -->
 
@@ -13,23 +13,25 @@
 
 ## 按需读取与当前真源
 
-- 入口不明查 `README.md` 和 `docs/当前真源与交接顺序.md`。路线图只管长期方向。交接留路径、约束、证据和未决项。
+- 「控制台」默认指研发控制台（`/__dev`，`web/src/dev-workbench/`）。「工作概览」是 ERP 首页（`/erp/dashboard`）。建模工作台、打印工作台按全名定位。遇到旧称「工作台」先按页面、路由和上下文确认对象。
+- 入口不明查 `README.md` 和 `docs/当前真源与交接顺序.md`。路线图只管长期方向。
 - 外部项目与 ChatGPT 原文不入仓，结论须本仓复核。历史查 Git，发布、恢复和验收查回执。
 - 客户 key 为 `yoyoosun`，不恢复 `current` 目录或旧工作区别名。
 
 ## 个人开发方式与工作区
 
 - 共用本地 `main`，单一写入者。并行写入、分支、PR、Worktree 须明确授权。PR CI 按需验证。
-- 自主委派限必要只读排查、审查和独立验证。实施子代理须明确授权且为唯一写入者。主代理负责范围、业务、架构和验收。
-- 按[协作入口](.agents/skills/plush-chat-collaboration/SKILL.md#chat-entry)分工。重要取舍主动讨论，新模块和复杂业务闭环主动评审、本地通过后送验。
+- 自主委派限必要的只读排查、审查和独立验证。实施子代理须明确授权且为唯一写入者。
+- 按[协作入口](.agents/skills/plush-chat-collaboration/SKILL.md#chat-entry)分工。本项目网页协作的默认模型和档位按[场景选档](.agents/skills/plush-chat-collaboration/SKILL.md#chat-effort)执行，用户指定优先。重要取舍主动讨论，新模块和复杂业务闭环主动评审、本地通过后送验。
 - 负责人[预授权](.agents/skills/plush-chat-collaboration/SKILL.md#chat-preauthorization)持续至撤回，仅向既有 ChatGPT 项目「plush-toy-erp｜Codex 协作」提供必要脱敏材料和获准的只读 MCP 证据。本轮限制优先，超范围另行确认。
+- 本地双 Agent（Codex 与 Antigravity Gemini）共用工作区仍遵循单一写入者，另一方默认只读审查；切换写入者前先核对脏改动与 `index.lock`，收口统一走 `commit-scope.py`。跨本地调用仅允许 Gemini 单向调用本机 Codex（默认只读，写入另核授权），禁止 Codex 调用 Gemini；网页 ChatGPT 预授权与会话接口仅归 Codex，不自动覆盖 Gemini。
 
 ### 甲方输入
 
 - 甲方为 `yoyoosun`，只认负责人带回本任务并标注“甲方提出 / 要求 / 反馈 / 确认”的材料。判断、聊天和样本不自动成为需求。
 - **只读和路径限制优先**。问答、仅评估遇新反馈只提示未登记，明确要求才写。其余场景含单独转交意见，自动更新完整仓库的 `docs/customers/yoyoosun/甲方反馈记录.md`，不随源码包分发。
 - 只记收到日期、来源、事项、脱敏摘要与附件引用。去重补充，实质变化保留前后记录，无新意见不写。原件留客户 Private。备忘不证明需求、实现、发布或验收，不授权实施、Git 或发布，不增状态、编号或会话文件。
-- 按[开发循环](docs/engineering/模块实施治理.md#1-当前开发模式)一次交付一个可验证目标，覆盖真源、状态、权限、异常恢复和易用性，不拆多阶段计划。甲方只确认目标、关键责任、高风险选择及使用结果。对外只说业务范围、固定版本、发布情况、已知边界与反馈结果。
+- 按[开发循环](docs/engineering/模块实施治理.md#1-当前开发模式)一次交付一个可验证目标，覆盖真源、状态、权限、异常恢复和易用性。甲方只确认目标、关键责任、高风险选择和使用结果。对外只说业务范围、固定版本、发布情况、已知边界和反馈结果。
 
 ### 需求变更
 
@@ -47,13 +49,13 @@
 
 ## 过程记录
 
-仅跨会话续接、阻塞、显著风险、schema / migration、发布 / 回滚、重大决策或用户要求时更新 `progress.md`。纯讨论可跳过。只留活跃项、风险、下一步和证据入口。普通闭环查 Git 和测试，hook 只检查。
+仅跨会话续接、阻塞、显著风险、schema / migration、发布 / 回滚、重大决策或用户要求时更新 `progress.md`。只留活跃项、风险、下一步和证据入口。普通闭环查 Git 和测试。
 
 ## 项目 Skills
 
-- 按[项目路由](.agents/skills/README.md)选专项，按需读适用规则与分支。运行、观测、错误、安全隐私与发布回滚用 `$plush-operations-governance`。收口与原生锁用 `$git-closeout-coordination`，混合提交与跨会话依赖用 `$plush-git-conflict-coordination`。
+- 按[项目路由](.agents/skills/README.md)选专项。运行、观测、错误、安全隐私和发布回滚用 `$plush-operations-governance`，混合提交与跨会话依赖用 `$plush-git-conflict-coordination`。
 - 审查改动用全局 `$code-review-governance` 和[项目审查风险表](docs/engineering/模块实施治理.md#project-review-risks)。已有结果查[能力证据](docs/product/产品能力进度台账.md#capability-evidence)。
-- 改 Skill 跑 `node scripts/qa/skill-health.mjs` 与 scoped `git diff --check`，按[维护与验证](.agents/skills/README.md#skill-validation)同步必要索引、元数据和工作台路线。
+- 改 Skill 跑 `node scripts/qa/skill-health.mjs` 与 scoped `git diff --check`，按[维护与验证](.agents/skills/README.md#skill-validation)同步必要索引、元数据和控制台路线。
 
 ## Product Core 与客户差异
 
@@ -67,9 +69,12 @@
 - Workflow 管任务、事件、责任和状态；MasterData 管主数据；Fact 管采购、库存、质检、生产、出货、财务事实；RBAC 管角色、权限、owner/assignee 与敏感操作。API/UI、帮助/QA、交付、报表/审计/集成各守职责。
 - Workflow task done 不等于 Fact posted，payload 只作展示快照。`warehouse_inbound done` 不自动采购/库存入账；质检任务完成不等于质检事实完成。`shipment_release done` 仅表示 `shipping_released`，应收/开票至少在真实 `shipped` 后再评审。
 - `WorkflowUsecase` 不写库存、出货、财务、应收、应付、发票或收付款事实。已迁后端的动作禁止前端再派生或双写。
-- 规则和写入口唯一，校验、编排与事务完整。其他层依合同调用或展示。扩展须说明缺口和收益，缺陷修归属模块。
+- 规则和写入口唯一，校验、编排与事务完整。按[建模分工](docs/architecture/各类流程建模边界评审.md#modeling-responsibilities)用 BPMN 表达跨岗流程、DMN 决策表解释复杂判断、状态机描述单个对象。模型引用领域规则，权限、数据来源和已发生事实各查原证。
 
 ## 已有真源与新增对象门禁
+
+- **复用与例外**　改动前跨 ERP、移动端、研发控制台、服务端和脚本查同类实现、[公共契约](docs/engineering/跨层公共契约与生成规范.md)与门禁。同义规则共用真源和实现，校验与提示同源。不得用参数、默认值、局部分支或样式绕过约定。确需例外，在所属契约写明依据和范围。
+- **验收实际行为**　直接验证用户目标和能暴露偏差的反例。发现分叉或要求全局统一、彻底替换或移除时，核对全部使用方和残留路径，在授权范围内修正并补回归。仅凭组件替换或已有测试通过，不能宣称全局完成。列明未验范围。
 
 不得无评审重复设计下列真源：
 
@@ -85,7 +90,7 @@
 ## 字段与主路径修复
 
 - 正式写入只经受控 Go repository/usecase，禁止临时 SQL、页面脚本或其他服务旁路写表。前端不补造事实或硬编码单页特例。
-- 按全局字段规则加查 Workflow 快照、Fact、客户配置、打印与导入。修统一算法，清理误导锚点和后处理。临时方案须有正式边界、测试和退出路径，不放宽识别、权限、状态、幂等或命名。
+- 字段加查 Workflow 快照、Fact 和客户配置。修统一算法，清理误导锚点和后处理。临时方案须有正式边界、测试和退出路径，不放宽识别、权限、状态、幂等或命名。
 
 ## 生命周期与删除语义
 
@@ -95,40 +100,41 @@
 ## 测试与验收
 
 - 按 `$plush-test-governance` 和[测试策略](docs/engineering/testing/自动化测试策略.md)选测，按需查 `scripts/qa/README.md` 对应章节。Node 定向测试走统一门禁。超范围或预算先说明并确认，非标准目标和本地 `--full` 不静默升级。共享配置、真实数据、Git、发布分别授权。
-- 同版同范围同状态只补缺口。完整 stdout/stderr 留文件或工具记录，报退出码、关键错误、日志位置与未验项。
+- 同版同范围同状态只补缺口。留存完整 stdout/stderr，报退出码、关键错误、日志位置与未验项。
 - 改代码核对[日志与 Trace](docs/engineering/observability/日志链路追踪与审计.md)关联、分类、脱敏和恢复，复用组件避免重复埋点。动作、状态、关键字段、审批、权限或敏感访问变化按[业务审计](docs/engineering/observability/日志链路追踪与审计.md#audit-change-review)同步记录、入口和测试，能追溯操作者、对象、变化及结果。
 
 ## 试用模拟与数据
 
 - yoyoosun 暂无可执行真实导入。试用仅 seed、fixture 或手工模拟，不冒充真实导入、客户确认或出货、库存、财务事实。自动 seed/fixture/Workflow 复用服务端命名校验，普通主数据不用开发阶段命名。
-- 登记开发库日常手测只维护一份当前模拟数据，可重建模拟业务数据不留备份。一次性验证库用后清理。
+- 登记开发库仅留一份当前手测模拟数据，可重建模拟数据不备份。一次性验证库、临时构建依赖用后清理并读回。
 
 ## 文档与目录同步
 
 - 可从[文档阅读](/__dev/docs)按[真源与展示](docs/engineering/文档阅读与维护规范.md#source-and-presentation)核对同版原文。Skill 读指定文件。
-- 改代码或 Skill 同轮核对文档与工作台，按[文档规范](docs/engineering/文档阅读与维护规范.md)和 `$plush-docs-governance` 更新并验证受影响入口、目录、清单和引用。长期文档中文名与正文配英文锚点，README/AGENTS/CHANGELOG、生成或外部固定路径除外。
-- 聊天、工作台和 ERP 遵循[可视化表达规范](docs/design/可视化表达规范.md#visualization-choices)。流程、异常、状态、动作、守卫、结果或恢复变化按[流程与规则同步](docs/architecture/业务链与运行轨迹边界.md#flow-rule-sync)核对业务链路四页签与测试，以领域规则为准。
-- 工作台的业务关系、流程、审批、依赖和状态转换须在对应视图画出关键路径与条件。按[关系图验收](docs/design/可视化表达规范.md#workbench-relation-proof)核方向、分支、回接和终点。精确值、权限矩阵和证据留表格或正文。
+- 改代码或 Skill 按[文档规范](docs/engineering/文档阅读与维护规范.md)和 `$plush-docs-governance` 同步并验证受影响的文档、控制台入口与引用。长期文档用中文名与英文锚点，README/AGENTS/CHANGELOG、生成或外部固定路径除外。
+- 聊天、控制台和 ERP 遵循[可视化表达规范](docs/design/可视化表达规范.md#visualization-choices)。流程、异常、状态、动作、守卫、结果或恢复变化按[流程与规则同步](docs/architecture/业务链与运行轨迹边界.md#flow-rule-sync)核对业务链路四页签与测试，以领域规则为准。
+- 控制台的业务关系、流程、审批、依赖和状态转换按[关系图验收](docs/design/可视化表达规范.md#workbench-relation-proof)画出关键路径和条件，核对方向、分支、回接和终点。精确值、权限矩阵和证据留表格或正文。
 - 能力台账随能力边界、状态或关键阻塞更新，客户矩阵只随启用、发布或验收更新，真源索引只随入口或主路径更新。
 
 ## 部署、迁移与收口
 
 - 修改 `server/internal/data/model/schema/**` 按[领域治理](.agents/skills/plush-domain-boundary-governance/SKILL.md#domain-workflow)从仓库根执行 `make -C server data`，审查并纳入 Ent、Atlas migration、`atlas.sum`，再跑 `bash scripts/qa/db-guard.sh`。hook 只检查。
 - 数据库改动含精度、枚举、状态及转换：收口前在 `server/` 跑 `make migrate_check`（工作区合同，不连库）、`make migrate_audit`（只读审计登记开发库），查 seed/fixture。存量转换用现库备份隔离升级，覆盖已过账事实、冻结快照与历史缺值，空库不能替代。审计失败、缺必要迁移或零漂移等证据均报 `incomplete`，本轮处理或交接。
-- 指定交付登记开发环境时，主动预检、准备并解决范围内阻塞。**共享开发库取得当次 `ready` 后**说明范围、恢复演练和服务影响，须用户针对该计划确认一次；交付授权不替代确认，失效重做。按[运行治理](.agents/skills/plush-operations-governance/SKILL.md#operations-workflow)执行同次迁移、后端切换和已授权配置，真实页面点验通过才报生效。未 apply 明示。隔离库走 lifecycle，其他目标走正式流程。
-- 本地前端用工作区 Vite 热更新，禁制品覆盖。后端切换前查迁移、编译和验证，失败保留原进程，不报新版启动。数据库与数量规则实证存量升级、附件恢复和候选业务。预检失败或超时只阻断业务，保留恢复页，禁跳检、自动迁移和自动重试。启动与迁移修复实测 `pnpm start`、故障迁移页、恢复后业务入口及同名回归。
+- 获准实施涉及迁移或交付登记开发环境时，按[运行治理](.agents/skills/plush-operations-governance/SKILL.md#operations-workflow)主动执行 `make -C server migrate`。登记共享开发库的常规结构变更通过审计与恢复演练后自动迁移、切换、验证并留痕，免人工确认。数据损失风险或无法判定时先审查并取得当次确认。预检失败、身份漂移、结果未知则停止并读回。未 apply 明示，真实页面点验通过才报生效。隔离库走 lifecycle，其他目标另核授权。
+- 本地前端用工作区 Vite 热更新，禁制品覆盖。后端切换前查迁移、编译和验证，失败保留原进程，不报新版启动。数据库与数量规则实证存量升级、附件恢复和候选业务。预检失败或超时只阻断业务，保留恢复页，启动和刷新禁跳检、自动迁移和自动重试。启动与迁移修复实测 `pnpm start`、故障迁移页、恢复后业务入口及同名回归。
 - 发布按[部署约定](docs/engineering/部署约定.md)核对提交/镜像、迁移、配置、回滚、副本与恢复回执。Compose 用 `server/deploy/compose/prod`，线上 Atlas 用指定宿主工具和串行锁。备份工具/配置修改同轮安装并实证定时执行，沿用已授权 PD-SSD 加密备份；清理保留当前与回滚版本。
 
 ## 前端、原型与错误
 
-- 按 `$plush-page-design-governance` 直显关键正文、字段与操作。长记录遵循[查阅规范](docs/engineering/前端实现与交互约定.md#content-visibility)。按[共享控件边界](docs/engineering/前端实现与交互约定.md#共享控件样式边界--shared-control-style-boundary)跑 `pnpm --dir web css` 和浏览器隔离回归，禁全局或单页补丁绕检。
-- 共享组件、布局、导航或操作变化按[设计同步](.agents/skills/plush-page-design-governance/references/page-semantics.md#design-sync)核四页签并实测。工作台复用[页面组合](docs/design/ui-design/交互设计说明.md#workbench-patterns)。[高保真交付](.agents/skills/plush-page-design-governance/references/prototype-delivery.md)缺回执只报草稿。原型只作输入，Draft/To Implement/Current 与实现、测试、运行态分开核对。
+- [同一任务就地完成](docs/design/可视化表达规范.md#页内理解与上下文--in-context-reading)。必要的跨任务入口放在对应对象的操作区，写明去向。控制台按 `$plush-workbench-visualization` 核对。
+- 按 `$plush-page-design-governance` 禁止折叠正文或整表。表内分组与行资料默认展开，可收放。见[查阅规范](docs/engineering/前端实现与交互约定.md#content-visibility)。按[共享控件边界](docs/engineering/前端实现与交互约定.md#共享控件样式边界--shared-control-style-boundary)跑 `pnpm --dir web css` 和浏览器隔离回归，禁全局或单页补丁绕检。
+- 共享组件、布局、导航或操作变化按[设计同步](.agents/skills/plush-page-design-governance/references/page-semantics.md#design-sync)核四页签并实测。控制台复用[页面组合](docs/design/ui-design/交互设计说明.md#workbench-patterns)。[高保真交付](.agents/skills/plush-page-design-governance/references/prototype-delivery.md)缺回执只报草稿。原型只作输入，Draft/To Implement/Current 与实现、测试、运行态分开核对。
 - 同权限任务的核心信息、动作、追踪和结果两端一致。手机只办任务，不跳来源单，完整单据在电脑查。仅“切换工作入口”可换端，其余用 `useBusinessNavigate` / `BusinessLink` 和手机路由边界。
 - Ant Design 动态表单用所属 form，不用警告或隐藏实例兜底。错误码复用真源、生成码表、wrapper 和同步守卫。
 - 权限、状态、RPC 标识及公开约束按[公共契约](docs/engineering/跨层公共契约与生成规范.md#修改步骤--maintenance)同源生成，授权、流转与事实归后端。API 增删、改名、合同变化同轮同步正式合同、模拟样例、消费者和“接口与集成”生成物，清理失效关联并只读检查，不另建清单。
 
 ## 项目设计边界
 
-- 以正式设计、代码和测试为准。普通模块不编号，不用历史阶段编号或字母子阶段。P0–P2 只表风险。修订查 Git / 发布身份，按[版本边界](docs/engineering/跨层公共契约与生成规范.md#版本边界--version-boundaries)核版本，通过 `phase-label-boundaries`。
+- 普通模块不编号，不用历史阶段编号或字母子阶段。按[版本边界](docs/engineering/跨层公共契约与生成规范.md#版本边界--version-boundaries)核对 Git 和发布身份，通过 `phase-label-boundaries`。
 - 未采用的草稿、实验、别名和样例无兼容义务，从代码、目标 Schema、seed/fixture、API、UI、文档和测试全链清除。落库残留用新 migration 一次清理，不改已执行迁移。存量引用或旧测试不能要求保留 alias、fallback、双写、兼容读取或退出路径。
 - 正式事实与审计留存、数据完整性、事务、迁移追溯、网络重试和幂等 receipt replay 仍须保证。

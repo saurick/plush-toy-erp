@@ -483,7 +483,60 @@ const expectedSections = {
   sales: ['订单与客户', '订货明细', '联系与交付', '结算与报价', '备注与附件'],
 }
 
+export async function assertRemarkAttachmentLayout(panel) {
+  const metrics = await panel.evaluate((root) => {
+    const section = root.closest('[data-form-section="备注与附件"]')
+    if (!section) return null
+    const box = (node) => {
+      const { left, right, top, bottom } = node.getBoundingClientRect()
+      return { left, right, top, bottom }
+    }
+    const note = section.querySelector('.erp-business-textarea')
+    const label = section.querySelector('.ant-form-item-label > label')
+    const title = root.querySelector('.business-attachment-panel__compact-copy')
+    const picker = root.querySelector('.business-attachment-panel__dropzone:not([hidden])')
+    const field = (node) => {
+      const style = getComputedStyle(node)
+      return { ...box(node), font: style.fontSize, weight: style.fontWeight, line: style.lineHeight, color: style.color }
+    }
+    const parts = [...root.querySelectorAll('.business-attachment-panel__toolbar, .business-attachment-panel__list, .business-attachment-panel__footer, .business-attachment-panel__row')]
+      .filter((node) => node.offsetHeight && !node.closest('.business-attachment-panel__compact-header'))
+      .map((node) => ({ part: node.className, ...box(node) }))
+    const body = section.closest('.erp-business-form-page__body')
+    const style = getComputedStyle(body)
+    return {
+      available: body.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      note: box(note),
+      label: field(label),
+      title: field(title),
+      picker: picker && box(picker),
+      panel: box(root),
+      parts,
+    }
+  })
+  if (!metrics) return
+  const { note, label, title, picker, parts } = metrics
+  const detail = JSON.stringify(metrics)
+  console.log('[remark-attachment]', detail)
+  const stacked = title.top >= note.bottom
+  assert.equal(stacked, metrics.available <= 720, detail)
+  assert.equal(label.font, title.font, detail)
+  assert.equal(label.weight, title.weight, detail)
+  assert.equal(label.color, title.color, detail)
+  assert.equal(label.line, title.line, detail)
+  if (!stacked) {
+    assert.ok(note.right <= metrics.panel.left, detail)
+    assert.ok(Math.abs((label.top + label.bottom - title.top - title.bottom) / 2) <= 1, detail)
+    if (picker) assert.ok(Math.abs(note.top - picker.top) <= 1, detail)
+  }
+  for (const part of parts) {
+    assert.ok(part.left >= title.left - 1 && part.right <= metrics.panel.right + 1, detail)
+    if (picker) assert.ok(part.top >= picker.bottom - 1, detail)
+  }
+}
+
 async function assertInlineAttachmentPanel(attachment) {
+  await assertRemarkAttachmentLayout(attachment)
   const header = attachment.locator('.business-attachment-panel__compact-header')
   const content = attachment.locator('.business-attachment-panel__content')
   assert.ok(await header.isVisible())

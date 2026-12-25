@@ -1,8 +1,11 @@
 import fs from 'node:fs/promises'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { assertContentTabAffordance } from './controlAffordanceAssertions.mjs'
 import {
   DEV_DEVELOPMENT_RESOURCES_ROUTE,
   DEV_PAGE_TITLE_BY_ROUTE,
   DEV_SECONDARY_NAV_ITEMS,
+  DEV_UI_DESIGN_ROUTE,
   DEV_VERSION_GUIDE_ROUTE,
   DEV_WORKBENCH_AREA_KEYS,
   DEV_WORKSPACE_NAV_ITEMS,
@@ -17,6 +20,67 @@ import { assertFulfillmentChainGeometry } from './fulfillmentChainAssertions.mjs
 import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMotionAssertions.mjs'
 import { createDevDisclosureScenarios } from './devDisclosureScenarios.mjs'
 import { assertPlainDirectory, createDevWorkbenchDirectoryScenarios } from './devWorkbenchDirectoryScenarios.mjs'
+
+// 用实页区分组内、组间和换行。分隔不能占用点击区域或碰到下一行。
+async function verifyOperationGroups(page, assert) {
+  for (const [path, count] of [
+    ['/__dev/docs', 1],
+    ['/__dev/permission-relationships', 2],
+    ['/__dev/product-core', 2],
+    ['/__dev/integration', 2],
+    ['/__dev/flow-explorer', 2],
+    ['/__dev/flow-explorer?chain=purchase_to_inventory', 1],
+    ['/__dev/ui-design?page=controls&control=workbench-layout', 1],
+    ['/__dev/database-migration', 0],
+  ]) {
+    await page.goto(new URL(path, page.url()).href)
+    const area = page.locator('[data-workbench-area="operations"]:visible, [data-workbench-list]:visible').first()
+    await area.waitFor()
+    for (const width of [1920, 390, 1440]) {
+      await page.setViewportSize({ width, height: 1080 })
+      await waitForFiniteAnimations(page, { selector: '[data-workbench-area="operations"], [data-workbench-list]' })
+      const result = await area.evaluate((panel) => {
+        const lines = [...panel.querySelectorAll('[data-workbench-divider]')].filter((item) => item.offsetWidth)
+        const invalid = lines.filter((item) => {
+          const style = getComputedStyle(item, '::before')
+          const box = item.getBoundingClientRect()
+          const x = box.left + parseFloat(style.left)
+          const y = box.top + box.height / 2
+          const neighbor = [...item.parentElement.children].some((peer) => {
+            const other = peer.getBoundingClientRect()
+            return other.width && other.right <= x && other.top <= y && y <= other.bottom
+          })
+          return !neighbor || style.width !== '1px' || style.height !== '22px' ||
+            style.pointerEvents !== 'none' || Math.abs(parseFloat(style.top) + 11 - box.height / 2) > 1
+        })
+        const controls = [...panel.querySelectorAll('.erp-search-input, .erp-sliding-segmented, .erp-filter-chip, .erp-anchored-control-trigger, .app-select, .erp-business-toolbar-button')]
+          .filter((item) => item.offsetWidth).map((item) => item.getBoundingClientRect())
+        return {
+          count: lines.length,
+          invalid: invalid.map((item) => item.className),
+          heights: controls.map((box) => box.height),
+          centers: controls.map((box) => box.top + box.height / 2),
+          overflow: panel.scrollWidth - panel.clientWidth,
+        }
+      })
+      const label = `${path} ${width}`
+      assert.deepEqual(result.invalid, [], `${label} 同排组间居中短线`)
+      assert(result.overflow <= 1, `${label} 操作区不溢出`)
+      if (width === 1920) assert.equal(result.count, count, `${label} 按操作组分隔`)
+      if (path === '/__dev/docs' || path === '/__dev/permission-relationships') {
+        if (width === 390) {
+          assert.equal(result.count, 0, `${label} 换行不留线`)
+          assert(result.heights.every((height) => height >= 44), `${label} 触控尺寸`)
+        } else {
+          assert(result.heights.length >= 4 && result.heights.every((height) => height === 36), `${label} 控件等高`)
+          assert(Math.max(...result.centers) - Math.min(...result.centers) <= 1, `${label} 同排垂直居中`)
+          assert.equal(result.count, count, `${label} 放宽后恢复分组`)
+        }
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 })
+}
 
 async function assertSidebarSelection(page, assert) {
   const selection = await page.locator('.erp-dev-workspace-nav').evaluate(async (nav) => {
@@ -196,6 +260,14 @@ export function createDevWorkbenchDensityScenarios({
                 headerFill,
                 sceneGaps,
                 drawingFill: drawing && getComputedStyle(drawing).backgroundColor,
+                // 只检查操作槽中的独立按钮。搜索、目录和表格等复合控件自行管理内部尺寸。
+                actions: [...element.querySelectorAll(
+                  ':is(.erp-workbench-toolbar__controls, .erp-workbench-toolbar__actions, .erp-workbench-toolbar__tools, [data-workbench-area="operations"]) > :is(.ant-btn, button, a[href])'
+                )].filter(visible).map((button) => ({
+                  label: button.getAttribute('aria-label') || button.textContent.trim(),
+                  standard: button.matches('.erp-business-toolbar-button:is(.ant-btn-primary, .ant-btn-default)'),
+                  height: button.getBoundingClientRect().height,
+                })),
                 sharedHeaders: element.querySelectorAll('.erp-dev-page-header').length,
                 separateNavigation: [...element.querySelectorAll(':scope > .erp-dev-workbench-toolbar [role="tablist"]')].filter(visible).length,
                 edgeTabs: header.matches('[data-business-tool-header], [data-quality-tool-header]'),
@@ -208,7 +280,15 @@ export function createDevWorkbenchDensityScenarios({
                   const sameRow = Math.abs(box.top + box.height / 2 - titleBox.top - titleBox.height / 2) <= 1
                   return { label: nav.getAttribute('aria-label'), height: box.height, sameRow, left: box.left - headerBox.left, gap: box.left - titleBox.right, top: box.top - headerBox.top, bottom: headerBox.bottom - box.bottom }
                 }),
-                tools: tools.map((node) => ({ label: node.textContent.trim(), right: headerBox.right - node.getBoundingClientRect().right })),
+                tools: tools.map((node) => ({
+                  right: headerBox.right - node.getBoundingClientRect().right,
+                  entries: [...node.children].map((tool) => {
+                    if (tool.matches('[aria-label="GitLab"]')) return 'GitLab'
+                    if (tool.matches('.erp-dev-workspace-search')) return '全局搜索'
+                    if (tool.matches('button[data-page-refresh][aria-label][title]')) return '刷新'
+                    return tool.outerHTML.slice(0, 120)
+                  }),
+                })),
               }
             })
             assert.equal(geometry.headerFill, 'rgb(255, 255, 255)', `${route} 浅色页头使用白色内容面`)
@@ -237,6 +317,7 @@ export function createDevWorkbenchDensityScenarios({
               else assert(nav.left >= 12 && nav.left <= 14, `${route}换行后从页头左侧开始：${JSON.stringify(nav)}`)
             }
             for (const tools of geometry.tools) {
+              assert.deepEqual(tools.entries, tools.entries.length === 2 ? ['GitLab', '全局搜索'] : ['GitLab', '全局搜索', '刷新'], `${route} 顶栏只收通用工具和唯一的当前视图刷新`)
               assert(tools.right >= 12 && tools.right <= 14, `${route}辅助工具保留在右侧：${JSON.stringify(tools)}`)
             }
             measurements.push({ route, width, ...geometry })
@@ -245,6 +326,7 @@ export function createDevWorkbenchDensityScenarios({
           if (withNavigation.has(route)) {
             const nav = root.locator('.erp-dev-page-header__navigation [role="tablist"]')
             const current = await nav.getByRole('tab', { selected: true }).innerText()
+            await assertContentTabAffordance(nav)
             const other = nav.locator('[role="tab"]:not([aria-selected="true"]):not([disabled])').first()
             const strip = await nav.elementHandle()
             const position = () => nav.evaluate((node) => {
@@ -267,9 +349,17 @@ export function createDevWorkbenchDensityScenarios({
             }
             await strip.dispose()
             await nav.getByRole('tab', { name: current, exact: true, selected: true }).waitFor()
+            await assertContentTabAffordance(nav)
             const after = await position()
             for (const key of ['x', 'y', 'width', 'height']) assert(Math.abs(before[key] - after[key]) <= 1, `${route}往返恢复导航${key}`)
             await assertNoHorizontalOverflow(page, `${route}页签往返`)
+          }
+          if (route === DEV_UI_DESIGN_ROUTE) {
+            // 预览只在首次选中时加载。实际打开沙箱，再检查预览操作与预期的连接拦截。
+            await root.getByRole('tab', { name: '可交互设计', exact: true }).click()
+            await root.frameLocator('iframe.erp-dev-erp-design-frame').locator('#root[data-erp-path]').waitFor({ state: 'attached' })
+            const reset = root.getByRole('button', { name: '重置演示', exact: true })
+            assert.equal(await reset.evaluate((node) => node.matches('.erp-business-toolbar-button') && node.getBoundingClientRect().height === 36), true)
           }
           if (route === '/__dev/customer-config') {
             const sections = page.getByRole('tablist', { name: '配置核对内容', exact: true })
@@ -286,7 +376,12 @@ export function createDevWorkbenchDensityScenarios({
             await page.setViewportSize({ width: 1920, height: 1080 })
           }
         }
+        await verifyOperationGroups(page, assert)
         await fs.writeFile(path.join(outputDir, 'workbench-action-placement.json'), JSON.stringify(measurements, null, 2))
+        const inconsistent = measurements.flatMap(({ route, width, actions }) => actions
+          .filter((action) => !action.standard || action.height !== 36)
+          .map((action) => ({ route, width, ...action })))
+        assert.deepEqual(inconsistent, [], '操作区独立按钮应与样例等高')
         await page.goto(new URL('/__dev/customer-config?customer=unknown', page.url()).href)
         await page.getByRole('heading', { name: '客户配置', exact: true }).waitFor()
         assert.equal(await page.locator('.erp-dev-customer-page > header [role="tablist"]').count(), 0, '无效客户不留下空的任务导航栏')
@@ -315,7 +410,7 @@ export function createDevWorkbenchDensityScenarios({
         const coverageHeading = page.getByRole('heading', { name: '用例与覆盖', exact: true, level: 1 })
         await page.getByRole('heading', { name: '业务梳理', exact: true }).waitFor()
         assert.equal(new URL(page.url()).pathname, '/__dev/product-engineering')
-        assert.deepEqual(await nav.getByRole('group', { name: '质量验证工作入口' }).getByRole('link').allTextContents(), getDevWorkspaceAreaTools(DEV_WORKBENCH_AREA_KEYS.quality).map(({ label }) => label), '首次打开工作台时可直接进入测试区工具')
+        assert.deepEqual(await nav.getByRole('group', { name: '质量验证工作入口' }).getByRole('link').allTextContents(), getDevWorkspaceAreaTools(DEV_WORKBENCH_AREA_KEYS.quality).map(({ label }) => label), '首次打开控制台时可直接进入测试区工具')
         assert.equal((await assertSidebarSelection(page, assert)).label, '业务梳理')
         const groupContents = (menuGroups = groups) => menuGroups.evaluateAll((elements) => elements.map((group) => ({
           name: group.getAttribute('aria-label'),
@@ -376,12 +471,10 @@ export function createDevWorkbenchDensityScenarios({
         assert.deepEqual(await secondary.boundingBox(), originalBox, '切换不改变菜单位置或尺寸')
         const workspaceHeader = page.locator('header.erp-dev-page-header')
         const originalWidth = (await workspaceHeader.boundingBox()).width
-        await nav.getByRole('button', { name: '收起工作台菜单' }).click()
-        await nav.waitFor({ state: 'hidden' })
-        assert((await workspaceHeader.boundingBox()).width > originalWidth, '收起侧栏后横向空间归还当前结果')
-        await workspaceHeader.getByRole('button', { name: '展开工作台菜单' }).click()
+        assert.equal(await nav.getByRole('button', { name: '收起控制台菜单' }).count(), 0)
+        assert.equal((await workspaceHeader.boundingBox()).width, originalWidth)
         await secondary.waitFor()
-        assert.deepEqual(await secondary.boundingBox(), originalBox, '展开后所选项恢复原位')
+        assert.deepEqual(await secondary.boundingBox(), originalBox, '常驻菜单的选中项保持原位')
         await secondary.press('Shift+Tab')
         const business = nav.getByRole('link', { name: '业务梳理', exact: true })
         const hasFocusRing = (element) => element.matches(':focus-visible') && getComputedStyle(element).outlineWidth === '2px'
@@ -404,7 +497,7 @@ export function createDevWorkbenchDensityScenarios({
           await assertExpandedMenu(`切换到${label}后保留完整二级菜单`)
           assert.equal((await assertSidebarSelection(page, assert)).label, label)
         }
-        await assertNoHorizontalOverflow(page, '效能工作台侧栏选中样式')
+        await assertNoHorizontalOverflow(page, '研发控制台侧栏选中样式')
         await page.setViewportSize({ width: 1024, height: 640 })
         await testingPrimary.click()
         await testingOverview.waitFor()
@@ -419,7 +512,7 @@ export function createDevWorkbenchDensityScenarios({
         await testingReports.click()
         await coverageHeading.waitFor()
         await page.setViewportSize({ width: 412, height: 820 })
-        await page.getByRole('button', { name: '打开工作台导航', exact: true }).click()
+        await page.getByRole('button', { name: '打开控制台导航', exact: true }).click()
         const drawer = page.getByRole('dialog', { name: '开发页面导航', exact: true })
         const drawerGroups = drawer.getByRole('group', { name: /工作入口$/u })
         await drawerGroups.first().waitFor()
@@ -665,9 +758,12 @@ export function createDevWorkbenchDensityScenarios({
         )
         const guide = page.locator('.erp-dev-fulfillment-guide')
         await guide.waitFor()
-        await assertFulfillmentChainGeometry(guide)
+        const canvas = guide.locator('[data-fulfillment-chain]')
+        await assertFulfillmentChainGeometry(canvas)
+        const detail = page.getByRole('region', { name: '流程详情' })
+        assert.equal(await detail.count(), 0, '未选择环节时只展示总图')
         const chain = await guide.evaluate((element) => ({
-          height: element.getBoundingClientRect().height,
+          height: element.querySelector('[data-fulfillment-chain]').getBoundingClientRect().bottom - element.getBoundingClientRect().top,
           cards: [...element.querySelectorAll('[data-stage-card]')].map(
             (card) => card.getBoundingClientRect().height
           ),
@@ -689,7 +785,12 @@ export function createDevWorkbenchDensityScenarios({
           '正常入口遵循 52px 最小高度，保留标题与完整点击区域'
         )
         assert(chain.details.every((item) => item.exceptionGap === null || item.exceptionGap >= 8), '异常入口在主按钮外保留间距')
-        await assertNoHorizontalOverflow(page, '压缩后的业务链')
+        await canvas.locator('[data-stage-card]').first().click()
+        await detail.waitFor({ state: 'visible' })
+        await page.locator('.app-side-layout[data-split-layout="right"]').waitFor()
+        const [canvasBox, detailBox] = await Promise.all([canvas.boundingBox(), detail.boundingBox()])
+        assert(canvasBox.x + canvasBox.width <= detailBox.x && detailBox.y < page.viewportSize().height / 2, '分栏与总图并排且首屏可见')
+        await assertNoHorizontalOverflow(page, '分栏后的业务链')
 
         for (const route of [
           '/__dev',

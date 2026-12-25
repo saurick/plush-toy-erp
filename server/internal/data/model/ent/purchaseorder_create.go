@@ -37,6 +37,20 @@ func (_c *PurchaseOrderCreate) SetNillableEngineeringMaterialRequestID(v *int) *
 	return _c
 }
 
+// SetPurchasePurpose sets the "purchase_purpose" field.
+func (_c *PurchaseOrderCreate) SetPurchasePurpose(v string) *PurchaseOrderCreate {
+	_c.mutation.SetPurchasePurpose(v)
+	return _c
+}
+
+// SetNillablePurchasePurpose sets the "purchase_purpose" field if the given value is not nil.
+func (_c *PurchaseOrderCreate) SetNillablePurchasePurpose(v *string) *PurchaseOrderCreate {
+	if v != nil {
+		_c.SetPurchasePurpose(*v)
+	}
+	return _c
+}
+
 // SetPurchaseOrderNo sets the "purchase_order_no" field.
 func (_c *PurchaseOrderCreate) SetPurchaseOrderNo(v string) *PurchaseOrderCreate {
 	_c.mutation.SetPurchaseOrderNo(v)
@@ -422,6 +436,11 @@ func (_c *PurchaseOrderCreate) check() error {
 			return &ValidationError{Name: "engineering_material_request_id", err: fmt.Errorf(`ent: validator failed for field "PurchaseOrder.engineering_material_request_id": %w`, err)}
 		}
 	}
+	if v, ok := _c.mutation.PurchasePurpose(); ok {
+		if err := purchaseorder.PurchasePurposeValidator(v); err != nil {
+			return &ValidationError{Name: "purchase_purpose", err: fmt.Errorf(`ent: validator failed for field "PurchaseOrder.purchase_purpose": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.PurchaseOrderNo(); !ok {
 		return &ValidationError{Name: "purchase_order_no", err: errors.New(`ent: missing required field "PurchaseOrder.purchase_order_no"`)}
 	}
@@ -550,6 +569,10 @@ func (_c *PurchaseOrderCreate) createSpec() (*PurchaseOrder, *sqlgraph.CreateSpe
 		_node = &PurchaseOrder{config: _c.config}
 		_spec = sqlgraph.NewCreateSpec(purchaseorder.Table, sqlgraph.NewFieldSpec(purchaseorder.FieldID, field.TypeInt))
 	)
+	if value, ok := _c.mutation.PurchasePurpose(); ok {
+		_spec.SetField(purchaseorder.FieldPurchasePurpose, field.TypeString, value)
+		_node.PurchasePurpose = &value
+	}
 	if value, ok := _c.mutation.PurchaseOrderNo(); ok {
 		_spec.SetField(purchaseorder.FieldPurchaseOrderNo, field.TypeString, value)
 		_node.PurchaseOrderNo = value

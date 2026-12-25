@@ -1,10 +1,12 @@
 import React, { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Button, Dropdown, Space } from 'antd'
-import { DownOutlined, ExportOutlined, GitlabOutlined, MenuUnfoldOutlined } from '@ant-design/icons'
+import { DownOutlined, ExportOutlined, FileSearchOutlined, GitlabOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { GITLAB_DELIVERY_BASE_URL, GITLAB_DELIVERY_PROJECT } from '../../../../scripts/lib/gitlab-project.mjs'
 import { DevPageHeaderNavigation, useDevWorkspaceNavigation } from './DevPageNav.jsx'
 import DevWorkspaceSearch from './DevWorkspaceSearch.jsx'
-import { DevReadingReturn } from './DevReadingNavigation.jsx'
+import { DevReadingReturn, DevRouteAction } from './DevReadingNavigation.jsx'
 import { DEV_DEVELOPMENT_RESOURCES_ROUTE, DEV_TESTING_ROUTE, DEV_WORKBENCH_AREA_KEYS } from '../config/devRoutes.mjs'
 import { useDevTestingMobileNavigation } from './DevTestingMobileNavigation.jsx'
 
@@ -60,8 +62,29 @@ function GitlabShortcuts() {
 }
 
 function ToolMenu() {
-  const { menuTrigger, menuDrawer } = useDevTestingMobileNavigation()
-  return <>{menuTrigger}{menuDrawer}</>
+  const { menuTrigger, menuPanel } = useDevTestingMobileNavigation()
+  return <>{menuTrigger}{menuPanel}</>
+}
+
+// 读取状态和回调留在数据所属视图。面板内的同一份报告只更新面板，不占用背后页面的刷新入口。
+export function DevPageRefresh({ label, loading = false, disabled = false, onClick, local = false }) {
+  const workspace = useDevWorkspaceNavigation()
+  const RefreshButton = local ? ToolbarButton : Button
+  const button = (
+    <RefreshButton
+      aria-label={label}
+      data-page-refresh={local ? undefined : ''}
+      title={label}
+      icon={<ReloadOutlined aria-hidden="true" />}
+      loading={loading}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {local ? label : null}
+    </RefreshButton>
+  )
+  if (local || !workspace || workspace.reading) return button
+  return workspace.refreshTarget && !workspace.routePending ? createPortal(button, workspace.refreshTarget) : null
 }
 
 export default function DevPageHeader({
@@ -72,13 +95,14 @@ export default function DevPageHeader({
   workspaceViewLocation,
   workspaceNavigationDisabled = false,
   showSharedReadingReturn = true,
-  tools,
   context,
   children,
   className = '',
   ...props
 }) {
   const workspace = useDevWorkspaceNavigation()
+  const action = workspace?.currentTool?.tool.views.find((view) => view.headerAction)
+  if (workspace?.reading) return null
   const showSearch = Boolean(workspace && title)
   const areaKey = workspace?.currentTool?.tool.areaKey
   const businessTool = Boolean(title && areaKey === DEV_WORKBENCH_AREA_KEYS.productEngineering)
@@ -97,15 +121,6 @@ export default function DevPageHeader({
       data-business-tool-header={businessTool || undefined}
       data-quality-tool-header={qualityTool || undefined}
     >
-      {workspace?.menuCollapsed && (
-        <Button
-          type="text"
-          className="erp-dev-workspace-nav__unfold"
-          aria-label="展开工作台菜单"
-          icon={<MenuUnfoldOutlined />}
-          onClick={() => workspace.setMenuCollapsed(false)}
-        />
-      )}
       <div className="erp-dev-page-header__title" data-tool-menu={toolMenu || undefined}>
         {toolMenu ? <ToolMenu /> : null}
         {title}
@@ -118,13 +133,20 @@ export default function DevPageHeader({
       >
         {navigation}
       </DevPageHeaderNavigation>
+      {showSearch && action && workspace.currentTool.primaryView !== action ? (
+        <DevRouteAction
+          to={action.route + action.search}
+          state={{ reportReturn: workspace.location.pathname + workspace.location.search }}
+        >
+          <FileSearchOutlined aria-hidden="true" /> {action.headerAction}
+        </DevRouteAction>
+      ) : null}
       {children}
       {workspace && showSharedReadingReturn ? <DevReadingReturn sharedHeader /> : null}
-      {tools || showSearch ? (
-        <div className="erp-dev-page-header__tools erp-dev-workbench-tools">
-          {tools}
-          {showSearch ? <GitlabShortcuts /> : null}
-          {showSearch ? <DevWorkspaceSearch /> : null}
+      {showSearch ? (
+        <div className="erp-dev-page-header__tools erp-dev-workbench-tools" ref={workspace.setRefreshTarget}>
+          <GitlabShortcuts />
+          <DevWorkspaceSearch />
         </div>
       ) : null}
       {context ? (

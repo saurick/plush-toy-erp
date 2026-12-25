@@ -4,7 +4,7 @@ import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import { WorkflowTaskDiscoveryCatalog as tasks } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { describeDevBusinessChainResponsibility } from './devBusinessChainProjection.mjs'
-import { buildFulfillmentRelations, buildChainActionRelations, buildRelationFacets, relationMatches, EMPTY_RELATION_FILTERS, projectFulfillmentRelations, projectChainRelations, projectAllActionRelations } from './devFulfillmentRelations.mjs'
+import { buildFulfillmentRelations, buildChainActionRelations, relationFilterLabel, relationMatches, EMPTY_RELATION_FILTERS, projectFulfillmentRelations, projectChainRelations, projectAllActionRelations } from './devFulfillmentRelations.mjs'
 
 const relations = buildFulfillmentRelations(catalog)
 const incoming = relations.find((item) => item.stage.stage === 'incoming_quality')
@@ -51,13 +51,13 @@ test('finished quality records its decision before the system writes the WIP res
   assert(inspect.roleKeys.includes('quality'))
 })
 
-test('facets count matching actions and retain an invalid restored value for deliberate recovery', () => {
+test('直达条件保留对象和权限名称，无匹配动作时仍可识别原选择', () => {
   const selected = filters({ machine: 'fact.purchase_receipt', permission: 'quality.inspection.update' })
-  const facets = buildRelationFacets(catalog, incoming.actions, selected)
-  const current = facets.permission.find((option) => option.value === selected.permission)
-  assert.equal(current.count, 0)
-  assert.equal(current.disabled, false)
-  assert.equal(facets.permission.find((option) => option.value === 'warehouse.inbound.confirm').count, 1)
+  assert.equal(relationFilterLabel(catalog, incoming.actions, 'machine', selected.machine), '采购入库')
+  assert.equal(relationFilterLabel(catalog, incoming.actions, 'permission', 'warehouse.inbound.confirm'), '确认采购或成品入库')
+  assert.equal(relationFilterLabel(catalog, incoming.actions, 'permission', 'retired.permission'), 'retired.permission')
+  assert.equal(incoming.actions.filter((action) => relationMatches(action, selected)).length, 0)
+  assert.equal(incoming.actions.filter((action) => relationMatches(action, { ...selected, permission: 'warehouse.inbound.confirm' })).length, 1)
   assert.equal(incoming.actions.filter((action) => relationMatches(action, filters({ permission: 'retired.permission' }))).length, 0)
 })
 
@@ -93,6 +93,18 @@ test('direct state transitions retain their canonical fact definitions', () => {
   assert(projection.factDefinitions.includes(fact))
 })
 
+test('关联岗位沿用流程分工，带入的未登记岗位仍可辨认和清除', () => {
+  const actions = catalog.businessChains.flatMap((chain) => buildChainActionRelations(catalog, chain))
+  const roles = new Set([...actions.flatMap((action) => action.roleKeys), 'retired'])
+  const labels = new Map([...roles].map((key) => [key, relationFilterLabel(catalog, actions, 'role', key)]))
+  assert.equal(labels.get('sales'), '业务')
+  assert.equal(labels.get('order_review'), '订单评审分工')
+  assert.equal(labels.get('engineering_data'), '工程资料分工')
+  assert.equal(labels.get('shipment_finance_release'), '记录财务放行分工')
+  assert.equal(labels.get('retired'), '未登记岗位')
+  assert.equal(new Set(labels.values()).size, labels.size)
+})
+
 test('overview filters constrain rule definitions without requiring a selected stage', () => {
   const actions = relations.flatMap((item) => item.actions)
   assert.equal(projectAllActionRelations(catalog, actions, filters({})), null)
@@ -109,7 +121,7 @@ test('exception action links retain the selected canonical step and reject stale
   assert.deepEqual(projectChainRelations(catalog, chain.key, '', filters({}), 'retired').flows, [])
 })
 
-test('工序回货和品质验收按同一动作匹配岗位和权限，筛选数量沿用同一规则', () => {
+test('工序回货和品质验收按同一动作匹配岗位和权限，直达范围沿用同一规则', () => {
   const chain = catalog.businessChains.find(({ key }) => key === 'outsourcing_to_inventory')
   const row = buildChainActionRelations(catalog, chain).find(({ step }) => step.toNodeKey === 'outsourcing_stage')
   const quality = PermissionCode.QUALITY_INSPECTION_UPDATE
@@ -119,7 +131,7 @@ test('工序回货和品质验收按同一动作匹配岗位和权限，筛选�
     ['warehouse', receipt, true], ['quality', quality, true],
   ]) {
     assert.equal(relationMatches(row, filters({ role, permission })), matches)
-    const facets = buildRelationFacets(catalog, [row], filters({ role }))
-    assert.equal(facets.permission.find(({ value }) => value === permission).count, Number(matches))
+    const projection = projectAllActionRelations(catalog, [row], filters({ role, permission }))
+    assert.equal(projection.steps.length, Number(matches))
   }
 })

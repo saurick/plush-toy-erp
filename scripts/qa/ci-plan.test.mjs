@@ -24,7 +24,7 @@ function matchesGitLabChangePattern(file, pattern) {
 
 test("ordinary Markdown runs the document gate without installing Web dependencies", () => {
   const plan = buildCIPlan({
-    files: ["progress.md", "docs/customers/yoyoosun/甲方反馈记录.md", "web/README.md", "server/README.md"],
+    files: ["progress.md", "docs/customers/yoyoosun/甲方反馈记录.md", "web/README.md", "scripts/qa/README.md"],
     mode: "docs", root: ROOT,
   });
   assert.equal(plan.effectiveMode, "docs");
@@ -34,11 +34,19 @@ test("ordinary Markdown runs the document gate without installing Web dependenci
   assert(!plan.affected.commands.some((command) => command.args.includes(CUSTOMER_ROLE_HANDBOOK_TEST)));
 });
 
-test("a Skill guide alone needs the Web parser but no browser or database", () => {
+test("含图文档与图形代码在文档和 MR 路径均强制几何检查", () => {
+  for (const [file, mode] of [["server/README.md", "docs"], ["web/src/dev-workbench/styles/dev-infrastructure.css", "affected"]]) {
+    const { flags } = buildCIPlan({ files: [file], mode, root: ROOT });
+    assert(flags.diagram && flags.needsWeb && flags.needsChromium);
+    assert(!flags.needsPostgres);
+  }
+});
+
+test("a Skill guide with diagrams needs Chromium but no database", () => {
   const plan = buildCIPlan({ files: [".agents/skills/plush-test-governance/SKILL.md"], mode: "docs", root: ROOT });
   assert.equal(plan.effectiveMode, "docs");
   assert.equal(plan.flags.needsWeb, true);
-  assert.equal(plan.flags.needsChromium, false);
+  assert.equal(plan.flags.needsChromium, true);
   assert.equal(plan.flags.needsPostgres, false);
   assert(plan.affected.commands.some(({ args }) => args.includes("web/src/dev-workbench/config/devProjectSkills.test.mjs")));
 });
@@ -160,7 +168,8 @@ test("CI plan keeps documentation with workbench consumers on focused checks", (
     full: false,
     makeData: false,
     needsAtlas: false,
-    needsChromium: false,
+    needsChromium: true,
+    diagram: true,
     needsGo: false,
     needsPostgres: false,
     needsSystemTools: false,

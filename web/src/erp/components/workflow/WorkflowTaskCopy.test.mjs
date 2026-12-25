@@ -114,8 +114,8 @@ test('tracking keeps pure code copies and inline multi-product expansion when th
   assert.equal(container.querySelectorAll('.erp-product-gallery__stack').length, 1)
   assert.equal(container.querySelectorAll('.erp-task-copy--label').length, 0)
   const details = container.querySelector('.erp-task-identity__more')
-  assert.ok(details, '原行内展开保留，不换成新的弹窗流程')
-  details.open = true
+  assert.ok(details, '任务关联内容直接展示')
+  assert.equal(Boolean(details.closest('details, [hidden]')), false)
   assert.match(details.textContent, /第二件产品/u)
   const copies = container.querySelectorAll('[aria-label="复制产品编号"]')
   assert.equal(copies.length, 2)

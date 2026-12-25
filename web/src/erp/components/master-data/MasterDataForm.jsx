@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { AutoComplete, Form, Input, InputNumber, Switch } from 'antd'
+import { supplierRoles, supplierTypeForRoles } from '../../utils/supplierRoles.mjs'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import Select from '@/common/components/select/AppSelect'
 import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
@@ -47,7 +48,7 @@ function DefaultUnitSelect({
                 weight !== '' &&
                 !value
               ) {
-                throw new Error('填写 SKU 单重时必须选择 SKU 默认单位')
+                throw new Error('填写规格单重时必须选择规格默认单位')
               }
             },
           },
@@ -115,8 +116,8 @@ function SKUUnitNetWeightField({ form, products, unitOptions }) {
   return (
     <Form.Item
       className="erp-business-action-form__field"
-      extra={`未知时可留空；出货仅在 SKU 未填单重且单位为${productDefaultUnitLabel}时回退产品单重。`}
-      label="SKU 单重（净重）"
+      extra={`未知时可留空；出货仅在 产品规格未填单重且单位为${productDefaultUnitLabel}时回退产品单重。`}
+      label="规格单重（净重）"
       name="unit_net_weight_g"
       dependencies={['default_unit_id']}
       rules={[
@@ -129,7 +130,7 @@ function SKUUnitNetWeightField({ form, products, unitOptions }) {
               throw new Error('请先选择 SKU 默认单位')
             }
             if (!normalizeNetWeightG(value)) {
-              throw new Error('SKU 单重必须大于 0，且最多保留 6 位小数')
+              throw new Error('规格单重必须大于 0，且最多保留 6 位小数')
             }
           },
         },
@@ -200,6 +201,24 @@ export function mergeTextSuggestionOptions(
       seen.add(option.value)
       return true
     })
+}
+
+function SupplierRoleField({ value, onChange, options, ...props }) {
+  const roles = supplierRoles(value)
+  return (
+    <Select
+      {...props}
+      mode="multiple"
+      allowClear
+      value={roles}
+      options={options.filter((option) => option.value !== 'mixed').map((option) => ({
+        ...option,
+        disabled: roles.length > 0 && (option.value === 'service') !== roles.includes('service'),
+      }))}
+      onChange={(selected) => onChange(supplierTypeForRoles(selected))}
+      placeholder="供料与加工可同时选择"
+    />
+  )
 }
 
 export function MasterDataFormFields({
@@ -324,9 +343,9 @@ export function MasterDataFormFields({
           </Form.Item>
           <Form.Item
             className="erp-business-action-form__field"
-            label="SKU 编号（自动）"
+            label={<BusinessHelpLabel pageKey="products" itemKey="product-sku" label="规格编号（SKU，自动）" />}
             name="sku_code"
-            rules={[{ required: true, message: '请填写或保留自动 SKU 编号' }]}
+            rules={[{ required: true, message: '请填写或保留自动生成的规格编号' }]}
           >
             <Input
               allowClear
@@ -336,7 +355,7 @@ export function MasterDataFormFields({
           </Form.Item>
           <Form.Item
             className="erp-business-action-form__field erp-business-action-form__field--wide"
-            label="SKU 名称"
+            label="规格名称（SKU）"
             name="sku_name"
           >
             <Input allowClear autoComplete="off" />
@@ -350,7 +369,7 @@ export function MasterDataFormFields({
           </Form.Item>
           <Form.Item
             className="erp-business-action-form__field"
-            label="客户 SKU"
+            label={<BusinessHelpLabel pageKey="products" itemKey="product-sku" label="客户规格编号（客户 SKU）" />}
             name="customer_sku"
           >
             <Input allowClear autoComplete="off" />
@@ -524,14 +543,10 @@ export function MasterDataFormFields({
           <>
             <Form.Item
               className="erp-business-action-form__field"
-              label="供应商类型"
+              label={<BusinessHelpLabel label="供应商类型" description="供料与加工可同时选择，保存后显示为兼营。服务供应商单独选择，切换前请先清空。" />}
               name="supplier_type"
             >
-              <Select
-                allowClear
-                options={supplierTypeOptions}
-                placeholder="请选择供应商类型"
-              />
+              <SupplierRoleField options={supplierTypeOptions} />
             </Form.Item>
             <Form.Item
               className="erp-business-action-form__field"

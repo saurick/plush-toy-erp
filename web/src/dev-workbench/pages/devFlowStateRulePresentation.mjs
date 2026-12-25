@@ -326,6 +326,8 @@ export function buildDevFlowStateRuleGraph(flow) {
   }))
   const warningDestinations = warningDestinationKeys(edges, flow.initialStates)
   return {
+    notation: 'state',
+    mainLabel: '常规转换',
     direction: flow.transitions.length > 0 ? 'LR' : 'TB',
     groups: flow.key === 'workflow.business_projection' ? progressGroups : undefined,
     nodeLabelWidth: flow.key === 'workflow.business_projection' ? 24 : 20,
@@ -417,29 +419,8 @@ export function buildDevFlowStateRelatedViews(catalog, flow) {
       })
     )
 
-  const direct = []
-  if (['workflow_task', 'business_projection'].includes(flow?.scopeKey)) {
-    direct.push(
-      Object.freeze({
-        key: 'workflow',
-        type: 'workflow',
-        label: '查看责任与任务',
-      })
-    )
-  }
-  if (flow?.scopeKey === 'process_runtime') {
-    direct.push(
-      Object.freeze({
-        key: 'runtime',
-        type: 'runtime',
-        label: '查看具体运行路径',
-      })
-    )
-  }
-
   return Object.freeze({
     chains: Object.freeze(chains),
-    direct: Object.freeze(direct),
     facts: Object.freeze(facts),
   })
 }

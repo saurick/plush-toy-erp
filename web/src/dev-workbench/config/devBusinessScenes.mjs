@@ -1,13 +1,13 @@
 import { DEV_FLOW_DEFAULT_SCENE as PRODUCTION_SCENE, DEV_STATUS_FLOWS_ROUTE } from './devRoutes.mjs'
+import { buildFulfillmentSubflow } from './devFulfillmentSubflow.mjs'
 import { buildFulfillmentRelations } from './devFulfillmentRelations.mjs'
 import { businessChainRoleLabel } from './devBusinessChainNodeCatalog.mjs'
 import { WorkflowTaskDiscoveryCatalog } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
 
 export { PRODUCTION_SCENE }
-export const SCENE_MODES = [
-  { value: 'route', label: '场景路线' },
-  { value: 'roles', label: '岗位泳道' },
-  { value: 'model', label: '步骤明细' },
+export const SCENE_PANELS = [
+  { value: 'roles', label: '岗位分工' },
+  { value: 'model', label: '全部步骤' },
 ]
 const unique = (items) => [...new Set(items)]
 const objectSectionKey = (nodeKey) => `source-${nodeKey}`
@@ -28,8 +28,7 @@ function productionSections(node, stage) {
     step('production_completion:posts_fact:finished_goods_lot'),
   ]
   const quality = () => [
-    step(inspect),
-    stage('finished_quality', 'needle'),
+    { ...step(inspect), stageKey: 'finished_quality', substepKey: 'quality' },
     stage('finished_quality', 'sampling'),
     stage('finished_quality', 'customer', '按订单要求验货'),
   ]
@@ -63,7 +62,7 @@ function productionSections(node, stage) {
       stage('handwork_execute', 'route'),
       stage('handwork_execute', 'internal', '本厂手工与交接'),
     ]),
-    section('receive', '收仓与检验', '两项可先后办理', [...incoming(), ...quality()]),
+    section('receive', '质检与入库', '质量放行后才能收仓', [...quality(), ...incoming()]),
     section('pack', '查货包装', '按收仓批次移交', [
       step('finished_quality:requires:packaging_execution'),
       step('finished_goods_lot:requires:packaging_execution'),
@@ -260,6 +259,38 @@ export function sceneRoleLanes(section, row) {
   return { lanes, visible, previous: section.rows[start - 1], next: section.rows[start + size] }
 }
 
+// 场景顺序只用于阅读。仅凭登记的环节和动作定位岗位流程，不从卡片位置或文字推断交接。
+const atomicHandoffs = new Map([
+  [`action:${release}:create`, { stageKey: 'cutting_issue', substepKey: 'create' }],
+  [`action:${release}:release`, { stageKey: 'cutting_issue', substepKey: 'release' }],
+])
+
+export function sceneHandoff(row, stages) {
+  const { stageKey, substepKey } = atomicHandoffs.get(row.id) ?? row
+  if (stageKey && substepKey) {
+    const stage = stages.get(stageKey)?.stage
+    return stage?.subflow?.nodes.some((node) => node.key === substepKey)
+      ? { stage, key: substepKey } : null
+  }
+  // 链路步骤可以包含多个原子动作。未单独登记的原子动作不能继承整个步骤的去向。
+  if (!row.stepKey || row.id.startsWith('action:')) return null
+  const matches = []
+  for (const { stage, actions } of stages.values()) {
+    if (!stage.subflow) continue
+    for (const action of actions) {
+      if (!action.substepKey || action.chainKey !== row.chainKey || action.step?.key !== row.stepKey) continue
+      matches.push({ stage, key: action.substepKey })
+    }
+  }
+  return matches.length === 1 ? matches[0] : null
+}
+
+export function fulfillmentTarget(stage, substep) {
+  const url = new URLSearchParams({ view: 'chain', flow_stage: stage })
+  if (substep) url.set('flow_substep', substep)
+  return `${DEV_STATUS_FLOWS_ROUTE}?${url}`
+}
+
 export function buildBusinessScenes(catalog, library) {
   const chains = new Map(catalog.businessChains.map((chain) => [chain.key, chain]))
   const stages = new Map(buildFulfillmentRelations(catalog).map((item) => [item.stage.stage, item]))
@@ -303,14 +334,12 @@ export function buildBusinessScenes(catalog, library) {
     const action = entry.label
     const approved = matching.find((a) => a.step)
     const command = matching.find((a) => a.command)
-    const url = new URLSearchParams({ view: 'chain', flow_stage: stageKey })
-    if (substepKey) url.set('flow_substep', substepKey)
     return {
       id: `stage:${stageKey}/${substepKey || ''}`,
       stageKey,
       substepKey,
       label: label || action,
-      href: `${DEV_STATUS_FLOWS_ROUTE}?${url}`,
+      href: fulfillmentTarget(stageKey, substepKey),
       action: command && label ? label : action,
       source: '订单履约',
       chainKey: stage.business_chain,
@@ -325,6 +354,7 @@ export function buildBusinessScenes(catalog, library) {
       sourceRefs: unique(matching.flatMap((row) => row.sourceRefs)),
     }
   }
+  const flows = new Map()
   return [...chains.values()].map((chain) => {
     const bySource = new Map()
     if (chain.key !== PRODUCTION_SCENE) {
@@ -343,6 +373,16 @@ export function buildBusinessScenes(catalog, library) {
       chain.key === PRODUCTION_SCENE
         ? productionSections(node, stage)
         : [...bySource.values()].map((item) => ({ ...item, hint: `${item.rows.length} 个动作` }))
+    const handoffs = new Map()
+    for (const item of sections) {
+      for (const row of item.rows) {
+        const match = sceneHandoff(row, stages)
+        if (!match) continue
+        const { stage, key } = match
+        if (!flows.has(stage)) flows.set(stage, buildFulfillmentSubflow(stage))
+        handoffs.set(row, { stage: stage.stage, label: stage.label, flow: flows.get(stage), key })
+      }
+    }
     const outcomes = {
       rejected_without_side_effect: '拒绝办理，原状态、库存和账务不变',
       registered_interruption_then_recovery: '确认已登记的阻塞，再核对恢复结果',
@@ -369,6 +409,7 @@ export function buildBusinessScenes(catalog, library) {
       key: chain.key,
       label: chain.label,
       summary: chain.summary,
+      handoffs,
       sections,
       checks,
       routes: sections.filter((row) => !row.branch),
@@ -380,11 +421,9 @@ export function buildBusinessScenes(catalog, library) {
 
 export function resolveBusinessScene(scenes, params) {
   const scene = scenes.find((row) => row.key === (params.get('scene') ?? PRODUCTION_SCENE))
-  const check = scene?.checks.find((item) => item.key === params.get('stage'))
-  const section =
-    check || scene?.sections.find((row) => row.key === (params.get('stage') ?? scene.sections[0].key))
+  const section = scene?.sections.find((row) => row.key === (params.get('stage') ?? scene.sections[0].key))
   const row = section?.rows.find((item) => item.id === (params.get('at') ?? section.rows[0]?.id))
   const display = params.get('display') ?? 'route'
-  if (!scene || !section || !row || !SCENE_MODES.some((mode) => mode.value === display)) return null
+  if (!scene || !section || !row || (display !== 'route' && !SCENE_PANELS.some((panel) => panel.value === display))) return null
   return { scene, section, row, display, plan: params.get('plan'), run: params.get('run') }
 }

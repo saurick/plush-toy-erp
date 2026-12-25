@@ -14,7 +14,7 @@ const navigationSections = [
       {
         key: 'global-dashboard',
         path: '/erp/dashboard',
-        label: '工作台',
+        label: '工作概览',
       },
       {
         key: 'print-center',

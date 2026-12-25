@@ -408,12 +408,12 @@ export function createDevWorkbenchSwitchScenarios(deps) {
       assert.deepEqual(
         writesByPage.get(page),
         [],
-        '页签与筛选检查不触发工作台执行操作'
+        '页签与筛选检查不触发控制台执行操作'
       )
       assert.equal(
         issues.length,
         0,
-        `工作台 ${width}px 页签与筛选切换存在 ${issues.length} 处问题；逐帧证据见 workbench-switches-${width}.json：${JSON.stringify(issues.slice(0, 3))}`
+        `控制台 ${width}px 页签与筛选切换存在 ${issues.length} 处问题；逐帧证据见 workbench-switches-${width}.json：${JSON.stringify(issues.slice(0, 3))}`
       )
     },
   }))

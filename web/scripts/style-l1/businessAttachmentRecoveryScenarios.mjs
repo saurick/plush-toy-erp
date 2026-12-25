@@ -250,7 +250,7 @@ export function createBusinessAttachmentRecoveryScenarios(deps) {
             { waitUntil: 'domcontentloaded' }
           )
           await expectHeading(page, '产品档案')
-          await page.getByRole('tab', { name: '产品规格' }).waitFor()
+          await page.getByRole('tab', { name: '产品规格（SKU）' }).waitFor()
           await page.getByRole('button', { name: '新建产品规格' }).click()
           const newSKUProductModal = page
             .locator(

@@ -10,6 +10,7 @@ import WorkbenchObject from './WorkbenchObject.jsx'
 import { WorkbenchFacts, WorkbenchSection, WorkbenchSectionHeading } from './WorkbenchPattern.jsx'
 
 const graph = buildBusinessFlowMermaid({
+  mainLabel: '部署连接',
   direction: 'LR',
   nodes: DEV_DEPLOYMENT_TOPOLOGY.nodes.map(({ id, label, description, shape }) => ({ key: id, label, summary: description, shape })),
   edges: DEV_DEPLOYMENT_TOPOLOGY.edges,
@@ -54,6 +55,7 @@ export default function DevDeploymentTopology({
                 {tools}
                 {environmentSearch && target ? (
                   <DevReadingLink
+                    buttonType="default"
                     to={`${DEV_TESTING_ROUTE}?${environmentSearch}`}
                     fromLabel="版本与环境"
                     captureSourceContext={() => ({ deploymentNode: item.key })}
@@ -67,10 +69,12 @@ export default function DevDeploymentTopology({
           />
         )}
         label={definition.label}
-        summary={<span>{facts[item.key].label} · {facts[item.key].value}</span>}
+        summary={<span><strong>{facts[item.key].label}</strong> · {facts[item.key].value}</span>}
+        footer={<span>{definition.description}</span>}
         detail={<WorkbenchFacts layout="rows" items={[{ label: '所选对象', value: definition.label }, facts[item.key], { label: '职责', value: definition.description }]} />}
       >
         <DiagramViewer
+          notation="topology"
           responsive
           graph={graph}
           label="ERP 部署服务与存储拓扑"

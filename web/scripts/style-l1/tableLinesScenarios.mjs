@@ -372,7 +372,6 @@ export function createTableLinesScenarios(deps) {
         await editor.getByRole('button', { name: '添加出货明细', exact: true }).click()
         const table = editor.getByRole('table', { name: '出货明细', exact: true })
         const row = table.getByRole('rowgroup', { name: '第 1 条明细', exact: true })
-        await row.getByRole('button', { name: '展开第 1 行补充资料', exact: true }).click()
         const supplement = row.locator('.erp-line-item-table__details-row')
         const caseNumber = supplement.getByLabel('箱号', { exact: true })
         await caseNumber.fill('CASE-24')

@@ -64,7 +64,7 @@ export const businessModuleDefinitions = Object.freeze([
       '产品档案只维护产品和规格资料；库存、物料清单、订单、生产和出货需到对应页面处理。',
     sourceRefs: ['products', 'product_skus'],
     currentScope: [
-      'SKU 编号、条码、客户 SKU、颜色、色号、尺码、包装版本',
+      '规格编号（SKU）、条码、客户规格编号、颜色、色号、尺码、包装版本',
       'SKU 归属产品和可选默认单位',
       'SKU 状态启停',
     ],
@@ -106,7 +106,7 @@ export const businessModuleDefinitions = Object.freeze([
     sectionKey: 'engineering',
     title: documentTypeBySource.get('bom_header').label,
     path: '/erp/purchase/material-bom',
-    shortLabel: '物料清单',
+    shortLabel: documentTypeBySource.get('bom_header').label,
     pageKind: 'formal',
     description: '物料清单（BOM）用于维护产品结构、材料用量、损耗和版本状态。',
     primaryEntity: 'bom_headers / bom_items',
@@ -210,7 +210,7 @@ export const businessModuleDefinitions = Object.freeze([
     shortLabel: '入库',
     pageKind: 'formal',
     description:
-      '集中办理采购收货、成品入库、委外回货与工序回货；成品收仓后接续检验和查货包装，工序回货只登记实点并交品质。',
+      '集中办理采购收货、成品入库、委外回货与工序回货；成品先质检、后收仓，再查货包装，工序回货只登记实点并交品质。',
     primaryEntity: 'purchase_receipts / production_facts / outsourcing_facts / production_wip_batches',
     factSource: 'purchase_receipts, purchase_receipt_items, production_facts, production_wip_batches, production_packaging_confirmations, inventory_txns',
     boundary: '任务完成不等于采购入库；合格行可分次确认，部分入库须逐行核对库存流水；每行入库或拒收处置完成后才能生成应付。',
@@ -248,7 +248,7 @@ export const businessModuleDefinitions = Object.freeze([
     primaryEntity: 'quality_inspections',
     factSource: 'quality_inspections, inventory_lots',
     boundary:
-      '每张质检单只表达一次通用判定，不能代表裁片、皮套、针检、抽检或客户验货全部完成；估算不良比例不会自动换算退货数量；首次到货检验不合格只阻止对应行入库，同单合格行可先确认；未入库行可按来源办理退厂或补换，已入库行的不合格才走采购退货。质检状态变化不会自行增减库存总量。',
+      '每张质检单只表达一次通用判定，不能代表裁片、皮套、抽检或客户验货全部完成；估算不良比例不会自动换算退货数量；首次到货检验不合格只阻止对应行入库，同单合格行可先确认；未入库行可按来源办理退厂或补换，已入库行的不合格才走采购退货。质检状态变化不会自行增减库存总量。',
     sourceRefs: [
       'quality_inspections',
       'inventory_lots',
@@ -261,7 +261,7 @@ export const businessModuleDefinitions = Object.freeze([
       '采购来料检验',
       '委外回货检验',
       '生产 WIP 分段质检',
-      '出货前成品检验',
+      '客户出货验货',
       '质检判定',
       '来源单据级估算不良比例（档位 / 自定义）',
       '批次冻结 / 可用 / 不合格状态',
@@ -338,7 +338,7 @@ export const businessModuleDefinitions = Object.freeze([
     currentScope: [
       '生产计划草稿与明细',
       '发布、关闭和取消等状态操作',
-      '发布时原子生成 PMC 排产确认待办',
+      '发布时原子向计划人员（PMC）发送排产确认待办',
       '销售来源与当前生效 BOM 可读选择',
       '通过物料齐套查看需领量、可领库存和缺口',
       '按权限调整未开工明细的计划数量或材料',
@@ -360,7 +360,7 @@ export const businessModuleDefinitions = Object.freeze([
     sidebarParentPath: '/erp/production/orders',
     pageKind: 'formal',
     description:
-      '排产确认处理生产订单发布时生成的 PMC 待办；完成排产任务不会代写领料、完工或库存记录。',
+      '排产确认处理生产订单发布时交给计划人员（PMC）的待办；完成排产任务不会代写领料、完工或库存记录。',
     primaryEntity: 'workflow_tasks',
     factSource: 'production_orders -> workflow_tasks',
     boundary:

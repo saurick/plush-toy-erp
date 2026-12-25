@@ -4,9 +4,9 @@
   min-height: 0;
 }
 
-.erp-production-record-drawer .ant-drawer-header,
-.erp-production-record-drawer .ant-drawer-body,
-.erp-production-record-drawer .ant-drawer-footer {
+.erp-production-record-drawer .app-panel-header,
+.erp-production-record-drawer .app-panel-body,
+.erp-production-record-drawer .app-panel-footer {
   padding: 12px 16px;
 }
 

@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 
 	v1 "server/api/jsonrpc/v1"
 	"server/internal/biz"
@@ -82,36 +80,14 @@ func (d *jsonrpcDispatcher) exportSalesOrders(ctx context.Context, pm map[string
 			data["shipments"] = salesWorkbookShipments(snapshot.Shipments)
 		}
 	}
-	payload, err := json.Marshal(data)
-	if err != nil {
-		return d.mapSalesOrderError(ctx, err)
-	}
-	if len(payload) > biz.SalesOrderExportMaxBytes {
-		return d.salesOrderExportError(ctx, biz.ErrSalesOrderExportLimit)
-	}
-	result := &v1.JsonrpcResult{Code: errcode.OK.Code, Message: errcode.OK.Message, Data: newDataStruct(data)}
-	if err := ctx.Err(); err != nil {
-		return d.salesOrderExportError(ctx, err)
-	}
-	if res := d.auditSensitiveRead(ctx, biz.AuditSalesExport, query.ID, len(orders)); res != nil {
-		return res
-	}
-	return result
+	return d.workbookResult(ctx, data, biz.AuditSalesExport, query.ID, len(orders), d.salesOrderExportError)
 }
 
 func (d *jsonrpcDispatcher) salesOrderExportError(ctx context.Context, err error) *v1.JsonrpcResult {
-	definition := errcode.Definition{}
-	switch {
-	case errors.Is(err, biz.ErrSalesOrderExportLimit):
-		definition = errcode.SalesOrderExportLimit
-	case errors.Is(err, biz.ErrSalesOrderExportBusy):
-		definition = errcode.SalesOrderExportBusy
-	case errors.Is(err, biz.ErrSalesOrderExportTimeout), errors.Is(err, context.DeadlineExceeded):
-		definition = errcode.SalesOrderExportTimeout
-	default:
-		return d.mapSalesOrderError(ctx, err)
+	if res := workbookError(err, errcode.SalesOrderExportLimit); res != nil {
+		return res
 	}
-	return &v1.JsonrpcResult{Code: definition.Code, Message: definition.Message}
+	return d.mapSalesOrderError(ctx, err)
 }
 
 func salesOrderListFilterFromParams(pm map[string]any) (biz.SalesOrderFilter, bool) {

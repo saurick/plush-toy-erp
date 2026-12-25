@@ -570,7 +570,7 @@ function deliveryOperationLabel(operation) {
     rollback: '目标回滚',
     'rebuild-database': '独立数据清空重建',
   }[operation?.action]
-  return action ? `${action} · ${safeText(operation.target)}` : '未知工作台操作'
+  return action ? `${action} · ${safeText(operation.target)}` : '未知控制台操作'
 }
 
 export function buildDevDeliveryOperationOverview({
@@ -586,7 +586,7 @@ export function buildDevDeliveryOperationOverview({
     return Object.freeze({
       state: 'failure',
       recentOperation: '操作记录暂不可读',
-      strongestBlocker: '工作台 operation store 读取失败',
+      strongestBlocker: '控制台 operation store 读取失败',
       lastCheckedAt: '',
     })
   }
@@ -627,7 +627,7 @@ export function buildDevDeliveryOperationOverview({
     state,
     recentOperation: recent
       ? `${deliveryOperationLabel(recent)} · ${safeText(recent.status)}`
-      : '尚无工作台发起的 release / promotion / rebuild / rollback',
+      : '尚无控制台发起的 release / promotion / rebuild / rollback',
     recentOperationAt: recent?.updatedAt || '',
     strongestBlocker: error
       ? '最新读回失败，当前仅保留上次记录'
@@ -635,7 +635,7 @@ export function buildDevDeliveryOperationOverview({
         summaryIssue?.message ||
         (blocking
           ? `${deliveryOperationLabel(blocking)} · ${safeText(blocking.status)}`
-          : '当前无未结束或失败的工作台操作'),
+          : '当前无未结束或失败的控制台操作'),
     lastCheckedAt: generatedAt,
   })
 }

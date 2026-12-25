@@ -24,8 +24,8 @@ test('示例从规范读取方向、分流与回路，缺少条件、错误回�
   assert.equal(changed('（按实收行）→', '（按收货行）→').get('sequence').paths[0].label, '按收货行')
   assert.equal(changed('来料检验（拒收）', '来料检验（）').size, 0)
   assert.equal(changed('来料检验（拒收）', '来料检验（合格）').size, 0)
-  assert.equal(changed('手工完工（分别办理）→ 品质检验', '其他起点（分别办理）→ 品质检验').size, 0)
-  assert.equal(changed('收仓已过账（同批齐备）→ 移交包装', '收仓已过账（同批齐备）→ 包装开工').size, 0)
+  assert.equal(changed('生产下达（分别办理）→ 包材确认', '其他起点（分别办理）→ 包材确认').size, 0)
+  assert.equal(changed('收仓已过账（条件齐备）→ 包装开工', '收仓已过账（条件齐备）→ 移交包装').size, 0)
   assert.equal(changed('补料入库（复查）→ 核对齐套', '补料入库（复查）→ 领料').size, 0)
   assert.equal(changed('（可领）→ 领料。', '').size, 0)
   assert.deepEqual(rules.get('reference').paths, [{ from: '到货记录', label: '追溯来源', to: '原采购订单' }])
@@ -34,7 +34,7 @@ test('示例从规范读取方向、分流与回路，缺少条件、错误回�
   assert.deepEqual(rules.get('correction').paths.map(({ from }) => from), ['已过账入库'])
   const inputs = rules.get('join').paths
   assert.deepEqual(rules.get('parallel').paths.map(({ to }, i) => [to, inputs[i].from]), [
-    ['成品收仓', '收仓已过账'], ['品质检验', '手工批已接收'],
+    ['先检后入库', '收仓已过账'], ['包材确认', '包材已确认'],
   ])
 })
 
@@ -58,7 +58,7 @@ test('采购正常接续、引用与跨链分支按定义解释，未登记的�
   }
 })
 
-test('生产并行和汇合沿已登记的两路取证，组合列出缺少引用的前置结果和循环出口', () => {
+test('质检按序办理，包装汇合沿已登记的两路取证，组合列出缺少引用的前置结果和循环出口', () => {
   const join = 'step:finished_goods_lot:requires:packaging_execution'
   const receipt = 'step:production_completion:posts_fact:finished_goods_lot'
   const quality = 'step:wip_batch:requires:finished_quality'
@@ -72,7 +72,7 @@ test('生产并行和汇合沿已登记的两路取证，组合列出缺少引�
   assert.deepEqual(checkBusinessPath(library, [receipt, quality, join], rules).unlistedJoinInputs, [])
   const processAction = library.nodes.find((node) => node.processNode && node.source.ports?.outputs?.length)
   assert.deepEqual(checkBusinessPath(library, [processAction.id, join], rules).unlistedJoinInputs, [{ index: 1, missing: ['正式成品库存', '成品检验结果'] }])
-  assert.equal(inspectConnection(library, 'node:wip_batch', quality, undefined, rules).ruleCheck.rule.key, 'parallel')
+  assert.equal(inspectConnection(library, 'node:wip_batch', quality, undefined, rules).ruleCheck.rule.key, 'sequence')
 
   const returnStep = 'step:production_plan_adjustment:returns:production_preparation'
   const loopRule = inspectConnection(library, 'node:production_plan_adjustment', returnStep, undefined, rules).ruleCheck

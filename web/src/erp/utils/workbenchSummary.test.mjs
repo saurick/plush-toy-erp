@@ -65,7 +65,7 @@ test('workbench summaries follow effective capabilities for custom and combined 
   assert.deepEqual(getWorkbenchSummaryOptions(null), [])
 })
 
-test('收付款汇总需要工作台和收付款的有效读取权限，单一或组合岗位均可查看', () => {
+test('收付款汇总需要工作概览和收付款的有效读取权限，单一或组合岗位均可查看', () => {
   const options = (permissions, effective = permissions, pages = ['global-dashboard']) =>
     getWorkbenchSummaryOptions({ permissions, effective_session: { actions: effective, pages } }).map((item) => item.value)
   const finance = ['erp.workbench.read', 'finance.payment.read']

@@ -251,8 +251,8 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	riskTasks := menuPermissionSurface("task-board", "task-actions", "协同任务", "risk-tasks", "风险任务", permissionControlSection, "允许查看岗位和监督范围内的风险任务", permissionMethods("workflow", "get_workbench"), workflowUsageConditions)
 	add(PermissionERPWorkbenchRead,
 		riskTasks,
-		menuPermissionSurface("global-dashboard", "role-workbench", "岗位工作台", "dashboard-content", "工作台内容", permissionControlPage, "允许进入并查看", nil, businessUsageConditions),
-		menuPermissionSurface("global-dashboard", "workbench-summary", "工作台汇总", "workbench-summary-list", "按来源权限查看汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options", "list_engineering_material_requests"), businessUsageConditions),
+		menuPermissionSurface("global-dashboard", "role-workbench", "工作概览", "dashboard-content", "工作概览内容", permissionControlPage, "允许进入并查看", nil, businessUsageConditions),
+		menuPermissionSurface("global-dashboard", "workbench-summary", "工作概览汇总", "workbench-summary-list", "按来源权限查看汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options", "list_engineering_material_requests"), businessUsageConditions),
 	)
 	add(PermissionERPBusinessDashboardRead,
 		menuPermissionSurface("business-dashboard", "business-overview", "业务总览", "business-dashboard-content", "进度看板内容", permissionControlPage, "允许进入并查看", permissionMethods("business", "list_progress", "list_progress_owner_options", "get_progress", "list_progress_tasks", "get_delivery_statistics", "list_delivery_statistics_sources", "get_receivable_statistics", "list_receivable_statistics_sources"), businessUsageConditions),
@@ -333,13 +333,13 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	add(PermissionSalesOrderRead,
 		salesDeliverySurface,
 		salesDeliveryChangeHistory,
-		menuPermissionSurface("global-dashboard", "workbench-summary", "工作台汇总", "sales-order-summary", "销售订单产品明细汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options"), businessUsageConditions),
+		menuPermissionSurface("global-dashboard", "workbench-summary", "工作概览汇总", "sales-order-summary", "销售订单产品明细汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options"), businessUsageConditions),
 		menuPermissionSurface("sales-orders", "sales-orders", "销售订单", "sales-order-list", "销售订单列表和详情", permissionControlPage, "允许进入并查看", salesOrderReadMethods, businessUsageConditions),
 		menuPermissionSurface("shipments", "shipment-source", "销售订单来源", "shipment-source-order-reference", "出货单可导入的销售订单", permissionControlSection, "允许查看", permissionMethods("operational_fact", "list_shipment_source_candidates", "create_shipment_with_items"), businessUsageConditions),
 	)
 	add(PermissionEngineeringMaterialRead,
 		menuPermissionSurface("sales-orders", "sales-order-actions", "销售订单", "engineering-material-read", "查看工程用料汇总", permissionControlForm, "查看工程用料汇总", permissionMethods("sales_order", "get_engineering_material_request"), businessUsageConditions),
-		menuPermissionSurface("global-dashboard", "workbench-summary", "工作台汇总", "material-summary-list", "材料汇总清单与详情", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_engineering_material_requests", "get_engineering_material_request"), businessUsageConditions),
+		menuPermissionSurface("global-dashboard", "workbench-summary", "工作概览汇总", "material-summary-list", "材料汇总清单与详情", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_engineering_material_requests", "get_engineering_material_request"), businessUsageConditions),
 	)
 	addMenu(PermissionEngineeringMaterialSubmit, "sales-orders", "sales-order-actions", "销售订单", "engineering-material-submit", "提交工程用料审批", permissionControlForm, "提交工程用料审批", permissionMethods("sales_order", "submit_engineering_material_request"), businessUsageConditions)
 	addMenu(PermissionEngineeringMaterialBossApprove, "sales-orders", "sales-order-actions", "销售订单", "engineering-material-boss_approve", "审核工程用料", permissionControlForm, "审核工程用料", permissionMethods("sales_order", "boss_review_engineering_material_request"), businessUsageConditions)
@@ -360,7 +360,7 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 		menuPermissionSurface("sales-orders", "sales-order-items", "订单明细", "sales-order-export-lines", "订单明细与交付对账", permissionControlButton, "允许导出订单行", permissionMethods("sales_order", "export_sales_orders"), businessUsageConditions),
 		salesDeliverySurface,
 		salesDeliveryChangeHistory,
-		menuPermissionSurface("global-dashboard", "workbench-summary", "工作台汇总", "sales-order-summary-items", "销售订单产品明细汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options"), businessUsageConditions),
+		menuPermissionSurface("global-dashboard", "workbench-summary", "工作概览汇总", "sales-order-summary-items", "销售订单产品明细汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options"), businessUsageConditions),
 		menuPermissionSurface("sales-orders", "sales-order-items", "订单明细", "sales-order-item-list", "销售订单明细", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_items"), businessUsageConditions),
 		menuPermissionSurface("shipments", "shipment-source", "销售订单来源", "shipment-source-item-reference", "出货单可导入的销售订单行", permissionControlSection, "允许查看", permissionMethods("operational_fact", "list_shipment_source_candidates", "create_shipment_with_items"), businessUsageConditions),
 	)
@@ -615,6 +615,16 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	addMobile(PermissionMobileFinanceAccess, FinanceRoleKey, "财务岗位任务端", "/m/finance/tasks")
 	addMobile(PermissionMobilePMCAccess, PMCRoleKey, "PMC 岗位任务端", "/m/pmc/tasks")
 	addMobile(PermissionMobileEngineeringAccess, EngineeringRoleKey, "工程岗位任务端", "/m/engineering/tasks")
+
+	for _, permission := range []string{PermissionFinanceInvoiceRead, PermissionFinanceInvoiceConfirm, PermissionFinancePayableRead, PermissionPurchaseReceiptRead, PermissionPurchaseOrderRead} {
+		usage := out[permission]
+		methods := permissionMethods("purchase", "get_purchase_invoice_check", "save_purchase_invoice_check")
+		if permission == PermissionFinanceInvoiceConfirm {
+			methods = permissionMethods("purchase", "save_purchase_invoice_check")
+		}
+		usage.Surfaces = append(usage.Surfaces, menuPermissionSurface("inbound", "purchase-receipts", "采购入库", "invoice-check", "三单核对", permissionControlButton, "按发票权限查看或保存核对结果", methods, []string{"须同时可读采购订单、采购入库、应付和发票，保存另需发票确认权限。差异不阻止付款。"}))
+		out[permission] = usage
+	}
 
 	// Debug permissions never advertise a production product entry.
 	addBackend(PermissionDebugSeed, permissionMethods("debug", "rebuild_business_chain_scenario", "seed_business_chain_scenario"), debugUsageConditions)

@@ -11,7 +11,7 @@ import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { message } from '@/common/utils/antdApp'
 import { listWorkflowTracking } from '../../api/workflowApi.mjs'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator'
-import WorkflowTaskCard from '../../components/workflow/WorkflowTaskCard.jsx'
+import BusinessCard from '@/common/components/layout/BusinessCard.jsx'
 import WorkflowTrackingDrawer from '../../components/workflow/WorkflowTrackingDrawer.jsx'
 import {
   trackingEntryLabel,
@@ -267,7 +267,7 @@ function MobileTrackingContent({
   const restoreCardFocus = useCallback(() => {
     if (!focusAfterClose.current || stateRef.current.selection) return
     const card = scrollContainerRef.current?.querySelector(
-      `[data-mobile-tracking-entry="${returnEntry.current}"] .erp-task-card__open`
+      `[data-mobile-tracking-entry="${returnEntry.current}"] .erp-business-card__open`
     )
     if (!card) return
     card.focus({ preventScroll: true })
@@ -302,19 +302,18 @@ function MobileTrackingContent({
   const filterSummary = role ? [`当前岗位：${role.label}`] : []
   const completed = query.status === 'completed'
   const renderEntry = (entry, keyword) => (
-    <WorkflowTaskCard
+    <BusinessCard
       key={trackingItemKey(entry)}
-      compact
       label={trackingEntryLabel(entry)}
       openButtonProps={{ 'aria-haspopup': 'dialog' }}
       data-mobile-tracking-entry={trackingItemKey(entry)}
       onOpen={() => select(entry)}
     >
       <WorkflowTrackingDocument entry={entry} keyword={keyword} copyable={false} />
-      <div className="erp-task-card__footer">
+      <BusinessCard.Footer>
         <WorkflowTrackingProgress entry={entry} />
-      </div>
-    </WorkflowTaskCard>
+      </BusinessCard.Footer>
+    </BusinessCard>
   )
 
   return (
@@ -519,7 +518,7 @@ function MobileTrackingContent({
         refreshKey={revision}
         onAfterClose={() => {
           focusAfterClose.current = true
-          // 抽屉先恢复其默认焦点，再回到本次流转记录的卡片。
+          // 面板先恢复其默认焦点，再回到本次流转记录的卡片。
           requestAnimationFrame(restoreCardFocus)
         }}
       />

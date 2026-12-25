@@ -94,7 +94,7 @@ function createService({
     },
     async act(action) {
       calls.push(action.action);
-      if (action.action === "prepare") {
+      if (["prepare", "upgrade"].includes(action.action)) {
         if (blocked) {
           operation = {
             ...readyOperation(),
@@ -166,39 +166,36 @@ function receiptLines(output) {
   return lines.join("\n");
 }
 
-test("local migration workflow: bare non-interactive run requires an explicit phase without side effects", async () => {
+test("non-interactive upgrade stops before a reviewed change and reports the ready plan", async () => {
   const service = createService();
   const buffer = outputBuffer();
-  let actualError;
-  await assert.rejects(
-    runLocalMigrationWorkflow({
-      service,
-      environment: {},
-      interactive: false,
-      output: buffer.output,
-      waitOptions,
-    }),
-    (error) => {
-      actualError = error;
-      return /make migrate_prepare/u.test(error.message);
-    },
-  );
-  assert.equal(migrationWorkflowExitCode(actualError), 2);
-  assert.deepEqual(service.calls, []);
+  await assert.rejects(runLocalMigrationWorkflow({ service, environment: {}, output: buffer.output, waitOptions }),
+    (error) => migrationWorkflowExitCode(error) === 2);
+  assert.deepEqual(service.calls, ["summary", "upgrade", "read"]);
   const receipt = receiptLines(buffer.read());
-  assert.match(receipt, /command=migrate mode=run phase=entry/u);
-  assert.match(receipt, /target=unavailable/u);
-  assert.match(
-    receipt,
-    /result=action_required writes=0 apply=not_started auto_retry=false/u,
-  );
-  assert.match(receipt, /next_action=run_make_migrate_prepare/u);
+  assert.match(receipt, /result=action_required writes=0 apply=not_started/u);
+  assert.match(receipt, /error_code=migration_review_required/u);
+});
+
+test("ordinary upgrade completes in a single request with or without a TTY", async () => {
+  for (const interactive of [false, true]) {
+    const service = createService();
+    service.readOperation = () => passedOperation();
+    const buffer = outputBuffer();
+    await runLocalMigrationWorkflow({
+      service, interactive, environment: {}, output: buffer.output, waitOptions,
+      askConfirmation: () => assert.fail("ordinary upgrade requested confirmation"),
+    });
+    assert.deepEqual(service.calls, ["summary", "upgrade"]);
+    assert.match(receiptLines(buffer.read()), /result=passed writes=committed apply=executed_once/u);
+    assert.doesNotMatch(buffer.read(), /MIGRATE_OPERATION_CONFIRM/u);
+  }
 });
 
 test("local migration workflow: direct bare non-interactive CLI exits 2 before service construction", () => {
   const environment = {
     ...process.env,
-    LOCAL_MIGRATION_WORKFLOW_MODE: "run",
+    LOCAL_MIGRATION_WORKFLOW_MODE: "",
   };
   delete environment.LOCAL_MIGRATION_OPERATION_ID;
   delete environment.LOCAL_MIGRATION_OPERATION_CONFIRM;

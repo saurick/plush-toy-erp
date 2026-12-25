@@ -1,8 +1,69 @@
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { verifyReadingDivider } from './splitDividerAssertions.mjs'
+
 export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverflow }) {
   const writes = new WeakMap()
   const coverageReads = new WeakMap()
   return [{
+    name: 'dev-receipt-consistency',
+    path: '/__dev/quality?view=consistency',
+    viewport: { width: 1440, height: 900 },
+    beforeNavigate: async (page) => {
+      writes.set(page, [])
+      await page.route('**/*', (route) => {
+        const request = route.request()
+        if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.fallback()
+        writes.get(page).push(request.url())
+        return route.fulfill({ status: 409, json: {} })
+      })
+    },
+    verify: async (page) => {
+      const main = page.getByRole('main')
+      const click = (name) => main.getByText(name, { exact: true }).first().click()
+      const expectText = (name) => main.getByText(name, { exact: true }).first().waitFor()
+      const selected = async (name) => {
+        const button = main.getByRole('button', { name, exact: true })
+        await button.waitFor()
+        assert.equal(await button.getAttribute('aria-pressed'), 'true', name)
+      }
+      await expectText('当前定义一致')
+      const symbols = main.getByRole('group', { name: '节点符号' })
+      for (const kind of ['user', 'exclusive', 'end']) {
+        await symbols.locator(`[data-symbol-kind="${kind}"] svg`).first().waitFor()
+      }
+      for (const [outcome, node] of [['合格', '仓库确认材料入库'], ['待检', 'IQC 来料检验'], ['拒收未处置', '采购退厂或补换'], ['获准让步', '仓库确认材料入库']]) {
+        await click(outcome)
+        await selected(node)
+      }
+      await click('模拟变更')
+      await expectText('模拟 CI 阻断')
+      await click('控制台当前路径')
+      await selected('IQC 来料检验')
+      await expectText('仅合格')
+      await click('ERP 应走路径')
+      await selected('仓库确认材料入库')
+      await click('模拟同步并复验')
+      await expectText('模拟 CI 通过')
+      await click('撤销模拟修复')
+      await expectText('模拟 CI 阻断')
+      await click('变更前 · 仅合格')
+      await selected('IQC 来料检验')
+      await click('变更后 · 含获准让步')
+      await click('测试漏测')
+      await click('用例覆盖')
+      await expectText('缺少断言')
+      await click('核对依据')
+      await expectText('获准让步缺用例')
+      await click('模拟补测并复验')
+      await expectText('模拟 CI 通过')
+      await click('重置')
+      await expectText('当前定义一致')
+      await selected('仓库确认材料入库')
+      await waitForFiniteAnimations(page)
+      await assertNoHorizontalOverflow(page, '采购入库规则一致性')
+      assert.deepEqual(writes.get(page), [], '演示和复验不发送写入请求')
+    },
+  }, {
     name: 'dev-testing-guide-minimal-desktop-light',
     path: '/__dev/testing?view=guide&customer=yoyoosun',
     viewport: { width: 1280, height: 720 },
@@ -56,19 +117,23 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       await mainPath.getByRole('button', { name: /^按改动选测/u, pressed: true }).waitFor()
       for (const width of [1280, 1024]) {
         await page.setViewportSize({ width, height: 720 })
-        const [headerBox, toolbarBox, docsBox, projectBox, searchBox] = await Promise.all([
-          header.boundingBox(), toolbar.boundingBox(), docs.boundingBox(), project.boundingBox(), search.boundingBox(),
+        const [headerBox, toolbarBox, docsBox, controlsBox, contentBox, searchBox] = await Promise.all([
+          header.boundingBox(), toolbar.boundingBox(), docs.boundingBox(),
+          project.locator('[data-workbench-area="operations"]').boundingBox(),
+          project.locator('[data-workbench-area="content"]').first().boundingBox(), search.boundingBox(),
         ])
         assert(docsBox.y >= toolbarBox.y && docsBox.y + docsBox.height <= toolbarBox.y + toolbarBox.height,
           `${width}px 下资料入口与指引目录共用工具栏`)
         assert(toolbarBox.y - headerBox.y - headerBox.height <= 24, `${width}px 下指引工具栏紧跟共享页头`)
-        assert(searchBox.y - projectBox.y <= 16, `${width}px 下流程搜索直接出现在内容面顶部`)
+        assert(searchBox.y >= controlsBox.y && searchBox.y + searchBox.height <= controlsBox.y + controlsBox.height,
+          `${width}px 下流程搜索与指引目录同属操作区`)
+        assert(Math.abs(contentBox.y - controlsBox.y - controlsBox.height - 6) <= 1, `${width}px 下指引正文独立且只留一层间距`)
         await assertNoHorizontalOverflow(page, `测试指引首屏 ${width}px`)
       }
       await flow.locator('.ant-segmented-item-label').filter({ hasText: '按改动选测' }).click()
-      const pick = flow.getByRole('combobox', { name: '本次改动' })
+      const pick = flow.getByRole('button', { name: /^本次改动：/u })
       await pick.press('Enter')
-      await page.locator('.ant-select-item-option-content').filter({ hasText: '移动端输入与附件' }).click()
+      await page.getByRole('dialog', { name: '选择本次改动' }).getByRole('button', { name: '移动端输入与附件' }).click()
       await flow.getByRole('button', { name: '手机真机', exact: true }).click()
       const matrix = page.getByRole('table', { name: '改动与测试方式匹配矩阵' })
       await matrix.getByRole('button', { name: '手机真机', exact: true, pressed: true }).waitFor()
@@ -98,8 +163,7 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       await phone.getByRole('button', { name: '核对布局' }).waitFor()
       assert.equal(await phone.getByLabel('中文键盘示意').count(), 0)
       await directory.getByRole('tab', { name: '测试方式', exact: true }).click()
-      const disclosure = body.locator('.erp-dev-test-source summary')
-      await disclosure.click()
+      await body.locator('.erp-dev-test-source h3').waitFor()
       const methods = page.getByRole('table', { name: '自动化测试方式', exact: true })
       await methods.waitFor()
       assert.equal(await directory.getByRole('tab', { name: '测试方式' }).getAttribute('aria-selected'), 'true')
@@ -113,13 +177,14 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       await directory.waitFor()
       assert.equal(await directory.getByRole('tab').count(), 6, '原位查看后目录仍可直接选择')
       await directory.getByRole('tab', { name: '工具与框架', exact: true }).click()
-      await disclosure.click()
+      await body.locator('.erp-dev-test-source h3').waitFor()
       const tools = page.getByRole('table', { name: '工具与证据对照', exact: true })
       await tools.getByRole('cell', { name: 'Playwright、项目 Style L1' }).waitFor()
       assert.deepEqual(await tools.getByRole('columnheader').allTextContents(), ['验证用途', '工具与框架', '对应证据'])
       assert.equal(await tools.locator('tbody > tr').count(), 8)
       assert.equal(await tools.getByRole('button').count(), 0)
       await page.setViewportSize({ width: 390, height: 844 })
+      await waitForFiniteAnimations(page)
       await assertNoHorizontalOverflow(page, '工具与证据窄屏')
       await page.setViewportSize({ width: 1280, height: 720 })
       await docs.press('Enter')

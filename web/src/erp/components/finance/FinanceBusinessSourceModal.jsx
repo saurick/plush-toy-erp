@@ -1,5 +1,6 @@
 import React from 'react'
 import { Alert, Descriptions, Form, Input } from 'antd'
+import { PRODUCT_SKU_LABEL } from '../../utils/referenceSelectOptions.mjs'
 import { submitValidatedForm } from '../../utils/submitValidatedForm.mjs'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
@@ -88,7 +89,7 @@ function sourceSummaryItems(action, source = {}) {
     items.push(
       {
         key: 'product_sku',
-        label: '产品规格',
+        label: PRODUCT_SKU_LABEL,
         children: outsourcingFactProductSKUText(record),
       },
       {

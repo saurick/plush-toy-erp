@@ -181,6 +181,7 @@ export function buildCustomerConfigDeclarations(overview) {
         sourcePath,
         path,
         label: annotation?.label || guide?.label,
+        trace: guide?.trace,
         conditions,
         value: JSON.stringify(value),
         description: annotation?.description || guide?.description,

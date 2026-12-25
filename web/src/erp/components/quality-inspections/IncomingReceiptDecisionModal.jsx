@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Form, InputNumber, Radio, Typography } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import Select from '@/common/components/select/AppSelect'
@@ -18,6 +18,7 @@ import { DateInput } from '../business-list/BusinessDateInputs.jsx'
 import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
 import FieldWithUnitSuffix from '../business-list/FieldWithUnitSuffix.jsx'
 import { QUALITY_CONCESSION_HELP, QUALITY_RESULT_OPTIONS } from './qualityInspectionResultOptions.mjs'
+import BusinessLineFields from '../business-list/BusinessLineFields.jsx'
 import IncomingReceiptCheckRow from './IncomingReceiptCheckRow.jsx'
 import {
   initialReceiptDecisionChecks,
@@ -40,6 +41,14 @@ function renderDecisionFooter(rateToggle, canConfirm) {
   )
 }
 
+function checkProgress(items) {
+  const unchecked = items.filter((entry) => entry.result === 'NOT_CHECKED').length
+  const recorded = items.filter((entry) => !qualityCheckItemIssue(entry, 'PASS')).length
+  const incomplete = items.length - unchecked - recorded
+  const failed = items.filter((entry) => entry.result === 'FAIL').length
+  return { unchecked, recorded, incomplete, failed }
+}
+
 export default function IncomingReceiptDecisionModal({
   open, mode, inspection, receipt, item, material, lot, warehouse,
   saving, canUpload, canWithdraw, onCancel, onConfirm,
@@ -53,19 +62,14 @@ export default function IncomingReceiptDecisionModal({
     check_items: initialReceiptDecisionChecks(),
     inspected_at: currentBusinessDate(),
   }))
-  const items = Form.useWatch('check_items', form) ?? initialValues.check_items
-  const inspectedAt = Form.useWatch('inspected_at', form) || initialValues.inspected_at
+  const { unchecked, recorded, incomplete, failed } = Form.useWatch(
+    (draft) => draft.check_items && checkProgress(draft.check_items), form
+  ) ?? checkProgress(initialValues.check_items)
   const rate = Form.useWatch('defect_rate_selection', form)
   const [outcome, setOutcome] = useState(mode === 'reject' ? 'REJECT' : 'PASS')
-  const [editingIndex, setEditingIndex] = useState(null)
-  const [adjusting, setAdjusting] = useState(false)
-  const [showingRowNote, setShowingRowNote] = useState(false)
   const [focusField, setFocusField] = useState(null)
   const [issue, setIssue] = useState(null)
-  const [showSource, setShowSource] = useState(false)
-  const [showDate, setShowDate] = useState(false)
   const [showOtherRate, setShowOtherRate] = useState(false)
-  const [showDecisionNote, setShowDecisionNote] = useState(false)
   const [attachmentsBusy, setAttachmentsBusy] = useState(false)
   const updateAttachmentsBusy = useCallback(({ busy }) => setAttachmentsBusy(busy), [])
 
@@ -73,20 +77,14 @@ export default function IncomingReceiptDecisionModal({
     setOutcome(mode === 'reject' ? 'REJECT' : 'PASS')
     setIssue(null)
   }, [mode])
-  useEffect(() => {
+  // 字段挂载后立即定位，避免下一帧把已经切到「检查依据」的焦点抢回「检查项目」。
+  useLayoutEffect(() => {
     if (focusField === null) return
-    const frame = requestAnimationFrame(() => {
-      form.scrollToField(focusField, { focus: true, block: 'nearest' })
-      setFocusField(null)
-    })
-    return () => cancelAnimationFrame(frame)
+    form.scrollToField(focusField, { focus: true, block: 'nearest' })
+    setFocusField(null)
   }, [focusField, form])
 
   const quantity = incomingReceiptQuantityCheck(item, inspection.unit_name)
-  const unchecked = items.filter((entry) => entry.result === 'NOT_CHECKED').length
-  const recorded = items.filter((entry) => !qualityCheckItemIssue(entry, 'PASS')).length
-  const incomplete = items.length - unchecked - recorded
-  const failed = items.filter((entry) => entry.result === 'FAIL').length
   const exceptionRequired = quantity.mismatch || failed > 0
   const result = exceptionRequired && outcome === 'PASS' ? '' : outcome
   const exceptionPanel = exceptionRequired || outcome !== 'PASS'
@@ -103,9 +101,6 @@ export default function IncomingReceiptDecisionModal({
   ].filter(Boolean).join(' · ')
 
   function editRow(index, field) {
-    setEditingIndex(index)
-    setAdjusting(field === 'name' || field === 'requirement')
-    setShowingRowNote(field === 'note')
     if (!field) return
     setFocusField(['check_items', index, field])
   }
@@ -193,25 +188,13 @@ export default function IncomingReceiptDecisionModal({
                   {[receipt?.receipt_no || inspection.source_no || '采购入库单已关联', item?.source_line_no].filter(Boolean).join(' · ')}
                 </Typography.Text>
               </div>
-              <div className="erp-incoming-receipt-decision__actions">
-                <Button type="link" size="small" aria-expanded={showDate} disabled={disabled} onClick={() => setShowDate(!showDate)}>
-                  检验日期 {inspectedAt}
-                </Button>
-                <Button type="link" size="small" aria-expanded={showSource} disabled={disabled} onClick={() => setShowSource(!showSource)}>
-                  {showSource ? '收起来源' : '查看来源'}
-                </Button>
-              </div>
             </div>
-            {showSource ? (
-              <Typography.Text type="secondary">
-                {[material?.code, warehouse?.name, receipt?.supplier_name].filter(Boolean).join(' · ') || '目前没有可查看的来源资料'}
-              </Typography.Text>
-            ) : null}
-            {showDate ? (
-              <Form.Item name="inspected_at" label="检验日期">
-                <DateInput />
-              </Form.Item>
-            ) : null}
+            <Typography.Text type="secondary">
+              {[material?.code, warehouse?.name, receipt?.supplier_name].filter(Boolean).join(' · ') || '目前没有可查看的来源资料'}
+            </Typography.Text>
+            <Form.Item name="inspected_at" label="检验日期">
+              <DateInput />
+            </Form.Item>
           </section>
           <section aria-labelledby={titleId}>
             <div className="erp-incoming-receipt-decision__row erp-incoming-receipt-decision__check-header">
@@ -235,49 +218,31 @@ export default function IncomingReceiptDecisionModal({
                     >
                       添加检查项
                     </Button>
-                    {!exceptionPanel && !showDecisionNote ? (
-                      <Button type="link" disabled={disabled} onClick={() => setShowDecisionNote(true)}>
-                        添加判定备注
-                      </Button>
-                    ) : null}
                   </div>
-                  {fields.map(({ key, name: index }) => {
-                    const entry = items[index]
-                    if (!entry) return null
-                    return (
-                      <IncomingReceiptCheckRow
-                        key={key}
-                        index={index}
-                        item={entry}
-                        quantity={quantity}
-                        editing={editingIndex === index}
-                        adjusting={editingIndex === index && adjusting}
-                        showingNote={editingIndex === index && showingRowNote}
-                        issue={issue?.index === index ? issue : null}
-                        disabled={disabled}
-                        onEdit={() => editRow(editingIndex === index ? null : index,
-                            editingIndex !== index && !entry.name ? 'name' : undefined)}
-                        onAdjust={() => setAdjusting(!adjusting)}
-                        onShowNote={() => setShowingRowNote(true)}
-                        onChange={(field, value) => setItem(index, updateReceiptCheck(entry, field, value))}
-                        onFullCheck={() => {
+                  {fields.map(({ key, name: index }) => (
+                    <BusinessLineFields key={key} name="check_items" index={index}>
+                      {(entry) => (
+                        <IncomingReceiptCheckRow
+                          index={index}
+                          item={entry}
+                          quantity={quantity}
+                          issue={issue?.index === index ? issue : null}
+                          disabled={disabled}
+                          onChange={(field, value) => setItem(index, updateReceiptCheck(entry, field, value))}
+                          onFullCheck={() => {
                             const next = recordReceiptFullCheck(entry, quantity)
                             setItem(index, next)
-                            if (next.observation) editRow(null)
-                            else editRow(index, !next.name?.trim() ? 'name' : !next.requirement?.trim() ? 'requirement' : 'observation')
+                            if (!next.observation) editRow(index, !next.name?.trim() ? 'name' : !next.requirement?.trim() ? 'requirement' : 'observation')
                           }}
-                        onRemove={() => {
+                          onRemove={() => {
                             remove(index)
-                            setEditingIndex((current) => {
-                              if (current === index || current === null) return null
-                              return current > index ? current - 1 : current
-                            })
                             setIssue(null)
                             addButtonRef.current?.focus()
                           }}
-                      />
-                    )
-                  })}
+                        />
+                      )}
+                    </BusinessLineFields>
+                  ))}
                 </>
               )}
             </Form.List>
@@ -334,7 +299,7 @@ export default function IncomingReceiptDecisionModal({
               ) : null}
             </div>
           ) : null}
-          {result && (exceptionPanel || showDecisionNote) ? (
+          {result ? (
             <Form.Item
               key={result}
               name={['decision_notes', result]}

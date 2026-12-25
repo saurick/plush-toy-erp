@@ -1,11 +1,12 @@
 import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
-import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom, MERMAID_ZOOM, normalizeMermaidZoom } from '@/common/components/diagram/mermaidViewport.mjs'
+import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom, MERMAID_ZOOM, normalizeMermaidZoom, preferredDiagramDirection } from '@/common/components/diagram/mermaidViewport.mjs'
 import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagramCanvas.js'
+import { ConnectionSurface } from '@/common/components/diagram/DiagramConnections.jsx'
 import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
 
 const initialView = { mode: DEFAULT_DIAGRAM_ZOOM_MODE, zoom: 1 }
 
-export function WorkbenchDiagramCanvas({ ViewControls, title, layout, directionBreakpoint = 0, fixedLayoutReason, download = downloadDiagramCanvas, back, initialViewport, viewportRef, onMeasured, children }) {
+export function WorkbenchDiagramCanvas({ ViewControls, title, heading, layout, layoutSizes, directionBreakpoint = 0, fixedLayoutReason, download = downloadDiagramCanvas, back, initialViewport, viewportRef, onMeasured, children }) {
   const surface = useRef(null)
   const viewport = useRef(null)
   const sheet = useRef(null)
@@ -47,7 +48,7 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, layout, directionB
     observer.observe(drawing)
     measure()
     return () => observer.disconnect()
-  }, [])
+  }, [children])
 
   useLayoutEffect(() => {
     const position = pendingPosition.current
@@ -82,7 +83,12 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, layout, directionB
   const zoom = size && view.mode === DEFAULT_DIAGRAM_ZOOM_MODE ? fitNativeDiagramZoom(size)
     : size && view.mode === 'fit-width' ? fitNativeDiagramZoom({ ...size, viewportHeight: Infinity })
       : view.zoom
-  const automaticDirection = size && size.width < directionBreakpoint ? 'TB' : 'LR'
+  const automaticDirection = size && layoutSizes && size.viewportWidth < size.viewportHeight
+    ? preferredDiagramDirection({
+        LR: fitNativeDiagramZoom({ ...size, width: layoutSizes.LR.width, height: layoutSizes.LR.height }),
+        TB: fitNativeDiagramZoom({ ...size, width: layoutSizes.TB.width, height: layoutSizes.TB.height }),
+      }, { width: size.viewportWidth, height: size.viewportHeight })
+    : size && size.width < directionBreakpoint ? 'TB' : 'LR'
   const currentDirection = direction || automaticDirection
   const nextDirection = currentDirection === 'LR' ? 'TB' : 'LR'
   const readViewport = () => inlineViewport.current ?? { direction, view, left: viewport.current.scrollLeft, top: viewport.current.scrollTop }
@@ -123,6 +129,7 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, layout, directionB
   const tools = (
     <ViewControls
       label={title}
+      heading={heading}
       zoom={zoom}
       zoomMode={view.mode}
       minZoom={MERMAID_ZOOM.min}
@@ -151,30 +158,32 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, layout, directionB
       {back ? <div className="erp-dev-visualization__figure-toolbar">{back}{tools}</div> : tools}
       {exportFailed && <p role="alert">SVG 导出失败，请重试。</p>}
       {fullscreenError && <p role="alert">当前浏览器无法切换全屏。</p>}
-      {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- 画布可聚焦，便于使用键盘滚动。 */}
-      <div
-        ref={viewport}
-        className="erp-dev-visualization__figure-viewport erp-diagram-canvas"
-        role="region"
-        aria-label={`${title}画布`}
-        tabIndex={0}
-        data-panning={panning}
-        {...pointerHandlers}
-      >
+      <ConnectionSurface>
+        {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- 画布可聚焦，便于使用键盘滚动。 */}
         <div
-          className="erp-dev-visualization__figure-stage"
-          style={size ? {
-            '--erp-figure-width': `${size.width * zoom}px`,
-            '--erp-figure-height': `${size.height * zoom}px`,
-            '--erp-figure-zoom': zoom,
-          } : undefined}
+          ref={viewport}
+          className="erp-dev-visualization__figure-viewport erp-diagram-canvas"
+          role="region"
+          aria-label={`${title}画布`}
+          tabIndex={0}
+          data-panning={panning}
+          {...pointerHandlers}
         >
-          <div ref={sheet} className="erp-dev-visualization__figure-sheet">
-            {typeof children === 'function' ? children(currentDirection) : children}
+          <div
+            className="erp-dev-visualization__figure-stage"
+            style={size ? {
+              '--erp-figure-width': `${size.width * zoom}px`,
+              '--erp-figure-height': `${size.height * zoom}px`,
+              '--erp-figure-zoom': zoom,
+            } : undefined}
+          >
+            <div ref={sheet} className="erp-dev-visualization__figure-sheet">
+              {typeof children === 'function' ? children(currentDirection) : children}
+            </div>
           </div>
         </div>
-      </div>
-      {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
+        {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
+      </ConnectionSurface>
     </div>
   )
 }

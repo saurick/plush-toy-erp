@@ -131,7 +131,10 @@ export async function verifyBOMMaterialGroups(
   assert.equal(await first.locator('input[aria-label^="物料名称 "]').count(), 1)
   await first.getByLabel('部位 2', { exact: true }).fill('耳朵')
   await first.getByLabel('单位用量 2', { exact: true }).fill('0.025')
-  await first.getByLabel('损耗 % 2', { exact: true }).fill('5')
+  const loss = first.getByLabel('损耗 % 2', { exact: true })
+  await expectLocator(loss).toHaveValue('')
+  await loss.pressSequentially('5')
+  await expectLocator(loss).toHaveValue('5')
   const secondPart = first.getByLabel('部位 2', { exact: true })
   assert.equal(await modal.getByRole('button', { name: '粘贴', exact: true }).count(), 0)
   assert.equal(await dispatchPartsPaste(secondPart, '耳朵\t2\t0.025\t5\n尾巴\t1\t0.015\t0'), true)
@@ -140,6 +143,12 @@ export async function verifyBOMMaterialGroups(
   await clickBOMMaterialAction(first, '添加部位')
   await first.getByLabel('部位 3', { exact: true }).fill('尾巴')
   await first.getByLabel('单位用量 3', { exact: true }).fill('0.015')
+  const thirdLoss = first.getByLabel('损耗 % 3', { exact: true })
+  await thirdLoss.fill('12.5')
+  await thirdLoss.clear()
+  await thirdLoss.blur()
+  await expectLocator(thirdLoss).toHaveValue('')
+  await expectLocator(first.locator('tr[data-bom-part-index]').nth(2).locator('.erp-bom-number-cell')).toHaveText('15.18')
   const metrics = await modal.evaluate((node) => {
     const group = node.querySelector('.erp-bom-material-group')
     const scroller = group.closest('.erp-bom-parts-scroll')
@@ -263,6 +272,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
         deps.assert.equal(materialOne.length, 3)
         deps.assert.equal(materialOne[0].loss_rate, '0.1')
         deps.assert.equal(materialOne[1].loss_rate, '0.05')
+        deps.assert.equal(materialOne[2].loss_rate, '0')
         deps.assert.equal(materialOne[0].unit_id, materialOne[1].unit_id)
       },
     },
@@ -298,6 +308,15 @@ export function createBOMMaterialGroupsScenarios(deps) {
         await expectLocator(editor.locator('.erp-business-form-page__footer .erp-bom-stats')).toContainText('0 组')
         await addMaterial.click()
         await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '物料名称 1')
+        const lossHelp = editor.getByRole('button', { name: '查看损耗 %说明', exact: true })
+        await lossHelp.click()
+        await expectLocator(page.locator('.erp-business-inline-help-popover:visible')).toContainText('5% 填 5')
+        await editor.getByRole('heading', { name: '新建 BOM 草稿' }).click()
+        const loss = first.getByLabel('损耗 % 1', { exact: true })
+        await expectLocator(loss).toHaveValue('')
+        await loss.pressSequentially('0.25')
+        await expectLocator(loss).toHaveValue('0.25')
+        await loss.fill('0')
         for (let count = 2; count <= 3; count += 1) {
           await clickBOMMaterialAction(first, '添加部位')
           assert.equal(
@@ -315,6 +334,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
         await first.getByLabel('部位 1', { exact: true }).fill('头部')
         await clickBOMPartAction(parts
           .first(), '复制部位')
+        await expectLocator(first.getByLabel('损耗 % 2', { exact: true })).toHaveValue('0')
         assert.equal(await groups.count(), 1)
         assert.equal(
           await first.getByLabel('部位 2', { exact: true }).inputValue(),
@@ -698,6 +718,8 @@ export function createBOMMaterialGroupsScenarios(deps) {
         await expectLocator(unresolved.getByRole('button', { name: '收起第 2 行物料的部位' })).toHaveAttribute('aria-expanded', 'true')
         await unresolved.getByRole('button', { name: '收起第 2 行物料的部位' }).click()
         await expectLocator(parts.nth(1)).toBeHidden()
+        await expectLocator(parts.nth(0)).toBeVisible()
+        assert.equal(await parts.count(), 2, '折叠时保留全部部位字段')
         await unresolved.getByRole('button', { name: '展开第 2 行物料的部位' }).click()
         await expectLocator(parts.nth(1)).toBeVisible()
         assert.equal(

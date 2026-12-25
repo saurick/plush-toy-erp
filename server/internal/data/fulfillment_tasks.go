@@ -412,7 +412,7 @@ func syncProductionHandoffs(ctx context.Context, client *ent.Client, orderID, ac
 		case "CANCELLED":
 			execute, transfer, exception, completion = "withdrawn", "withdrawn", "withdrawn", "withdrawn"
 		}
-		if operation.OperationCode == biz.ProductionWIPOperationHandwork && (batch.Status == "WAITING_QUALITY" || batch.Status == "ACCEPTED" || batch.Status == "REJECTED") {
+		if operation.OperationCode == biz.ProductionWIPOperationHandwork && batch.Status == biz.ProductionWIPStatusAccepted {
 			receiptBatchIDs, err := productionReceiptReservationBatchIDs(ctx, client, batch)
 			if err != nil {
 				return err
@@ -445,16 +445,14 @@ func syncProductionHandoffs(ctx context.Context, client *ent.Client, orderID, ac
 			if allocated.LessThan(batch.Quantity) {
 				completion = "ready"
 			}
-			if batch.Status == biz.ProductionWIPStatusAccepted {
-				switch {
-				case availableToPack.IsPositive():
-					transfer = "ready"
-				case posted.LessThan(batch.Quantity):
-					transfer = "blocked"
-					transferReason = "暂无可安排包装的已入库数量，请先完成成品收仓；已安排的数量请在包装批次继续办理"
-				default:
-					transfer = "done"
-				}
+			switch {
+			case availableToPack.IsPositive():
+				transfer = "ready"
+			case posted.LessThan(batch.Quantity):
+				transfer = "blocked"
+				transferReason = "暂无可安排包装的已入库数量，请先完成成品收仓；已安排的数量请在包装批次继续办理"
+			default:
+				transfer = "done"
 			}
 		}
 

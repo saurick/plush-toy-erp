@@ -920,7 +920,7 @@ async function runMobileAuthScenario(
   assert.equal(
     metrics.navButtonCount,
     3,
-    `没有进度读取权限的账号应显示工作台、任务管理、我的: ${JSON.stringify(metrics)}`
+    `没有进度读取权限的账号应显示工作概览、任务管理、我的: ${JSON.stringify(metrics)}`
   )
   assert(
     metrics.shell.bottom <= metrics.viewport.height + 1,

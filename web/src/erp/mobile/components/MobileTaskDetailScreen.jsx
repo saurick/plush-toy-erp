@@ -290,7 +290,6 @@ export default function MobileTaskDetailScreen({
               <WorkflowTaskEventTrail
                 documentProfile={sourceReadable ? adminProfile : null}
                 records={taskEventRecords}
-                collapsible
                 className="mobile-detail-section workflow-task-info-card workflow-task-info-card--records"
                 approvalTask={approvalTask}
                 errorMessage="本任务处理记录加载失败，请刷新后重试。"

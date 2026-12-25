@@ -1,7 +1,12 @@
 /* 控件尺寸变体保持容器作用域；页面文件只分配布局与可用宽度。 */
-:where(#root, .ant-modal, .ant-drawer, .ant-popover, .ant-dropdown)
+:where(#root, .ant-modal, .app-panel, .ant-popover, .ant-dropdown)
   .ant-input-affix-wrapper > input {
   padding: 0;
+}
+
+:is([data-workbench-area="operations"], [data-workbench-list]) :is(.app-select.ant-select-single, .erp-anchored-control-trigger) {
+  min-height: var(--erp-control-height);
+  transition-property: color, background-color, border-color, box-shadow;
 }
 
 .erp-business-filter-control.ant-input-affix-wrapper,
@@ -49,7 +54,7 @@
 }
 
 :is(.erp-business-form, .erp-business-action-form) :where(.ant-input-textarea-affix-wrapper),
-:where(#root, .ant-modal, .ant-drawer) .erp-business-textarea.ant-input-textarea-affix-wrapper {
+:where(#root, .ant-modal, .app-panel) .erp-business-textarea.ant-input-textarea-affix-wrapper {
   --erp-textarea-border-block: 0px;
 
   height: auto;
@@ -58,7 +63,7 @@
 }
 
 :is(.erp-business-form, .erp-business-action-form) :where(textarea.ant-input),
-:where(#root, .ant-modal, .ant-drawer) :is(textarea.erp-business-textarea, .erp-business-textarea textarea) {
+:where(#root, .ant-modal, .app-panel) :is(textarea.erp-business-textarea, .erp-business-textarea textarea) {
   --erp-textarea-padding-block: max(0px, calc((var(--erp-control-height, var(--erp-form-control-height, 36px)) - 2px - 1lh) / 2));
   --erp-textarea-min-height: calc(var(--erp-textarea-rows, 2) * 1lh + var(--erp-textarea-padding-block) + var(--erp-textarea-padding-bottom, var(--erp-textarea-padding-block)) + var(--erp-textarea-border-block, 2px));
 
@@ -85,15 +90,13 @@
 }
 
 @media (max-width: 767px) {
-  :where(#root, .ant-modal, .ant-drawer, .ant-popover)
+  :where(#root, .ant-modal, .app-panel, .ant-popover)
     .ant-input-affix-wrapper:has(.ant-input-clear-icon) {
     padding-block: 0;
   }
 }
 
 @media (max-width: 620px) {
-  .erp-dev-operation-history-filter-field .ant-select,
-  .erp-dev-operation-history-filter-field .ant-select-selector,
   .erp-dev-operation-history-filter-field .ant-input-affix-wrapper {
     min-height: 44px;
   }
@@ -450,8 +453,8 @@ body :is(.ant-modal, .erp-task-action-drawer) .erp-business-form textarea.ant-in
   line-height: 1.45;
 }
 
-:is(#root, .ant-modal, .ant-drawer) .erp-business-textarea,
-:is(#root, .ant-modal, .ant-drawer) .erp-business-textarea :where(textarea) {
+:is(#root, .ant-modal, .app-panel) .erp-business-textarea,
+:is(#root, .ant-modal, .app-panel) .erp-business-textarea :where(textarea) {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   /* 自动高度应使用当前字号和尺寸，避免按动画中间值测量。 */
@@ -476,37 +479,37 @@ body
   min-height: 0;
 }
 
-:where(#root, .ant-modal, .ant-drawer, .ant-popover) .app-select--reference.ant-select-single {
+:where(#root, .ant-modal, .app-panel, .ant-popover) .app-select--reference.ant-select-single {
   --erp-control-height: max(var(--erp-form-control-height, 36px), var(--erp-touch-target, 0px));
 
   height: auto;
   min-height: var(--erp-control-height);
 }
 
-:where(#root, .ant-modal, .ant-drawer, .ant-popover) .app-select--reference.ant-select-single .ant-select-selector {
+:where(#root, .ant-modal, .app-panel, .ant-popover) .app-select--reference.ant-select-single .ant-select-selector {
   height: auto;
   min-height: var(--erp-control-height);
   padding-block: calc((var(--erp-control-height) - 2px - 1.4em) / 2);
 }
 
-:where(#root, .ant-modal, .ant-drawer, .ant-popover) .app-select--reference.ant-select-single
+:where(#root, .ant-modal, .app-panel, .ant-popover) .app-select--reference.ant-select-single
   :is(.ant-select-selection-item, .ant-select-selection-placeholder) {
   height: auto;
   line-height: 1.4;
 }
 
-:where(#root, .ant-modal, .ant-drawer, .ant-popover) .app-select--reference.ant-select-single
+:where(#root, .ant-modal, .app-panel, .ant-popover) .app-select--reference.ant-select-single
   :is(.ant-select-selector, .ant-select-selection-wrap)::after {
   line-height: 1.4;
 }
 
-:where(#root, .ant-modal, .ant-drawer, .ant-popover) .app-select--reference.ant-select-single
+:where(#root, .ant-modal, .app-panel, .ant-popover) .app-select--reference.ant-select-single
   :is(.ant-select-selection-search, .ant-select-selection-search-input) {
   height: calc(var(--erp-control-height) - 2px);
   line-height: calc(var(--erp-control-height) - 2px);
 }
 
-:where(#root, .ant-modal, .ant-drawer, .ant-popover) .app-select--reference.ant-select-single .ant-select-selection-search {
+:where(#root, .ant-modal, .app-panel, .ant-popover) .app-select--reference.ant-select-single .ant-select-selection-search {
   top: 50%;
   transform: translateY(-50%);
 }

@@ -111,7 +111,7 @@ export function createDevServerVerificationScenarios({
         const settled = () => page.waitForFunction(() => document.querySelector('.erp-dev-verification-evidence')?.getAttribute('aria-busy') === 'false')
         const refresh = async () => {
           state.hold()
-          await region.getByRole('button', { name: '重新核对服务器', exact: true }).click()
+          await page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '重新核对服务器', exact: true }).click()
           await region.getByText('核对中', { exact: true }).first().waitFor()
           state.release()
           await settled()
@@ -171,7 +171,7 @@ export function createDevServerVerificationScenarios({
           assert.equal(await checklist.getByRole('rowheader', { name: '质量门禁' }).count(), 0)
           assert.equal(state.qualityReads, 0)
           const beforeSecurity = state.qualityReads
-          await page.getByRole('main').getByRole('link', { name: '安全与恢复', exact: true }).click()
+          await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: '安全与恢复', exact: true }).click()
           await page.getByRole('heading', { name: '安全检查', exact: true }).waitFor()
           assert.equal(await region.count(), 0, '安全核验不重复渲染整套服务器证据')
           assert.equal(state.qualityReads, beforeSecurity)

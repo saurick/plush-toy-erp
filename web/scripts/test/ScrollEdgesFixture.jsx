@@ -1,6 +1,7 @@
 import React, { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Button, ConfigProvider, Drawer, Input, Modal, theme } from 'antd'
+import { Button, ConfigProvider, Input, Modal, theme } from 'antd'
+import AppPanel from '../../src/common/components/layout/AppPanel'
 import zhCN from 'antd/locale/zh_CN'
 import ScrollEdges from '../../src/common/components/scroll/ScrollEdges'
 import HorizontalScroll from '../../src/common/components/scroll/HorizontalScroll'
@@ -42,7 +43,7 @@ function Fixture() {
   const [active, setActive] = useState(true)
   const [wide, setWide] = useState(false)
   const [modal, setModal] = useState(false)
-  const [drawer, setDrawer] = useState(false)
+  const [panel, setPanel] = useState(false)
   return (
     <ConfigProvider
       locale={zhCN}
@@ -67,7 +68,7 @@ function Fixture() {
           <Button onClick={() => setActive(!active)}>开关滚动增强</Button>
           <Button onClick={() => setWide(!wide)}>切换内容宽度</Button>
           <Button onClick={() => setModal(true)}>打开弹窗</Button>
-          <Button onClick={() => setDrawer(true)}>打开抽屉</Button>
+          <Button onClick={() => setPanel(true)}>打开面板</Button>
         </div>
         <section id="fixture-table" style={{ width: 820, maxWidth: '100%' }}>
           <AppTable
@@ -127,9 +128,9 @@ function Fixture() {
           <div style={{ width: 1000, height: 800 }}>弹窗正文</div>
         </div>
       </Modal>
-      <Drawer open={drawer} title="滚动抽屉" onClose={() => setDrawer(false)}>
-        <div style={{ minHeight: 1600 }}>抽屉正文</div>
-      </Drawer>
+      <AppPanel open={panel} title="滚动面板" onClose={() => setPanel(false)}>
+        <div style={{ minHeight: 1600 }}>面板正文</div>
+      </AppPanel>
     </ConfigProvider>
   )
 }

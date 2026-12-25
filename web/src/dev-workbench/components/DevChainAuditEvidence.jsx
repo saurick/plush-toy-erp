@@ -1,11 +1,9 @@
 import React from 'react'
-import { Alert, Space, Tag, Typography } from 'antd'
+import { Alert, Tag, Typography } from 'antd'
+import { EvidenceButton } from './DevEvidenceReader.jsx'
 import Table from '@/common/components/table/AppTable'
-import { DEV_PAGINATION } from '../config/devPagination.mjs'
-import {
-  chainAuditArtifactURL,
-  CHAIN_AUDIT_STATES,
-} from '../config/devBusinessChainAudit.mjs'
+import { useWorkbenchPagination } from '@/dev-workbench/config/devPagination.mjs'
+import { CHAIN_AUDIT_STATES } from '../config/devBusinessChainAudit.mjs'
 
 const { Text } = Typography
 const text = (value) =>
@@ -20,14 +18,10 @@ export function ChainAuditState({ status, label }) {
   return <Tag color={state.color}>{label || state.label}</Tag>
 }
 
-export function ChainAuditEvidenceLink({ data, file, label = '下载证据' }) {
+export function ChainAuditEvidenceLink({ data, file, label = '查看凭据' }) {
   const entry = data.files.find((item) => item.path === file)
   if (!entry) return <Text type="secondary">{label}（未登记证据）</Text>
-  return (
-    <a href={chainAuditArtifactURL(data.batch, entry.path)} download>
-      {label}
-    </a>
-  )
+  return <EvidenceButton file={entry.path} label={label} />
 }
 
 export function ChainAuditEvidenceLinks({ data, items = [] }) {
@@ -109,17 +103,17 @@ export function ChainAuditFindings({ data }) {
   )
 }
 
-function ReportTable({ columns, rows, rowKey = 'name' }) {
+function ReportTable({ columns, rows, rowKey = 'name', scrollWidth = 760 }) {
+  const pagination = useWorkbenchPagination(rows.length)
+  if (!rows.length) return null
   return (
     <Table
       size="small"
       rowKey={rowKey}
       dataSource={rows}
       columns={columns}
-      pagination={
-        rows.length > 12 ? { ...DEV_PAGINATION, pageSize: 12 } : false
-      }
-      scroll={{ x: 760 }}
+      pagination={pagination}
+      scroll={{ x: scrollWidth }}
     />
   )
 }
@@ -127,10 +121,11 @@ function ReportTable({ columns, rows, rowKey = 'name' }) {
 export default function DevChainAuditEvidence({ data }) {
   const { report } = data
   const { metrics } = report
-  const pdfFile = (name) =>
-    data.files.find(
-      (file) => file.path === name || file.path.endsWith(`/${name}`)
-    )?.path
+  const pdfFile = (name) => {
+    if (data.files.some((file) => file.path === name)) return name
+    const matches = data.files.filter((file) => file.path.endsWith(`/${name}`))
+    return matches.length === 1 ? matches[0].path : null
+  }
   const screenshotColumn = {
     title: '证据',
     key: 'evidence',
@@ -140,15 +135,27 @@ export default function DevChainAuditEvidence({ data }) {
         <ChainAuditEvidenceLink
           data={data}
           file={row.screenshot}
-          label="下载截图"
+          label="查看截图"
         />
       ) : (
         '未记录截图'
       ),
   }
+  const goRecorded = metrics.goTopLevel?.pass != null || metrics.goTopLevel?.skip != null
+  const postgresRecorded = metrics.criticalPostgresRequiredFamilies != null || Boolean(metrics.criticalPostgresVerdict)
+  const browserRecorded = metrics.officialBrowser?.targetPassedCount != null || metrics.officialBrowser?.targetFailedCount != null
+  const missing = [
+    !goRecorded && 'Go 顶层测试',
+    !postgresRecorded && 'PostgreSQL 专项',
+    !report.createEdit.length && '创建与编辑',
+    !report.mobileActions.length && '移动协同',
+    !report.pages.length && '页面补验',
+    !report.pdfValidation.templates.length && 'PDF 核验',
+  ].filter(Boolean)
   const sections = [
     {
       key: 'create',
+      visible: Boolean(report.createEdit.length),
       label: `创建与编辑 · ${report.createEdit.length} 项`,
       children: (
         <ReportTable
@@ -172,6 +179,7 @@ export default function DevChainAuditEvidence({ data }) {
     },
     {
       key: 'mobile',
+      visible: Boolean(report.mobileActions.length),
       label: `移动协同 · ${report.mobileActions.length} 次实际交互`,
       children: (
         <ReportTable
@@ -199,14 +207,13 @@ export default function DevChainAuditEvidence({ data }) {
     },
     {
       key: 'pages',
+      visible: Boolean(report.pages.length || browserRecorded),
       label: `页面补验 · ${report.pages.length} 页`,
       children: (
         <>
-          <Alert
-            type="warning"
-            showIcon
-            message={`原浏览器回执：${text(metrics.officialBrowser?.targetPassedCount)} 通过 / ${text(metrics.officialBrowser?.targetFailedCount)} 失败；下面的独立页面补验保留自己的范围。`}
-          />
+          {browserRecorded ? (
+            <Text type="secondary">原浏览器回执：{text(metrics.officialBrowser.targetPassedCount)} 通过 / {text(metrics.officialBrowser.targetFailedCount)} 失败。页面补验单独统计。</Text>
+          ) : null}
           <ReportTable
             rows={report.pages}
             rowKey="key"
@@ -229,35 +236,31 @@ export default function DevChainAuditEvidence({ data }) {
     },
     {
       key: 'database',
+      visible: goRecorded || postgresRecorded,
       label: '数据库与自动化回执',
       children: (
-        <>
-          <dl className="erp-dev-chain-audit__details">
-            <dt>Go 顶层测试</dt>
-            <dd>
-              {text(metrics.goTopLevel?.pass)} 通过 /{' '}
-              {text(metrics.goTopLevel?.skip)} 跳过
-            </dd>
-            <dt>真实 PostgreSQL</dt>
-            <dd>
-              {text(metrics.criticalPostgresRequiredFamilies)} 个必跑族 ·{' '}
-              <ChainAuditState status={metrics.criticalPostgresVerdict} />
-            </dd>
-          </dl>
-          <p>
-            统计口径独立，不能相加为测试总数；细项与跳过原因查看原始日志和回执。
-          </p>
-          <ChainAuditEvidenceLinks
-            data={data}
-            items={report.evidence.filter((item) =>
-              /PostgreSQL|Go|RPC|协同任务|事实读回/u.test(item.label)
-            )}
-          />
-        </>
+        <dl className="erp-dev-chain-audit__details">
+          {goRecorded ? (
+            <>
+              <dt>Go 顶层测试</dt>
+              <dd>{text(metrics.goTopLevel.pass)} 通过 / {text(metrics.goTopLevel.skip)} 跳过</dd>
+            </>
+          ) : null}
+          {postgresRecorded ? (
+            <>
+              <dt>真实 PostgreSQL</dt>
+              <dd>
+                {metrics.criticalPostgresRequiredFamilies != null ? `${metrics.criticalPostgresRequiredFamilies} 个必跑族 · ` : null}
+                <ChainAuditState status={metrics.criticalPostgresVerdict} />
+              </dd>
+            </>
+          ) : null}
+        </dl>
       ),
     },
     {
       key: 'print',
+      visible: Boolean(report.printing.templates.length || report.pdfValidation.templates.length),
       label: `打印与 PDF · ${report.printing.templates.length} 个模板`,
       children: (
         <>
@@ -275,7 +278,7 @@ export default function DevChainAuditEvidence({ data }) {
                   <ChainAuditEvidenceLink
                     data={data}
                     file={pdfFile(file) || file}
-                    label="下载 PDF"
+                    label="查看 PDF"
                   />
                 ),
               },
@@ -299,43 +302,40 @@ export default function DevChainAuditEvidence({ data }) {
   ]
   return (
     <div className="erp-dev-chain-audit__stack">
-      <Space wrap>
-        {[
-          ['report.html', '下载网页版报告'],
-          ['report.md', '下载 Markdown 报告'],
-          ['report.json', '下载 JSON 回执'],
-        ].map(([file, label]) => (
-          <ChainAuditEvidenceLink
-            key={file}
-            data={data}
-            file={file}
-            label={label}
-          />
-        ))}
-        {data.files
-          .filter((file) => file.path.endsWith('.zip'))
-          .map((file) => (
-            <ChainAuditEvidenceLink
-              key={file.path}
-              data={data}
-              file={file.path}
-              label="下载完整证据包"
-            />
-          ))}
-      </Space>
-      <Text type="secondary">
-        完整 HTML 报告随证据包解压后打开，保留其中的相对证据链接。
-      </Text>
-      {sections.map(({ key, label, children }) => (
+      <section className="erp-dev-reading-section">
+        <h3>执行结果</h3>
+        <p>{report.verdict}</p>
+        <ReportTable
+          rows={report.chains.flatMap((chain) => chain.steps.map((step) => ({
+            ...step, chain: chain.label, id: `${chain.key}:${step.key}`,
+          })))}
+          rowKey="id"
+          scrollWidth="100%"
+          columns={[
+            {
+              title: '链路与环节',
+              dataIndex: 'label',
+              width: '36%',
+              render: (label, row) => <><Text type="secondary">{row.chain}</Text><div>{label}</div></>,
+            },
+            { title: '实际读回', dataIndex: 'observed', render: text },
+            { title: '结果', dataIndex: 'status', width: 86, render: (status) => <ChainAuditState status={status} /> },
+          ]}
+        />
+      </section>
+      {missing.length ? <Text type="secondary">本批未记录：{missing.join('、')}</Text> : null}
+      {sections.filter(({ visible }) => visible !== false).map(({ key, label, children }) => (
         <section key={key} className="erp-dev-reading-section">
           <h3>{label}</h3>
           {children}
         </section>
       ))}
-      <section className="erp-dev-chain-audit__section">
-        <h2>主要执行回执</h2>
-        <ChainAuditEvidenceLinks data={data} items={report.evidence} />
-      </section>
+      {report.evidence.length ? (
+        <section className="erp-dev-chain-audit__section">
+          <h2>主要执行回执</h2>
+          <ChainAuditEvidenceLinks data={data} items={report.evidence} />
+        </section>
+      ) : null}
     </div>
   )
 }

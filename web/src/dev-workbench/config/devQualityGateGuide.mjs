@@ -156,7 +156,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       TARGET: {
         label: '同名与受影响检查',
         trigger: '路径匹配定向规则。',
-        checks: ['相关 Node / Go 测试', '共享合同与生成物检查', '项目 SKILL.md 另测工作台路线，核对分支、回接与正常终点', '协作 MCP 隔离安装并核对固定版本，依赖或查看器变化时补浏览器检查'],
+        checks: ['相关 Node / Go 测试', '共享合同与生成物检查', '项目 SKILL.md 另测控制台路线，核对分支、回接与正常终点', '协作 MCP 隔离安装并核对固定版本，依赖或查看器变化时补浏览器检查'],
         result: '对应路径的定向证据。',
         failure: '局部通过只覆盖已执行范围。',
         more: '',
@@ -200,7 +200,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       SCOPE: {
         label: '核对提交范围',
         trigger: '项目 commit-scope 入口与 Hook 前后。',
-        checks: ['完整 HEAD、index、授权范围与暂缓项', '关联需求时核对工作台最新确认决定，只附决定摘要', '整文件用精确路径，混合改动用 --patch，由项目提交入口统一暂存', 'Hook 前后检查范围未被改变'],
+        checks: ['完整 HEAD、index、授权范围与暂缓项', '关联需求时核对控制台最新确认决定，只附决定摘要', '整文件用精确路径，混合改动用 --patch，由项目提交入口统一暂存', 'Hook 前后检查范围未被改变'],
         result: '同一已审查候选进入提交。',
         failure: '范围漂移、混入其他暂存内容时阻断。',
         more: '',
@@ -231,6 +231,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         trigger: '仅检查当前暂存文件命中的分支。',
         checks: [
           'Web 代码检查：ESLint，零警告',
+          '图形：按暂存快照核对绘图入口、交叉、重合与标签遮挡',
           'Shell：shfmt + ShellCheck',
           'Go：go vet + golangci-lint',
           'YAML：yamllint；DEV 页面：治理合同',
@@ -317,7 +318,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: [
           '范围、DB guard、提交历史与密钥',
           '受影响 fast Node 与改动 / 同名 Web 测试',
-          '命中条件时补 DEV、CI 等固定合同',
+          '命中条件时补图形静态检查、DEV、CI 等固定合同',
         ],
         result: '短检查通过后才签回执。',
         failure:
@@ -633,7 +634,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       DOC: {
         label: '文档检查',
         trigger: '仅文档计划。',
-        checks: ['文档边界、链接与图示合同', '对应文档 CI Gate'],
+        checks: ['文档边界、链接与图示合同', '含图文档运行 Chromium 几何回归', '对应文档 CI Gate'],
         result: '本次文档质量证据。',
         failure: '不冒充 Web、Go 或数据库完整检查。',
         more: '',
@@ -842,7 +843,7 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
     steps: [
       '空暂存清单直接返回；非空先检查 diff',
       '核对必需文件、迁移、错误码和密钥；RPC 合同按路径触发',
-      '按暂存路径选择 Web、Shell、Go、YAML 与 DEV 页面检查',
+      '按暂存路径选择 Web、图形、Shell、Go、YAML 与 DEV 页面检查',
       '命中手机长列表时，从同一快照运行浏览器场景',
       '退出时清理本次导出的快照',
     ],
@@ -980,9 +981,5 @@ export const QUALITY_GATE_RULE_VIEWS = Object.freeze([
   {
     value: 'flows',
     label: '执行流程',
-  },
-  {
-    value: 'review',
-    label: '评审原则',
   },
 ])

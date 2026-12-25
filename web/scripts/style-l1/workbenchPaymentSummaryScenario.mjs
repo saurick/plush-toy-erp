@@ -88,7 +88,7 @@ export function workbenchPaymentSummaryScenario(session) {
       })
     },
     verify: async (page) => {
-      const region = page.getByRole('region', { name: '工作台汇总' })
+      const region = page.getByRole('region', { name: '工作概览汇总' })
       const filters = region.locator('.erp-payment-summary-filters')
       const scope = (dateText) => filters.getByText(dateText ? `${dateText} · 仅已入账` : '仅已入账', { exact: true })
       const amount = (currency, direction) => region.getByRole('button', { name: new RegExp(`^查看 ${currency} ${direction}明细`, 'u') })
@@ -349,7 +349,7 @@ export function workbenchPaymentSummaryScenario(session) {
       await expect(page.locator('html')).toHaveAttribute('data-erp-theme', 'dark')
       await page.getByRole('button', { name: '分栏', exact: true }).click()
       const leftPane = page.locator('.erp-split-pane--left')
-      await expect(leftPane.getByRole('region', { name: '工作台汇总' })).toBeVisible()
+      await expect(leftPane.getByRole('region', { name: '工作概览汇总' })).toBeVisible()
       const outside = page.locator('.erp-split-pane--right').getByText('两栏分别编辑和保存。', { exact: true })
       await outside.click()
       await openPeriod()

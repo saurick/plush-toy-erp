@@ -98,7 +98,7 @@ export async function findAvailableDevAuxPort(
 
   for (let offset = startOffset; offset <= endOffset; offset += 1) {
     const port = resolveDevAuxPort(devPorts, offset);
-    // 临时验证不能先占用尚未启动的 ERP 和独立工作台。
+    // 临时验证不能先占用尚未启动的 ERP 和独立控制台。
     if (port === devPorts.web || offset === workbenchPortOffset) continue;
     if (await isPortAvailable(port)) return port;
   }

@@ -108,8 +108,8 @@ export function createBOMPreparationScenarios(deps) {
         if (mode === 'unlinked-product') {
           const source = engineering.locator('.erp-sales-order-engineering-form')
           const product = source.getByLabel('工程产品', { exact: true })
-          const sku = source.getByLabel('规格（选填）', { exact: true })
-          const bom = source.getByLabel('工程 BOM', { exact: true })
+          const sku = source.getByLabel('产品规格（SKU） · 选填', { exact: true })
+          const bom = source.getByLabel('物料清单（BOM）', { exact: true })
           const control = (input) => input.locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]')
           for (const input of [sku, bom]) {
             await expectLocator(input).toBeDisabled()
@@ -134,7 +134,7 @@ export function createBOMPreparationScenarios(deps) {
         deps.assert.equal(await engineering.getByRole('button', { name: '返回办理', exact: true }).count(), 0)
         deps.assert.equal(await engineering.getByRole('button', { name: '返回工程资料', exact: true }).count(), 0)
         if (mode === 'multiple') {
-          const choose = engineering.locator('.erp-sales-order-engineering-form').getByLabel('工程 BOM', { exact: true })
+          const choose = engineering.locator('.erp-sales-order-engineering-form').getByLabel('物料清单（BOM）', { exact: true })
           await choose.click()
           await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: 'V3（草稿）' }).click()
         }
@@ -167,7 +167,7 @@ export function createBOMPreparationScenarios(deps) {
           deps.assert.equal(writes.filter((call) => call.method === 'save_sales_order_engineering').length, 0, 'saving a BOM does not silently save order source changes')
           if (mode === 'create') {
             await chooseWorkspaceEditor(page, 'engineering')
-            const selection = engineering.locator('.erp-sales-order-engineering-form').getByLabel('工程 BOM', { exact: true })
+            const selection = engineering.locator('.erp-sales-order-engineering-form').getByLabel('物料清单（BOM）', { exact: true })
             await engineering.getByRole('button', { name: '保存工程资料', exact: true }).click()
             await page.locator('.ant-message-error').waitFor()
             deps.assert.equal(await selection.isVisible(), true, 'failed engineering save preserves the source form')

@@ -533,7 +533,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
     'production_to_inventory',
     '生产执行、成品入库与包装',
     'primary',
-    '发布时生成首工序待执行根批和 PMC 排程任务，物料齐套按需查询。未开工且无依赖的计划可以调整后重查。裁片、车缝、手工按工艺路线办理。手工完成后，收仓和质检可分别办理。余料按原领料退仓。验收后的按量返工、整批不合格处置分别追踪。',
+    '发布时生成首工序待执行根批和 PMC 排程任务，物料齐套按需查询。未开工且无依赖的计划可以调整后重查。裁片、车缝、手工按工艺路线办理。手工完成后先质检，放行后才能登记和确认成品入库。余料按原领料退仓。验收后的按量返工、整批不合格处置分别追踪。',
     [
       chainNode(
         'released_production_order',
@@ -686,8 +686,10 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         factBoundary: 'production_material_issue_and_inventory',
         sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
       }),
-      chainEdge('wip_batch', 'production_completion', '手工完成后登记并过账入库', 'posts_fact', {
-        connectionRule: 'parallel',
+      chainEdge('wip_batch', 'production_completion', '质检放行后登记并过账入库', 'posts_fact', {
+        connectionRule: 'sequence',
+        condition: '限质量已放行的手工批次。登记及确认入库均复核本批状态，待检或拒收时禁止办理。',
+        readingLabel: '质量放行后',
         action: 'ProductionFactUsecase.CreateProductionCompletionFromOrder / PostProductionFact',
         factBoundary: 'production_fact',
         sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
@@ -738,8 +740,8 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
       }),
       chainEdge('wip_batch', 'finished_quality', '按工艺路线完成成品检验', 'requires', {
-        connectionRule: 'parallel',
-        condition: '手工完工即可送检，收仓可以先办或后办。按批依次核对成品检验、针检、抽检及订单要求的客户验货。不合格转整批异常处置。',
+        connectionRule: 'sequence',
+        condition: '手工完工后先送检，放行后才能收仓。按批依次核对成品检验、抽检及订单要求的客户验货。不合格转整批异常处置。',
         action: 'InventoryUsecase.PassQualityInspection',
         factBoundary: 'quality_inspection_fact',
         sourceRefs: ['server/internal/data/production_wip_quality_inspection_repo_test.go'],

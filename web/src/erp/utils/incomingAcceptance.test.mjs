@@ -90,7 +90,7 @@ test('checks start unchecked and allow custom names, sampling and explicit exclu
     validateIncomingChecks(
       [
         ...items,
-        { name: '针检', result: 'NOT_APPLICABLE', note: '本批次为布料' },
+        { name: '拉链开合', result: 'NOT_APPLICABLE', note: '本批次为布料' },
       ],
       'PASS'
     ),

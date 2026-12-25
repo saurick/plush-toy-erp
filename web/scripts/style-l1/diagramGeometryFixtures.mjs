@@ -31,6 +31,8 @@ export async function renderBatch(items) {
       root.render(React.createElement(DiagramPresentationContext.Provider, { value: 'workbench' }, diagrams))
     })
     await document.fonts.ready
+    // 与原生画布巡检一致，先等图例分栏完成，再等视口观察器按新栏宽完成取景。
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     return [...host.children].map((element) => ({
       ...readDrawing(element, element.dataset.geometryCase),

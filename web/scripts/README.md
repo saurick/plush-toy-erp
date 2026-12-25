@@ -46,7 +46,7 @@ node ../scripts/qa/run-test-gate.mjs --kind node --label web-test-runner -- node
 ```bash
 cd "$(git rev-parse --show-toplevel)/web"
 pnpm style:l1
-STYLE_L1_SCENARIOS=business-menu-groups-desktop pnpm style:l1
+STYLE_L1_SCENARIOS=sales-workbook-delivery pnpm style:l1
 node scripts/realLoginSmokeShared.mjs --print-input-template
 node scripts/realLoginSmokeShared.mjs --preflight-report output/real-login-smoke-shared/preflight.json
 node scripts/mobileAuthLoginRouteSmoke.mjs --print-input-template
@@ -76,9 +76,25 @@ pnpm preview:yoyoosun
 
 默认读取 `config/dev-ports.env` 的专属 style 端口 `6175`；如需显式设置 `STYLE_L1_PORT=<port>`，只能使用该 style 端口或本项目 `15200-15299` 辅助区间，脚本会把实际端口同步给 Vite 和 HMR。
 
+### 浏览器版本与交付复验
+
+日常回归和 CI 使用项目锁定的 Chromium。首次安装或升级后，在 `web/` 执行 `pnpm install --frozen-lockfile` 和 `pnpm exec playwright install --only-shell chromium`。如需 `HEADED=1`，安装 Chromium 时去掉 `--only-shell`。
+
+重要页面交付前，选择受影响的场景，先跑默认浏览器，再用本机已安装的稳定版 Google Chrome 跑同一组。以下示例在 `web/` 串行执行，两个浏览器均默认无头运行。
+
+```bash
+scenarios=sales-workbook-delivery,business-toolbar-composition-purchase
+STYLE_L1_SCENARIOS="$scenarios" pnpm style:l1
+STYLE_L1_BROWSER=chrome STYLE_L1_SCENARIOS="$scenarios" pnpm style:l1
+```
+
+Chromium、系统 Chrome 和 WebKit 的默认报告分别写入 `output/playwright/` 下的 `style-l1/`、`style-l1-chrome/` 和 `style-l1-webkit/`。Chrome 缺失会启动失败，CI 拒绝本机 Chrome 选项。兼容性复验不能替代固定版本门禁。
+
+[诊断记录](/__dev/quality-gates?view=run)按浏览器分别读取 Chromium 与 Chrome 默认目录最近的 `scenario-results.json`。逐项记录场景名、`browser`、`browserVersion`、`playwrightVersion`、计划场景数 `selectedCount`、记录时间 `recordedAt` 和结果。两份报告可以来自不同批次，比较前核对场景与代码版本。自定义输出目录按批次隔离，不进入此处统计。
+
 ### 宽度、压力与移动导航
 
-`STYLE_L1_BROWSER=chromium|webkit` 选择浏览器引擎，默认 `chromium`，结果 JSON 标记实际引擎。宽度不超过 600px 的场景默认启用移动设备和触摸模拟，可由场景显式覆盖。WebKit 首次运行前执行 `pnpm exec playwright install webkit`；剪贴板场景使用既有受控探针，不能据此确认 iPhone 系统剪贴板权限。
+宽度不超过 600px 的场景默认启用移动设备和触摸模拟，可由场景显式覆盖。WebKit 首次运行或升级后执行 `pnpm exec playwright install webkit`，用 `STYLE_L1_BROWSER=webkit` 复验。剪贴板场景使用既有受控探针，不能据此确认 iPhone 系统剪贴板权限。
 
 `business-split-performance` 用每栏 50 条模拟材料，按正常和互换顺序记录拖动中的宽度变化帧数、帧间隔、松手前后宽度与列表请求次数。`pointerLayoutP95Ms` 从浏览器收到当帧最后一次指针移动计到面板尺寸变化通知，不含后续绘制和显示时间。比较时先核对两栏能否连续跟随指针、停止后是否跳变，再看主线程耗时。开发环境单次采样只能用于定位问题，不能代表实际显示刷新率。
 
@@ -94,7 +110,7 @@ pnpm preview:yoyoosun
 
 受管前端脚本的默认辅助端口按用途分开：共享真实登录 `15210`、采购合同 `15211`、委外合同 `15212`、采购入库 E2E `15213`、移动认证 `15220`、试用浏览器 `15230`、移动 Workflow `15240`，CI Browser 三条隔离 lane 使用 `15250`、`15251`、`15252`。
 
-`start:workbench` 默认使用 `15202`。`start:yoyoosun` 默认使用 `15200`，可用 `--port` 指定辅助块内其他固定端口。`preview:yoyoosun` 从 `15200` 起探测并跳过工作台端口，最多到 `15299`。受管监听端口由统一配置核对。
+`start:workbench` 默认使用 `15202`。`start:yoyoosun` 默认使用 `15200`，可用 `--port` 指定辅助块内其他固定端口。`preview:yoyoosun` 从 `15200` 起探测并跳过控制台端口，最多到 `15299`。受管监听端口由统一配置核对。
 
 ## 写入和输出边界
 
@@ -142,9 +158,9 @@ Workflow 计划还核对老板阻塞 / 完成 / 退回、跨角色催办、reaso
 
   它保留 HMR，不构建生产包，不调用 `customer_config.validate / publish / activate / rollback`，不写数据库。
 
-  同 key `builtin_rbac_fallback` 只允许进入带警示的 DEV 桌面预览壳，不升级为 active customer runtime；工作台 / 任务看板不发出 Workflow RPC，客户业务数据页和岗位任务端仍 fail closed。静态包通过不代表后端 active revision 已就绪。
+  同 key `builtin_rbac_fallback` 只允许进入带警示的 DEV 桌面预览壳，不升级为 active customer runtime；工作概览 / 任务看板不发出 Workflow RPC，客户业务数据页和岗位任务端仍 fail closed。静态包通过不代表后端 active revision 已就绪。
 - 两个 yoyoosun 入口的 `--print-plan` 都会按计划端口输出 `verify customer config` 和 `verify customer asset` 两条 `curl` 命令；客户开发入口的计划端口固定，静态预览入口会探测可用端口。验证通过只证明当前前端端口注入了 yoyoosun 静态配置和资产，不证明后端 active revision、真实 RBAC、真实登录或 release evidence 已完成。
-- `audit:yoyoosun-entry` 默认只读检查 `15200`、`15201`、`15203`、`15204`，跳过独立工作台，汇总每个端口的监听进程 cwd / 命令、`/customer-config.js` 分类、yoyoosun favicon content-type 和 `8300/healthz`。
+- `audit:yoyoosun-entry` 默认只读检查 `15200`、`15201`、`15203`、`15204`，跳过独立控制台，汇总每个端口的监听进程 cwd / 命令、`/customer-config.js` 分类、yoyoosun favicon content-type 和 `8300/healthz`。
 
   它不启动服务、不登录、不调用 JSON-RPC、不读取密码或 token、不写报告、不写数据库；使用 `pnpm --silent audit:yoyoosun-entry -- --json` 可输出机器可读的本地诊断结果，仍不证明后端 active revision、真实 RBAC、真实登录或 release evidence。
 
@@ -165,43 +181,61 @@ Workflow 计划还核对老板阻塞 / 完成 / 退回、跨角色催办、reaso
 
 ## Style L1 场景组织
 
-`style-l1/scenarios.mjs` 只组合场景工厂和共享输入。登录、客户权限、工作台、移动任务、权限中心、打印和业务表单分别位于同目录对应的 `*Scenarios.mjs`。物料明细、色卡和作业指导书编辑各有独立的 `*InteractionScenario.mjs`，按命名交互步骤调用断言，每个场景使用自己的页面和 PDF 请求记录。
+`style-l1/scenarios.mjs` 只组合场景工厂和共享输入。登录、客户权限、控制台、移动任务、权限中心、打印和业务表单分别位于同目录对应的 `*Scenarios.mjs`。物料明细、色卡和作业指导书编辑各有独立的 `*InteractionScenario.mjs`，按命名交互步骤调用断言，每个场景使用自己的页面和 PDF 请求记录。
 
-`dev-workbench-switches-1024/1200/1280/1920` 从工作台路由目录检查主、次级页签、搜索提交与清除、筛选和恢复；逐帧记录控件挂载、选中状态和几何位置，报告写入 `workbench-switches-<width>.json`。运行与发布接口使用现有只读浏览器夹具，不触发迁移、造数或发布。
+`dev-workbench-switches-1024/1200/1280/1920` 从控制台路由目录检查主、次级页签、搜索提交与清除、筛选和恢复；逐帧记录控件挂载、选中状态和几何位置，报告写入 `workbench-switches-<width>.json`。运行与发布接口使用现有只读浏览器夹具，不触发迁移、造数或发布。
 
 场景名称、顺序与请求计数的生命周期保持独立；通过 `STYLE_L1_SCENARIOS` 选择受影响场景，完整运行遵循 QA 的高成本授权规则。
 
-### 共享组件与独立工作台
+### 共享组件与独立控制台
+
+[组件引用检查](test/componentConsumers.test.mjs)从 Web 根目录的 HTML 入口追踪源码导入、转导出和字面量动态导入，检查没有入口可达的 JSX 文件，以及没有调用的导出组件函数。同文件复用计入使用，命名空间和动态导入按整个模块保留。测试文件不作入口。可达只说明代码有引用，实际使用页面及权限仍要单独核对。
+
+[扫描实现](componentUsage.mjs)由检查和[控制台构建插件](../vite.component-usage.mjs)共用。开发时按需生成，源码变化后刷新样例页读取最新结果。独立控制台随构建固化，ERP 生产构建不加载扫描插件。位置按引入处记录，转导出追到使用方，同文件复用没有外部调用时保留一处定位。检查无法还原运行时拼接的路径或判断页面权限。浏览器场景 `dev-ui-shared-control-ownership` 核对状态筛选、变体、引用去重、查找、焦点和空结果。
 
 仓储历史回归在延迟列表响应的夹具下，等待目标查询响应、实际行和关联名称显示，再连续五轮后退、前进与刷新，并输出 `inventory-history-refresh.json`。SPA 历史切换不能以文档此前的 `networkidle` 状态作为新视图完成的证据；旧文档卸载期间才发起的 fetch 即使已被捕获，WebKit 仍可能通过自动化通道报告访问控制错误。场景继续保留所有 `pageerror`、控制台错误和失败请求的检查。
 
-`business-toolbar-composition-purchase|sales|history` 核对业务工具栏、已提交查询、工具菜单及 1920 / 1366 / 820 / 390px 布局。具备内容分类的页面另核对切换、导航持续挂载和查询恢复。`business-toolbar-form-entry` 检查仓储整页编辑隐藏父工具栏、返回后恢复原分类条；`business-toolbar-dynamic-options-growth` 以 30 个模拟仓库验证可搜索名单不会增加内容分类。它们与仓储分类、分栏、工作台对照、表头吸顶和历史刷新场景分别在 WebKit 与 Chromium 执行；职责说明只在交互设计中表达，不进入业务工具栏。模拟规模只证明对应界面与查询合同，不代表生产容量或业务验收。
+`business-toolbar-composition-purchase|sales|history` 核对业务工具栏、已提交查询、工具菜单及 1920 / 1366 / 820 / 390px 布局。具备内容分类的页面另核对切换、导航持续挂载和查询恢复。`business-toolbar-form-entry` 检查仓储整页编辑隐藏父工具栏、返回后恢复原分类条；`business-toolbar-dynamic-options-growth` 以 30 个模拟仓库验证可搜索名单不会增加内容分类。它们与仓储分类、分栏、控制台对照、表头吸顶和历史刷新场景分别在 WebKit 与 Chromium 执行；职责说明只在交互设计中表达，不进入业务工具栏。模拟规模只证明对应界面与查询合同，不代表生产容量或业务验收。
 
-`dev-ui-toolbar-composition`、`dev-ui-toolbar-category-growth`、`dev-ui-toolbar-data-growth` 对工作台真实组件组合样例做浅色桌面回归，分别在 Chromium / WebKit 核对四业务往返、未提交搜索、筛选 / 分页 / 选择、职责标注开关、真实详情和列设置、本地 Excel、假设分类与 30 项数据名单，以及 1920 / 1366px 下的工具栏边界。业务请求从初始导航起记录并要求为零；高权限与任务上下文隔离另由 `DevUIBusinessToolbarExample.test.mjs` 守住，不以该样例代替业务页面权限或事实写入验收。
+`dev-ui-toolbar-composition`、`dev-ui-toolbar-category-growth`、`dev-ui-toolbar-data-growth` 对控制台真实组件组合样例做浅色桌面回归，分别在 Chromium / WebKit 核对四业务往返、未提交搜索、筛选 / 分页 / 选择、职责标注开关、真实详情和列设置、本地 Excel、假设分类与 30 项数据名单，以及 1920 / 1366px 下的工具栏边界。业务请求从初始导航起记录并要求为零；高权限与任务上下文隔离另由 `DevUIBusinessToolbarExample.test.mjs` 守住，不以该样例代替业务页面权限或事实写入验收。
 
-页面分区复验在仓库根运行 `STYLE_L1_SCENARIOS=page-layout-boundaries pnpm --dir web style:l1`。默认检查 8 个代表入口，按 1440 和 1024 像素宽度核对布局。本机诊断检查当前结论与历史默认收起，`dev-testing-gitlab-entry-desktop-light` 核对顶栏外链。结果文件 `page-layout-boundaries.json` 记录分区底色、实际间距、共用底色和横向溢出。主线 CI 按变更计划选取页面，保留原有固定场景。选中工作台入口时，[菜单布局检查](style-l1/pageLayoutWorkbench.mjs)还会遍历 `DEV_WORKSPACE_TOOLS` 的一级视图，核对浅色 1440 和暗色 1024，结果写入 `workbench-layouts.json`。目录与阅读栏视为一个正文区，设计规范阅读页可省略操作区。[尺寸检查](style-l1/pageLayoutMetrics.mjs)跟随分区巡检，使用根节点的设计变量比对内外边距、面板与标准控件尺寸。默认本地场景包含[密度与弹层检查](style-l1/pageLayoutDensity.mjs)，`layout-density.json` 记录两类表格的行高和留白、详情弹窗、抽屉、分栏及专项耗时。用 `STYLE_L1_LAYOUT_DENSITY=0` 单独复现普通页面的选测范围。CI 按[变更选页规则](../../scripts/qa/lib/page-layout-plan.mjs)设置该值，完整回执必须与计划一致。
+页面分区复验在仓库根运行 `STYLE_L1_SCENARIOS=page-layout-boundaries pnpm --dir web style:l1`。默认检查 8 个代表入口，按 1440 和 1024 像素宽度核对布局。诊断记录检查当前状态与历史表直接可见，`dev-testing-gitlab-entry-desktop-light` 核对顶栏外链。结果文件 `page-layout-boundaries.json` 记录分区底色、实际间距、共用底色和横向溢出。主线 CI 按变更计划选取页面，保留原有固定场景。选中控制台入口时，[菜单布局检查](style-l1/pageLayoutWorkbench.mjs)还会遍历 `DEV_WORKSPACE_TOOLS` 的一级和二级视图及客户配置核对页签，核对浅色 1440 和暗色 1024，结果写入 `workbench-layouts.json`。目录与阅读栏视为一个正文区。高保真与正式页面共用[分区测量](style-l1/pageLayoutAreas.mjs)，只允许无整页操作的阅读状态或无操作空态省略操作区。`layout-area-guards.json` 记录共用白底、缺少分区、查询错位等反例的实测结果。[尺寸检查](style-l1/pageLayoutMetrics.mjs)跟随分区巡检，使用根节点的设计变量比对内外边距、面板与标准控件尺寸。报告中的 `metrics.insets` 列出表格外框、操作栏、标题、查询和分页相对卡片内边界的左右留白。`metrics.tables` 逐表记录表头和数据行抽测的单元格数、分页数量。`table-spacing-guards.json` 记录[独立反例与合法空态](style-l1/pageLayoutTables.mjs)的检查结果。客户配置的字段表和声明表须在各自页签单独测量查询栏、行和适用的分页，`dev-customer-config-declarations` 另验搜索空态与窄屏重排。默认本地场景包含[密度与弹层检查](style-l1/pageLayoutDensity.mjs)，`layout-density.json` 记录两类表格的行高和留白、详情弹窗、停靠右栏、分栏及专项耗时。用 `STYLE_L1_LAYOUT_DENSITY=0` 单独复现普通页面的选测范围。CI 按[变更选页规则](../../scripts/qa/lib/page-layout-plan.mjs)设置该值，完整回执必须与计划一致。
 
-完整 ERP 桌面菜单明暗检查按需运行 `STYLE_L1_SCENARIOS=global-surfaces-light,global-surfaces-dark pnpm --dir web style:l1`。工作台入口和操作位置使用 `dev-workbench-action-placement-desktop-light` 单独复验。
+[按钮留白检查](style-l1/buttonSpacingAssertions.mjs)随页面分区巡检，覆盖桌面 ERP 和控制台页头、操作区、正文中的普通文字按钮。普通和小号按钮左右各 12px，大号各 16px。检查同时读取 CSS 内边距，并从边框内沿量到图标和文字，实际留白允许 1px 误差。固定宽度、最小宽度或网格拉伸导致的额外空白都会报错。纯图标、行内链接、无框文字操作、整行按钮和日期输入框按各自用途检查。窄屏收纳动作保留最小留白与防裁切检查。
+
+`metrics.buttons` 只记录左右实测值。采购订单必须测到筛选按钮。「规则与事实」各页签不提供跨视图定义搜索、跨对象筛选按钮或视图导出菜单。`button-spacing-guards.json` 记录正常、最小宽度撑开和内边距不足的样例。用 `STYLE_L1_SCENARIOS=dev-business-relations-desktop pnpm --dir web style:l1` 复验审批流程与业务事实的直达范围、逐项移除和查看全部定义。
+
+完整 ERP 桌面菜单明暗检查按需运行 `STYLE_L1_SCENARIOS=global-surfaces-light,global-surfaces-dark pnpm --dir web style:l1`。控制台入口和操作位置使用 `dev-workbench-action-placement-desktop-light` 单独复验。
 
 CI 浏览器主路径包含 `dev-diagram-geometry`。本地定向复验用 `STYLE_L1_SCENARIOS=dev-diagram-geometry pnpm --dir web style:l1`（仓库根目录）。结果目录中的 `diagram-geometry.json` 逐图记录图源和方向、连线与标签数量、仅主线空视图和失败位置。带取景的图形在 `fit` 中记录可见内容四边留白、中心偏差和实测元素数。校验独立读取浏览器中的图元、卡片、线和文字。Mermaid 全量挂载，链路与项目关系图同时验证排布数据和渲染结果。浏览器场景结束时仍可见的「适应全图」画布也要复核，缺少测量入口、越界或任一轴偏移超过 1 CSS 像素即失败。业务交接图在 1920、1024 和 390 像素窗口下按可见内容检查整图与主行，单侧关系和仅有异常回接的链路也要覆盖。
 
-静态图例和审批泳道在 1920、1024、760、390 像素窗口下实测。按这四个窗口的实际可用宽度挂载各链路全部岗位泳道动作组，覆盖分支、翻页及校验情形。图例核对 SVG 图元和目录单元格，泳道核对岗位栏以外的动作区、输入输出文字、箭头和审批路径。仅主线为空的组合须同时验证数据、渲染结果及对应完整图。
+[绘图入口检查](style-l1/diagramGeometrySources.mjs)按调用位置核对前端共享图形查看器、核对图、拓扑组件及控制台内联 SVG。新增调用须关联真实浏览器场景，同时在相应图源清单接入生成器或在专用场景实测。场景登记不代表已经执行。定向静态检查在仓库根运行 `node scripts/qa/run-test-gate.mjs --kind node --label focused -- node --test --test-reporter=tap web/scripts/style-l1/diagramGeometry.test.mjs`。
+
+固定拓扑从页面使用的节点顺序和关系生成横竖两套路径，静态检查交叉、重叠、穿节点和穿标签。浏览器读取实际可见线条、节点和文字，坐标还原到画布单位，失败记录给出关系和冲突对象。交付核对、验证路径分别检查 1920、1024 和 390 像素的两种方向。基础设施图按场景检查 1920 和 1024 像素的两种方向。直线、斜线和二次、三次曲线统一检查显示笔画。未登记的绘图入口、无法解析的指令、可见交叉或重合、标签和按钮压住节点均阻断。报告的 `separated` 统计切开笔画的关系数，`controls` 记录独立测量的文字和控件数。固定拓扑不得借用断口。
+
+静态图例和审批泳道在 1920、1024、760、390 像素窗口下实测。按这四个窗口的实际可用宽度挂载各链路全部岗位泳道动作组，覆盖分支和翻页。图例核对 SVG 图元和目录单元格，泳道核对岗位栏以外的动作区、输入输出文字、箭头和审批路径。仅主线为空的组合须同时验证数据、渲染结果及对应完整图。
 
 `style-l1/diagramInventory.mjs` 收集文档、目录、执行指引和业务图源，按任务目录枚举岗位和业务范围的横竖两向职责图。各岗位真实页面在 1920、1024、760 像素窗口下测量首屏，节点标题缩放后分别至少为 15、12、12 CSS 像素。图形须横向展开并完整可见，六项及以上须分列，逐项核对图标、业务范围和连线数。结果的 `reading` 字段记录尺寸、列数与字号。`diagramNativeInventory.mjs` 枚举链路图、项目关系图、架构与数据图。场景路线、连线图例、网络与存储拓扑和各链上下游交接连线直接读取页面。增加新的动态生成器时，在相应清单复用实际生成函数。只读数据演示、用户当前草稿与临时筛选按具体入口另验。
 
 图形连线变更按[关系图验收](../../docs/design/可视化表达规范.md#workbench-relation-proof)核对。`dev-ui-component-directory-search` 检查往返分轨，`dev-flow-explorer-scenes` 检查生产主线，`dev-flow-explorer-production-routing` 检查复查路径。三项均读取横竖两向的 SVG 几何。`dev-mermaid-business-interaction` 检查工程用料审批的主线共轴、独立退回与四个标签的可见间距。`dev-mermaid-state-rule-coverage` 和 `dev-mermaid-definition-coverage` 同步检查业务图的可见路径。
 
-`task-side-panel` 核对任务列表与办理分栏，采集 60 步调宽、换宽前后的草稿和焦点。`dev-side-panel` 核对全局搜索、键盘调宽与关闭恢复。双工作区用 `business-split-task-drawer-recovery-light` 和 `business-split-overlays-light` 核对局部关闭、跨栏隔离和反复开关。
+`task-side-panel` 核对任务列表与办理分栏，采集 60 步调宽、换宽前后的草稿和焦点。`dev-side-panel` 在文档和工程用料审批状态图上核对全局搜索分栏。打开、拖动和取消时检查来源页、工具栏、图形、表格外框及右栏的实际宽度，缩窄再放宽后检查输入、选中内容与关闭回焦。`dev-flow-explorer-scenes` 同时核对关联查阅时原画布随左栏重排，返回后恢复原尺寸和位置。双工作区用 `business-split-task-drawer-recovery-light` 和 `business-split-overlays-light` 核对局部关闭、跨栏隔离和反复开关。
 
-`dev-ui-split-divider` 核对分栏组件名及中文搜索、三个样例的实际调宽、取消与复位、窄屏切换和明暗主题下的用法标注。
+`dev-ui-split-divider` 分别核对可拖动分栏、固定分栏、列表与详情、页头分栏的搜索、组件名、用法要求及明暗主题下的逐项标注。另测拖动取消与复位、固定分栏换行、关闭详情后重新定位、两页独立查询与清空。
 
-`dev-ui-component-directory-search` 核对组件样例默认进入目录、中文用途直达样例或规则，以及返回时的关键词、位置和焦点。`dev-ui-shared-component-catalog` 核对组件目录中的样例链接、真实消费者名称和核对任务、规范文档读取及查询返回恢复；目录与控件说明按工作台规范保留上下文，不附加业务快捷跳转。`dev-ui-shared-consumer-entry` 通过 `getBusinessPagePresentation` 取得采购正式路由，独立验证新建页的来源选择与取消，不依赖设计目录中的业务链接，也不提交业务数据。共享明细表、补充资料、联系人及行操作的依赖精确登记到样例闭包，并覆盖非法导入、业务 I/O 与存储注入。
+`dev-ui-simulation-modes` 从组件目录搜索「状态模拟」，逐项核对模式入口、状态选择栏、播放适用范围、切回基础样例、重置与零业务请求。`dev-ui-control-simulation` 覆盖四个业务页签、保存与查询、跨页选料、表格刷新失败恢复、审批意见和回执、播放与重置、窄屏深色和零业务请求。用 `devControlSimulation.test.mjs` 复验迟到结果和模拟数据边界。
 
-`dev-project-handbooks` 核对工作台三册的目录、书名搜索和章节书签。`business-page-help-all-pages-desktop-light` 与 `business-page-help-mobile-dark` 核对业务页就地说明。`project-manuals.mjs --check` 核对业务手册生成正文。
+[样例文字索引](controlSearchLabels.mjs)复用组件引用扫描的语法树，读取静态字段、按钮、操作文字与样例登记。运行时文案在对应样例的用途和别名中补充。`dev-ui-attachment-upload` 从目录检索进入上传演示，核对八种模拟状态、规则定位、文件选择、进度播放与定格、失败重试、待确认核对、只读、重置及零业务请求。
 
-独立工作台的 `test:workbench` 同时执行 `dev-ui-toolbar-composition`，核对固定构建制品中的按需加载、四业务组合、详情、列设置和本地下载；普通 Vite 验证与制品浏览器证据分别保留。
+`dev-ui-component-directory-search` 核对组件样例默认进入目录、中文用途直达样例或规则，以及返回时的关键词、位置和焦点。`dev-ui-shared-component-catalog` 核对组件目录中的样例链接、真实消费者名称和核对任务、规范文档读取及查询返回恢复；目录与控件说明按控制台规范保留上下文，不附加业务快捷跳转。`dev-ui-shared-consumer-entry` 通过 `getBusinessPagePresentation` 取得采购正式路由，独立验证新建页的来源选择与取消，不依赖设计目录中的业务链接，也不提交业务数据。共享明细表、补充资料、联系人及行操作的依赖精确登记到样例闭包，并覆盖非法导入、业务 I/O 与存储注入。
+
+`dev-project-handbooks` 核对控制台三册的目录、书名搜索和章节书签。`business-page-help-all-pages-desktop-light` 与 `business-page-help-mobile-dark` 核对业务页就地说明。`project-manuals.mjs --check` 核对业务手册生成正文。
+
+独立控制台的 `test:workbench` 同时执行 `dev-ui-toolbar-composition`，核对固定构建制品中的按需加载、四业务组合、详情、列设置和本地下载；普通 Vite 验证与制品浏览器证据分别保留。
 
 ### 业务列表、打印与帮助目录
+
+`bom-workbook-usage` 用 301 张 BOM 核对一次筛选快照请求、明细顺序、引用资料及 Excel 内容，禁止按版本回读。
 
 `sales-workbook-delivery` 核对销售明细、交付对账及本单出货各只调用一次销售导出，拒绝逐单回读，校验预览就绪、分批出货与下载内容。
 
@@ -217,7 +251,7 @@ STYLE_L1_SCENARIOS=transfer-purchase,transfer-outsourcing,transfer-production,tr
 STYLE_L1_SCENARIOS=master-workbook-create,sales-workbook-delivery,sales-workbook-read-only,bom-workbook-usage pnpm --dir web style:l1
 ```
 
-默认第 1 页切换库存视图时，每次操作只发起一次列表查询；`warehouse-inventory-pagination-view-reset` 另用 51 条批次核对第 2 页保持可用，切换到库存变动记录后按第 1 页读取。
+默认第 1 页切换库存视图时，每次操作只发起一次列表查询；`warehouse-inventory-pagination-view-reset` 另用 51 条批次核对第 2 页保持可用，切换到「库存变动记录（库存流水）」后按第 1 页读取。
 
 `businessFormalScenarios.mjs` 组合主数据、订单、库存、生产、出货及附件恢复的领域场景；共享断言位于 `businessFormalAssertions.mjs`。跨业务页的 `businessCorePagesScenarios.mjs` 按固定顺序调用各领域的 `businessCore*Checks.mjs`，请求记录与局部夹具归对应检查持有，保留场景名称、顺序、分页及权限断言。
 
@@ -277,7 +311,7 @@ pnpm install
 pnpm start
 ```
 
-本地端口由仓库根目录 `config/dev-ports.env` 管理。`DEV_AUX_PORT_START` 同时指定 ERP 站点和 100 个端口区间的起点，偏移 2 留给独立工作台。自动分配跳过这两个固定端口。主入口把 `http://localhost:15200` 规范到 `http://127.0.0.1:15200`。
+本地端口由仓库根目录 `config/dev-ports.env` 管理。`DEV_AUX_PORT_START` 同时指定 ERP 站点和 100 个端口区间的起点，偏移 2 留给独立控制台。自动分配跳过这两个固定端口。主入口把 `http://localhost:15200` 规范到 `http://127.0.0.1:15200`。
 
 本机覆盖使用 `config/dev-ports.local.env`，完整提供 `DEV_HTTP_PORT`、`DEV_STYLE_PORT` 和 `DEV_AUX_PORT_START`。原有文件或终端若单独指定了 `DEV_WEB_PORT`，先移除该项。只想验证另一端口时使用 `pnpm start:isolated`。
 
@@ -285,10 +319,10 @@ pnpm start
 | --- | --- | --- |
 | 启动 ERP | `pnpm start` 或 `pnpm start:yoyoosun` | 人工终端默认固定使用 15200。先预检，再复用同工作区、后端、客户配置、参数、开发服务代码及恢复状态相同的实例。只替换确认属于本工作区的过期 ERP Vite 实例。 |
 | 显式重启 ERP | `pnpm restart` | 默认使用 15200。指定辅助端口用 `pnpm restart -- --port 15201`。先预检并核对进程归属，重启只执行一次。 |
-| 启动独立工作台 | 在 `server/` 执行 `make workbench` | 默认 15202，用独立 Vite 实例加载工作台，和专用库日志显示在同一终端。 |
+| 启动独立控制台 | 在 `server/` 执行 `make workbench` | 默认 15202，用独立 Vite 实例加载控制台，和专用库日志显示在同一终端。 |
 | 停止前端 | `pnpm stop`、`pnpm stop:yoyoosun` | 指定辅助端口可用 `pnpm start:yoyoosun --stop --port 15201`。只核对进程归属，数据库故障时也可停前端。后端由自己的入口管理。[服务端入口](../../server/README.md#快速开始) |
 
-实例摘要覆盖 `web/dev-server`、Vite 启动入口与迁移服务加载的共享脚本。文档、页面及测试的变化不影响实例复用，页面和文档继续热更新。竞争失败时只允许复用同配置胜出的实例。
+实例摘要覆盖 `web/dev-server`、Vite 启动入口、`web/pnpm-lock.yaml` 与迁移服务加载的共享脚本。依赖或补丁变化后，在 `web/` 执行 `pnpm install --frozen-lockfile` 和 `pnpm start`，核对日常端口已载入新版依赖。文档、页面及测试的变化不影响实例复用，页面和文档继续热更新。竞争失败时只允许复用同配置胜出的实例。
 
 启动先检查客户公开配置，再核对数据库和后端状态。预检未通过时，空闲端口仍提供恢复页。若原端口有正常业务实例或无法确认实例模式，启动和重启都保留原进程，可用 `pnpm start:isolated` 查看恢复页。进程核对有超时，连续核对监听 PID、工作目录、Vite 命令和启动时间。macOS 用系统端口表定位，Linux 用 `lsof`。只向已确认的本工作区 Vite 发送 `SIGTERM`。归属不明、现场变化或端口仍占用时停止。
 
@@ -306,11 +340,11 @@ ERP 开发入口在每次迁移准备、执行或后端重启请求前，都会�
 
 ### 辅助端口与 HMR
 
-Codex 会话通过 `CODEX_THREAD_ID` / `CODEX_CI` 自动选择辅助端口；人工临时验证可用 `pnpm start:isolated`。自动选择范围是 `15201-15299`，会跳过独立工作台的 `15202`。终端输出实际 URL，HMR 与监听端口同步，耗尽时阻断。
+Codex 会话通过 `CODEX_THREAD_ID` / `CODEX_CI` 自动选择辅助端口；人工临时验证可用 `pnpm start:isolated`。自动选择范围是 `15201-15299`，会跳过独立控制台的 `15202`。终端输出实际 URL，HMR 与监听端口同步，耗尽时阻断。
 
 启动器直接管理 Vite 子进程，通过信号和 IPC 在中断、终端关闭或启动器被强制结束后释放其监听端口；不会清理其他会话的服务。直接运行 Vite 时也会按 Codex 环境选择并固定辅助端口，生命周期由调用方管理。
 
-指定端口可用 `pnpm start --port 15201`，启动器按 `--port`、`ERP_VITE_PORT`、`PORT` 的顺序选择，并在启动或停止前检查范围和工作台保留端口。启动器把结果传给 Vite。直接修改 Vite CLI 的 `--port` 造成监听与配置不一致时会被拒绝。`API_ORIGIN` 仍可显式覆盖，否则代理从同一清单的 HTTP `8300` 推导。
+指定端口可用 `pnpm start --port 15201`，启动器按 `--port`、`ERP_VITE_PORT`、`PORT` 的顺序选择，并在启动或停止前检查范围和控制台保留端口。启动器把结果传给 Vite。直接修改 Vite CLI 的 `--port` 造成监听与配置不一致时会被拒绝。`API_ORIGIN` 仍可显式覆盖，否则代理从同一清单的 HTTP `8300` 推导。
 
 HMR 默认跟随浏览器加载页面模块的协议、主机和端口，因此从服务器 IP、域名或转发端口访问时无需单独配置；端口转发或反向代理须同时转发 WebSocket upgrade。需要显式覆盖时可设置 `ERP_VITE_HMR_HOST` 和 `ERP_VITE_HMR_CLIENT_PORT`；显式客户端端口仍须与 `ERP_VITE_PORT` 一致。开发启动器只固定监听端口，不自动注入 HMR 地址。
 
@@ -334,7 +368,7 @@ Windows / WSL 保留已有 Chrome、Edge、Brave 的受管复用方式：仅检�
 
 预检只读，不会 apply migration。本地预检最多等待 15 秒。存在待迁移项、检查失败或超时时，保留原有业务进程。在空闲端口启动的恢复实例保留业务地址并显示服务不可用提示，业务组件和 `/rpc`、`/templates` 保持关闭。
 
-受限模式保留工作台全部页面路由，侧栏菜单与深链正常切换，文档、设计等本地资料仍可查阅。固定恢复 API、只读实例摘要与同源 GET `/__dev/api/runtime-status` 保持可用，需求变更 API 继续经工作台访问控制读写专用数据库。其余 DEV API 保持阻断，相关页面按实际读取结果提示不可用。等待页每次检查结束后等待 3 秒再读取状态，并发读取共用同一检查。健康恢复后重新通过完整启动检查和同目标 health / ready，才能自动继续打开原业务页面。
+受限模式保留控制台全部页面路由，侧栏菜单与深链正常切换，文档、设计等本地资料仍可查阅。固定恢复 API、只读实例摘要与同源 GET `/__dev/api/runtime-status` 保持可用，需求变更 API 继续经控制台访问控制读写专用数据库。其余 DEV API 保持阻断，相关页面按实际读取结果提示不可用。等待页每次检查结束后等待 3 秒再读取状态，并发读取共用同一检查。健康恢复后重新通过完整启动检查和同目标 health / ready，才能自动继续打开原业务页面。
 
 恢复操作仍须显式执行，不自动迁移、启动后端或重放业务请求。仅做不登录、不调 RPC 的前端布局调试时，可显式使用 `pnpm start:frontend-only`；该模式会标记为降级、非绿色证据，不能用来验证登录或业务页。
 
@@ -342,13 +376,13 @@ Windows / WSL 保留已有 Chrome、Edge、Brave 的受管复用方式：仅检�
 
 ### 后端切换与 GitLab 只读凭据
 
-普通业务页和开发工作台均从当前工作区加载，Vite 提供热更新；固定运行制品不会截获开发页面。后端代码通过 `make dev_restart` 按需构建并生效；无编译输入变化时复用制品，数据库迁移仍须“检查并准备 → 确认执行”。辅助端口只隔离前端监听，不产生第二个日常数据库。预检或构建失败时保留已有后端，但不会将其标成最新工作区代码。
+普通业务页和研发控制台均从当前工作区加载，Vite 提供热更新；固定运行制品不会截获开发页面。后端代码通过 `make dev_restart` 按需构建并生效；无编译输入变化时复用制品，数据库迁移仍须“检查并准备 → 确认执行”。辅助端口只隔离前端监听，不产生第二个日常数据库。预检或构建失败时保留已有后端，但不会将其标成最新工作区代码。
 
 `pnpm start` 和客户热更新入口在数据库预检通过、登记的本地 HTTP 后端确实未监听时，自动执行一次 `make run ARGS=--source=frontend`，复用后端构建、运行身份和业务验证链路，并记录启动来源；通过完整预检后才开放电脑版和手机版。此构建阶段独立于 15 秒只读预检，最多等待 10 分钟并在终端显示进度。
 
 后端启动链路在共享锁内和构建后再次检查监听状态，保留并核对期间出现的后端；已运行后端不会因前端启动而重启。构建失败、启动后复验失败、预检超时和待迁移状态保留恢复页，不自动重试。停止命令、`--frontend-only`、外部或非登记 `API_ORIGIN` 不会启动共享后端。
 
-开发工作台读取 GitLab CI、不可变版本目录与流水线耗时证据时，使用独立的 `PLUSH_GITLAB_READ_TOKEN`。`pnpm start` 与 `pnpm start:yoyoosun` 共用凭据加载逻辑。macOS 未显式提供时读取固定钥匙串 service `plush-toy-erp.gitlab-read-api`，account 为当前登录用户名。
+研发控制台读取 GitLab CI、不可变版本目录与流水线耗时证据时，使用独立的 `PLUSH_GITLAB_READ_TOKEN`。`pnpm start` 与 `pnpm start:yoyoosun` 共用凭据加载逻辑。macOS 未显式提供时读取固定钥匙串 service `plush-toy-erp.gitlab-read-api`，account 为当前登录用户名。
 
 Linux 读取当前服务用户的 `~/.config/plush-toy-erp/dev-gitlab-read-token`，也可用 `PLUSH_GITLAB_READ_TOKEN_FILE` 指定受控绝对路径；文件须属于当前用户、为普通文件、权限为 `0600` 或 `0400`，不得使用软链接。
 
@@ -370,7 +404,7 @@ pnpm preview:yoyoosun --print-plan
 pnpm preview:yoyoosun
 ```
 
-默认从 `15200` 起探测可用端口并跳过工作台的 `15202`，实际地址以终端输出的 `url=http://localhost:<port>/erp` 为准。如需指定起始端口或后端地址：
+默认从 `15200` 起探测可用端口并跳过控制台的 `15202`，实际地址以终端输出的 `url=http://localhost:<port>/erp` 为准。如需指定起始端口或后端地址：
 
 ```bash
 PORT=15203 API_ORIGIN=http://127.0.0.1:8300 pnpm preview:yoyoosun
@@ -382,7 +416,7 @@ PORT=15203 API_ORIGIN=http://127.0.0.1:8300 pnpm preview:yoyoosun
 
 如果本机已经开了多个前端端口，先跑只读端口审计。
 
-它默认检查 ERP 端口与附近的验证端口，跳过独立工作台。检查范围包括监听进程、`/customer-config.js`、yoyoosun favicon 和 `8300/healthz`，用于区分 Product Core dev、yoyoosun dev / preview、遗留占用或其他项目；不启动服务、不登录、不调用 JSON-RPC、不读取密码或 token、不写数据库。
+它默认检查 ERP 端口与附近的验证端口，跳过独立控制台。检查范围包括监听进程、`/customer-config.js`、yoyoosun favicon 和 `8300/healthz`，用于区分 Product Core dev、yoyoosun dev / preview、遗留占用或其他项目；不启动服务、不登录、不调用 JSON-RPC、不读取密码或 token、不写数据库。
 
 需要保存当前端口归属证据时，可追加 `--report output/yoyoosun-local-entry-audit/current.json` 写本地 no-write 报告；该报告不得写进 `deployments/**/evidence/**`：
 
@@ -420,7 +454,7 @@ pnpm start:yoyoosun
 
 [客户配置](/__dev/customer-config?customer=yoyoosun)只查工作区声明、样本报告和发布交接记录。「流程与策略」可凭当前 ERP 会话核对生效配置。
 
-后端若只返回同 key 的 `builtin_rbac_fallback`，DEV 桌面端会进入带警示的本地预览壳，避免把成功登录误报成工作台故障；该 fallback 不视为 active revision，工作台 / 任务看板只做零 Workflow RPC 的能力审阅，客户业务数据页和岗位任务端仍 fail closed。
+后端若只返回同 key 的 `builtin_rbac_fallback`，DEV 桌面端会进入带警示的本地预览壳，避免把成功登录误报成工作概览故障；该 fallback 不视为 active revision，工作概览 / 任务看板只做零 Workflow RPC 的能力审阅，客户业务数据页和岗位任务端仍 fail closed。
 
 页面 / 动作 / 字段是否按永绅 active revision 收窄，仍取决于本地后端 `8300` 当前数据库里的 `customer_config.get_effective_session`；静态包检查通过不等于 active revision 已就绪。
 

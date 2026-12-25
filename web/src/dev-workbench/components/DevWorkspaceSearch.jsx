@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from 'antd'
-import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import SearchInput, { SEARCH_ICON } from '@/common/components/SearchInput'
 
 const SearchResults = lazy(() => import('./DevWorkspaceSearchResults.jsx'))
@@ -15,7 +15,7 @@ export default function DevWorkspaceSearch() {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const buttonRef = useRef(null)
-  const drawerField = useRef(null)
+  const searchField = useRef(null)
   const opener = useRef(null)
   const openSearch = (trigger) => {
     opener.current = { trigger, opened: false }
@@ -34,7 +34,7 @@ export default function DevWorkspaceSearch() {
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
   useLayoutEffect(() => {
-    // The Drawer can unmount before afterOpenChange when its entrance is interrupted.
+    // 搜索入口可能在面板首次挂载之前就已关闭。
     const opening = opener.current
     if (!open && opening && !opening.opened) restoreSearchOpener(opener, opening)
   }, [open])
@@ -48,7 +48,7 @@ export default function DevWorkspaceSearch() {
         icon={SEARCH_ICON}
         onClick={() => openSearch(buttonRef.current)}
       />
-      <AppDrawer
+      <AppPanel
         sidePanel={{ purpose: 'global-search' }}
         title="全局搜索"
         open={open}
@@ -59,17 +59,17 @@ export default function DevWorkspaceSearch() {
           const opening = opener.current
           if (visible && opening) {
             opening.opened = true
-            drawerField.current?.focus({ preventScroll: true })
+            searchField.current?.focus({ preventScroll: true })
           } else if (!visible) {
             queueMicrotask(() => restoreSearchOpener(opener, opening))
           }
         }}
       >
-        <SearchInput ref={drawerField} value={query} onFilter={setQuery} allowClear aria-label="搜索工作台" placeholder="查找事项、图形、工具、单据或岗位" maxLength={128} />
-        <Suspense fallback={<p role="status">正在读取工作台目录…</p>}>
+        <SearchInput ref={searchField} value={query} onFilter={setQuery} allowClear aria-label="搜索控制台" placeholder="查找事项、图形、工具、单据或岗位" maxLength={128} />
+        <Suspense fallback={<p role="status">正在读取控制台目录…</p>}>
           <SearchResults query={query} close={() => setOpen(false)} />
         </Suspense>
-      </AppDrawer>
+      </AppPanel>
     </div>
   )
 }

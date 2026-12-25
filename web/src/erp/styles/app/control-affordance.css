@@ -63,6 +63,13 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
   box-shadow: var(--erp-slider-shadow, none);
 }
 
+/* 控制台操作区沿用相同的外框基线，弹层、正文和业务列表保留各自密度。 */
+[data-workbench-area="operations"],
+[data-workbench-list] {
+  --erp-segmented-inset: 2px;
+  --erp-filter-chip-height: var(--erp-control-height);
+}
+
 .erp-sliding-segmented.ant-segmented {
   --erp-slider-bg: var(--erp-control-selected);
   --erp-slider-radius: 6px;
@@ -294,7 +301,7 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
   --erp-filter-chip-text: var(--erp-control-text);
   position: relative;
   display: inline-flex;
-  min-height: 32px;
+  min-height: var(--erp-filter-chip-height, 32px);
   min-width: 0;
   max-width: 100%;
   flex: 0 0 auto;
@@ -739,11 +746,7 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
 
 .erp-mobile-search--expanded .erp-mobile-search__control {
   z-index: 2;
-  width: var(--mobile-search-expanded-width, 100%);
-}
-
-.erp-mobile-search-row[data-mobile-search-expanded='true'] > :not([data-mobile-search-active='true']) {
-  visibility: hidden;
+  width: 100%;
 }
 
 .erp-mobile-search .erp-search-submit {
@@ -829,10 +832,6 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
 .erp-mobile-search .ant-input-prefix {
   margin-inline-end: 8px;
   color: var(--erp-control-muted);
-}
-
-.erp-mobile-search:not(.erp-mobile-search--expanded) .ant-input-prefix {
-  display: none;
 }
 
 .erp-mobile-search .ant-input-suffix {

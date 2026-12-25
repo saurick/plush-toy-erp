@@ -25,6 +25,7 @@ import {
 import { formatAdminIdentity } from '../../erp/utils/adminIdentity.mjs'
 import { getHistoryCenterSources } from '../../erp/utils/historyRecordCatalog.mjs'
 import {
+  getBusinessModuleSidebarKey,
   groupSidebarNavigationSections,
   projectBusinessModuleSections,
   projectRoleGuidedModuleNavigation,
@@ -121,6 +122,7 @@ function normalizeMenuItem(item = {}, order = 0) {
     label: normalizeText(item?.label) || '未命名页面',
     path: normalizeText(item?.path),
     order,
+    pages: item.pages || [],
   }
 }
 
@@ -154,18 +156,31 @@ function buildMenuSections({
       .filter((permission) => permission.effective === true)
       .map((permission) => permission.permission_key)
   ))
-  const historyAvailable = getHistoryCenterSources({
+  const historySources = getHistoryCenterSources({
     visibleMenuPaths: normalizeList(navigationSections).flatMap((section) => normalizeList(section.items))
       .filter((item) => effectivePaths.has(item.path)).map((item) => item.path),
     canReadPermission: (permission) => permissions.has(permission),
-  }).length > 0
+  })
   const visibleSections = getSidebarNavigationSections(
-    filterNavigationSections(navigationSections, effectivePaths, historyAvailable)
+    filterNavigationSections(navigationSections, effectivePaths, historySources.length > 0)
   )
+  const decorate = (sections) => {
+    const visiblePages = visibleSections.flatMap((section) => section.items)
+    return sections.map((section) => ({
+      ...section,
+      items: section.items.map((entry) => {
+        const pages = entry.access === 'history' ? historySources.map((source) => ({
+          label: source.label, path: source.menuPath, history: true,
+        })) : visiblePages.filter((page) =>
+          getBusinessModuleSidebarKey(page.path) === getBusinessModuleSidebarKey(entry.path))
+        return { ...entry, pages }
+      }),
+    }))
+  }
   if (presentation !== 'role_guided') {
-    return groupSidebarNavigationSections(
+    return decorate(groupSidebarNavigationSections(
       projectBusinessModuleSections(visibleSections)
-    )
+    ))
   }
   const placement = projectRoleGuidedModuleNavigation(
     buildRoleGuidedNavigation({
@@ -176,11 +191,11 @@ function buildMenuSections({
       },
     })
   )
-  return [
+  return decorate([
     { key: 'work', title: '工作中心', items: placement.dashboardItems },
     { key: 'primary', title: '常用工作', items: placement.primaryItems },
     ...placement.secondarySections,
-  ].filter((section) => section.items.length > 0)
+  ].filter((section) => section.items.length > 0))
 }
 
 function unavailableModel({
@@ -402,4 +417,47 @@ export function buildPermissionRelationshipNavigationModel({
     presentation,
     context,
   })
+}
+
+// Page decisions and menu placement are independent. Keep every page even when
+// its module has only one sidebar entry or it has no sidebar entry of its own.
+export function permissionMenuPages(model, input, context, rows) {
+  const pages = new Map()
+  for (const role of context.roles) {
+    if (role.disabled || !context.ready || context.blocked) continue
+    const key = getPermissionCenterRoleKey(role)
+    const access = accessForRole(input.accessByRoleKey, key)
+    for (const page of access.pages || []) {
+      if (!page.path || !page.key) continue
+      const current = pages.get(page.path) || {
+        key: page.key, path: page.path, label: page.label || page.name || '未命名页面', visible: false, reasons: [], keys: new Set(),
+      }
+      if (page.effective === true) current.visible = true
+      else {
+        const result = rows.find((row) => row.roleKey === key && row.pageKey === page.key)
+        current.reasons.push(`${getPermissionCenterRoleName(role)} · ${result?.result || '待核对'}`)
+      }
+      for (const id of [...(page.required_all || []), ...(page.required_any || [])]) current.keys.add(id)
+      pages.set(page.path, current)
+    }
+  }
+  for (const permission of input.permissions) {
+    for (const ref of permission.usage?.pages || []) {
+      const page = pages.get(ref.path) || [...pages.values()].find((item) => item.key === ref.key)
+      if (page) page.keys.add(permission.permission_key)
+    }
+  }
+  const sections = model.sections.map((group) => ({
+    ...group,
+    items: group.items.map((entry) => ({
+      ...entry,
+      pages: entry.pages.flatMap((ref) => {
+        const page = pages.get(ref.path)
+        if (!page?.visible) return []
+        if (!ref.history) page.inMenu = true
+        return [ref.history ? { ...page, label: ref.label, history: true } : page]
+      }),
+    })),
+  }))
+  return { sections, pages: [...pages.values()] }
 }

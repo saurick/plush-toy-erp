@@ -174,7 +174,7 @@ export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
       assert(pages[1].cursor, '后续请求带游标')
       assert.deepEqual(pages[2], pages[1], '重试续取同一查询和游标')
 
-      const openLast = rows.last().locator('.erp-task-card__open')
+      const openLast = rows.last().locator('.erp-business-card__open')
       const detail = page.getByTestId('mobile-task-detail-screen')
       const back = page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务列表', exact: true })
       await openLast.scrollIntoViewIfNeeded()

@@ -33,12 +33,6 @@ export function chainAuditStepKeysWithEvidence(report, files) {
 }
 
 export const CHAIN_AUDIT_BATCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/u
-export const CHAIN_AUDIT_TABS = Object.freeze([
-  { value: 'chains', label: '链路结果' },
-  { value: 'findings', label: '问题与复验' },
-  { value: 'evidence', label: '批次证据' },
-])
-
 export function resolveChainAuditView(search) {
   const view = search.get('view')
   if (view === 'findings' || view === 'evidence') return view
@@ -293,6 +287,10 @@ export function findChainAuditScenario(report, chainKey, kind) {
   }
 }
 
+export function matchesChainAuditStatus(step, status) {
+  return status === 'all' || (status === 'review' ? step.status !== 'passed' : step.status === status)
+}
+
 export function filterChainAuditSteps(
   report,
   { chain = 'all', status = 'all', keyword = '', stepKey = '', scenarioStepKeys } = {}
@@ -312,7 +310,7 @@ export function filterChainAuditSteps(
       (step) =>
         (!stepKey || step.key === stepKey) &&
         (!scenarioStepKeys || scenarioStepKeys.includes(step.key)) &&
-        (status === 'all' || (status === 'review' ? step.status !== 'passed' : step.status === status)) &&
+        matchesChainAuditStatus(step, status) &&
         (!query ||
           [
             step.chainLabel,

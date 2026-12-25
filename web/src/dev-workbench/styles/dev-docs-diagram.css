@@ -245,8 +245,7 @@ button.erp-doc-diagram__exchange-choice:hover,
   background: color-mix(in srgb, var(--erp-primary) 12%, var(--erp-surface-bg));
 }
 
-.erp-doc-diagram__exchange-label,
-.erp-doc-diagram__exchange-footer {
+.erp-doc-diagram__exchange-label {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

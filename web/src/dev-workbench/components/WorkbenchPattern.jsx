@@ -22,6 +22,7 @@ function Surface({
       {...props}
       ref={ref}
       data-workbench-area={kind}
+      data-workbench-flush={flush || undefined}
       className={`erp-workbench-surface${flush ? ' erp-workbench-surface--flush' : ''} ${className}`.trim()}
     >
       {children}
@@ -64,11 +65,51 @@ export function WorkbenchReading({ items = [], catalog, value, onChange, label =
   )
 }
 
+// 分隔线不参与排版。按实际同排关系判断，兼顾自动外边距、隐藏组和分栏缩放。
+function observeGroupRow(row, boundary = '*') {
+  const groups = [...row.children]
+  const measure = () => {
+    const boxes = groups.map((item) => item.getBoundingClientRect())
+    const divided = boxes.map((box, i) => groups[i].matches(boundary) && box.width > 0 && boxes.some((other) =>
+      other.width > 0 && other.right < box.left && other.top < box.bottom && box.top < other.bottom
+    ))
+    groups.forEach((group, index) => group.toggleAttribute('data-workbench-divider', divided[index]))
+  }
+  if (groups.length < 2) {
+    groups[0]?.removeAttribute('data-workbench-divider')
+    return
+  }
+  const resize = new ResizeObserver(measure)
+  resize.observe(row)
+  groups.forEach((item) => resize.observe(item))
+  measure()
+  return () => resize.disconnect()
+}
+
+export function WorkbenchGroups({ as: Element = 'div', children, ...props }) {
+  const row = useRef(null)
+  useLayoutEffect(() => {
+    if (!row.current.closest('[data-workbench-area="operations"]')) return
+    return observeGroupRow(row.current)
+  }, [children])
+  return <Element {...props} ref={row} data-workbench-groups="">{children}</Element>
+}
+
+// 列表沿用 ERP 查询和工具插槽，仅在控制台接入分组。
+export function useWorkbenchListGroups(scope) {
+  useLayoutEffect(() => {
+    const row = scope.current?.querySelector('.erp-business-operation-panel__command')
+    if (!row) return
+    row.setAttribute('data-workbench-list', '')
+    return observeGroupRow(row, '.erp-business-operation-panel__toolbar, .erp-business-operation-panel__search, .erp-dev-integration__filters')
+  })
+}
+
 // Page families compose these parts; data identity, permissions and operations stay with the caller.
 export function WorkbenchSectionHeading({ title, titleId, headingLevel = 2, description, actions, tools }) {
   const Heading = `h${headingLevel}`
   return title || actions || tools ? (
-    <header className="erp-workbench-section__heading">
+    <WorkbenchGroups as="header" data-workbench-heading="" className="erp-workbench-section__heading">
       <div className="erp-workbench-section__title">
         {title ? <Heading id={titleId}>{title}</Heading> : null}
         {description ? (
@@ -83,7 +124,7 @@ export function WorkbenchSectionHeading({ title, titleId, headingLevel = 2, desc
       {tools ? (
         <div className="erp-workbench-section__tools">{tools}</div>
       ) : null}
-    </header>
+    </WorkbenchGroups>
   ) : description ? (
     <div className="erp-workbench-section__description">{description}</div>
   ) : null
@@ -136,6 +177,7 @@ export function WorkbenchSection({
 export function WorkbenchToolbar({
   children,
   surface = false,
+  view,
   actions,
   tools,
   className = '',
@@ -143,25 +185,22 @@ export function WorkbenchToolbar({
 }) {
   const Bar = surface ? WorkbenchSurface : 'div'
   return (
-    <Bar {...props} {...(surface ? { kind: 'operations' } : {})} className={`erp-workbench-toolbar ${className}`}>
-      <div className="erp-workbench-toolbar__controls">
-        {children}
-        {actions ? (
-          <div className="erp-workbench-toolbar__actions">{actions}</div>
-        ) : null}
-      </div>
+    <WorkbenchGroups as={Bar} {...props} {...(surface ? { kind: 'operations' } : {})} data-workbench-toolbar="" className={`erp-workbench-toolbar ${className}`}>
+      {view && <div className="erp-workbench-toolbar__view">{view}</div>}
+      <div className="erp-workbench-toolbar__controls">{children}</div>
+      {actions && <div className="erp-workbench-toolbar__actions">{actions}</div>}
       {tools ? (
         <div className="erp-workbench-toolbar__tools">{tools}</div>
       ) : null}
-    </Bar>
+    </WorkbenchGroups>
   )
 }
 
 export function WorkbenchFacts({ items, className = '', layout, ...props }) {
   return (
     <dl {...props} data-layout={layout} className={`erp-workbench-facts ${className}`}>
-      {items.map(({ key, label, value }) => (
-        <div key={key || label}>
+      {items.map(({ key, label, value, inSource }) => (
+        <div key={key || label} className={inSource ? 'erp-workbench-record-context' : undefined}>
           <dt>{label}</dt>
           <dd>{value}</dd>
         </div>
@@ -231,7 +270,7 @@ export function WorkbenchEvidenceMeter({ percent, children }) {
   )
 }
 
-export function useWorkbenchDrawerFocus() {
+export function useWorkbenchPanelFocus() {
   const selection = useRef(null)
   const remember = useCallback((trigger) => { selection.current = { trigger, entered: false, closing: false } }, [])
   useLayoutEffect(() => () => { selection.current = null }, [])
@@ -248,7 +287,7 @@ export function useWorkbenchDrawerFocus() {
       const entry = selection.current
       if (!entry) return
       entry.closing = true
-      // A drawer closed during its entrance may unmount before notifying the close transition.
+      // 首次挂载前关闭时，直接恢复入口焦点。
       if (!entry.entered) restore(entry)
     },
     afterOpenChange: (open) => {

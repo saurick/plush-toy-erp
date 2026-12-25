@@ -49,6 +49,7 @@ export const DEV_PROJECT_GRAPH_READING = Object.freeze({
 // 示例解释结构与职责；当前权限、业务事实、CI 和交付结果仍由各自正式入口确认。
 export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
   overview: {
+    notation: 'structure',
     name: '项目整体关系',
     directed: true,
     direction: 'LR',
@@ -75,6 +76,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
   },
   [DEV_SYSTEM_ARCHITECTURE_KEY]: DEV_SYSTEM_ARCHITECTURE_SUMMARY,
   ci: {
+    notation: 'dependency',
     name: 'CI 依赖与汇合',
     flowDiagram: true,
     directed: true,
@@ -97,10 +99,11 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     ],
   },
   integration: {
+    notation: 'dependency',
     name: '接口契约与接入边界',
     directed: true,
     direction: 'LR',
-    caption: '实线说明现有调用职责，虚线表示检查关联或待建设入口。外部身份与协作接口尚未开放；图不代表测试通过或第三方联调完成。',
+    caption: '实线说明现有调用职责，虚线表示检查关联或待建设入口。合作方仅能读取授权订单，第三方业务写入尚未开放。图不代表测试通过或第三方联调完成。',
     destinations: [
       { label: '接口字段与重试合同', route: `${DEV_DOCS_ROUTE}?path=server/docs/api.md` },
       { label: '系统接入与扩展约束', route: `${DEV_DOCS_ROUTE}?path=docs/engineering/跨层公共契约与生成规范.md` },
@@ -109,10 +112,10 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     ],
     nodes: [
       { id: 'rpc', label: `${RpcTransport.method} ${RpcTransport.path}`, description: '桌面与手机使用同一业务入口。入口与 Swagger 信封由公共契约检查同步；业务 method 来自实际分发，字段与错误仍按对应接口合同核对。' },
-      { id: 'access', label: '身份与数据授权', description: '当前使用内部员工会话、有效权限与已有对象范围；actor 取已验证身份，客户端不能指定操作者或扩大范围。页面显隐不能替代授权。' },
+      { id: 'access', label: '身份与数据授权', description: '员工按会话、岗位权限与对象范围办理。合作方独立登录，只读当前绑定单位的授权订单。actor 取已验证身份，客户端不能指定操作者或扩大范围。' },
       { id: 'usecase', label: '领域业务入口', description: '适配入口调用既有领域 UseCase，沿用业务状态、来源归属与受控命令；不旁路写业务表。' },
       { id: 'fact', label: '领域事务与回执', description: '各领域在自己的事务中维护业务事实、CAS、幂等与回执；重试保留同一业务意图与键，追踪 request_id 不作为幂等凭据。Workflow 完成不能替代 Fact 过账。' },
-      { id: 'external', label: '外部接入（待建设）', description: '真实接入前确定系统或合作方身份、对象授权、交换字段和兼容边界；当前没有开放协作账号、Webhook 或通用同步服务。', proposed: true },
+      { id: 'external', label: '外部接入（待建设）', description: '此处指尚未实施的外部系统对接。接入前须明确身份、授权范围、交换字段和兼容边界。已有合作方只读账号不具备业务写入权限。', proposed: true },
       { id: 'checks', label: '契约与行为验证', description: '现有 QA 检查生成漂移、直接接口授权和并发回放；结果必须回到对应受测版本与实际回执核对，缺证据保持未验证。' },
     ],
     edges: [
@@ -125,6 +128,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     ],
   },
   access: {
+    notation: 'association',
     name: '权限授予投影',
     directed: true,
     direction: 'TD',
@@ -148,6 +152,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     ],
   },
   delivery: {
+    notation: 'dependency',
     name: '版本交付依赖',
     flowDiagram: true,
     directed: true,
@@ -169,6 +174,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     ],
   },
   business: {
+    notation: 'association',
     name: '业务主链投影',
     flowDiagram: true,
     directed: true,
@@ -189,12 +195,13 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     ],
   },
   workflow: {
+    notation: 'state',
     name: '状态流转与退回',
     flowDiagram: true,
     directed: true,
     direction: 'LR',
     caption: '状态机制示意；不同业务对象有各自正式状态，不新增统一业务状态。',
-    destinations: [{ label: '状态流转', route: `${DEV_BUSINESS_RULES_ROUTE}?view=states` }, { label: '按单核对', route: `${DEV_STATUS_FLOWS_ROUTE}?view=tracking` }],
+    destinations: [{ label: '状态流转', route: `${DEV_BUSINESS_RULES_ROUTE}?view=states` }],
     nodes: [
       { id: 'todo', label: '待办理', description: '进入当前责任环节，等待具备资格的办理人处理。' },
       { id: 'work', label: '办理中', description: '补齐条件后可以再次办理，因此可能被回路重新到达。' },
@@ -211,6 +218,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     ],
   },
   association: {
+    notation: 'association',
     name: '模块协作关联',
     directed: false,
     direction: 'LR',
@@ -234,6 +242,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     ],
   },
   tree: {
+    notation: 'structure',
     name: '产品目录树',
     directed: true,
     direction: 'TD',
@@ -261,6 +270,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     referenceEdge: { from: 'qa', to: 'master', label: '引用依据', kind: 'reference' },
   },
   forest: {
+    notation: 'structure',
     name: '分区目录森林',
     directed: true,
     direction: 'TD',

@@ -28,12 +28,12 @@ function run(name, args, options = {}) {
       ...options,
     })?.trim()
   } catch {
-    throw new Error(`${name} ${args[0]} 执行失败，请核对专用工作台数据库及工具链。`)
+    throw new Error(`${name} ${args[0]} 执行失败，请核对专用控制台数据库及工具链。`)
   }
 }
 
 function checkPrivate(stat) {
-  if (stat.isSymbolicLink() || stat.mode % 0o100 !== 0) throw new Error('工作台数据库状态与凭据需要私有目录和权限。')
+  if (stat.isSymbolicLink() || stat.mode % 0o100 !== 0) throw new Error('控制台数据库状态与凭据需要私有目录和权限。')
 }
 
 function prepareCredentials() {
@@ -42,10 +42,10 @@ function prepareCredentials() {
   if (existsSync(credentials)) return
   const labels = ['--filter', `label=com.docker.compose.project=${project}`, '--quiet']
   if (run('docker', ['ps', '--all', ...labels]) || run('docker', ['volume', 'ls', ...labels])) {
-    throw new Error('找到既有工作台数据库资源，请先找回原有的专用凭据。')
+    throw new Error('找到既有控制台数据库资源，请先找回原有的专用凭据。')
   }
   const port = Number(process.env.PLUSH_WORKBENCH_CHANGE_PORT || 15459)
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('工作台数据库端口无效。')
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('控制台数据库端口无效。')
   const values = [
     `${portKey}=${port}`,
     `${ownerKey}=${randomBytes(32).toString('hex')}`,
@@ -60,7 +60,7 @@ function readCredentials() {
   const port = Number(values[portKey])
   if (!Number.isInteger(port) || port < 1024 || port > 65535 ||
       !/^[a-f\d]{64}$/u.test(values[ownerKey] || '') || !/^[a-f\d]{64}$/u.test(values[appKey] || '')) {
-    throw new Error('工作台数据库专用凭据格式无效。')
+    throw new Error('控制台数据库专用凭据格式无效。')
   }
   return { port, ownerPassword: values[ownerKey], appPassword: values[appKey] }
 }
@@ -86,8 +86,8 @@ async function checkCluster(dsn) {
 
 async function followLogs() {
   const container = run('docker', [...compose, 'ps', '-q', 'postgres'])
-  if (!/^[\da-f]{12,64}$/u.test(container)) throw new Error('无法定位工作台数据库容器。')
-  console.log('正在查看工作台数据库日志。按 Ctrl+C 返回命令行，数据库继续运行。')
+  if (!/^[\da-f]{12,64}$/u.test(container)) throw new Error('无法定位控制台数据库容器。')
+  console.log('正在查看控制台数据库日志。按 Ctrl+C 返回命令行，数据库继续运行。')
   const viewer = spawn('docker', ['logs', '--follow', '--tail', '40', container], {
     cwd: directory,
     stdio: ['ignore', 'inherit', 'inherit'],
@@ -101,7 +101,7 @@ async function followLogs() {
   for (const signal of signals) process.once(signal, stopViewer)
   try {
     const [code] = await once(viewer, 'close').catch(() => [1])
-    if (code !== 0 && !interrupted) throw new Error('工作台数据库日志读取失败。')
+    if (code !== 0 && !interrupted) throw new Error('控制台数据库日志读取失败。')
   } finally {
     for (const signal of signals) process.removeListener(signal, stopViewer)
   }
@@ -154,7 +154,7 @@ async function main(action) {
     }
   }
   console.log(run('atlas', ['migrate', 'status', '--env', 'changes'], { env }))
-  console.log(`工作台独立数据库已核对，端口 ${port}。`)
+  console.log(`控制台独立数据库已核对，端口 ${port}。`)
   if (action === 'run' && process.stdout.isTTY) await followLogs()
 }
 

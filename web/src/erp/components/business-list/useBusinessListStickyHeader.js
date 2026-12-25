@@ -1,7 +1,4 @@
-import { createElement, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons'
-import { Button } from 'antd'
+import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import { ERPThemeContext } from '@/common/theme/erpThemeContext.jsx'
 import { useBusinessSplit } from './BusinessSplitContext.jsx'
@@ -77,8 +74,6 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
   const scheduleRef = useRef(null)
   const restoreAfterCommit = useRef(null)
   const lastReadingPosition = useRef(null)
-  const [railCollapsed, setRailCollapsed] = useState(false)
-  const [railControl, setRailControl] = useState(null)
   const getContainer = useCallback(
     () => cardRef.current?.closest(splitOpen ? '.erp-split-pane' : '.erp-admin-content') || window,
     [cardRef, splitOpen]
@@ -120,7 +115,6 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
     let frame = 0
     let readingFrame = 0
     let side = false
-    let mountedControl = null
     const previousReading = lastReadingPosition.current
     let changedContainer = previousReading?.card === card && previousReading.container !== container
     let readingPosition = changedContainer ? previousReading.position : null
@@ -146,15 +140,6 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
       changedContainer = false
       saveReadingPosition()
     }
-    const syncRailCollapsed = (collapsed) => {
-      if (mountedControl.host.parentElement !== operationRail.rail ||
-        operationRail.scope.hasAttribute('data-erp-list-operation-collapsed') === collapsed) return
-      if (side && !changedContainer) readingPosition ??= captureReadingPosition(card, container)
-      operationRail.scope.toggleAttribute('data-erp-list-operation-collapsed', collapsed)
-      if (side && readingPosition && !restoreAfterCommit.current) {
-        restorePosition()
-      }
-    }
     const measure = () => {
       frame = 0
       const paneHeight = container.clientHeight
@@ -176,13 +161,6 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
         if (side) {
           operationRail.scope.dataset.erpListOperationLayout = 'side'
           operationRail.rail.dataset.erpListOperationRail = ''
-          if (!mountedControl) {
-            const host = document.createElement('div')
-            host.className = 'erp-list-operation-rail__control'
-            operationRail.rail.prepend(host)
-            mountedControl = { host, syncRailCollapsed }
-            setRailControl(mountedControl)
-          }
         } else {
           delete operationRail.scope.dataset.erpListOperationLayout
           delete operationRail.rail.dataset.erpListOperationRail
@@ -241,11 +219,6 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
       desktop.removeEventListener('change', schedule)
       scheduleRef.current = null
       restoreAfterCommit.current = null
-      if (mountedControl) {
-        mountedControl.host.remove()
-        operationRail.scope.removeAttribute('data-erp-list-operation-collapsed')
-        setRailControl((current) => current === mountedControl ? null : current)
-      }
       if (side) {
         delete operationRail.scope.dataset.erpListOperationLayout
         delete operationRail.rail.dataset.erpListOperationRail
@@ -255,18 +228,5 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
     }
   }, [cardRef, enabled, toolbarRef, getContainer, registerBeforeCollapse, visible])
 
-  useLayoutEffect(() => {
-    railControl?.syncRailCollapsed(railCollapsed)
-  }, [railControl, railCollapsed])
-
-  const label = railCollapsed ? '展开操作区' : '收起操作区'
-  const railToggle = railControl ? createPortal(createElement(Button, {
-    type: 'text',
-    icon: createElement(railCollapsed ? MenuUnfoldOutlined : MenuFoldOutlined, { 'aria-hidden': true }),
-    'aria-label': label,
-    'aria-expanded': !railCollapsed,
-    title: label,
-    onClick: () => setRailCollapsed((current) => !current),
-  }), railControl.host) : null
-  return { sticky, railToggle }
+  return { sticky }
 }

@@ -16,16 +16,15 @@ import { DateRangeFilter } from '../business-list/BusinessDateInputs.jsx'
 import {
   PROGRESS_SCOPE_OPTIONS,
   PROGRESS_DELIVERY_STATUS_OPTIONS,
+  PROGRESS_DELIVERY_VIEW_OPTIONS,
   progressDueOptions,
 } from '../../utils/businessProgress.mjs'
 
 const countLabel = (value) =>
   Number.isSafeInteger(value) ? value.toLocaleString('zh-CN') : '—'
 
-const deliveryViews = [{ value: 'orders', label: '整单' }, { value: 'lines', label: '产品明细' }]
-
 export function ProgressDeliverySwitch({ query, onChange }) {
-  return <SlidingSegmented aria-label="交付查看方式" hierarchy="secondary" options={deliveryViews} value={query.display || 'orders'} onChange={onChange} />
+  return <SlidingSegmented aria-label="交付查看方式" hierarchy="secondary" options={PROGRESS_DELIVERY_VIEW_OPTIONS} value={query.display || 'orders'} onChange={onChange} />
 }
 
 export function ProgressDeliveryFilters({ query, counts, onChange, showCounts = true, compact = false }) {

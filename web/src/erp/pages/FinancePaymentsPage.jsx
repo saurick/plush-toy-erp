@@ -61,6 +61,7 @@ import {
 
 import { resolveFinancePaymentActionAvailability } from '../utils/operationalActionAvailability.mjs'
 import {
+  PAYMENT_KIND_FILTERS,
   PAYMENT_STORAGE_PREFIX,
   FINANCE_PAYMENT_COLUMN_ORDER_KEY,
   PAYMENT_STATUS_META,
@@ -85,12 +86,6 @@ import {
 import { FinancePaymentDetails } from '../components/finance/FinancePaymentDetails.jsx'
 
 const PAYMENT_SORT_FIELDS = { payment_no: 'payment_no', amount: 'amount', occurred_at: 'occurred_at' }
-const PAYMENT_KIND_FILTERS = [
-  { value: '', label: '全部用途' },
-  { value: FinancePaymentKind.SETTLEMENT, label: '结算款' },
-  { value: FinancePaymentKind.ADVANCE, label: '预收 / 预付' },
-  { value: FinancePaymentKind.REFUND, label: '退款' },
-]
 
 export default function FinancePaymentsPage() {
   return (

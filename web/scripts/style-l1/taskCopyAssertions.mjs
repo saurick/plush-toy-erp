@@ -76,7 +76,7 @@ export async function assertTaskCopy(
     assert.equal(page.url(), before.url, '复制不改变列表地址')
     assert.equal(await details.count(), before.details, '复制不打开或关闭任务')
     assert.equal(
-      await page.locator('.erp-task-card button button').count(),
+      await page.locator('.erp-business-card button button').count(),
       0,
       '任务卡不能嵌套按钮'
     )
@@ -104,7 +104,7 @@ export async function assertTaskMenuCopy(page, surface, label, expected, options
 }
 
 export async function clickTaskCardContent(card, target) {
-  const open = card.locator('.erp-task-card__open')
+  const open = card.locator('.erp-business-card__open')
   const [cardBox, targetBox] = await Promise.all([
     open.boundingBox(),
     target.boundingBox(),

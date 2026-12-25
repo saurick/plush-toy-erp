@@ -26,6 +26,41 @@ export const CHAIN_READING_LAYERS = Object.freeze([
   { value: 'impact', label: '横切影响', shortLabel: '横切', kinds: ['cross_cuts'] },
 ])
 
+export const handoffWireKinds = {
+  continues: 'main',
+  supplies: 'supply',
+  cross_cuts: 'reference',
+  corrects: 'correction',
+  branches_to: 'exception',
+  returns_to: 'return',
+  reworks: 'return',
+}
+
+// 线型描述业务含义。排布、跨泳道和路径折叠都不改变交接方向。
+export function businessChainWireKind(edge, library) {
+  if (edge.kind === 'unknown') return 'pending'
+  if (edge.overview) return handoffWireKinds[edge.overview.kind]
+  if (edge.kind === 'correction') return 'correction'
+  if (edge.loopDirection === 'return') return 'return'
+  if (edge.kind === 'exception') {
+    const resumes = edge.paths.some((path) => path.some(({ from, to }) => {
+      const step = library.byPair.get(JSON.stringify([from, to]))?.evidence?.step
+      return step && /:(returns|reworks):/u.test(step.edgeKey) && !library.byId.get(`node:${step.toNodeKey}`)?.terminal
+    }))
+    return resumes ? 'return' : 'exception'
+  }
+  if (edge.branchLabel) return 'condition'
+  const { relation } = businessChainReadingLabel(edge, library)
+  if (relation && relation.type !== 'continuation') return relation.type
+  // 主链里只有异常场景才经过的步骤，折叠单据后仍属于异常分支。
+  const branch = [edge.from, edge.to].some((id) => {
+    const node = library.byId.get(id)
+    return node && businessChainBaseLayer(library.chainDefinitions.get(node.chainKey)) === 'mainline' &&
+      businessChainStepLayer(node, library) === 'exception'
+  })
+  return branch ? 'exception' : 'main'
+}
+
 export function businessChainRelationLayer(relation) {
   const layer = CHAIN_READING_LAYERS.find((item) => item.kinds.includes(relation.kind))
   if (!layer) throw new Error(`Unknown chain relationship: ${relation.kind}`)
@@ -57,7 +92,8 @@ export function businessChainHandoffView(catalog, library, map, viewMode, layers
   const detailLayers = viewMode === 'all' || (viewMode === 'mainline' && (chainKey !== 'all' || wholeMap))
   const scopeRelations = wholeMap ? catalog.businessChainOverview.relations : businessChainHandoffs(catalog, chainKey)
   const scopeHandoffs = detailLayers ? scopeRelations : []
-  const listedHandoffs = overview ? scopeRelations : scopeHandoffs.filter((edge) => layers.includes(businessChainRelationLayer(edge)))
+  const listedHandoffs = overview ? scopeRelations : scopeHandoffs.filter((edge) =>
+    layers.includes(businessChainRelationLayer(edge)))
   const chainLabel = (key) => library.chainDefinitions.get(key).label
   const rows = listedHandoffs.map(({ key, fromChainKey, toChainKey, label }) => {
     const outgoing = fromChainKey === chainKey
@@ -230,7 +266,13 @@ export function businessChainApprovalReading(library, choice, outcomeKey) {
   }
   const mapped = new Map(library.nodes.filter((node) => node.processNode?.definitionKey === definition.key)
     .map((node) => [node.processNode.nodeKey, node]))
-  const edges = definition.edges.filter((edge) => selected.has(edge.from) && selected.has(edge.to))
+  const edges = definition.edges.filter((edge) => selected.has(edge.from) && selected.has(edge.to)).map((edge) => ({
+    ...edge,
+    label: edge.branchLabel || '',
+    branch: Boolean(edge.branchPolicy),
+    condition: library.byPair.get(JSON.stringify([mapped.get(edge.from)?.id, mapped.get(edge.to)?.id]))?.evidence.condition,
+    warning: mapped.get(edge.to)?.exception,
+  }))
   return {
     outcome,
     nodeIds: [...selected].map((key) => mapped.get(key)?.id).filter(Boolean),
@@ -244,15 +286,9 @@ export function businessChainApprovalReading(library, choice, outcomeKey) {
         shape: node.type === 'end' ? 'terminal' : undefined,
         risk: mapped.get(node.key)?.exception,
         diagramEmphasis: node.key === approval.key ? 'focus' : undefined,
-        summary: edges.filter((edge) => edge.to === node.key).map((edge) =>
-          library.byPair.get(JSON.stringify([mapped.get(edge.from)?.id, mapped.get(edge.to)?.id]))?.evidence.condition
-        ).filter(Boolean).join('；') || mapped.get(node.key)?.definition,
+        summary: edges.filter((edge) => edge.to === node.key).map((edge) => edge.condition).filter(Boolean).join('；') || mapped.get(node.key)?.definition,
       })),
-      edges: edges.map((edge) => ({
-        ...edge,
-        label: edge.branchLabel || '',
-        warning: mapped.get(edge.to)?.exception,
-      })),
+      edges,
     },
   }
 }
@@ -301,6 +337,14 @@ export function businessChainStepLayer(node, library) {
   const normal = chain.acceptanceScenarios.find((scenario) => scenario.kind === 'happy_path')
   if (steps.length && normal && steps.every((step) => !step.scenarioKeys.includes(normal.key))) return 'exception'
   return 'mainline'
+}
+
+// 仅用于初次阅读的自动取舍，用户选择按具体线型生效。
+export function businessChainEdgeLayer(edge, nodeLayer, mode) {
+  const target = nodeLayer.get(edge.to)
+  const endpointLayer = target === 'mainline' ? nodeLayer.get(edge.from) : target
+  return edge.kind === 'correction' || (mode === 'all' && endpointLayer === 'mainline' && edge.kind === 'exception')
+    ? edge.kind : endpointLayer
 }
 
 export function businessChainCanvasLayers(graph, library, handoffs, detailLayers) {
@@ -391,10 +435,7 @@ export function projectBusinessChainReading(graph, library, { scope, mode, layou
   }).map(({ id }) => id))
   const visible = new Set([...layerNodes, ...context])
   const edges = graph.edges.filter((edge) => {
-    const target = nodeLayer.get(edge.to)
-    const endpointLayer = target === 'mainline' ? nodeLayer.get(edge.from) : target
-    const category = edge.kind === 'correction' || (mode === 'all' && endpointLayer === 'mainline' && edge.kind === 'exception')
-      ? edge.kind : endpointLayer
+    const category = businessChainEdgeLayer(edge, nodeLayer, mode)
     if (enabled.has(category) || edge.kind === 'unknown') {
       layerNodes.add(edge.from)
       layerNodes.add(edge.to)
@@ -942,23 +983,31 @@ export function businessChainLaneBands(graph, library, direction = 'LR') {
 }
 
 // Compact only the reading projection, keeping user-placed nodes and the saved layout intact.
-function compactBusinessChainLanes(graph, library, stableNodes, collapseEmptyColumns) {
+function compactBusinessChainLanes(graph, library, stableNodes, stepsOnly) {
   if (!stableNodes.length || graph.nodes.some((node) => node.manual)) return graph
   const domainOf = (node) => library.byId.get(node.id).domain
   const bands = businessChainLaneBands({ ...graph, nodes: stableNodes }, library).sort((a, b) => a.y - b.y)
   const lanes = new Map()
-  const gap = collapseEmptyColumns ? laneGap : detailLaneGap
+  const gap = stepsOnly ? laneGap : detailLaneGap
   let bottom = bands[0].y - gap
   for (const band of bands) {
     const top = Math.min(band.y, bottom + gap)
-    lanes.set(band.domain, { offset: band.y - top, minY: top + lanePaddingTop, maxY: top + band.height - lanePaddingBottom - CHAIN_DESIGN_NODE_SIZE.height })
-    bottom = Math.max(bottom, top + band.height)
+    // 隐去异常层后只压缩空行，仍给出口条件、回线和箭头留出通道。
+    const rows = [...new Set(stableNodes.filter((node) => domainOf(node) === band.domain).map((node) => node.y))].sort((a, b) => a - b)
+    const positions = new Map()
+    const minY = top + lanePaddingTop
+    let maxY = minY
+    for (const [index, y] of rows.entries()) {
+      const distance = index ? y - rows[index - 1] : 0
+      maxY += stepsOnly ? distance : Math.min(distance, CHAIN_DESIGN_NODE_SIZE.height + 76)
+      positions.set(y, maxY)
+    }
+    lanes.set(band.domain, { positions, offset: band.y - top, minY, maxY })
+    bottom = maxY + CHAIN_DESIGN_NODE_SIZE.height + lanePaddingBottom
   }
 
-  // Remove only whole empty columns. Details revealed by inspection do not shift the base layout.
-  const columns = collapseEmptyColumns
-    ? [...new Set(stableNodes.map(({ x }) => x))].sort((a, b) => a - b)
-    : []
+  // 只消除整列空位，临时查阅节点沿用基础图的列坐标。
+  const columns = [...new Set(stableNodes.map(({ x }) => x))].sort((a, b) => a - b)
   const emptySpans = []
   for (let index = 1; index < columns.length; index++) {
     const start = columns[index - 1] + columnStride
@@ -970,7 +1019,7 @@ function compactBusinessChainLanes(graph, library, stableNodes, collapseEmptyCol
     0
   )
   const positions = new Map(stableNodes.map((node) => [
-    node.id, { ...node, x: xInView(node.x), y: node.y - lanes.get(domainOf(node)).offset },
+    node.id, { ...node, x: xInView(node.x), y: lanes.get(domainOf(node)).positions.get(node.y) },
   ]))
   // Inspection can reveal neighbors while the inspector is open. Use a free column
   // in their lane so opening details keeps the existing steps under the pointer.

@@ -8,7 +8,6 @@ import { BUSINESS_CONNECTION_RULES_PATH, readBusinessConnectionRules } from "../
 import { compareModelPaths, registeredModelReference } from "../../web/src/dev-workbench/config/devBusinessModeling.mjs";
 import {
   MODEL_KINDS,
-  MODEL_RULES,
 } from "../../web/src/dev-workbench/config/devFlowProposal.mjs";
 import {
   buildBusinessComposition,
@@ -97,7 +96,6 @@ if (mode === "--compare") {
 } else if (mode === "--rules" && !values.length) {
   Object.assign(result, {
     kinds: MODEL_KINDS,
-    rules: MODEL_RULES,
     connectionRules: [...connectionRules.values()],
     chains: library.chains,
   });

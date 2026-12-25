@@ -181,11 +181,11 @@ export async function verifyBusinessCoreMasterData(page, deps) {
 
   await expectText(page, '产品基础信息')
 
-  await expectText(page, '产品规格')
+  await expectText(page, '产品规格（SKU）')
 
   await page.getByRole('tab', { name: '产品基础信息' }).waitFor()
 
-  await page.getByRole('tab', { name: '产品规格' }).waitFor()
+  await page.getByRole('tab', { name: '产品规格（SKU）' }).waitFor()
 
   await assertBusinessViewTabSelectedStyle(page, {
     scenarioName: 'business-standard-products',
@@ -260,7 +260,7 @@ export async function verifyBusinessCoreMasterData(page, deps) {
 
   const beforeProductSKUTabRequests = masterDataMethods.length
 
-  await page.getByRole('tab', { name: '产品规格' }).click()
+  await page.getByRole('tab', { name: '产品规格（SKU）' }).click()
 
   await waitForMasterDataRequest(page, masterDataMethods, {
     method: 'list_product_skus',
@@ -276,7 +276,7 @@ export async function verifyBusinessCoreMasterData(page, deps) {
 
   await assertBusinessViewTabSelectedStyle(page, {
     scenarioName: 'business-standard-product-skus',
-    tabName: '产品规格',
+    tabName: '产品规格（SKU）',
   })
 
   await expectButton(page, '新建产品规格')
@@ -287,18 +287,18 @@ export async function verifyBusinessCoreMasterData(page, deps) {
 
   await assertBusinessMainTableSortableColumns(page, {
     scenarioName: 'business-standard-product-skus',
-    unsortableHeaders: ['SKU 单重（净重）'],
+    unsortableHeaders: ['规格单重（净重）'],
   })
 
   await page.getByRole('button', { name: '新建产品规格' }).click()
 
   await expectText(page, '新建产品规格')
 
-  await expectText(page, 'SKU 编号')
+  await expectText(page, '规格编号（SKU）')
 
   await expectText(page, '产品')
 
-  await expectText(page, 'SKU 单重（净重）')
+  await expectText(page, '规格单重（净重）')
 
   await closeBusinessFormModal(
     page,

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Alert, Button, Popover, Spin, Tag, Typography } from 'antd'
 import { CopyOutlined } from '@ant-design/icons'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
+import { DevReferenceLink } from '../components/DevReadingNavigation.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SearchInput from '@/common/components/SearchInput'
@@ -12,7 +13,7 @@ import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import DevProjectSkillsExecutionGuide from '../components/DevProjectSkillsExecutionGuide.jsx'
 import DevProjectSkillsRoles from '../components/DevProjectSkillsRoles.jsx'
 import { COLLABORATION_SKILL } from '../config/devProjectSkillsRoles.mjs'
-import { AGENT_ROLES_VIEW } from '../config/devWorkspaceDocumentViews.mjs'
+import { AGENT_ROLES_VIEW, PROJECT_RULES_VIEW } from '../config/devWorkspaceDocumentViews.mjs'
 import DevTimestamp from '../components/DevTimestamp.jsx'
 import { buildDevDocsLocation } from './devDocsNavigation.mjs'
 import { WorkbenchNotice, WorkbenchSection } from '../components/WorkbenchPattern.jsx'
@@ -26,6 +27,7 @@ import {
 } from '../config/devProjectSkills.mjs'
 import '../styles/dev-project-skills.css'
 
+const DevProjectRules = React.lazy(() => import('../components/DevProjectSkillsRules.jsx'))
 const { Title, Text } = Typography
 const READING_KEYS = ['topic', 'step', 'conditions']
 const topicKey = (path, topic) => `${path}#${topic.id}`
@@ -77,6 +79,7 @@ export default function DevProjectSkillsPage() {
   const catalogId = useId()
   const [snapshot, setSnapshot] = useState(null)
   const [error, setError] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
   const [renderErrors, setRenderErrors] = useState(() => new Map())
 
@@ -85,11 +88,13 @@ export default function DevProjectSkillsPage() {
   const requestedTopic = params.get('topic')
   const requestedStep = params.get('step')
   const requestedConditions = params.get('conditions')
+  const showRules = params.get('view') === PROJECT_RULES_VIEW
   const showRoles = params.get('view') === AGENT_ROLES_VIEW
 
   useEffect(() => {
     const controller = new AbortController()
     setError(false)
+    setLoading(true)
     requestWorkbenchJson(globalThis.fetch, DEV_PROJECT_SKILLS_API, {
       method: 'GET',
       signal: controller.signal,
@@ -116,6 +121,7 @@ export default function DevProjectSkillsPage() {
       .catch(() => {
         if (!controller.signal.aborted) setError(true)
       })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [reload])
 
@@ -222,7 +228,7 @@ export default function DevProjectSkillsPage() {
           ) : null}
         </div>
       ) : null}
-      {!snapshot && !error ? (
+      {!showRules && !snapshot && !error ? (
         <div className="erp-dev-skills__state">
           <Spin tip="正在读取项目 Skill 与检查结果"><div /></Spin>
         </div>
@@ -238,16 +244,28 @@ export default function DevProjectSkillsPage() {
       ) : null}
       {snapshot && showRoles && !error ? (
         <DevProjectSkillsRoles
+          loading={loading}
           roles={skills.find((skill) => skill.name === COLLABORATION_SKILL)?.agentRoles}
           params={params}
           updateQuery={updateQuery}
           onReload={() => setReload((value) => value + 1)}
         />
       ) : null}
-      {snapshot && !showRoles ? (
+      {showRules && (
+        <DevProjectRules
+          params={params}
+          updateQuery={updateQuery}
+          skills={error || loading ? null : skills}
+          loading={loading}
+          reload={reload}
+          onReload={() => setReload((value) => value + 1)}
+        />
+      )}
+      {snapshot && !showRoles && !showRules ? (
         <SplitLayout
           className="erp-dev-skills__workspace"
           resizable
+          active
           label="调整 Skill 目录宽度"
           controls={catalogId}
           storageKey="plush_dev_skill_catalog_width"
@@ -313,7 +331,7 @@ export default function DevProjectSkillsPage() {
                     <Title level={2}>{selected.title}</Title>
                     <code className="erp-dev-skills__name">${selected.name}</code>
                     <Button size="small" type="text" aria-label="复制调用名称" icon={<CopyOutlined />} onClick={copySkill} />
-                    <Link to={buildDevDocsLocation({ path: selected.sourcePath })}>查看 Skill 正文</Link>
+                    <DevReferenceLink buttonType="default" to={buildDevDocsLocation({ path: selected.sourcePath })}>查看 Skill 正文</DevReferenceLink>
                   </div>
                   {selected.scope ? <p className="erp-dev-skills__scope">{selected.scope}</p> : null}
                   {topics.length > 1 ? (

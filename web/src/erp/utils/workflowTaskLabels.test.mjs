@@ -4,6 +4,7 @@ import test from 'node:test'
 import { formatWorkflowResponsibility, getWorkflowTaskGroupLabel } from './workflowTaskLabels.mjs'
 
 test('workflow source task groups use岗位可读中文标签', () => {
+  assert.equal(getWorkflowTaskGroupLabel('purchase_iqc'), '来料检验（IQC）')
   assert.equal(getWorkflowTaskGroupLabel('production_scheduling'), '排产确认')
   assert.equal(getWorkflowTaskGroupLabel('production_exception'), '生产异常')
   assert.equal(

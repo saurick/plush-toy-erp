@@ -1,4 +1,4 @@
-import { PRODUCT_CHANGE_API, ProductChangeError } from './devProductCoreChangeRecords.mjs'
+import { PRODUCT_CHANGE_API, PRODUCT_CHANGE_UPLOAD_API, ProductChangeError } from './devProductCoreChangeRecords.mjs'
 
 const LEGACY_DATABASE = 'plush-workbench-product-changes'
 let legacyMigration
@@ -56,20 +56,45 @@ async function migrateLegacy() {
 export async function readProductChangeRecords() {
   if (!legacyMigration) legacyMigration = migrateLegacy().catch((error) => { legacyMigration = null; throw error })
   await legacyMigration
-  return listProductChangeRecords()
+  return readLedger()
 }
 
 // 只有打开变更台账才迁入旧记录。总览始终只读。
-export async function listProductChangeRecords(signal) {
-  const { records } = await requestProductChanges(undefined, signal)
+async function readLedger(signal) {
+  const { records, supportsFiles } = await requestProductChanges(undefined, signal)
   if (!Array.isArray(records)) throw new ProductChangeError('unavailable')
-  return records
+  return { records, supportsFiles: supportsFiles === true }
+}
+
+export async function listProductChangeRecords(signal) {
+  return (await readLedger(signal)).records
 }
 
 export const readChangeList = (_, params, signal) => listProductChangeRecords(signal)
 
 export async function saveProductChangeRecord(command) {
-  const { record } = await requestProductChanges(command)
+  if (!command.uploads?.length) return (await requestProductChanges(command)).record
+  // 草稿与未确认的写入保留原文件。每次重试重新传输，保存回执仍按原请求和内容去重。
+  let batch
+  const uploads = []
+  try {
+    for (const { file, kind, note } of command.uploads) {
+      const response = await fetch(PRODUCT_CHANGE_UPLOAD_API, {
+        method: 'POST',
+        headers: { 'content-type': 'application/octet-stream', ...(batch && { 'x-change-batch': batch }) },
+        body: file,
+      })
+      const result = await response.json()
+      if (!response.ok) throw new ProductChangeError(result?.code || 'uploadFailed')
+      if (!result?.batch || (batch && batch !== result.batch)) throw new ProductChangeError('uploadFailed')
+      batch = result.batch
+      uploads.push({ name: file.name, kind, note })
+    }
+  } catch (error) {
+    if (error instanceof ProductChangeError) throw error
+    throw new ProductChangeError('uploadFailed')
+  }
+  const { record } = await requestProductChanges({ ...command, uploads, batch })
   return record
 }
 

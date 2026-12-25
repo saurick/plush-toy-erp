@@ -278,7 +278,7 @@
           "production_wip_batches": "id production_order_operation_id status",
           "production_facts": "id fact_type status source_type source_id source_line_id production_wip_batch_id lot_id quantity"
         },
-        "note": "仓库在已完成手工的批次范围内建立 FINISHED_GOODS_RECEIPT 草稿，来源为订单及行，并关联在制批。正式过账检查可入数量，写库存后把生产事实置 POSTED。",
+        "note": "仓库在质量已放行的手工批次范围内建立 FINISHED_GOODS_RECEIPT 草稿，来源为订单及行，并关联在制批。正式过账复核质量放行及可入数量，写库存后把生产事实置 POSTED。",
         "refs": ["server/internal/biz/operational_fact_production.go:182", "server/internal/biz/operational_fact_production.go:204", "server/internal/data/operational_fact_production_repo.go:1281", "server/internal/data/operational_fact_production_repo.go:1339", "server/internal/data/operational_fact_production_repo.go:2296"]
       },
       "production_material_return": {
@@ -405,8 +405,8 @@
         "refs": ["server/internal/data/production_order_repo.go:471", "server/internal/data/production_wip_repo.go:176", "server/internal/data/production_wip_repo.go:582"]
       },
       "wip_batch:posts_fact:production_completion": {
-        "caption": "手工完成后过账入库",
-        "note": "完工手工批 + 生产行 → FINISHED_GOODS_RECEIPT 草稿 → 核对批量并过账。",
+        "caption": "质检放行后过账入库",
+        "note": "质量已放行的手工批 + 生产行 → FINISHED_GOODS_RECEIPT 草稿 → 核对批量并过账。",
         "refs": ["server/internal/biz/operational_fact_production.go:204", "server/internal/data/operational_fact_production_repo.go:1281", "server/internal/data/operational_fact_production_repo.go:2296"]
       },
       "wip_batch:creates_fact_draft:production_material_return": {

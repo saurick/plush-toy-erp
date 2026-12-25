@@ -76,7 +76,6 @@ export const PRODUCTION_WIP_QUALITY_GATE_LABELS = Object.freeze({
   CUT_PIECE: '裁片检验',
   SHELL: '皮套检验',
   FINISHED_GOODS: '成品检验',
-  NEEDLE: '针检',
   SAMPLING: '抽检',
   CUSTOMER_ACCEPTANCE: '客户验货',
 })
@@ -283,8 +282,8 @@ function validatePlushRouteSnapshots(operations, itemByID) {
   for (const [itemID, itemOperations] of byItem) {
     const item = itemByID.get(itemID)
     const customerGates = item?.customer_inspection_required
-      ? ['FINISHED_GOODS', 'NEEDLE', 'SAMPLING', 'CUSTOMER_ACCEPTANCE']
-      : ['FINISHED_GOODS', 'NEEDLE', 'SAMPLING']
+      ? ['FINISHED_GOODS', 'SAMPLING', 'CUSTOMER_ACCEPTANCE']
+      : ['FINISHED_GOODS', 'SAMPLING']
     const expected = [
       {
         stepNo: 10,
@@ -1663,7 +1662,7 @@ export function productionWipCompletionEligibility(
     (batch) =>
       batch.production_order_item_id === item.id &&
       batch.production_order_operation_id === handworkOperation.id &&
-      [ProductionWIPStatus.WAITING_QUALITY, ProductionWIPStatus.ACCEPTED, ProductionWIPStatus.REJECTED].includes(batch.status) &&
+      batch.status === ProductionWIPStatus.ACCEPTED &&
       (orderStatus !== ProductionOrderStatus.CLOSED ||
         positiveSafeInteger(batch.origin_rework_fact_id))
   )
@@ -1672,8 +1671,8 @@ export function productionWipCompletionEligibility(
       eligible: false,
       reason:
         orderStatus === ProductionOrderStatus.CLOSED
-          ? '成品返工补制尚未完成手工，暂不能登记补完工'
-          : '手工完成或回货后可登记成品收仓，查货与包装完成后才可发货',
+          ? '补制手工批次须先通过质检才能登记收仓'
+          : '手工完成或回货后先质检，放行后才能登记成品收仓',
       receivableBatches: Object.freeze([]),
     })
   }

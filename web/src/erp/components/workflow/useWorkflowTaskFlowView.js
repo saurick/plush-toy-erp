@@ -22,7 +22,7 @@ export default function useWorkflowTaskFlowView(task, profile, { step = 'context
       setOpened(null)
     } else if (active) {
       if (!target) return
-      const scroller = origin?.scroller || target.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main')
+      const scroller = origin?.scroller || target.closest('.app-panel-body, .mobile-role-tasks-page__detail-main')
       if (scroller) scroller.scrollTop = 0
       target.focus({ preventScroll: true })
     } else if (origin) {
@@ -34,7 +34,7 @@ export default function useWorkflowTaskFlowView(task, profile, { step = 'context
 
   const openData = (trigger) => {
     const page = 'task-data'
-    const scroller = trigger.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main')
+    const scroller = trigger.closest('.app-panel-body, .mobile-role-tasks-page__detail-main')
     source.current = { scope, trigger, scroller, scrollTop: scroller?.scrollTop || 0 }
     if (onOpen) onOpen(page)
     else setOpened({ scope, page })

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FolderOpenOutlined } from '@ant-design/icons'
 import { Button, Form, Input, InputNumber, Space, Typography } from 'antd'
+import { purchasePurposes } from './purchasePurpose.mjs'
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
 import PurchaseMaterialSnapshotFields from './PurchaseMaterialSnapshotFields.jsx'
+import useImportUndoGuard from '../business-list/useImportUndoGuard.mjs'
 import PurchaseOrderLineSummary from './PurchaseOrderLineSummary.jsx'
 import './purchaseOrderForm.css'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
@@ -61,7 +63,7 @@ import { unitQuantityRule } from '../../utils/unitQuantity.mjs'
 import { BusinessLineItemRow, BusinessLineResult } from '../business-list/BusinessLineItemsTable.jsx'
 import { purchaseMaterialMatchesSupplier, purchaseMaterialOption } from '../../utils/purchaseMaterialSupplier.mjs'
 import { canReadReference } from '../../utils/remoteReferences.mjs'
-import { canUndoPurchaseMaterialImport, createPurchaseMaterialImportUndo, purchaseMaterialImportSnapshot } from '../../utils/purchaseMaterialImportUndo.mjs'
+import { canUndoPurchaseMaterialImport, createPurchaseMaterialImportUndo } from '../../utils/purchaseMaterialImportUndo.mjs'
 import BusinessForm from '../business-list/BusinessForm.jsx'
 
 const PURCHASE_ORDER_COLUMNS = [
@@ -180,8 +182,8 @@ export function PurchaseOrderFormFields({
   const [materialImportOpen, setMaterialImportOpen] = useState(false)
   const materialImportButton = useRef(null)
   const supplierID = Form.useWatch('supplier_id', form)
-  const importSnapshot = Form.useWatch(purchaseMaterialImportSnapshot, { form, preserve: true })
-  const undoState = !importUndo ? '' : importUndo.invalidated || importSnapshot !== importUndo.appliedSnapshot ? 'changed' : 'ready'
+  useImportUndoGuard(form, importUndo, onImportUndoChange, canUndoPurchaseMaterialImport)
+  const undoState = !importUndo ? '' : importUndo.invalidated ? 'changed' : 'ready'
   const materialImportHint = !canEdit
     ? '当前采购单只读，不能添加材料'
     : !canReadMaterials
@@ -194,10 +196,8 @@ export function PurchaseOrderFormFields({
     if (!canEdit || !canReadMaterials || !referenceDataReady) {
       setMaterialImportOpen(false)
       onImportUndoChange?.(null)
-    } else if (importUndo && !importUndo.invalidated && importSnapshot !== importUndo.appliedSnapshot) {
-      onImportUndoChange?.((current) => current ? { ...current, invalidated: true } : null)
     }
-  }, [canEdit, canReadMaterials, referenceDataReady, importUndo, importSnapshot, onImportUndoChange])
+  }, [canEdit, canReadMaterials, referenceDataReady, onImportUndoChange])
   const purchaseDate = Form.useWatch('purchase_date', form)
   const expectedArrivalDate = Form.useWatch('expected_arrival_date', form)
   const supplierConfirmedArrivalDate = Form.useWatch(
@@ -293,6 +293,9 @@ export function PurchaseOrderFormFields({
             optionFilterProp="label"
             onChange={onSupplierChange}
           />
+        </Form.Item>
+        <Form.Item className="erp-business-action-form__field" name="purchase_purpose" label="采购用途">
+          <Select allowClear placeholder="未分类" options={purchasePurposes} />
         </Form.Item>
         <Form.Item
           className="erp-business-action-form__field"
@@ -453,7 +456,7 @@ export function PurchaseOrderFormFields({
               index={index}
               detailsLayout="adaptive"
               detailsLabel={`第 ${index + 1} 条 · 下单资料与来源`}
-              detailsIdentity={<PurchaseOrderLineSummary form={form} fieldName={field.name} materials={materials} identityOnly />}
+              detailsIdentity={<PurchaseOrderLineSummary fieldName={field.name} materials={materials} identityOnly />}
               rowRef={(node) => registerLineItemRow(index, node)}
               actions={
                 <Space
@@ -519,7 +522,7 @@ export function PurchaseOrderFormFields({
                       onChange={(value) => onMaterialChange(field.name, value)}
                     />
                   </Form.Item>
-                  <PurchaseOrderLineSummary form={form} fieldName={field.name} materials={materials} />
+                  <PurchaseOrderLineSummary fieldName={field.name} materials={materials} />
                 </div>,
                 <div className="erp-line-editor__quantity erp-purchase-line-quantity">
                   <Form.Item

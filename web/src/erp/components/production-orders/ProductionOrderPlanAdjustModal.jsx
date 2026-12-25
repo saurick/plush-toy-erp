@@ -44,7 +44,7 @@ export default function ProductionOrderPlanAdjustModal({ aggregate, review = fal
           showIcon
           message={review
           ? '生产经理批准后才生效。仅能调整尚未投入的数量或更换未占用的材料。'
-          : '开工前且未领料时可直接调整。领料或分派后，请由 PMC 申请在制变更。'}
+          : '开工前且未领料时可直接调整。领料或分派后，请由计划人员（PMC）申请在制变更。'}
         />
         {canReplace ? (
           <Form.Item name="mode" label="调整内容">

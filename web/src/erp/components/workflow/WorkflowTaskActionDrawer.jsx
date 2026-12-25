@@ -7,7 +7,7 @@ import {
   SendOutlined,
 } from '@ant-design/icons'
 import { Alert, Button, Input, Tag, Typography } from 'antd'
-import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { taskActionPanel, taskInfoPanel } from '../../config/sidePanelSizes.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { resolveMobileTaskBusinessEntry } from '../../mobile/utils/mobileTaskBusiness.mjs'
@@ -413,25 +413,18 @@ roleKey: task.owner_role_key,
     }
     const { positions } = stepScrollRef.current
     const top = positions.get(activeStepKey) || 0
-    const wrapper = scrollContainer.closest('.ant-drawer-content-wrapper')
-    let disposed = false
     let restoring = true
     scrollContainer.scrollTop = top
     const savePosition = () => {
       if (!restoring) positions.set(activeStepKey, scrollContainer.scrollTop)
     }
     scrollContainer.addEventListener('scroll', savePosition, { passive: true })
-    const frame = requestAnimationFrame(async () => {
-      const widthAnimations = (wrapper?.getAnimations?.() || [])
-        .filter((animation) => animation.transitionProperty === 'width')
-      await Promise.allSettled(widthAnimations.map((animation) => animation.finished))
-      if (disposed) return
+    const frame = requestAnimationFrame(() => {
       // 收窄会重新换行，等宽度稳定后恢复，避免短内容把原位置提前截断。
       scrollContainer.scrollTop = top
       restoring = false
     })
     return () => {
-      disposed = true
       cancelAnimationFrame(frame)
       scrollContainer.removeEventListener('scroll', savePosition)
     }
@@ -686,7 +679,7 @@ roleKey: task.owner_role_key,
                             type="warning"
                             showIcon
                             message="转交信息加载失败"
-                            description="其他任务操作不受影响；关闭抽屉后可重新加载转交候选人。"
+                            description="其他任务操作不受影响；关闭面板后可重新加载转交候选人。"
                           />
                         ) : null}
             </div>
@@ -868,7 +861,7 @@ roleKey: task.owner_role_key,
   // 任务内容仍随 task 清空，不在关闭状态读取任务或附件。
   return (
     <TaskBusinessInformationContext.Provider value={information}>
-      <Drawer
+      <AppPanel
         sidePanel={showTaskAction ? taskActionPanel : taskInfoPanel}
         title={
           flowView.active || !task ? (
@@ -891,7 +884,6 @@ roleKey: task.owner_role_key,
         }
         extra={task && !flowView.active ? <WorkflowTaskCopySummary task={taskWithSource} assigneeLabel={hasActionReceipt ? '' : currentAssigneeLabel} compact disabled={actionSaving} /> : null}
         width={hasBusinessPage && businessContract.editorWidth === 'workspace' && activeStepKey === 'action' ? 'calc(100vw - 24px)' : 720}
-        styles={{ wrapper: { maxWidth: 'calc(100vw - 24px)' }, mask: { backgroundColor: 'var(--task-context-mask)' } }}
         rootClassName="erp-task-action-drawer-root"
         lockSource={actionSaving || showTaskAction || reviewing || Boolean(businessTaskVisited || actionReason || assignmentTarget)}
         open={Boolean(task)}
@@ -1051,7 +1043,6 @@ roleKey: task.owner_role_key,
                   documentProfile={canOpenEntry || sourceReadback?.summary ? profile : null}
                   records={taskEventRecords}
                   className="workflow-task-info-card workflow-task-info-card--records"
-                  collapsible
                   approvalTask={approvalTask}
                   errorMessage={taskEventsError}
                   events={taskEvents}
@@ -1120,7 +1111,7 @@ roleKey: task.owner_role_key,
             </section>
           </div>
       ) : null}
-      </Drawer>
+      </AppPanel>
       {collaborationModal}
     </TaskBusinessInformationContext.Provider>
   )

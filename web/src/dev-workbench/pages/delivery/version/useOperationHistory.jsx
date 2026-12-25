@@ -8,10 +8,11 @@ export function useOperationHistory({
   scope,
   filters,
   page,
+  pageSize,
   refreshKey,
   setPage,
 }) {
-  const queryKey = JSON.stringify({ scope, filters, page })
+  const queryKey = JSON.stringify({ scope, filters, page, pageSize })
   const snapshots = useRef(new Map())
   const [request, setRequest] = useState(null)
   const [retry, setRetry] = useState(0)
@@ -26,6 +27,7 @@ export function useOperationHistory({
         const data = await client.history({
           ...requestedFilters,
           page: requestedPage,
+          pageSize,
           signal: controller.signal,
         })
         if (controller.signal.aborted) return
@@ -46,7 +48,7 @@ export function useOperationHistory({
     }
     load()
     return () => controller.abort()
-  }, [client, enabled, queryKey, refreshKey, setPage, retry])
+  }, [client, enabled, queryKey, pageSize, refreshKey, setPage, retry])
   const data = snapshots.current.get(queryKey) || null
   const loading = enabled && (request?.key !== queryKey || request.loading)
   const error = request?.key === queryKey ? request.error : ''
