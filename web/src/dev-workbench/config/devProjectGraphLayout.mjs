@@ -4,9 +4,14 @@ import { separatedWires } from '../../common/components/diagram/wireGeometry.mjs
 import { alignedTrack, positionWireLabels, routeAroundCards } from '../../common/components/diagram/diagramRouting.mjs'
 import { projectGraphEdgeKey } from './devProjectGraph.mjs'
 
+const MIN_FIRST_SCREEN_PREVIEW_HEIGHT = 170
+
 export function projectGraphPreviewHeight(preferredHeight, pageTop, viewportHeight, insetHeight = 0) {
   const remainingHeight = viewportHeight - pageTop
-  const firstScreenLimit = remainingHeight > insetHeight ? `, ${remainingHeight}px` : ''
+  // 首屏底部仅剩极窄缝隙时不按残余高度压扁画布，保留可读高度随页面自然滚动。
+  const firstScreenLimit = remainingHeight >= Math.max(insetHeight + 1, MIN_FIRST_SCREEN_PREVIEW_HEIGHT)
+    ? `, ${remainingHeight}px`
+    : ''
   return `min(${preferredHeight}px, 60dvh${firstScreenLimit})`
 }
 

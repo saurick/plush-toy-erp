@@ -16,7 +16,7 @@ import {
 } from './devProjectGraph.mjs'
 import { DEV_PROJECT_GRAPH_EXAMPLES } from './devRelationshipPerspectives.mjs'
 import { DEV_SYSTEM_ARCHITECTURE_FULL, DEV_SYSTEM_ARCHITECTURE_SECTIONS } from './devSystemArchitecture.mjs'
-import { layoutProjectGraph } from './devProjectGraphLayout.mjs'
+import { layoutProjectGraph, projectGraphPreviewHeight } from './devProjectGraphLayout.mjs'
 
 test('project graph classifies DAG merges, directed return loops and undirected adjacency independently', () => {
   const ci = buildProjectGraph('ci')
@@ -176,6 +176,13 @@ test('system architecture rejects stale ids and removes view state when leaving 
   assert.equal(changed.has('architecture'), false)
   assert.equal(changed.has('node'), false)
   assert.equal(resolveSystemArchitectureSelection(changed), null)
+})
+
+test('projectGraphPreviewHeight keeps readable height when only a thin first-screen sliver remains', () => {
+  assert.equal(projectGraphPreviewHeight(420, 260, 900, 12), 'min(420px, 60dvh, 640px)')
+  assert.equal(projectGraphPreviewHeight(420, 910, 1080, 12), 'min(420px, 60dvh, 170px)')
+  assert.equal(projectGraphPreviewHeight(420, 1046, 1080, 12), 'min(420px, 60dvh)')
+  assert.equal(projectGraphPreviewHeight(420, 1200, 1080, 12), 'min(420px, 60dvh)')
 })
 
 test('project graph examples and display variants produce valid bounded Mermaid diagrams', async () => {
