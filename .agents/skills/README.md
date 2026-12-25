@@ -61,7 +61,7 @@ Codex 自答、备稿和获准的 GPT 协作都按[可视化表达规范](../../
 
 项目 Skill 的执行指引与结构检查使用同一批 `SKILL.md`。在[工程规范](/__dev/project-skills)查当前图、步骤及原文。
 
-[Agent 分工](/__dev/project-skills?view=agent-roles)直接读取协作 Skill 的[场景选档](plush-chat-collaboration/SKILL.md#chat-effort)和[分工表](plush-chat-collaboration/SKILL.md#agent-roles)，展示 ChatGPT、Codex 与 Gemini 三方职责、选档及调用边界。只升级版本时修改「场景选档」中的「网页模型」一项。换任务类别、档位、调用边界或职责时修改对应表格。保留表头和纯文本单元格，重新读取控制台核对结果。
+[Agent 分工](/__dev/project-skills?view=agent-roles)直接读取协作 Skill 的[场景选档](plush-chat-collaboration/SKILL.md#chat-effort)、[起手路线](plush-chat-collaboration/SKILL.md#entry-routes)和[分工表](plush-chat-collaboration/SKILL.md#agent-roles)，展示 Gemini / Codex 双起手闭环、三方职责、选档及调用边界。只升级版本时修改「场景选档」中的「网页模型」一项。换起手路线、任务类别、档位、调用边界或职责时修改对应表格。保留表头和纯文本单元格，重新读取控制台核对结果。
 
 <a id="skill-execution-guides"></a>
 

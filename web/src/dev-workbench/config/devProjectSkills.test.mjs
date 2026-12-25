@@ -284,6 +284,9 @@ test('agent roles reflect changes to the collaboration Skill and reject ambiguou
   const roles = readAgentRoles(source)
   assert.ok(roles.geminiRule.includes('Antigravity'))
   assert.ok(roles.boundaryRule.includes('Gemini 单向调用本机 Codex'))
+  assert.deepEqual(roles.entryRoutes.map(({ entry }) => entry), ['Gemini 起手', 'Codex 起手'])
+  assert.ok(roles.entryRoutes.every((route) => route.planning && route.delivery && route.review && route.boundary))
+  assert.ok(roles.entryRoutes[1].boundary.includes('严禁直接或间接调用 Gemini'))
   assert.ok(roles.tasks.every((task) => task.gemini.length > 0))
   assert.equal(roles.tasks.filter(({ lead }) => lead === 'ChatGPT').length, 3)
   assert.equal(roles.tasks.filter(({ lead }) => lead === 'Codex').length, 3)
@@ -314,17 +317,22 @@ test('agent roles reflect changes to the collaboration Skill and reject ambiguou
   const changed = source.replace(modelRow, '| 网页模型 | 新版基准 |')
   const next = readAgentRoles(changed.replaceAll('\n', '\r\n'))
   assert.equal(next.model, '新版基准')
+  assert.deepEqual(next.entryRoutes, roles.entryRoutes)
   assert.deepEqual(next.tasks, roles.tasks)
   const updated = readAgentRoles(source.replace(first.evidence, '新版交付依据'))
   assert.equal(updated.tasks[0].evidence, '新版交付依据')
   const row = source.split('\n').find((line) => line.startsWith(`| ${first.name} |`))
   const geminiTaskRow = source.split('\n').find((line) => line.startsWith('| 本地独立代码审查与跨模块排查 |'))
+  const geminiRouteRow = source.split('\n').find((line) => line.startsWith('| Gemini 起手 |'))
   for (const broken of [
     source.replace(row, `${row}\n${row}`),
     source.replace(row, row.replace(first.chat, '')),
     source.replace(row, row.replace(first.gemini, '')),
     source.replace(row, row.replace(first.effort, 'Pro')),
     source.replace(geminiTaskRow, geminiTaskRow.replace('| 按需 | 按需 |', '| 工程 | Pro |')),
+    source.replace('id="entry-routes"', 'id="missing-routes"'),
+    source.replace(geminiRouteRow, geminiRouteRow.replace('| Gemini 起手 |', '| 未知起手 |')),
+    source.replace(geminiRouteRow, geminiRouteRow.replace(roles.entryRoutes[0].boundary, '')),
     source.replace('id="agent-roles"', 'id="missing"'),
     source.replace(modelRow, '| 其他 | 未知 |'),
     source.replace(geminiSettingRow, '| 其他 | 未知 |'),

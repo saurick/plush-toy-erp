@@ -193,7 +193,7 @@ DEV 桥接共用 `devServerSecurity.mjs` 的 loopback / same-origin 校验和有
 
 源文件继续在仓库维护，正文阅读复用项目文档查看器。
 
-同一只读接口仅在 `plush-chat-collaboration` 条目上返回 `agentRoles`，从同一份 Skill 解析统一网页型号（`model`）、三方协作与调用边界规则及任务分工（含 ChatGPT、Codex、Gemini 职责）。`category` 区分产品、工程与按需协作。产品和工程任务共用同一型号，按需协作的本地任务（Codex 或 Gemini 主导）不绑定网页型号。表格缺失、类别无效或格式错误时该字段为 `null`，分工页提示修正后重读，其他专题仍可查看。
+同一只读接口仅在 `plush-chat-collaboration` 条目上返回 `agentRoles`，从同一份 Skill 解析统一网页型号（`model`）、三方协作与调用边界规则、双起手路线（`entryRoutes`）及任务分工（含 ChatGPT、Codex、Gemini 职责）。`category` 区分产品、工程与按需协作。产品和工程任务共用同一型号，按需协作的本地任务（Codex 或 Gemini 主导）不绑定网页型号。表格缺失、类别无效或格式错误时该字段为 `null`，分工页提示修正后重读，其他专题仍可查看。
 
 ### 内网代理和运行身份
 

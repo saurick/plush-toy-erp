@@ -1,9 +1,10 @@
 export const COLLABORATION_SKILL = 'plush-chat-collaboration'
 export const ROLE_LEADS = ['ChatGPT', 'Codex', 'Gemini', '联合']
+export const ROUTE_ENTRIES = ['Gemini 起手', 'Codex 起手']
 export const CHAT_EFFORTS = ['Medium', 'High', 'XHigh', 'Max', 'Pro']
 const LOCAL_LEADS = new Set(['Codex', 'Gemini'])
 
-// 只接受两个具名章节下的纯文本表格。缺列或重复时避免展示看似完整的分工。
+// 只接受具名章节下的纯文本表格。缺列或重复时避免展示看似完整的分工。
 function readTable(source, anchor, headings) {
   const sections = source.split(`<a id="${anchor}"></a>`)
   if (sections.length !== 2) return []
@@ -23,13 +24,21 @@ function readTable(source, anchor, headings) {
 
 export function readAgentRoles(source) {
   const settings = Object.fromEntries(readTable(source, 'chat-effort', ['协作设置', '规则']))
+  const routeRows = readTable(source, 'entry-routes', [
+    '起手入口', '适用场景', '规划与锁范围', '落地与测试', '审查与放行', '禁止越界',
+  ])
   const rows = readTable(source, 'agent-roles', [
     '任务场景', '主导方', 'ChatGPT 负责', '任务类别', 'Chat 建议档', 'Codex 负责', 'Gemini 负责', '起点', '收尾', '交付依据', '遇到阻碍',
   ])
   const model = settings['网页模型']
   if (!model || model === '按需' ||
       !settings.ChatGPT || !settings.Codex || !settings.Gemini ||
-      !settings['调用边界'] || !settings['网页选档'] || !rows.length) return null
+      !settings['调用边界'] || !settings['网页选档'] ||
+      routeRows.length !== ROUTE_ENTRIES.length || !rows.length) return null
+  const entryRoutes = routeRows.map(([entry, scope, planning, delivery, review, boundary]) => ({
+    entry, scope, planning, delivery, review, boundary,
+  }))
+  if (entryRoutes.some(({ entry }) => !ROUTE_ENTRIES.includes(entry))) return null
   const tasks = rows.map(([name, lead, chat, category, effort, codex, gemini, start, end, evidence, recovery]) => ({
     name, lead, chat, category, effort, codex, gemini, start, end, evidence, recovery,
   }))
@@ -46,6 +55,7 @@ export function readAgentRoles(source) {
     geminiRule: settings.Gemini,
     boundaryRule: settings['调用边界'],
     webRule: settings['网页选档'],
+    entryRoutes,
     tasks,
   }
 }

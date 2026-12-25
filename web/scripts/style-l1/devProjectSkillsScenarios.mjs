@@ -232,6 +232,12 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   await expect(page.getByText(roles.webRule, { exact: false })).toBeVisible()
   await expect(page.getByText(roles.boundaryRule, { exact: false })).toBeVisible()
   await expect(page.getByText(roles.geminiRule, { exact: false })).toBeVisible()
+  const routesRegion = page.getByRole('region', { name: '起手路线对照' })
+  await expect(routesRegion).toBeVisible()
+  for (const route of roles.entryRoutes) {
+    await expect(routesRegion).toContainText(route.entry)
+    await expect(routesRegion).toContainText(route.boundary)
+  }
   const rules = page.getByRole('region', { name: '选档规则' })
   await expect(rules.locator('input')).toHaveCount(0)
   await expect(table).toContainText(roles.model)
@@ -293,7 +299,7 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   await page.getByRole('button', { name: '清除筛选' }).click()
   await expect(table.getByRole('rowheader')).toHaveCount(roles.tasks.length)
   await expect(details).toHaveCount(0)
-  await filters.getByRole('button', { name: 'Gemini 主导' }).click()
+  await routesRegion.getByRole('button', { name: '只看 Gemini 主导' }).click()
   const geminiTasks = roles.tasks.filter(({ lead }) => lead === 'Gemini')
   await expect(table.getByRole('rowheader')).toHaveCount(geminiTasks.length)
   const prototypeTask = geminiTasks.find(({ name }) => name.includes('高保真'))
@@ -301,7 +307,8 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   await expect(details).toContainText('Gemini · 起点')
   await expect(details).toContainText(prototypeTask.gemini)
   await close.click()
-  await filters.getByRole('button', { name: '全部' }).click()
+  await routesRegion.getByRole('button', { name: '显示全部任务' }).click()
+  await expect(table.getByRole('rowheader')).toHaveCount(roles.tasks.length)
   await skills.click()
 }
 

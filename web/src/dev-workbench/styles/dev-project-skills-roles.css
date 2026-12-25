@@ -207,6 +207,114 @@
 .erp-dev-skills-roles__detail dt { color: var(--erp-text-muted); }
 .erp-dev-skills-roles__detail dd { margin: 0; }
 
+.erp-dev-skills-roles__routes-section {
+  container-type: inline-size;
+}
+
+.erp-dev-skills-roles__routes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.erp-dev-skills-roles__route {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--erp-surface-bg-soft);
+  border: 1px solid var(--erp-border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-skills-roles__route[data-active='true'] {
+  border-color: var(--erp-primary);
+  background: color-mix(in srgb, var(--erp-primary) 5%, var(--erp-surface-bg));
+}
+
+.erp-dev-skills-roles__route-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.erp-dev-skills-roles__route-filter {
+  padding: 2px 9px;
+  border: 1px solid var(--erp-border-strong);
+  border-radius: 6px;
+  background: var(--erp-surface-bg);
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.erp-dev-skills-roles__route-filter:hover,
+.erp-dev-skills-roles__route-filter[aria-pressed='true'] {
+  border-color: var(--erp-primary);
+  color: var(--erp-primary-strong);
+  background: var(--erp-primary-softer);
+}
+
+.erp-dev-skills-roles__route-scope {
+  margin: 0;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+}
+
+.erp-dev-skills-roles__route-flow {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--erp-font-small);
+  line-height: 1.5;
+}
+
+.erp-dev-skills-roles__route-flow > div {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--erp-surface-bg);
+  border: 1px solid var(--erp-border);
+}
+
+.erp-dev-skills-roles__route-flow > div[data-tone='boundary'] {
+  border-color: color-mix(in srgb, var(--erp-visual-danger-text) 28%, var(--erp-border));
+  background: color-mix(in srgb, var(--erp-visual-danger-text) 6%, var(--erp-surface-bg));
+}
+
+.erp-dev-skills-roles__route-flow dt {
+  color: var(--erp-text-muted);
+  font-weight: 600;
+}
+
+.erp-dev-skills-roles__route-flow > div[data-tone='boundary'] dt {
+  color: var(--erp-visual-danger-text);
+}
+
+.erp-dev-skills-roles__route-flow dd {
+  margin: 0;
+  color: var(--erp-text);
+}
+
+@container (max-width: 820px) {
+  .erp-dev-skills-roles__routes {
+    grid-template-columns: 1fr;
+  }
+}
+
+@container (max-width: 460px) {
+  .erp-dev-skills-roles__route-flow > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
 @container (max-width: 900px) {
   .erp-dev-skills-roles__table :is(th, td) { padding-inline: 5px; }
   .erp-dev-skills-roles__lead .anticon,

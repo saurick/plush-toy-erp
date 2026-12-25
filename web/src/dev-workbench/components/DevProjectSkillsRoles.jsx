@@ -25,6 +25,53 @@ const leadIcons = {
   Gemini: <AuditOutlined />,
   联合: <SwapOutlined />,
 }
+const routeLeads = {
+  'Gemini 起手': 'Gemini',
+  'Codex 起手': 'Codex',
+}
+
+function EntryRoutes({ routes, activeLead, onSelectLead }) {
+  return (
+    <div className="erp-dev-skills-roles__routes">
+      {routes.map((route) => {
+        const targetLead = routeLeads[route.entry]
+        const active = Boolean(targetLead && activeLead === targetLead)
+        return (
+          <article
+            key={route.entry}
+            className="erp-dev-skills-roles__route"
+            data-lead={targetLead}
+            data-active={active}
+          >
+            <header className="erp-dev-skills-roles__route-head">
+              <span className="erp-dev-skills-roles__lead" data-lead={targetLead}>
+                {leadIcons[targetLead]}
+                {route.entry}
+              </span>
+              {targetLead && (
+                <button
+                  type="button"
+                  className="erp-dev-skills-roles__route-filter"
+                  aria-pressed={active}
+                  onClick={() => onSelectLead(active ? '' : targetLead)}
+                >
+                  {active ? '显示全部任务' : `只看 ${targetLead} 主导`}
+                </button>
+              )}
+            </header>
+            <p className="erp-dev-skills-roles__route-scope">{route.scope}</p>
+            <dl className="erp-dev-skills-roles__route-flow">
+              <div><dt>规划与锁范围</dt><dd>{route.planning}</dd></div>
+              <div><dt>落地与测试</dt><dd>{route.delivery}</dd></div>
+              <div><dt>审查与放行</dt><dd>{route.review}</dd></div>
+              <div data-tone="boundary"><dt>禁止越界</dt><dd>{route.boundary}</dd></div>
+            </dl>
+          </article>
+        )
+      })}
+    </div>
+  )
+}
 
 function handOffActors(lead) {
   if (lead === '联合') return { starter: '负责人', closer: '负责人' }
@@ -151,13 +198,13 @@ export default function DevProjectSkillsRoles({ roles, params, updateQuery, onRe
   const selectedTrigger = useCallback((node) => {
     if (node) remember(node)
   }, [remember])
-  if (!roles?.model || !roles.tasks?.length) {
+  if (!roles?.model || !roles.tasks?.length || !roles.entryRoutes?.length) {
     return (
       <Alert
         type="error"
         showIcon
         message="Agent 分工暂时无法读取"
-        description="请核对协作 Skill 的场景选档、分工表和开发服务版本。"
+        description="请核对协作 Skill 的场景选档、起手路线、分工表和开发服务版本。"
         action={<Button onClick={onReload}>重新读取</Button>}
       />
     )
@@ -195,6 +242,13 @@ export default function DevProjectSkillsRoles({ roles, params, updateQuery, onRe
     <>
       {tools && createPortal(settings, tools)}
       <DevPageRefresh label="重新读取 Skill" loading={loading} onClick={onReload} />
+      <WorkbenchSection className="erp-dev-skills-roles__routes-section" title="起手路线对照">
+        <EntryRoutes
+          routes={roles.entryRoutes}
+          activeLead={lead}
+          onSelectLead={(value) => updateQuery({ lead: value }, ['task'])}
+        />
+      </WorkbenchSection>
       <WorkbenchSection title="选档规则">
         <div className="erp-dev-skills-roles__notice">
           <span>{roles.webRule}发送前核实目标、模型和档位。</span>
