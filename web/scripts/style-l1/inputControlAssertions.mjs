@@ -320,10 +320,17 @@ async function assertVisibleControlPlaceholdersFit(page, scenarioName) {
         const placeholder = node.getAttribute('placeholder') || node.textContent?.trim() || ''
         if (!placeholder) return null
         const style = window.getComputedStyle(node)
+        const borderX =
+          Number.parseFloat(style.borderLeftWidth || '0') +
+          Number.parseFloat(style.borderRightWidth || '0')
         const paddingX =
           Number.parseFloat(style.paddingLeft || '0') +
           Number.parseFloat(style.paddingRight || '0')
-        const available = Math.max(0, node.clientWidth - paddingX)
+        // Chromium 161 对 input 的 clientWidth 已扣除内边距，统一按边框盒减边框与内边距计算文本可用宽。
+        const available = Math.max(
+          0,
+          node.getBoundingClientRect().width - borderX - paddingX
+        )
         const required = Math.ceil(
           measureTextWidth(placeholder, style.font) + 6
         )

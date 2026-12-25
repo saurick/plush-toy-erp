@@ -7,7 +7,10 @@ export async function readPageMetrics(root, selectors, route) {
   const areas = root.locator(`:is(${selectors.join(',')})`)
   const spacing = await readButtonSpacing(areas, route)
   return {
-    ...metrics, tables, insets, buttons: spacing.buttons,
+    ...metrics,
+    tables,
+    insets,
+    buttons: spacing.buttons,
     errors: [...metrics.errors, ...errors, ...spacing.errors],
   }
 }
@@ -80,8 +83,8 @@ export function measurePageMetrics(root, selectors) {
   const panels = []
   for (const [label, node] of [['页头', title], ['操作区', operations], ['正文', content]]) {
     if (!node) continue
-    // 只让目录内部的面板缩进，承载分栏的整个外框仍需与页头对齐。
-    const split = node.parentElement.closest('.app-split-layout, .erp-design-document-shell')
+    // 只让目录内部的面板缩进，承载分栏的整个外框仍需与页头对齐；未激活的 display:contents 侧栏容器无自身盒模型。
+    const split = node.parentElement.closest('.app-split-layout:not([data-split-layout="inactive"]), .erp-design-document-shell')
     const rect = (split && root.contains(split) ? split : node).getBoundingClientRect()
     check(rect.right, box.right, `${label}右边缘`, 1)
     if (node.matches('.erp-role-center-content')) {
@@ -119,9 +122,16 @@ export function measurePageMetrics(root, selectors) {
     for (const item of area.querySelectorAll(standardControls)) {
       if (!visible(item)) continue
       const { height } = item.getBoundingClientRect()
-      const expected = item.matches('.erp-search-input')
-        ? parseFloat(getComputedStyle(document.body).getPropertyValue('--erp-form-control-height'))
-        : control
+      const inWorkbenchOperations = Boolean(
+        workbench &&
+        area === operations &&
+        item.closest('[data-workbench-area="operations"], [data-workbench-list]')
+      )
+      const expected = inWorkbenchOperations
+        ? 36
+        : item.matches('.erp-search-input')
+          ? parseFloat(getComputedStyle(document.body).getPropertyValue('--erp-form-control-height'))
+          : control
       check(height, expected, `${item.classList[0]}控件高度`, 1)
       controls.add(height)
     }

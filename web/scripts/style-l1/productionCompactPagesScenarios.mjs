@@ -1,8 +1,8 @@
-import { verifyColumnDivider } from './splitDividerAssertions.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { writeFile } from 'node:fs/promises'
-import { assertDocumentHistory } from './documentHistoryAssertions.mjs'
+import { verifyColumnDivider } from './splitDividerAssertions.mjs'
+import { assertDocumentHistory, prepareDocumentHistory } from './documentHistoryAssertions.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
@@ -212,6 +212,8 @@ export function createProductionCompactPagesScenarios({
             .count(),
           0
         )
+        const historyEvent = { event_key: 'approve', action_label: '批准', from_status: 'SUBMITTED', to_status: 'APPROVED', reason: '已核对品质意见' }
+        const preparedHistory = await prepareDocumentHistory(page, historyEvent)
         await row.dblclick()
         const drawer = page.getByRole('dialog', {
           name: '生产异常详情',
@@ -222,7 +224,7 @@ export function createProductionCompactPagesScenarios({
           .waitFor()
         await drawer.getByText('已核对品质意见', { exact: true }).waitFor()
         await assertDocumentHistory(page, drawer, 'production_exception_decision', 8801, {
-          inline: true, event: { event_key: 'approve', action_label: '批准', from_status: 'SUBMITTED', to_status: 'APPROVED', reason: '已核对品质意见' },
+          prepared: preparedHistory, event: historyEvent,
         })
         await shot(page, 'production-exception-drawer')
         await drawer

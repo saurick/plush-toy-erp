@@ -1,4 +1,4 @@
-import { assertDocumentHistory } from './documentHistoryAssertions.mjs'
+import { assertDocumentHistory, prepareDocumentHistory } from './documentHistoryAssertions.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { createBOMPreparationScenarios } from './bomPreparationScenarios.mjs'
 import { assertProductFieldLayout } from './productFieldLayoutAssertions.mjs'
@@ -229,7 +229,7 @@ export function createOrderEngineeringScenarios(deps) {
         )
         const engineeringRow = engineering.locator('.erp-compact-field-table__fields')
         const productInput = engineeringRow.locator('input[id$="_product_id"]')
-        const peers = ['input[id$="_product_sku_id"]', 'input[id$="_bom_id"]', 'input[placeholder="由 BOM 带入"]']
+        const peers = ['input[id$="_product_sku_id"]', 'input[id$="_bom_id"]', 'input[placeholder="由物料清单带入"]']
         await productInput.press('ArrowDown')
         const options = page.locator('.ant-select-dropdown:visible')
         await options.locator('.ant-select-item-option').filter({ hasText: 'PROD-STYLE-L1' }).first().click()
@@ -257,6 +257,8 @@ export function createOrderEngineeringScenarios(deps) {
           (await materialRequestAction.innerText()).trim(),
           '审核用料汇总'
         )
+        const historyEvent = { event_key: 'submit', action_label: '提交', from_status: '', to_status: 'SUBMITTED' }
+        const preparedHistory = await prepareDocumentHistory(page, historyEvent)
         await materialRequestAction.click()
         const modal = page
           .getByRole('dialog')
@@ -266,7 +268,7 @@ export function createOrderEngineeringScenarios(deps) {
           .getByText('111.32', { exact: true })
           .waitFor({ state: 'visible' })
         await assertDocumentHistory(page, modal, 'engineering_material_request', request.id, {
-          inline: true, event: { event_key: 'submit', action_label: '提交', from_status: '', to_status: 'SUBMITTED' },
+          prepared: preparedHistory, event: historyEvent,
         })
         await modal.getByRole('button', { name: '查看短绒部位用量', exact: true }).click()
         const parts = page.getByRole('dialog', { name: '短绒 · 部位用量', exact: true })

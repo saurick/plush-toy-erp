@@ -201,6 +201,14 @@ export default function DevVerificationEvidence({ targetsOnly = false, navigatio
       </div>
     </WorkbenchSection>
   )
+  const targetPicker = targetsOnly ? (
+    <FixedFilterPicker
+      label="查看目标环境"
+      value={topology.target.key}
+      options={targets.map(({ target }) => ({ value: target.key, label: target.shortLabel }))}
+      onChange={selectTopology}
+    />
+  ) : null
   return (
     <WorkbenchSection
       separate={targetsOnly}
@@ -211,6 +219,7 @@ export default function DevVerificationEvidence({ targetsOnly = false, navigatio
       aria-busy={loading}
       tools={targetsOnly ? (
         <>
+          {targetPicker}
           {navigation}
           {refresh}
         </>
@@ -248,14 +257,6 @@ export default function DevVerificationEvidence({ targetsOnly = false, navigatio
           verification={topology.target.verification}
           operation={topology.target.operation}
           stale={Boolean(topology.target.runtimeSha && (topology.loading || topology.failed))}
-          tools={(
-            <FixedFilterPicker
-              label="查看目标环境"
-              value={topology.target.key}
-              options={targets.map(({ target }) => ({ value: target.key, label: target.shortLabel }))}
-              onChange={selectTopology}
-            />
-          )}
         />
       ) : null}
     </WorkbenchSection>

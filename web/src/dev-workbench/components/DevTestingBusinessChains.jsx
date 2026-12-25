@@ -137,6 +137,7 @@ function TestingChainSteps({ chain, batch, heading, onReturn, onSelectBatch, onR
             <li key={step.key}>
               {step.recorded ? (
                 <Button
+                  block
                   aria-label={step.label}
                   aria-describedby={statusId}
                   aria-haspopup="dialog"

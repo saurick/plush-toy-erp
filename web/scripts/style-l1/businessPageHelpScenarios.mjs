@@ -23,22 +23,19 @@ export function createBusinessPageHelpScenarios({ assert, assertNoHorizontalOver
     const guide = dialog.getByRole('region', { name: '采购收货对应步骤', exact: true })
     await guide.waitFor()
     const steps = Object.values(PURCHASE_RECEIPT_STEPS)
-    assert.equal(await guide.locator('article').count(), steps.length)
-    for (const step of steps) {
-      const action = guide.getByRole('button', { name: step.label, exact: true })
-      await action.click()
-      const flow = guide.getByRole('group', { name: '输入、办理与结果', exact: true })
+    const cards = guide.locator('article')
+    assert.equal(await cards.count(), steps.length)
+    const flows = guide.getByRole('group', { name: '输入、办理与结果', exact: true })
+    assert.equal(await flows.count(), steps.length)
+    for (const [index, step] of steps.entries()) {
+      const flow = flows.nth(index)
       await flow.getByText(step.input.label, { exact: true }).waitFor()
       await flow.getByText(step.label, { exact: true }).waitFor()
       await flow.getByText(step.result.label, { exact: true }).waitFor()
-      assert.equal(await action.getAttribute('aria-expanded'), 'true')
-      assert.equal(await guide.locator('button[aria-expanded="true"]').count(), 1)
       assert(!(await guide.innerText()).includes(step.key))
     }
     assert.equal(await guide.locator('img, canvas, iframe').count(), 0)
     await assertNoHorizontalOverflow(page, '采购收货步骤明细')
-    await guide.getByRole('button', { name: steps.at(-1).label, exact: true }).click()
-    assert.equal(await guide.getByRole('group', { name: '输入、办理与结果', exact: true }).count(), 0)
   }
 
   const waitForHelpPopoverClosed = (page) => page.locator('.erp-business-inline-help-popover').waitFor({ state: 'hidden', timeout: 5000 })

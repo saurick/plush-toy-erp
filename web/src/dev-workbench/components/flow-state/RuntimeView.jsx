@@ -5,7 +5,7 @@ import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppTable from '@/common/components/table/AppTable.jsx'
 import { PermissionLabel } from '@/common/consts/permissions.generated.mjs'
 import WorkbenchObject from '../WorkbenchObject.jsx'
-import { WorkbenchEmpty, WorkbenchFacts, WorkbenchSection, WorkbenchSurface, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
+import { WorkbenchEmpty, WorkbenchFacts, WorkbenchSection, WorkbenchSectionHeading, WorkbenchSurface, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
 import { Text } from './FlowStateShared.jsx'
 import { approvalGraph, getProcessOwnerPoolLabel } from '../../config/devBpmn.mjs'
 import { BpmnFlow } from './TaskSwimlanes.jsx'
@@ -29,8 +29,9 @@ function ProcessNodeContracts({ nodes, selectedKey, select }) {
   const [showCodes, setShowCodes] = useState(false)
   return (
     <section data-reading-group className="erp-dev-process-node-contracts">
-      <WorkbenchToolbar
-        view={<h3>办理节点 · {nodes.length} 项</h3>}
+      <WorkbenchSectionHeading
+        headingLevel={3}
+        title={`办理节点 · ${nodes.length} 项`}
         tools={<Checkbox checked={showCodes} onChange={(event) => setShowCodes(event.target.checked)}>显示技术标识</Checkbox>}
       />
       <AppTable

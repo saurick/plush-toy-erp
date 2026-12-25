@@ -42,7 +42,8 @@ export async function auditWorkbenchLayouts(page, density) {
         }
         if (view.headerAction) {
           const action = root.locator('.erp-dev-page-header').getByRole('link', { name: view.headerAction, exact: true })
-          await action.and(root.locator('[aria-current="page"]')).waitFor({ timeout: 10000 })
+          await action.waitFor({ state: 'detached', timeout: 10000 })
+          await root.getByRole('heading', { name: view.label, exact: true }).waitFor({ timeout: 10000 })
         } else if (!view.primaryLabel && tool.views.length > 1) {
           await root.locator('.erp-dev-page-header').getByRole('tab', { name: view.label, exact: true, selected: true }).waitFor({ timeout: 10000 })
         }

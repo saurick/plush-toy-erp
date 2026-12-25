@@ -16,7 +16,7 @@ export default function PurchaseReceiptPageGuide() {
     <section className="erp-purchase-receipt-guide" aria-label="采购收货对应步骤">
       <header>
         <h2>采购收货对应步骤</h2>
-        <p>研发控制台 › 建模工作台 › 业务场景 › 全部步骤</p>
+        <p>采购收货与质检入库步骤说明</p>
       </header>
 
       <div className="erp-purchase-receipt-guide__cards">

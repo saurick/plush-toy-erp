@@ -67,6 +67,7 @@
   "pnpm": {
     "overrides": {
       "dompurify": "3.5.1",
+      "es-toolkit": "1.54.0",
       "uuid": "13.0.1"
     },
     "patchedDependencies": {
