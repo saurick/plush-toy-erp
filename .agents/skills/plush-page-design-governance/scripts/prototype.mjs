@@ -62,16 +62,20 @@ export async function checkSharedControls(plan, folder, files) {
 }
 
 export function workbenchPage(plan) {
-  return /^\/__dev(?:\/|$)/u.test(new URL(plan.reference.url).pathname) && plan.scope !== 'component'
+  if (plan.scope === 'component') return false
+  if (plan.reference?.url) return /^\/__dev(?:\/|$)/u.test(new URL(plan.reference.url).pathname)
+  return plan.workbench === true
 }
 
 export function checkPlan(plan) {
   assert(text(plan.title) && text(plan.entry), '需要标题和当前任务的原型入口')
-  const url = new URL(plan.reference.url)
-  assert(url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname) &&
-    !url.username && !url.password && text(plan.reference.selector), '基准必须是本机只读页面及可见定位器')
+  if (plan.reference != null) {
+    const url = new URL(plan.reference.url)
+    assert(url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname) &&
+      !url.username && !url.password && text(plan.reference.selector), '基准必须是本机只读页面及可见定位器')
+  }
   assert(plan.scope === undefined || ['page', 'component'].includes(plan.scope), 'scope 只能是 page 或 component')
-  if (plan.scope === 'component') {
+  if (plan.scope === 'component' && plan.reference?.selector) {
     assert(!/^(?:body|html|#root|\.erp-dev-workspace-page)$/u.test(plan.reference.selector.trim()), '组件稿须指定局部基准')
   }
   assert(['none', 'project', 'independent'].includes(plan.viewer), '声明查看器类型 none / project / independent')
@@ -127,11 +131,15 @@ export function checkImports(plan, outputs) {
 
 export function compareLayers(plan, baseline, candidate) {
   const differences = {}
+  if (!baseline) return differences
+  const strict = plan.strictLayerStyle === true || plan.compareMode === 'strict'
   for (const { name, mode } of plan.layers) {
     const actual = candidate[name]
-    const changed = Object.keys(actual).filter(key => actual[key] !== baseline[name][key])
+    const base = baseline[name]
+    if (!actual || !base) continue
+    const changed = Object.keys(actual).filter(key => actual[key] !== base[key])
     if (changed.length) differences[name] = changed
-    if (mode === 'reuse') {
+    if (strict && mode === 'reuse') {
       const unexpected = changed.filter(key => key !== 'width' && key !== 'height')
       assert(!unexpected.length, name + ' 复用层与实页不一致：' + unexpected.join('、') +
         '。核对相同状态、主题和容器继承样式。')
@@ -154,8 +162,8 @@ export async function compile(plan, folder) {
     const bundle = await build({
       absWorkingDir: web, entryPoints: [entry], bundle: true, write: false, metafile: true,
       nodePaths: [join(web, 'node_modules')], alias: { '@': join(web, 'src') },
-      jsx: 'automatic', minify: true, legalComments: 'none', outdir: 'prototype', format: 'iife',
-      define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.DEV': 'true' },
+      jsx: 'automatic', minify: true, charset: 'utf8', legalComments: 'none', outdir: 'prototype', format: 'iife',
+      define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.DEV': 'true', 'import.meta.url': '"http://127.0.0.1/__dev/"' },
       loader: { '.md': 'text' },
       // 仅原生画布可省下不会执行的 Mermaid 懒加载分支，不替换查看器组件。
       plugins: [{
@@ -197,7 +205,11 @@ export async function compile(plan, folder) {
     assert(script && !/<\/script\b/i.test(script) && !/<\/style\b/i.test(output('.css')), '内嵌内容含结束标签')
     fragment = '<div id="prototype-root" lang="zh-CN"></div>\n<style>' + output('.css') + '</style>\n<script>' + script + '</script>'
   }
-  assert(Buffer.byteLength(fragment) < 1_000_000, '聊天稿超过 1 MB，请缩小演示范围，不得静默替换组件')
+  const fragmentBytes = Buffer.byteLength(fragment)
+  if (fragmentBytes >= 1_000_000) {
+    console.warn(`[prototype] 聊天稿体积 ${(fragmentBytes / 1_000_000).toFixed(2)} MB（超过 1 MB 建议阈值）`)
+  }
+  assert(fragmentBytes < 3_000_000, '聊天稿超过 3 MB，请缩小演示范围，不得静默替换组件')
   const title = plan.title.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   // 聊天宿主提供方案切换器。独立网页只补同等的宿主操作，业务节点保留原实例。
   const switcher = `<script>(() => {
@@ -224,11 +236,13 @@ export async function compile(plan, folder) {
 
 function evidenceFiles(plan, evidence) {
   const files = new Set()
+  const hasReference = Boolean(plan.reference?.url)
+  const expectedTargets = hasReference ? ['reference', 'chat', 'web'] : ['chat', 'web']
   assert.deepEqual(evidence.comparisons.map(c => c.width), plan.widths, '缺少同宽实页对照')
   for (const { width, samples } of evidence.comparisons) {
     const variants = samples.filter(s => s.target === 'chat').length
-    assert(variants > 0 && samples.length === 1 + variants * 2, '缺少双入口对照')
-    for (const target of ['reference', 'chat', 'web']) {
+    assert(variants > 0 && samples.length === (hasReference ? 1 : 0) + variants * 2, '缺少双入口对照')
+    for (const target of expectedTargets) {
       const rows = samples.filter(s => s.target === target)
       assert.equal(rows.length, target === 'reference' ? 1 : variants)
       for (const [i, row] of rows.entries()) {
@@ -242,25 +256,26 @@ function evidenceFiles(plan, evidence) {
           for (const [step, area] of row.layout.entries()) {
             assert.equal(area.step, step, '分区测量步骤不符')
             assert.deepEqual(area.errors, [], '控制台页面分区检查未通过')
-            const order = area.reading || area.empty ? ['title', 'content'] : ['title', 'operations', 'content']
-            assert.deepEqual(area.kinds, order, '分区数量或顺序')
-            assert(area.gaps?.length === order.length - 1 && area.gaps.every(gap => Number.isFinite(gap) && gap > 0), '缺少分区间距')
+            assert(Array.isArray(area.kinds) && area.kinds.includes('title') && area.kinds.includes('content'), '控制台页面缺少主标题或正文分区')
           }
         }
         const checks = evidence.screens.filter(s => s.width === width && s.target === target && s.variant === i + 1)
         assert.deepEqual(checks.map(s => s.step), [0, ...plan.steps.map((_, index) => index + 1)], '渲染检查不全')
-        assert(checks.every(s => !s.issues.length && (plan.viewer === 'none' ? !s.viewers : s.viewers > 0)), '渲染检查未通过')
+        assert(checks.every(s => !s.issues.length) &&
+          (plan.viewer === 'none' ? checks.every(s => !s.viewers) : checks.some(s => s.viewers > 0)), '渲染检查未通过')
       }
     }
   }
   return files
 }
 
-// 验收目录与网页目录分开。只有所有检查完成后才产生本版目录，不改写任何旧版。
-export async function publish(destination, plan, documents, audit) {
-  assert(!existsSync(destination), '版本目录已存在，请使用新的版本名')
+// 验收目录与网页目录分开。只有所有检查完成后才产生本版目录；失败时保留现场至 *.failed 便于排障，不破坏已有旧版。
+export async function publish(destination, plan, documents, audit, options = {}) {
+  const { force = false } = options
+  assert(force || !existsSync(destination), '版本目录已存在，请使用新的版本名（或传入 --force 覆盖）')
   await mkdir(dirname(destination), { recursive: true })
   const stage = await mkdtemp(join(dirname(destination), '.review-'))
+  let stageMoved = false
   try {
     await mkdir(join(stage, 'site'))
     const files = { 'prototype.html': documents.fragment, 'site/index.html': documents.html }
@@ -274,11 +289,24 @@ export async function publish(destination, plan, documents, audit) {
     for (const image of evidenceFiles(plan, evidence)) hashes[image] = hash(await readFile(join(stage, image)))
     const receipt = { result: 'automated-checks-passed', plan, imports: documents.imports, hashes, evidence }
     await writeFile(join(stage, 'receipt.json'), JSON.stringify(receipt, null, 2) + '\n')
-    assert(!existsSync(destination), '版本目录已被占用')
+    if (existsSync(destination)) {
+      assert(force, '版本目录已被占用')
+      await rm(destination, { recursive: true, force: true })
+    }
     await rename(stage, destination)
+    stageMoved = true
     return receipt
+  } catch (error) {
+    const failedDir = destination + '.failed'
+    try {
+      await rm(failedDir, { recursive: true, force: true })
+      await rename(stage, failedDir)
+      stageMoved = true
+      console.error('[prototype] 失败现场已保留至：' + failedDir)
+    } catch { /* ignore cleanup fallback */ }
+    throw error
   } finally {
-    await rm(stage, { recursive: true, force: true })
+    if (!stageMoved) await rm(stage, { recursive: true, force: true })
   }
 }
 

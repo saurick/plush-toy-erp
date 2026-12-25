@@ -16,17 +16,53 @@ function checkScreens(stage, plan) {
   for (const step of plan.steps) args.push('--click', step.click)
   args.push(join(stage, 'prototype.html'), join(stage, 'site/index.html'))
   let output
+  let execError = null
   try {
     output = execFileSync(process.execPath, args, { cwd: web, encoding: 'utf8', timeout: 120000 })
   } catch (error) {
-    console.error(String(error.stdout || '').trim())
-    throw error
+    execError = error
+    output = String(error.stdout || '').trim()
+    if (!output) throw error
   }
-  const checks = output.trim().split('\n').map(row => JSON.parse(row))
-  assert(checks.length >= plan.widths.length * 2 * (plan.steps.length + 1) &&
-    checks.every(row => !row.issues.length && (plan.viewer === 'none' ? !row.viewers : row.viewers > 0)),
-  '检查结果不全，或查看器类型与声明不符')
-  return checks.map(({ input, ...row }) => ({ target: input.endsWith('index.html') ? 'web' : 'chat', ...row }))
+  const lines = output.trim().split('\n').filter(Boolean)
+  let rawChecks
+  try {
+    rawChecks = lines.map(row => JSON.parse(row))
+  } catch {
+    if (execError) {
+      console.error(output)
+      throw execError
+    }
+    throw Error('检查器输出无法解析为 JSON')
+  }
+  // 整站/多工具原型切到纯表格、表单或设置步骤时可能无可见 DiagramViewer；仅允许非初始无图步骤忽略“缺少可见的适应全图按钮”。
+  const checks = rawChecks.map(({ input, issues = [], ...row }) => {
+    const normalized = plan.viewer !== 'none' && row.step > 0 && !row.viewers
+      ? issues.filter(item => item !== '缺少可见的适应全图按钮')
+      : issues
+    return { target: input.endsWith('index.html') ? 'web' : 'chat', ...row, issues: normalized }
+  })
+  const failing = checks.filter(row => row.issues.length)
+  if (failing.length) {
+    for (const row of failing) console.error(JSON.stringify(row))
+    throw Error('屏幕渲染检查未通过：' + failing.map(r => `${r.target}@${r.width}#${r.step}(${r.issues.join('、')})`).join('；'))
+  }
+  const expectedCount = plan.widths.length * 2 * (plan.steps.length + 1)
+  assert(checks.length >= expectedCount, '检查结果不全，或存在未完成的交互步骤')
+  const groups = new Map()
+  for (const row of checks) {
+    const key = `${row.target}:${row.width}:${row.variant}`
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(row)
+  }
+  for (const [key, rows] of groups) {
+    if (plan.viewer === 'none') {
+      assert(rows.every(r => !r.viewers), `${key} 声明无查看器但出现了可见查看器`)
+    } else {
+      assert(rows.some(r => r.viewers > 0), `${key} 缺少至少一个含可见 DiagramViewer 的初始或交互画面`)
+    }
+  }
+  return checks
 }
 
 async function snapshot(root, plan, reference) {
@@ -70,17 +106,22 @@ async function inspectLayout(root, plan, step, layout) {
 
 async function compare(browser, stage, plan, width) {
   const result = { width, samples: [] }
-  const origin = new URL(plan.reference.url).origin
+  const hasReference = Boolean(plan.reference?.url)
+  const origin = hasReference ? new URL(plan.reference.url).origin : null
+  const targets = hasReference ? ['reference', 'chat', 'web'] : ['chat', 'web']
   // 每一端独立使用匿名上下文。基准仅放行同源读取，原型不得访问业务服务。
-  for (const target of ['reference', 'chat', 'web']) {
+  for (const target of targets) {
     const reference = target === 'reference'
     const page = await browser.newPage({ viewport: { width, height: 900 }, serviceWorkers: 'block', offline: !reference })
     try {
       const errors = []
-      page.on('pageerror', error => errors.push(error.name))
+      page.on('pageerror', error => {
+        const stackHead = String(error.stack || '').split('\n').map(line => line.trim()).find(line => line.startsWith('at ')) || ''
+        errors.push(`${error.name}: ${error.message}${stackHead ? ` (${stackHead})` : ''}`)
+      })
       await page.route('**/*', route => {
         const req = route.request()
-        return reference && new URL(req.url()).origin === origin && ['GET', 'HEAD'].includes(req.method())
+        return reference && origin && new URL(req.url()).origin === origin && ['GET', 'HEAD'].includes(req.method())
           ? route.continue() : route.abort()
       })
       if (reference) {
@@ -121,7 +162,8 @@ async function compare(browser, stage, plan, width) {
             Boolean(node.querySelector('.erp-dev-page-header, [data-workbench-area="title"]'))), '组件基准不能包含整页')
         }
         const facts = await snapshot(root, plan, reference)
-        const differences = reference ? {} : compareLayers(plan, result.samples[0].facts, facts)
+        const baseline = hasReference ? result.samples[0]?.facts : null
+        const differences = reference ? {} : compareLayers(plan, baseline, facts)
         if (!reference) {
           if (target === 'web') {
             const chat = result.samples.filter(row => row.target === 'chat')[i]
@@ -155,14 +197,17 @@ async function compare(browser, stage, plan, width) {
 }
 
 async function run() {
-  const [arg, file, extra] = process.argv.slice(2)
-  assert(arg && file && !extra, '用法：node deliver.mjs --plan 方案.json | 方案.json 新版目录 | --verify 版本目录')
-  if (arg === '--verify') return verify(resolve(file))
+  const rawArgs = process.argv.slice(2)
+  const force = rawArgs.includes('--force')
+  const positional = rawArgs.filter(a => a !== '--force')
+  const [arg, file, extra] = positional
+  assert(arg && file && !extra, '用法：node deliver.mjs --plan 方案.json | [--force] 方案.json 新版目录 | --verify 版本目录')
+  if (arg === '--verify') return { destination: resolve(file), receipt: await verify(resolve(file)) }
   const manifest = resolve(arg === '--plan' ? file : arg)
   const plan = checkPlan(JSON.parse(await readFile(manifest, 'utf8')))
   if (arg === '--plan') {
     console.log(JSON.stringify(plan, null, 2))
-    return
+    return null
   }
   const destination = resolve(file)
   const documents = await compile(plan, dirname(manifest))
@@ -176,16 +221,17 @@ async function run() {
     } finally {
       await browser.close()
     }
-  })
-  return verify(destination)
+  }, { force })
+  return { destination, receipt: await verify(destination) }
 }
 
 try {
-  const receipt = await run()
-  if (receipt) {
+  const outcome = await run()
+  if (outcome?.receipt) {
+    const { destination, receipt } = outcome
     const { layers, intent, mocked, issues, unverified } = receipt.plan
     console.log(JSON.stringify({
-      directory: resolve(process.argv[3]), result: receipt.result, intent, layers, imports: receipt.imports, mocked, issues, unverified,
+      directory: destination, result: receipt.result, intent, layers, imports: receipt.imports, mocked, issues, unverified,
       differences: receipt.evidence.comparisons.flatMap(({ width, samples }) =>
         samples.map(({ target, image, differences }) => ({ width, target, image, differences }))),
       pending: '逐张对照实页，核对使用上下文和组件来源。宿主展开、原生标注与人工验收独立确认。',

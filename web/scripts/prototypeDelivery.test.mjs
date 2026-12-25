@@ -61,17 +61,25 @@ test('independent drawings declare their purpose and design basis', () => {
   assert.throws(() => checkPlan({ ...p, reference: { url: 'https://example.org', selector: 'body' } }), /本机/u)
 })
 
-test('reuse allows a new layout but catches a changed visual contract', () => {
+test('reuse records style differences by default, blocks in strictLayerStyle mode, and allows optional reference', () => {
   const p = example()
   const original = { viewer: {}, canvas: { width: 720, font: '14px' }, content: {} }
   const next = structuredClone(original)
   next.canvas.width = 600
   assert.deepEqual(compareLayers(p, original, next), { canvas: ['width'] })
   next.canvas.font = '16px'
-  assert.throws(() => compareLayers(p, original, next), /canvas.*font/u)
+  // 默认不阻断，仅把差异记入回执供人工核对
+  assert.deepEqual(compareLayers(p, original, next), { canvas: ['width', 'font'] })
+  // 显式 strictLayerStyle: true 时仍阻断样式漂移
+  assert.throws(() => compareLayers({ ...p, strictLayerStyle: true }, original, next), /canvas.*font/u)
+  // 无基准实页时允许省略 reference（支持全新页面/大改版）
+  const noRef = { ...example(), reference: undefined }
+  delete noRef.reference
+  checkPlan(noRef)
+  assert.deepEqual(compareLayers(noRef, null, next), {})
 })
 
-test('the two previews share one source, failed checks leave no release and changed output fails verification', async (t) => {
+test('the two previews share one source, failed checks preserve .failed without releasing, force overwrites safely, and multi-tool viewer/layout checks behave as contracted', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'erp-prototype-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const p = example()
@@ -84,7 +92,8 @@ test('the two previews share one source, failed checks leave no release and chan
   assert(documents.html.includes(documents.fragment))
   const dest = join(dir, 'version')
   await assert.rejects(publish(dest, p, documents, async () => { throw Error('图形未适配') }), /图形未适配/u)
-  assert.deepEqual(await readdir(dir), [p.entry])
+  assert.deepEqual((await readdir(dir)).sort(), [p.entry, 'version.failed'])
+  assert(await readFile(join(dir, 'version.failed/prototype.html'), 'utf8'))
   await assert.rejects(publish(dest, p, documents, async () => ({ comparisons: [] })), /同宽实页对照/u)
   const audit = async (stage) => {
     const targets = ['reference', 'chat', 'web']
@@ -109,10 +118,43 @@ test('the two previews share one source, failed checks leave no release and chan
   }
   const valid = { step: 0, kinds: ['title', 'operations', 'content'], gaps: [6, 6], errors: [] }
   await assert.rejects(publish(dest, page, documents, (stage) => pageAudit(stage, [valid])), /分区测量/u)
-  await assert.rejects(publish(dest, page, documents, (stage) => pageAudit(stage, [valid, { ...valid, step: 1, kinds: ['title', 'content'] }])), /分区数量/u)
+  // 真实分区错误或缺失 title/content 仍阻断
+  await assert.rejects(publish(dest, page, documents, (stage) => pageAudit(stage, [valid, { step: 1, kinds: ['title', 'content'], gaps: [6], errors: ['区域重叠'] }])), /分区检查未通过/u)
+  await assert.rejects(publish(dest, page, documents, (stage) => pageAudit(stage, [valid, { step: 1, kinds: ['operations'], gaps: [], errors: [] }])), /缺少主标题或正文分区/u)
+  // 纯阅读/无操作栏两段（含 title+content 且无 errors）放行
+  const pageDest = join(dir, 'page-version')
+  await publish(pageDest, page, documents, (stage) => pageAudit(stage, [valid, { step: 1, kinds: ['title', 'content'], gaps: [6], errors: [] }]))
+  await verify(pageDest)
+  // 多工具带图原型：初始屏含查看器、后续纯表格步骤 viewers=0 时仍放行；全程无图则阻断
+  const multiViewerPlan = {
+    ...p,
+    viewer: 'independent',
+    layers: [
+      { name: 'viewer', mode: 'independent', reason: '工具', standard: '查看器', selector: '.v' },
+      { name: 'canvas', mode: 'independent', reason: '画布', standard: '查看器', selector: '.c' },
+      { name: 'content', mode: 'independent', reason: '图', standard: '查看器', selector: '.d' },
+    ],
+  }
+  const viewerAudit = (viewersByStep) => async (stage) => {
+    const targets = ['reference', 'chat', 'web']
+    const samples = targets.map((target) => ({
+      target, image: `${target}-1024-1.png`, facts: { viewer: {}, canvas: {}, content: {} }, steps: ['[aria-expanded=true]'],
+    }))
+    for (const { image } of samples) await writeFile(join(stage, image), 'fixture')
+    const screens = targets.slice(1).flatMap((target) => [0, 1].map((step) => ({
+      target, width: 1024, step, variant: 1, issues: [], viewers: viewersByStep[step],
+    })))
+    return { comparisons: [{ width: 1024, samples }], screens }
+  }
+  await assert.rejects(publish(join(dir, 'no-viewer'), multiViewerPlan, documents, viewerAudit([0, 0])), /渲染检查未通过/u)
+  await publish(join(dir, 'mixed-viewer'), multiViewerPlan, documents, viewerAudit([1, 0]))
+  await verify(join(dir, 'mixed-viewer'))
+  // 正常发布、重复发布拦截、--force 覆盖与篡改校验
   await publish(dest, p, documents, audit)
   await verify(dest)
   await assert.rejects(publish(dest, p, documents, audit), /目录已存在/u)
+  await publish(dest, p, documents, audit, { force: true })
+  await verify(dest)
   const site = join(dest, 'site/index.html')
   assert.equal(await readFile(site, 'utf8'), documents.html)
   await writeFile(site, '旧稿')

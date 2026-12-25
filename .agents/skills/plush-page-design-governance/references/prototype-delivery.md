@@ -6,8 +6,8 @@
 
 | 入口 | 交付前核对 |
 | --- | --- |
-| `--plan` | 确认基准页面、分层选型和可验证动作。 |
-| 方案文件与新目录 | 生成双入口、同宽截图与回执。任一项失败则保留旧版。 |
+| `--plan` | 确认基准页面（可选）、分层选型和可验证动作。 |
+| `[--force] 方案文件 新目录` | 生成双入口、同宽截图与回执。失败保留旧版并将现场移至 `*.failed`；`--force` 仅在全部检查通过后覆盖目标目录。 |
 | `--verify` | 复核版本与证据，逐项解释差异和遗漏。 |
 
 ## 制作与交付 / Workflow
@@ -84,11 +84,11 @@ node "$gate" --verify "$draft/r1"
 }
 ```
 
-- **控制台整页** 以 `/__dev` 为基准时默认 `scope: "page"`。每个方案保留一个 `.erp-dev-workspace-page` 或 `[data-workbench-page]`，声明 `title` 和 `content` 层。使用正式页头与操作、正文组件，独立实现按相同的 `data-workbench-area` 标记和主题变量组织。图形的工具栏、画布和图内内容仍分别测量。已有页面可作为待修正的反例。
+- **控制台整页** 以 `/__dev` 为基准或声明 `workbench: true` 时默认 `scope: "page"`。每个方案保留一个 `.erp-dev-workspace-page` 或 `[data-workbench-page]`，声明 `title` 和 `content` 层。使用正式页头与操作、正文组件，独立实现按相同的 `data-workbench-area` 标记和主题变量组织。图形的工具栏、画布和图内内容仍分别测量。全新页面或大改版允许省略 `reference`（仍强制 `chat`/`web` 双入口一致、零溢出、零 `pageerror` 与源码级复用校验）。
 - **局部组件** 仅核对图、控件或局部交互时显式写 `scope: "component"`，基准指向该局部。不能用此选项交付带整页页头的方案。
-- **分区与共享控件验收** [同一套测量](../../../../web/scripts/style-l1/pageLayoutAreas.mjs)逐个核对聊天沙箱和网页的初始画面及每一步交互。编译与运行阶段同时执行仓库同源 ESLint 共享控件边界守卫（`web/eslint.config.js` 的 `shared-controls/syntax`、`no-restricted-imports`、`no-restricted-syntax`），禁止在原型中使用原生 `<select>`、`<dialog>`、原生日期输入、裸 `role="tablist"`、裸 `Input.Search` 或绕过共享入口；筛选下拉、胶囊、搜索、页签和工具栏按钮分别复用 `FixedFilterPicker`/`AppSelect`、`FilterChipGroup`、`SearchInput`、`SlidingTabList`/`SlidingSegmented`、`ToolbarButton`，并在交互步骤中实测下拉或浮层展开态。按[控制台页面组合](../../../../docs/design/ui-design/交互设计说明.md#workbench-patterns)查顺序、间距、共用外框、整页查询错位和阅读条件。任一步未通过或回执缺测量，不生成整页交付版本。
-- `entry` 相对方案文件。JSX 在 `#prototype-root` 挂载，`@/` 指向 `web/src/`，可导入项目 CSS、JSON、Markdown 文本。按正式入口引入 `antd/dist/reset.css`、`@/tailwind.css`、设计变量和对应模块样式，核对正文、列表标记和焦点。只用原生画布且不会调用 Mermaid 时才设 `nativeCanvas: true`。完全独立实现也可传自包含 HTML 片段。片段须小于 1 MB。多方案按 `.viz-carousel > [data-variant]` 组织，每种方案独立点验同一组动作。
-- `viewer` 选 `project`、`independent` 或 `none`。前两种都要声明 `viewer`、`canvas`、`content` 三层。普通页面按实际任务选层。独立层用 `mode: "independent"`，给出 `reason` 和 `standard`，无需伪造组件导入。单层可指定 `reference` 选择器对应实页，默认沿用 `selector`。有意独立绘制的内容须说明变化。
+- **分区与共享控件验收** [同一套测量](../../../../web/scripts/style-l1/pageLayoutAreas.mjs)逐个核对聊天沙箱和网页的初始画面及每一步交互。编译与运行阶段同时执行仓库同源 ESLint 共享控件边界守卫（`web/eslint.config.js` 的 `shared-controls/syntax`、`no-restricted-imports`、`no-restricted-syntax`），禁止在原型中使用原生 `<select>`、`<dialog>`、原生日期输入、裸 `role="tablist"`、裸 `Input.Search` 或绕过共享入口；筛选下拉、胶囊、搜索、页签和工具栏按钮分别复用 `FixedFilterPicker`/`AppSelect`、`FilterChipGroup`、`SearchInput`、`SlidingTabList`/`SlidingSegmented`、`ToolbarButton`，并在交互步骤中实测下拉或浮层展开态。分区检查继续硬阻断重叠、溢出、缺失主区等 `area.errors` 以及缺失 `title`/`content`，对纯阅读、全屏画布或抽屉态记录分区清单与间距供复核而不硬卡固定三段。任一红线未通过时不落成正式交付目录，并保留 `*.failed` 现场与完整 `pageerror` 堆栈以便排障。
+- `entry` 相对方案文件。JSX 在 `#prototype-root` 挂载，`@/` 指向 `web/src/`，可导入项目 CSS、JSON、Markdown 文本。按正式入口引入 `antd/dist/reset.css`、`@/tailwind.css`、设计变量和对应模块样式，核对正文、列表标记和焦点。只用原生画布且不会调用 Mermaid 时才设 `nativeCanvas: true`。完全独立实现也可传自包含 HTML 片段。片段默认按 UTF-8 打包，超过 1 MB 会告警提示、超过 3 MB 阻断（不得静默替换共享组件以压体积）。多方案按 `.viz-carousel > [data-variant]` 组织，每种方案独立点验同一组动作。
+- `viewer` 选 `project`、`independent` 或 `none`。前两种都要声明 `viewer`、`canvas`、`content` 三层，并保证至少初始屏或含图步骤存在可见 `DiagramViewer`（整站多工具原型切到纯表格/表单/设置步骤时不再强求每步都有可见查看器）。普通页面按实际任务选层。独立层用 `mode: "independent"`，给出 `reason` 和 `standard`，无需伪造组件导入。单层可指定 `reference` 选择器对应实页，默认沿用 `selector`。有意独立绘制的内容须说明变化。
 - `widths` 默认 1440、1024，包含 1024 并按需要补充实页宽度和手机宽度。项目查看器沿用[全图测量](../../../../web/scripts/style-l1/diagramFitMeasurements.mjs)。独立查看器按用户级检查器标记工具、视口和内容边界。按默认取景核对各步，手动缩放的中间状态单独点验。每步 `click` 须使原先不可见的 `expect` 可见，可加 `text` 区分结果。
-- 回执 `receipt.json` 记录选型、模拟与缺口、双入口检查、同宽差异、截图和摘要。复用层检查模块实际进入产物、可见元素、标签、文字样式、底色、圆角和焦点属性。宽高变化留给评审。依赖与 DOM 都有证据也不能证明每一个像素的来源。对照截图与真实调用是必需的人工复核。
+- 回执 `receipt.json` 记录选型、模拟与缺口、双入口检查、同宽差异、截图和摘要。复用层硬门禁检查模块源码真实进入产物（`checkImports`）；与旧实页的样式差异默认记录在 `differences` 供人工核对，仅当方案显式设置 `strictLayerStyle: true`（或 `compareMode: "strict"`）时对样式变化阻断。依赖与 DOM 都有证据也不能证明每一个像素的来源。对照截图与真实调用是必需的人工复核。
 - `automated-checks-passed` 只证明该版在本机自动检查通过。聊天使用受限沙箱模拟，不能证明最终宿主展开、原生标注、用户认可、正式实现或线上状态。工作区 CI 的[入口回归](../../../../web/scripts/prototypeDelivery.test.mjs)只验工具合同，不读取私人原型。
