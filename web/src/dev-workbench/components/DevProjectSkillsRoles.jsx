@@ -1,123 +1,111 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useOutletContext } from 'react-router-dom'
-import { Alert, Button } from 'antd'
+import { Alert } from 'antd'
 import {
-  ArrowDownOutlined, AuditOutlined, CheckOutlined, CodeOutlined, CommentOutlined, SwapOutlined,
+  ArrowDownOutlined, ArrowUpOutlined, CheckOutlined,
 } from '@ant-design/icons'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import { DevPageRefresh } from './DevPageHeader.jsx'
+import DevProjectSkillsSubagents from './DevProjectSkillsSubagents.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import SearchInput from '@/common/components/SearchInput'
-import { WorkbenchSection, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
-import { CHAT_EFFORTS, ROLE_LEADS } from '../config/devProjectSkillsRoles.mjs'
+import { WorkbenchSection, WorkbenchSurface, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
+import { CHAT_EFFORTS, filterAgentTasks, roleColumns } from '../config/devProjectSkillsRoles.mjs'
 import '../styles/dev-project-skills-roles.css'
 
-const leadOptions = [
-  { value: '', label: '全部' },
-  ...ROLE_LEADS.map((value) => ({ value, label: value === '联合' ? value : `${value} 主导` })),
+const entries = [
+  { value: 'Codex', label: 'Codex 起手' },
+  { value: 'Gemini', label: 'Gemini 起手' },
 ]
-const leadIcons = {
-  ChatGPT: <CommentOutlined />,
-  Codex: <CodeOutlined />,
-  Gemini: <AuditOutlined />,
-  联合: <SwapOutlined />,
-}
-const routeLeads = {
-  'Gemini 起手': 'Gemini',
-  'Codex 起手': 'Codex',
+const views = [
+  { value: '', label: '双端对照' },
+  ...entries,
+  { value: '联合', label: '联合裁定' },
+]
+const columnLabels = {
+  codex: 'Codex 起手',
+  gemini: 'Gemini 起手',
+  chat: '网页 ChatGPT',
+  effort: '网页协作（仅 Codex）',
+  evidence: '交付依据',
+  end: '收尾',
 }
 
-function EntryRoutes({ routes, activeLead, onSelectLead }) {
+const stages = [
+  ['scope', '统筹方式'],
+  ['planning', '规划与授权'],
+  ['delivery', '实施与测试'],
+  ['review', '审查与放行'],
+  ['boundary', '调用限制'],
+]
+
+function EntryRoutes({ roles, rulesRef, onReturn }) {
+  // 两端共用同一行标题，长短不同的规则也能按阶段横向核对。
+  const routes = entries.map(({ label }) => roles.entryRoutes.find(({ entry }) => entry === label))
   return (
-    <div className="erp-dev-skills-roles__routes">
-      {routes.map((route) => {
-        const targetLead = routeLeads[route.entry]
-        const active = Boolean(targetLead && activeLead === targetLead)
-        return (
-          <article
-            key={route.entry}
-            className="erp-dev-skills-roles__route"
-            data-lead={targetLead}
-            data-active={active}
-          >
-            <header className="erp-dev-skills-roles__route-head">
-              <span className="erp-dev-skills-roles__lead" data-lead={targetLead}>
-                {leadIcons[targetLead]}
-                {route.entry}
-              </span>
-              {targetLead && (
-                <button
-                  type="button"
-                  className="erp-dev-skills-roles__route-filter"
-                  aria-pressed={active}
-                  onClick={() => onSelectLead(active ? '' : targetLead)}
-                >
-                  {active ? '显示全部任务' : `只看 ${targetLead} 主导`}
-                </button>
-              )}
-            </header>
-            <p className="erp-dev-skills-roles__route-scope">{route.scope}</p>
-            <dl className="erp-dev-skills-roles__route-flow">
-              <div><dt>规划与锁范围</dt><dd>{route.planning}</dd></div>
-              <div><dt>落地与测试</dt><dd>{route.delivery}</dd></div>
-              <div><dt>审查与放行</dt><dd>{route.review}</dd></div>
-              <div data-tone="boundary"><dt>禁止越界</dt><dd>{route.boundary}</dd></div>
-            </dl>
-          </article>
-        )
-      })}
+    <div ref={rulesRef} tabIndex={-1} className="erp-dev-skills-roles__rules">
+      <WorkbenchSection
+        flat
+        title="起手与授权规则"
+        aria-label="起手路线对照"
+        tools={<ToolbarButton icon={<ArrowUpOutlined aria-hidden="true" />} onClick={onReturn}>返回任务表</ToolbarButton>}
+      >
+        <table className="erp-dev-tool-table erp-dev-skills-roles__routes" data-table-lines="appearance" aria-label="按阶段对照起手规则">
+          <thead>
+            <tr>
+              <th>核对项</th>
+              {routes.map(({ entry }) => <th key={entry}>{entry}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {stages.map(([key, title]) => (
+              <tr key={key}>
+                <th scope="row">{title}</th>
+                {routes.map((route) => <td key={route.entry} data-owner={route.entry}>{route[key]}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <dl className="erp-dev-skills-roles__notice">
+          <dt>网页选档</dt><dd>{roles.webRule}发送前核实目标、模型、档位和速度。</dd>
+          <dt>联合裁定</dt><dd>{roles.jointRule}</dd>
+        </dl>
+      </WorkbenchSection>
     </div>
   )
 }
 
-function handOffActors(lead) {
-  if (lead === '联合') return { starter: '负责人', closer: '负责人' }
-  if (lead === 'Gemini') return { starter: 'Gemini', closer: 'Gemini' }
-  if (lead === 'ChatGPT') return { starter: 'Codex（或负责人）', closer: 'Codex' }
-  return { starter: 'Codex', closer: 'Codex' }
-}
-
-function orderedMembers(task) {
-  const members = [
-    { role: 'ChatGPT', text: task.chat },
-    { role: 'Codex', text: task.codex },
-    { role: 'Gemini', text: task.gemini },
-  ]
-  if (task.lead === '联合') return members
-  const lead = members.find((item) => item.role === task.lead)
-  return lead ? [lead, ...members.filter((item) => item.role !== task.lead)] : members
-}
-
-function HandOff({ task, model }) {
-  const joint = task.lead === '联合'
-  const local = task.effort === '按需'
-  const { starter, closer } = handOffActors(task.lead)
-  const members = orderedMembers(task)
+function HandOff({ task, model, view, columns }) {
+  const joint = task.decision === '联合'
+  const actor = joint ? '负责人' : view
+  const members = columns.filter((key) => ['codex', 'gemini', 'chat'].includes(key))
   return (
     <div className="erp-dev-skills-roles__detail">
       <div className="erp-dev-skills-roles__summary">
         <h3>{task.name}</h3>
-        <span>{joint ? '三方联合判断' : `${task.lead} 主导`}</span>
-        <span>{local ? '本地协作 · 网页按需' : `${model} · ${task.effort}`}</span>
-      </div>
-      <div className="erp-dev-skills-roles__steps">
-        <div><b>{starter} · 起点</b>{task.start}</div>
-        <ArrowDownOutlined aria-hidden="true" />
-        <div>
-          <b>{joint ? '三方独立判断' : `${task.lead} 主导 · 协作分工`}</b>
-          <ul className="erp-dev-skills-roles__members">
-            {members.map(({ role, text }) => (
-              <li key={role}><span>{role}</span>{text}</li>
-            ))}
-          </ul>
-        </div>
-        <ArrowDownOutlined aria-hidden="true" />
-        <div><b>{closer} · 收尾</b>{task.end}</div>
+        <span>{joint ? '负责人按需征询 · 联合裁定' : view ? `${view} 起手` : '双端对照'}</span>
+        {view === 'Gemini' ? '网页协作须转 Codex 会话' : <WebEffort task={task} model={model} summary />}
       </div>
       <dl>
+        <dt>{actor && `${actor} · `}起点</dt><dd>{task.start}</dd>
+      </dl>
+      <section className="erp-dev-skills-roles__members">
+        <h4>{joint ? '独立核查 · 负责人汇总' : '协作分工'}</h4>
+        <dl>
+          {members.map((key) => (
+            <React.Fragment key={key}>
+              <dt>{columnLabels[key]}</dt>
+              <dd>{task[key]}</dd>
+            </React.Fragment>
+          ))}
+        </dl>
+      </section>
+      <dl>
+        <dt>{actor && `${actor} · `}收尾</dt><dd>{task.end}</dd>
         <dt>交付依据</dt><dd>{task.evidence}</dd>
         <dt>遇到阻碍</dt><dd>{task.recovery}</dd>
       </dl>
@@ -125,74 +113,80 @@ function HandOff({ task, model }) {
   )
 }
 
-function Effort({ value }) {
-  const rank = CHAT_EFFORTS.indexOf(value)
-  if (rank < 0) return value
+function WebEffort({ task, model, summary = false }) {
+  const rank = CHAT_EFFORTS.indexOf(task.effort)
+  if (rank < 0) {
+    const label = task.effort === '不介入' ? '本地完成 · 网页不介入' : '本地主力 · 网页按需介入'
+    return <span className="erp-dev-skills-roles__local">{summary ? label : task.effort}</span>
+  }
   return (
-    <span className="erp-dev-skills-roles__effort">
-      <span aria-hidden="true">
+    <span className="erp-dev-skills-roles__model">
+      {summary ? `${model} · ${task.effort}` : task.effort}
+      <span className="erp-dev-skills-roles__signal" aria-hidden="true">
         {CHAT_EFFORTS.map((level, index) => <i key={level} data-active={index <= rank} />)}
       </span>
-      {value}
     </span>
   )
 }
 
-function taskModel(task, model) {
-  return task.effort === '按需' ? '' : model
-}
-
-function RoleTable({ tasks, model, selected, onSelect, selectedTrigger }) {
+function RoleTable({ tasks, columns, selected, onSelect, selectedTrigger }) {
+  // 网页职责与起点在交接详情读全，仍参与当前视图的检索。
+  const visible = columns.filter((key) => key !== 'chat' && key !== 'start')
   return (
-    <table className="erp-dev-skills-roles__table" data-table-lines="appearance" aria-label="按任务对照协作分工">
-      <thead>
-        <tr>
-          <th>任务场景</th>
-          <th>主导方</th>
-          <th>ChatGPT 负责</th>
-          <th>网页模型与档位</th>
-          <th>Codex 负责</th>
-          <th>Gemini 负责</th>
-        </tr>
-      </thead>
-      <tbody>
-        {tasks.map((task) => {
-          const current = selected === task.name
-          const webModel = taskModel(task, model)
-          return (
-            <tr
-              key={task.name}
-              className="erp-dev-skills-roles__row"
-              data-selected={current}
-              ref={current ? selectedTrigger : undefined}
-              aria-expanded={current}
-              aria-current={current || undefined}
-              {...recordRowAction(() => { if (!current) onSelect(task.name) })}
-            >
-              <th scope="row">
-                {current && <CheckOutlined aria-hidden="true" />}
-                {task.name}
-              </th>
-              <td><span className="erp-dev-skills-roles__lead" data-lead={task.lead}>{leadIcons[task.lead]}{task.lead}</span></td>
-              <td data-owner="ChatGPT">{task.chat}</td>
-              <td>
-                <div className="erp-dev-skills-roles__model">
-                  {webModel && <span>{webModel}</span>}
-                  <Effort value={task.effort} />
-                </div>
-              </td>
-              <td data-owner="Codex">{task.codex}</td>
-              <td data-owner="Gemini">{task.gemini}</td>
-            </tr>
-          )
-        })}
-      </tbody>
-    </table>
+    <div className="erp-dev-tool-table-wrap">
+      <table className="erp-dev-tool-table erp-dev-skills-roles__table" data-table-lines="appearance" aria-label="按任务对照协作分工">
+        <thead>
+          <tr>
+            <th>任务场景</th>
+            {visible.map((key) => <th key={key} data-field={key}>{columnLabels[key]}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {tasks.map((task) => {
+            const current = selected === task.name
+            return (
+              <tr
+                key={task.name}
+                className="erp-dev-skills-roles__row"
+                data-selected={current}
+                ref={current ? selectedTrigger : undefined}
+                aria-expanded={current}
+                aria-current={current || undefined}
+                {...recordRowAction(() => { if (!current) onSelect(task.name) })}
+              >
+                <th scope="row" aria-label={task.name} aria-description={task.category}>
+                  {current && <CheckOutlined aria-hidden="true" />}
+                  {task.name}
+                  <span className="erp-dev-skills-roles__category">
+                    {task.category}{task.decision === '联合' && ' · 联合裁定'}
+                  </span>
+                </th>
+                {visible.map((key) => (
+                  <td key={key} data-owner={columnLabels[key]}>
+                    {key === 'effort' ? <WebEffort task={task} /> : task[key]}
+                  </td>
+                ))}
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
 export default function DevProjectSkillsRoles({ roles, params, updateQuery, onReload, loading }) {
   const tools = useOutletContext()
+  const rulesRef = useRef(null)
+  const returnRef = useRef(null)
+  const showRules = () => {
+    rulesRef.current.scrollIntoView({ block: 'start' })
+    rulesRef.current.focus({ preventScroll: true })
+  }
+  const returnToTasks = () => {
+    returnRef.current?.scrollIntoView({ block: 'center' })
+    returnRef.current?.focus({ preventScroll: true })
+  }
   const { remember, close, afterOpenChange } = useWorkbenchPanelFocus()
   // 从深链接或刷新恢复详情时，也要能回到当前任务。
   const selectedTrigger = useCallback((node) => {
@@ -205,90 +199,71 @@ export default function DevProjectSkillsRoles({ roles, params, updateQuery, onRe
         showIcon
         message="Agent 分工暂时无法读取"
         description="请核对协作 Skill 的场景选档、起手路线、分工表和开发服务版本。"
-        action={<Button onClick={onReload}>重新读取</Button>}
+        action={<ToolbarButton onClick={onReload}>重新读取</ToolbarButton>}
       />
     )
   }
-  const lead = params.get('lead') || ''
+  const view = views.find(({ value }) => value === params.get('lead'))?.value || ''
+  const columns = roleColumns(view)
   const keyword = params.get('q') || ''
-  const terms = keyword.toLowerCase().trim().split(/\s+/u)
   const categories = [...new Set(roles.tasks.map((task) => task.category))]
-  const tasks = roles.tasks.filter((task) => {
-    if (lead && task.lead !== lead) return false
-    const text = [
-      task.name, task.chat, task.codex, task.gemini, task.effort, task.lead, task.category,
-      taskModel(task, roles.model),
-    ].join(' ').toLowerCase()
-    return terms.every((term) => text.includes(term))
-  })
+  const tasks = filterAgentTasks(roles, view, keyword)
   const selected = tasks.find((task) => task.name === params.get('task'))
+  const switchView = (value) => {
+    const keep = selected && filterAgentTasks(roles, value, keyword).includes(selected)
+    updateQuery({ lead: value }, keep ? [] : ['task'])
+  }
   const settings = (
     <>
-      <span>{roles.model}</span>
+      <span>网页模型 · {roles.model}</span>
       {categories.map((category) => (
         <span key={category}>{category} · {roles.tasks.filter((task) => task.category === category).length} 项</span>
       ))}
+      <ToolbarButton ref={returnRef} icon={<ArrowDownOutlined aria-hidden="true" />} onClick={showRules}>起手与授权规则</ToolbarButton>
     </>
-  )
-  const footer = (
-    <div className="erp-dev-skills-roles__rules">
-      <span><b>ChatGPT</b> {roles.chatRule}</span>
-      <span><b>Codex</b> {roles.codexRule}</span>
-      <span><b>Gemini</b> {roles.geminiRule}</span>
-      <span>关键取舍由你决定</span>
-    </div>
   )
   return (
     <>
       {tools && createPortal(settings, tools)}
       <DevPageRefresh label="重新读取 Skill" loading={loading} onClick={onReload} />
-      <WorkbenchSection className="erp-dev-skills-roles__routes-section" title="起手路线对照">
-        <EntryRoutes
-          routes={roles.entryRoutes}
-          activeLead={lead}
-          onSelectLead={(value) => updateQuery({ lead: value }, ['task'])}
-        />
-      </WorkbenchSection>
-      <WorkbenchSection title="选档规则">
-        <div className="erp-dev-skills-roles__notice">
-          <span>{roles.webRule}发送前核实目标、模型和档位。</span>
-          <span><b>协作与调用边界</b> {roles.boundaryRule}</span>
-        </div>
-      </WorkbenchSection>
-      <WorkbenchSection
-        className="erp-dev-skills-roles"
-        title="协作分工"
-        description={<span role="status">{tasks.length} 项</span>}
-        tools={
-          <>
-            <FilterChipGroup aria-label="按主导方筛选" options={leadOptions} value={lead} onChange={(value) => updateQuery({ lead: value }, ['task'])} />
-            <SearchInput
-              className="erp-dev-skills-roles__search"
-              aria-label="搜索任务"
-              placeholder="搜索任务或模型"
-              searchHint="搜索任务、模型、主导方、三方职责或建议档位"
-              allowClear
-              value={keyword}
-              onFilter={(value) => updateQuery({ q: value }, ['task'])}
+      <WorkbenchSurface className="erp-workbench-stack erp-dev-skills-roles">
+        {import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)
+          ? <DevProjectSkillsSubagents refreshing={loading} /> : null}
+        <WorkbenchSection
+          flat
+          title="协作分工"
+          description={<span role="status">{tasks.length} 项</span>}
+          tools={
+            <>
+              <FilterChipGroup aria-label="选择分工视图" options={views} value={view} onChange={switchView} />
+              <SearchInput
+                className="erp-dev-skills-roles__search"
+                aria-label="搜索任务"
+                placeholder={view === 'Gemini' ? '搜索任务或分工' : '搜索任务或模型'}
+                searchHint={view === 'Gemini' ? '搜索任务、类别和本地分工' : '完整档位、按需、不介入精确匹配，可用空格组合任务或类别'}
+                allowClear
+                value={keyword}
+                onFilter={(value) => updateQuery({ q: value }, ['task'])}
+              />
+            </>
+          }
+        >
+          {tasks.length ? (
+            <RoleTable
+              tasks={tasks}
+              columns={columns}
+              selected={selected?.name}
+              selectedTrigger={selectedTrigger}
+              onSelect={(task) => updateQuery({ task })}
             />
-          </>
-        }
-        footer={footer}
-      >
-        {tasks.length ? (
-          <RoleTable
-            tasks={tasks}
-            model={roles.model}
-            selected={selected?.name}
-            selectedTrigger={selectedTrigger}
-            onSelect={(task) => updateQuery({ task })}
-          />
-        ) : (
-          <Empty description="没有匹配的任务">
-            <Button onClick={() => updateQuery({}, ['lead', 'q', 'task'])}>清除筛选</Button>
-          </Empty>
-        )}
-      </WorkbenchSection>
+          ) : (
+            <Empty description="没有匹配的任务">
+              <ToolbarButton onClick={() => updateQuery({}, ['lead', 'q', 'task'])}>清除筛选</ToolbarButton>
+            </Empty>
+          )}
+        </WorkbenchSection>
+        <EntryRoutes roles={roles} rulesRef={rulesRef} onReturn={returnToTasks} />
+      </WorkbenchSurface>
       <AppPanel
         title="协作交接"
         closable={{ placement: 'end', 'aria-label': '关闭协作交接' }}
@@ -298,7 +273,7 @@ export default function DevProjectSkillsRoles({ roles, params, updateQuery, onRe
         onClose={() => { close(); updateQuery({ task: '' }) }}
         afterOpenChange={afterOpenChange}
       >
-        {selected && <HandOff task={selected} model={roles.model} />}
+        {selected && <HandOff view={view} columns={columns} task={selected} model={roles.model} />}
       </AppPanel>
     </>
   )

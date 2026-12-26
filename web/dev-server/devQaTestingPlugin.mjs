@@ -29,6 +29,7 @@ import {
   isSameOriginRequest,
   readJsonBody,
   isDevWorkbenchRequest,
+  isLocalWorkbenchRequest,
 } from './devServerSecurity.mjs'
 import { resolveProjectNodeRuntime } from './devQaCoveragePlugin.mjs'
 import { pressureDataScale } from '../src/dev-workbench/config/devPressureData.mjs'
@@ -43,7 +44,7 @@ import {
 } from '../../scripts/qa/lib/business-chain-rule-contract.mjs'
 import { planChainRuleCheck } from '../../scripts/qa/business-chain-rule-check.mjs'
 import { CYCLE_ACTION, FLOW_API } from '../src/dev-workbench/config/devFlowProposal.mjs'
-import { createFlowHandler, cycleDirectory, localFlowRequest, requireProductionModel, verifyCycle } from './devFlowTrials.mjs'
+import { createFlowHandler, cycleDirectory, requireProductionModel, verifyCycle } from './devFlowTrials.mjs'
 import { createDevBusinessChainAuditService } from './devBusinessChainAuditPlugin.mjs'
 import { RPC_EXAMPLE_OPERATION_ENV } from '../../scripts/lib/rpc-contract-review-node.mjs'
 import { DEV_QA_TESTING_ROUNDS } from '../src/dev-workbench/config/devVerificationRoundPaths.mjs'
@@ -984,7 +985,7 @@ export function createDevQaTestingMiddleware({
         const intent = validateDevQaTestingAction(await readJsonBody(request, {
           maxBytes: MAX_QA_TESTING_REQUEST_BYTES, label: 'testing request',
         }))
-        if (intent.action === CYCLE_ACTION && !localFlowRequest(request, localWorkbench)) {
+        if (intent.action === CYCLE_ACTION && !isLocalWorkbenchRequest(request, localWorkbench)) {
           sendJson(response, 403, { status: 'failed', message: '此验收仅支持本机独立控制台' })
           return
         }

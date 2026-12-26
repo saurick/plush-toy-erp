@@ -14,7 +14,7 @@ import {
 import { buildDevDocsItems } from './devDocs.mjs'
 import { buildProjectRules, filterProjectRules, projectRuleSkillLocation } from './devProjectSkillsRules.mjs'
 import { PROJECT_RULES_LOCATION, resolveEngineeringDocumentView } from './devWorkspaceDocumentViews.mjs'
-import { readAgentRoles } from './devProjectSkillsRoles.mjs'
+import { filterAgentTasks, readAgentRoles } from './devProjectSkillsRoles.mjs'
 import { resolveDevDocsMarkdownHref } from '../pages/devDocsNavigation.mjs'
 
 const skills = [
@@ -282,31 +282,66 @@ test('every project Skill exposes complete execution topics with reachable nodes
 test('agent roles reflect changes to the collaboration Skill and reject ambiguous rules', () => {
   const source = readFileSync(new URL('../../../../.agents/skills/plush-chat-collaboration/SKILL.md', import.meta.url), 'utf8')
   const roles = readAgentRoles(source)
+  assert.match(roles.jointRule, /负责人.*Codex.*ChatGPT.*按需.*Gemini.*两端不互调/u)
   assert.ok(roles.geminiRule.includes('Antigravity'))
-  assert.ok(roles.boundaryRule.includes('Gemini 单向调用本机 Codex'))
+  assert.ok(roles.boundaryRule.includes('百分比额度'))
+  assert.ok(roles.boundaryRule.includes('严禁 Codex 调用 Gemini'))
   assert.deepEqual(roles.entryRoutes.map(({ entry }) => entry), ['Gemini 起手', 'Codex 起手'])
   assert.ok(roles.entryRoutes.every((route) => route.planning && route.delivery && route.review && route.boundary))
+  assert.ok(roles.entryRoutes[0].boundary.includes('百分比额度'))
   assert.ok(roles.entryRoutes[1].boundary.includes('严禁直接或间接调用 Gemini'))
-  assert.ok(roles.tasks.every((task) => task.gemini.length > 0))
-  assert.equal(roles.tasks.filter(({ lead }) => lead === 'ChatGPT').length, 3)
-  assert.equal(roles.tasks.filter(({ lead }) => lead === 'Codex').length, 3)
-  assert.equal(roles.tasks.filter(({ lead }) => lead === 'Gemini').length, 5)
-  assert.equal(roles.tasks.filter(({ lead }) => lead === '联合').length, 5)
-  assert.deepEqual(roles.tasks.filter(({ name }) => name.includes('高保真')).map(({ lead }) => lead), ['Gemini'])
+  assert.match(roles.entryRoutes[0].review, /默认只读.*分级.*反例.*写入授权.*唯一写入者.*阻塞与严重问题/u)
+  assert.match(roles.entryRoutes[0].delivery, /写入授权.*唯一写入者/u)
+  const [gemini] = roles.entryRoutes
+  assert.match(gemini.scope, /全场景/u)
+  assert.match(gemini.planning, /问答、评估、审查默认只读.*获准实施、修复或跑测.*无锁.*百分比额度 > 0%.*自动派单/u)
+  assert.match(gemini.delivery, /本机 Codex.*write: true.*多文件.*数据库迁移.*自动化回归.*Gemini 停写等待/u)
+  assert.match(gemini.delivery, /独立高保真原型.*可视化.*1–2 处极小文案或样式微调.*Gemini.*本地实测/u)
+  assert.match(gemini.boundary, /0% 默认不调.*用户明确指定.*自动降级.*Gemini.*本地完成并实测.*注明额度状态/u)
+  assert.match(gemini.review, /Codex 验证后.*Gemini 只读复核 git diff.*门禁回执.*真实画面.*同一 Codex 会话续修/u)
+  assert.match(gemini.review, /Gemini 自改正式代码.*有额度.*自动.*只读 codex_review/u)
+  assert.match(roles.boundaryRule, /无锁.*> 0%.*授权自动覆盖.*write: true.*无需另行点名/u)
+  assert.match(roles.boundaryRule, /百分比额度归零默认不调，除非用户明确指定无额度仍调用/u)
+  const codex = roles.entryRoutes[1]
+  assert.match(codex.scope, /全场景/u)
+  assert.match(codex.delivery, /独立.*高保真交互原型.*可视化.*同宽实测.*获准实施.*仅获跑测授权时不改代码/u)
+  assert.ok(roles.tasks.every(({ codex, gemini }) => codex && gemini))
+  assert.equal(roles.tasks.filter(({ category }) => category === '产品').length, 4)
+  assert.equal(roles.tasks.filter(({ category }) => category === '工程').length, 12)
+  assert.equal(roles.tasks.filter(({ decision }) => decision === '常规').length, 11)
+  const joint = roles.tasks.filter(({ decision }) => decision === '联合')
+  assert.equal(joint.length, 5)
+  assert.ok(joint.every(({ gemini }) => gemini.startsWith('仅负责人切入时')))
+  const prototypes = roles.tasks.filter(({ name }) => name.includes('高保真'))
+  assert.equal(prototypes.length, 1)
+  for (const route of ['codex', 'gemini']) assert.match(prototypes[0][route], /独立制作高保真交互原型.*同宽实测/u)
+  assert.match(prototypes[0].recovery, /转正式实现另核授权/u)
   const first = roles.tasks[0]
-  assert.equal(roles.tasks.filter((task) => task.effort === 'Pro').length, 3)
+  assert.match(roles.webRule, /仅用户明确指定时使用 Pro/u)
+  assert.equal(roles.tasks.filter((task) => task.effort === 'Pro').length, 0)
   const taskFor = (keyword) => roles.tasks.find(({ name }) => name.includes(keyword))
-  for (const [keyword, lead, category, effort] of [
-    ['需求讨论', 'ChatGPT', '产品', 'High'], ['领域边界方案评审', 'ChatGPT', '工程', 'High'],
-    ['固定版本正式验收', 'ChatGPT', '工程', 'XHigh'], ['页面布局', 'Gemini', '按需', '按需'],
-    ['高保真交互原型', 'Gemini', '按需', '按需'], ['视觉验收', 'Gemini', '按需', '按需'],
-    ['大范围代码梳理', 'Gemini', '按需', '按需'], ['本地独立代码审查', 'Gemini', '按需', '按需'],
-    ['前后端开发', 'Codex', '按需', '按需'], ['浏览器自动化测试', 'Codex', '按需', '按需'],
-    ['Git 收口', 'Codex', '按需', '按需'], ['重大业务决策', '联合', '工程', 'XHigh'],
-    ['核心架构最终评审', '联合', '工程', 'Max'], ['高风险决策', '联合', '工程', 'Pro'],
-    ['重大业务闭环终审', '联合', '工程', 'Pro'], ['多轮未解决', '联合', '工程', 'Pro'],
+  assert.match(taskFor('页面布局').chat, /重要交互取舍.*定稿前.*独立比较.*出稿须用户明确指定/u)
+  assert.match(taskFor('大范围代码梳理').gemini, /获准.*无锁、有额度.*自动派单并停写等待/u)
+  assert.match(taskFor('浏览器自动化测试').codex, /仅获跑测授权时不改代码/u)
+  assert.match(taskFor('本地独立代码审查').codex, /默认只读.*跨模块/u)
+  assert.match(taskFor('正式前后端开发').gemini, /派本机 Codex.*停写等待.*独立复核/u)
+  assert.match(taskFor('固定版本正式验收').gemini, /负责人转 Codex 会话/u)
+  for (const keyword of ['视觉验收', '本地独立代码审查']) {
+    const task = taskFor(keyword)
+    assert.match(task.gemini, /默认只读.*写入授权.*唯一写入者.*源码.*阻塞与严重问题/u)
+    assert.match(task.end, /当前写入者.*分级问题与反例|分级问题与反例.*当前写入者/u)
+  }
+  for (const [keyword, decision, category, effort] of [
+    ['需求讨论', '常规', '产品', 'High'], ['领域边界方案评审', '常规', '工程', 'High'],
+    ['固定版本正式验收', '常规', '工程', 'XHigh'], ['页面布局', '常规', '产品', '按需'],
+    ['高保真交互原型', '常规', '产品', '不介入'], ['视觉验收', '常规', '产品', '不介入'],
+    ['大范围代码梳理', '常规', '工程', '不介入'], ['本地独立代码审查', '常规', '工程', '不介入'],
+    ['前后端开发', '常规', '工程', '按需'], ['浏览器自动化测试', '常规', '工程', '按需'],
+    ['Git 收口', '常规', '工程', '按需'], ['重大业务决策', '联合', '工程', 'XHigh'],
+    ['核心架构最终评审', '联合', '工程', 'Max'], ['高风险决策', '联合', '工程', 'XHigh'],
+    ['重大业务闭环终审', '联合', '工程', 'XHigh'], ['多轮未解决', '联合', '工程', 'XHigh'],
   ]) {
-    assert.equal(taskFor(keyword).lead, lead, keyword)
+    assert.equal(taskFor(keyword).decision, decision, keyword)
     assert.equal(taskFor(keyword).category, category, keyword)
     assert.equal(taskFor(keyword).effort, effort, keyword)
   }
@@ -326,10 +361,18 @@ test('agent roles reflect changes to the collaboration Skill and reject ambiguou
   const geminiRouteRow = source.split('\n').find((line) => line.startsWith('| Gemini 起手 |'))
   for (const broken of [
     source.replace(row, `${row}\n${row}`),
+    source.replace(row, row.replace('| 常规 |', '| Codex |')),
     source.replace(row, row.replace(first.chat, '')),
     source.replace(row, row.replace(first.gemini, '')),
+    source.replace(row, row.replace(first.codex, '')),
     source.replace(row, row.replace(first.effort, 'Pro')),
-    source.replace(geminiTaskRow, geminiTaskRow.replace('| 按需 | 按需 |', '| 工程 | Pro |')),
+    ...['按需', 'Medium', 'High', 'XHigh', 'Max', 'Pro'].map((effort) =>
+      source.replace(geminiTaskRow, geminiTaskRow.replace('| 工程 | 不介入 |', `| 工程 | ${effort} |`))),
+    source.replace('| 工程 | Max |', '| 工程 | 按需 |'),
+    source.replace('| 工程 | Max |', '| 工程 | 不介入 |'),
+    source.replace('| 工程 | Max |', '| 工程 | Pro |'),
+    source.replace('| 工程 | 按需 |', '| 工程 | 不介入 |'),
+    source.replace('| 联合裁定 |', '| 未知设置 |'),
     source.replace('id="entry-routes"', 'id="missing-routes"'),
     source.replace(geminiRouteRow, geminiRouteRow.replace('| Gemini 起手 |', '| 未知起手 |')),
     source.replace(geminiRouteRow, geminiRouteRow.replace(roles.entryRoutes[0].boundary, '')),
@@ -341,8 +384,33 @@ test('agent roles reflect changes to the collaboration Skill and reject ambiguou
     source.replace(modelRow, '| 网页模型 | 按需 |'),
     source.replace(row, row.replace('| 产品 |', '| 未知 |')),
     source.replace(row, row.replace('| 产品 |', '| 按需 |')),
-    source.replace('| 按需 | 按需 |', '| 工程 | 按需 |'),
+    source.replace('| 工程 | 按需 |', '| 按需 | 按需 |'),
+    source.replace(modelRow, '| 网页模型 | 不介入 |'),
   ]) assert.equal(readAgentRoles(broken), null)
+})
+
+test('分工检索按完整词核对档位与参与方式，保留其他字段的组合搜索', () => {
+  const roles = readAgentRoles(readFileSync(new URL('../../../../.agents/skills/plush-chat-collaboration/SKILL.md', import.meta.url), 'utf8'))
+  const find = (keyword, view = '') => filterAgentTasks(roles, view, keyword)
+  for (const [effort, count] of [['High', 2], ['XHigh', 5], ['Max', 1], ['按需', 4], ['不介入', 4]]) {
+    const matches = find(effort.toLowerCase())
+    assert.equal(matches.length, count, effort)
+    assert.ok(matches.every((task) => task.effort === effort))
+    assert.deepEqual(find(effort, 'Codex'), matches)
+    assert.deepEqual(find(effort, 'Gemini'), [])
+  }
+  assert.deepEqual(find('  产品   HIGH  ').map((task) => task.name), ['需求讨论、业务梳理与产品规划'])
+  assert.deepEqual(find('独立比较 按需').map((task) => task.name), ['页面布局、交互设计与方案比较'])
+  assert.deepEqual(find('High XHigh'), [])
+  assert.deepEqual(find('不介入 自动化'), [])
+  assert.deepEqual(find('Pro'), [])
+  const withOverrideNote = { ...roles, tasks: [{ ...roles.tasks[0], chat: '用户明确指定时才用 Pro' }] }
+  assert.deepEqual(filterAgentTasks(withOverrideNote, '', 'pro'), [])
+  assert.equal(filterAgentTasks(withOverrideNote, '', '明确指定').length, 1)
+  assert.equal(find('XHigh', '联合').length, 4)
+  assert.equal(find(roles.model).length, 8)
+  assert.deepEqual(find(roles.model, 'Gemini'), [])
+  assert.equal(find('高保真', 'Gemini').length, 1)
 })
 
 test('search matches an actual step and its source-backed topic', () => {
@@ -551,6 +619,19 @@ test('project rules bind each scenario to the current AGENTS paragraph and a val
   assert.deepEqual(filterProjectRules(rows, '', '数据库迁移').map((item) => item.id), ['migration'])
   assert.equal(filterProjectRules(rows, 'implementation', 'Git 提交').length, 0)
   assert.ok(filterProjectRules(rows, 'collaboration', 'worktree').some(({ id }) => id === 'collaboration'))
+  const collaboration = rows.find(({ id }) => id === 'collaboration')
+  assert.ok(collaboration.cells.every((cell) => !cell.missing))
+  assert.match(collaboration.cells[0].label, /共用 main，单一写入者.*两端均可独立做高保真原型.*Gemini 起手时.*百分比额度.*单向调用本机 Codex/u)
+  assert.match(source, /本轮实施、修复或跑测授权自动覆盖.*本机 Codex.*write: true.*唯一写入者.*仅准跑测时只跑测/u)
+  assert.match(source, /派单期间 Gemini 停写等待.*只读复核.*git diff.*同一 Codex 会话续修.*只读 `codex_review`/u)
+  assert.match(collaboration.cells[0].label, /无锁.*自动单向调用.*停写等待并复核/u)
+  assert.match(collaboration.cells[1].label, /零额度默认由 Gemini 本地完成.*用户明确指定/u)
+  assert.match(collaboration.cells[2].label, /严禁 Codex 调用 Gemini/u)
+  assert.deepEqual(collaboration.cells[2].sources.map(({ heading }) => heading), ['Git 与交接', '个人开发方式与工作区'])
+  for (const phrase of ['均可统筹产品与工程全场景', '严禁 Codex 调用 Gemini', '确认 Codex 仍有百分比额度时单向调用本机 Codex']) {
+    const changed = buildProjectRules(source.replace(phrase, '待核实'), catalog)
+    assert.deepEqual(filterProjectRules(changed, 'issues', '').map(({ id }) => id), ['collaboration'])
+  }
   const missing = buildProjectRules(source.replace('通过审计与恢复演练后自动迁移', '另行审查'), catalog)
   const affected = filterProjectRules(missing, 'issues', '')
   assert.deepEqual(affected.map((item) => item.id), ['migration'])

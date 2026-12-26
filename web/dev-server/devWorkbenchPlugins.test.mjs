@@ -105,6 +105,7 @@ test('独立控制台开发入口使用独立页面并保留专库 API，ERP 恢
   assert.ok(local.plugins.some((plugin) => plugin.name === 'plush-local-workbench-page'))
   assert.ok(local.plugins.some((plugin) => plugin.name === 'plush-dev-erp-design-preview'))
   assert.ok(local.plugins.some((plugin) => plugin.name === 'plush-dev-product-changes'))
+  assert.ok(local.plugins.some((plugin) => plugin.name === 'plush-dev-codex-subagents'))
   assert.ok(!local.plugins.some((plugin) => plugin.name === DEV_DATABASE_MIGRATION_RECOVERY_PLUGIN_NAME))
   const build = await workbenchConfig({ command: 'build', mode: 'workbench' })
   assert.equal(build.define['import.meta.env.PLUSH_STANDALONE_WORKBENCH'], true)
@@ -113,6 +114,7 @@ test('独立控制台开发入口使用独立页面并保留专库 API，ERP 恢
     htmlEntries.map((entry) => path.resolve(import.meta.dirname, '..', entry)),
   )
   assert.ok(!build.plugins.some((plugin) => plugin.name === 'plush-local-workbench-page'))
+  assert.ok(!build.plugins.some((plugin) => plugin.name === 'plush-dev-codex-subagents'))
   assert.ok(!build.plugins.some((plugin) => plugin.name === 'plush-dev-erp-design-preview'))
 })
 
@@ -143,6 +145,7 @@ test('development serve registry is exact with and without a customer, and absen
     'plush-dev-business-chain-audit',
     'plush-dev-permission-relationships',
     'plush-dev-project-skills',
+    'plush-dev-codex-subagents',
     'plush-dev-product-changes',
     'plush-dev-delivery-bridge',
   ])

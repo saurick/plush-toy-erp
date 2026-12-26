@@ -108,9 +108,9 @@ const entries = [
     topic: 'chat-handoff',
     node: 'request',
     cells: [
-      [workspace, '共用本地 `main`，单一写入者', '共用 main，单人写入'],
-      [workspace, '并行写入、分支、PR、Worktree 须明确授权', '并行写入、分支、PR、Worktree'],
-      [git, '不联系或唤醒其他会话', '提交时不唤醒其他会话'],
+      [workspace, '共用本地 `main`，单一写入者', '共用 main，单一写入者。两端均可独立做高保真原型。Gemini 起手时，原型与极小微调由其本地实测交付。其余获准实施、修复或跑测的任务，无锁且有百分比额度时自动单向调用本机 Codex，停写等待并复核', '均可统筹产品与工程全场景，独立完成高保真原型与可视化'],
+      [workspace, '并行写入、分支、PR、Worktree 须明确授权', '并行写入、分支、PR、Worktree 须明确授权。零额度默认由 Gemini 本地完成，仍调用须用户明确指定', '仅允许 Gemini 在确认 Codex 仍有百分比额度时单向调用本机 Codex。百分比额度归零默认不调，除非用户明确指定无额度仍调用'],
+      [git, '不联系或唤醒其他会话', '严禁 Codex 调用 Gemini，提交时不唤醒其他会话', '严禁 Codex 调用 Gemini', workspace],
     ],
     links: [['Agent 分工', AGENT_ROLES_LOCATION]],
   },
@@ -216,9 +216,10 @@ export function buildProjectRules(source, skills) {
         : []
     const cells = entry.cells.map((cell, index) => {
       if (!cell) return null
-      const [heading, phrase, label, extra] = cell
-      const locate = (quote) => paragraphs.filter((p) => p.heading === heading && p.text.includes(quote))
-      const matches = [phrase, extra].filter(Boolean).map(locate)
+      const [heading, phrase, label, extra, extraHeading = heading] = cell
+      const locate = (section, quote) => paragraphs.filter((p) => p.heading === section && p.text.includes(quote))
+      const matches = [locate(heading, phrase)]
+      if (extra) matches.push(locate(extraHeading, extra))
       const missing = matches.some((list) => list.length !== 1)
       return {
         ...ruleColumns[index],

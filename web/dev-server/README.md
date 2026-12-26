@@ -193,7 +193,18 @@ DEV 桥接共用 `devServerSecurity.mjs` 的 loopback / same-origin 校验和有
 
 源文件继续在仓库维护，正文阅读复用项目文档查看器。
 
-同一只读接口仅在 `plush-chat-collaboration` 条目上返回 `agentRoles`，从同一份 Skill 解析统一网页型号（`model`）、三方协作与调用边界规则、双起手路线（`entryRoutes`）及任务分工（含 ChatGPT、Codex、Gemini 职责）。`category` 区分产品、工程与按需协作。产品和工程任务共用同一型号，按需协作的本地任务（Codex 或 Gemini 主导）不绑定网页型号。表格缺失、类别无效或格式错误时该字段为 `null`，分工页提示修正后重读，其他专题仍可查看。
+同一只读接口仅在 `plush-chat-collaboration` 条目上返回 `agentRoles`，从同一份 Skill 解析统一网页型号（`model`）、三方协作与调用边界规则、双起手路线（`entryRoutes`）及任务分工（`tasks`）。每个任务只出现一次，`category` 区分产品和工程，`decision` 区分常规与联合裁定，`codex`、`gemini` 分别描述从该端起手的分工。`chat` 与 `effort` 仅描述 Codex 会话中的网页协作，按需或不介入时不绑定网页型号。建议档限 Medium、High、XHigh、Max。Pro 只接受用户明确指定，不能写作默认建议档。表格缺失、类别无效或格式错误时该字段为 `null`，分工页提示修正后重读，其他专题仍可查看。
+
+<a id="codex-subagents"></a>
+
+### 本机 Codex 子代理开关
+
+[Agent 分工](/__dev/project-skills?view=agent-roles)顶部使用独立的 `/__dev/api/codex-subagents`。仅本机独立开发控制台注册。请求要求回环地址、回环 Host 和同源浏览器标记，拒绝代理转发。GET 返回本机、SSH 的开关值、临时日期、修订号和本次服务的防伪令牌。SSH 结果为 `null` 表示未核实。POST 限同源、令牌和不超过 512 字节的 JSON。点击开关确认 `set`，携带两端已读修订和布尔值；`retry` 仅带两端修订，以本机值和有效期重试同步。拒绝额外参数。修订冲突、写入中或结果不明时先重新读取，不自动重放。两个端点不承诺跨机事务。
+
+- 两端安装同版 [codex-subagents.py](codex-subagents.py) 至 `~/.codex/subagents.py`，仅限当前用户访问。需要 Python 3 和已配置的 `global-rules-sync/config.json` 对端别名、绝对目录与已验证的 SSH 主机。控制台核对安装版和工作区内容，SSH 接收端也核对程序摘要和目录。浏览器不能指定命令、路径或连接参数。
+- 首次安装时先核实原设置。仅在没有历史记录时用 `python3 -I ~/.codex/subagents.py init-off` 初始化关闭，保留当天全开可用 `init-today`。升级前备份程序及同目录的 `subagents.jsonl`，保留原记录。回滚先停用切换，恢复双端配套程序和规则，再分别读回。记录异常先核对原件，不重建覆盖。
+- 全局 Codex 规则要求主代理在可并行任务及每批委派前执行 `python3 -I ~/.codex/subagents.py mode`。读取失败时不主动委派。相同命令的 `status` 查两端，`on`、`off` 持久切换，`today` 仅北京时间当天全开，`retry` 从执行端重试。每次实际变更在所属用户的本机记录中追加时间、来源、设置和修订，按最后一条读取。过期按关闭处理，不运行后台同步任务。
+- 常规测试使用临时目录和隔离响应，严禁在共享机器上用真实切换跑回归。控制台不编辑全局规则，不修改模型、权限、并发上限或进行中的任务。
 
 ### 内网代理和运行身份
 

@@ -730,7 +730,8 @@ function isDevPageGovernancePath(file) {
 }
 
 function isPrivilegedDevServerPath(file) {
-  return /^web\/dev-server\/dev(?:CustomerImportDryRun|DataPreparation|DatabaseMigration|DeliveryBridge|QaTesting|QaPressureReports|QualityGate|ServerSecurity)/u.test(
+  if (file === "web/dev-server/codex-subagents.py") return true;
+  return /^web\/dev-server\/dev(?:CustomerImportDryRun|DataPreparation|DatabaseMigration|DeliveryBridge|QaTesting|QaPressureReports|QualityGate|ServerSecurity|SubagentPolicyPlugin)/u.test(
     file,
   );
 }
@@ -1717,7 +1718,9 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     }
 
     if (file.startsWith("web/dev-server/")) {
-      if (file.endsWith(".test.mjs")) {
+      if (file === "web/dev-server/codex-subagents.py") {
+        directTests.add("web/dev-server/devSubagentPolicyPlugin.test.mjs");
+      } else if (file.endsWith(".test.mjs")) {
         if (fs.existsSync(path.join(root, file))) {
           directTests.add(file);
         } else {

@@ -17,7 +17,13 @@ import {
 
 const SKILLS_ROOT = '.agents/skills'
 
-export function readProjectSkills(projectRoot) {
+export function readProjectSkills(
+  projectRoot,
+  {
+    inspectGuides = inspectProjectSkillExecutionGuides,
+    parseAgentRoles = readAgentRoles,
+  } = {}
+) {
   const root = path.resolve(projectRoot)
   const validation = validateSkillRoot(root)
   const errors = validation.errors.map((error) =>
@@ -50,7 +56,7 @@ export function readProjectSkills(projectRoot) {
       .find((line) => line.includes(`\`$${name}\``))
     const scope =
       indexRow?.split('|')[2]?.trim() || frontmatter.description || ''
-    const execution = inspectProjectSkillExecutionGuides(source)
+    const execution = inspectGuides(source)
     return {
       name,
       title: (frontmatter.description || name)
@@ -60,7 +66,7 @@ export function readProjectSkills(projectRoot) {
       scope,
       summary: metadata.short_description || '',
       sourcePath,
-      ...(name === COLLABORATION_SKILL ? { agentRoles: readAgentRoles(source) } : {}),
+      ...(name === COLLABORATION_SKILL ? { agentRoles: parseAgentRoles(source) } : {}),
       issues: errors.filter((error) =>
         error.includes(`${SKILLS_ROOT}/${name}/`)
       ),
@@ -86,12 +92,26 @@ export function readProjectSkills(projectRoot) {
 
 export function createDevProjectSkillsPlugin({
   projectRoot,
-  readSnapshot = () => readProjectSkills(projectRoot),
+  readSnapshot,
 } = {}) {
   return {
     name: 'plush-dev-project-skills',
     apply: 'serve',
     configureServer(server) {
+      // 开发态经 Vite 模块图动态加载解析器，避免前端 HMR 后与旧 Node 缓存错位。
+      const loadSnapshot = readSnapshot || (async () => {
+        if (typeof server.ssrLoadModule === 'function') {
+          const [skillsMod, rolesMod] = await Promise.all([
+            server.ssrLoadModule('/src/dev-workbench/config/devProjectSkills.mjs'),
+            server.ssrLoadModule('/src/dev-workbench/config/devProjectSkillsRoles.mjs'),
+          ])
+          return readProjectSkills(projectRoot, {
+            inspectGuides: skillsMod.inspectProjectSkillExecutionGuides,
+            parseAgentRoles: rolesMod.readAgentRoles,
+          })
+        }
+        return readProjectSkills(projectRoot)
+      })
       server.middlewares.use(async (request, response, next) => {
         const url = new URL(request.url || '/', 'http://localhost')
         if (url.pathname !== DEV_PROJECT_SKILLS_API) return next()
@@ -130,7 +150,7 @@ export function createDevProjectSkillsPlugin({
           })
         }
         try {
-          return reply(200, await readSnapshot())
+          return reply(200, await loadSnapshot())
         } catch {
           return reply(503, {
             message: '项目 Skill 暂时无法读取，请检查工作区文件后重试',

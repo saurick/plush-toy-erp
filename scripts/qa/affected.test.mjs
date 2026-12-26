@@ -1519,6 +1519,19 @@ test("affected: DEV server ordinary plugins stay focused while privileged bridge
   );
 });
 
+test("affected: 子代理开关脚本和插件单独变更也要验证本机权限与隔离同步", () => {
+  for (const file of [
+    "web/dev-server/codex-subagents.py",
+    "web/dev-server/devSubagentPolicyPlugin.mjs",
+  ]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    const tests = selectedTests(plan);
+    assert(tests.includes("web/dev-server/devSubagentPolicyPlugin.test.mjs"), file);
+    assert(tests.includes("web/dev-server/devServerSecurity.test.mjs"), file);
+    assert(plan.followUps.some((item) => item.id === "dev-operation-boundary"), file);
+  }
+});
+
 test("affected: pressure bridges select their report and action contracts plus operation boundaries", () => {
   for (const file of [
     "web/dev-server/devQaTestingPlugin.mjs",

@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { isLocalWorkbenchRequest } from './devServerSecurity.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../src/dev-workbench/config/devFlowStateCatalog.mjs'
 import { buildBusinessChainDesignLibrary } from '../src/dev-workbench/config/devBusinessChainDesign.mjs'
 import { buildBusinessScenes, PRODUCTION_SCENE } from '../src/dev-workbench/config/devBusinessScenes.mjs'
@@ -18,7 +19,6 @@ import { bindCycleStep, compareDrawing, cycleQuantitySteps, productionCycleExamp
 import {
   cycleSourceState,
   verifyReviewEvidence,
-  localFlowRequest,
   readModel,
   requireProductionModel,
   cycleDirectory,
@@ -224,10 +224,10 @@ test('方案接口仅独立控制台本机同源开放。运行参数与输出�
     headers: { host: '127.0.0.1:15202', 'sec-fetch-site': 'same-origin' },
     socket: { remoteAddress: '127.0.0.1' },
   }
-  assert.equal(localFlowRequest(req, true), true)
-  assert.equal(localFlowRequest(req, false), false)
-  assert.equal(localFlowRequest({ ...req, socket: { remoteAddress: '192.168.1.3' } }, true), false)
-  assert.equal(localFlowRequest({ ...req, headers: { host: '127.0.0.1' } }, true), false)
+  assert.equal(isLocalWorkbenchRequest(req, true), true)
+  assert.equal(isLocalWorkbenchRequest(req, false), false)
+  assert.equal(isLocalWorkbenchRequest({ ...req, socket: { remoteAddress: '192.168.1.3' } }, true), false)
+  assert.equal(isLocalWorkbenchRequest({ ...req, headers: { host: '127.0.0.1' } }, true), false)
   assert.throws(() => cycleDirectory('../'))
   const payload = { idempotencyKey, proposalId: 'a'.repeat(64) }
   assert.ok(validateDevQaTestingAction({ action: CYCLE_ACTION, payload }))

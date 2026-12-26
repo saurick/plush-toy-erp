@@ -234,3 +234,47 @@ test('read failures return a stable message without internal paths', async () =>
   assert.equal(response.status, 503)
   assert(!JSON.stringify(response).includes('/private/path'))
 })
+
+test('dev middleware hot-loads updated parser modules through Vite ssrLoadModule', async (t) => {
+  const { root, write } = fixture(t)
+  write(
+    '.agents/skills/README.md',
+    '| Skill | 适用范围 |\n| --- | --- |\n| `$plush-chat-collaboration` | 跨会话协作 |\n'
+  )
+  write(
+    '.agents/skills/plush-chat-collaboration/SKILL.md',
+    `---\nname: plush-chat-collaboration\ndescription: 协作。\n---\n# Skill\n${executionGuide}\n`
+  )
+  write(
+    '.agents/skills/plush-chat-collaboration/agents/openai.yaml',
+    'interface:\n  display_name: "Collab"\n  short_description: "Collab"\n  default_prompt: "Use $plush-chat-collaboration"\n'
+  )
+  let version = 1
+  let handler
+  createDevProjectSkillsPlugin({ projectRoot: root }).configureServer({
+    middlewares: { use: (value) => { handler = value } },
+    ssrLoadModule: async (id) => {
+      if (id.endsWith('/devProjectSkillsRoles.mjs')) {
+        return { readAgentRoles: () => ({ model: `v${version}`, entryRoutes: [{ entry: 'Gemini 起手' }], tasks: [] }) }
+      }
+      return {
+        inspectProjectSkillExecutionGuides: () => ({ topics: [], errors: [] }),
+      }
+    },
+  })
+  const call = async () => {
+    const result = { status: 200, body: null }
+    await handler(
+      { url: '/__dev/api/project-skills', method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:15202' } },
+      { writeHead: (status) => { result.status = status }, end: (body) => { result.body = JSON.parse(body) } },
+      () => {}
+    )
+    return result
+  }
+  const first = await call()
+  assert.equal(first.status, 200)
+  assert.equal(first.body.skills.find((s) => s.name === 'plush-chat-collaboration').agentRoles.model, 'v1')
+  version = 2
+  const second = await call()
+  assert.equal(second.body.skills.find((s) => s.name === 'plush-chat-collaboration').agentRoles.model, 'v2')
+})

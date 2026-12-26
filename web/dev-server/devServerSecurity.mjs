@@ -125,6 +125,16 @@ export function isLoopbackHostHeader(value) {
   return match[1] === 'localhost' || isLoopbackIPv4(match[1])
 }
 
+export function isLocalWorkbenchRequest(req, localWorkbench) {
+  return (
+    localWorkbench === true &&
+    !isDevWorkbenchProxyTransportRequest(req) &&
+    isLoopbackRemoteAddress(req.socket?.remoteAddress) &&
+    isLoopbackHostHeader(req.headers?.host) &&
+    req.headers['sec-fetch-site'] === 'same-origin'
+  )
+}
+
 export function isSameOriginRequest(request) {
   const host = request.headers?.host
   const origin = request.headers?.origin

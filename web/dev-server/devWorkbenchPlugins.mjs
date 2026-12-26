@@ -12,6 +12,7 @@ import { createDevQualityGatePlugin } from './devQualityGatePlugin.mjs'
 import { createDevWebInstancePlugin } from './devWebInstancePlugin.mjs'
 import { createDevOperatorAuthPlugin } from './devOperatorAuthPlugin.mjs'
 import { createDevProjectSkillsPlugin } from './devProjectSkillsPlugin.mjs'
+import { createDevSubagentPolicyPlugin } from './devSubagentPolicyPlugin.mjs'
 import { createDevProductChangeRecordsPlugin } from './devProductChangeRecordsPlugin.mjs'
 import { getCustomerPackageSourcePath } from '../../config/customers/index.mjs'
 import {
@@ -47,6 +48,7 @@ export const DEV_WORKBENCH_SERVE_PLUGIN_NAMES = Object.freeze([
   'plush-dev-business-chain-audit',
   'plush-dev-permission-relationships',
   'plush-dev-project-skills',
+  'plush-dev-codex-subagents',
   'plush-dev-product-changes',
   'plush-dev-delivery-bridge',
 ])
@@ -112,6 +114,7 @@ export function createDevWorkbenchServePlugins({
     createDevBusinessChainAuditPlugin({ projectRoot }),
     createDevPermissionRelationshipsPlugin({ projectRoot }),
     createDevProjectSkillsPlugin({ projectRoot }),
+    localWorkbench && createDevSubagentPolicyPlugin({ localWorkbench }),
     createDevProductChangeRecordsPlugin({ projectRoot }),
     createDevDeliveryBridgePlugin({ projectRoot }),
   ].filter(Boolean)

@@ -21,10 +21,10 @@
 ## 个人开发方式与工作区
 
 - 共用本地 `main`，单一写入者。并行写入、分支、PR、Worktree 须明确授权。PR CI 按需验证。
-- 自主委派限必要的只读排查、审查和独立验证。实施子代理须明确授权且为唯一写入者。
+- 问答、评估、审查默认只读。Codex 和 Gemini（Antigravity）均可统筹产品与工程全场景，独立完成高保真原型与可视化，按同一标准验收。Gemini 起手时，工作区无锁且确认 Codex 百分比额度 > 0% 时，用户本轮实施、修复或跑测授权自动覆盖单向委派本机 Codex（`write: true`）作为唯一写入者落地并测试，无需另行点名，仅准跑测时只跑测。该路线下，独立高保真原型或可视化、1–2 处极小文案或样式微调，以及零额度时的任务，由 Gemini 在授权内作为唯一写入者本地完成并实测。其他自主委派限必要的只读排查、审查和独立验证，其他实施子代理须明确授权且为唯一写入者。
 - 按[协作入口](.agents/skills/plush-chat-collaboration/SKILL.md#chat-entry)分工。本项目网页协作的默认模型和档位按[场景选档](.agents/skills/plush-chat-collaboration/SKILL.md#chat-effort)执行，用户指定优先。重要取舍主动讨论，新模块和复杂业务闭环主动评审、本地通过后送验。
 - 负责人[预授权](.agents/skills/plush-chat-collaboration/SKILL.md#chat-preauthorization)持续至撤回，仅向既有 ChatGPT 项目「plush-toy-erp｜Codex 协作」提供必要脱敏材料和获准的只读 MCP 证据。本轮限制优先，超范围另行确认。
-- 本地双 Agent（Codex 与 Antigravity Gemini）共用工作区仍遵循单一写入者，另一方默认只读审查；切换写入者前先核对脏改动与 `index.lock`，收口统一走 `commit-scope.py`。跨本地调用仅允许 Gemini 单向调用本机 Codex（默认只读，写入另核授权），禁止 Codex 调用 Gemini；网页 ChatGPT 预授权与会话接口仅归 Codex，不自动覆盖 Gemini。
+- 切换写入者前核对脏改动与 `index.lock`。仅允许 Gemini 在确认 Codex 仍有百分比额度时单向调用本机 Codex。百分比额度归零默认不调，除非用户明确指定无额度仍调用。自动降级时注明额度状态。派单期间 Gemini 停写等待，完成后独立只读复核 `git diff`、门禁回执和真实画面，不达标交同一 Codex 会话续修。Gemini 自改正式代码后，若 Codex 仍有百分比额度，自动调用只读 `codex_review`。严禁 Codex 调用 Gemini，网页 ChatGPT 预授权与会话接口仅归 Codex。收口统一走 `commit-scope.py`。
 
 ### 甲方输入
 

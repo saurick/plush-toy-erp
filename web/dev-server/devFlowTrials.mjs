@@ -5,9 +5,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import { normalizeRepositoryIdentity, readRepositoryIdentity, repositoryIdentitiesEqual } from '../../scripts/qa/lib/repository-identity.mjs'
 import {
-  isDevWorkbenchProxyTransportRequest,
-  isLoopbackHostHeader,
-  isLoopbackRemoteAddress,
+  isLocalWorkbenchRequest,
 } from './devServerSecurity.mjs'
 import { buildBusinessChainDesignLibrary } from '../src/dev-workbench/config/devBusinessChainDesign.mjs'
 import { buildBusinessScenes } from '../src/dev-workbench/config/devBusinessScenes.mjs'
@@ -316,20 +314,10 @@ export async function verifyCycle(root, op) {
   }
 }
 
-export function localFlowRequest(req, localWorkbench) {
-  return (
-    localWorkbench === true &&
-    !isDevWorkbenchProxyTransportRequest(req) &&
-    isLoopbackRemoteAddress(req.socket?.remoteAddress) &&
-    isLoopbackHostHeader(req.headers?.host) &&
-    req.headers['sec-fetch-site'] === 'same-origin'
-  )
-}
-
 export function createFlowHandler({ root, localWorkbench, testingService, sendJson, readStructureHash }) {
   return async (req, res, url) => {
     const fail = (status, message) => sendJson(res, status, { status: 'failed', message })
-    if (!localFlowRequest(req, localWorkbench)) return fail(403, '请在本机独立控制台打开')
+    if (!isLocalWorkbenchRequest(req, localWorkbench)) return fail(403, '请在本机独立控制台打开')
     if (req.method !== 'GET') {
       res.setHeader('Allow', 'GET')
       return fail(405, '这里只能查阅已有方案与试跑记录。')

@@ -1,0 +1,109 @@
+.erp-dev-subagents,
+.erp-dev-subagents__main,
+.erp-dev-subagents__line,
+.erp-dev-subagents__result,
+.erp-dev-subagents__result > span,
+.erp-dev-subagents__error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.erp-dev-subagents,
+.erp-dev-subagents__error {
+  justify-content: space-between;
+}
+
+.erp-dev-subagents {
+  padding: 8px 4px 12px;
+  border-bottom: 1px solid var(--erp-border);
+  gap: 10px 20px;
+}
+
+.erp-dev-subagents__main {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+}
+
+.erp-dev-subagents__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--erp-primary-soft);
+  color: var(--erp-primary-strong);
+  font-size: 21px;
+}
+
+.erp-dev-subagents__line h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--erp-text);
+}
+
+.erp-dev-subagents__hint {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+  margin-top: 4px;
+}
+
+.erp-dev-subagents__result {
+  gap: 10px 20px;
+  font-size: var(--erp-font-small);
+  font-weight: 500;
+}
+
+.erp-dev-subagents__result > span { gap: 6px; }
+.erp-dev-subagents__result .anticon-check-circle { color: var(--erp-visual-success-text); }
+.erp-dev-subagents__result [data-warning='true'] { color: var(--erp-warning-text); }
+
+.erp-dev-subagents__error {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--erp-warning-border);
+  border-radius: 7px;
+  background: var(--erp-warning-bg);
+  color: var(--erp-warning-text);
+}
+
+@container (max-width: 840px) {
+  .erp-dev-subagents__main { flex-basis: 100%; }
+  .erp-dev-subagents__result { margin-inline-start: 52px; }
+}
+
+@container (max-width: 610px) {
+  .erp-dev-subagents__mark { display: none; }
+  .erp-dev-subagents__result { margin-inline-start: 0; }
+  .erp-dev-subagents__choice { width: 100%; }
+  .erp-dev-subagents__line { justify-content: space-between; }
+  .erp-dev-subagents__line > span { flex-basis: 100%; }
+}
+
+/* 宽屏已有足够空间将有效期与开关并排，保留分工表首屏行数。 */
+@container (min-width: 1300px) {
+  .erp-dev-subagents {
+    padding: 0 4px;
+    border-bottom: 0;
+  }
+
+  .erp-dev-subagents__mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    font-size: 16px;
+  }
+
+  .erp-dev-subagents__choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+  }
+
+  .erp-dev-subagents__hint { margin-top: 0; }
+}
