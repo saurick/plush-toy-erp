@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import selectors
 import shutil
 import subprocess
 import sys
@@ -48,7 +49,9 @@ class NativeNodeGuard(unittest.TestCase):
                 ancestry.add(pid)
                 pid = parents.get(pid, 1)
             if status['jobOwner'] not in ancestry:
-                cls.stack.enter_context(installer.installation_lock(installed['state']))
+                # Fixture admission uses the same bounded waiting window as other QA jobs.
+                cls.stack.enter_context(installer.installation_lock(
+                    installed['state'], timeout=installer.DEFAULT_POLICY['queue']))
             escrow = subprocess.Popen([controller / 'launcher', '--plush-guard-reserve', '512'],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             def release():
@@ -60,12 +63,12 @@ class NativeNodeGuard(unittest.TestCase):
             ready = escrow.stdout.readline()
             if not ready or json.loads(ready).get('reservedMiB') != 512:
                 raise RuntimeError('native fixture could not reserve its host budget')
-        cls.manifest = installer.build_guard(cls.root / 'runtime', runtime,
+        cls.manifest = installer.build_guard(cls.root / 'runtime', runtime, runtime_root=cls.root,
             policy=dict(budget=512, unit=32, driver=64, runner=64, worker=128, queue=3,
                         job_seconds=2, suite_seconds=10))
         cls.node = cls.root / 'runtime/node'
         cls.env = {key: value for key, value in os.environ.items()
-                   if not key.startswith('PLUSH_NODE_') and key not in ['NODE_TEST_CONTEXT', 'NODE_OPTIONS']}
+                   if not key.startswith('PLUSH_NODE_') and key not in ['NODE_TEST_CONTEXT', 'NODE_OPTIONS', 'NODE_PATH']}
 
     @classmethod
     def tearDownClass(cls):
@@ -79,6 +82,7 @@ class NativeNodeGuard(unittest.TestCase):
         status = self.status()
         self.assertEqual(status['reservedMiB'], 0)
         self.assertEqual(status['jobOwner'], 0)
+        self.assertEqual(status['preflightOwner'], 0)
 
     def file(self, name, source):
         file = self.root / name
@@ -271,6 +275,77 @@ test('smaller native limit',()=>{const held=[];for(let i=0;i<6;i++)held.push(Buf
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('SIGKILL', result.stdout)
         self.assertNotIn('LIMIT_BYPASSED', result.stdout)
+
+    def test_only_fixed_startup_checks_share_a_separate_serial_slot(self):
+        folder = self.root.resolve() / "scripts/qa"
+        folder.mkdir(parents=True, exist_ok=True)
+        schema = folder / "db-guard.mjs"
+        catalog = folder / "database-programmability.mjs"
+        normal = folder / "suite.mjs"
+        normal.write_text("console.log('ready'); process.stdin.resume()")
+        schema.write_text("""import {spawnSync} from 'node:child_process'
+const guarded = process.env.PLUSH_NODE_PREFLIGHT_PID === String(process.pid)
+const limit = Number(process.env.PLUSH_NODE_KERNEL_LIMIT_MIB)
+if (!guarded || limit !== 64) throw new Error('missing startup protection')
+const child = spawnSync(process.execPath, ['-e', 'console.log(123)'], {env:{}})
+if (child.status !== 75 || child.stdout.length) throw new Error('unexpected descendant')
+try { await import('node:'+'test'); throw new Error('unexpected import') }
+catch (error) { if (!error.message.includes('protected Node entry')) throw error }
+console.log('ready'); process.stdin.resume()
+""")
+        catalog.write_text("console.log(process.env.PLUSH_NODE_PREFLIGHT_PID === String(process.pid) ? 'runtime' : 'qa')")
+        flag = "--runtime-preflight"
+        second = [catalog, "--database-url-env", "PLUSH_DATABASE_PROGRAMMABILITY_URL", flag]
+        processes = []
+        def start(*args):
+            task = subprocess.Popen([self.node, *args], cwd=self.root, env=self.env, text=True,
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    start_new_session=True)
+            processes.append(task)
+            return task
+        def readable(task, timeout):
+            with selectors.DefaultSelector() as selector:
+                selector.register(task.stdout, selectors.EVENT_READ)
+                return bool(selector.select(timeout))
+        def ready(task):
+            self.assertTrue(readable(task, 3))
+            line = task.stdout.readline().strip()
+            self.assertEqual(line, "ready", task.stderr.read() if not line else line)
+        try:
+            qa = start(normal)
+            ready(qa)
+            check = start(schema, flag)
+            ready(check)
+            state = self.status()
+            self.assertEqual((state["jobOwner"], state["preflightOwner"]), (qa.pid, check.pid))
+            self.assertEqual(state["reservedMiB"], 128)
+            pending = start(*second)
+            self.assertFalse(readable(pending, .15))
+            check.communicate(timeout=2)
+            self.assertEqual(check.returncode, 0)
+            self.assertEqual(pending.communicate(timeout=3)[0].strip(), "runtime")
+            self.assertIsNone(qa.poll())
+            qa.communicate(timeout=2)
+            self.assertEqual(qa.returncode, 0)
+        finally:
+            for task in processes:
+                if task.poll() is None:
+                    os.killpg(task.pid, signal.SIGKILL)
+                    task.wait(timeout=3)
+                for pipe in [task.stdin, task.stdout, task.stderr]:
+                    pipe.close()
+        # Normal QA, different argv, a foreign checkout and symlinks stay in QA.
+        foreign = folder / "other.mjs"
+        foreign.write_text(catalog.read_text())
+        for args in (second[:-1], [*second, "extra"], [foreign, *second[1:]],
+                     [catalog, "--database-url-env", "OTHER", flag]):
+            result = self.run_node(args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "qa")
+        catalog.unlink()
+        catalog.symlink_to(foreign)
+        self.addCleanup(catalog.unlink)
+        self.assertEqual(self.run_node(second).stdout.strip(), "qa")
 
     def test_simultaneous_sessions_queue_on_the_kernel_job_lock(self):
         file = self.file('queue.test.mjs', """import test from 'node:test';

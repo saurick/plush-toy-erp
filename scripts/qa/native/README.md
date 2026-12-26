@@ -13,7 +13,7 @@
 | 事项 | 当前合同 |
 | --- | --- |
 | 机器级预算 | 最多 6144 MiB，并且不超过物理内存的四分之一；由所有受保护 Node 进程共享 |
-| 跨会话准入 | 一个活动作业；其他提交在内核文件锁上等待，最多 15 分钟；等待者尚未启动 V8 |
+| 跨会话准入 | 同时最多一个 QA 作业和一个[指定启动预检](#startup-admission)。同类请求在内核锁上排队，最多等 15 分钟，排队期间不启动 V8 |
 | 单进程限额 | QA 编排 256 MiB、原生测试 runner 512 MiB、worker / Node 后代 1024 MiB；active / inactive 两种状态都设置 fatal 限额 |
 | 文件并发 | macOS 原生测试固定为 1，包含裸命令传入更高并发的情况；Linux / CI 的文件并发合同保持原入口配置 |
 | 超额处理 | 共享预算不足时，在执行 Node 前返回非零；超出进程内核限额由系统终止，不依赖 JavaScript 事件循环或 RSS 采样 |
@@ -21,6 +21,19 @@
 | 生命周期 | 预算由独立的原生 guardian 持有至对应 Node 实际退出；kqueue 退出事件处理客户端终止、SIGKILL 和 detached Node 后代，无常驻服务或 PID registry |
 
 预算是 Node 私有内存 / footprint 的保守预留，不是允许任意数量的测试同时争用内存。当前实际验证绑定 Mac 的物理内存、Node 原件、Darwin release、源码指纹与安装回执；有限会话验证不外推无限并发，其他应用及非 Node 负载不计入这份 Node 账本。下述工具内置 Node 的堆保护也不计入这份 6 GiB 账本。
+
+<a id="startup-admission"></a>
+
+### 只读启动预检 / Startup Admission
+
+安装时记录正式仓库根目录。仅从该目录以真实绝对路径运行下列入口并传入完整匹配的参数，才使用独立的预检队列。启动脚本未传预检标记时仍走普通 QA 队列。
+
+| 仓库内入口 | 参数 |
+| --- | --- |
+| `scripts/qa/db-guard.mjs` | `--runtime-preflight` |
+| `scripts/qa/database-programmability.mjs` | `--database-url-env PLUSH_DATABASE_PROGRAMMABILITY_URL --runtime-preflight` |
+
+测试上下文、QA 后代、符号链接、额外参数、设置了 `NODE_PATH` 或非空 `NODE_OPTIONS` 的命令不进入预检队列。预检不能加载 `node:test` 或启动 Node 后代，默认额度 256 MiB，超时 2 分钟。安装与回滚仍排他。用 `node --plush-guard-status` 分别读取 `jobOwner` 和 `preflightOwner`，两者共用 `reservedMiB` 预算。
 
 <a id="embedded-tool-heap-guard"></a>
 

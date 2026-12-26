@@ -5,6 +5,7 @@ const path = require('node:path')
 
 const config = JSON.parse(readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'))
 const protectedProcess = process.env.PLUSH_NODE_GUARD_PID === String(process.pid)
+const preflight = process.env.PLUSH_NODE_PREFLIGHT_PID === String(process.pid)
 if (protectedProcess) {
   const result = spawnSync('/usr/bin/sudo', [
     '-n', config.helper, '--plush-guard-activate', String(process.pid),
@@ -29,7 +30,7 @@ process.execPath = config.publicNode
 process.argv[0] = config.publicNode
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if ((specifier === 'node:test' || specifier.startsWith('node:test/')) && !protectedProcess) {
+    if ((specifier === 'node:test' || specifier.startsWith('node:test/')) && (!protectedProcess || preflight)) {
       throw new Error('[qa:node-kernel] Test execution requires the protected Node entry; use node --test or the project test gate')
     }
     return nextResolve(specifier, context)

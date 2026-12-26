@@ -76,7 +76,7 @@ def verify_signing_update(path, previous_signing):
 
 
 def build_guard(prefix, runtime, public_node=None, state=None, owner=None, policy=None, installed_prefix=None,
-                kernel_release=None, sign_identity=None):
+                kernel_release=None, sign_identity=None, runtime_root=None):
     prefix, runtime = Path(prefix).resolve(), Path(runtime).resolve()
     installed_prefix = Path(installed_prefix or prefix).absolute()
     public_node = Path(public_node or prefix / 'node').absolute()
@@ -91,6 +91,7 @@ def build_guard(prefix, runtime, public_node=None, state=None, owner=None, polic
         raise ValueError('invalid resource budget')
     prefix.mkdir(parents=True, exist_ok=True)
     config = {
+        'GUARD_RUNTIME_ROOT': str(Path(runtime_root or SOURCE.parents[2]).resolve()),
         'GUARD_REAL_NODE': str(runtime), 'GUARD_PUBLIC_NODE': str(public_node),
         'GUARD_BOOTSTRAP': str(installed_prefix / 'node-test-bootstrap.cjs'),
         'GUARD_STATE': str(state), 'GUARD_STATE_OWNER': owner,
@@ -108,6 +109,7 @@ def build_guard(prefix, runtime, public_node=None, state=None, owner=None, polic
          '--timestamp=none', prefix / 'launcher'], timeout=30)
     shutil.copy2(SOURCE / 'node-test-bootstrap.cjs', prefix / 'node-test-bootstrap.cjs')
     manifest = dict(schema='plush.node-kernel-guard-install/v1', source=source_digest(),
+                    runtimeRoot=config['GUARD_RUNTIME_ROOT'],
                     realNode=str(runtime), publicNode=str(public_node), helper=str(installed_prefix / 'launcher'),
                     kernel=platform.release(), runtimeSha=digest(runtime),
                     runtimeVersion=run([runtime, '--version']).stdout.strip(), policy=policy,
@@ -151,12 +153,12 @@ def atomic_install(source, destination, mode='755'):
 
 
 @contextmanager
-def installation_lock(state):
+def installation_lock(state, *, timeout=45):
     def expired(_signal, _frame):
         raise TimeoutError('active tests prevented installation; their state is preserved')
     with (Path(state) / 'job.lock').open('r+') as file:
         previous = signal.signal(signal.SIGALRM, expired)
-        signal.alarm(45)
+        signal.alarm(timeout)
         try:
             fcntl.lockf(file, fcntl.LOCK_EX)
             signal.alarm(0)

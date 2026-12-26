@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <libproc.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -72,9 +73,15 @@ static struct flock record_lock(short type, off_t first, off_t count) {
   return lock;
 }
 
-static pid_t job_owner(int fd) {
-  struct flock lock = record_lock(F_WRLCK, 0, 1);
+// Installation takes the whole file. Test runs and the two fixed, read-only
+// startup checks each serialize on a separate byte of the same file.
+enum { QA_JOB = 0, STARTUP_CHECK = 1 };
+
+static pid_t job_owner(int fd, off_t lane) {
+  struct flock lock = record_lock(F_WRLCK, lane, 1);
   if (fcntl(fd, F_GETLK, &lock)) fail("job-budget-inspection-failed");
+  // The installer owns the entire file and runs its guarded smoke as QA.
+  if (lane == STARTUP_CHECK && lock.l_start != STARTUP_CHECK) return 0;
   return lock.l_type == F_UNLCK ? 0 : lock.l_pid;
 }
 
@@ -135,8 +142,8 @@ static void status(void) {
     if (fcntl(quota, F_GETLK, &lock)) fail("memory-budget-inspection-failed");
     if (lock.l_type != F_UNLCK) reserved += GUARD_UNIT_MIB;
   }
-  printf("{\"schema\":\"plush.node-kernel-guard/v1\",\"budgetMiB\":%d,\"reservedMiB\":%ld,\"jobOwner\":%d,\"kernel\":\"%s\",\"source\":\"%s\",\"node\":\"%s\"}\n",
-    GUARD_BUDGET_MIB, reserved, job_owner(jobs), system.release, GUARD_SOURCE_SHA, GUARD_PUBLIC_NODE);
+  printf("{\"schema\":\"plush.node-kernel-guard/v1\",\"budgetMiB\":%d,\"reservedMiB\":%ld,\"jobOwner\":%d,\"preflightOwner\":%d,\"kernel\":\"%s\",\"source\":\"%s\",\"node\":\"%s\"}\n",
+    GUARD_BUDGET_MIB, reserved, job_owner(jobs, QA_JOB), job_owner(jobs, STARTUP_CHECK), system.release, GUARD_SOURCE_SHA, GUARD_PUBLIC_NODE);
   close(quota);
   close(jobs);
 }
@@ -249,12 +256,28 @@ static void set_number(const char *name, long value) {
   if (setenv(name, buffer, 1)) fail("guard-environment-failed");
 }
 
+static bool startup_check(int argc, char **argv) {
+  if (getenv("NODE_TEST_CONTEXT") || getenv("NODE_PATH") ||
+      (getenv("NODE_OPTIONS") && *getenv("NODE_OPTIONS"))) return false;
+  bool schema = argc == 3 && !strcmp(argv[1], GUARD_RUNTIME_ROOT "/scripts/qa/db-guard.mjs") &&
+                !strcmp(argv[2], "--runtime-preflight");
+  bool catalog = argc == 5 && !strcmp(argv[1], GUARD_RUNTIME_ROOT "/scripts/qa/database-programmability.mjs") &&
+                 !strcmp(argv[2], "--database-url-env") && !strcmp(argv[3], "PLUSH_DATABASE_PROGRAMMABILITY_URL") &&
+                 !strcmp(argv[4], "--runtime-preflight");
+  if (!schema && !catalog) return false;
+  char cwd[PATH_MAX], resolved[PATH_MAX];
+  struct stat entry;
+  return getcwd(cwd, sizeof(cwd)) && !strcmp(cwd, GUARD_RUNTIME_ROOT) &&
+         realpath(argv[1], resolved) && !strcmp(resolved, argv[1]) &&
+         !lstat(argv[1], &entry) && S_ISREG(entry.st_mode);
+}
+
 int main(int argc, char **argv) {
   if (argc > 1 && !strcmp(argv[1], "--plush-guard-activate")) { activate(argc, argv); return 0; }
   if (argc == 2 && !strcmp(argv[1], "--plush-guard-status")) { status(); return 0; }
   if (argc == 3 && !strcmp(argv[1], "--plush-guard-reserve")) {
     int jobs = state_file("job.lock");
-    pid_t owner = job_owner(jobs);
+    pid_t owner = job_owner(jobs, QA_JOB);
     long limit = integer(argv[2]);
     if (owner <= 1 || !ancestor(owner, getpid()) || limit <= 0 ||
         limit > GUARD_BUDGET_MIB || limit % GUARD_UNIT_MIB) fail("invalid-fixture-reservation");
@@ -285,14 +308,20 @@ int main(int argc, char **argv) {
     if (!strstr(argv[i], ".test.") && (strstr(argv[i], "scripts/qa/") || strstr(argv[i], "scripts/runUnitTests.mjs"))) driver = true;
   }
   int jobs = state_file("job.lock");
-  pid_t owner = job_owner(jobs);
+  pid_t owner = job_owner(jobs, QA_JOB);
   bool descendant = owner > 1 && ancestor(owner, getpid());
+  pid_t preflight = job_owner(jobs, STARTUP_CHECK);
+  // Runtime checks use Git or psql directly. They must never become an
+  // alternate test runner, even when a descendant clears its environment.
+  if (preflight > 1 && ancestor(preflight, getpid())) fail("unexpected-preflight-descendant");
+  bool startup = driver && !explicit_test && !descendant && startup_check(argc, argv);
+  unsetenv("PLUSH_NODE_PREFLIGHT_PID");
   bool protected = explicit_test || driver || descendant || getenv("NODE_TEST_CONTEXT");
   if (protected) {
     struct utsname system;
     if (uname(&system) || strcmp(system.release, GUARD_KERNEL_RELEASE)) fail("kernel-version-revalidation-required");
     if (!descendant) {
-      struct flock lock = record_lock(F_WRLCK, 0, 1);
+      struct flock lock = record_lock(F_WRLCK, startup ? STARTUP_CHECK : QA_JOB, 1);
       signal(SIGALRM, timed_out);
       alarm(GUARD_QUEUE_SECONDS);
       if (fcntl(jobs, F_SETLKW, &lock)) fail("shared-job-admission-failed");
@@ -300,11 +329,12 @@ int main(int argc, char **argv) {
       signal(SIGALRM, SIG_DFL);
       if (fcntl(jobs, F_SETFD, 0)) fail("job-inheritance-failed");
       owner = getpid();
-      supervise_job(jobs, driver);
+      supervise_job(jobs, driver && !startup);
     } else close(jobs);
     int limit = process_memory_limit(driver ? GUARD_DRIVER_MIB : test_runner ? GUARD_RUNNER_MIB : GUARD_WORKER_MIB);
     pid_t holder;
     int first = guardian(owner, getpid(), false, -1, limit / GUARD_UNIT_MIB, &holder);
+    if (startup) set_number("PLUSH_NODE_PREFLIGHT_PID", getpid());
     set_number("PLUSH_NODE_GUARD_PID", getpid());
     set_number("PLUSH_NODE_GUARD_SLOT", first);
     set_number("PLUSH_NODE_GUARD_UNITS", limit / GUARD_UNIT_MIB);
