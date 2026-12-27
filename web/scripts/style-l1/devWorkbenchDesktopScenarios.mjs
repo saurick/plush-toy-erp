@@ -558,7 +558,7 @@ export function createDevWorkbenchDesktopScenarios({
         await assertSelectedMenu('执行与证据')
         assert.equal(await page.getByRole('combobox', { name: '实跑批次' }).count(), 0)
         const auditTabs = testingPageTabs(page, '执行与证据')
-        assert.deepEqual(await auditTabs.getByRole('tab').allTextContents(), ['链路实测', '完整回归', '性能与对账'])
+        assert.deepEqual(await auditTabs.getByRole('tab').allTextContents(), ['链路实测', '完整回归', '性能与对账', '执行记录'])
         await auditTabs.evaluate((node) => { node.dataset.qaOriginalTabs = 'true' })
         batches = [readyBatch]
         await page.getByRole('button', { name: '重读链路实测', exact: true }).click()
