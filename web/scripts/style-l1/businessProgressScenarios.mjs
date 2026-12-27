@@ -293,6 +293,20 @@ export function createBusinessProgressScenarios({
         }
         await progressCard('SO-0001').waitFor()
         const table = board.locator('.erp-progress-table')
+        if (narrow) {
+          const layout = await table.evaluate((node) => {
+            const rows = Array.from(node.querySelectorAll('tbody .erp-progress-row'))
+            const rowHeight = (item) => getComputedStyle(item).getPropertyValue('--erp-row-height').trim()
+            return {
+              tableHeight: rowHeight(node),
+              heights: [...new Set(rows.map(rowHeight))],
+              grid: rows.every((row) => getComputedStyle(row).display === 'grid'),
+              overflow: Math.max(...rows.flatMap((row) => Array.from(row.cells, (cell) => cell.scrollHeight - cell.clientHeight))),
+            }
+          })
+          assert(layout.grid && layout.tableHeight && layout.overflow <= 1, JSON.stringify(layout))
+          assert.deepEqual(layout.heights, [layout.tableHeight], '窄屏网格应保留表格密度并按内容撑高')
+        }
         assert.deepEqual(await table.locator('th').allTextContents(), ['订单 / 产品', '订单状态', '交期', '交付进度 按待交量', '当前关注 / 处理人'])
         const deliveryCell = (id) => table.locator(`tr[data-progress-order-id="${id}"] td[data-label="交付进度"]`)
         assert.match(await deliveryCell(1).textContent(), /订购 800 只.*已出 400 只.*待交 400 只/u)

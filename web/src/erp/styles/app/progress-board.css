@@ -339,7 +339,6 @@
     display: none;
   }
   .erp-progress-table .erp-progress-row {
-    --erp-row-height: auto;
     display: grid;
     height: auto;
     grid-template-columns: minmax(0, 1fr) minmax(104px, 30%);
@@ -347,6 +346,7 @@
   }
   .erp-progress-row td {
     min-width: 0;
+    min-height: max-content;
     overflow-wrap: anywhere;
   }
   .erp-progress-identity-cell {
