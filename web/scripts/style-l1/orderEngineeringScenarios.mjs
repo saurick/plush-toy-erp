@@ -298,12 +298,16 @@ export function createOrderEngineeringScenarios(deps) {
           path: `${deps.outputDir}/engineering-material-finance-review.png`,
           fullPage: true,
         })
+        const reviewURL = page.url()
         await modal
           .getByRole('button', { name: '批准并生成采购订单', exact: true })
           .click()
-        await modal
-          .getByRole('link', { name: 'PO-MR-5-1', exact: true })
-          .waitFor({ state: 'visible' })
+        const receipt = modal.locator('[aria-label="生成的采购订单"]')
+        await receipt.getByText('已生成 1 张采购订单（按供应商分单）', { exact: true }).waitFor()
+        const number = receipt.getByText('PO-MR-5-1', { exact: true })
+        await number.waitFor({ state: 'visible' })
+        deps.assert.equal(await number.evaluate((node) => Boolean(node.closest('a, button, [role="link"], [role="button"]'))), false)
+        deps.assert.equal(page.url(), reviewURL)
         const approvals = calls.filter(
           (call) =>
             call.method === 'finance_review_engineering_material_request'
