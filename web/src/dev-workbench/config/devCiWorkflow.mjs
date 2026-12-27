@@ -1,4 +1,4 @@
-import { QUALITY_GATE_FLOWS } from './devQualityGateGuide.mjs'
+import { PUSH_NODE_BATCH_GUIDE, QUALITY_GATE_FLOWS } from './devQualityGateGuide.mjs'
 
 export const CI_WORKFLOW_SECTIONS = Object.freeze([
   {
@@ -95,7 +95,8 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
     nodes: QUALITY_GATE_FLOWS.push.nodes,
     points: [
       '远端新增提交必须先处理，不能强推覆盖。脏工作区、混合来源或共享 writer 未结束时，先解决受影响范围，不能用旧候选直接推送。',
-      '只有默认 origin/main 的实际目标确认为项目 GitLab 时才使用 server-ci 短门禁。数据库结构或迁移变化先按远端提交边界核对 DB guard。Node 检查按清单顺序分批，每批最多 50 个文件，限时 120 至 300 秒。批内最多 4 路，Mac 串行。全部通过才签发回执。完整验证由 GitLab 执行。',
+      '只有默认 origin/main 的实际目标确认为项目 GitLab 时才使用 server-ci 短门禁。数据库结构或迁移变化先按远端提交边界核对 DB guard。完整验证由 GitLab 执行。',
+      `${PUSH_NODE_BATCH_GUIDE}批内最多 4 路，Mac 串行。全部通过才签发回执。`,
       '回执有效期 30 分钟，并绑定 HEAD/tree、remote URL/ref/range、计划、检查清单、工具环境与 gate 指纹。任何身份漂移都需要重新准备。',
       '从实际推送地址读取 ref，每次最多 20 秒；仅明确瞬态网络错误最多尝试 3 次。地址不一致、存在多个推送地址、权限或 ref 错误直接失败。',
       'pre-push 只消费真实 push stdin，复核有效回执并重跑实时 git-log / secrets；同一有效回执的短 Node 测试不重复执行。新 remote ref、多 ref、其他目标按保守 affected/full 合同处理。',
